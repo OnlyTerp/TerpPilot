@@ -933,10 +933,11 @@ def verdict(text):
     """True and False for a yes and a no of the language in force, None for everything else."""
     if QUOTATION.search(text):
         return False if verdict(outside_quotes(text)) is False else None
-    whole = plain(text) if code != "en" else ""
-    if not whole or len(whole.split()) > (40 if known(code).packed else 20):
+    now = code            # another thread can change the language while this looks
+    whole = plain(text) if now != "en" else ""
+    if not whole or len(whole.split()) > (40 if known(now).packed else 20):
         return None
-    w = known(code)
+    w = known(now)
     if len(whole.split()) > (16 if w.packed else 8):                  # "Nein, bitte lösch die nicht, ich brauche die Dateien": only a no with a mark behind it, and only without any word of a yes
         first = plain(re.split(r"[,.;:!\u2026\u2014]", tidy(text), maxsplit=1)[0]) + " "
         return False if w.nope.fullmatch(first) and not w.yea.search(whole) else None

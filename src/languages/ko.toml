@@ -1181,6 +1181,7 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "결과를 확인할 수 없었어요"
 "Check Audio output in Settings" = "설정에서 오디오 출력을 확인하세요"
+"Saved microphone is unavailable. Check Audio input in Settings." = "저장된 마이크를 사용할 수 없습니다. 설정에서 오디오 입력을 확인하세요."
 "Switch it on there, then press Talk" = "거기서 켜고 말하기를 누르세요"
 "That did not start. Try once more" = "시작되지 않았습니다. 한 번 더 해 보세요"
 "Your plan's voice is used up. Choose another one" = "요금제의 음성을 다 썼습니다. 다른 것을 고르세요"

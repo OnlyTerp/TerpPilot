@@ -1265,6 +1265,7 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "لم أستطع التحقق من النتيجة"
 "Check Audio output in Settings" = "تحقق من مخرج الصوت في الإعدادات"
+"Saved microphone is unavailable. Check Audio input in Settings." = "الميكروفون المحفوظ غير متاح. تحقق من مدخل الصوت في الإعدادات."
 "Switch it on there, then press Talk" = "شغله هناك، ثم اضغط تحدث"
 "That did not start. Try once more" = "لم يبدأ ذلك. حاول مرة أخرى"
 "Your plan's voice is used up. Choose another one" = "نفد صوت خطتك. اختر صوتا آخر"

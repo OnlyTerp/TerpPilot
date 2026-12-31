@@ -6,6 +6,7 @@ zoom, many tabs. Practice pages only, in the separate test browser; each page's 
 """
 from here import LAB, ROOT, SCRATCH
 import json, os, re, sys, time, types
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, overlay, reflex, surf
 bad, clock = [], time.perf_counter
@@ -14,6 +15,13 @@ bad, clock = [], time.perf_counter
 def check(what, ok, more=""):
     print("PASS" if ok else "FAIL", what, more, flush=True)
     bad.append(what) if not ok else None
+
+
+class Clock:
+    now = 0
+    def perf_counter(self): return self.now
+    time = perf_counter
+    def sleep(self, seconds): self.now += seconds
 
 
 def words_alone():
@@ -90,7 +98,9 @@ def words_alone():
         except surf.Trouble as e: said.append(str(e))
     check("no tab is his mail: it says so, and does not stop at a page that asks for an address", said == ["none of your tabs is your mail"] * 3 and not pressed, (said, pressed))
     x = types.SimpleNamespace(tap=1, tabs=[dict(t, role="TabItem") for t in tabs], body=[], at=dict(window_id=1)); r = reflex.find("go to the billing tab", x); check("go to the billing tab", bool(r) and r.kind == "tab" and r.value["id"] == 1)
-    loading_tab()
+    with patch.object(surf, "time", Clock()):
+        loading_tab()
+        new_tab()
     # The next rows may be there already when the page first answers after a scroll.
     scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
     scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
@@ -101,7 +111,9 @@ def words_alone():
         check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
     finally: surf.pages.scrolling, surf.places = real
     phrases()
-    changing_notice()
+    with patch.object(surf, "time", Clock()):
+        changing_notice()
+        redraw()
 
 
 def changing_notice():
@@ -110,12 +122,13 @@ def changing_notice():
     button = lambda label: dict(id=2, role="Button", label=label, web=True, enabled=True)
     yes, ads = dict(button("Accept all"), id=3), dict(button("Marketing"), id=4, role="CheckBox", selected=False)
     host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, risk=lambda *args: None))
-    p = types.SimpleNamespace(url="https://a.example/", read=lambda: None, named=lambda r: r["label"])
+    p = types.SimpleNamespace(url="https://a.example/", tabs=[dict(id=1, selected=True)], doc=1, read=lambda: None, named=lambda r: r["label"])
+    article = [dict(text, label="News")]
     for now in ("Reject all", "Accept all", "Buy now", ""):
         pressed = []; no = button("Reject all")
         p.body, p.rows = [text, no, yes], {2: no, 3: yes}
         def steady():
-            p.body = [text, button(now), yes] if now and not pressed else []
+            p.body = [text, button(now), yes] if now and not pressed else article
             p.rows = {r["id"]: r for r in p.body}
             return p
         p.steady, p.click = steady, lambda r, *, notice: pressed.append(r["label"])
@@ -127,7 +140,7 @@ def changing_notice():
         p.body, p.rows = [text, settings, yes], {2: settings, 3: yes}
         def choose(row, *, notice):
             pressed.append(row["label"])
-            p.body = [text, ads, save] if row == settings else []
+            p.body = [text, ads, save] if row == settings else article
             p.rows = {r["id"]: r for r in p.body}
         p.click, p.steady = choose, lambda: p
         looks = iter([[], ["Marketing"] if on else []])
@@ -178,6 +191,70 @@ def changing_notice():
         try: page.click(p, no, notice=True)
         except surf.pages.Stop: pass
         check("after reaching the button: " + change, pressed == (["Reject all"] if change == "unchanged" else []), pressed)
+
+
+def redraw():
+    """Read the notice again after each click, including the settings that can replace Reject."""
+    button = lambda n, label: dict(id=n, role="Button", label=label, enabled=True, web=True, selected=None)
+    text = dict(id=1, role="Text", label="We use cookies")
+    banner = [text, button(2, "Reject all"), button(3, "Accept all")]
+    save = button(5, "Save choices")
+    gone = [dict(text, label="News")]
+    for change in ("gone", "gone with footer", "gone with toast", "Save only", "optional switch", "same settings", "mixed settings", "mixed before Save", "mixed before switch",
+                   "disabled Save", "banner returns", "two blanks", "another tab", "another URL", "switch before Save", "stop"):
+        pressed, reads = [], []
+        option = dict(button(4, "Marketing"), role="CheckBox", selected=change in ("optional switch", "same settings", "mixed before switch"))
+        panel = [dict(text, label="Your cookie choices"), option, dict(save, enabled=change != "disabled Save")]
+        first = banner + [option, save] if change == "same settings" else banner
+        p = types.SimpleNamespace(doc=1, url="https://news.test/", tabs=[dict(id=1, selected=True)], named=lambda r: r["label"])
+        def show(rows):
+            p.body, p.rows = rows, {r["id"]: r for r in rows}
+            return p
+        def click(row, *, notice):
+            assert notice
+            pressed.append(row["label"])
+            if row is option or change == "same settings" and row["label"] == "Reject all":
+                option["selected"] = False
+        def steady():
+            if not pressed:
+                return show(first)
+            reads.append(pressed[-1])
+            if pressed[-1] == "Save choices":
+                return show(gone)
+            if change == "same settings":
+                return show(first)
+            if change.startswith("mixed"):
+                return show(panel + [banner[2]] if change == "mixed settings" or len(reads) > 1 else panel)
+            if change == "another tab" or change == "switch before Save" and len(reads) == 2:
+                p.tabs = [dict(id=2, selected=True)]
+            if change == "another URL":
+                p.url = "https://news.test/other"
+            if change == "banner returns":
+                return show(gone if len(reads) == 1 else banner)
+            if change == "two blanks":
+                return show([] if len(reads) <= 2 else banner)
+            if change in ("Save only", "optional switch", "disabled Save", "switch before Save"):
+                return show(panel)
+            if change == "gone with footer":
+                return show(gone + [dict(text, id=6, label="Manage your cookie preferences")])
+            if change == "gone with toast":
+                return show(gone + [dict(text, id=6, label="Your cookie preferences have been saved")])
+            return show(gone)
+        def stop():
+            if change == "stop" and reads:
+                raise pilot.Halt()
+        p.click, p.steady, p.read = click, steady, steady
+        s = surf.Surf(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=stop, risk=lambda *a: None)))
+        s.whole = lambda p: p.body
+        try: s.away(p, True); outcome = "done"
+        except surf.Trouble: outcome = "left"
+        except pilot.Halt: outcome = "stopped"
+        saving = change in ("Save only", "optional switch", "same settings")
+        want = ["Reject all"] + (["Marketing"] if change == "optional switch" else []) + (["Save choices"] if saving else [])
+        done = change.startswith("gone") or saving
+        told = s.told(dict(act="no cookies"))
+        check("cookie redraw: " + change, pressed == want and outcome == ("done" if done else "stopped" if change == "stop" else "left")
+              and ("Turned the cookies down" in told) == done and (reads.count(want[-1]) == 2 if done else len(reads) == 1 if change == "stop" else True), (pressed, outcome, len(reads)))
 
 
 def phrases():
@@ -238,7 +315,7 @@ def loading_tab():
     for what, bad_looks, on, want in (("for good: the tabs after it are looked into", 9, "Papers", "Papers"), ("for a moment: it is looked into again", 1, "Notes", "Notes"), ("and the words are nowhere: back where he was", 9, None, "Mail")):
         tabs, left = [dict(label=x, id=n, selected=not n, el=None) for n, x in enumerate(("Mail", "Notes", "Papers"))], [bad_looks]
         up = lambda: next(t["label"] for t in tabs if t["selected"])
-        page = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), url="", doc=1, body=[1], fox=False, click=lambda t: [x.update(selected=x is t) for x in tabs])
+        page = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), url="", doc=1, body=[dict(role="Text", label="Notes")], fox=False, click=lambda t: [x.update(selected=x is t) for x in tabs])
         page.glance = page.steady = lambda: page
         host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda at: None), desktop=types.SimpleNamespace(seen={}, elsewhere=lambda pick, here: None))
         def places(p, text):
@@ -249,6 +326,44 @@ def loading_tab():
         except Exception as e: said = f"{type(e).__name__}: {e}"
         finally: surf.places, surf.seen = real
         check(f"a tab that is being loaded again {what}", up() == want and bool(said) == (on is None) and "gone" not in said, f"{up()} {said}")
+
+
+def new_tab():
+    """Identical row counts can hide a page that has not arrived, or is still drawing its controls."""
+    for change in ("loaded", "timeout", "switched", "stop"):
+        tabs = [dict(id=i, selected=not i, label=name) for i, name in enumerate(("Mail", "Papers"))]
+        p = types.SimpleNamespace(at=dict(window_id=1), doc=1, url="", tabs=tabs, body=[])
+        reads, searched = [], []
+        def click(tab):
+            for t in tabs: t["selected"] = t is tab
+            p.doc = None
+        def steady():
+            reads.append(1)
+            n = len(reads)
+            if change == "switched" and n == 2:
+                click(tabs[0])
+            p.doc = n > 1
+            label = "Loading..." if change == "timeout" or n < 4 else "Orders" if n == 4 else "Invoice"
+            p.body = [dict(role="Text" if change == "timeout" or n < 6 else "Button", label=label, enabled=n >= 7),
+                      dict(role="Edit", label=str(n), is_password=True), dict(role="Edit", label=str(n), value=str(n))]
+            return p
+        def stop():
+            if change == "stop" and reads:
+                raise pilot.Halt()
+        def places(page, text):
+            if not tabs[1]["selected"]:
+                return []
+            searched.append(len(reads))
+            return [dict(at=(0, 0, 8, 8))]
+        p.glance, p.steady, p.click = lambda: p, steady, click
+        host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=stop, touch=lambda at: None), desktop=types.SimpleNamespace(seen={}, elsewhere=lambda *a: None))
+        with patch.object(surf, "places", places), patch.object(surf, "seen", lambda page, row: row["at"]):
+            try: surf.Surf(host).tab("invoice", p); outcome = "found"
+            except surf.Trouble: outcome = "left"
+            except pilot.Halt: outcome = "stopped"
+        check("reading a new tab: " + change, searched == ([8] if change == "loaded" else []) and
+              outcome == ("found" if change == "loaded" else "stopped" if change == "stop" else "left") and
+              (len(reads) == 1 if change == "stop" else len(reads) == 2 if change == "switched" else True), (searched, outcome, len(reads)))
 
 
 def pages_too(only):

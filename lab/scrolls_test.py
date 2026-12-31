@@ -141,25 +141,135 @@ def moves():
     check("each scroll ends the one that goes by itself", "roll" in run([page()], dict(way="down"))[2].touched)
 
 
-def growing_page():
-    """The end of the loaded results is not the end of a feed."""
+def page_turns():
+    """The same few rows can be used over and over, or just tell the time."""
+    import numpy as np
     import page
+    from sight import Sight
     from unittest.mock import patch
-    for loads in (0, 1):
-        position = Ask(loads=loads)
-        win = Fake(doc=position, canvas=False, leaving=lambda: lambda: False,
-                   wheel=lambda *args: position.SetScrollPercent(-1, 100))
-        def read():
-            win.body = [dict(id=1, at=(0, int(position.v), 20, 30))]
-            return win
-        win.read = read
-        with patch.object(page, "scrolling", return_value=position):
-            result = ""
+
+    class Site(page.Page):
+        def __init__(self, doc=None, child=None, canvas=None):
+            self.doc, self.child, self.canvas = doc or Ask(high=5), child, canvas
+            self.doc.CurrentBoundingRectangle = Fake(left=0, top=0, right=800, bottom=600)
+            if child:
+                child.CurrentBoundingRectangle = Fake(left=5, top=5, right=200, bottom=200)
+            self.elapsed, self.reads, self.y, self.colour, self.switched = 0., 0, 20, 0, False
+            self.after = lambda: None
+        def perf_counter(self): return self.elapsed
+        def sleep(self, seconds): self.elapsed += seconds
+        def stir(self): pass
+        def settle(self, wait): pass
+        def parts(self): return [self.doc, self.child] if self.child else [self.doc]
+        def leaving(self): return lambda: self.switched
+        def glance(self): return self
+        def read(self):
+            self.reads += 1
+            self.tabs = self.tabs or [dict(id=1, selected=True)]
+            if (self.child or self.doc).sent:
+                self.after()
+            self.body = [dict(id=1, at=(10, self.y, 80, self.y + 20), label=f"clock {self.reads}")]
+            self.rows = {1: self.body[0]}
+            return self
+        def shot(self, window):
+            if self.colour is None:
+                raise OSError("no picture")
+            return np.full((12, 12, 3), self.colour, dtype=np.uint8)
+
+    def turn(win, where="down", *, row=False, planned=False):
+        with patch.object(page, "time", win), patch.object(page.letgo, "pause", win.sleep), \
+                patch.object(page, "scrolling", lambda el, doc=None: el), patch.object(Sight, "of", return_value=win), \
+                patch.object(page.native, "free", side_effect=AssertionError("unexpected wheel fallback")):
             try:
-                page.Page.scroll(win, "bottom")
-            except pilot.Stop as e:
-                result = str(e)
-            check("feed grew after jumping" if loads else "fixed page ends", "more" in result if loads else not result and position.v == 100, result)
+                if planned:
+                    step = dict(do="scroll", way=where, id=1 if row else None)
+                    return pilot.TerpPilot.on_page(Fake(check=lambda: None), step, win, None)
+                win.scroll(where, win.read().rows[1] if row else None)
+            except (pilot.Stop, pilot.settled.Unsettled) as error:
+                return error
+
+    win = Site()
+    check("reused rows scroll once", turn(win) is None and win.doc.sent == [(-1, 21.25)] and win.doc.v == 21.25, win.doc.sent)
+    win = Site(child=Ask(high=5))
+    result = turn(win, row=True, planned=True)
+    check("only the list around that row moved", isinstance(result, dict) and result["ok"] and win.child.sent == [(-1, 21.25)] and not win.doc.sent, result)
+    win = Site(Ask(stuck=True))
+    check("a clock changing in place is no scroll", isinstance(turn(win), pilot.Stop) and win.reads > 2)
+    win = Site(Ask(stuck=True))
+    win.after = lambda: setattr(win, "y", 10)
+    check("the same row moved up", turn(win) is None and len(win.doc.sent) == 1)
+    for value in (-1, 101, float("nan"), 5):
+        win = Site()
+        win.doc.v = 10
+        win.after = lambda: setattr(win.doc, "v", value)
+        check(f"invalid or backwards position {value} is no proof", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1 and win.elapsed >= .6)
+    win = Site()
+    win.doc.v = 60
+    check("the percentage also confirms up", turn(win, "up") is None and win.doc.sent == [(-1, 38.75)])
+    win = Site()
+    check("up at the top keeps the spoken shortcut", str(turn(win, "up")) == "this is already the top")
+
+    def detached():
+        raise page.comtypes.COMError(-1, "detached", None)
+
+    class Lost(Ask):
+        @property
+        def CurrentVerticalScrollPercent(self):
+            return detached() if self.sent else self.v
+
+    win = Site(Lost())
+    check("the list stopped answering", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1 and win.elapsed >= .6)
+    win = Site()
+    win.after = detached
+    check("a failed page read is no excuse to turn again", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1 and win.elapsed >= .6)
+    win = Site()
+    win.after = lambda: detached() if win.reads == 2 else None
+    check("a later read can still confirm the turn", turn(win) is None and len(win.doc.sent) == 1 and win.reads == 3)
+
+    class Unanswered(Ask):
+        def SetScrollPercent(self, h, v):
+            self.sent.append((h, v))
+            detached()
+
+    win = Site(Unanswered())
+    check("no second input after an unanswered set", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1)
+    box = (10, 20, 100, 200)
+    win = Site(canvas=box)
+    colours = iter([0, 128])
+    win.shot = lambda window: np.full((12, 12, 3), next(colours), dtype=np.uint8)
+    check("an animation does not hide a known top", str(turn(win, "up")) == "this is already the top")
+    win = Site(Ask(stuck=True), canvas=box)
+    win.after = lambda: setattr(win, "colour", None)
+    result = turn(win, planned=True)
+    check("a failed picture is unverified after one turn", isinstance(result, pilot.settled.Unsettled) and result.status == "unverified" and len(win.doc.sent) == 1 and win.elapsed >= .6, result)
+    win = Site(Ask(stuck=True), canvas=box)
+    win.colour = None
+    win.after = lambda: setattr(win, "colour", 128)
+    check("a missing first picture cannot prove movement", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1)
+    win = Site(Ask(stuck=True), canvas=box)
+    win.after = lambda: setattr(win, "colour", 128)
+    check("the picture changed in the same place", turn(win) is None and len(win.doc.sent) == 1)
+    win = Site(Ask(stuck=True), canvas=box)
+    win.after = lambda: (setattr(win, "colour", 128), setattr(win, "canvas", (20, 20, 110, 200)))
+    check("a different region is no proof", isinstance(turn(win), page.UnverifiedScroll) and len(win.doc.sent) == 1)
+    win = Site()
+    win.after = lambda: setattr(win, "switched", True)
+    check("another tab wins over movement", isinstance(turn(win), page.Moved) and len(win.doc.sent) == 1)
+    win = Site()
+    win.after = lambda: setattr(win, "tabs", [dict(id=2, selected=True)])
+    result = turn(win, planned=True)
+    check("a new selected tab ends the planned turn", isinstance(result, pilot.settled.Unsettled) and result.status == "stopped", result)
+    win = Site()
+    win.glance = lambda: setattr(win, "tabs", [dict(id=2, selected=True)])
+    check("a switch during the feed check is caught", isinstance(turn(win, "bottom"), page.Moved))
+
+    for loads in (0, 1):
+        win = Site(Ask(loads=loads))
+        result = turn(win, "bottom")
+        check("feed grew after jumping" if loads else "fixed page ends", "more" in str(result) if loads else result is None and win.doc.v == 100, result)
+    win = Site(Ask(high=1.25), child=Ask(loads=1))
+    win.doc.v = 100
+    check("the feed inside an almost full page grew", "more" in str(turn(win, "bottom")) and not win.doc.sent and len(win.child.sent) == 1)
 
 
 def whole_way():
@@ -214,5 +324,5 @@ def window():
 
 
 if __name__ == "__main__":
-    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel(), growing_page())
+    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel(), page_turns())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

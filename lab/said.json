@@ -77,6 +77,8 @@
 "how is it going": "answer",
 "how long is left": "answer",
 "in settings under sound choose your headphones in audio output and press test sound": "sys+look",
+"in settings under sound choose your microphone in audio input and press test mic": "sys+look",
+"in settings under what it runs on choose another model for planning": "open",
 "is it done yet": "agent+done",
 "let me know when bitcoin is above 150 thousand": "go",
 "like every post about cats on this page": "each+done",

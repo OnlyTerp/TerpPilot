@@ -19,6 +19,7 @@ import psutil
 import desktop
 import effects
 import gaming
+import horizon
 import native
 import page
 import reflex
@@ -43,6 +44,7 @@ OPEN_END = {"someone", "somebody", "whoever", "anyone", "anybody", "blank", "som
 FILLER = set("please now real quick quickly okay ok then and learn remember it this that for me once so you can do know how terp".split())     # "watch me do this real quick" is not called "real quick"
 IDLE, MOST = 180, 900                   # seconds without a step, and in all, after which it stops watching by itself
 GRACE = .8                              # a page finishes a word he began ("Sam" becomes "Sam Lee"): that is not him typing
+CHANGE = .9                             # how long a press has to show its effect
 
 THIS = r"(?:(?:watch (?:me )?(?:(?:how i )?do (?:this|it|something)|what i do)|learn (?:how i do (?:this|it)|this from me|from me)|(?:let me|i'll|i will|i'm going to|i'm gonna) (?:show|teach) you how i do (?:this|it))(?: once)?)"
 WATCH = re.compile(rf"{THIS}(?: (?:and )?(?:it's called|its called|call it|this is how (?:to|i|you|we)|to|how (?:to|i|you|we))?(?: ?(.+))?)?|(?:let me|i'll|i will|i'm going to|i'm gonna) (?:show|teach) you how(?: (?:to|i|you|we) (.+))?")
@@ -192,6 +194,11 @@ def rows_in(sight):
     return [*sight.body, *sight.tabs, *sight.extra]
 
 
+def auto_id(d, row):
+    """A page can give the next box the same counted id after a redraw."""
+    return "" if d.get("on") is not None and row.get("web") and MADE.search(d["auto"]) else d["auto"]
+
+
 def find(d, rows):
     """The one control he means, or nothing. With several that could be it and nothing to tell them apart, that is said and nothing is pressed."""
     want, best, top, seen = d["name"], [], 0, {}
@@ -203,7 +210,10 @@ def find(d, rows):
     for r in rows:
         if r["role"] != d["role"] and not any(d["role"] in group and r["role"] in group for group in ALIKE):
             continue
-        a, b, same_id = whole(r["label"]), whole(want), bool(d["auto"]) and r["hint"] == d["auto"]
+        auto = auto_id(d, r)
+        if d.get("on") is not None and (r["role"] != "CheckBox" or auto and r["hint"] and r["hint"] != auto):
+            continue
+        a, b, same_id = whole(r["label"]), whole(want), bool(auto) and r["hint"] == auto
         x, y = set(flat(a).split()), set(flat(b).split())
         if d.get("slot"):                       # picked from a list, and it is somebody else this time
             score = 9 if a == whole(d.get("was")) else 8 if a == b else 7 if re.match(re.escape(b) + r"(?!\w)", a) else 6 if (m := re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", a)) and (
@@ -229,7 +239,7 @@ def find(d, rows):
             raise Trouble(f"more than one fits {name}: " + ", ".join(short(r["label"], 40) for r in best[:4]))
         return best[0]
     if len(best) > 1 and d["auto"]:
-        best = [r for r in best if r["hint"] == d["auto"]] or best
+        best = [r for r in best if auto_id(d, r) and r["hint"] == d["auto"]] or best
     if d["side"]:                               # it was Theo's, so it has to be Theo's again, also when there is only one left
         same = (lambda a, b: re.search(rf"(?<!\w){re.escape(a)}(?!\w)", b, re.I)) if d.get("other") else lambda a, b: whole(a) == whole(b)
         mine = [r for r in best for now in [side(r, rows)] if all(any(same(a, b) for b in now) for a in d["side"])]
@@ -250,7 +260,7 @@ def find(d, rows):
     same = [r for r in best if company(r) == close >= .5]
     if len(same) == 1:
         return same[0]
-    if len(best) != d["of"] or d["asks"]:       # by its place in the row only when nothing can go wrong
+    if len(best) != d["of"] or d["asks"] or d.get("on") is not None:      # a tick cannot be proved by its place in the row
         raise Trouble(f"there are {len(best)} called {name}, and I cannot tell which one")
     return best[d["nth"]]
 
@@ -1172,9 +1182,13 @@ class Teach:
         """Through the gate. What was marked as needing a yes when he showed it gets one, even if the button has a harmless name today."""
         if d["asks"]:
             step = dict(step, careful=told(d, asks=False))
-        before, moved = self.mark(window), False
+        tick = step["do"] == "click" and d["on"] is not None
+        before, moved = None if tick else self.mark(window), False
         L.act(step, window)
-        end = time.perf_counter() + .9          # the next step must not press the old page
+        if tick:                                # click spends this wait on the tick itself
+            self.still = False
+            return
+        end = time.perf_counter() + CHANGE      # the next step must not press the old page
         while not moved and time.perf_counter() < end:
             L.check()
             time.sleep(.05)
@@ -1211,9 +1225,41 @@ class Teach:
                 time.sleep(.05)
         self.still = False
 
+    @staticmethod
+    def checked(d, row, before, rows):
+        """Only this box counts. When it was drawn anew, its name alone is not enough."""
+        try:
+            now = find(d, rows)
+        except Trouble:
+            return False
+        if not now or now["role"] != "CheckBox" or now["label"] != row["label"] or now.get("selected") is not d["on"]:
+            return False
+        if now["id"] == row["id"]:
+            return True
+        if not d["name"] or whole(now["label"]) != whole(d["name"]):
+            return False
+        if any(r["id"] == row["id"] for r in rows) or any(r["id"] == now["id"] for r in before):
+            return False
+        if d["side"] or d.get("own") and d["own"][1] == "whole":    # find checked these with their numbers
+            return True
+        if auto_id(d, now) and row["hint"] == now["hint"] == d["auto"]:
+            return True
+        if not d["near"]:
+            return False
+        # What was recorded as "order" must still be the same order, number and all.
+        beside = {s for s in near(row, before, whole) if flat(s) in d["near"]}
+        return bool(beside) and beside.issubset(near(now, rows, whole))
+
     def click(self, L, d):
+        def already(row):
+            if d["on"] is None and "CheckBox" not in (d["role"], row["role"]):
+                return False
+            if d["role"] != "CheckBox" or row["role"] != "CheckBox" or type(d["on"]) is not bool or type(row.get("selected")) is not bool:
+                raise Trouble("I cannot tell whether that box is ticked")
+            return row["selected"] is d["on"]
+
         sight, row = self.place(d)
-        if d["on"] is not None and row["selected"] == d["on"]:
+        if already(row):
             return                              # it is that way already
         what, last = (sight.at["window_id"], row["role"], whole(row["label"])), self.last_press
         if self.still and last and last[0] == what:       # "Next" and "Next" again: nothing has changed since the first one, so this may be the old page still
@@ -1223,17 +1269,42 @@ class Teach:
                 time.sleep(.1)
             if moved:
                 sight, row = self.place(d)
+                if already(row):
+                    return
             elif d["asks"]:
                 raise Trouble(f"nothing changed after I pressed {short(row['label'], 60) or 'it'}, so I did not press it a second time")
         window, i = self.reach(sight, row)
+        if d["on"] is not None:
+            bound, before, row = horizon.target(sight), rows_in(sight), dict(row)
+            if window is not sight:
+                hit = window.rows[i]
+                if whole(hit.get("label")) != whole(row["label"]) or hit.get("selected") is not row["selected"]:
+                    raise Trouble("that box changed just now")
         if len(self.filled) > 1:                # before Send he hears who it goes to as well, not only the last box
             L.typed = (L.typed or ("",))[0], "; ".join(f"{k}: {v}" for k, v in self.filled.items())
         self.last_press = None
         self.act(L, d, dict(do="click", id=i), window)
-        if self.still:
+        if d["on"] is not None:
+            end = time.perf_counter() + CHANGE
+            while True:
+                L.check()
+                if time.perf_counter() >= end:
+                    break
+                rows = rows_in(sight.once())
+                L.check()
+                if horizon.target(sight) != bound:
+                    break
+                done = self.checked(d, row, before, rows)
+                L.check()
+                left = end - time.perf_counter()
+                if left < 0:
+                    break
+                if done:
+                    return
+                time.sleep(min(.05, left))
+            raise Trouble("I could not verify whether that box is ticked")
+        elif self.still:
             self.last_press = what, self.mark(sight)
-        if d["on"] is not None and next((r["selected"] for r in rows_in(sight.once()) if r["id"] == row["id"]), d["on"]) != d["on"]:
-            raise Trouble(f"{short(row['label'], 60)} did not change")
 
     def chord(self, L, d):
         if d["role"]:

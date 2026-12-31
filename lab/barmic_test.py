@@ -383,9 +383,14 @@ def window(chrome):
     check("the window opens those two pages and nothing else, and only for the bar", went == ["ms-settings:privacy-microphone", "ms-settings:sound"], went); check("and there is no other way out of it", MAIN.count("openExternal") == 1); p.close()
 
 
-if __name__ == "__main__":
+def run(*parts):
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (stalled, speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window): part(chrome)
+        for part in parts: part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
+
+
+if __name__ == "__main__":
+    if ONLY: run(spoken)
+    else: run(stalled, speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window)

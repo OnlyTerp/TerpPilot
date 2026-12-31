@@ -97,6 +97,8 @@ interface Screen {
     /** The same number as long as it is the same window. */
     val key: Int
     val rows: List<Row>
+    /** Whether a soft keyboard window currently sits over this window. */
+    val keyboardOpen: Boolean get() = false
     /** There was more than could be read in time, so what is missing in [rows] may still be there. */
     val partial: Boolean get() = false
     /** The words of a dialog that is open here, or nothing. */
@@ -119,8 +121,12 @@ interface Screen {
     fun set(row: Row, value: String, add: Boolean = false)
     /** Writes where the cursor is. */
     fun type(text: String)
+    /** Pastes from the system clipboard into [row] or the focused field. */
+    fun paste(row: Row? = null) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     /** Moves what can be scrolled. [row]: the list to move, or whatever is biggest. */
     fun scroll(way: Way, row: Row? = null)
+    /** Dismisses a card (such as an app in Recents) by swiping it away. */
+    fun dismiss(row: Row) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     fun key(key: PhoneKey)
     /** A finger on a place, for what no control stands for. */
     fun tap(x: Int, y: Int, long: Boolean = false)

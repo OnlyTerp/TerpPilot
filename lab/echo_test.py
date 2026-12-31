@@ -81,6 +81,112 @@ for t in ("Open Chrome.", "Go to Twitter.", "Play that.", "Scroll down."): check
 for t, peak in (("Open Chrome.", .02), ("The biggest order is from free and there.", .08), ("The mayor said the work would begin in spring.", .08), ("Should I do it?", .08), ("Do it.", .08), ("Mm-hmm.", .08)): check(f"none of his, peak {peak}: {t}", not softened(t, peak)[0])
 for t in ("Yes, do it.", "Open Chrome."): check(f"never a yes: {t}", softened(t, pending=True)[1] is None)
 
+
+def partials():
+    """Run the real local listener callbacks. Hold the hush worker until the next reply has had a chance to start."""
+    from unittest.mock import patch
+    import numpy as np
+    import app, speakers
+    s, guard = session(), speakers.Speakers()
+    began, ended = (i * speakers.HOP / speakers.RATE for i in (270, 330))
+    cuts, actions, work, waited = [], [], [], []
+    now = [ended + .3]
+    def sleep(seconds):
+        waited.append(seconds)
+        now[0] += seconds
+    clock = Fake(perf_counter=lambda: now[0], sleep=sleep)
+    threads = Fake(Thread=lambda *, target, daemon: Fake(start=lambda: work.append(target)))
+    def listener(heard, **kw):
+        return Fake(heard=heard, sound=object(), since=began, at=ended, hung_up=-1., level=.08, peak=.08, **kw)
+    def read(text):
+        if s.ears.watch():
+            s.ears.partly(text)
+    def finish():
+        while work:
+            work.pop(0)()
+    s.speakers, s.speaking, s.saying, s.near = guard, True, ORDER, .08
+    s.spoke = s.playing = began - .2
+    s.voice = Fake(lock=threading.RLock(), saying=[[1, ORDER, True]], n=1, hush=lambda: cuts.append(s.cut))
+    s.pending = dict(yes=None, done=threading.Event())
+    s.turn_here = s.stop = s.answer = s.approve = s.settled = lambda *a, **kw: actions.append(a)
+    guard.on, guard.sounding = True, ended
+    guard.mic.at = guard.loud.at = 340
+    rng = np.random.default_rng(42)
+    guard.loud.power[:] = rng.random(guard.loud.power.shape) ** 4
+    guard.mic.power[:] = speakers.ringing(guard.loud.power)
+    with patch.object(app, "Ears", listener), patch.object(app, "threading", threads), patch.object(app, "time", clock), patch.object(speakers, "time", clock):
+        local = dict(voice=dict(use="local"), ears={})
+        s.ears = old = s.new_ears(local)
+        read("Stop."); read("Open Chrome.")
+        check("a partial echo, even Stop, does not interrupt", not work and not cuts)
+        guard.mic.power[:] += 20 * rng.random(guard.mic.power.shape) ** 4
+        read(ORDER); read("Mm-hmm."); read("Yes."); read("Uh.")
+        check("the speaker's words and a nod leave the reply alone", not work and not cuts)
+        guard.loud.at = 300
+        read("Open Chrome."); read("Yes, do it.")
+        check("late playback history defers ordinary words without waiting", not waited and not work and not cuts)
+        guard.loud.at = 340
+        with patch.object(guard, "partial", wraps=guard.partial) as compare:
+            read("Open Chrome.")
+            check("the next partial uses the audio time, without waiting for the callback time", len(work) == 1 and compare.call_args.args == (began, ended))
+        s.voice.saying = [[2, ORDER, True]]
+        finish()
+        check("a queued hush cannot cut a new reply with identical words", not cuts and not s.cut)
+        read("Open Chrome.")
+        s.voice.n = 3
+        s.voice.saying.append([3, "A new answer.", False])
+        finish()
+        check("nor can it cut a new sentence added to the old queue", not cuts and not s.cut)
+        old.watch()
+        s.ears = s.new_ears(local)
+        old.partly("Stop.")
+        check("a replaced listener cannot hush", not old.watch() and not work and not cuts)
+        s.ears.watch()
+        s.speech_cut += 1
+        s.ears.partly("Stop.")
+        check("Stop during decoding retires the partial", not work and not cuts)
+        def replaced(*args, **kw):
+            s.ears = old
+            return False
+        with patch.object(guard, "partial", side_effect=replaced):
+            read("Stop.")
+        check("a listener replaced during comparison cannot hush", not work and not cuts)
+        guard.loud.at = 300
+        read("No.")
+        check("a refusal does not wait for missing playback", len(work) == 1 and not waited)
+        s.playing += .01
+        finish()
+        check("a changed playback time retires the hush", not cuts and not s.cut)
+        s.mode = "count"
+        s.host.count = Fake(lock=threading.RLock(), on=True, voice=s.voice, hush=lambda: cuts.append(s.cut))
+        def delayed(host, name, what, *, part):
+            s.voice.saying = [[4, ORDER, True]]
+            getattr(part, what)()
+        with patch.object(app.door, "ask", side_effect=delayed) as ask:
+            read("Stop.")
+            check("counting cannot hold up a Stop or wait for playback", len(work) == 1 and not ask.called and not waited)
+            finish()
+            check("a replacement while the count is busy stays audible", ask.called and not cuts and not s.cut)
+        s.mode, s.saying = "", "I can stop the timer for you."
+        guard.loud.at = 340
+        s.voice.times = Fake(between=lambda a, b: "can stop the" if (a, b) == (began, ended) else "")
+        read("Stop.")
+        check("the player saying Stop at that moment cannot mute itself", not work and not cuts)
+        s.voice.times = Fake(between=lambda a, b: "timer for you")
+        read("Stop."); read("Stop.")
+        check("hush and its callbacks run off the listening thread", bool(work) and not cuts)
+        finish()
+        check("nearby Stop over playback quiets the reply just once even when the reply mentions Stop", cuts == [now[0]] and not waited)
+        s.spoke = s.playing = now[0] + .1
+        s.ears.at = now[0] + .3
+        s.voice.saying = [[5, "A different reply.", True]]
+        read("Stop.")
+        check("later partials of the interrupted phrase cannot mute the next reply", not work and len(cuts) == 1)
+        check("partials neither issue commands nor decide approvals", not actions and s.jobs.empty() and s.pending["yes"] is None and not s.pending["done"].is_set())
+
+
+partials()
+
 # ---- "See, this is ..." is heard as "See you." -------------------------------------------------------------------------------------------------------
 def leaves(text, goes_on, after=.3, voiced=20):
     """Does it hang up? goes_on: he talks on, that many seconds behind these words."""

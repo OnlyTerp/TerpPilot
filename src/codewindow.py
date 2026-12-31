@@ -15,6 +15,7 @@ import letgo
 import openfile
 from letgo import clock as time
 import pc
+import saves
 import small
 import undo
 
@@ -809,6 +810,7 @@ class Editor:
                 if text.count(old) != 1:            # only a part of it was known until now
                     return 'ask', 'That text occurs more than once in this file. Which one do you mean?', calls
                 line = text.count('\n', 0, text.index(old)) + 1
+            raw = None if discard else saves.raw_bytes(self.path)          # before the paste: VS Code may save by itself right after it
             self.target, self.finish = text.replace(old, new, 1), finish
             at = text.index(old)
             top, end = text.rfind('\n', 0, at) + 1, text.find('\n', at + len(old) - 1) + 1 or len(text)
@@ -875,6 +877,8 @@ class Editor:
             if now != self.target:
                 self.pasted = now != self.known
                 raise pc.Trouble('VS Code did not take the edit exactly. The file is as it was.')        # with a formatter that takes part in a paste, one step back is what was ordered: safely() finds that
+            if not discard:
+                self.expects(raw, text)
             result = finish()
             if not discard:
                 if self.back_to(line) and not self.stopped():           # reading it all back went to the top. He used the window on the way: what stands there now?
@@ -899,6 +903,16 @@ class Editor:
         with borrow.Clip(window) as self.clip:
             return self.safely(work)
 
+    def expects(self, raw, text):
+        """Keep what the file has to be on disk once it is saved, if every byte of it is known. raw: the file before this change. text: what stood in the editor then. With something of his that was not saved the two differ."""
+        key, edits = os.path.normcase(self.path), self.me.__dict__.setdefault('file_edits', {})
+        before, base, _ = edits.pop(key, (None, None, None))
+        if saves.plain(base) != text or base is None:
+            before = base = raw
+        want = saves.apply_lines(base, *self.piece) if base is not None and saves.plain(base) == text else None
+        if want is not None:
+            edits[key] = before, want, self.inputs()
+
     def noted(self, result, discard=False):
         """For "undo that", whichever way his order came. Without this it would take back something older of his."""
         if result and result[0] == 'done' and (self.changed or discard):
@@ -911,6 +925,7 @@ class Editor:
     def back(self):
         """The last edit made here goes back, unless something else changed since."""
         was, now = self.changed
+        getattr(self.me, 'file_edits', {}).pop(os.path.normcase(self.path), None)
 
         def work():
             if self.buffer() != now:
@@ -972,12 +987,14 @@ class Editor:
         if not self.path:
             return 'ask', 'Which file should I save?'
         self.known = openfile.on_disk(self.path) or ''
+        key = os.path.normcase(self.path)
+        old, want, _ = getattr(self.me, 'file_edits', {}).pop(key, (None, None, None))
         with borrow.Clip(self.window) as self.clip:
             before = self.safely(self.buffer)
             self.key('ctrl+s')
-        if self.saved(before):
-            return 'done', f'Saved {os.path.basename(self.path)}.'
-        return 'unproven', 'I asked VS Code to save but could not verify the file on disk.'
+        saved = self.saved(before)
+        more = saves.besides(self.path, old, want) if want is not None and saves.plain(want) == before else ''        # else he went on writing
+        return ('done', f'Saved {os.path.basename(self.path)}.{more}') if saved else ('unproven', 'I asked VS Code to save but could not verify the file on disk.' + more)
 
     def saved(self, before):
         until = time.monotonic() + 3

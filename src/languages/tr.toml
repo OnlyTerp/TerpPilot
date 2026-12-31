@@ -1340,6 +1340,7 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Sonucu doğrulayamadım"
 "Check Audio output in Settings" = "Ayarlardan ses çıkışını kontrol edin"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Kayıtlı mikrofon kullanılamıyor. Ayarlardan ses girişini kontrol edin."
 "Switch it on there, then press Talk" = "Orada aç, sonra Konuş'a bas"
 "That did not start. Try once more" = "Bu başlamadı. Bir kez daha dene"
 "Your plan's voice is used up. Choose another one" = "Planının sesi bitti. Başka birini seç"

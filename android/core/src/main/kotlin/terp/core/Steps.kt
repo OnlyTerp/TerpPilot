@@ -237,6 +237,7 @@ fun Step.toldLine(name: String? = null): Line {
             else -> Line(Line.Key.STEP_WROTE_TEXT_IN, label)
         }
         "type" -> Line(Line.Key.STEP_TYPED_TEXT)
+        "paste" -> if (label.isEmpty()) Line(Line.Key.STEP_ADDED_TEXT) else Line(Line.Key.STEP_ADDED_TEXT_IN, label)
         "key" -> field("keys").let { k -> if (k.isEmpty()) Line(Line.Key.STEP_PRESSED_KEY_ANY) else Line(Line.Key.STEP_PRESSED, keyLine(k) ?: k) }
         "scroll" -> when (val way = field("way").ifEmpty { "down" }) {
             "top" -> Line(Line.Key.STEP_SCROLLED_TOP)
@@ -248,6 +249,7 @@ fun Step.toldLine(name: String? = null): Line {
             else -> Line(Line.Key.STEP_SCROLLED_WAY, way)
         }
         "mark" -> if (label.isEmpty()) Line(Line.Key.STEP_MARKED_CONTROL) else Line(Line.Key.STEP_MARKED, label)
+        "dismiss" -> if (label.isEmpty()) Line(Line.Key.STEP_SWIPED_SCREEN) else Line(Line.Key.STEP_SWIPED, label)
         "wait" -> Line(Line.Key.STEP_WAITED)
         "point" -> field("on").let { spot ->
             if (string("how") == "hold") {
@@ -311,7 +313,7 @@ fun Step.toldLine(name: String? = null): Line {
         "look" -> Line(Line.Key.STEP_READ_SCREEN)
         "see" -> Line(Line.Key.STEP_LOOKED_PICTURE)
         "done" -> Line(Line.Key.STEP_FINISHED)
-        "answer" -> Line(Line.Key.STEP_ANSWERED)
+        "answer", "tell" -> Line(Line.Key.STEP_ANSWERED)
         "think" -> Line(Line.Key.STEP_THOUGHT)
         "ask" -> Line(Line.Key.STEP_ASKED)
         "fail" -> Line(Line.Key.STEP_FAILED)

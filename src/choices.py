@@ -985,7 +985,7 @@ class Choices:
             mine, key = self.model(s, id), server_key(address, s["brain"], s["thinker"], self.known.get(id, {}))
             shut = isinstance(have, configure.Locked) and (f"It does not accept the key in {key}" if parts.has(key) else f"No key in {key}" if key else "It wants a key: run install.cmd with -Brain local and -Key with the name of the Windows variable that holds it")
             shown = [m for m in have or [] if not m.startswith(OWN)] or have or sorted({m for m in mine.values() if m})
-            at = {r: next((m for m in shown if had in (m, copy_of(m), m + ":latest")), (shown or [""])[0]) for r, had in mine.items()}
+            at = {r: next((m for m in shown if had in (m, copy_of(m), m + ":latest")), had if had and source(s[r]) == id else (shown or [""])[0]) for r, had in mine.items()}
             out.append(dict(id=id, name=name or (f"Model server on port {(re.findall(r':([0-9]+)$', u.netloc) or [80])[0]}" if parts.at_home(dict(address=address)) else u.hostname), about=("Stays on this PC" + ", unless that program passes it on" * (not name) if parts.at_home(dict(address=address)) else "Goes to another PC of yours" if parts.near(address) else f"Goes to {u.hostname}, on the internet") + ". Models with cloud in their name run at Ollama" * any(parts.cloud(dict(use="local", model=m)) for m in shown), models=shown, model=at,
                             fix=shut or ("" if have else "Not running" if have is None else "Has no model yet")))
         available = {r: providers(s, r) for r in ("brain", "thinker")}

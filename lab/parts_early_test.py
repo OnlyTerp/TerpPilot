@@ -182,7 +182,7 @@ class Brain:
 
 
 class Call:
-    def __init__(c, early=True, slow=.15, far=None, kind="chatgpt"):
+    def __init__(c, early=True, slow=.15, far=None, kind="chatgpt", watch=True):
         s = c.s = app.Session.__new__(app.Session); c.did, c.log, c.noted, c.shown, c.spoken, c.zero = [], [], [], [], [], time.perf_counter()
         t = c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(), lambda *a: False)
         c.desktop, t.pointed = Desktop(c), lambda g: ""; c.desktop.slow = slow
@@ -195,7 +195,7 @@ class Call:
         s.quiet, s.moved, s.file, s.last, s.tell_front, s.head, s.mode, s.opened = None, 0, None, None, lambda: None, None, "", 0.0
         s.forget(); s.near = .08
         if not early: s.sooner = lambda *a: None           # as it was before
-        for f in (s.work, s.watch_orders): threading.Thread(target=f, daemon=True).start()
+        for f in ((s.work, s.watch_orders) if watch else (s.work,)): threading.Thread(target=f, daemon=True).start()
 
     def now(c): return round(time.perf_counter() - c.zero, 2)
     def does(c, kind, what): c.terppilot.check(); c.did.append((c.now(), kind, what))
@@ -215,6 +215,187 @@ class Call:
 
 
 LIST, BOTH = "open Notepad, open Spotify, and then write my shopping list", "open Notepad and open Spotify and then write my shopping list for the weekend please"
+
+
+def queued():
+    """Pause the real worker before its first look, during the look, or just after an open."""
+    original, corrected = "open Notepad and open Spotify", "open Calculator"
+
+    def check(name, change, where="queue", want=(), words_so_far=original):
+        c = Call(slow=0, watch=False); s = c.s
+        arrived, release, finished, result = (threading.Event() for _ in range(4))
+        work, current, opening, noted = s.first_parts, c.desktop.current, c.desktop.open, s.host.noted
+        looks = []
+
+        def pause(at):
+            if where == at:
+                arrived.set()
+                ok(name + ": the listener stayed free", release.wait(5))
+
+        def worker(*args):
+            try:
+                pause("queue")
+                work(*args)
+            finally:
+                finished.set()
+
+        def look():
+            if isinstance(s.job[-1], begun.Part):
+                looks.append(True)
+                pause("desktop")
+            return current()
+
+        def opened(*args, **kwargs):
+            page = opening(*args, **kwargs)
+            pause("open")
+            return page
+
+        s.first_parts, c.desktop.current, c.desktop.open = worker, look, opened
+        s.host.noted = lambda g, r: (noted(g, r), result.set())
+        def hear(text, final=False):
+            s.on_voice("heard", dict(text=text, final=final))
+
+        try:
+            hear(words_so_far[:-3])
+            hear(words_so_far)
+            b = s.begun
+            ok(name + ": the part reached the worker", arrived.wait(5) and b.busy, c.log)
+            goal = change(s, hear)
+            if goal:
+                s.on_voice("handoff", dict(id="x", text=goal, talk=[], at=0))
+                if not want:
+                    ok(name + ": handoff stayed cancelled", s.jobs.empty(), c.log)
+        finally:
+            release.set()
+        ok(name + ": the queue cleared", finished.wait(5) and not b.busy and not b.next, c.log)
+        if want:
+            ok(name + ": one result", result.wait(5) and len(c.noted) == 1 and c.noted[0][1]["status"] == "done", (c.noted, c.log))
+        past = c.terppilot.past
+        ok(name + ": opens", c.opened() == list(want), (c.did, c.log))
+        if "notepad" not in want:
+            ok(name + ": no obsolete step", not b.parts and not any(k == "begun" for _, k, _ in c.log) and (where == "desktop" or not looks), (b.parts, looks, c.log))
+            ok(name + ": no obsolete undo", past.last == int(bool(want)) and all(d.job == 1 and "notepad" not in d.said.casefold() for d in past.done)
+               and (want or not past.done), past.done)
+        else:
+            ok(name + ": the real open stays in the same request", [p.text for p in b.done] == ["open Notepad"] and past.last == 1, (b.parts, past.done, c.log))
+        c.over()
+
+    def replace(s, hear):
+        hear(corrected)
+        return corrected
+
+    def final(s, hear):
+        hear(corrected, True)
+        return corrected
+
+    def extend(s, hear):
+        text = "Open NOTEPAD, open Spotify and then scroll down"
+        hear(text)
+        hear(text, True)
+        return text
+
+    def stop(s, hear):
+        s.stop()
+        return original                         # the late service handoff
+
+    def mode(s, hear):
+        s.set_mode("hold")
+        s.set_mode("")
+
+    def new_turn(s, hear):
+        s.caught = time.perf_counter()          # no separate planner preview for an unheard final
+        hear(original, True)
+        hear(original)
+
+    def stopping(final, latest):
+        def change(s, hear):
+            published, resume = threading.Event(), threading.Event()
+            sooner = s.sooner
+            def paused(*args):
+                published.set()
+                resume.wait(5)
+                sooner(*args)
+            s.sooner = paused
+            listener = threading.Thread(target=hear, args=(latest, final))
+            listener.start()
+            try:
+                ok("the revision reached hear before Stop", published.wait(5) and (s.since if final else s.turn) == words.clean(latest))
+                s.stop()
+            finally:
+                resume.set()
+                listener.join(5)
+                s.sooner = sooner
+            s.on_voice("handoff", dict(id="late", text=latest, talk=[], at=0))
+            ok("the stopped revision cannot return in a handoff", not listener.is_alive() and s.jobs.empty() and not s.unsaid())
+            if not final:
+                hear(latest, True)
+            hear(corrected, True)
+            return corrected
+        return change
+
+    def fresh(s, hear):
+        drop = s.drop_speech
+        def after_cut(*args, **kwargs):
+            cut = drop(*args, **kwargs)
+            hear(corrected)                     # a fresh revision arrives before Stop reaches lane
+            return cut
+        s.drop_speech = after_cut
+        s.stop()
+        return corrected
+
+    check("corrected delta", replace, want=("calculator",))
+    check("corrected final", final, want=("calculator",))
+    check("corrected handoff before final", lambda s, hear: corrected, want=("calculator",))
+    check("corrected while looking", final, "desktop", ("calculator",))
+    check("longer name", lambda s, hear: hear("open Notepad plus plus and open Spotify"))
+    check("changed address", lambda s, hear: hear("open a.b.example.com and open Spotify"), words_so_far="open a-b.example.com and open Spotify")
+    check("doubt", lambda s, hear: hear(original + ", no"))
+    check("new turn", new_turn)
+    check("mode changed and changed back", mode)
+    check("Stop before starting", stop)
+    for name, text in (("growing", original + " and then scroll down"), ("corrected", "open Discord")):
+        check(f"Stop during a {name} delta", stopping(False, text), want=("calculator",))
+        check(f"Stop during a {name} final", stopping(True, text), want=("calculator",))
+    check("fresh speech after Stop", fresh, want=("calculator",))
+    check("unchanged extension and final", extend, want=("notepad", "spotify", "down"))
+    check("corrected after opening", final, "open", ("notepad", "calculator"))
+
+
+def started_stop():
+    """A plain Begun with a busy part is already running. Only its latest pause can stop it."""
+    from unittest.mock import patch
+    text = "Open Notepad and stop"
+    for dictate in (False, True):
+        c = Call(watch=False); s = c.s
+        b = s.begun = begun.Begun((s.turns, s.taken))
+        b.next = "Open Notepad"
+        part = b.begins()
+        timers = []
+        def hear(words, final=False):
+            s.on_voice("heard", dict(text=words, final=final))
+        with patch.object(threading.Timer, "start", lambda t: timers.append(t)):
+            hear(text)
+            ok("an unfinished Stop holds the started part", not s.terppilot.clear.is_set() and b.busy and b.parts == [part], c.log)
+            if dictate:
+                s.mode = "dictate"
+            hear(text + " the music")
+            ok("a replacement releases the pause", s.terppilot.clear.is_set(), c.log)
+            if dictate:
+                s.mode = ""
+                hear(text + " the music", True)
+            else:
+                hear(text)
+        stops = [t for t in timers if t.function.__name__ == "settled_stop"]
+        ok("the started part has its Stop timer", len(stops) == (1 if dictate else 2), timers)
+        if stops:
+            stops[0].function()
+            ok("an old Stop cannot take ownership", s.epoch == 1 and not s.terppilot.halted and s.terppilot.clear.is_set() == dictate, c.log)
+            if not dictate:
+                stops[-1].function()
+                ok("the latest Stop still counts", s.epoch == 2 and s.terppilot.halted and s.terppilot.clear.is_set(), c.log)
+            else:
+                ok("the dictated final stayed private", not s.recent, c.log)
+        c.over()
 
 
 def goes_ahead():
@@ -391,6 +572,6 @@ if __name__ == "__main__":
         threading.__excepthook__(args)
 
     threading.excepthook = failed_thread
-    sentences(); quick(); bounded(); against(); kinds(); holds()
+    sentences(); quick(); bounded(); against(); kinds(); holds(); queued(); started_stop()
     crew = [threading.Thread(target=f) for f in (goes_ahead, slowly, shorter, without_a_brain, changed, stop)]; [t.start() for t in crew]; [t.join() for t in crew]; another()
     print(f"{sum(good)} of {len(good)}", "early parts: all good" if all(good) else "good"); sys.stdout.flush(); os._exit(not all(good))

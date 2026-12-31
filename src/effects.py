@@ -782,6 +782,19 @@ def asked(card):
     return question(says) and says, card.get("cost"), card.get("head"), card.get("to")
 
 
+def approval_key(card, *, batch):
+    """Keep the details of this question before the card is handed to the approval callback."""
+    def freeze(value):
+        if isinstance(value, (list, tuple)):
+            return tuple(map(freeze, value))
+        if isinstance(value, dict):
+            return frozenset((k, freeze(v)) for k, v in value.items())
+        return value
+
+    fields = ("does", "lines", "new") if batch else ("names",)
+    return freeze(asked(card) + tuple(card.get(k) for k in fields))
+
+
 # What runs on by itself, and what only says how far something is.
 RUNS = re.compile(r"(?i)\b(?:\d[\d.,]*|an?|a few) ?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|days?|moments?) (?:ago|left|remaining)\b|\bin \d+ ?(?:s|secs?|seconds?)\b|\bjust now\b|\b\d[\d.,]*[kmb]?\+? (?:likes?|views?|viewers?|watching|online|unread)\b|^\(\d+\+?\) |"
                   r"^\W*(?:(?:time|elapsed|now|clock|uptime|refreshed|updated|last \w+)\W+)*\d{1,2}:\d\d(?::\d\d)?(?: ?[ap]m| ?/ ?[\d:]+)?\W*$")
@@ -1145,3 +1158,17 @@ def quoted(what):
     """The text that goes out with a press: Send: "Noon?"."""
     m = re.fullmatch(r'(?s).*?: "(.*)"', what)
     return m[1] if m else ""
+
+
+# Windows' own questions for more rights, a password or an unknown program. Known by the program that asks: its words stand in ordinary windows as well, "keychain" in a note and "make changes to your device" in a setup
+OS_ASKS = re.compile(r"(?i)(?:consent|credentialuibroker|smartscreen)(?:\.exe)?")
+OS_NO = re.compile(r"(?i)\W*(?:no|cancel|close|deny|dismiss|back|don['\u2019]?t (?:run|allow)|(?:more|fewer|less) (?:info|details|choices)|(?:show|hide) (?:more )?details|nein|abbrechen|schlie(?:\u00df|ss)en|nicht ausf\u00fchren|weitere informationen|"
+                   r"non|annuler|fermer|ne pas ex\u00e9cuter|cancelar|cerrar|fechar|no ejecutar|annulla|chiudi|non eseguire|nee|annuleren|sluiten)\W*")
+OS_KEYS = re.compile(r"(?i)\s*(?:esc|escape|alt\+f4|(?:shift\+)?tab|up|down|left|right)\s*")
+
+
+def security_prompt(window, label="", keys=""):
+    """The question before anything but a no is given to one of Windows' own security windows, or nothing. A word that is not known counts as a yes."""
+    if not OS_ASKS.fullmatch(str(getattr(window, "app", "") or "").strip()) or (OS_KEYS.fullmatch(keys) if keys else OS_NO.fullmatch(label)):
+        return None
+    return f"Press {keys or label[:60] or 'a button without a name'}: this answers a security question of Windows"

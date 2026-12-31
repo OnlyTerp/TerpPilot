@@ -1,16 +1,21 @@
 """Opt-in fast planning and task costs. Pure synthetic endpoints, no desktop or accounts."""
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.gettempdir()) / "fasttask-unused.toml")
 import brain
+import line
 import meter
 import parts
 import sent
@@ -97,9 +102,189 @@ class FastTask(unittest.TestCase):
         setup["brain"] = parts.mind(dict(use="api", model="paid", maker="openai", fast=True), 0, parts.FILE)
         b = brain.make("brain", "Rules ⟦", setup=setup)
         with patch.object(Model, "ask", side_effect=brain.Down("offline")):
-            with self.assertRaises(brain.Down): self.ask(b, "scroll down")
+            with self.assertRaises(line.NoReplay): self.ask(b, "scroll down")
         self.assertFalse(self.models[0].calls)
         self.assertEqual(b.runs["model"], "small")
+
+    def test_drop_before_return_after_publication_and_superseded_return(self):
+        for when in ("return", "published", "superseded"):
+            with self.subTest(when=when):
+                b = brain.make("brain", "Rules ⟦", setup=self.setup())
+                barrier = threading.Barrier(2, timeout=5)
+                heard = []
+                def pause():
+                    barrier.wait()
+                    barrier.wait()
+                def reply(*_):
+                    if when != "published":
+                        pause()
+                    return dict(text='{"do":"look","note":"old-marker"}')
+                def ask():
+                    result = b.ask('Goal: "scroll down"', heard.append)
+                    if when == "published":
+                        pause()
+                    return result
+                sent.BOOK.begin("scroll down")
+                with patch.object(Model, "ask", reply), ThreadPoolExecutor(1) as pool:
+                    pending = pool.submit(ask)
+                    barrier.wait()
+                    try:
+                        if when == "superseded":
+                            b.ask("Problem: the window changed")
+                        else:
+                            b.drop()
+                    finally:
+                        barrier.wait()
+                    result = pending.result()
+                if when == "published":
+                    self.assertIn("old-marker", result["text"])
+                    self.assertEqual(heard, [result["text"]])
+                else:
+                    self.assertEqual(result["text"], "")
+                    self.assertFalse(heard)
+                # Even a successful receipt cannot revive the discarded proposal.
+                sent.BOOK.over("scroll down", "done", "", 1)
+                self.ask(b, "compare two documents")
+                self.assertNotIn("old-marker", str(b.strong.calls))
+
+    def test_drop_while_waiting_for_receipt_prevents_dispatch(self):
+        b = brain.make("brain", "Rules ⟦", setup=self.setup())
+        sent.BOOK.begin("scroll down")
+        previous = b.cancel
+        with ThreadPoolExecutor(1) as pool:
+            with sent.BOOK.lock:
+                pending = pool.submit(b.ask, 'Goal: "scroll down"')
+                self.assertTrue(previous.wait(5))
+                b.drop()
+            self.assertFalse(pending.result()["text"])
+        self.assertFalse(any(m.calls for m in self.models))
+
+    def test_stopped_replaced_or_forgotten_receipt_cannot_supply_a_proposal(self):
+        for status in ("stopped", "error", "declined", "replaced", "forgotten"):
+            with self.subTest(status=status):
+                b = brain.make("brain", "Rules ⟦", setup=self.setup())
+                sent.BOOK.begin("scroll down")
+                b.ask('Goal: "scroll down"')
+                if status != "replaced":
+                    sent.BOOK.over("scroll down", "done" if status == "forgotten" else status, "", 1)
+                if status == "forgotten":
+                    sent.BOOK.forget()
+                self.ask(b, "compare two documents")
+                self.assertNotIn("Previous helper proposal", b.strong.calls[-1][0])
+
+    def test_stopped_during_helper_construction_never_sends_prompt(self):
+        b = brain.make("brain", "Rules ⟦", setup=self.setup())
+        helper = Model()
+        def stopped(*_):
+            sent.BOOK.over("scroll down", "stopped", "", 1)
+            sent.BOOK.begin("another task")
+            return helper
+        sent.BOOK.begin("scroll down")
+        with patch.object(brain, "made", stopped):
+            result = b.ask('Goal: "scroll down"')
+        self.assertFalse(result["text"])
+        self.assertFalse(helper.calls)
+        self.assertTrue(helper.dead)
+
+    def test_failed_new_helper_discards_older_proposal(self):
+        b = brain.make("brain", "Rules ⟦", setup=self.setup())
+        self.ask(b, "scroll down")
+        with patch.object(Model, "ask", side_effect=TimeoutError("private-marker")):
+            with self.assertRaises(line.NoReplay):
+                self.ask(b, "zoom in")
+        sent.BOOK.over("zoom in", "error", "", 1)
+        self.ask(b, "compare two documents")
+        self.assertNotIn("Previous helper proposal", b.strong.calls[-1][0])
+
+    def planner_run(self, failure, *, construction=False, partial="", strong=False, spare=True):
+        """Real planner loop and Session recovery, with a reachable, metered stand-in."""
+        import app
+        import pilot
+        goal = "compare two documents" if strong else "scroll down"
+        def ask(model, text, on_text=None, picture=None):
+            model.calls.append((text, picture))
+            if model.name == ("strong" if strong else "small"):
+                if partial:
+                    on_text(partial)
+                if isinstance(failure, BaseException):
+                    raise failure
+                return dict(text=failure)
+            reply = '{"do":"ask","say":"Which documents?"}\n'
+            on_text(reply)
+            model.spent(100, 20, 10)
+            return dict(text=reply, final=reply, first=1, total=1)
+        with patch.object(Model, "ask", ask):
+            b = brain.make("brain", "Rules ⟦", setup=self.setup())
+            setup = self.setup(False)
+            setup["brain"] = parts.mind(dict(use="api", model="spare", maker="openai"), 0, parts.FILE)
+            replacement = brain.make("brain", "Rules ⟦", setup=setup)
+            p = pilot.TerpPilot(None, b, lambda *_: False, Mock())
+            p.stepped = Mock()
+            s = SimpleNamespace(terppilot=p, spare=Mock(), wait_for=Mock(return_value=True),
+                                new_brain=Mock(return_value=replacement), log=Mock(), standin=None)
+            s.spare.gave_up.side_effect = lambda role, error, old: error
+            s.spare.planner.return_value = replacement if spare else None
+            p.mend = Mock(side_effect=lambda e: app.Session.mend(s, e))
+            sent.BOOK.begin(goal)
+            with patch.object(brain, "made", side_effect=failure) if construction else nullcontext():
+                result = p.run(goal, None, pilot.LOCAL_TURNS)
+            sent.BOOK.over(goal, result["status"], result["say"], 1)
+        return result, s
+
+    def test_failed_helper_stops_before_spare_reconnect_or_second_charge(self):
+        away = line.Away(("Helper", "unused.invalid", 443))
+        for failure, options in (
+                (away, dict(construction=True)), (away, {}),
+                (away, dict(partial='{"do":"ask","say":"private-marker?"}\n{"do":')),
+                (TimeoutError("private-marker"), {}), (brain.Down("rate limit reached private-marker"), {}),
+                ('{"do":"look"}\n{"do":"private-marker"', {}), ("", {})):
+            with self.subTest(failure=failure, options=options):
+                result, s = self.planner_run(failure, **options)
+                self.assertEqual(result["status"], "error", result)
+                self.assertFalse(result["untouched"])
+                self.assertFalse(result.get("broke"))   # no replacement planner warm-up
+                self.assertNotIn("private-marker", str(result))
+                self.assertFalse(result["steps"])
+                s.terppilot.stepped.assert_not_called()
+                s.terppilot.mend.assert_not_called()
+                s.spare.gave_up.assert_not_called()
+                s.spare.planner.assert_not_called()
+                s.wait_for.assert_not_called()
+                s.new_brain.assert_not_called()
+                cost = meter.book.task()
+                self.assertEqual(cost["models"], [] if options.get("construction") else ["small"])
+                self.assertEqual((cost["read"], cost["wrote"]), (0, 0))
+                calls = sent.BOOK.list[-1].calls
+                self.assertEqual(len(calls), 0 if options.get("construction") else 1)
+                if calls and isinstance(failure, BaseException):
+                    self.assertIs(calls[0].wrong, failure)
+                if options.get("partial"):
+                    self.assertEqual(calls[0].out, [options["partial"]])
+
+    def test_stop_cancel_and_refusal_keep_their_meaning(self):
+        import pilot
+        for e, status in ((pilot.Stop(), "stopped"), (CancelledError(), "stopped"),
+                          (pilot.No(), "declined"), (brain.Refused("private-marker"), "error")):
+            with self.subTest(error=type(e).__name__):
+                result, s = self.planner_run(e)
+                self.assertEqual(result["status"], status)
+                self.assertNotIn("private-marker", str(result))
+                self.assertFalse(result.get("broke"))
+                s.terppilot.mend.assert_not_called()
+
+    def test_strong_failure_can_still_use_spare_or_reconnect(self):
+        away = line.Away(("Strong", "unused.invalid", 443))
+        for error, spare in ((away, True), (away, False), (brain.Down("rate limit reached"), True)):
+            with self.subTest(error=error, spare=spare):
+                result, s = self.planner_run(error, strong=True, spare=spare)
+                self.assertEqual(result["status"], "ask", result)
+                s.terppilot.mend.assert_called_once_with(error)
+                s.spare.planner.assert_called_once()
+                self.assertEqual(s.wait_for.call_count, int(not spare))
+                self.assertEqual(s.new_brain.call_count, int(not spare))
+                cost = meter.book.task()
+                self.assertEqual(cost["models"], ["strong", "spare"])
+                self.assertEqual((cost["read"], cost["wrote"]), (100, 10))
 
     def test_task_cost_isolation_unknown_and_plan(self):
         setup = self.setup()
@@ -207,10 +392,12 @@ class FastTask(unittest.TestCase):
         b.ask('Goal: "scroll down"\nProblem: something changed')
         self.assertEqual(b.runs["model"], "strong")
         self.assertEqual(meter.book.task()["questions"], 2)
+        self.assertIn("Previous helper proposal (not proof", b.strong.calls[-1][0])
+        b.ask("Problem: another change")
+        self.assertNotIn("Previous helper proposal", b.strong.calls[-1][0])
 
     def test_endpoint_rejecting_non_thinking_never_retries_or_bills_strong(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        import threading
         self.build.stop()
         self.guard.stop()
         requests = []
@@ -246,9 +433,6 @@ class FastTask(unittest.TestCase):
 
     def test_changing_helper_replaces_planner_before_next_request(self):
         import choices
-        import threading
-        from types import SimpleNamespace
-        from unittest.mock import Mock
         old, new = self.setup(), self.setup()
         new["helper"] = dict(new["helper"], model="replacement")
         old_brain = brain.make("brain", "Rules ⟦", setup=old)

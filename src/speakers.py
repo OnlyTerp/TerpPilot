@@ -340,19 +340,33 @@ class Speakers:
         """The same, asked for a stop: his has to count over a loud video too, so here there may be no doubt at all."""
         return self.same(began, ended, True)
 
-    def same(self, began, ended, sure=False):
+    def partial(self, began, ended, *, sure=False):
+        """On the listening thread. If the tracks are busy or incomplete, the next reading can try again."""
+        return self.same(began, ended, sure, partial=True)
+
+    def same(self, began, ended, sure=False, *, partial=False):
         if not self.on or ended - self.sounding > 2:
             return False
-        end = int(ended * RATE / HOP) + 2
+        # A partial can only ask for windows that finished by the last microphone sample.
+        end = int(ended * RATE / HOP) + (1 - WIDE // HOP if partial else 2)
         first = max(min(int(began * RATE / HOP) - 2, end - 24), end - KEEP + LATEST + 20)
-        self.wait(end, WAIT / 4 if sure else WAIT)          # a stop does not wait for long
-        with self.lock:
-            late = (self.path or [0])[0]
-            came, gaps = self.loud.at + late, self.loud.lost[np.arange(first - late - 30, end) % KEEP].any()
-            mic, loud = self.mic.last(first, end), ringing(self.loud.last(first - LATEST - 9, end))[9:]
+        if not partial:
+            self.wait(end, WAIT / 4 if sure else WAIT)          # a stop does not wait for long
+        if not self.lock.acquire(blocking=not partial):
+            return None
+        try:
+            late, history = (self.path or [0])[0], first - LATEST - 9
+            came = self.loud.at + late
+            gaps = self.loud.lost[np.arange(history if partial else first - late - 30, end) % KEEP].any()
+            gone = first < max(self.mic.at, self.loud.at + LATEST) - KEEP
+            if partial and (gone or gaps or history < self.loud.at - KEEP or came < end or self.mic.at < end or first > int(began * RATE / HOP)
+                            or self.mic.lost[np.arange(first, end) % KEEP].any()):
+                return None
+            mic, loud = self.mic.last(first, end), ringing(self.loud.last(history, end))[9:]
             mic[self.loud.lost[(np.arange(first, end) - late) % KEEP]] = 0        # nobody knows what played then, so that moment says nothing
             mic[np.arange(first, end) >= came] = 0          # nor what is still on its way
-            gone = first < max(self.mic.at, self.loud.at + LATEST) - KEEP
+        finally:
+            self.lock.release()
         no = None if gone or not mic.any() else False
         if not mic.any() or not loud.any() or sure and came < end - 8:
             return no

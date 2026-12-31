@@ -8,12 +8,31 @@ internal object Deeds {
     // No letter and no digit of any script.
     private const val NONE = """[^\p{L}\p{N}]"""
 
+    private const val ABOUT_REFUND = """(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"""
+    private val refundButton = Regex(
+        """$NONE*(?:(?:(?:full|partial|instant|manual) )?refund(?!\w)$ABOUT_REFUND|""" +
+            """(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w)$ABOUT_REFUND|""" +
+            """(?:request|start|trigger|send|approve|release) (?:an? |the |my )?payout(?!s?\w)$ABOUT_REFUND|""" +
+            """(?:reimburse|disburse|pay (?:back|out)|cash out|release (?:the )?(?:funds|payment|payout|deposit|escrow))(?: (?:now|all|the .+|my .+))?|""" +
+            """(?:(?:ruck)?erstatten|zuruckzahlen|zuruckerstatten|auszahlen|erstattung|ruckerstattung|auszahlung|""" +
+            """reembolsar|reembolse|reembolso|estornar|estorno|rembourser|remboursez|remboursement|rimborsa|rimborsare|rimborso)(?: .+)?)$NONE*"""
+    )
+
+    internal fun isRefundOrPayout(name: String): Boolean = name.length <= 80 && refundButton.matches(Gate.plain(name))
+
     // "Send feedback" and "Submit" say themselves what they do, so they stay the app's own word.
     private val english = listOf(
         CALL to """(?:(?:video|voice|phone|audio|direct|whatsapp) )?(?:call|dial)(?: (?:back|now|again))?|redial|start (?:an? )?(?:video |voice |audio )?call|""" +
             """(?:(?:video |voice )?call|dial) (?!log|history|forwarding|settings|recording|barring|waiting).+""",
         PAY to """(?:pay|donate|transfer)(?: now| securely)?|(?:pay|donate|transfer|send) (?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|pay (?:with|by|using|from) .+|(?:confirm|complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|transfer)|""" +
-            """confirm and pay|send (?:money|payment)|(?:pay|donate|transfer) \d.*""",
+            """confirm and pay|send (?:money|payment)|(?:pay|donate|transfer) \d.*|""" +
+            """(?:withdraw|cash out|stake|unstake|restake|swap|repay|borrow|tip)(?: (?:now|all|funds|money|cash|tokens|coins|max))?|""" +
+            """(?:wire|bridge|mint|burn)(?: (?:now|money|funds|transfer|tokens|coins|max))?|(?:execute|confirm|submit) (?:trade|order|payment)|""" +
+            """(?:make|confirm) (?:a )?donation|(?:send|give|buy) (?:a |as a |as )?gift|redeem(?: (?:now|code|points|voucher|gift card|rewards))?|""" +
+            """(?:claim|collect) (?:staking )?rewards|(?:file|start|submit|issue|open|initiate|confirm|accept) (?:a |the )?(?:chargeback|charge back)|chargeback|""" +
+            """dispute (?:this |the |a )?(?:charge|payment|transaction)|(?:confirm|submit|request) withdrawal|(?:send|confirm|submit) (?:a |the )?wire(?: transfer)?|""" +
+            """(?:(?:full|partial|instant|manual) )?refund(?!\w)$ABOUT_REFUND|(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w)$ABOUT_REFUND|""" +
+            """(?:request|start|trigger|send|approve|release) (?:an? |the |my )?payout(?!s?\w)$ABOUT_REFUND|(?:reimburse|disburse|pay (?:back|out)|release (?:the )?(?:funds|payment|payout|deposit|escrow))(?: .+)?""",
         BUY to """(?:buy|purchase)(?: (?:now|it now|it|with .+|for .+|(?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|\d.*))?|order now|place (?:my |your |the |an )?order|(?:complete|confirm|submit|finish) (?:my |your |the )?(?:purchase|order)|""" +
             """(?:1|one)[- ](?:tap|click) (?:buy|order|purchase)""",
         BOOK to """(?:book|reserve)(?: now| it)?|(?:confirm|complete|finish|make|submit) (?:my |your |the |a )?(?:booking|reservation)|request to book""",
@@ -44,7 +63,8 @@ internal object Deeds {
             "bestelling plaatsen|köp|köp nu|beställ|køb|køb nu|bestil|kjøp|kjøp nå|bestill|kup|kup teraz|kupuję|zamów|zamawiam|satın al|hemen satın al|sipariş ver|купить|купить сейчас|" +
             "оформить заказ|заказать|купити|оформити замовлення|замовити|mua|mua ngay|đặt hàng|購入|購入する|注文する|注文を確定|今すぐ購入|구매|구매하기|주문하기|购买|立即购买|購買|立即購買|提交订单|下单|شراء|اشتر الآن|" +
             "تأكيد الطلب|खरीदें|अभी खरीदें|ऑर्डर करें|beli|beli sekarang|buat pesanan",
-        PAY to "bezahlen|zahlen|jetzt bezahlen|jetzt zahlen|überweisen|pagar|pagar ahora|transferir|payer|payer maintenant|virer|pagar agora|paga|paga ora|trasferisci|betalen|nu betalen|overmaken|" +
+        PAY to "bezahlen|zahlen|jetzt bezahlen|jetzt zahlen|überweisen|erstatten|rückerstatten|auszahlen|abheben|erstattung|rückerstattung|auszahlung|" +
+            "pagar|pagar ahora|transferir|reembolsar|reembolso|retirar|payer|payer maintenant|virer|rembourser|remboursement|pagar agora|estornar|estorno|sacar|paga|paga ora|trasferisci|rimborsa|rimborsare|rimborso|preleva|betalen|nu betalen|overmaken|" +
             "betala|betala nu|överför|betal|betal nu|overfør|zapłać|płacę|przelej|öde|şimdi öde|оплатить|заплатить|перевести|оплатити|сплатити|переказати|thanh toán|chuyển tiền|支払う|お支払い|送金|" +
             "送金する|결제|결제하기|송금|支付|立即支付|付款|转账|轉帳|دفع|ادفع الآن|تحويل|भुगतान करें|पे करें|bayar|bayar sekarang|transfer",
         BOOK to "buchen|jetzt buchen|reservieren|jetzt reservieren|reservar|reservar ahora|réserver|réserver maintenant|reservar agora|prenota|prenota ora|boeken|nu boeken|reserveren|boka|boka nu|" +

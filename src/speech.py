@@ -100,6 +100,7 @@ class LocalVoice(Silent):
     english = True                              # was that a voice that is given everything in English words? See Reader.wav
     times = Times()
     finished = 0                                # last sentence the player acknowledged to its end
+    interim = frozenset()                       # line numbers of narration in this batch
 
     def __init__(self, on_event, push, want=None):
         """want: another [voice] table than the one in force."""
@@ -113,6 +114,13 @@ class LocalVoice(Silent):
         self.hush()
         self.live = True
         return "local"
+
+    def narrate(self, text):
+        text = text.removeprefix("[read] ").strip()
+        with self.lock:
+            start = self.n
+            self.put(text, whole=bool(ASKS.search(text)) or tongue.asks(text))
+            self.interim = {line[0] for line in self.saying if line[0] > start or line[0] in self.interim}
 
     def say(self, text, *, reply_current=None, sequence=None, played=None, resume_scope=None):
         text = text.removeprefix("[read] ").strip()
@@ -317,6 +325,7 @@ class LocalVoice(Silent):
                     played = acknowledge
             if last:
                 self.saying = []
+                self.interim = frozenset()
         if played:
             played()
         self.on_event("said", dict(text=text, final=last, **origin))
@@ -333,6 +342,7 @@ class LocalVoice(Silent):
         """He talks, so it does not. What he has not heard is told along with that: a sentence that broke off early is part of it."""
         with self.lock:
             was, self.saying, self.ahead["cut"] = self.saying, [], True
+            interim, self.interim = self.interim, frozenset()
             if was:
                 if self.halt:
                     self.halt.set()             # just this sentence, never the health check or the next one
@@ -342,6 +352,8 @@ class LocalVoice(Silent):
         if was:                                 # what it had begun to say counts as said
             text, at = " ".join(s[1] for s in was if s[2]), next((i for i, s in enumerate(was) if not heard(s[1], s[3])), len(was))
             cut = dict(heard=" ".join(s[1] for s in was[:at]), rest=[s[1] for s in was[at:]])
+            if cut["rest"] and all(s[0] in interim for s in was[at:]):
+                cut["interim"] = True
             # A cut may span more than one announcement. Never attach a newer
             # chat's permission to an older sentence.
             # A live reply has a one-use owner, not a reusable status scope.

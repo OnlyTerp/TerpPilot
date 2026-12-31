@@ -118,6 +118,10 @@ class Ladder:
         elif step.get("do") in ("set", "type"):
             self.unsure = None                          # something new was filled in, so what is pressed now is something new as well
 
+    def listed(self):
+        """There is a new list of files, and "file 1" is another file now. What may have been sent stays held."""
+        self.failed.clear()
+
     def again(self, step, pilot):
         """Could this send, buy or delete what an earlier press may have done already?"""
         if not self.unsure or step.get("do") not in ("click", "key", "menu", "point"):
