@@ -887,11 +887,19 @@ class Arrival(unittest.TestCase):
                 self.assertEqual(notes.read_text(), 'Keep')
 
     def test_a_field_in_the_page_is_not_the_focused_editor(self):
-        for label in ('Markdown editor', 'Document content', 'notes.txt'):
+        for label in ('Markdown editor', 'Document content', 'notes.txt', 'Message', 'Notes', 'Body', 'Comments', 'Description'):
             w = I.Page(I.box('Message'), I.box(label, focused=True), title='notes.txt - Draftpad')
             with self.subTest(label=label):
                 I.Rig(w, [dict(do='type', text='Paul')], 'In minutes.txt type Paul')
                 self.assertEqual(w.rows[2]['value'], '')
+
+    def test_a_dash_inside_the_filename_is_not_the_program_suffix(self):
+        for name in ('Q1 - Sales.txt', 'My Trip - Day 1.txt', 'Notes - May.txt', 'Board - Agenda.txt'):
+            for actual in (name, name.split(' - ')[-1]):
+                w = I.Native(I.box('Text', focused=True), app='notepad.exe', title=f'*{actual} - Notepad')
+                with self.subTest(name=name, actual=actual):
+                    I.Rig(w, [I.into(1, 'Paul')], f'In {name} type Paul')
+                    self.assertEqual(w.rows[1]['value'], 'Paul' if name == actual else '')
 
     def test_an_untitled_editor_cannot_receive_a_named_edit(self):
         w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='*Untitled - Notepad')
