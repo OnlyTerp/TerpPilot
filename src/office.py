@@ -2139,7 +2139,14 @@ They are checked here, so end with done and no checks. Answer questions about th
         rows = [(i, x) for i, x in enumerate((t.strip("\r\x07") for t in text), 0) if x.strip()]
         hits = [(a, new) for a in range(len(rows) - len(want) + 1) if (new := points.moved([x for _, x in rows[a:a + len(want)]], want)) is not None]
         if not hits:
-            raise Trouble("nothing was changed: those are not the lines that stand there one after the other. Give each line of the list once, with its exact words, all of them, and none that is a point under another point")
+            said = lambda x: " ".join(points.bare(x).split())
+            there = [said(x) for _, x in rows]
+            if strange := [x for x in want if said(x) not in there]:
+                raise Trouble(f"nothing was changed: no line of the text reads {strange[0][:80]!r}. Give the exact words of each whole line, as they stand there")
+            spans = [there.index(said(x)) for x in want]
+            left = [x for x in there[min(spans):max(spans) + 1] if x not in map(said, want)]
+            raise Trouble(f"nothing was changed: {left[0][:80]!r} stands between those lines. Give all lines from the first to the last of them, each once" if left else
+                          "nothing was changed: one of those lines is given more or less often than it stands there, or would change places with a line of another depth")
         if len(hits) > 1:
             raise Trouble("nothing was changed: those lines stand there more than once, and I cannot tell which list he means")
         at, new = hits[0]
