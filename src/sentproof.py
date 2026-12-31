@@ -26,6 +26,7 @@ CLAIM = re.compile(r"(?i)(?:^|[.!;]\s+)(?:(?:yes|done|okay|ok)[,!:.]?\s+)?(?:(?:
 SAVED = re.compile(r"(?i)\b(?:i (?:added|scheduled|saved|moved|created) (?:it|that|the (?:meeting|appointment|event))|(?:it|that|the (?:meeting|appointment|event)) (?:was |is |has been )(?:added|saved|scheduled|moved|created|in your calendar))\b")
 ASKS = re.compile(r"(?:(?:please|hey|so|and|okay|can you|could you) )*(?:what|who|whom|how|why|where|when|which|is|are|was|were|do|does|did|has|have|had|tell me (?:what|who|when|where|why|how|if|whether|about)|read|summari[sz]e|explain|show|find)\b")
 SENDS = re.compile(r"\b(?:did you|have you|and (?:then )?(?:send|reply|answer|forward|write|post|tell|message|text|email|mail|invite|book|save|add|move|schedule))\b")
+PRESSED = "I pressed Send, but I can't see whether it went out. Look in Sent before you send it again."
 UNKNOWN = "I'm not sure it went out. I won't send it again."
 UNSAVED = "I'm not sure the calendar saved it. I won't save it again."
 
@@ -37,6 +38,10 @@ class Result:
     place: str = ''
     at: float = 0
     id: str = ''
+
+
+class NotSent(Trouble):
+    """Send was pressed and it certainly did not go out: the program says so, the draft is still there, and nothing of it lies in Sent or in the Outbox."""
 
 
 class _Bound(dict):
@@ -284,6 +289,10 @@ class Ticket:
         self.proven, self.pending = False, ''
         try:
             yield
+        except NotSent:
+            with book(self.host.data) as (db, _):
+                db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
+            raise
         except (OSError, Trouble, pilot.Stop, comtypes.COMError) as e:
             raise settled.Unsettled('unproven', self.unknown) from e
         if not self.proven:

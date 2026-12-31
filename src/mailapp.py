@@ -33,6 +33,8 @@ import native
 import parts
 import privacy
 import reach
+import sentproof
+import settled
 import undo
 import words
 from outcome import Outcome
@@ -273,6 +275,7 @@ class Program:
         who, about, text = draft
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
+        self.web.twice(who)
         whole, files = self.whole, self.files_in
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
@@ -284,10 +287,14 @@ class Program:
             to, all_ = mailstore.addressed(who)
             self.web.ask(f"Send your email to {to}", all_ + f'"{about or "no subject"}": {whole or text or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files) + "".join(f" ... {x}" for x in more))
             door.same(card, lambda: (self.draft(), self.whole, self.files_in, self.beside()), "the mail changed while I asked", "it was not sent")
-            self.dispatch()
+            self.dispatch(self.arrival((who, about, text)))
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
         return self.web.gone(who)
+
+    def arrival(self, draft):
+        """The look that finds this mail among the sent ones afterwards, where that is needed."""
+        return None
 
     def beside(self):
         """What else goes for this draft and is easily overlooked, in words for the card: who gets it unseen, and which of his addresses it goes out from if it is not the usual one."""
@@ -491,10 +498,12 @@ class Classic(Program):
         undo.note(self.host, "text", "the draft has its new text and is not sent.")
         return self.web.says("The draft has the new text. It is not sent.")
 
-    def dispatch(self):
+    def dispatch(self, look=None, size=0):
+        """Outlook puts it into its Outbox at once, or raises."""
         item = self.writing()
         door.before_effect(self.terppilot)
         item.Send()
+        return size and look and undo.until(look, 18, .5) or ""
 
     # ---- several
     def away(self, step, verb, place, to):
@@ -1072,14 +1081,48 @@ class Bird(Program):
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.web.says("The draft has the new text. It is not sent.")
 
-    def dispatch(self):
+    def arrival(self, draft):
+        return mailattach.arrival(mailattach.Surface(self.web, None, self), draft)
+
+    def dispatch(self, look, size=0):
+        """Presses Send and waits for what comes of it. look: finds this very mail in Sent or in the Outbox. size: bytes of its files.
+        Three ends: it lies there, and its number is given back; it certainly did not go out (NotSent): Thunderbird lets him press Send again, and it lies nowhere; or nobody can tell (Unsettled), and then nothing is sent once more."""
         x, root = self.writing()
-        self.push_aside(self.part(root, "button-send"))      # it only comes back once a question of Thunderbird's own is answered
-        gone = lambda: x["window_id"] not in {w["window_id"] for w in self.windows()}
-        if not self.until(gone, 20):
-            asks = next((w for w in self.windows() if w["window_id"] != x["window_id"] and native.kind(w["window_id"]) == "MozillaDialogClass"), None)
-            text = " ".join(e.CurrentName or "" for e in self.parts(self.root(asks), page.AUTO, "infoBody")) if asks else ""
-            raise Trouble("I pressed Send, and the mail is still open" + (f'. Thunderbird says: "{agenda.title(text, 160)}"' if text else "") + ". Look there before trying again")
+        button = self.part(root, "button-send")
+        self.push_aside(button)                 # it only comes back once a question of Thunderbird's own is answered
+        began = closed = free = time.perf_counter()
+        most, said = 45 + min(size / 100_000, 180), ""
+        while (now := time.perf_counter()) - began < most:
+            self.terppilot.check()
+            if got := self.until(look, 0):
+                return got
+            some = {w["window_id"] for w in self.windows()}
+            if x["window_id"] in some:
+                closed = now
+                asks = self.asks(x)
+                if not asks and not self.until(lambda: self.seen(button), 0):
+                    free = now                  # it is still sending
+                if asks:
+                    said, more = asks
+                    if more:                    # sent, but no copy kept: "try again?" So it is not certain
+                        break
+                if now - free > (2 if asks else 4):
+                    if got := self.until(look, 3):
+                        return got
+                    raise sentproof.NotSent("Thunderbird did not send it" + (f': "{agenda.title(said, 160)}"' if said else "") + ". The draft is still open")
+            elif now - closed > 20:
+                break
+            time.sleep(.25)
+        raise settled.Unsettled("unproven", sentproof.PRESSED + (f' Thunderbird says: "{agenda.title(said, 160)}"' if said else ""))
+
+    def asks(self, x):
+        """A message of Thunderbird's own in front of that window: (its text, does it leave him a choice), or nothing."""
+        for w in self.windows():
+            if w["window_id"] != x["window_id"] and native.kind(w["window_id"]) == "MozillaDialogClass" and (root := self.root(w)):
+                text = " ".join(e.CurrentName or "" for e in self.parts(root, page.AUTO, "infoBody"))
+                if text:
+                    return text, len([e for e in self.parts(root, 30003, 50000) if self.seen(e)]) > 1
+        return None
 
     # ---- several
     def away(self, step, verb, button, done, place):
@@ -1227,6 +1270,8 @@ class Bird(Program):
         to = urlsplit(web).hostname if web else unquote(urlsplit(post).path)
         # The sender wrote this header, and the mail goes out in his name: its body is never taken, and a subject only if it can say nothing else
         subject = next((v for k, v in parse_qsl(urlsplit(post).query) if k.casefold() == "subject"), "").strip() or "unsubscribe"
+        if not web and not re.fullmatch(r"[^\s@,;<>]+@[^\s@,;<>]+", to):
+            raise Trouble(f"{who} wants that mail sent to {words.shown(to)[:80]}, and that is not one address, so I sent nothing")
         if not web and not ends_only(subject):
             raise Trouble(f'{who} wants a mail from him with the subject "{words.shown(subject)[:80]}" for that. That says more than that he wants no more of it, so I sent nothing')
         self.web.ask(f"Unsubscribe from {who}", f"This tells {to} that you want no more of it" + ("" if web else f'. Subject: "{subject}", and in it only: "unsubscribe"'))
@@ -1244,7 +1289,7 @@ class Bird(Program):
             draft = self.until(lambda: (d := self.draft())[0] and d, 4)
             if not draft or [m.casefold() for _, m in draft[0]] != [to.casefold()]:
                 raise Trouble("the mail that ends it does not show the right address, so I did not send it")
-            self.dispatch()
+            self.dispatch(self.arrival(draft))
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
         return Outcome("done", self.web.says(f"{who} is told that you want no more of it."), "unsubscribe request submitted")
 

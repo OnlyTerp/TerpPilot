@@ -4,6 +4,7 @@ Thunderbird holds these files open for itself. They are read beside it: a small 
 What a mail says is other people's text. What to do with it stands in mailapp.py.
 """
 import configparser
+import contextlib
 import datetime as dt
 import difflib
 import json
@@ -32,6 +33,7 @@ def key(m):
 
 MOST, BIG, PATIENCE = 4000, 200 * 2 ** 20, 2.5       # mails that are looked through for words; bytes of a file that is put together in memory; seconds for one look
 OUT = re.compile(r"(?i)(?:^|[/.])(?:trash|deleted(?: items| messages)?|bin|junk|spam|bulk mail|drafts?|templates|outbox|unsent messages|papierkorb|gelöscht\w*|entwürfe|papelera|borradores|corbeille|brouillons|cestino|bozze|lixeira|rascunhos|kosz|prullenbak)$")
+SENT = re.compile(r"(?i)sent(?: items| messages| mail)?|gesendet\w*|gesendete (?:objekte|elemente)|(?:messages |éléments )?envoyés|(?:elementos |mensajes )?enviados|(?:posta )?inviata|verzonden(?: items)?|wysłane")
 MACHINE = re.compile(r"(?i)^(?:[\w.+-]*(?:no|not|do.?not)[._-]?reply[\w.+-]*|(?:[\w+-]+\.)*(?:news\w*|newsletters?|notifications?|updates?|offers?|deals|marketing|mailer[\w-]*|bounces?|alerts?|receipts?|billing|promo\w*|digest)(?:[.+-][\w.+-]*)?)@")
 SAME = dict(bill=("invoice", "bill"), bills=("invoice", "bill"), invoice=("invoice", "bill"), invoices=("invoice", "bill"))
 MANNER = ('A mail is written the way he writes: short, his words, his language, the greeting that the other one uses, his first name under it if he signs so. Say only what he said: no promise, time or reason of your own. '
@@ -264,6 +266,27 @@ class Thunderbird:
     def mails(self, who=""):
         """The newest mails, or those of everybody who can be meant by a name."""
         return self.ask(lambda db: self.rows(db, who))
+
+    def lies(self):
+        """The files of Sent and of the Outbox, and how long each one is."""
+        out = {}
+        for kind in ("Mail", "ImapMail"):
+            for path in (self.home / kind).rglob("*") if self.home else ():
+                name = path.name.rpartition(".")[2] if path.name.upper().startswith("INBOX.") else path.name
+                with contextlib.suppress(OSError):
+                    if (SENT.fullmatch(name) or name == "Unsent Messages") and path.is_file():
+                        out[path] = path.stat().st_size
+        return out
+
+    def outgoing(self, lay):
+        """The mails that came to the end of these files since then."""
+        for path, size in self.lies().items():
+            if size <= (old := lay.get(path, 0)) or size - old > 80_000_000:
+                continue
+            with contextlib.suppress(OSError), path.open("rb") as f:
+                f.seek(old)
+                for part in re.split(rb"(?m)^From (?=[^\r\n]*\r?$)", f.read(size - old))[1:]:
+                    yield message_from_bytes(part.partition(b"\n")[2], policy=policy.default)
 
     def local(self, who, about, day):
         """Newest local Inbox records first. Read-only, bounded, never action targets or a source of contacts."""

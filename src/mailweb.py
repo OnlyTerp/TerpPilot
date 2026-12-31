@@ -691,9 +691,19 @@ class Mailweb:
         """The same person, each as (name, address), where one may be only what the step called him."""
         return bool(p[1] and p[1].casefold() == q[1].casefold()) if p[1] and q[1] else any(n and mailstore.fits(n, mailstore.Person(*x)) for n, x in ((q[0], p), (p[0], q)))
 
-    def unsent_mails(self):
-        """For the end of a job: whose mail did not go out, or nothing."""
-        return " ".join(f"The mail to {mailstore.everybody([(n or m, m or n) for n, m in who])} did not go out: {why.rstrip('.')}." if sure else f"I am not sure that the mail to {mailstore.everybody([(n or m, m or n) for n, m in who])} went out. Look in your sent mail." for who, why, sure in self.mailbag()[1])
+    def ending(self, say):
+        """What he is told at the end of a job, with whose mail did not go out and whose nobody knows about."""
+        for who, why, sure in self.mailbag()[1]:
+            name = mailstore.everybody([(n or m, m or n) for n, m in who])
+            line = f"The mail to {name} did not go out: {why.rstrip('.')}." if sure else sentproof.PRESSED.replace("Send,", f"Send for the mail to {name},")
+            say = say.replace(why, line) if why in say else f"{say} {line}".strip()
+        return say
+
+    def twice(self, who):
+        """Nobody knows whether this one went out a moment ago. It does not go once more by itself: that is for him to say, when he has looked."""
+        if any(not sure and any(self.is_him(p, q) for p in who for q in x) for x, _, sure in self.mailbag()[1]) and not re.search(
+                r"(?i)\b(?:again|anyway|once more|resend|noch ?(?:ein)?mal|trotzdem|encore|quand même|de nouveau)\b", getattr(self.terppilot, "order", "")):
+            raise settled.Unsettled("unproven", sentproof.PRESSED)
 
     def serve(self, step, window):
         bird, who = self.app.bird, []

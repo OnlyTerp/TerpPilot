@@ -67,6 +67,7 @@ class Surface:
     def __init__(self, web, window, program):
         self.web, self.window, self.program = web, window, program
         self.bird = program is web.app.bird
+        self.lay = None                         # how much stood in the files of Sent and the Outbox before
         self.place = program.NAME if program else self.home()
 
     def home(self):
@@ -171,16 +172,20 @@ class Surface:
     def sent(self):
         p = self.program
         if self.bird:
-            return [m for m in p.mails() if m.mine and m.id and re.fullmatch(r'(?i)sent(?: items| messages)?|gesendet|envoyés|enviados|posta inviata', m.folder)]
+            return [m for m in p.mails() if m.mine and m.id and mailstore.SENT.fullmatch(m.folder)]
         return p.newest(p.SENT, True, most=20)
 
     def proof(self, before, draft, files):
         who, subject, body = draft
-        for m in self.sent():
+        for m in [*self.sent(), *(self.program.store.outgoing(self.lay) if self.bird and self.lay is not None else ())]:
+            if self.bird and not isinstance(m, mailstore.Mail):         # new in the file of Sent or of the Outbox, before the index has it
+                raw, m = m, mailstore.Mail(str(m['Message-ID'] or ''), '', '', '', ' '.join(str(m['Subject'] or '').split()), None, True, False, '', [], '', True, '')
+            else:
+                raw = None
             if not m.id or m.id in before or m.subject != subject:
                 continue
             if self.bird:
-                raw = self.program.raw(m)
+                raw = raw or self.program.raw(m)
                 if not raw:
                     continue
                 addresses = [address for _, address in getaddresses([str(raw[k]) for k in ('To', 'Cc', 'Bcc') if raw[k]])]
@@ -285,19 +290,23 @@ def prepare(web, step, window, program=None):
     return Delivery(surface, draft, mailfiles.Batch(web.host, spec, old, draft[0]), old)
 
 
+def arrival(surface, draft, files=()):
+    """Before Send is pressed: what lies in Sent now. Gives the look that finds this very mail there afterwards, by who gets it, its subject, its text and its files: its number, or nothing."""
+    before = {m.id for m in surface.sent()}
+    if surface.bird:
+        surface.lay = surface.program.store.lies()
+    return lambda: surface.proof(before, draft, files)
+
+
 def native(program, step, delivery):
     s = delivery.surface
     who, subject, text = delivery.draft
     ticket = sentproof.Ticket(program.host, step, 'thunderbird' if s.bird else 'outlook-classic', sorted(m.casefold() for _, m in who), text, subject)
     with ticket.approval():
         delivery.approve(True, ticket.warning)
-    before = {m.id for m in s.sent()}
+    ticket.unknown = sentproof.PRESSED
+    look = arrival(s, (who, subject, program.draft()[2] if s.bird else text), delivery.batch.files)       # what is quoted under his own words looks different once it is sent
     delivery.before_send()
     with ticket.pressing():
-        program.dispatch()
-        def arrived():
-            program.terppilot.check()
-            return s.proof(before, delivery.draft, delivery.batch.files)
-        if name := undo.until(arrived, 18, .5):
-            ticket.observed(hashlib.sha256(name.encode()).hexdigest())
+        ticket.observed(hashlib.sha256(program.dispatch(look, sum(f.size for f in delivery.batch.files)).encode()).hexdigest())
     program.web.enclosed = None

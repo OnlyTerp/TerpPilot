@@ -80,10 +80,10 @@ def request(host):
 
 def names(who):
     """The words that somebody is known by: of the name, and of the address."""
-    return {w for x in who for part in x for w in re.findall(r"[^\W_]+", str(part or '').casefold()) if len(w) > 2 and w not in NOBODY}
+    return {w for x in who for part in x for w in re.findall(r"[^\W_]+", str(part or '').casefold()) if len(w) > 1 and w not in NOBODY}
 
 
-NOBODY = set("the and com net org example mail info office hello www gmail outlook gmbh inc ltd llc und der die das les des team club shop".split())
+NOBODY = set("to it is at de co uk fr ch the and com net org example mail info office hello www gmail outlook gmbh inc ltd llc und der die das les des team club shop".split())
 
 
 def held(part, here=()):

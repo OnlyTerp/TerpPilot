@@ -65,7 +65,7 @@ class Case(unittest.TestCase):
         self.cards = []
         pilot_ = Fake(check=lambda: None, goal=goal, order=goal, spoken=goal, halted=False, waited=0)
         ask = lambda what, item="", lines=(): (self.cards.append("\n".join([what, item, *lines])), during())
-        return Fake(host=Fake(terppilot=pilot_, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None)), terppilot=pilot_, senders=lambda s: [], of=lambda s: ("", ""), says=lambda t: t, gone=lambda who: f"Sent to {mailstore.everybody(who)}.", ask=ask)
+        return Fake(host=Fake(terppilot=pilot_, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None)), terppilot=pilot_, senders=lambda s: [], of=lambda s: ("", ""), says=lambda t: t, twice=lambda who: None, gone=lambda who: f"Sent to {mailstore.everybody(who)}.", ask=ask)
 
 
 class Thunderbird(Case):
@@ -149,7 +149,7 @@ class Header(Case):
         b.raw = lambda m: email.message_from_string(f"From: a@b\nList-Unsubscribe: <{link}>\n\nhi")
         b.windows, b.begun, b.ask_it = lambda: [], lambda had: None, lambda url: opened.append(unquote(url))
         b.draft = lambda: ([("", link[7:].partition("?")[0])], "", "")
-        b.dispatch = lambda: sent.append(opened[-1])
+        b.dispatch, b.arrival = lambda *a: sent.append(opened[-1]), lambda draft: None
         return tried(b.unsubscribe, dict(do="mail", act="unsubscribe")), sent
 
     def test_only_what_ends_a_list_is_sent(self):

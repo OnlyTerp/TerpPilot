@@ -9,12 +9,16 @@ import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
+import ledger_test
 import mailfiles_test
+import onejob_test
 import mailfiles
 import mailweb
 import pilot
+import settled
 import tidy
 import undo
+from outcome import Outcome
 from pc import Trouble
 
 FAIR = ("Okay, I need the invoices for the four booths out of the booth list, and mail them to each company. The amount is area times rate. Save each invoice as a PDF in the Fair folder, named with the booth, like invoice_A1.pdf, "
@@ -148,7 +152,7 @@ class Jobs(unittest.TestCase):
 
     def test_whether_it_goes_out(self):
         ana, ben, rec = [("Ana Ruiz", "ana@x.example")], [("Ben", "ben@x.example")], [("Northwind Recruiting", "recruiting@northwind.example")]
-        for words, who, want in ((DUES, [("Greta Wolf", "g@wolf.example")], True), (APPLY, rec, True), (FAIR, ana, True), ("Mail it to Ana. Don't send it to Ben.", ana, True), ("Mail it to Ana. Don't send it to Ben.", ben, False),
+        for words, who, want in ((DUES, [("Greta Wolf", "g@wolf.example")], True), (APPLY, rec, True), (FAIR, ana, True), ("Mail it to Ana. Don't send it to Ben.", ana, True), ("Send it to Jo. Wait, don't send it to Jo.", [("Jo", "jo@work.example")], False), ("Mail it to Ana. Don't send it to Ben.", ben, False),
                                  ("Send it to Ana, but don't send it yet", ana, False), ("Write Ana a mail with the PDF, only a draft", ana, False), ("Check the sums before sending it to Ana, then send it", ana, True), ("Send it to Ana, let me look before you send it", ana, False),
                                  ("Don't send Ben anything, just mail the list to Ana", ana, True), ("Draft it, don't send it. Okay, send it to Ana", ana, True),
                                  ("Schick Ana die Rechnung als PDF", ana, True), ("Schick Ana die Rechnung, aber schick sie noch nicht ab", ana, False), ("Mach die Rechnung fertig und schick sie an Ana, aber nichts an Ben", ana, True), ("Schreib Ana eine Mail mit der Rechnung im Anhang, nur als Entwurf", ana, False),
@@ -183,20 +187,55 @@ class Jobs(unittest.TestCase):
             self.batch(["minutes.odt"])
 
 
-class Several(unittest.TestCase):
-    """Three mails in one answer of the brain. The parts of pilot.py are in lab/onejob_test.py and lab/ledger_test.py."""
+class Several(ledger_test.Lab):
+    """Three mails in one answer of the brain."""
+
+    def answer(self, fails, *more):
+        """What became of the mails to Anna, Ole and Greta when the one to Ole raises that, then what the brain was told, and how it ended."""
+        mails = [dict(do="mail", act="write", to=x, subject="s", text="t", attach=[x + ".pdf"], send=True) for x in ("Anna", "Ole", "Greta")]
+        plans = [[mails[0], mails[1], *more, mails[2], dict(do="done", say="All three are sent.")], [dict(do="fail", say="One is missing.")]]
+        w, went = onejob_test.Form(fields=onejob_test.FIELDS, button="Build"), []
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), 2) - 1])
+        p.host.owner = lambda do: self if do == "mail" else None
+
+        def serve(step, window):
+            if step.get("to") == "Ole" or not step.get("to"):
+                raise fails
+            went.append(step["to"])
+            p.steps.append(dict(step))
+            return Outcome("done", f"Sent to {step['to']}.", "seen in Sent")
+        p.serve = serve
+        r = self.say(p, "Mail each of them their file", w)
+        return went, p.brain.prompts, r
+
+    def test_one_that_fails_does_not_hold_back_the_others(self):
+        for more in ((), (dict(do="mail", act="send"),)):
+            with self.subTest(more):
+                went, prompts, r = self.answer(pilot.Stop("the file chooser did not open"), *more)
+                self.assertEqual(went, ["Anna", "Greta"])
+                self.assertIn("the mail to Ole did not go out: the file chooser did not open", prompts[1])
+                self.assertNotEqual(r["status"], "done")
+
+    def test_one_that_nobody_saw_arrive(self):
+        went, prompts, r = self.answer(settled.Unsettled("unproven", "I'm not sure it went out."))
+        self.assertEqual(went, ["Anna", "Greta"])
+        self.assertIn("Do not send that one again", prompts[1])
 
     def test_who_did_not_get_it(self):
-        web = mailweb.Mailweb(Fake(terppilot=Fake(past=Fake(link="", job=1), report=""), addons={}))
+        web = mailweb.Mailweb(Fake(terppilot=Fake(past=Fake(link="", job=1), report="", order="mail each of them their file"), addons={}, order=""))
         a, b = ("Anna Berg", "anna@x.example"), ("Ole Dahl", "ole@x.example")
         web.mailbag()[1].append(([("ole@x.example", "")], "The file chooser did not open.", True))
-        self.assertIn("ole@x.example did not go out: The file chooser did not open.", web.unsent_mails())
+        self.assertIn("ole@x.example did not go out: The file chooser did not open.", web.ending(""))
         web.gone([a])
-        self.assertIn("did not go out", web.unsent_mails())
+        self.assertIn("did not go out", web.ending(""))
         web.mailbag()[1][:] = [([("Ole Dahl", "")], "x", False)]
-        self.assertIn("not sure", web.unsent_mails())
+        self.assertIn("for the mail to Ole Dahl, but I can't see whether it went out. Look in Sent", web.ending(""))
+        self.assertNotIn("did not go out", web.ending(""))
+        with self.assertRaises(settled.Unsettled):
+            web.twice([b])
+        web.twice([a])
         web.gone([b])
-        self.assertEqual((web.unsent_mails(), web.terppilot.report), ("", "Sent to Anna Berg and Ole Dahl."))
+        self.assertEqual((web.ending(""), web.terppilot.report), ("", "Sent to Anna Berg and Ole Dahl."))
         web.terppilot.past.job = 2
         web.gone([a])
         self.assertEqual(web.terppilot.report, "Sent to Anna Berg.")

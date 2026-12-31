@@ -115,7 +115,7 @@ class MailFiles(unittest.TestCase):
             program.draft = lambda full=False: ([('Ana', ADDRESS)], SUBJECT, TEXT)
             program.writing = (lambda: ({'window_id': 1}, Fake())) if program is web.app.bird else lambda: Fake(Attachments=Fake(Count=0), Recipients=Fake(Count=0))
             program.part = lambda root, ident: None
-            program.dispatch = lambda: w.click(button)
+            program.dispatch, program.arrival = lambda *a: w.click(button), lambda draft: None
         else:
             native = w
             if w.app == 'olk.exe':
@@ -141,7 +141,7 @@ class MailFiles(unittest.TestCase):
         b.draft = lambda full=False: ([('Ana', ADDRESS)], SUBJECT, TEXT)
         b.writing = lambda: ({'window_id': 7}, Fake())
         b.part = lambda root, ident: None
-        b.dispatch = lambda: w.did.append('sent')
+        b.dispatch = lambda *a: w.did.append('sent')
         said = self.h.order = self.h.terppilot.order = self.h.terppilot.goal = 'Attach report.pdf and send this email'
         rig = Rig(w, [dict(do='key', keys='ctrl+enter')], said, parts={'mailweb': self.web})
         self.assertEqual((w.did, rig.asked, self.h.cards), ([], [], []))
@@ -371,9 +371,10 @@ class MailFiles(unittest.TestCase):
         sent = []
         program.newest = lambda *a, **k: sent
         program.item = lambda m: item
-        def dispatch():
+        def dispatch(look, size):
             sent.append(Fake(id='AAMk1234', subject=item.Subject))
             self.page.events.append('send')
+            return look()
         program.dispatch = dispatch
         self.page.app = 'outlook.exe'
         self.order('Attach report.pdf and send it', ['report.pdf'])
