@@ -137,6 +137,7 @@ class Pilot(
         val known = linkedSetOf<String>().apply { addAll(recent) }
         /** What the phone was asked to do, for the brain. The lines say what came of it. */
         val performed = mutableListOf<String>()
+        val toldFindings = mutableListOf<String>()
         val englishLines = mutableListOf<String>()
         val shownLines = mutableListOf<String>()
         val englishResults = mutableListOf<String>()
@@ -887,7 +888,7 @@ class Pilot(
             if (usedModel || step.act != "app") validate(step)
             activeStepAct = step.act
             if (!restoring) {
-                held = step.told(shown?.row(step.id)?.label)
+                if (step.act != "tell") held = step.told(shown?.row(step.id)?.label)
                 heed()
             }
             if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
@@ -896,6 +897,20 @@ class Pilot(
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()
+                return
+            }
+            if (step.act == "tell") {
+                val raw = step.need("say")
+                if (toldFindings.size >= 8 || !Shade.canNarrate(raw)) return
+                val text = raw.flat.cut(280)
+                if (text.isBlank() || toldFindings.any { it.equals(text, ignoreCase = true) }) return
+                val expected = shown ?: return
+                val page = look().seen ?: return
+                if (!Shade.canNarrate(expected) || !Shade.canNarrate(page)) return
+                heed()
+                if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+                toldFindings.add(text)
+                emit(Event.Told(text))
                 return
             }
             val screenAction = step.act in actions
@@ -1306,6 +1321,7 @@ class Pilot(
             known.add(facts)
             if (facts.isNotBlank()) append("\nFacts ").append(facts.json)
             if (performed.isNotEmpty()) append("\nAlready performed, do not repeat ").append(performed.joinToString { it.json })
+            if (toldFindings.isNotEmpty()) append("\nFindings already emitted, playback unconfirmed ").append(toldFindings.joinToString { it.json })
             if (englishResults.isNotEmpty()) append("\nResults ").append(englishResults.joinToString { it.json })
             val current = shown
             if (startPack.isNotEmpty() && startApp.isNotBlank() && current != null &&
@@ -1507,17 +1523,22 @@ class Pilot(
             val reader = Steps { queue.addLast(it) }
             var ending: Step? = null
             val ran = mutableListOf<Step>()
+            val initialFindings = toldFindings.size
             suspend fun drain() {
                 while (queue.isNotEmpty() && ending == null) {
                     currentCoroutineContext().ensureActive()
                     val step = queue.removeFirst()
-                    if (step.act in endings || step.act in going) ending = step
-                        else {
+                    when (step.act) {
+                        in endings, in going -> ending = step
+                        // Findings have their own deduplication. A repeat must not discard the rest of the reply.
+                        "tell" -> act(step)
+                        else -> {
                             // Two teas are the same press twice. A second timer or the same words once more are a slip.
                             if (step.act !in again && step.raw in open) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
                             tried(step)
                             ran.add(step)
                         }
+                    }
                     if (englishLines.size >= 60) throw Unsure(Line(Line.Key.TOO_MANY_STEPS))
                 }
             }
@@ -1535,7 +1556,7 @@ class Pilot(
             // A press only goes through again if the page changed after the last one, and even then not for ever.
             val most = ran.filter { it.act != "scroll" }.maxOfOrNull { open.merge(it.raw, 1, Int::plus)!! } ?: 0
             if (most > 4) repairs = 2
-            if (ran.isEmpty() || most > 4) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
+            if ((ran.isEmpty() && toldFindings.size == initialFindings) || most > 4) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
             return unended
         }
 
@@ -1696,6 +1717,7 @@ class Pilot(
             "paste" -> if ("id" in raw && (int("id") ?: invalid()) < 0) invalid()
             "scroll" -> Way.of(need("way")) ?: invalid()
             "wait" -> if ((double("seconds") ?: invalid()) < 0) invalid()
+            "tell" -> need("say")
             "point", "swipe" -> {
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()

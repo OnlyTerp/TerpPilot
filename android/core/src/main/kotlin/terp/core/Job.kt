@@ -42,6 +42,8 @@ sealed interface Event {
     data class Numbers(val at: List<Box>) : Event
     /** A sentence of an answer that is still being written. */
     data class Said(val sentence: String) : Event
+    /** An intermediate finding. Playback depends on the user's settings and the voice. */
+    data class Told(val text: String) : Event
     /** For the log only: what was put right on the way. */
     data class Repair(val why: String) : Event
 }
