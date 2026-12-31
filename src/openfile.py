@@ -105,12 +105,17 @@ def box(window):
     if not fits(window):
         return None
     boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)] or unseen(window)
-    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    row = next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    if row and not row.get("unseen"):
+        import page
+        if (row.get("label") or "").strip() and row["label"].strip() == page.written(row["el"], 300).strip():
+            return dict(row, unseen=True)       # it has a size now and then, and still nothing but that sentence in it
+    return row
 
 
 def unseen(window):
     """The same boxes in a VS Code that has seen no screen reader, which is how nearly everybody has it: they have no size and no name there, and instead of their text
-    stands that the editor is not accessible. They take keys all the same, and copy."""
+    and their name stands that the editor is not accessible. They take keys all the same, and copy."""
     import page
     try:
         a, rows = page.client(), []
@@ -221,9 +226,10 @@ def note(window, by_hand=False):
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
     if not file.text.strip() and not file.blind:
         return ""
+    shows = "Its text is not in the list above, and these steps read all of it all the same" if file.blind else "Its box above shows only the first letters"
     if by_hand:
-        return f"\n{file.state()} Its box above shows only the first letters. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."
-    return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
+        return f"\n{file.state()} {shows}. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."
+    return (f"\n{file.state()} {shows}, so never say that something is not in it. What he wants decides the step:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'

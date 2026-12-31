@@ -283,7 +283,7 @@ class Editor:
         import playtest
         me, window = self.me, self.window
         r = window.cursor()
-        if not r and (box := openfile.box(window)) and box.get('unseen') and box['focused']:
+        if (box := openfile.box(window)) and box.get('unseen') and box['focused']:
             r = box
         if (not self.path or playtest.SECRET.search(self.path) or not r or not window.monaco(r)
                 or not window.url.startswith('vscode-file://vscode-app/')
@@ -545,4 +545,4 @@ class Editor:
             except (OSError, UnicodeError):
                 break
             time.sleep(.08)
-       
+        return False
