@@ -1,4 +1,5 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import importlib.util
 import json
 import os
 import sys
@@ -14,6 +15,70 @@ addon, host = load(__file__)
 window = SimpleNamespace(app="blender.exe", at=dict(pid=29, window_id=81))
 other = SimpleNamespace(app="notepad.exe", at=dict(pid=30, window_id=82))
 seen = []
+
+
+def file_changes():
+    """Blender loads a startup file before the first timer tick. File loads drop nonpersistent timers."""
+    timers = {}
+
+    def schedule(job, persistent=False):
+        assert job not in timers, "a second helper for the same mailbox"
+        timers[job] = persistent
+
+    hooks = SimpleNamespace(persistent=lambda fn: fn, load_pre=[], load_post=[], undo_pre=[], redo_pre=[], depsgraph_update_post=[])
+    app = SimpleNamespace(handlers=hooks, timers=SimpleNamespace(register=schedule, unregister=timers.pop, is_registered=timers.__contains__))
+    operators = set()
+    bpy = SimpleNamespace(app=app, context=SimpleNamespace(preferences=SimpleNamespace(addons={})), types=SimpleNamespace(Operator=object),
+                          utils=SimpleNamespace(register_class=operators.add, unregister_class=operators.remove))
+    path = Path(__file__).resolve().parents[2] / "kit" / "blender_pilot.py"
+    spec = importlib.util.spec_from_file_location("helper", path, submodule_search_locations=[])
+    bridge = importlib.util.module_from_spec(spec)
+    bridge.blender_props = None
+    modules = {"bpy": bpy, "bpy.app.handlers": hooks, "bmesh": SimpleNamespace(), "bpy_extras": SimpleNamespace(view3d_utils=None),
+               "mathutils": SimpleNamespace(Euler=None, Matrix=None, Vector=None), "numpy": SimpleNamespace(), "helper": bridge}
+
+    def load_file():
+        for fn in hooks.load_pre:
+            fn(None)
+        for fn, keep in list(timers.items()):
+            if not keep:
+                del timers[fn]
+        for fn in hooks.load_post:
+            fn(None)
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp), patch.dict(sys.modules, modules):
+        spec.loader.exec_module(bridge)
+        bridge.register()
+        load_file()
+        for job in list(timers):
+            if job() is None:
+                del timers[job]
+        marker = bridge.slot / "version"
+        assert marker.is_file(), "opening a .blend at startup lost the helper's ready signal"
+        assert list(timers) == [bridge.tick]
+        for reset in (False, True):
+            bridge.group["mark"] = "old"
+            pending = bridge.slot / "request"
+            pending.write_bytes(b"old scene")
+            if reset:
+                timers.clear()
+            load_file()
+            assert not pending.exists() and not bridge.group
+            assert list(timers) == [bridge.tick], "new or reverted file lost the mailbox"
+        for hooks_before in (hooks.undo_pre, hooks.redo_pre):
+            bridge.group["mark"] = "old"
+            for fn in hooks_before:
+                fn(None)
+            assert not bridge.group and list(timers) == [bridge.tick]
+        for _ in range(2):
+            bridge.unregister()
+            load_file()
+            assert not marker.exists() and not timers and not operators
+            bridge.register()
+        bridge.unregister()
+
+
+file_changes()
 
 
 def exchange(at, command):

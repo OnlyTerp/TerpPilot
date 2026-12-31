@@ -115,6 +115,36 @@ class InputTests(unittest.TestCase):
             self.assertEqual(h.where(), (20, 180))          # and his mouse is where he left it
         self.assertEqual([e for e in b.events if e[4] in (2, 4)], [])
 
+    def test_blender_waits_for_the_approved_window_after_yes(self):
+        import blender_setup as setup
+        window = types.SimpleNamespace(at=dict(window_id=7, pid=8))
+        clock = self.enterContext(patch.object(setup, "time"))
+        clock.monotonic.return_value = 0
+        def advance(seconds):
+            clock.monotonic.return_value += seconds
+        clock.sleep.side_effect = advance
+        native = self.enterContext(patch.object(setup, "native"))
+        native.kind.return_value = "GHOST_WindowClass"
+        native.titles.return_value = [(7, 8, "scene")]
+        self.enterContext(patch.object(setup.privacy, "program", return_value="blender.exe"))
+        self.enterContext(patch.object(setup.gaming, "keys_free"))
+        ready = self.enterContext(patch.object(setup, "ready", return_value=True))
+        native.u.GetForegroundWindow.side_effect = lambda: 9 if clock.monotonic() < .1 else 7
+        setup.install(window, {}, lambda: True)
+        self.assertLess(clock.monotonic(), .2)
+        ready.assert_called_once_with(8)
+        ready.reset_mock()
+        start = clock.monotonic()
+        native.u.GetForegroundWindow.side_effect = lambda: 9
+        with self.assertRaises(setup.pc.Trouble):
+            setup.install(window, {}, lambda: True)
+        self.assertAlmostEqual(clock.monotonic() - start, 3)
+        native.u.GetForegroundWindow.side_effect = lambda: 7
+        native.titles.return_value = [(7, 99, "scene")]
+        with self.assertRaises(setup.pc.Trouble):
+            setup.install(window, {}, lambda: True)
+        ready.assert_not_called()
+
     def test_the_helper_goes_beside_an_open_card(self):
         import blender_setup
         for card in (None, (50, 0, 150, 200)):

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / 'kit'
 BUNDLE = ROOT / 'addons' / 'blender' / 'bundle.toml'
 # Pin the whole list (including the manifest) before reading any path from it.
-DIGEST = 'c0cccae8f69f22a370490046927435ad1e3327a9ad45e32803df5ed5bce4543c'
+DIGEST = 'a4171d58833bde095cb528700379d24167a3253c47163b5987ab90d98e297b6a'
 FAILED = "I couldn't verify the helper in Blender. Check Preferences, Add-ons. I didn't send the edit."
 
 
@@ -60,7 +60,17 @@ def pack(archive, files):
         archive.writestr(name, data)
 
 
-def single(hwnd, pid):
+def single(hwnd, pid, check=None):
+    # Only the handoff from our approval card may wait for focus. Once a
+    # drop starts, a change of foreground must still stop it immediately.
+    if check:
+        end = time.monotonic() + 3
+        while native.u.GetForegroundWindow() != hwnd:
+            check()
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            time.sleep(min(.02, left))
     windows = [(h, p) for h, p, _ in native.titles() if native.kind(h) == 'GHOST_WindowClass']
     if windows != [(hwnd, pid)] or (privacy.program(pid) or '').casefold() != 'blender.exe' or native.u.GetForegroundWindow() != hwnd:
         raise pc.Trouble('Keep just one Blender window open and in front. I did not send the edit.')
@@ -96,7 +106,7 @@ def install(window, code, current):
         if not current() or native.title(hwnd) != title:
             raise pc.Trouble('The Blender request changed. I did not send the edit.')
 
-    single(hwnd, pid)
+    single(hwnd, pid, check)
     gaming.keys_free()
     check()
     if ready(pid):
