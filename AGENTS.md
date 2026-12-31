@@ -100,6 +100,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
+| `src/dataread.py` | looking into files, tables, Office files and folders without a window or a shell: what is private is refused, and nothing is ever written |
+| `src/cmdreceipt.py` | what a command left behind: how it ended or that nobody knows, its error lines wherever they stood, and whether the very same one just failed |
+| `src/condwait.py` | waiting for a text, a file or an answer in one or several places, without a model, until it holds, the time is up or the user says stop |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar: a line for the brain with such a question only |
