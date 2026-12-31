@@ -10,6 +10,7 @@ import borrow
 import codeapps
 import codepatch
 import codevalue
+import mandate
 import openfile
 from letgo import clock as time
 import pc
@@ -429,6 +430,8 @@ class Editor:
         if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
             return 'fail', 'I left the file alone.', calls
 
+        if not discard:
+            mandate.steered(me.host, self.path, new)
         document = pattern.DocumentRange.GetText(-1) if discard else file.shown
         if discard and document not in (text, text + '\n'):
             return 'fail', 'The editor changed. I did not paste.', calls
