@@ -64,6 +64,15 @@ class PilotDestinationTest {
     private fun items(first: Int) = (0..2).map { Row(it + 1, Kind.BUTTON, "Item " + (first + it)) }
     private val find = "Find item 7 in this list and select it."
 
+    private fun recyclingList(page: (Int) -> List<Row>): FakePhone = object : FakePhone(page(0)) {
+        var scrolls = 0
+        override fun scroll(way: Way, row: Row?) {
+            super.scroll(way, row)
+            scrolls++
+            rows = page(scrolls).mapIndexed { i, item -> item.copy(id = scrolls * 10 + i + 1) }
+        }
+    }
+
     @Test fun `quick scrolls wait for the moving rows and stop cancels the next one`() = runBlocking {
         for (stop in listOf(false, true)) {
             val moving = CompletableDeferred<Unit>()
@@ -110,6 +119,27 @@ class PilotDestinationTest {
         phone.onPress = { rows += Row(8, Kind.TEXT, "Selected 7") }
         assertEquals(Status.DONE, pilot(phone).run(find).status)
         assertEquals(listOf("scroll down", "press Item 7"), phone.did)
+    }
+
+    @Test fun `new row ids cannot keep a repeated or reversing list moving`() = runBlocking {
+        for (starts in listOf(listOf(1, 1), listOf(1, 3, 1), listOf(1, 3, 2))) {
+            val phone = recyclingList { items(starts[it]) }
+            assertEquals(Status.FAIL, pilot(phone).run(find).status)
+            assertEquals(List(starts.size - 1) { "scroll down" }, phone.did)
+        }
+    }
+
+    @Test fun `the twelfth scroll can reveal the requested item`() = runBlocking {
+        val phone = recyclingList { items(it + 1) }
+        phone.onPress = { replace(it.copy(selected = true)) }
+        assertEquals(Status.DONE, pilot(phone).run("Find item 15 and select it").status)
+        assertEquals(List(12) { "scroll down" } + "press Item 15", phone.did)
+    }
+
+    @Test fun `a second list on a later page rules out even a unique hit`() = runBlocking {
+        val phone = recyclingList { if (it == 0) items(1) else items(6) + Row(4, Kind.BUTTON, "Élément 9") }
+        assertEquals(Status.FAIL, pilot(phone).run(find).status)
+        assertEquals(listOf("scroll down"), phone.did)
     }
 
     @Test fun `a changed list or an ambiguous name never selects a neighbour`() = runBlocking {

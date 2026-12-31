@@ -347,12 +347,7 @@ class Pilot(
                     shown = page
                     if (item != null) {
                         val (label, number) = item.destructured
-                        val names = itemNames.firstOrNull { label.lowercase() in it }.orEmpty()
-                        val matches = page.rows.filter { !it.secret && it.kind.pressable }
-                            .mapNotNull { numberedRow.matchEntire(it.label)?.groupValues?.get(1) }
-                            .filter { it.lowercase() in names }.distinct()
-                        if (matches.size > 1) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
-                        return selectItem(page, matches.singleOrNull() ?: label, number, request.endsWith(" tap it", true))
+                        return selectItem(page, label, number, request.endsWith(" tap it", true))
                     }
                     if (position != null) {
                         // Without our own numbers, require one list visibly starting at one.
@@ -452,16 +447,26 @@ class Pilot(
             throw Unsure(Line(Line.Key.LIST_KEPT_CHANGING))
         }
 
-        suspend fun selectItem(origin: Seen, label: String, number: String, tap: Boolean = false): Outcome? {
+        suspend fun selectItem(origin: Seen, requested: String, number: String, tap: Boolean = false): Outcome? {
             val target = number.toInt()
-            val name = Regex("""${Regex.escape(label)} ([1-9][0-9]{0,5})""", RegexOption.IGNORE_CASE)
+            val names = itemNames.firstOrNull { requested.lowercase() in it } ?: setOf(requested.lowercase())
+            val maxScrolls = 12
+            var label = requested
             var page = origin
             var direction: String? = null
-            for (attempt in 1..12) {
+            var previous: List<Int>? = null
+            for (scrolls in 0..maxScrolls) {
+                var pageLabel: String? = null
                 val items = page.rows.mapNotNull { row ->
                     if (row.secret || !row.kind.pressable) return@mapNotNull null
-                    name.matchEntire(row.label)?.let { it.groupValues[1].toInt() to row }
+                    val (prefix, value) = numberedRow.matchEntire(row.label)?.destructured ?: return@mapNotNull null
+                    if (prefix.lowercase() !in names) return@mapNotNull null
+                    if (pageLabel != null && pageLabel != prefix) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
+                    pageLabel = prefix
+                    value.toInt() to row
                 }
+                if (scrolls == 0) label = pageLabel ?: return null
+                else if (!label.equals(pageLabel, true)) break
                 val hits = items.filter { it.first == target }
                 if (hits.size > 1) throw Trouble(Line(Line.Key.UNCLEAR_ITEM))
                 val row = hits.singleOrNull()?.second
@@ -488,14 +493,20 @@ class Pilot(
                     if (!selected && !confirmation) throw Unsure(Line(Line.Key.CONFIRM_SELECTION_FAILED))
                     return finish(Status.DONE, Line(Line.Key.SELECTED_ITEM, label, number))
                 }
-                if (items.size < 2 || items.zipWithNext().any { (a, b) -> b.first != a.first + 1 }) break
-                val way = if (target < items.first().first) "up" else "down"
-                if (direction != null && direction != way) break
+                if (scrolls == maxScrolls || items.size < 2) break
+                val numbers = items.map { it.first }
+                if (numbers.zipWithNext().any { (a, b) -> b != a + 1 }) throw Trouble(Line(Line.Key.UNCLEAR_LIST))
+                val way = if (target < numbers.first()) "up" else "down"
+                // The edge towards the target must advance even when every row gets a new id.
+                if (previous != null) {
+                    if (direction != way) break
+                    if (way == "down" && numbers.last() <= previous.last()) break
+                    if (way == "up" && numbers.first() >= previous.first()) break
+                }
+                previous = numbers
                 direction = way
                 act(Step("do" to "scroll", "way" to way))
-                val next = settled(origin)
-                if (page == next) break
-                page = next
+                page = settled(origin)
             }
             if (direction == null) return null
             throw Trouble(Line(Line.Key.ITEM_NOT_FOUND))
