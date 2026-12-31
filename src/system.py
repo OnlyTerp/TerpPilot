@@ -4411,7 +4411,7 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
                     raise Trouble("Please choose a local folder of your own for unpacking.")
                 if not (order and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
                     raise Declined("the user said no, so I left it packed")
-            return self.unpack(paths[0], folder or Path(paths[0]).parent)
+            return self.unpack(paths[0], folder)
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
@@ -4470,6 +4470,7 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
         return to
 
     def unpack(self, path, folder):
+        """folder: the place he named. Else it goes beside the zip, and next to a folder of that name that is there already."""
         self.halt = False
         members = {}
         to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members, before=lambda to, files: mandate.brings(self.host, to, files, to))
@@ -4536,8 +4537,8 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
                             e = Trouble(f"I couldn't check {os.path.basename(p)}.")
                         if len(paths) == 1 or isinstance(e, Declined):
                             raise e
-                        left = listed(called[i:])
-                        raise type(e)(f"{e}. I couldn't verify {left}. {i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) from e
+                        left = "" if self.halt or door.left() else f"I couldn't verify {listed(called[i:])}. "       # he stopped it himself: the others were not begun
+                        raise type(e)(f"{e}. {left}{i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) from e
         finally:
             if new:
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
