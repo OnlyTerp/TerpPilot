@@ -202,7 +202,7 @@ def plain():
     app.read = lambda: app; L.shortcut = lambda keys, *a: (setattr(app, "text", app.text + words()), dict(ok=True, text=""))[1]
     L.host = H = Fake(terppilot=L, said="", approve=lambda *a: True, addons={}, hands=Fake(call=lambda what, **k: (typed.append(k.get("text")), dict(ok=True, text=""))[1])); Y = system.System.__new__(system.System); Y.host, Y.clip = H, S
     said = why(lambda: Y.do_paste(dict(do="sys", act="paste", n=2), app)); check("an older text of two lines into a chat program: in one piece, not typed line by line", app.text.splitlines() == ["first line", "second line"] and not typed and words() == "his own words" and not said, f"{app.text!r} typed {typed} then {words()!r} {said}")
-    from injection_test import Native, Rig, READ         # the whole planner, and a program that is slow to read what it is to paste. The same words stand there already, so they prove nothing
+    from injection_test import Native, Rig         # the whole planner, and a program that is slow to read what it is to paste. The same words stand there already, so they prove nothing
     copies(T("hunter2"), (MARKS[0], b"\0")); until(lambda: S.now[0] == "private"); asked = []
     class Slow(list):
         def append(self, what):
@@ -212,7 +212,7 @@ def plain():
         def approve(s, what, item=""): asked.append((what, item)); return True
     app = Native(app="Chat.exe", title="Ada", text="first line\nsecond line"); app.did = Slow(); n = 1 + list(S.past).index("first line\r\nsecond line") + 1
     import chords; press, chords.press = chords.press, lambda window, keys, *a: window.did.append(keys)          # the window is made up, so nothing can really be pressed in it
-    try: Yes(app, [dict(do="sys", act="paste", n=n)], READ, clip=S)
+    try: Yes(app, [dict(do="sys", act="paste", n=n)], "Put the older text in here again", clip=S)
     finally: chords.press = press
     time.sleep(2.3); check("through the planner into a slow program: the older text goes in, never the password he copied last", app.words.split() == ["first", "line", "second", "line"] * 2 and words() == "hunter2" and len(asked) == 1 and len(app.did) == 1, f"{app.words!r} {app.did} asked {len(asked)} then {words()!r}"); S.close()
 

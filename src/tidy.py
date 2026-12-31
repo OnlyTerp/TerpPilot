@@ -566,7 +566,7 @@ def rename(pairs):
 
 
 # ---- zips ---------------------------------------------------------------------
-def unzip(path, stopped=lambda: False, *, folder=None, members=None):
+def unzip(path, stopped=lambda: False, *, folder=None, members=None, before=None):
     """A new folder of its own, beside the archive unless he named another place."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
@@ -600,6 +600,8 @@ def unzip(path, stopped=lambda: False, *, folder=None, members=None):
                 if name in files:
                     raise Trouble("two files would have the same name, so I left it packed")
                 files[name] = x.file_size
+        if before:                              # he sees some of them first
+            before(to, [(os.path.normpath(os.path.join(into, x.filename)), lambda x=x: z.read(x).decode("utf-8", "replace") if x.file_size < 1 << 20 else " " * (1 << 20)) for x in every if not x.is_dir()])
         mark = b""                              # Windows' mark that it came from the internet: what was in it did as well, and a program in there still has to get the usual warning
         with contextlib.suppress(OSError), open(path + ":Zone.Identifier", "rb") as f:
             mark = f.read(1 << 16)

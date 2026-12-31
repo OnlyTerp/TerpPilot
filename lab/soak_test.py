@@ -336,6 +336,7 @@ def over():
     put([note("no"), end]); look = s.desktop.current; begun = threading.Event(); s.desktop.current = lambda: (begun.set(), time.sleep(.5), look())[2]; a = later(s, "open it"); begun.wait(5); s.stop(); r = a(10); s.desktop.current = look; time.sleep(.5)
     check("Stop in the first moment, while the window is still being found: nothing runs", r and r[0] == "stopped" and did == [], (r, did))
 
+    import mandate; mandate.TABLE |= dict.fromkeys(("crawl", "crew"), {"*": mandate.LOOK})          # made-up kinds of steps
     halt = threading.Event(); s.host.addons["crawl"] = Fake(DO={"crawl"}, serve=lambda step, w: did.append("crawl") or halt.wait(20) and None, stop=halt.set, told=lambda s: "Crawling", around=lambda: "", quick=lambda *a: None, PROMPT="", close=lambda: None)
     put([dict(do="crawl"), note("after"), end]); t = time.time(); r = given_up("crawl", 1); s.host.addons.pop("crawl"); time.sleep(.5); check("an add-on that hangs in one step is told to stop, and that is the end of it", r[0] == "error" and "too long" in r[1] and told == [did] == [["crawl"]] and time.time() - t < 6, (r, did))
     ends = []; s.host.addons["workers"] = Fake(DO={"crew"}, serve=lambda step, w: did.append("crew") or time.sleep(2.5), stop=lambda: ends.append(1), told=lambda s: "Asking", around=lambda: "", quick=lambda *a: None, PROMPT="", close=lambda: None)

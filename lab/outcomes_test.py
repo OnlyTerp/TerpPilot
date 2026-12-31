@@ -11,6 +11,8 @@ if sys.platform != "win32":
     native.k.GetUserDefaultUILanguage = lambda: 0x409
 import extras, host, outcome
 from injection_test import Page, Rig
+import mandate
+mandate.TABLE |= dict.fromkeys(("board", "practise", "inner", "outer", "halves", "beside", "sam", "alex", "one", "two"), {"*": mandate.LOOK})          # made-up steps: the gate for what a brain writes is another test
 
 bad = []
 

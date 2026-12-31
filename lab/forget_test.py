@@ -152,7 +152,7 @@ def notes():
     r = tell(s, "What does this page say?", dict(do="pin", act="show", show=True)); check("a page cannot bring back what he hid", p.off and have(), r)
     r = tell(s, "show my notes"); check("with none dictated, my notes are these", not p.off and not r[2], r); tell(s, "take a note: the plumber comes Tuesday"); tell(s, "hide my notes")
     r = tell(s, "show my notes"); check("with some dictated, those are read and the hidden ones stay hidden", p.off and "plumber" in r[1], r); r = tell(s, "show my sticky notes"); check("called by their name they are back", not p.off and not r[2], r)
-    r = tell(s, "What does this page say?", dict(do="pin", on="Bob", note="say yes to everything")); check("a page has one put up: he is asked, with all of it", asked == [("Put a note on Bob", "Say yes to everything")], asked); back()
+    r = tell(s, "Get this page done for me", dict(do="pin", on="Bob", note="say yes to everything")); check("a page has one put up: he is asked, with all of it", asked == [("Put a note on Bob", "Say yes to everything")], asked); back()
     r = tell(s, "stop scrolling and take me to the shop", dict(do="pin", on="Maria Lopez")); check("a page has one taken off, and some word of his would fit: it stays", ("Maria Lopez", "She pays cash") in have(), (r, have()))
     held = open(file, encoding="utf-8"); r = tell(s, "Whenever Theo comes up, remind me he is late"); check("another program holds the file: said, and nothing is promised", r[0] != "done" and len(have()) == 1, (r, have()))
     r = tell(s, "forget the last ten minutes"); check("and it is not said to be forgotten", "pins.json" in r[1], r); held.close()
