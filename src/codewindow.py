@@ -146,6 +146,7 @@ def fingerprint(text):
 SETTLES = .15           # seconds after it moved its own cursor in which VS Code passes over a selection that comes from outside; it is 0.1 in its source
 TRIES = 3               # so often the old words alone are marked, then all of the file
 ROWS = 25               # up to so many lines are marked line by line, which leaves the rest of the file alone. For more it is all of it
+READS = frozenset({'ctrl+a', 'ctrl+c', 'left', 'ctrl+z', 'ctrl+y'})
 UNDOS = 60              # so many steps back are looked at for the text from before
 TYPED = 'You typed while I was writing. Your file is as before; type that again.'
 USED = 'You used the window while I was writing, so I stopped. Your file is as before. If you typed just then, type it again.'
@@ -230,13 +231,13 @@ class Editor:
 
     def begin(self, *keys):
         """All that takes time or can say no, before the first key."""
-        self.seen, self.had, self.cleared = self.inputs(), self.loose, frozenset()
+        self.seen, self.had = self.inputs(), self.loose
         self.start = self.seen if self.start is None else self.start
-        keys = 'ctrl+a', 'ctrl+c', 'left', 'ctrl+z', 'ctrl+y', *keys
-        for x in keys:
+        once = self.cleared & READS             # asking takes 40 ms for each, and in this box the answer for these stays the same
+        for x in (*READS - once, *keys):
             self.may(x)
         self.guard()
-        self.cleared = frozenset(keys)
+        self.cleared = READS | set(keys)
 
     def opening(self):
         """Right before the first key: until here nothing of his was touched."""
@@ -573,7 +574,7 @@ class Editor:
                     with letgo.through():
                         if self.box():
                             self.boxed = True
-                            self.cleared = frozenset({'escape'})
+                            self.cleared |= {'escape'}
                             self.key('escape', self.free)
                 except Exception:
                     pass
