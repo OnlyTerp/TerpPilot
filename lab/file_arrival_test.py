@@ -573,6 +573,35 @@ class Arrival(unittest.TestCase):
         self.s.do_file(step, self.w)
         self.assertEqual((short / self.file.name).read_bytes(), b'forest')
 
+    def test_later_names_do_not_extend_an_earlier_destination(self):
+        other = self.source / 'Taxes'
+        other.mkdir()
+        self.s.files.dirs[str(other)] = []
+        for more in ('and open the Taxes folder', 'and make a new folder', 'because the Downloads folder is full'):
+            with self.subTest(more=more):
+                self.execute('Copy pines.txt to my desktop ' + more, I.sys_('file', how='copy', to='Desktop', n=1))
+                self.assertEqual(self.dest.read_bytes(), b'forest')
+                self.dest.unlink()
+        for target, first, second in [('Desktop and then to the Taxes folder', 'Desktop', 'Taxes'),
+                                      ('the Taxes folder and to my desktop', 'Taxes', 'Desktop')]:
+            with self.subTest(target=target):
+                self.execute('Copy pines.txt to ' + target, *(I.sys_('file', how='copy', to=t, n=1) for t in (first, second)))
+                for copy in (self.dest, other / self.file.name):
+                    self.assertEqual(copy.read_bytes(), b'forest')
+                    copy.unlink()
+
+    def test_a_longer_name_in_another_action_is_not_the_source(self):
+        other = self.source / 'pines final.txt'
+        other.write_bytes(b'other')
+        self.execute('Copy pines to my desktop and open pines final', I.sys_('file', how='copy', to='Desktop', n=1))
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_an_unmatched_transfer_does_not_say_all_done(self):
+        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Downloads', n=1),
+                             dict(do='done', say='All done.'))
+        self.assertNotIn('All done', reply['say'])
+        self.assertFalse(self.dest.exists())
+
     def test_only_a_folder_on_disk_can_make_more_words_another_choice(self):
         for tail in ('because I need it for Ana', 'while I get coffee', 'real quick', 'as well', 'too'):
             self.s.found = [str(self.file)]

@@ -13,10 +13,10 @@ import words
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
 START = r'(?:hey,? )?(?:(?:can|could|would|will) you )?(?:please )?'
 PLACE = r'(?:over )?(?:to|into|onto|on|in) (?:the |my )?'
-ACTION = rf'(?i){START}(copy|move|shift|put a copy of) (?:(?:the )?files? )?'
-TRANSFER = re.compile(rf'{ACTION}(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
+TRANSFER_START = rf'(?i){START}(copy|move|shift|put a copy of) (?:(?:the )?files? )?'
+TRANSFER = re.compile(rf'{TRANSFER_START}(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
 # The extension and "folder" delimit both names, even in "to the Back to School folder".
-NAMED_FOLDER = re.compile(rf'{ACTION}("[^"]+"|[^",;]{{1,500}}?\.\w{{1,12}}) {PLACE}("[^"]+"|[^",;.]{{1,300}}?) folder\b')
+NAMED_FOLDER = re.compile(rf'{TRANSFER_START}("[^"]+"|[^",;]{{1,500}}?\.\w{{1,12}}) {PLACE}("[^"]+"|[^",;.]{{1,300}}?) folder\b')
 FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?:in|inside|under) (?:my |the )?({USUAL})(?: first)?,? (?:and |then )+(copy it|put a copy|move it) {PLACE}(.+)')
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
@@ -491,8 +491,10 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     spans = fits(text, possible, how, places, host, chosen)
     picked = isinstance(step, pointing.Pick) and step.token is not None
     if len(chosen) == 1 and not original and how not in ('paste', 'write', 'save') and not picked:
-        subject = re.split(r' (?:to|as|into) ', text, maxsplit=1)[0] if how == 'rename' else text
-        siblings(chosen[0], subject, places, source=True)
+        for start, end, group in spans:
+            if end and chosen[0] in group and text[start:end] != chosen[0].name.casefold():
+                check_stem(files, chosen[0], text, start, end)
+                break
     if original:
         spans = [(a, b, list(dict.fromkeys(original.get(p, p) for p in ps))) for a, b, ps in spans]
     if spans and not picked:
@@ -523,54 +525,58 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
         return check_target(text, Path(folder), files, spans, chosen, output)
 
 
-def bits(name):
-    return set(re.findall(r'[^\W_]+', name.casefold()))
+def disk_matches(files, path, matches, *, source=False, roots=False, local=False):
+    """Test actual names, not possible endings guessed from his sentence.
+    The index may be stale or may not have reached the chosen parent yet."""
+    hits = set()
+    if not local:
+        for d, rows in list(getattr(files, 'dirs', {}).items()):
+            if source:
+                for row in rows or ():
+                    if row[1] != 'folder' and matches(row[0].casefold()) and (p := Path(d, row[0])).is_file():
+                        hits.add(p)
+            elif matches(os.path.basename(d).casefold()) and os.path.isdir(d):
+                hits.add(Path(d))
+    parents = {path.parent}
+    if roots:
+        parents.update(p for group in files.places.values() for p in group)
+    for parent in parents:
+        try:
+            with os.scandir(parent) as entries:
+                for entry in entries:
+                    if matches(entry.name.casefold()) and (entry.is_file() if source else entry.is_dir()):
+                        hits.add(Path(entry.path))
+        except OSError as e:
+            if parent == path.parent:
+                raise Unmatched(f'I could not check {parent}. Nothing was changed.') from e
+    return sorted(hits)
 
 
-def siblings(path, text, places, *, source=False, alias=''):
-    """Only an existing, more specific name can contradict a short one.
-    Check the real parent even when the search never indexed that sibling."""
+def check_stem(files, path, text, start, end):
+    """A longer stem must cover this occurrence, not one in another instruction."""
     import small
-    leaf = (path.stem if source else alias or path.name).casefold()
-    if not leaf or source and next(mentions(text, path.name), None):
-        return
-    first = next(mentions(text, leaf), None)
-    if not first:
-        return
-    own = bits(leaf)
-    said = bits(text) - GENERIC if source else set()
-    longer = []
-    try:
-        with os.scandir(path.parent) as entries:
-            for entry in entries:
-                name = entry.name.casefold()
-                if name == path.name.casefold():
-                    continue
-                if source:
-                    name = os.path.splitext(name)[0]
-                if len(name) <= len(leaf) or leaf not in name:
-                    continue
-                if not next(mentions(text, name), None):
-                    if not source or not own < bits(name) <= said or re.search(r'\b(?:not|except|but|without)\b', text):
-                        continue
-                if (entry.is_file() if source else entry.is_dir()):
-                    longer.append(Path(entry.path))
-        if alias in places:
-            # A bare "Desktop and Save" can also live in Documents.
-            whole = re.split(r'[,;!?"\u201d]', text[first.start():], maxsplit=1)[0].rstrip('. ')
-            cuts = [m.start() for m in re.finditer(r' (?:and|then|folder)\b', whole) if m.start() > len(leaf)]
-            for root in {Path(p) for roots in places.values() for p in roots}:
-                for end in (*cuts, len(whole)):
-                    if end > len(leaf) and '/' not in whole[:end] and (root / whole[:end]).is_dir():
-                        longer.append(root / whole[:end])
-    except OSError as e:
-        raise Unmatched(f'I could not check {path.parent}. Nothing was changed.') from e
-    if not longer:
-        return
-    kind = 'file' if source else 'folder'
-    if path.exists():
-        raise small.Which(f'Which {kind}? ' + choices([path, *dict.fromkeys(longer)]) + '?')
-    raise Unmatched(f'Use the whole {kind} name: ' + choices(longer))
+    leaf = text[start:end]
+
+    def longer(name):
+        if leaf not in name:
+            return False
+        stem = os.path.splitext(name)[0]
+        if len(stem) <= len(leaf):
+            return False
+        if any(m.start() <= start and end <= m.end() for m in mentions(text, stem)):
+            return True
+        # "the final report" also distinguishes report final from report.
+        if stem.startswith(leaf + ' '):
+            reverse = stem[len(leaf) + 1:] + ' ' + leaf
+            return any(m.end() == end for m in mentions(text, reverse))
+        return False
+
+    if others := disk_matches(files, path, longer, source=True, local=text[:start].endswith('/')):
+        raise small.Which('Which file? ' + choices([path, *others]) + '?')
+
+
+def begins(rest, name):
+    return bool(name) and rest.startswith(name) and not re.match(r'[\w/-]|\.\w', rest[len(name):])
 
 
 def check_target(text, folder, files, spans, chosen, output):
@@ -582,7 +588,7 @@ def check_target(text, folder, files, spans, chosen, output):
     # Only consider places *after* this name. A folder from an earlier
     # part (or a 'to' inside a filename) is not evidence for the target.
     tail = text[min(starts):] if starts else text
-    for m in re.finditer(r'\b(to|onto|into|on|in|as) (?:the |my )?(?:a )?(?:new )?(?:folder (?:called |named )?)?["\']?', tail):
+    for m in re.finditer(r'\b(to|onto|into|on|in|under|as) (?:the |my )?(?:a )?(?:new )?(?:folder (?:called |named )?|den ordner )?["\']?', tail):
         rest = tail[m.end():]
         if output and m[1] in ('to', 'as'):
             names = [f'{a}/{output.name.casefold()}' for a in aliases]
@@ -602,39 +608,48 @@ def check_target(text, folder, files, spans, chosen, output):
         if several and set(aliases).intersection(re.findall(USUAL, several[0])):
             return True
         known = re.match(rf'({USUAL})(?=$|[ /.,!"?])', rest)
-        literal = re.match(r'([^,;!?"]{1,240}?) folder\b', rest)
-        if literal and (root := re.match(rf' (?:in|on|inside|under) (?:my |the )?({USUAL})\b', rest[literal.end():])):
-            rest = f'{root[1]}/{literal[1]}'
-            known = root
-        match = next((a for a in aliases if rest.startswith(a) and not re.match(r'[\w/-]', rest[len(a):])), '')
+        match = next((a for a in aliases if begins(rest, a)), '')
         if not match and folder.parent.name:
             nested = f'{folder.parent.name} {folder.name}'.casefold()
-            if rest.startswith(nested) and not re.match(r'[\w/-]', rest[len(nested):]) and there(files, nested) == folder:
-                match = nested
-        if not match and not known and not literal and m[1] in ('in', 'on'):
-            continue
+            if begins(rest, nested):
+                if there(files, nested) != folder:
+                    raise Unmatched('That is not the folder you named. Use the complete folder name and path.')
+                return True
         if match:
             suffix = rest[len(match):]
+            parent = re.match(rf' folder (?:in|on|inside|under) (?:my |the )?({USUAL})\b', suffix)
+            if parent and folder.parent not in places.get(parent[1], ()):
+                raise Unmatched('That is not the folder you named. Use the complete folder name and path.')
             if suffix and not re.match(r'^[,;!?"\u201d\']|^\.(?: |$)', suffix):
-                siblings(folder, rest, places, alias=match.rsplit('/', 1)[-1])
+                leaf = match.rsplit('/', 1)[-1]
+                here = rest[len(match) - len(leaf):]
+                longer = disk_matches(files, folder, lambda name: len(name) > len(leaf) and begins(here, name),
+                                      roots=match in places, local='/' in match)
+                if longer:
+                    if folder.exists():
+                        raise small.Which('Which folder? ' + choices([folder, *longer]) + '?')
+                    raise Unmatched('Use the whole folder name: ' + choices(longer))
                 if JOINS.match(suffix) and not folder.exists():
                     raise small.Which('What is the full name of the folder to create?')
-            if match not in places and '/' not in match:
-                same = [Path(d) for d in getattr(files, 'dirs', ()) if os.path.basename(d).casefold() == match and os.path.isdir(d)]
+            if not parent and match not in places and '/' not in match:
+                same = [Path(d) for d in list(getattr(files, 'dirs', ())) if os.path.basename(d).casefold() == match and os.path.isdir(d)]
                 if len(same) > 1:
                     raise small.Which('Which folder? ' + choices(same))
-            if not literal or literal[1] == match or rest == match or suffix.startswith(' folder'):
-                return True
-        if known and (inside := re.match(rf'(?:{USUAL})(?:,| folder,?|/) ?([^,;!?"]+)', rest)) and folder.name.casefold() == inside[1].strip() and folder.parent in places.get(known[1], ()):
             return True
-        if known:
-            raise Unmatched('That is not the folder you named. Use the complete folder name and path.')
-        named = [d for d in map(Path, getattr(files, 'dirs', ())) if d.name and rest.startswith(d.name.casefold()) and not re.match(r'[\w/-]', rest[len(d.name):]) and d.is_dir()]
-        if named and folder not in named:
-            longest = max(len(d.name) for d in named)
-            raise Unmatched('That is not the folder you named. Use ' + choices([d for d in named if len(d.name) == longest]))
-    if not any(folder in roots for roots in places.values()):
-        siblings(folder, tail, places)
+        if known and folder.parent in places.get(known[1], ()):
+            if any(begins(rest, known[1] + sep + folder.name.casefold()) for sep in (', ', ' folder, ', ' folder ')):
+                return True
+        if not known and m[1] in ('in', 'on'):
+            continue
+        named = disk_matches(files, folder, lambda name: begins(rest, name), roots=True) if not known else []
+        if known or named:
+            # A second destination of this same source is joined directly to
+            # the first, not through another file or another verb.
+            length = len(known[1]) if known else max(len(d.name) for d in named)
+            if re.match(r'["\']?(?: folder)? and (?:then )?(?:to|into|onto|in|on) ', rest[length:]):
+                continue
+            hint = choices([d for d in named if len(d.name) == length]) or 'the complete folder name and path.'
+            raise Unmatched('That is not the folder you named. Use ' + hint)
 
 
 def check_folder(host, files, how, folder, source=None, paths=None):
