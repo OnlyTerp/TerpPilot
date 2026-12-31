@@ -287,6 +287,9 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             made.trials += 1
             why = judge(plan, proof)
         loose = unproven(plan, proof) if not why else []
+        # A little extra that he did not ask for ("shake when hurt") and that never came up is no reason to play it all again
+        his = {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', ' '.join([order, *(str(a.get('words')) for a in gameplan.rows(plan.form.get('asked')))]).casefold())}
+        loose = [x for x in loose if x[0][0] != 'rule' or gamelooks.stem(x[1].casefold().split()[0])[:5] in his]
         if turn or not any(key[0] == 'thing' and any(t['name'] == key[1] and (t['does'] in ACTS or t['does'] == 'roam' or t.get('shoots')) for t in plan['things']) for key, _ in loose):
             # Something to keep away from that the player kept away from. It stands there, so it stays: what was not seen of it is told
             there = {k.split('|')[1] for k in proof.get('cast') or {}}
@@ -309,6 +312,9 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
                 made.left.append(his_words(plan, str(t.get('name'))) or gameseen.in_words(str(t.get('name')), order))
             form = {k: form[k] for k in ('title', 'kind', 'theme', 'hero', 'goal') if k in form}
             ease = .8
+        elif why == 'could not win in time' and turn < 2 and plan['kind'] not in (*gameplan.WALKS, 'shower') and plan['levels'] > 2:
+            form.setdefault('set', {})['levels'] = 2      # nobody could finish that many of these
+            made.left.append(his_words(plan, 'levels') or f"{plan['levels']} levels")
         elif why and turn == 0:
             ease, seed = .84, 1                 # the same pieces, nearer together and in other places
         elif loose:
@@ -361,7 +367,7 @@ def invent(made, order, ask, trial, wishes, check=lambda: None, most=30):
     """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
     rules, end = [], time.monotonic() + most         # he waits for a game, not for the last of its extras
     # A look is no rule: "make it sunny" must not become a sun that shoots
-    looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped)\b', w)]
+    looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped|\w+-themed|themed|boardwalk|dunes|village|graveyard|factory|' + '|'.join(gameplan.THEMES) + r')\b', w)]
     made.left += looks
     wishes = [w for w in wishes if w not in looks]
     for wish in wishes[:2]:

@@ -1046,6 +1046,7 @@ func board():
 		"four.gd": bot_four()
 		"fishing.gd": bot_fishing()
 		"beams.gd": bot_beams()
+		"kick.gd": bot_kick()
 		"farm.gd": bot_farm()
 		"links.gd": bot_links()
 		"pipes.gd": bot_pipes()
@@ -1528,6 +1529,32 @@ func bot_pipes():
 		if world.cells[cell] != int(want[c]):
 			point(world.at(cell))
 			return
+
+func bot_kick():
+	if danger:
+		steer(Vector2(60, 95))
+		return
+	if not world.mine:
+		steer(world.ball + world.v * .15)
+		return
+	# Run up at the top or the bottom, and shoot into the other corner
+	var top: bool = (game.got + losses + ticks / 420) % 2 == 0
+	if world.hero.x > 800:
+		memory.back = true
+	elif world.hero.x < 660:
+		memory.back = false
+	if memory.get("back", false):
+		steer(Vector2(600, 130.0 if top else 422.0))
+	elif world.hero.x < 700 or absf(world.guard_y - (329 if top else 223)) < 62:
+		var line := 150.0 if top else 402.0
+		for one in world.others:
+			if one.at.x > world.hero.x - 10 and one.at.distance_to(world.hero) < 130 and absf(one.at.y - world.hero.y) < 60:
+				line = world.hero.y + (-90 if one.at.y > world.hero.y else 90)
+		steer(Vector2(760, clampf(line, 90, 480)))
+	else:
+		only([RIGHT, DOWN if top else UP])
+		if every(6):
+			tap(KEY_SPACE)
 
 func bot_farm():
 	if world.thief and not world.thief.off and world.thief.at.x < 800:

@@ -17,7 +17,7 @@ SAME = {'spacecraft': 'spaceship', 'ship': 'spaceship', 'space ship': 'spaceship
         'gemstone': 'gem', 'jewel': 'gem', 'crystal': 'gem', 'diamond': 'gem', 'boulder': 'rock', 'stone': 'rock', 'asteroid': 'rock', 'meteor': 'rock', 'blob': 'slime', 'box': 'crate', 'marble': 'ball', 'explorer': 'person', 'player': 'person', 'man': 'person', 'boy': 'kid', 'child': 'kid', 'princess': 'girl', 'treasure chest': 'chest', 'soccer ball': 'ball'}
 GETS = r'collect\w*|grab\w*|gather\w*|pick\w*|pick\w* up|catch\w*|caught|find\w*|found|take\w*|get\w*|snatch\w*|fetch\w*|snag\w*|scoop\w*|eat\w*|munch\w*|gobbl\w*'
 FLEES = r'avoid\w*|dodg\w*|evad\w*|escap\w*|watch\w* out(?: for)?|steer\w* around|weav\w*|keep\w* away|run\w* from|flee\w*'
-GOES = r'walk\w*|runs?|running (?:through|across|around|along|over)|explor\w*|wander\w*|moves?|moving (?:through|across|around|along|over)|travel\w*|roam\w*|go|goes|going|cross\w*|adventur\w*|journey\w*|navigat\w*'
+GOES = r'walk\w*|sneak\w*|creep\w*|tiptoe\w*|prowl\w*|slink\w*|runs?|running (?:through|across|around|along|over)|explor\w*|wander\w*|moves?|moving (?:through|across|around|along|over)|travel\w*|roam\w*|go|goes|going|cross\w*|adventur\w*|journey\w*|navigat\w*'
 
 
 def nouns(plan, proof):
@@ -121,6 +121,10 @@ def rules(plan, proof):
         (r'(?:colou?rful |rainbow |rows of )?bricks?(?: breaks?| wall)?', part == 'paddle' and p.get('style') == 'bricks' and did('beat', 'take', 'bounce'), 'the bricks stood in coloured rows and were broken'),
         (r'(?:(?:bounc|spinn|roll)\w+ )?balls?', part in ('paddle', 'pinball') and did('bounce', 'launch', 'bumper') and p.get('ball_look', 'ball') == 'ball', 'the ball flew over the screen'),
         (r'glow\w*(?= ball)', bool(p.get('ball_glows')), 'light goes with the ball'), (r'hoard\w*|(?:grow\w* )?(?:heaps?|piles?|hoards?)(?: that (?:grows?|gets? (?:higher|bigger))(?: over time)?)?', did('pile'), 'the heap got higher and higher'),
+        (r'(?:soccer|football|(?:ice )?hockey)(?: (?:pitch|field|rink|match|stadium))?|(?:past|against|with|by)?(?: ?(?:the|a) )?(?:goalies?|goalkeepers?|keepers?|goals?|nets?)', part == 'kick', 'it is played on a pitch with two goals, and one stands before the net'),
+        (r'dribbl\w*(?: (?:the |a )?(?:ball|puck))?(?: (?:past|around))?', did('dribble'), 'the hero ran with the ball at his feet'), (r'(?:shoot\w*|kick\w*|scor\w+)(?: (?:the |a )?(?:goals?|ball|puck|penalt(?:y|ies)))?', part == 'kick' and did('kick'), 'the hero shot and scored'),
+        (r'(?:soccer )?balls?|pucks?', part == 'kick', 'the ball is drawn and was shot'), (r'score ?board', part == 'kick', 'the scoreboard on the pitch counted the goals of both sides'), (r'match (?:clock|timer|time)', bool(plan['timer']) and 'clock' in course, 'the clock of the match ran down at the top'),
+        (r'ghosts?(?: (?:racer|car|kart|driver|rider|lap|run))?|rival(?= ghost)', did('ghost'), 'a see-through copy drove the best lap again beside the hero'),
         (r'flippers?', part == 'pinball' and did('flip'), 'the flippers hit the ball'), (r'bumpers?(?: that (?:light up|score points|bounce))?', did('bumper'), 'the ball hit the bumpers, they lit up and gave points'),
         (r'launcher|plunger', did('launch'), 'the ball was launched'), (r'drain(?: at the bottom)?', part == 'pinball' and did('hurt', 'lose'), 'a ball was lost between the flippers'),
         (r'(?:card )?flip(?:s|ping)?(?: animation| over)?(?: (?:for|on) each (?:card )?(?:reveal|card|turn))?|cards?|pairs?|match\w*|face-?down', part == 'cards' and did('flip'), 'the cards turned over one after the other'),
@@ -173,7 +177,7 @@ def proven(words, plan, proof):
 def rest(words, plan, proof):
     """What of his words is not covered, from the first such word to the last: "flies over a graveyard" when the pumpkin itself is there."""
     lines, left = looked(words, plan, proof)
-    return left if lines else ''
+    return re.sub(r'^(?:(?:through|across|around|over|in|on|at|along|into|by|with|of|to|from|and|a|an|the)\s+)+(?=\w)', '', left) if lines else ''
 
 
 def looked(words, plan, proof):

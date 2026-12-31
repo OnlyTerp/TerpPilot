@@ -106,6 +106,15 @@ class Plans(unittest.TestCase):
                     for path in re.findall(r'path="res://[^/]+/([^"]+)"', text):
                         self.assertIn(path, files, name)
 
+    def test_soccer_is_played_on_a_pitch(self):
+        # Before there was a pitch it became a walk round a meadow with a penguin
+        said = 'Make a top-down soccer game where a penguin dribbles past goalie seals, with a 60 second match clock, first to 4 goals'
+        plan = gameplan.compile({'kind': 'top-down', 'hero': {'name': 'penguin', 'look': 'penguin'}, 'things': [{'is': 'enemy', 'name': 'goalie seal', 'look': 'seal'}], 'set': {'timer': 60}}, said)
+        self.assertEqual((plan.kind_name, plan.parts['need'], plan.parts['keeper']['look'], plan['timer']), ('soccer', 4, 'seal', 80))
+        self.assertIn('kick.gd', gamelay.files(plan))
+        for other in ('Make a quiz about football', 'Make a 3D maze with a football', 'make an endless runner with a football player'):
+            self.assertNotEqual(gameplan.compile({'kind': 'quiz' if 'quiz' in other else '3D maze' if 'maze' in other else 'auto runner'}, other).kind_name, 'soccer', other)
+
     def test_he_named_the_view_himself(self):
         for said, kind, view in (('a 3D platformer', 'platformer', '3d'), ('a top-down space game', 'flying shooter', '2d'), ('a 3D racing game', 'racing', '3d')):
             plan = gameplan.compile({'kind': kind}, 'Make ' + said)

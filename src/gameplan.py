@@ -65,15 +65,16 @@ KINDS = {
     'tic tac toe': ('four', dict(row=3), 'score', 'three in a row against the computer'),
     'tower defence': ('tower', {}, 'beat', 'enemies walk a road in waves, you build and improve towers with gold'),
     'fishing': ('fishing', {}, 'collect', 'wait for a bite, hook it, tap in rhythm to reel in'),
+    'soccer': ('kick', {}, 'score', 'a ball game with two goals seen from above (soccer, football, hockey): dribble past defenders (enemies), shoot past the goalie; things: the goalie, the defenders, the ball or puck'),
     'farming': ('farm', {}, 'collect', 'beds only: plant, water, wait, harvest, sell, buy sunshine (with animals, a market or other chores take top-down)'),
     'rhythm': ('beat', {}, 'score', 'hit falling notes in time with the arrow keys'),
 }
-ALSO = {'3d downhill': '3D downhill', '3d runner': '3D downhill', 'runner': 'auto runner', 'endless runner': 'auto runner', 'maze': 'top-down maze', '3d': '3D world', 'topdown': 'top-down', 'dungeon crawler': 'dungeon', 'top-down dungeon': 'dungeon', 'shooter': 'falling things', 'space shooter': 'falling things', 'breakout': 'brick breaker',
+ALSO = {'football': 'soccer', 'hockey': 'soccer', '3d downhill': '3D downhill', '3d runner': '3D downhill', 'runner': 'auto runner', 'endless runner': 'auto runner', 'maze': 'top-down maze', '3d': '3D world', 'topdown': 'top-down', 'dungeon crawler': 'dungeon', 'top-down dungeon': 'dungeon', 'shooter': 'falling things', 'space shooter': 'falling things', 'breakout': 'brick breaker',
         'sokoban': 'push puzzle', 'memory': 'memory cards', '2048': 'merge tiles', 'tetris': 'falling blocks', 'idle': 'clicker', 'frogger': 'road crossing', 'simon': 'repeat after me', 'tower defense': 'tower defence',
         'racing 3d': '3D racing', 'puzzle': 'push puzzle', 'arcade': 'falling things', 'idle clicker': 'clicker', 'whack a mole': 'whack', '3d racing': '3D racing', '3d platformer': '3D platformer', '3d maze': '3D maze', '3d world': '3D world'}
 THEMES = 'meadow farm garden forest sunset desert night space snow sea lake cave candy city neon kitchen school castle sky volcano haunted'.split()
 WALKS = {'trail', 'field'}
-SHOWS = {'pinball', 'sort', 'shower', 'crates', 'cross', 'clicker', 'pipes', 'farm'}        # the hero is drawn with what he carries here too
+SHOWS = {'pinball', 'sort', 'shower', 'crates', 'cross', 'clicker', 'pipes', 'farm', 'kick'}        # the hero is drawn with what he carries here too
 ROLES = dict(pickup='pickup', enemy='foe', hazard='hazard', boss='boss', friend='friend', companion='pal', shop='shop', checkpoint='post', hideout='hide', wind='zone', patch='patch', obstacle='block', chore='chore', stall='stall')
 DOES = dict(stand='still', patrol='patrol', hop='hop', fly='fly', swoop='swoop', chase='chase', wander='roam', roll='roll', sleep='sleep', fall='fall', circle='circle', race='lap')
 POWERS = {'heart': 'heal', 'shield': 'shield', 'speed': 'fast', 'high jump': 'high', 'double jump': 'jump', 'giant': 'big', 'tiny': 'small', 'time': 'time', 'star': 'star', 'key': 'key', 'magnet': 'magnet', 'triple shot': 'triple', 'wide paddle': 'wide'}
@@ -491,7 +492,7 @@ def compile(form, order='', seed=0):
     if options['music'] != 'none' and re.search(r'\bpiano\b', low):
         options['music'] = 'piano'
     without = form.get('without') if isinstance(form.get('without'), list) else ()
-    if 'ghost' not in without and (extras.get('ghost') or re.search(r'\bghosts?\b[^.]*\b(?:best|fastest|last|previous|lap|record)\b|\b(?:best|fastest|last|previous)\b[^.]*\bghosts?\b', low)) and walks:
+    if 'ghost' not in without and (extras.get('ghost') or re.search(r'\bghosts?\b[^.]*\b(?:best|fastest|last|previous|lap|record)\b|\b(?:best|fastest|last|previous)\b[^.]*\bghosts?\b', low) or frame.get('shape') == 'track' and re.search(r'\bghost (?:racer|car|kart|driver|rider|lap|run)s?\b', low)) and walks:
         options['ghost'] = options['watch'] = options['best'] = True
     if foggy := extras.get('fog') or re.search(r'\b(?:fog|foggy|mist|misty)\b', low):
         options['fog'] = 'thins' if 'thin' in str(foggy) or re.search(r'\b(?:fog|mist)\b[^.]*\b(?:thins?|clears?|lifts?|fades?)\b', low) else True
@@ -515,7 +516,7 @@ def compile(form, order='', seed=0):
         options['story'] = story
     if faster := number(extras.get('faster_every'), 0, 120, 0):
         options['hurry'] = max(5, faster)
-    if m := re.search(rf'\b(?:faster|quicker|speeds? up|harder)\b[^,.;]*?\b(?:every|each|per|after)(?: time)?(?: (\d+|{"|".join(NUMBERS)}|twenty|fifty|hundred))? (points?|scores?|[a-z]+)', low):
+    if m := re.search(rf'\b(?:faster|quicker|speeds? up|harder|speed (?:increases?|rises?|goes up)|increas\w* (?:the |its |in )?speed)\b[^,.;]*?\b(?:every|each|per|after)(?: time)?(?: (\d+|{"|".join(NUMBERS)}|twenty|fifty|hundred))? (points?|scores?|[a-z]+)', low):
         many_ = NUMBERS.get(m[1] or '') or dict(twenty=20, fifty=50, hundred=100).get(m[1]) or (int(m[1]) if (m[1] or '').isdigit() else 0)
         if m[2].startswith(('point', 'score')):
             options['hurry_by'] = dict(what='score', many=many_ or 10, said='points')
@@ -1006,7 +1007,7 @@ def board(plan, frame, form, given, dice, misses, order):
         good = [p for p in ('wide', 'heal', 'shield', 'fast', 'slow') if p in [t['power'] for t in gifts]]
         ball = next((t for t in things if re.search(r'ball|puck|egg|orb', t['name'].casefold())), None)
         brick = next((t for t in things if t is not ball and t['role'] in ('foe', 'pickup', 'hazard') and not t['power']), None)
-        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), rows=4, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=good or (['wide', 'heal'] if gifts or frame['style'] == 'bricks' else []), speed=300.0)
+        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), rows=4 if levels < 3 else 2, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=good or (['wide', 'heal'] if gifts or frame['style'] == 'bricks' else []), speed=300.0)
         if ball:
             out.update(ball_look=ball['look'], ball_tint=ball['tint'], ball_name=ball['name'])
         said = re.search(r'\bbounc\w*\s+(?:an?|the)\s+([a-z ]+?)\s+(?:against|off|into|to|at|on|around|between|and)\b', order.casefold())
@@ -1094,6 +1095,21 @@ def board(plan, frame, form, given, dice, misses, order):
             goal.update(name='nest', look='nest', tint='brown')
         answers = [';'.join(f'{spot},{turn}' for spot, turn in way.items()) for way in plan['ways']]
         out = dict(maps=Raw(f'PackedStringArray({lit(maps)[1:-1]})'), answers=Raw(f'PackedStringArray({lit(answers)[1:-1]})'), source=short(lamp), target=short(goal))
+    elif part == 'kick':
+        play = [t for t in things if t['role'] not in ('friend', 'pal', 'shop', 'post')]
+        last = next((t for t in play if re.search(r'goalie|keeper|goal ?tender', t['name'].casefold())), None)
+        ball = next((t for t in play if t is not last and re.search(r'\b(?:ball|puck)s?\b|ball$', t['name'].casefold())), None)
+        side = next((t for t in play if t in foes and t is not last and t is not ball), None)
+        iced = bool(re.search(r'\bhockey\b|\bice\b|\bpuck\b', order.casefold()))
+        # Against whom he plays when only the goalie was named: more of the same
+        side_ = short(side) if side else dict(name='defender', look=last['look'], tint=last['tint']) if last else dict(name='defender', look='person', tint='red' if hero['tint'] != 'red' else 'blue')
+        aim = re.search(rf'\b(\d+|{"|".join(NUMBERS)}) goals?\b|\bfirst to (\d+|{"|".join(NUMBERS)})\b', order.casefold())
+        said = (aim[1] or aim[2]) if aim else ''
+        out = dict(need=min(9, max(1, NUMBERS.get(said) or int(said))) if said else 3, foes=min(4, side['count']) if side else 2, foe=side_, keeper=short(last) if last else dict(name='goalie', look=side_['look'], tint='gold' if side_['tint'] != 'gold' else 'purple'),
+                   ball_look=ball['look'] if ball and ball['look'] != 'star' else 'puck' if iced else 'ball', ball_tint=ball['tint'] if ball else 'black' if iced else 'white', ice=iced)
+        if plan['timer']:
+            plan['timer'] = max(plan['timer'], 20 * out['need'])
+        goal.update(look=out['ball_look'], tint=out['ball_tint'])
     elif part == 'pinball':
         lamp = next((t for t in things if re.search('bumper|lamp|light', t['name'].casefold())), None) or first or dict(name='bumper', look='star', tint='pink')
         out = dict(need=min(1000, max(100, count or 200)) // 10 * 10, bumper=short(lamp))
@@ -1175,7 +1191,7 @@ def board(plan, frame, form, given, dice, misses, order):
             figure, tint = gamelooks.look(guest.get('look'), guest.get('name'), guest.get('color'), 'person')
             out['visitor'] = dict(name=name(guest['name']), look=figure, tint=tint)
         low = order.casefold()
-        if m := re.search(r'\b(?:an?|the|with|and)\s+((?:bonus |lucky |rare |special |surprise )?(?:golden|gold|rainbow|shiny|lucky|rare|bonus|special|giant|surprise)\s+[a-z]+)(?=[^,.]*\b(?:bonus|every|appears?|pops? up|now and then|sometimes|random\w*|flies by|shows? up|once)\b)|\b(?:an?|the|with|and)\s+((?:daily |hourly |random |surprise |lucky )?bonus (?:chest|gift|box|star|coin|egg|crate|present))\b', low):
+        if m := re.search(r'\b(?:an?|the|with|and)\s+((?:bonus |lucky |rare |special |surprise )?(?:golden|gold|rainbow|shiny|lucky|rare|bonus|special|giant|surprise)\s+[a-z]+)(?=[^,.]*\b(?:bonus|events?|every|appears?|pops? up|now and then|sometimes|random\w*|flies by|shows? up|once)\b)|\b(?:an?|the|with|and)\s+((?:daily |hourly |random |surprise |lucky )?bonus (?:chest|gift|box|star|coin|egg|crate|present))\b', low):
             said = re.search(r'every (\w+ )?(second|minute)s?', low[m.start():])
             every = (NUMBERS.get((said[1] or '').strip()) or number((said[1] or '').strip(), 1, 300, 1)) * (60 if said[2] == 'minute' else 1) if said else 25
             called = re.sub(r'^(?:(?:bonus|special|surprise|daily|hourly|random) )+', '', m[1] or m[2])
@@ -1265,6 +1281,10 @@ def seen_from(kind, order):
     """He named the view himself: then the kind has that view."""
     text = order.casefold()
     part, frame, *_ = KINDS[kind]
+    if kind == 'sliding tiles' and re.search(r'\brotat\w*|\bturn\w* (?:the |some )?(?:pieces|tiles|pipes)', text):
+        return 'pipes'
+    if part in ('field', 'trail', 'shower', 'paddle') and re.search(r'\b(?:soccer|football|hockey|goalies?|goalkeepers?)\b', text) and not re.search(r'\b(?:3.?d|american|gridiron|touchdowns?|runner|maze)\b', text):
+        return 'soccer'
     if re.search(r'\b(?:3.?d|three.dimensional)\b', text) and frame.get('view', '2d') == '2d':
         return {'fishing': '3D fishing', 'platformer': '3D platformer', 'climbing platformer': '3D platformer', 'auto runner': '3D downhill', 'downhill': '3D downhill', 'racing': '3D racing', 'top-down maze': '3D maze', 'dungeon': '3D maze'}.get(kind) or guess(order)
     if kind == '3D platformer' and re.search(r'\bslid\w+ down|\bski\w*\b|\bsled|\bsnowboard|down\b.*\b(?:hill|slope|mountain)', text):
@@ -1288,7 +1308,7 @@ def guess(order):
     """The kind without any help, from his words."""
     text = order.casefold()
     for pattern, kind in ((r'first.person', 'first-person maze'), (r'\b3.?d\b.*maze|maze.*\b3.?d\b', '3D maze'), (r'\b3.?d\b.*(?:platform|jump|hop|climb)', '3D platformer'), (r'\b3.?d\b.*rac', '3D racing'), (r'\b3.?d\b.*fishing|fishing.*\b3.?d\b', '3D fishing'), (r'\b3.?d\b', '3D world'),
-                          (r'clicker|idle game', 'clicker'), (r'memory|pairs', 'memory cards'), (r'match.?(?:three|3)', 'match three'), (r'brick', 'brick breaker'), (r'pong', 'pong'), (r'pinball', 'pinball'), (r'snake', 'snake'), (r'sokoban|push', 'push puzzle'),
+                          (r'clicker|idle game', 'clicker'), (r'memory|pairs', 'memory cards'), (r'match.?(?:three|3)', 'match three'), (r'brick', 'brick breaker'), (r'soccer|football|hockey|goalkeeper|goalie', 'soccer'), (r'pong', 'pong'), (r'pinball', 'pinball'), (r'snake', 'snake'), (r'sokoban|push', 'push puzzle'),
                           (r'slid\w+ .*ice|ice .*slid', 'ice slide puzzle'), (r'mirror|beam', 'light beam puzzle'), (r'\bpipes?\b', 'pipes'), (r'recipe|right order', 'recipe order'), (r'\bsort(?:s|ing)?\b', 'sorting'), (r'puzzle', 'push puzzle'), (r'tower defen', 'tower defence'), (r'rac(?:e|ing)', 'racing'), (r'maze|dungeon', 'top-down maze'),
                           (r'top.?down', 'top-down'), (r'quiz|trivia', 'quiz'), (r'fishing', 'fishing'), (r'farm', 'farming'), (r'runner', 'auto runner'), (r'platform|jump', 'platformer'), (r'flap', 'flappy'), (r'cross\w* .*road|road', 'road crossing'),
                           (r'shoot|space|asteroid|dodg|catch|fall', 'falling things')):
@@ -1313,7 +1333,7 @@ def keys(plan):
             (f', {"F" if part == "trail" or "jump" in moves else "Space, F or a click"} shoots' if 'shoot' in moves else '')
     return 'keys: ' + dict(shower='arrow keys move' + (', Space shoots' if plan.parts.get('shooting') else ''), paddle='left and right arrow keys or the mouse move the paddle, Space throws the ball', snake='arrow keys turn', cross='arrow keys hop', flap='Space or a click flaps', crates='arrow keys, Z, R', cards='click a card, or arrows and Space',
                            gems='click two neighbours', tiles='click or arrow keys', beams='click a mirror to turn it', pipes='click a pipe to rotate it (or arrows and Space); R is the reset key', clicker='click or tap, or Space; number keys buy' + (', 0 for prestige' if plan.parts.get('prestige') else ''), moles='click or tap them, or keys 1 to 9', stack='Space or a click drops', quiz='click the answer or press its number', echo='click, or keys 1 to 4',
-                           drop='arrow keys move and turn, Space drops', tower='click a ring to build, click a tower to improve it', four='click', fishing='Space or a click', farm='arrow keys walk, Space plants, waters and harvests, B buys', pinball='left and right arrows for the two flippers, Space launches the ball', sort='number keys or a click' if plan.parts.get('style') == 'bins' else 'Space or a click takes one', beat='the four arrow keys').get(part, 'arrow keys') + '; P or Escape pauses; R starts again'
+                           drop='arrow keys move and turn, Space drops', tower='click a ring to build, click a tower to improve it', four='click', fishing='Space or a click', kick='arrow keys run, Space (or a click) shoots, with Up or Down into a corner', farm='arrow keys walk, Space plants, waters and harvests, B buys', pinball='left and right arrows for the two flippers, Space launches the ball', sort='number keys or a click' if plan.parts.get('style') == 'bins' else 'Space or a click takes one', beat='the four arrow keys').get(part, 'arrow keys') + '; P or Escape pauses; R starts again'
 
 
 def onscreen(plan):
@@ -1428,6 +1448,9 @@ def onscreen(plan):
         out.append(f'{p["row"]} in a row on a board, by turns against the computer')
     elif part == 'fishing':
         out.append(f'the {hero} fishes from a jetty: wait for the bite, hook it in time, then press in rhythm while a marker is in the green to reel in {called("fish")}')
+    elif part == 'kick':
+        out.append(f'a {"rink of ice" if p["ice"] else "green pitch"} with two goals, seen from above: the {hero} runs with the {"puck" if p["ice"] else "ball"} at his feet (dribbles) past {some(p["foes"], p["foe"]["name"])}, who take it away and shoot at the other goal, and shoots past the {p["keeper"]["name"]}, who moves up and down before the right goal')
+        out.append(f'a scoreboard on the pitch counts the goals of both sides; {p["need"]} goals win' + ('; a goal of the others costs a heart' if plan['lives'] else ''))
     elif part == 'farm':
         out.append(f'12 beds to plant with {called("crop")}, to water, to wait for and to harvest' + (f'; what is picked is carried to the {p["stall"]["name"]} and sold there, a gold counter' if p.get('stall') else '; each harvest is sold, a gold counter') + f' at the top shows the money; sunshine can be bought so that all grows faster')
         if p['pest']:

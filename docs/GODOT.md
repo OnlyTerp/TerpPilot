@@ -23,7 +23,7 @@ Then change it, also while the game runs in front: “Make it faster.” “More
 
 - **Walking about:** platformers (across, up a tower, or running by itself), top-down games, dungeons with rooms, mazes, mowing a field, races.
 - **In 3D:** worlds, islands to jump across, downhill runs, mazes, races, fishing off a pier, and mazes in first person.
-- **On one screen:** falling and flying shooters, invaders, brick breaker, pong, snake, road crossing, flappy, whack, stacking, rhythm, tower defence, fishing and farming.
+- **On one screen:** falling and flying shooters, invaders, brick breaker, pong, snake, road crossing, flappy, whack, stacking, rhythm, tower defence, fishing, farming and soccer (or hockey).
 - **Puzzles:** pushing crates, sliding on ice, pipes, connecting dots, mirrors, memory, match three, number tiles, lights, falling blocks, sorting on a conveyor belt, quizzes, connect four and tic tac toe.
 - **Clickers** with things to buy, customers and a prestige button.
 
