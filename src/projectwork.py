@@ -229,7 +229,7 @@ class Projectwork:
         (dict(do="project", act="switch", branch="feature/login"), '"new" makes that branch'),
         (dict(do="project", act="stash"), '"pop" brings it back, or with "file" one that was discarded'),
         (dict(do="project", act="commit", message="Fix the login"), 'His message, or "own":true. "staged":true for only those'),
-        (dict(do="project", act="delete", files=["old.txt"]), "Files or a folder into the Recycle Bin, never with a command"),
+        (dict(do="project", act="delete", files=["old"]), "Into the Recycle Bin, never with a command. files: as he calls them, also without the ending. It looks for them itself, so do not ask first"),
         (dict(do="project", act="restart"), "Stops the server in the terminal in front and starts it again with the same command"),
         fields="Take these before typing a git line. Files as he calls them.",
         isnt="a push, or the last change of a coding agent if he says it was the agent's (loop back).",
