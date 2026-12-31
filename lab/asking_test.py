@@ -276,6 +276,38 @@ class There(unittest.TestCase):
 
 
 class Written(unittest.TestCase):
+    def test_live_picture_export_uses_the_open_document(self):
+        picture = types.SimpleNamespace(app="gimp-3.0.exe")
+        part = exactfile.Exactfile(None)
+        step = part.quick('Export this image to "Grüne Wiese.jpg" at quality 83', picture)
+        self.assertEqual(step, dict(do="write", file="Grüne Wiese.jpg", quality=83))
+        for order in ("Don't export this as logo.png", "Export to card.png then delete it",
+                      "Export to disk.mp3", "Export the saved file to card.png", "Save the image as PNG to wrong.jpg"):
+            self.assertIsNone(part.quick(order, picture), order)
+        self.assertIsNone(part.quick("Export this as logo.png", types.SimpleNamespace(app="chrome.exe")))
+
+    def test_live_export_refuses_collisions_and_wrong_output(self):
+        from PIL import Image
+        import exportpath
+
+        with tempfile.TemporaryDirectory() as folder:
+            staged, target = Path(folder) / "part.png", Path(folder) / "his.png"
+            Image.new("RGBA", (8, 12), (12, 20, 24, 55)).save(staged)
+            proof = exportpath.picture(staged, "PNG", (8, 12), True)
+            for kind, size in (("JPEG", (8, 12)), ("PNG", (12, 8))):
+                with self.assertRaises(pc.Trouble):
+                    exportpath.picture(staged, kind, size, False)
+            target.write_bytes(b"his recent edit")
+            with self.assertRaises(pc.Trouble):
+                exportpath.publish(staged, target, proof, lambda: None, lambda: False)
+            self.assertEqual(target.read_bytes(), b"his recent edit")
+            Image.new("RGB", (8, 12)).save(staged)
+            with self.assertRaises(pc.Trouble):
+                exportpath.picture(staged, "PNG", (8, 12), True)
+            with self.assertRaises(pc.Trouble):
+                exportpath.publish(staged, Path(folder) / "empty.png", proof, lambda: None, lambda: False)
+            self.assertFalse((Path(folder) / "empty.png").exists())
+
     ROWS = [["Item", "Cost", "Day"], ["Rent & <gas>", 900, "2026-03-31"], ["Food  twice", 12.5, ""], ["Total", "=SUM(B2:B3)", ""]]
     TEXT = [["title", "Plan \u201cA\u201d"], ["heading 1", "Goals"], ["text", "One & two < three"], ["bullet", ["first", "second"]], ["table", [["A", "B"], ["1", "zwei"]]]]
     SLIDES = [dict(title="Why & how", points=["fast", "cheap"], notes="say hi"), dict(title="Only a title")]

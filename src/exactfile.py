@@ -16,6 +16,7 @@ import zipfile
 
 import effects
 import envelope
+import exportpath
 import files_kept
 import mandate
 import native
@@ -465,6 +466,7 @@ def keep(app, h, path, copy):
 
 class Exactfile:
     DO, PROMPT = {"write"}, ""                  # the planner is told in around, and only when his words are about a new file
+    WHOLE = True                                 # keep spelling, spaces and drive letters
 
     HOW = """A new document, table or slides under a name: write the file itself in one step, never cell by cell in the program. It is read back and opens by itself, so end with done and no checks:
 {"do":"write","file":"Budget.xlsx","in":"documents","rows":[["Item","Cost"],["Rent",900],["Total","=SUM(B2:B2)"]]}   also .ods, .csv. Numbers without quotes, dates as "2026-03-31", formulas in English. "sheet" names it; "sheets":[["Name",[rows]]] for several.
@@ -480,7 +482,7 @@ file: his own name and ending; without an ending the one of the program he named
         self.host, self.line = host, ""
 
     def quick(self, text, window):
-        return None                             # what goes into the file is for the planner to write down
+        return exportpath.quick(text, window)
 
     def around(self):
         me = self.host.terppilot
@@ -490,6 +492,8 @@ file: his own name and ending; without an ending the one of the program he named
         out = [self.HOW] if WANTS.search(said) else []
         if AS.search(said) and self.fits(window):
             out.append(self.KEEP)
+        if how := exportpath.how(window):
+            out.append(how)
         return "\n".join(out)
 
     def fits(self, window):
@@ -527,6 +531,9 @@ file: his own name and ending; without an ending the one of the program he named
         stem, end = os.path.splitext(base)
         end = end.lstrip(".").casefold()
         filled = any(step.get(k) for k in ("rows", "sheets", "text", "slides"))
+        if not filled and end in exportpath.kinds(window):
+            self.wrote, self.line = exportpath.save(self.host, window, step)
+            return None
         if not filled and end and self.fits(window):
             self.agreed(step, base)
             return self.other(step, window, folder, base, end)
