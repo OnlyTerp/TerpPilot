@@ -753,6 +753,7 @@ blank = "boşluk"
 "I could not see whether the step before that worked" = "Önceki adımın işe yarayıp yaramadığını göremedim"
 
 [tr.cards]
+"Play {} on W in {}" = "W ile {} oynat, sahne: {}"
 "Discard unsaved changes and restore the version on disk" = "Kaydedilmemiş değişiklikleri at ve diskteki sürümü geri getir"
 "Create {} beside {}" = "{} dosyasını {} yanında oluştur"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Geçici bir kopyada düzenleyicideki ve dışa aktarılan başlangıcı karşılaştır: {}, {} için"
@@ -1125,6 +1126,8 @@ blank = "boşluk"
 "Take a step out of {}" = "{} içinden bir adım çıkarmak"
 
 [tr.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kayıtlı sahneyi aynı dış kaynaklarla kopyala ve kopyayı aç"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Bu, oyununun kodunu senin adına, ayrı bir oyun profiliyle çalıştırır. Yalnızca bu projeye güveniyorsan devam et"
 "For repairs, read the named script and Workspace child names locally" = "Onarım için adı geçen betiği ve Workspace içindeki adları yerel olarak oku"

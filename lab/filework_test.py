@@ -196,6 +196,10 @@ class Files(unittest.TestCase):
         self.assertTrue((self.f.scratch() / "other.py").exists())
         self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
+        self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python ../scratch/job.py"))
+        self.f.seen.clear()
+        self.do("write", "scratch/job.py", text="print('made', 3 + 3)\n")
+        self.assertIn("made 6", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
 
     def test_a_program_with_a_window(self):

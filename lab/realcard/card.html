@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TerpPilot check</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The parts are those of ui/practice.html: one sentence is the biggest thing, lime means done. That window is always dark; this one also stands beside white programs, so it follows Windows. -->
+<style>
+:root{--lime:#b6ff3b;--done:#b6ff3b;--ink:#f4f6f0;--dim:#a6ac9f;--bg:#0c0e0a;--soft:rgba(255,255,255,.07);--more:rgba(255,255,255,.15);--hair:rgba(255,255,255,.09);color-scheme:dark light;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:light){:root{--done:#3f7300;--ink:#171b12;--dim:#5c6455;--bg:#f7f8f4;--soft:rgba(20,28,10,.07);--more:rgba(20,28,10,.13);--hair:rgba(20,28,10,.12)}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:default}
+:focus-visible{outline:2px solid var(--done);outline-offset:3px}
+#top{height:40px;-webkit-app-region:drag;padding:0 150px 0 24px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}#top b{color:var(--ink);font-weight:600}
+main{height:calc(100% - 40px);padding:clamp(4px,2vh,14px) 24px 20px;display:flex;flex-direction:column}
+#lead{font-size:16px;line-height:24px;color:var(--dim)}
+h1{font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:32px;line-height:1.16;font-weight:600;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere;margin-top:2px}h1:focus-visible{outline:0}
+.long h1{font-size:27px}.good h1{color:var(--done)}
+#note{color:var(--dim);margin-top:10px}#ask{font-size:18px;font-weight:600;margin-top:18px}
+#said{list-style:none;padding:0;margin-top:8px;flex:0 1 auto;min-height:0;overflow:auto;scrollbar-width:thin;font-size:15px;line-height:22px}#said li{display:flex;gap:9px;align-items:center}#said li:before{content:"";flex:none;width:6px;height:6px;margin:0 5px;border-radius:50%;background:var(--more)}
+#said li.got{color:var(--dim)}#said li.got:before{width:10px;height:5px;margin:-3px 3px 0;border-radius:0;background:none;border:solid var(--done);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+#box{flex:none;height:32px;margin-top:8px;width:100%;resize:none;overflow:hidden;font:inherit;font-size:14px;color:var(--dim);background:var(--soft);border:0;border-radius:10px;padding:5px 12px;user-select:text}#box:focus{outline:2px solid var(--done);outline-offset:-1px}
+#rows{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px;line-height:22px}#rows td{border-top:1px solid var(--hair);padding:2px 0}#rows td+td{text-align:right;color:var(--dim)}#rows .right td+td{color:var(--done);font-weight:600}#rows .wrong td+td{color:var(--ink);font-weight:600}
+#foot{color:var(--dim);font-size:13px;line-height:18px;margin-top:auto;padding-top:8px}
+#do{display:flex;gap:8px;margin-top:14px;flex:none}#foot[hidden]+#do{margin-top:auto;padding-top:10px}
+.b{height:36px;padding:0 16px;border-radius:18px;background:var(--soft);font-size:15px;font-weight:550;white-space:nowrap}.b:hover{background:var(--more)}.b:active{transform:scale(.98)}
+.b.go{background:var(--lime);color:#11160a;font-weight:650}.b.go:hover{background:#c8ff6e}.b.stop{margin-left:auto}.b:only-child{margin-left:0}
+.done h1{font-size:26px}.done #note{margin-top:4px;font-size:15px}.done.bad #note{color:var(--ink);font-weight:600}
+.prep h1:after,.clean h1:after{content:"";display:inline-block;width:10px;height:10px;margin-left:12px;border-radius:50%;background:var(--done);animation:on 1.4s ease-in-out infinite alternate}@keyframes on{from{opacity:.2}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (forced-colors:active){.b,#box{border:1px solid CanvasText}}
+</style></head>
+<body><div id="top"><b>TerpPilot check</b><span id="of"></span></div>
+<main><p id="lead"></p><h1 id="say" tabindex="-1"></h1><ul id="said"></ul><textarea id="box" aria-label="What TerpPilot types" spellcheck="false"></textarea><p id="note"></p><p id="ask"></p><table id="rows"></table><p id="foot"></p><div id="do"></div></main>
+<script>
+const $=i=>document.getElementById(i),k=new URLSearchParams(location.search).get('k'),q='?k='+encodeURIComponent(k);let seq=-1,screen='',step=0;
+const send=d=>fetch('/do'+q,{method:'POST',body:JSON.stringify(d)}).catch(()=>{});
+const el=(t,c,...x)=>{const e=document.createElement(t);if(c)e.className=c;e.append(...x);return e},put=(i,t)=>{$(i).textContent=t||'';$(i).hidden=!t};
+function show(s){const again=s.screen===screen&&s.n===step;screen=s.screen;step=s.n;document.body.className=s.screen+(s.say.length>34?' long':'')+(s.bad?' bad':'');
+ put('of',s.n?s.n+' of '+s.of:'');put('lead',s.lead);put('say',s.say);put('note',s.note);put('ask',s.ask);put('foot',s.foot);
+ $('said').hidden=$('box').hidden=!s.lines;$('said').replaceChildren(...(s.lines||[]).map((t,i)=>el('li',(s.ticks||[])[i]?'got':'',t)));
+ $('rows').hidden=!s.rows;$('rows').replaceChildren(...(s.rows||[]).map(([a,how,b])=>el('tr',how,el('td','',a),el('td','',b))));
+ if(again)return;
+ $('do').replaceChildren(...(s.buttons||[]).map(([id,t,go])=>{const b=el('button','b'+(go?' go':'')+(id==='stop'?' stop':''),t);b.type='button';b.onclick=()=>{b.disabled=true;send({press:id})};return b}));
+ if(s.box){$('box').value='';$('box').focus()}else $('say').focus({preventScroll:true})}
+$('box').oninput=()=>send({text:$('box').value});
+(async()=>{for(;;){try{const r=await fetch('/state'+q+'&n='+seq);const s=await r.json();if(s.seq!==seq){seq=s.seq;show(s)}}catch{await new Promise(r=>setTimeout(r,400))}}})();
+</script></body></html>

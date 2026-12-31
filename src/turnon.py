@@ -184,6 +184,22 @@ RULES = {key: re.compile(value) for key, value in RULES.items()}
 HERE = {key: re.compile(value) for key, value in HERE.items()}
 
 
+@functools.cache
+def blender():
+    """The shipped add-on's own reading of his words: four files of patterns, which import nothing but each other. Not the add-on: that is neither loaded nor asked while it is off."""
+    folder = extras.PLACES[0] / 'blender'
+    if not folder.is_dir() or extras.linked(folder):
+        return ()
+    import importlib
+    import sys
+    import types
+    package = types.ModuleType('_blender_words')
+    package.__path__ = [str(folder)]
+    sys.modules.setdefault(package.__name__, package)
+    spoken, jobs, sculpt = (importlib.import_module(f'{package.__name__}.{x}') for x in ('spoken', 'jobs', 'sculpt'))
+    return lambda text: (spoken.parse(text) or {}).get('action', 'undo') != 'undo', jobs.job, spoken.copy_request, spoken.transfer, lambda text: not jobs.reserved(text) and sculpt.wish(text)
+
+
 def match(text, window):
     if not text or len(text) > 200 or '\n' in text:
         return ''
@@ -209,7 +225,7 @@ def match(text, window):
         if (action := workbook.request(said)) and (here == 'office' or action not in ('slides', 'summary', 'combine')):
             return here
     elif here in HERE:
-        if HERE[here].fullmatch(said):
+        if HERE[here].fullmatch(said) or here == 'blender' and any(reads(translated if translated != text else tongue.en(text)) for reads in blender()):
             return here
         if here == 'editor':
             if re.fullmatch(r'what (?:have i changed|did i change)|show me my changes|am i behind', said):
@@ -366,6 +382,8 @@ def idle(s):
     """Called by the existing idle clock; do no window reads or polling of our own."""
     hwnd = s.desktop.front
     if not hwnd or s.pending or s.active or s.gone or s.asking.locked():
+        return
+    if (last := getattr(s, 'asked', (0, 0))[1]) and time.perf_counter() - last < 900:       # right behind a job of his an offer would look like a part of it
         return
     pid = owner(hwnd)
     name = program(privacy.program(pid)) if pid else ''
