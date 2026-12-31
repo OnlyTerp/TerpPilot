@@ -58,6 +58,8 @@ import hyper_world as _hyper_world
 import jev_system1 as _jev_s1
 import lesson_evolution as _lesson_evolution
 import rehearsal as _rehearsal
+import second_life as _second_life
+import shadow_mpc as _shadow_mpc
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1182,6 +1184,7 @@ class ReflexAPI:
         signal_fn: Any = None,
         world: _hyper_world.HyperWorld | None = None,
         jev: _jev_s1.JevSystemOne | None = None,
+        theories_file: Path | str | None = None,
     ) -> None:
         self._b = browser
         self._client = client
@@ -1195,6 +1198,8 @@ class ReflexAPI:
         self._signal_fn = signal_fn
         self.world: _hyper_world.HyperWorld = world if world is not None else _hyper_world.HyperWorld()
         self.jev: _jev_s1.JevSystemOne = jev if jev is not None else _jev_s1.JevSystemOne(shared_stats=client)
+        self._theories_file: Path | None = Path(theories_file) if theories_file else None
+        self._second_life = _second_life.SecondLifeExecutor(browser)
         self.last_debug_b64: str | None = None
         # Anchor baseline to the last DOM the Strategist actually saw so events arriving
         # during Strategist think-time NEVER fall into a Think-Gap Blind Spot!
@@ -1577,6 +1582,29 @@ class ReflexAPI:
         self.actions_taken += 2
         return self._b.choose_option(uid, str(option_pattern), scroll_steps=scroll_steps)
 
+    def click_verified(self, el_or_uid: dict[str, Any] | str, *, allow_retry_on_no_effect: bool = True) -> dict[str, Any]:
+        """Transactional SecondLife click: auto-clears occluders, regrounds churned UIDs, waits for enable, 0 risky double-fires."""
+        self._check()
+        self.actions_taken += 1
+        return self._second_life.click_verified(el_or_uid, allow_retry_on_no_effect=allow_retry_on_no_effect)
+
+    def fill_verified(self, el_or_uid: dict[str, Any] | str, value: str, *, submit: bool = False) -> dict[str, Any]:
+        """Transactional SecondLife fill: auto-regrounds, promotes inline cells/comboboxes, falls back to native typing on blur-revert."""
+        self._check()
+        self.actions_taken += 1
+        return self._second_life.fill_verified(el_or_uid, str(value), submit=submit)
+
+    def choose_verified(self, el_or_uid: dict[str, Any] | str, option_pattern: str) -> dict[str, Any]:
+        """Transactional SecondLife select/dropdown chooser with auto-reground and custom portal support."""
+        self._check()
+        self.actions_taken += 1
+        return self._second_life.choose_verified(el_or_uid, str(option_pattern))
+
+    def map_app(self, *, max_views: int = 8, settle_ms: int = 35, tabs_only: bool = True) -> dict[str, Any]:
+        """Zero-LLM read-only multi-tab topology X-Ray (discovers hidden alerts/controls and restores starting view)."""
+        self._check()
+        return _second_life.AppCartographer.map_app(self._b, max_views=max_views, settle_ms=settle_ms, tabs_only=tabs_only)
+
     def fill_form(self, spec: dict[str, Any], *, in_modal: bool | None = None) -> dict[str, Any]:
         """Declaratively fill & verify an entire multi-field form (inputs, selects, custom listboxes, checkboxes) in ONE call."""
         self._check()
@@ -1644,9 +1672,35 @@ class ReflexAPI:
         )
 
     def dream_surprise(self, *, err_thresh_px: float = 34.0) -> dict[str, Any]:
-        """Return latest PhysicsDream prediction-vs-reality error; escalate when `surprised` is True."""
+        """Return latest PhysicsDream prediction-vs-reality error; includes compact text tracks on surprise."""
         ents = [tr.to_dict() for tr in self.world._tracks.values()]
-        return self.world.dream.check_surprise(ents, err_thresh_px=err_thresh_px)
+        res = self.world.dream.check_surprise(ents, err_thresh_px=err_thresh_px)
+        if res.get("surprised"):
+            lines = ["RECENT TRACKS (id: (x,y) vx,vy):"]
+            for e in ents[:10]:
+                lines.append(
+                    f"  e{e.get('id')}=({float(e.get('cx', 0)):.1f},{float(e.get('cy', 0)):.1f}) "
+                    f"v=({float(e.get('vx', 0)):.1f},{float(e.get('vy', 0)):.1f})"
+                )
+            res["tracks_text"] = "\n".join(lines)
+        return res
+
+    def shadow(
+        self,
+        width: float = 800.0,
+        height: float = 600.0,
+        *,
+        dt: float = 1.0 / 60.0,
+        risk_aversion: float = 0.35,
+    ) -> _shadow_mpc.ShadowMPC:
+        """Create a <5 ms ShadowMPC (Analytic-Warmstarted Parliament + ActionID + Risk-Averse CVaR MPC)."""
+        return _shadow_mpc.ShadowMPC(
+            width,
+            height,
+            dt=dt,
+            risk_aversion=risk_aversion,
+            theories_file=self._theories_file,
+        )
 
     def mouse_move(self, x: float, y: float) -> dict[str, Any]:
         self._check()
@@ -1777,6 +1831,7 @@ def run_reflex_sandbox(
     prelude_code: str = "",
     world: _hyper_world.HyperWorld | None = None,
     jev: _jev_s1.JevSystemOne | None = None,
+    theories_file: Path | str | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -1797,6 +1852,7 @@ def run_reflex_sandbox(
         initial_dom=initial_dom,
         world=world,
         jev=jev,
+        theories_file=theories_file,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -1882,7 +1938,8 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
   - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}`
   - `api.install_observer()` / `api.drain_events()` / `api.wait_mutation(timeout_s=15, pattern=None)` / `api.on_dom_match(pattern, action_fn, timeout_s=30, rearm_fn=None)` -> Chrome `MutationObserver` push events (<2 ms).
   - `api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` / `api.wait_until(predicate, timeout_s=30, poll_ms=60)`
-  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.edit_inline_cell(el_or_uid, value, commit_key="Enter")` (click/double-click inline-editable cells that spawn temporary inputs) / `api.fill_verify(el_or_uid, value, blur=True)` / `api.choose(trigger_el_or_uid, option_regex)` (scrollable custom dropdowns) / `api.fill_form({label_regex: value})` / `api.peek_views([tab_patterns], return_to=...)` / `api.close_modals()` / `api.select_el(el_or_uid, option)`
+  - `api.click_verified(el_or_uid)` / `api.fill_verified(el_or_uid, value, submit=False)` / `api.choose_verified(el_or_uid, option_regex)` / `api.map_app(max_views=8)` (transactional SecondLife actions with auto-reground, occlusion clearing, enable wait, inline/combobox promotion, 0 risky double-fires, and read-only multi-tab X-Ray)
+  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.edit_inline_cell(el_or_uid, value, commit_key="Enter")` / `api.fill_verify(el_or_uid, value, blur=True)` / `api.choose(trigger_el_or_uid, option_regex)` / `api.fill_form({label_regex: value})` / `api.peek_views([tab_patterns], return_to=...)` / `api.close_modals()` / `api.select_el(el_or_uid, option)`
   - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
   - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
 
@@ -1904,7 +1961,8 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
   - `api.world.servo_to(api, measure_fn, target_val, dec_key="ArrowLeft", inc_key="ArrowRight", tol=2.0)` -> adaptive gain-scheduled damped proportional controller.
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)`
   - `api.dream(key_seq, entity_id=..., pos=..., vel=..., steps=30)` -> counterfactual future rollout under online-learned physics laws (drag, acceleration, key control, boundary bounce/wrap/stop).
-  - `api.dream_surprise(err_thresh_px=34.0)` -> compare predicted vs observed motion to detect broken assumptions or regime changes early.
+  - `api.dream_surprise(err_thresh_px=34.0)` -> compare predicted vs observed motion (returns compact `tracks_text` when surprised so you can infer missing laws in text).
+  - `mpc = api.shadow(width, height, dt=1/60)` -> Analytic-Warmstarted Parliament of Theories + Universal ActionID (velocity/glide/impulse+gravity) + internal wall-mask clearance + Risk-Averse CVaR MPC (`mpc.observe(...)`, `mpc.plan(...)`, `mpc.surprise_report()`).
   - `api.debug_frame(img, points=..., boxes=..., lines=..., caption=...)` -> annotate your script's detected geometry onto `img` so you can visually verify it on escalation.
   - Frame-0 canvas screenshots include a coordinate ruler and tracked motion/salient annotations paired with the `HYPERWORLD X-RAY` text digest.
 
@@ -2164,6 +2222,7 @@ class LiveAgent:
         rehearse_worlds: int = 2,
         rehearse_rounds: int = 2,
         lessons_file: Path | str | None = None,
+        theories_file: Path | str | None = None,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2178,6 +2237,7 @@ class LiveAgent:
         self.rehearse_worlds = max(1, int(rehearse_worlds))
         self.rehearse_rounds = max(1, int(rehearse_rounds))
         self.lessons_file = Path(lessons_file) if lessons_file else None
+        self.theories_file = Path(theories_file) if theories_file else None
         self._learned_block = (
             _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
             if self.lessons_file is not None
@@ -2192,6 +2252,7 @@ class LiveAgent:
         self._cortex: _cortex.CortexRuntime | None = None
         self.world: _hyper_world.HyperWorld = _hyper_world.HyperWorld()
         self.jev: _jev_s1.JevSystemOne = _jev_s1.JevSystemOne(shared_stats=client)
+        self._second_life = _second_life.SecondLifeExecutor(browser)
 
     def _stop_cortex(self) -> dict[str, Any] | None:
         cx = self._cortex
@@ -2204,21 +2265,30 @@ class LiveAgent:
         t = act.get("type")
         try:
             if t == "click_el":
-                r = self.browser.click_el(str(act["uid"]))
+                uid_s = str(act["uid"])
+                cur_el = next((e for e in (self.browser.sense_dom().get("elements") or []) if e.get("uid") == uid_s), None)
+                if cur_el is not None and (str(cur_el.get("tag") or "").lower() == "canvas" or str(cur_el.get("role") or "").lower() == "application"):
+                    r = self.browser.click_el(uid_s)
+                else:
+                    r = self._second_life.click_verified(uid_s, allow_retry_on_no_effect=True)
             elif t == "click":
                 r = self.browser.click(float(act["x"]), float(act["y"]))
             elif t == "fill_el":
-                r = self.browser.fill_el(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
+                r = self._second_life.fill_verified(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
             elif t == "fill_verify":
-                r = self.browser.fill_verify(str(act["uid"]), str(act.get("value", "")), blur=True, submit=bool(act.get("submit", False)))
+                r = self._second_life.fill_verified(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
             elif t == "edit_inline_cell":
-                r = self.browser.edit_inline_cell(str(act["uid"]), str(act.get("value", "")))
+                r = self._second_life.fill_verified(str(act["uid"]), str(act.get("value", "")))
             elif t == "choose":
-                r = self.browser.choose_option(str(act["uid"]), str(act.get("value", "")))
+                r = self._second_life.choose_verified(str(act["uid"]), str(act.get("value", "")))
             elif t == "select_el":
-                r = self.browser.select_el(str(act["uid"]), str(act.get("value", "")))
+                r = self._second_life.choose_verified(str(act["uid"]), str(act.get("value", "")))
             elif t == "close_modals":
-                r = self.browser.key("Escape", hold_ms=35)
+                r = self._second_life._dismiss_safe_obstruction(self.browser.sense_dom(), target_in_modal=False)
+                if not r.get("cleared"):
+                    r = self.browser.key("Escape", hold_ms=35)
+                else:
+                    r = {"ok": True, **r}
             elif t == "key":
                 r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 45)))
             elif t == "key_hold":
@@ -2696,6 +2766,7 @@ class LiveAgent:
                 prelude_code=prelude_code,
                 world=self.world,
                 jev=self.jev,
+                theories_file=self.theories_file,
             )
             self._trace("tier0_auto_run_end", {**{k: v for k, v in r0.items() if k != "logs"}, "log_tail": r0["logs"][-8:]})
             chk_d = self.browser.sense_dom()
@@ -2721,6 +2792,24 @@ class LiveAgent:
         if not tier0_note:
             self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
 
+        # Zero-LLM Turn-1 App Topology X-Ray on multi-tab non-canvas web apps (strictly safe read-only tabs)
+        xray_block = ""
+        has_big_canvas = bool(
+            dom.get("canvas")
+            and dom["canvas"].get("tag") == "canvas"
+            and dom["canvas"].get("area_ratio", 0) >= 0.15
+        )
+        if (not has_big_canvas) and any(str(e.get("role") or "").lower() == "tab" for e in (dom.get("elements") or [])):
+            try:
+                topo = _second_life.AppCartographer.map_app(self.browser, max_views=6, settle_ms=35, tabs_only=True)
+                xray_block = _second_life.AppCartographer.format_xray(topo)
+                if xray_block:
+                    self._trace("turn1_app_xray", {"views": topo.get("views_mapped"), "ms": topo.get("elapsed_ms")})
+                    dom = self.browser.sense_dom()
+                    last_seen_dom = dom
+            except Exception as exc:
+                self._trace("turn1_app_xray_skip", {"reason": str(exc)[:140]})
+
         started_note = (
             "\nSTATUS: `Start task` was ALREADY clicked by the harness and the live task/game is RUNNING RIGHT NOW! "
             "Do NOT look for a Start button and do NOT waste Turn 1 on a passive 'look' probe — act immediately!\n"
@@ -2734,6 +2823,8 @@ class LiveAgent:
                 "DO NOT rewrite these functions on Turn 1 — emit ONLY a 2-12 line `def run(api):` calling them with exact Frame-0/DOM-0 parameters so action begins in <2.5s!\n"
             )
         next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{tier0_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
+        if xray_block:
+            next_text += "\n\n" + xray_block
         if motion:
             hw_dig = motion.get("hyperworld_digest") or ""
             motion_compact = {k: v for k, v in motion.items() if k != "hyperworld_digest"}
@@ -2964,6 +3055,7 @@ class LiveAgent:
                     prelude_code=prelude_code,
                     world=self.world,
                     jev=self.jev,
+                    theories_file=self.theories_file,
                 )
                 debug_b64 = r.pop("debug_image_b64", None)
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
@@ -3019,6 +3111,7 @@ class LiveAgent:
                             signal_fn=sig_fn,
                             world=self.world,
                             jev=self.jev,
+                            theories_file=self.theories_file,
                         ),
                         validate_fn=validate_reflex_ast,
                         builtins_fn=_make_safe_builtins,
@@ -3336,6 +3429,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehearse-worlds", type=int, default=2, help="Independent practice worlds for pre-Start rehearsal.")
     parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
     parser.add_argument("--lessons-file", type=str, default="", help="Optional JSONL store of transfer-verified general lessons.")
+    parser.add_argument("--theories-file", type=str, default="", help="Optional JSONL store of transfer-verified executable ShadowParliament theories.")
     args = parser.parse_args(argv)
 
     if args.stay:
@@ -3391,6 +3485,7 @@ def main(argv: list[str] | None = None) -> int:
         rehearse_worlds=args.rehearse_worlds,
         rehearse_rounds=args.rehearse_rounds,
         lessons_file=Path(args.lessons_file) if args.lessons_file else None,
+        theories_file=Path(args.theories_file) if args.theories_file else None,
     )
 
     def _handle_sig(_sig: int, _frame: Any) -> None:

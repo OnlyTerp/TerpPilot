@@ -1674,3 +1674,23 @@ class LiveBrowser:
         self.cdp("Input.insertText", {"text": str(text)})
         self._record("type_text", {"len": len(str(text))})
         return {"ok": True}
+
+    def type_into_focused(
+        self,
+        value: str,
+        *,
+        clear: bool = True,
+        commit_key: str = "Tab",
+    ) -> dict[str, Any]:
+        """Clear and natively type into the currently focused element via CDP (defeats React/masked blur-reverts)."""
+        sval = str(value)
+        if clear:
+            self.cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+            self.cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+            self.key("Backspace", hold_ms=15)
+        if sval:
+            self.cdp("Input.insertText", {"text": sval})
+        if commit_key:
+            self.key(commit_key, hold_ms=20)
+        self._record("type_into_focused", {"len": len(sval), "commit_key": commit_key})
+        return {"ok": True, "len": len(sval)}
