@@ -55,6 +55,7 @@ from live_page import LiveBrowser, launch_isolated_chrome
 import cortex as _cortex
 import cortex_workflow as _workflow
 import hyper_world as _hyper_world
+import jev_system1 as _jev_s1
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1040,6 +1041,7 @@ class ReflexAPI:
         initial_dom: dict[str, Any] | None = None,
         signal_fn: Any = None,
         world: _hyper_world.HyperWorld | None = None,
+        jev: _jev_s1.JevSystemOne | None = None,
     ) -> None:
         self._b = browser
         self._client = client
@@ -1052,6 +1054,7 @@ class ReflexAPI:
         self._auto_escalate_new_buttons = auto_escalate_new_buttons
         self._signal_fn = signal_fn
         self.world: _hyper_world.HyperWorld = world if world is not None else _hyper_world.HyperWorld()
+        self.jev: _jev_s1.JevSystemOne = jev if jev is not None else _jev_s1.JevSystemOne(shared_stats=client)
         # Anchor baseline to the last DOM the Strategist actually saw so events arriving
         # during Strategist think-time NEVER fall into a Think-Gap Blind Spot!
         self.prev_dom: dict[str, Any] = initial_dom or {}
@@ -1543,6 +1546,7 @@ def run_reflex_sandbox(
     initial_dom: dict[str, Any] | None = None,
     prelude_code: str = "",
     world: _hyper_world.HyperWorld | None = None,
+    jev: _jev_s1.JevSystemOne | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -1562,6 +1566,7 @@ def run_reflex_sandbox(
         script_source=code,
         initial_dom=initial_dom,
         world=world,
+        jev=jev,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -1673,9 +1678,17 @@ Available `api` methods:
   - `dist = api.world.distance_transform(walkable_2d)` -> 2D chamfer wall-clearance map in **`0.12 ms`!**
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)` -> 4096-bit VSA associative episodic memory & live causal `Action -> Delta` kinematics (`api.world.kinematics`)!
   - **NOTE:** Frame-0 canvas screenshots sent to you include a crisp **Set-of-Motion-Objects (SoMO)** overlay (100 px coordinate ruler ticks, cyan `M#` velocity arrows, amber `S#` target boxes) paired with the exact `HYPERWORLD X-RAY` digest — read exact pixel coords, velocities, and RGBs directly from it!
+- **TypeSafe Jev 1.16 System-One Neural Cortex (`api.jev`, `~65 ms` warm, `$0.00002`/call, parallel batching!):**
+  - **ALWAYS prefer `api.jev` over `api.judge` or blind RGB guesses!** Jev 1.16 runs in **65 milliseconds** (15 Hz!) and evaluates many atomic questions in ONE parallel call over the same state/image:
+  - `locs = api.jev.locate(img, {"btn": "the Builder button on the toolbar", "exit": "the exit door", "actor": "the leading walking character"})` -> ONE **67 ms** call locates EVERY semantic object in `img` with paired null-case presence Nouls! Each entry gives `{present, p_present, cx, cy, x0, y0, x1, y1, w, h}` in exact pixel coordinates (feed straight into `api.click_canvas(cx, cy, meta)` or `api.world` trackers!).
+  - `r = api.jev.noul(state_dict_or_str, {"is_spoiler": "Does `msg` reveal a hidden route?", "is_urgent": "..."}, img=None)` -> ONE **60 ms** call returns calibrated `{p, yes, no, uncertain}` (thresholds 0.7/0.3) for ALL atomic questions simultaneously!
+  - `c = api.jev.choice(state, instructions, {"opt_a": "concrete meaning A", "opt_b": "concrete meaning B"}, img=None, null_question="Does any option apply?")` -> calibrated `{choice, confidence, probabilities, applicable_p}` in **60 ms**!
+  - `s = api.jev.score(state, instructions, ["level 0 desc", "level 1 desc", "level 2 desc"], img=None)` -> calibrated graded score in **60 ms**!
+  - `raw = api.jev.ask(state, questions_dict, images={"screen": img})` -> mix `noul`, `choice`, `score`, `box` in ONE speculative fan-out call!
+  - **JEV CRAFT RULES:** Give Jev atomic, concrete, observable judgments (NOT "what should I do next?") and make the decision in Python code; bundle all questions about the same state/frame into ONE call; always check `locs[k]["present"]` / `r["ok"]`!
 - Non-Blocking Dual-Loop Cortex (`deploy_cortex` + `patch_cortex`):
   - For continuous worlds where pausing while you think is fatal, use `deploy_cortex` with `def tick(api, state):` (runs continuously at 10-60 Hz in the background!). Call `api.signal("reason", info)` to wake yourself WITHOUT stopping `tick()`, then respond with `patch_cortex` to atomically hot-patch `state` or hot-swap `tick` with ZERO freeze frames!
-- Fast sub-second semantic oracle (ONLY when dynamic natural-language meaning must be judged on new text/items):
+- Fallback free-text semantic oracle (when you need free-text extraction rather than typed Jev 1.16 decisions):
   - `ans = api.judge(question, text="", img=None)` (cached automatically for identical text!)
 - Lifecycle:
   - `api.sleep(ms)` / `api.log(msg)` / `api.elapsed_s` / `api.remaining_s`
@@ -1959,6 +1972,7 @@ class LiveAgent:
         self._claude_canvas: ClaudeStreamSession | None = None
         self._cortex: _cortex.CortexRuntime | None = None
         self.world: _hyper_world.HyperWorld = _hyper_world.HyperWorld()
+        self.jev: _jev_s1.JevSystemOne = _jev_s1.JevSystemOne(shared_stats=client)
 
     def _stop_cortex(self) -> dict[str, Any] | None:
         cx = self._cortex
@@ -2146,6 +2160,13 @@ class LiveAgent:
             effort="low",
             shared_stats=self.client,
         )
+        # Pre-warm Jev 1.16 TLS keep-alive connection in background while clock=0.0s so live calls run in ~65ms!
+        if self.jev.available:
+            threading.Thread(
+                target=lambda: self.jev.noul("ready", "Is this text non-empty?", timeout_s=4.0),
+                name="tp-jev-warm",
+                daemon=True,
+            ).start()
         self.browser.wait_ready(timeout_s=6.0)
         prelude_code = ""
         prelude_plan = ""
@@ -2163,7 +2184,7 @@ class LiveAgent:
                     '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
                     "RULES FOR `prelude_code`:\n"
                     "- TIER-0 ZERO-MS LAUNCH (`def auto_run(api):`): Whenever the task is time-critical and self-calibratable from Frame 0 / DOM 0 (fast-moving canvas games, shooters, falling blocks, mazes, OR live event/breakout/cue/moderation watchers), name your entrypoint **`def auto_run(api):`**! The harness executes `auto_run(api)` AUTOMATICALLY AT `t=0.06s` (ZERO Turn-1 LLM delay — saving fast entities from crashing in the first 2-3s!).\n"
-                    "- Inside `auto_run(api)` / `solve(api, cfg)` (~40-90 lines max, ZERO hand-rolled pathfinding/raycasting/aim-oscillation/tetris bloat!): (1) USE THE COMPILED RUST `api.world` SOLVERS (`api.world.step(img)`, `api.world.plan_safe_path(...)`, `api.world.bounce_optics(...)`, `api.world.polyomino_drop(...)`, `api.world.servo_to(api, measure_fn, target, ...)` for zero-oscillation aiming/steering, `api.world.detect_grid(img)`), (2) NEVER hardcode guessed RGB color thresholds in `auto_run(api)` when the prompt doesn't specify exact colors — use color-agnostic `api.world.step(img)` (`api.world.layers`: 1=wall, 2=moving, 3=salient; `snap['moving']` with velocity & `tti_wall_s`, `snap['salient']`) + `api.world.detect_grid(img)` (and call `api.focus_canvas()` first for keyboard games!). If expected objects/controls aren't confidently detected within 1.5s (e.g. complex HUD/art style), IMMEDIATELY call `api.escalate('need_eyes: ' + api.world.digest_text())` so you inspect the SoMO screenshot right away instead of flying blind! (3) For continuous multi-entity simulations where pausing while thinking is fatal, prefer non-blocking `deploy_cortex` + `patch_cortex`! (4) Cap any sprite-arrival wait to <=8s with a 10s progress watchdog, and for mouse-driven HUD+sprite games verify HUD selection via `api.cv.pixel_hash`/`bbox_diff`, click `tr.predict(s, 0.08)`, and verify counter decrement within 150ms. (5) On web actions like Cancel/Delete/Submit, verify success by checking positive state/counter text (e.g. `(0)`, `cancelled`, `removed`, `committed`) even if the button stays visible in the DOM, and NEVER index `api.find(...)[0]` unchecked — use `api.first(...)` / `api.click_text(...)` / `api.fill_verify(...)` / `api.on_dom_match(...)`!\n"
+                    "- Inside `auto_run(api)` / `solve(api, cfg)` (~40-90 lines max, ZERO hand-rolled pathfinding/raycasting/aim-oscillation/tetris bloat!): (1) FUSE LAYER-0 RUST (`api.world.step(img)`, `api.world.plan_safe_path(...)`, `api.world.bounce_optics(...)`, `api.world.polyomino_drop(...)`, `api.world.servo_to(api, measure_fn, target, ...)` for zero-oscillation aiming/steering, `api.world.detect_grid(img)`) WITH LAYER-1 JEV 1.16 (`api.jev.locate(img, {...})` locates ALL semantic toolbar buttons/hazards/exits/targets/sprites on ANY unseen visual style in ONE 65ms call with paired presence checks; `api.jev.noul(...)` / `api.jev.choice(...)` evaluates batched semantic rules/spoilers/cues in 60ms for $0.00002!), (2) NEVER hardcode guessed RGB color thresholds in `auto_run(api)` when the prompt doesn't specify exact colors — ground semantic landmarks on Frame 0 via ONE `api.jev.locate(img, {...})` (65ms!) + track continuously via `api.world.step(img)` (1.4ms!) (and call `api.focus_canvas()` first for keyboard games!). If expected objects/controls aren't confidently detected within 1.5s, IMMEDIATELY call `api.escalate('need_eyes: ' + api.world.digest_text())` so you inspect the SoMO screenshot right away! (3) For continuous multi-entity simulations where pausing while thinking is fatal, prefer non-blocking `deploy_cortex` + `patch_cortex`! (4) Cap any sprite-arrival wait to <=8s with a 10s progress watchdog, and for mouse-driven HUD+sprite games locate HUD buttons via `api.jev.locate(img, ...)` + verify HUD selection via `api.cv.pixel_hash`/`bbox_diff`, click `tr.predict(s, 0.08)`, and verify counter decrement within 150ms. (5) On web actions like Cancel/Delete/Submit, verify success by checking positive state/counter text (e.g. `(0)`, `cancelled`, `removed`, `committed`) even if the button stays visible in the DOM, and NEVER index `api.find(...)[0]` unchecked — use `api.first(...)` / `api.click_text(...)` / `api.fill_verify(...)` / `api.on_dom_match(...)`!\n"
                     "- For complex multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"` (or write `def solve(api, cfg):` without `auto_run` so Fast-Spine inspects DOM 0 first).\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=95.0,
@@ -2242,6 +2263,7 @@ class LiveAgent:
                 initial_dom=self.browser.sense_dom(),
                 prelude_code=prelude_code,
                 world=self.world,
+                jev=self.jev,
             )
             self._trace("tier0_auto_run_end", {**{k: v for k, v in r0.items() if k != "logs"}, "log_tail": r0["logs"][-8:]})
             chk_d = self.browser.sense_dom()
@@ -2456,6 +2478,7 @@ class LiveAgent:
                     initial_dom=last_seen_dom,
                     prelude_code=prelude_code,
                     world=self.world,
+                    jev=self.jev,
                 )
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
                 want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 3 == 1)
@@ -2502,6 +2525,7 @@ class LiveAgent:
                             initial_dom=last_seen_dom,
                             signal_fn=sig_fn,
                             world=self.world,
+                            jev=self.jev,
                         ),
                         validate_fn=validate_reflex_ast,
                         builtins_fn=_make_safe_builtins,
@@ -2618,6 +2642,7 @@ class LiveAgent:
                 if self._claude_canvas is not None:
                     self._claude_canvas.close()
                     self._claude_canvas = None
+                self.jev.close()
             result = {
                 "ended_reason": ended_reason,
                 "summary": summary,

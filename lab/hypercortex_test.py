@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 import hyper_world as hw
+import jev_system1 as js1
 import live_page
 import live_reflex
 
@@ -446,6 +447,7 @@ def test_zero_contamination_guard() -> None:
     ]
     files = [
         ROOT / "src" / "hyper_world.py",
+        ROOT / "src" / "jev_system1.py",
         ROOT / "src" / "live_reflex.py",
         ROOT / "src" / "live_page.py",
         ROOT / "src" / "cortex.py",
@@ -462,9 +464,51 @@ def test_zero_contamination_guard() -> None:
     print(f"[PASS] zero_contamination_guard: 0 banned strings across {len(files)} core source files")
 
 
+def test_jev116_system_one_live() -> None:
+    jev = js1.JevSystemOne()
+    if not jev.available:
+        print("[SKIP] jev116_system_one_live: TYPESAFE_API_KEY not configured")
+        return
+    try:
+        from PIL import Image, ImageDraw
+        # Warmup + batched Noul + Choice + Vision Box locate with absent negative control
+        r_n = jev.noul(
+            {"alert": "Backup engineer declined. Escalate to secondary on-call immediately."},
+            {
+                "declined": "Did the backup engineer decline?",
+                "resolved": "Does `alert` say the incident is already resolved?",
+            },
+        )
+        assert r_n["ok"] and r_n["model"] == "jev-1.16.0", f"Bad Jev noul: {r_n}"
+        assert r_n["results"]["declined"]["yes"] and r_n["results"]["resolved"]["no"], f"Wrong noul: {r_n}"
+
+        im = Image.new("RGB", (320, 240), (14, 18, 28))
+        dr = ImageDraw.Draw(im)
+        dr.ellipse([210, 40, 260, 90], fill=(245, 40, 40))  # center=(235, 65)
+        arr = np.asarray(im, dtype=np.uint8)
+        loc = jev.locate(
+            arr,
+            {
+                "red_dot": "the red circle",
+                "blue_tri": "a blue triangle",  # negative control (absent!)
+            },
+        )
+        assert loc["_ok"] and loc["_model"] == "jev-1.16.0", f"Jev locate failed: {loc}"
+        assert loc["red_dot"]["present"] and abs(loc["red_dot"]["cx"] - 235) <= 18 and abs(loc["red_dot"]["cy"] - 65) <= 18, f"Inaccurate box: {loc}"
+        assert not loc["blue_tri"]["present"], f"Negative control hallucinated absent object: {loc['blue_tri']}"
+        print(
+            f"[PASS] jev116_system_one_live: model={loc['_model']} locate_ms={loc['_latency_ms']:.1f}ms "
+            f"red_dot=({loc['red_dot']['cx']},{loc['red_dot']['cy']}) absent_p={loc['blue_tri']['p_present']} "
+            f"cost=${jev.total_cost_usd:.6f}"
+        )
+    finally:
+        jev.close()
+
+
 if __name__ == "__main__":
     test_native_world_compiler_and_vsa()
     test_universal_native_solvers()
+    test_jev116_system_one_live()
     test_live_chrome_regressions_and_canvas_maze()
     test_zero_contamination_guard()
     print("\nALL HYPERCORTEX PROOFS PASSED!")
