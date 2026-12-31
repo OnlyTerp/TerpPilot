@@ -1,0 +1,27 @@
+name: mac-open-red
+on:
+  push:
+    branches: [omp/next-macopen]
+concurrency:
+  group: mac-open-red-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  red:
+    runs-on: macos-26
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: mac/.build
+          key: mac-open-${{ github.sha }}
+          restore-keys: mac-open-
+      - run: swift build --build-tests
+      - run: swift test --skip-build --no-parallel --filter OpenTargetRedTests
