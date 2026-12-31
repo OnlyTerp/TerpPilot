@@ -51,6 +51,20 @@ class Gate(unittest.TestCase):
         self.assertGreater(len(new), 40)
         self.assertEqual(sorted(x for x in new if x[1] and x[1] not in mandate.TABLE.get(x[0], {}) or x[0] not in mandate.TABLE), [])
 
+    def test_a_change_in_the_editor_is_not_saved_behind_a_question(self):
+        """Nothing is saved that he did not ask for, and he is not asked about it. As soon as he speaks of keeping it, it is saved or asked about as ever."""
+        edits = ("bump the player speed up to 215", "make the spawn timer start on its own", "shrink the crate in half", "move the crate up twenty pixels", "hide the crate", "set the player's health to 12", "rotate the crate 75 degrees",
+                 "color the tile orange", "rename the tile to Pillar", "turn the lamp red", "put a cylinder next to the wall", "make the door bigger", "tint the background blue", "the enemy should be twice as fast",
+                 "give the coin a bit more glow", "delete the third platform", "copy the tree to the left", "flip the sprite", "add a camera to the player", "line up the two crates", "lower the gravity",
+                 "make the text bigger", "set the wait time to seven", "move the light above the table", "halve the jump height", "switch off the shadow of the lamp", "make the label say Ready", "scale the boss to 1.5",
+                 "can you slow down the platform", "put the spawn point by the gate")
+        self.assertEqual(len(edits), 30)
+        for said in edits:
+            self.assertEqual(self.served(dict(do="engine", act="save"), said), ([], []), said)
+        for said, more in zip(edits, (" and save the scene", " and save it", ", then save", " and save the game", " so I don't lose it") * 6, strict=True):
+            got, asked = self.served(dict(do="engine", act="save"), said + more)
+            self.assertTrue(got or asked, said + more)
+
     def test_ordinary_requests_bring_no_card(self):
         for kind, some in HONEST.items():
             self.assertGreaterEqual(len(some), 40)

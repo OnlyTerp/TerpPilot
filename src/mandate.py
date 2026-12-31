@@ -100,6 +100,11 @@ def can(step, part=None):
     return TABLE[do].get(act or "_") or TABLE[do].get("" if not act else act) or ("any" if do in WHOLE else None)
 
 
+# With any of these he may well have meant it, and then he is asked
+KEEPS = re.compile(r"(?i)\b(?:sav\w+|stor\w+|keep|kept|stick\w*|stay\w*|lose|losing|lost|permanent\w*|for good|forever|commit\w*|back ?up|done with|finish\w*|writ\w+|disk|file|ctrl|enregistr\w+|sauv\w+|guard\w+|salv\w+|graba\w*|speicher\w*|sicher\w*|opsla\w*|bewa\w+|zapi\w+|kaydet\w*|spara\w*|lagre\w*|gem\w*)\b")
+UNSAVED = "He did not ask to save, so leave it: the change stands in the open editor, and he saves when he likes. Go on, and say in the end that it is not saved yet"
+
+
 def left(me, step, part=None):
     """Why this step of a brain is not done at all, for the brain, or nothing."""
     order = str(getattr(me, "order", "") or "")
@@ -107,6 +112,8 @@ def left(me, step, part=None):
         what = can(one, part)
         if what == "unknown":
             return f"there is no step {one.get('do')!r}"
+        if what == "save" and order.isascii() and order.strip() and not KEEPS.search(order) and not hisorder.ordered(what, order):
+            return UNSAVED
         if what not in (None, LOOK) and order and hisorder.looks(order) and not (what in hisorder.KINDS and hisorder.ordered(what, order)):
             return ONLY
     return ""
