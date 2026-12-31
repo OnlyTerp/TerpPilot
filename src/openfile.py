@@ -107,6 +107,8 @@ def script_input(window, step):
         target = getattr(window, "rows", {}).get(step.get("id")) or window.cursor()
         if target:
             return window.monaco(target)
+        if unlisted(window):
+            return True
     from bugmate import PROJECT_SOURCE
     title = window.title.removeprefix("Antigravity IDE - ").partition(" - ")[0].rstrip("* ")
     return os.path.splitext(title)[1].casefold() in PROJECT_SOURCE
@@ -133,7 +135,21 @@ def box(window):
     if not fits(window):
         return None
     boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
-    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None) or (None if boxes else unlisted(window))
+
+
+def unlisted(window):
+    """Without the mode for screen readers the box of the code is a point on the screen, so it is on no list of what the window shows. The keyboard is in it all the same."""
+    import page
+    if not (getattr(window, "at", None) or {}).get("window_id") or any(r.get("focused") for r in window.body):
+        return None
+    try:
+        client = page.client()
+        el = client.ElementFromHandle(window.at["window_id"]).FindFirst(4, client.CreatePropertyCondition(page.FOCUS, True))
+        if el and not el.CurrentIsPassword and el.CurrentClassName in BOXES:
+            return dict(role="Edit", label=el.CurrentName or "", el=el, id=None, value="", focused=True)
+    except (page.comtypes.COMError, ValueError, AttributeError):
+        pass
 
 
 def there(label):
@@ -299,6 +315,9 @@ def snapshot(editor):
         pattern = row['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
         shown = (pattern.DocumentRange.GetText(-1) or '').replace('\r\n', '\n')
         file = File(os.path.basename(path), path, shown, row)
+        client = page.client()
+        if its_name(row) != file.name and silent(row['el'], client, window.title, path):
+            file.shown, file.silent = '', True
         fill(file, None if editor.dirty else on_disk(path), editor.dirty)
     if file.silent:
         file.selection = editor.marked()

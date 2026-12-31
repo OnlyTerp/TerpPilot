@@ -123,6 +123,18 @@ class Silent(unittest.TestCase):
                     if known_:
                         self.assertEqual((file.text, file.whole, file.line), ('fee = 23\n', True, 3))
 
+    def test_its_box_is_too_small_for_the_list_and_is_found_by_the_keyboard(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'orders.py'
+            path.write_text('fee = 23\n')
+            w, client = self.tree(path, 'orders.py - shop - Visual Studio Code')
+            w.body, w.cursor = w.body[1:], lambda: None
+            with patch.object(page, 'client', lambda: client):
+                self.assertEqual((openfile.of(w).path, openfile.of(w).text), (str(path), 'fee = 23\n'))
+                self.assertTrue(openfile.script_input(w, dict(do='type', text='fee = 1')))
+                w.body.append(dict(role='Button', label='Run', focused=True))
+                self.assertIsNone(openfile.of(w))
+
     def test_what_is_not_saved_is_copied_and_never_taken_from_the_disk(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'orders.py'
