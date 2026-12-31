@@ -767,6 +767,7 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Play {} on W in {}" = "{} lejátszása a W billentyűre itt: {}"
 "Discard unsaved changes and restore the version on disk" = "A nem mentett módosítások elvetése és a lemezen lévő változat visszaállítása"
 "Create {} beside {}" = "{} létrehozása {} mellett"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "A szerkesztőbeli és az exportált indulás összehasonlítása ideiglenes másolatban: {}, ide: {}"
@@ -1139,6 +1140,8 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Take a step out of {}" = "Egy lépés kivétele ebből: {}"
 
 [hu.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "A beviteli szkript mentése a projektbe és csatolása csak az új modellhez:\n{}"
+"Save this input script in the project and attach it only to the new model" = "A beviteli szkript mentése a projektbe és csatolása csak az új modellhez"
 "Copy the saved scene, sharing its external resources, and open the copy" = "A mentett jelenet másolása ugyanazokkal a külső erőforrásokkal, és a másolat megnyitása"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Ez a játékod kódját a te nevedben futtatja, külön játékprofillal. Csak akkor folytasd, ha megbízol ebben a projektben"
 "For repairs, read the named script and Workspace child names locally" = "Javításhoz a megnevezett szkript és a Workspace elemneveinek helyi olvasása"

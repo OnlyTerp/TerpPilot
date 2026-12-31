@@ -1185,6 +1185,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "I could not see whether the step before that worked" = "No he podido ver si el paso anterior ha funcionado"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Play {} on W in {}" = "Reproducir {} con W en {}"
 "Discard unsaved changes and restore the version on disk" = "Descartar los cambios sin guardar y recuperar la versión del disco"
 "Create {} beside {}" = "Crear {} junto a {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Comparar el inicio en el editor y el exportado en una copia temporal: {} para {}"
@@ -1558,6 +1559,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Take a step out of {}" = "Quitar un paso de {}"
 
 [es.about]           # what stands below such a question, if this program wrote it. Never his own words: those stay to the letter
+"Save this input script in the project and attach it only to the new model:\n{}" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar la escena guardada, con los mismos recursos externos, y abrir la copia"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Esto ejecuta el código de tu juego en tu nombre, con un perfil de juego aparte. Sigue solo si confías en este proyecto"
 "For repairs, read the named script and Workspace child names locally" = "Para reparar, leer en local el script nombrado y los nombres de los elementos de Workspace"
@@ -2356,6 +2359,7 @@ every = ["jeden {d}", "{d}s"]
 "I could not see whether the step before that worked" = "Ich konnte nicht sehen, ob der Schritt davor geklappt hat"
 
 [de.cards]
+"Play {} on W in {}" = "{} auf W in {} abspielen"
 "Discard unsaved changes and restore the version on disk" = "Nicht gespeicherte Änderungen verwerfen und die Fassung auf der Festplatte zurückholen"
 "Create {} beside {}" = "{} neben {} anlegen"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Start im Editor und nach dem Export in einer vorläufigen Kopie vergleichen: {} für {}"
@@ -2728,6 +2732,8 @@ every = ["jeden {d}", "{d}s"]
 "Take a step out of {}" = "Einen Schritt aus {} nehmen"
 
 [de.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Die gespeicherte Szene kopieren, mit denselben externen Ressourcen, und die Kopie öffnen"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Dabei läuft der Code deines Spiels mit deinen Rechten und einem eigenen Spielprofil. Mach nur weiter, wenn du diesem Projekt vertraust"
 "For repairs, read the named script and Workspace child names locally" = "Für Reparaturen das genannte Skript und die Namen der Objekte im Workspace lokal lesen"
@@ -3527,6 +3533,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "I could not see whether the step before that worked" = "Je n'ai pas pu voir si l'étape d'avant a marché"
 
 [fr.cards]
+"Play {} on W in {}" = "Jouer {} avec W dans {}"
 "Discard unsaved changes and restore the version on disk" = "Abandonner les modifications non enregistrées et reprendre la version du disque"
 "Create {} beside {}" = "Créer {} à côté de {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Comparer le démarrage dans l'éditeur et après export dans une copie temporaire : {} pour {}"
@@ -3899,6 +3906,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Take a step out of {}" = "Retirer une étape de {}"
 
 [fr.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copier la scène enregistrée, avec les mêmes ressources externes, et ouvrir la copie"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Ceci exécute le code de ton jeu en ton nom, avec un profil de jeu séparé. Continue seulement si tu fais confiance à ce projet"
 "For repairs, read the named script and Workspace child names locally" = "Pour réparer, lire localement le script nommé et les noms des éléments de Workspace"
@@ -4699,6 +4708,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "I could not see whether the step before that worked" = "Não consegui ver se o passo anterior deu certo"
 
 [pt.cards]
+"Play {} on W in {}" = "Tocar {} com W em {}"
 "Discard unsaved changes and restore the version on disk" = "Descartar as alterações não guardadas e repor a versão do disco"
 "Create {} beside {}" = "Criar {} ao lado de {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Comparar o arranque no editor e exportado numa cópia temporária: {} para {}"
@@ -5071,6 +5081,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Take a step out of {}" = "Tirar um passo de {}"
 
 [pt.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar a cena guardada, com os mesmos recursos externos, e abrir a cópia"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Isto executa o código do teu jogo em teu nome, com um perfil de jogo à parte. Continua só se confias neste projeto"
 "For repairs, read the named script and Workspace child names locally" = "Para reparar, ler localmente o script indicado e os nomes dos elementos do Workspace"
@@ -5868,6 +5880,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "I could not see whether the step before that worked" = "Non ho potuto vedere se il passaggio precedente è riuscito"
 
 [it.cards]
+"Play {} on W in {}" = "Riprodurre {} con W in {}"
 "Discard unsaved changes and restore the version on disk" = "Scartare le modifiche non salvate e ripristinare la versione sul disco"
 "Create {} beside {}" = "Creare {} accanto a {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Confrontare l'avvio nell'editor e quello esportato in una copia temporanea: {} per {}"
@@ -6240,6 +6253,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Take a step out of {}" = "Togliere un passaggio da {}"
 
 [it.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiare la scena salvata, con le stesse risorse esterne, e aprire la copia"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Questo esegue il codice del tuo gioco a tuo nome, con un profilo di gioco separato. Continua solo se ti fidi di questo progetto"
 "For repairs, read the named script and Workspace child names locally" = "Per le riparazioni, leggere in locale lo script indicato e i nomi degli elementi di Workspace"

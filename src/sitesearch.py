@@ -305,7 +305,7 @@ class Sitesearch:
     DO, WHOLE = {"sitesearch"}, True            # WHOLE: quick() gets his words as they came, because "on this site" and "C++" matter here
     PROOF = "the page of results came up"
     PROMPT = """
-    {"do":"sitesearch","text":"red shoes"}     searches the site in front with its own search box, and says so when the site finds nothing"""
+    {"do":"sitesearch","text":"red shoes"}     searches the site in front with its own box"""
 
     def __init__(self, host):
         self.host, self.where, self.was = host, "", None        # was: the page before the search, to tell what is new

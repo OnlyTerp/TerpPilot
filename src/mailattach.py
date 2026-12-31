@@ -222,7 +222,7 @@ class Delivery:
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
-        to = ', '.join(mailstore.addressed([person]) for person in who)
+        to = ', '.join(mailstore.addressed([person])[0] for person in who)
         old = self.previous.files[:] if self.previous else []
         self.verify(old)
         lines = self.batch.card(to, subject, text)
@@ -260,7 +260,7 @@ def existing(web, step, window, program=None):
     surface = Surface(web, window, program)
     if surface.holds([]):
         previous = web.enclosed
-        if mailfiles.requested(getattr(web.terppilot, 'order', '')) or previous and previous.surface.place == surface.place and previous.draft == surface.draft():
+        if mailfiles.requested(mailfiles.meant(getattr(web.terppilot, 'order', ''), surface.draft()[0])) or previous and previous.surface.place == surface.place and previous.draft == surface.draft():
             raise Trouble('The requested files are missing. Use attach on the draft before sending.')
         return None
     return prepare(web, step, window, program)

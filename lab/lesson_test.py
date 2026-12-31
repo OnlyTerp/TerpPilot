@@ -136,7 +136,7 @@ def test_guide_pictures():
 
     with patch.object(threading.Thread, "start"):
         L = guide.Lesson(Bag(brain=lambda kind: client), "Save", None)
-    L.sight = Bag(blind=True, title="Test", rows={}, describe=lambda: '[7] button "Save"')
+    L.sight = Bag(blind=True, title="Test", painted={}, paint=lambda: None, rows={}, describe=lambda: '[7] button "Save"')
     L.looked, L.post = L.since, lambda kind, data: receive(*data)
     L.shot = lambda size: captured.append(size) or image
     L.show = lambda s, r, aside="": shown.append((r, s.at, s.pictured))
@@ -165,7 +165,9 @@ def test_guide_pictures():
                 ok("only the visual provider can ask for a picture", again.call_args == ((L.what, True), {}) and not captured)
             key = ask(point, True)
             ok("a renewed visual provider gets the picture its coordinates refer to", captured == [1500] and sent[-1][1] == image and '"at":' in sent[-1][0] and shown == [(None, point["at"], True)])
-            ask(point)
+            with patch.object(L, "ask") as again:
+                ask(point)
+                ok("a place named without a picture is not shown, it brings the picture", again.call_args == ((L.what, True), {}) and not ended)
             L.hear(key, point)
             ok("neither an earlier picture nor a late answer permits a new pointer", not shown and sent[-1][1] is None and '"look":true' in sent[-1][0])
             before, image = len(sent), None
@@ -205,7 +207,7 @@ def test_guide_recovery():
             else:
                 g = guide.Lesson(host, "Save", None)
         g.mind, g.spare, g.looked = deep, fast, g.since
-        g.sight = Bag(blind=False, title="Editor", rows={}, describe=lambda: "Editor")
+        g.sight = Bag(blind=False, title="Editor", painted={}, paint=lambda: None, rows={}, describe=lambda: "Editor")
         g.shot = lambda size: captures.append(size) or "picture"
         g.show = lambda s, r, aside="": shown.append((r, s.at))
         spoken.clear(); shown.clear(); captures.clear()

@@ -558,10 +558,10 @@ class Parts:
         place, _ = self.model_place(order)
         if place:
             words = set(made.cut(place))
-            hits = [n["path"] for n in self.look(e)["nodes"] if n["path"] != "." and set(made.cut(n["path"].rsplit("/", 1)[-1])) <= words]
+            hits = self.outermost([n for n in self.look(e)["nodes"] if n["path"] != "." and set(made.cut(n["path"].rsplit("/", 1)[-1])) <= words])
             if len(hits) != 1:
                 raise Trouble("I need one matching neighbour in this level")
-            step["beside"] = hits[0]
+            step["beside"] = hits[0]["path"]
         if re.search(r"(?i)\b(?:kit|trees|pines|oaks)\b", order):
             counts = self.model_counts(order)
             if len(counts) != 1:
@@ -632,7 +632,7 @@ class Parts:
             if (walk not in clips or not re.fullmatch(r"[\w-]{1,64}", walk) or not (named or unique_walk)
                     or re.search(r"(?i)\b(?:never|do not|don't|without|not) (?:play|bind|use|on|when|while)", order)):
                 raise Trouble("Name one clip to play on W")
-            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model:\n" + source) is not True:
+            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model" + ":\n" + source) is not True:
                 raise pc.Declined("I left the game alone")
             if order != self.direct_order() or self.halt:
                 raise Trouble("The request changed before import")

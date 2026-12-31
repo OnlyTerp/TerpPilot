@@ -12,7 +12,7 @@ if sys.platform != "win32":
     native.k.GetUserDefaultUILanguage = lambda: 0x409
 from types import SimpleNamespace as Fake
 import alarms_test as A
-import habits, host, injection_test as I, pc, reflex, undo, words
+import habits, host, injection_test as I, reflex, undo, words
 from pilot import TerpPilot
 SHOW, bad, count = "show" in sys.argv, [], [0, 0]
 MODEL = "(the model is asked)"

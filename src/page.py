@@ -22,6 +22,9 @@ from collections import Counter, deque
 from urllib.parse import urlsplit
 
 sys.coinit_flags = 0        # one shared COM apartment, so any thread may use what another one found
+import wrappers                                                         # noqa: E402
+
+U = wrappers.ready()["UIAutomationClient"]      # before anything else here loads comtypes
 import comtypes                                                         # noqa: E402
 import comtypes.client                                                  # noqa: E402
 
@@ -46,10 +49,6 @@ import words                                                            # noqa: 
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, READY_SECONDS, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
-
-comtypes.client.GetModule("UIAutomationCore.dll")
-comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
-from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
 
@@ -423,6 +422,7 @@ class Known(Kept):
         self.again = 0                          # when to look for its tabs once more
         self.deck = None                        # where Firefox keeps the pages of all its tabs
         self.told = None                        # the list that enter was held back for
+        self.barred = set()                     # the entries of its menu bar, see hanging()
         self.trails = {}                        # what was seen of its long lists, see Trail
         self.placed = False                     # Firefox has told where things on its pages are
         self.page, self.since = None, 0         # its page, and when that was seen for the first time
@@ -502,7 +502,7 @@ def in_blocks(rows):
 
 
 def rows_of(found, known, web):
-    out, gecko, door = [], None, {}
+    out, gecko, door, twins = [], None, {}, Counter()
     for i in range(found.Length):
         if i % 100 == 99:                       # a page of thousands of lines
             letgo.check()
@@ -515,13 +515,45 @@ def rows_of(found, known, web):
             plain = plain or gecko and kind != 50004 and editor(e)
         if kind not in ROLES and not plain:
             continue
-        role, r = ROLES.get(kind, "Text"), e.CachedBoundingRectangle
-        out.append(dict(id=known.number(tuple(get(RUNTIME) or ())), role="Edit" if plain else role, label=(e.CachedName or "").strip(),
+        role, r, key = ROLES.get(kind, "Text"), e.CachedBoundingRectangle, tuple(get(RUNTIME) or ())
+        if not key:                             # LibreOffice: Windows has no number for what is in there. All of them were one then, and a press on Chart went to Border Style
+            key = "nameless", kind, e.CachedName or "", e.CachedAutomationId or ""
+            twins[key] += 1
+            key += twins[key],
+        out.append(dict(id=known.number(key), role="Edit" if plain else role, label=(e.CachedName or "").strip(),
                         value="" if get(PASSWORD) else written(e) if plain else gecko and kind == 50004 and len(get(VALUE) or "") > 1 and written(e, -1) or clean(get(VALUE)), plain=plain, enabled=bool(e.CachedIsEnabled), is_password=bool(get(PASSWORD)), filled=bool(get(PASSWORD) and get(VALUE)), focused=bool(get(FOCUS)),
                         selected=bool(get(PICKED)) if get(CANSELECT) else (get(TOGGLE) == 1 if get(TOGGLE) in (0, 1) else None),
                         open=get(UNFOLDED) if role == "TreeItem" else None, hint=e.CachedAutomationId or "",
                         wrong=web and role in ("Edit", "ComboBox", "Spinner", "CheckBox", "RadioButton") and get(VALID) is False and refused(e, door),
                         at=(r.left, r.top, r.right, r.bottom), web=web, head=web and get(LEVEL) in HEADINGS, el=e))
+    return out
+
+
+def hanging(rows, known, hwnd):
+    """The rest of a menu that is open in an app like VS Code. It hangs out of the thin bar it belongs to, so Chrome's kind says that all but its first entry is out of view.
+    They stand in the same column as one that is in view, inside the window. rows: what is in view."""
+    walk, menus, out, f = None, set(), [], w.RECT()
+    for r in rows:
+        out.append(r)
+        if r["role"] != "MenuItem" or r["id"] in known.barred:
+            continue
+        walk, up = walk or client().ControlViewWalker, r["el"]
+        for _ in range(4):
+            up = walk.GetParentElement(up)
+            if not up or up.CurrentControlType in (50009, 50010):
+                break
+        if not up or up.CurrentControlType != 50009:
+            known.barred.add(r["id"])           # one of the bar itself: File, Edit. That stays so
+            continue
+        if (menu := tuple(up.GetRuntimeId() or ())) in menus:
+            continue
+        menus.add(menu)
+        u.GetWindowRect(w.HWND(hwnd), c.byref(f))
+        a = client()
+        entry = functools.reduce(a.CreateOrCondition, (a.CreatePropertyCondition(KIND, k) for k in (50011, 50002, 50013)))
+        for x in rows_of(up.FindAllBuildCache(4, a.CreateAndCondition(a.CreatePropertyCondition(OFF, True), entry), a.wanted), known, True):
+            if x["at"][::2] == r["at"][::2] and x["at"][3] > x["at"][1] >= r["at"][1] and x["at"][3] <= f.bottom:
+                out.append(dict(x, hangs=r["el"]))
     return out
 
 
@@ -1784,6 +1816,8 @@ class Page(Window):
                     if frame is not self.doc:
                         self.allow(hwnd, address_of(frame))
                         self.doc, body = frame, look(frame)
+            if body and not self.tabs and not fox(hwnd):
+                body = hanging(body, known, hwnd)
             self.url = (self.doc.GetCurrentPropertyValue(VALUE) or "") if self.doc else ""
             if known.layers:
                 self.allow(hwnd, self.url)
@@ -2344,6 +2378,11 @@ class Page(Window):
         try:
             b = r["el"].CurrentBoundingRectangle
             box = b.left, b.top, b.right, b.bottom
+            if r.get("hangs"):                  # what lies there cannot be asked for: Chrome's kind names what the menu covers. So the menu has to stand open as it was read
+                n = r["hangs"].CurrentBoundingRectangle
+                if box == tuple(r["at"]) and (n.left, n.right) == (b.left, b.right) and not r["hangs"].CurrentIsOffscreen:
+                    return x, y
+                raise Stop(f"the menu with {r['label']!r} has closed")
             got, near = self.lands(box, x, y), None
             if got is True:
                 if self.owns(r, box):
