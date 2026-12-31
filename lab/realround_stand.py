@@ -1,4 +1,4 @@
-"""Stand-ins for the programs that realround.py works with, for a test machine: Roblox Studio and its server, Excel, Word. OBS is the real one there.
+"""Stand-ins for the programs that realround.py works with, for a test machine: Roblox Studio and its server, Excel, Word, PowerPoint. OBS is the real one there.
 
 They are found and started the way the real ones are: from the folder, the registry entry and the batch file of the real ones. They are not the real ones: what
 Studio, Excel or Word themselves do with what they are told is seen only on a PC that has them.
@@ -18,7 +18,8 @@ import testpc
 
 HOME = Path(os.environ["LOCALAPPDATA"], "Roblox")
 STATE = HOME / "stand.json"
-OFFICE = {"excel": ("Excel.Application", "{00024500-0000-0000-C000-000000000046}", "EXCEL.EXE"), "word": ("Word.Application", "{000209FF-0000-0000-C000-000000000046}", "WINWORD.EXE")}
+OFFICE = {"excel": ("Excel.Application", "{00024500-0000-0000-C000-000000000046}", "EXCEL.EXE"), "word": ("Word.Application", "{000209FF-0000-0000-C000-000000000046}", "WINWORD.EXE"),
+          "deck": ("PowerPoint.Application", "{91493441-5A91-11CF-8700-00AA0060263B}", "POWERPNT.EXE")}
 EMPTY = dict(place=0, game=0, kids=["Baseplate", "Camera", "SpawnLocation", "Terrain"], jumps=0, finish=False, script=False, playing=False)
 # A window with the title of the program. Closing it asks, as they all do, and its automatic copy lies where Studio puts one
 WINDOW = """using System; using System.IO; using System.Windows.Forms;
@@ -165,6 +166,62 @@ def office(kind):
     stand.main(kind)
 
 
+def deck():
+    """PowerPoint as far as it is asked here: there once on a PC, found by its name, without a window until it shows a file. A file that is no presentation makes it ask."""
+    import pythoncom
+    import win32com.server.policy as policy
+    import win32gui
+    import office_stand as stand
+    if (HOME / "hangs").exists():
+        time.sleep(600)
+    clsid = OFFICE["deck"][1]
+    kind = win32gui.WNDCLASS()
+    kind.lpszClassName, kind.lpfnWndProc = "PPTFrameClass", {}
+    win32gui.RegisterClass(kind)
+    there = []
+
+    class Slide(stand.Thing):
+        def __init__(self, title):
+            self.Shapes = stand.bag(HasTitle=-1 if title else 0)
+
+    class File(stand.Thing):
+        Saved = True
+
+        def __init__(self, path, shown):
+            with zipfile.ZipFile(path) as z:
+                self.shown = [bool(re.search(rb'type="(?:title|ctrTitle)"', z.read(n))) for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+            self.FullName = path
+            self.h = win32gui.CreateWindow("PPTFrameClass", Path(path).name + " - PowerPoint", 0x10CF0000, 60, 60, 900, 600, 0, 0, 0, None) if shown else 0
+            self.Windows = stand.bag(Count=int(shown))
+            self.Slides = stand.bag(Count=len(self.shown), Item=lambda i: Slide(self.shown[i - 1]))
+
+        def Close(self):
+            self.h and win32gui.DestroyWindow(self.h)
+            there.remove(self)
+
+    def opened(path, only=False, untitled=False, window=True):
+        if not zipfile.is_zipfile(path):
+            win32gui.MessageBox(0, "PowerPoint found a problem with content. PowerPoint can attempt to repair the presentation.", "Microsoft PowerPoint", 1)
+            raise stand.COMException("no")
+        there.append(File(path, bool(window)))
+        return there[-1]
+
+    class Files(stand.Thing):
+        Count = property(lambda s: len(there))
+
+        def Open(self, *more):
+            return opened(*more)
+
+        def Item(self, i):
+            return there[i - 1]
+
+    app = stand.bag(Visible=True, Presentations=Files(), Quit=lambda: win32gui.PostQuitMessage(0))
+    policy.CreateInstance = lambda clsid, iid: stand.wrap(app)
+    held = pythoncom.RegisterActiveObject(stand.wrap(app), clsid, 0), pythoncom.CoRegisterClassObject(clsid, pythoncom.MakePyFactory(clsid), pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.REGCLS_MULTIPLEUSE)
+    pythoncom.PumpMessages()
+    return held
+
+
 if __name__ == "__main__":
     testpc.only()
-    dict(install=install, mcp=mcp, share=share).get(sys.argv[1], lambda: office(sys.argv[1]))()
+    dict(install=install, mcp=mcp, share=share, deck=deck).get(sys.argv[1], lambda: office(sys.argv[1]))()
