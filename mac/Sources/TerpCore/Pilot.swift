@@ -288,7 +288,7 @@ public final class Pilot: @unchecked Sendable {
     private static let searchCommand = Rule(#"^(?:search|look up|google|suche|such)\b"#)
     // The words come from the user, not the page or a planner response.
     // Keep the restriction for every turn, including after another look.
-    private static let reading = Rule(#"(?:(?:read|summari[sz]e|explain|describe)(?: me| out| aloud| out loud)? (?:this|the|that|my)(?: current| open| visible)? (?:web ?page|page|article|document|message|email|screen|window)(?: to me| out loud| aloud)?|what does (?:this|the|that) (?:page|webpage|article|document|message|email|screen|window) say(?: about .+)?|(?:lies|erkläre) (?:mir )?(?:diese|die) seite(?: vor)?)"#)
+    private static let reading = Rule(#"(?:(?:read|summari[sz]e|explain|describe)(?: me| out| aloud| out loud)? (?:this|the|that|my)(?: current| open| visible)? (?:web ?page|page|article|document|message|e?mail|note|file|pdf|screen|window)(?: (?:from [\w' -]{1,40}|in (?:a few|three|short|bullet)[\w -]{0,25}|to me|out loud|aloud)){0,3}|what does (?:this|the|that) (?:page|webpage|article|document|message|e?mail|note|file|pdf|screen|window) say(?: about .+)?|(?:lies|erkläre) (?:mir )?(?:diese|die) seite(?: vor)?)"#)
     private static let quotedTitle = Rule(#"["“”„][^"“”„]*["“”„]|(?<!\w)['‘][^'’]*['’](?!\w)"#)
     private static let namedGuide = Rule(#"(?:please )?(?:read|use) (?:(?:the|my) )?(?:(?:(?:local|installed) )?(.+?) skill|(?:local|installed) (?:guide|skill) (.+?))(?: please)?[.!?]?"#, .caseInsensitive)
     private static let quotedName = Rule(#""([^"]+)"|“([^”]+)”|'([^']+)'|‘([^’]+)’|„([^“]+)“|«([^»]+)»"#)

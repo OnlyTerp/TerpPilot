@@ -84,6 +84,7 @@ enum FilesMac {
         if (try? FileManager.default.moveItem(atPath: from, toPath: to)) != nil { return }
         // macOS guards the Trash. The Finder may always reach into it.
         let dir = (to as NSString).deletingLastPathComponent, middle = dir + "/" + (from as NSString).lastPathComponent
+        guard from.hasPrefix("/"), dir.hasPrefix("/") else { throw Trouble("it could not be taken out of the Trash. Take it out by hand") }
         try FilesKnack.free(middle)
         _ = try tool("/usr/bin/osascript", ["-e", back, from, dir], seconds: 12, or: "it could not be taken out of the Trash. Take it out by hand", { false })
         if middle != to { try FilesKnack.move(middle, to) }
@@ -111,15 +112,9 @@ enum FilesMac {
             package: { NSWorkspace.shared.isFilePackage(atPath: $0) },
             stopped: stopped
         )
-        guard !stopped(),
-              !name.contains("/"), !name.contains("\\"), !name.contains(":"),
-              !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+        guard !stopped(), let query = mdfindQuery(name: name, folder: folder) else {
             return found
         }
-        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let query = folder
-            ? "kMDItemFSName == \"\(escaped)\"c && kMDItemContentType == \"public.folder\""
-            : "kMDItemFSName == \"\(escaped)\"c"
         if let out = try? tool("/usr/bin/mdfind", ["-0", "-onlyin", home.path, query], seconds: 4, or: "", stopped) {
             let homePrefix = home.standardizedFileURL.path.hasSuffix("/") ? home.standardizedFileURL.path : home.standardizedFileURL.path + "/"
             for part in out.split(separator: "\0") {
@@ -131,6 +126,22 @@ enum FilesMac {
             }
         }
         return found
+    }
+
+    static func mdfindQuery(name: String, folder: Bool) -> String? {
+        guard !name.isEmpty,
+              !name.contains("/"), !name.contains("\\"), !name.contains(":"),
+              !name.unicodeScalars.contains(where: { [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else {
+            return nil
+        }
+        let escaped = name
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "*", with: "\\*")
+            .replacingOccurrences(of: "?", with: "\\?")
+        return folder
+            ? "kMDItemFSName == \"\(escaped)\"c && kMDItemContentType == \"public.folder\""
+            : "kMDItemFSName == \"\(escaped)\"c"
     }
 
     private static func zip(_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws {

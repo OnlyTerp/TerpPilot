@@ -89,7 +89,10 @@ enum OpenTarget: Equatable, Sendable {
 
     private static func cleanFolder(_ raw: String) -> String? {
         let t = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”‘’',.!?;:"))
-        guard !t.isEmpty, t.count <= 80, !t.contains("/"), !t.contains("\\"), !t.contains(":") else { return nil }
+        guard !t.isEmpty, t.count <= 80,
+              !t.contains("/"), !t.contains("\\"), !t.contains(":"),
+              !t.contains("*"), !t.contains("?"), !t.contains("\""),
+              !t.unicodeScalars.contains(where: { [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else { return nil }
         let low = t.lowercased()
         if standardFolders.contains(low) || vagueFolder.full(low) != nil { return nil }
         if t.split(whereSeparator: \.isWhitespace).count > 4 { return nil }
