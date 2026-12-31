@@ -253,6 +253,30 @@ class Goes(ledger_test.Lab):
         self.assertIn("notice.txt", result["say"])
         self.assertNotIn("copies.txt", result["say"])
 
+    def test_the_disk_speaks_in_the_last_sentence(self):
+        """Saved by a program: proven by the file. Nowhere: said so. A file he wanted left alone that is another one now: never "done"."""
+        goal = "In Documents/Press, press Build to make out.txt and write names.csv with the names. Leave old.txt alone."
+        def plan(text, p):
+            if not p.steps:
+                return [dict(do="file", act="write", path="Documents/Press/names.csv", text="Ada"), dict(do="click", id=3), dict(do="look")]
+            return [dict(do="done", say="Done.", expect=[dict(shows="Sent 1")])]
+        for case, status, say in (("saved", "done", "names.csv"), ("nowhere", "unproven", "There is no out.txt yet"), ("old", "unproven", "old.txt is not any more as it was")):
+            with self.subTest(case=case):
+                w = Form(fields=FIELDS, button="Build")
+                p, folder = self.project(w, plan, "disk-" + case)
+                (folder / "old.txt").write_text("old")
+                click = w.click
+                def build(row):
+                    click(row)
+                    if case != "nowhere":
+                        (folder / "out.txt").write_text("built")
+                    if case == "old":
+                        (folder / "old.txt").write_text("overwritten")
+                w.click = build
+                r = self.say(p, goal, w)
+                self.assertEqual(r["status"], status, r)
+                self.assertIn(say, r["say"])
+
     def test_every_end_takes_its_tools_away(self):
         goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
         for end in ("done", "fail", "stopped", "ask"):

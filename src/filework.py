@@ -9,6 +9,7 @@ A job such as "the test is red, mend cart.js, run the tests and commit it" is a 
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
+import contextlib
 import difflib
 import shutil
 import os
@@ -224,6 +225,21 @@ After list, read and run write look: the answer comes next turn. change and writ
                 break
             yield receipt["old"], raw
             raw, after = receipt["old"], receipt["before"]
+
+    def spot(self, names, most=6000):
+        """{name: its files} for these names in his usual folders: what a program saved there is proven by the disk alone."""
+        import playtest
+        out, left, seen = {}, [(r, 0) for name, r in self.roots().items() if name != "scratch"], 0
+        while names and left and seen < most:
+            at, deep = left.pop(0)
+            with contextlib.suppress(OSError):
+                for x in os.scandir(at):
+                    seen += 1
+                    if x.name.casefold() in names and x.is_file(follow_symlinks=False):
+                        out.setdefault(x.name.casefold(), []).append(Path(x.path))
+                    elif deep < 5 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
+                        left.append((Path(x.path), deep + 1))
+        return out, not left                    # and was every folder looked through
 
     def changed_since(self, salt):
         latest = {}

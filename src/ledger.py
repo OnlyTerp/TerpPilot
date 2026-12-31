@@ -17,6 +17,7 @@ import hmac
 import json
 import re
 import secrets
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import course
@@ -36,6 +37,7 @@ KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of 
 NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
+LOOKS = {"file", "write", "papers", "sys", "window", "open", "go", "tab", "look", "read"}       # none of these makes another program save a file
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
 
@@ -385,6 +387,7 @@ class Ledger:
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
+        self.nowhere = set()                    # files that he wants and that are in none of his folders, as last looked
         self.plan, self.shown = None, set()      # shown: which of its by-products the brain was told of
 
     def habits(self):
@@ -451,6 +454,8 @@ class Ledger:
                 self.revise(self.joined["said"])
         else:
             self.plan = onejob.Checklist(goal) if onejob.several(goal) else None
+            if self.plan:
+                self.spared(goal)
 
     def tidy(self, keep=""):
         """What earlier jobs made for themselves goes. The one that goes on keeps its tools."""
@@ -498,7 +503,35 @@ class Ledger:
         job = self.job
         job.absorb(self.pilot.steps)
         files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
-        return self.plan.missing(job, self.pilot.window, files.changed_since(job.salt) if files and final else ())
+        out = self.plan.missing(job, self.pilot.window, files.changed_since(job.salt) if files and final else ())
+        self.nowhere = set()
+        lack = {x.partition(" ")[2].casefold(): x for x in out if x.startswith("write ")}
+        if lack and files and not self.pilot.guest and any(e["do"] not in LOOKS and e["ok"] is not False for e in job.did):
+            # Another program can have saved it. Then the disk says so: a file of that name, written since he asked for it.
+            there, whole = files.spot(set(lack))
+            foreign = files.changed_since(job.salt)
+            for name, part in lack.items():
+                with contextlib.suppress(OSError):
+                    if name not in foreign and any(p.stat().st_mtime >= self.plan.when.get(part, job.created) for p in there.get(name, ())):
+                        out.remove(part)
+            self.nowhere = set(lack) - set(there) if whole else set()
+        return out
+
+    def spared(self, goal):
+        """How the files look that he wants left alone, before the first step."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        names = onejob.spared(goal) if files and not self.pilot.guest else ()
+        if names:
+            import ownwork
+            for paths in files.spot(names)[0].values():
+                for path in paths:
+                    if str(path) not in self.plan.kept and (now := ownwork.stamp(path)):
+                        self.plan.kept[str(path)] = now
+
+    def touched(self):
+        """Those of them that are not any more as they were. Who did it nobody can say here."""
+        import ownwork
+        return [Path(path).name for path, was in self.plan.kept.items() if ownwork.stamp(path) != was]
 
     def on_disk(self):
         """Are the results of this job only files, and is each one there and as it was written? Then no window can prove more."""
@@ -561,10 +594,16 @@ class Ledger:
         self.heard(self.job)
         left = self.missing(final=True)
         say = result.get("say") or ""
+        speaks = [f"{x} is not any more as it was." for x in self.touched()]
         if left:
             reason = say.strip() + " " if status in ("fail", "unproven", "unverified") and say and not re.search(r"(?i)\b(?:done|finished|complete)\b", say) else ""
-            result.update(status="fail" if status == "fail" else "unproven",
-                          say=reason + "I couldn't verify: " + "; ".join(short(privacy.scrub(x), 120) for x in left) + ".")
+            gone = [x.partition(" ")[2] for x in left if x.partition(" ")[2].casefold() in self.nowhere]
+            left = [x for x in left if x.partition(" ")[2].casefold() not in self.nowhere]
+            result.update(status="fail" if status == "fail" else "unproven", say=" ".join(filter(None, (
+                reason.strip(), f"There is no {' and no '.join(gone)} yet." if gone else "", f"I couldn't verify: {'; '.join(short(privacy.scrub(x), 120) for x in left)}." if left else "", *speaks))))
+            result.pop("proof", None)
+        elif speaks:
+            result.update(status="unproven" if status in ("done", "answer") else status, say=" ".join(filter(None, ("" if status == "done" else say, onejob.written(self.wrote(), self.place()), *speaks))))
             result.pop("proof", None)
         elif status == "done" and (self.plan.wants or self.plan.inverse):
             # The planner can neither add accomplishments nor contradict the readbacks.

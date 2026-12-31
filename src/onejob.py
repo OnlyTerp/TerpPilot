@@ -409,6 +409,12 @@ def named_files(goal):
     return list(out.values())
 
 
+def spared(goal):
+    """The files that he wants left as they are."""
+    return {m[0].casefold() for clause in CUT.split(goal) for m in FILE.finditer(clause)
+            if BEFORE_KEPT.search(clause[:m.start()]) or AFTER_KEPT.match(clause[m.end():]) or re.match(r"(?i)^(?:leave|keep) (?:[\w'-]+ ){0,5}$", LEAD.sub("", clause[:m.start()])) and re.search(r"(?i)\b(?:alone|untouched|unchanged|intact|(?:as|how) (?:it|they)\b)", clause[m.end():])}
+
+
 def tasks(goal):
     """The work list, not the headings and formatting instructions for the same output."""
     out = named_files(goal)
@@ -443,6 +449,7 @@ class Checklist:
         self.replaced, self.fields = {}, {}
         self.since = 0                  # where the work after his latest correction begins
         self.compared = {}              # the files as they were when their text was last held against his words
+        self.kept, self.when = {}, {}           # the files he wants left alone, as they were at the start; when a result was asked for anew
         self.soft, self.held = set(), set()     # results that his correction may concern although he did not name them; those of them that were held against it
 
     def revise(self, said, job, withdraw):
@@ -451,6 +458,13 @@ class Checklist:
         self.changed, self.inverse = said, ""
         after = self.since = job.more + len(job.did)
         self.soft, self.held = set(), set()
+        before = dict(self.wants)
+        try:
+            self._revise(said, job, withdraw, after)
+        finally:
+            self.when.update({x: time.time() for x, start in self.wants.items() if before.get(x) != start})
+
+    def _revise(self, said, job, withdraw, after):
         said = self.dropped(said, job, withdraw)
         if not said:
             return
