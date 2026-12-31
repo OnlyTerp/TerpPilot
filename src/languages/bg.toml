@@ -317,6 +317,7 @@ spares = ["опции за (изтриване|изпращане|споделя
     "условия за (закупуване|плащане)", "начини на плащане", "методи на плащане", "история на плащанията", "без запис на звук"]
 
 [bg.do]
+"make me a small game" = ["(направи|създай) ми (малка|проста) игра"]
 "change {x} to {words} in this text" = ["(промени|променяй|смени|сменяй|замени) {x} (на|с|със) {words} в този текст"]
 "replace {x} with {words}" = ["(замени|заменяй|смени|сменяй|промени) {x} (с|със|на) {words}"]
 "press enter" = ["(натисни|натиснете) [клавиша ](ентер|enter)"]
@@ -494,6 +495,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "leave the call" = ["(напусни|излез от) (разговора|срещата|обаждането)"]
 
 [bg.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ето твоята игра. Натисни интервал или щракни, за да играеш. За промяна кажи например „направи звездите по-бързи“."
 "I can't take this back." = "Това не мога да го върна."
 "Should I save it under another name?" = "Да го запазя ли под друго име?"
 "Which name should I use?" = "Кое име да използвам?"
@@ -901,6 +903,10 @@ blank = "празно място"
 "I could not see whether the step before that worked" = "Не се вижда дали предишната стъпка е успяла"
 
 [bg.cards]
+"The page and your words go to {}" = "Страницата и думите ти отиват при {}"
+"Nothing leaves this PC" = "Нищо не напуска този компютър"
+"Make a small game in a new folder and start it in your browser" = "Слагане на малка игра в нова папка и пускането ѝ в браузъра"
+"It is ready-made. Nothing leaves this PC." = "Тя е готова. Нищо не напуска този компютър."
 "Play {} on W in {}" = "Пускане на {} с W в {}"
 "Discard unsaved changes and restore the version on disk" = "Отхвърляне на незаписаните промени и връщане на версията от диска"
 "Create {} beside {}" = "Създаване на {} до {}"
@@ -1606,6 +1612,8 @@ example = "Например: {}. Или попитай какво мога."
 easy = "Нещо лесно за начало: „{}“."
 
 [bg.hello.try]
+"open Notepad" = "отвори Notepad"
+"make me a small game" = "направи ми малка игра"
 "open YouTube" = "отвори YouTube"
 "play the second video" = "пусни второто видео"
 "search for lofi beats" = "потърси lofi"
