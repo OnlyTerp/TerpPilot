@@ -30,6 +30,7 @@ from pathlib import Path
 
 import psutil
 
+import allofit
 import borrow
 import carry
 import disguise
@@ -1402,14 +1403,14 @@ class Files:
                     continue
                 own = tidy.bits(name if ext == "folder" else os.path.splitext(name)[0])
                 said = {x for x in own if x in words}
-                if not said or not any(words[x] >= 1 for x in said) and not above:
+                if not said or not any(words[x] >= 1 for x in said) and not above and not 1 < len(own) == len(said):         # "notes-app" is two weak words, and he said all of it
                     continue
                 count.update(said)
                 hits.append((os.path.join(d, name), said, above, len(said) / len(own), t))
         def sure(hit):
             _, said, above, whole, _ = hit
             strong = sum(words[x] >= 1 for x in said | set(above))
-            return strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
+            return whole == 1 and len(said) > 1 or strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
         # each word by itself: a rare one says more than one that half his files have, and all he named shall be in the list
         rank = lambda hit: (sure(hit), sum(words[x] / count[x] ** .5 for x in hit[1]) + sum(hit[2].values()) / 4 + hit[3], hit[4])
         hits.sort(key=rank, reverse=True)
@@ -3275,8 +3276,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"A text of {len(text.split())} words is copied." if kind == "text" else f"{len(text.splitlines())} files are copied."
             self.host.private()
         if kind == "text" and (safe := privacy.sure(text)) != text:       # a key he has just copied for the setup goes neither to a model nor into the loudspeaker
-            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {safe[:4000]}"
-        return dict(text=f"The clipboard says: {text[:4000]}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
+            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {allofit.cut(safe, 4000, 'what is copied', 'Paste puts all of it in.')}"
+        return dict(text=f"The clipboard says: {allofit.cut(text, 4000, 'what is copied', 'Paste puts all of it in.') if kind == 'text' else ''}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
                     private="Something private is copied, so I did not read it.").get(kind, "The clipboard is empty.")
 
     def do_read(self, step, window):
@@ -3286,8 +3287,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not text.strip():
             raise Trouble("nothing is selected, as far as this window says")
         if not step.get("aloud"):
-            return text[:6000]
-        self.host.say(text[:3000])
+            return allofit.cut(text, 6000, "the selected text", 'To find or count in all of what this window has: {"do":"page","find":"the words"}')
+        self.host.say(text if len(text) <= 3000 else f"{text[:3000]} ... That was the beginning. {len(text) - 3000:,} more letters are selected.")
 
     def paste_files(self, step, window, paths):
         """File paste in Explorer. The selected sidebar item is not the active tab's folder."""
@@ -3616,6 +3617,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    @staticmethod
+    def program(entry):
+        """The program of a Start menu entry, without what stands behind it: Chrome and Edge have more there. Nothing for one that is started through another."""
+        launch = str(entry.get("launch_path") or "").strip()
+        if "--processstart" in launch.casefold():
+            return ""
+        m = re.match(r'"([^"]+)"', launch) or re.match(r"(?i)(.+?\.exe)(?=[\s\"]|$)", launch)
+        return m[1] if m else launch.strip('"')
+
     def by_app(self, path, name):
         """Starts an installed app with this file or folder, where Windows has no "Open with" for the two: a project folder in VS Code or Godot. Never a program that runs what it is given."""
         desktop = getattr(self.host, "desktop", None)
@@ -3768,6 +3778,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
             pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
+        if pilot and not was_open and getattr(pilot, "fetched", None) is not None:
+            pilot.fetched[os.path.abspath(path)] = None
         if not opening.target:
             return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 

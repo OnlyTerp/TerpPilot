@@ -18,6 +18,7 @@ import time
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
+import allofit
 import brain as brains
 import helper
 import gaming
@@ -610,13 +611,13 @@ class Reader:
         if not text:
             raise Trouble("I can read no text in this window")
         if len(text) <= most or not want:
-            return text[:most] + ("\n(The rest is not listed.)" if len(text) > most else "") + gaps
+            return allofit.cut(text, most, f"the page {got.title}", 'Say what to look for: {"do":"page","find":"the words"}') + gaps
         lines = [p for x in text.splitlines() for p in ([x] if len(x) <= 700 else re.findall(r"\S.{0,600}(?!\S)|\S{1,600}", x))]        # a log or a file can be one line from end to end
         low = [x.casefold() for x in lines]
         if getattr(got, "file", None):              # "closing balance limit" is CLOSING_BALANCE_LIMIT there, or closingBalanceLimit
             low = [x + "\n" + re.sub(r"(?<=[a-z\d])(?=[A-Z])|_", " ", line).casefold() for x, line in zip(low, lines)]
         hits = {w: [n for n, x in enumerate(low) if w in x] for w in want}
-        out, room, left = {}, most, 0
+        out, room, left = {}, most - 500, 0             # the count and the line about the rest need some of it
         for n in dict.fromkeys(ns[i] for i in range(len(lines)) for ns in hits.values() if i < len(ns)):          # each word in turn, so that a frequent one does not take all the room
             if room < 40:
                 left += 1
@@ -631,7 +632,9 @@ class Reader:
                 continue
             out[n], room = piece, room - len(piece) - 4
         none = [w for w, ns in hits.items() if not ns]
-        return "\n--\n".join(out[n] for n in sorted(out)) + (f"\n({left} more places are not listed)" if left else "") + (f"\nNowhere on it: {', '.join(none)}. Try the word the page would use." if none else "") + gaps
+        total = "; ".join(f"{w!r} in {len(ns):,} lines" for w, ns in hits.items() if ns)
+        return "\n--\n".join(out[n] for n in sorted(out)) + (f"\n(Counted by the program in all {len(lines):,} lines of it: {total})" if total else "") + (
+            "\n" + allofit.note(f"the page {got.title}", len(out), len(out) + left, "places", "The numbers of lines above are right all the same. For the other places look for more exact words.") if left else "") + (f"\nNowhere on it: {', '.join(none)}. Try the word the page would use." if none else "") + gaps
 
     def still(self, turn):
         """Reading takes seconds sometimes. Nothing is asked or said any more for what he stopped meanwhile."""
@@ -717,7 +720,7 @@ class Reader:
             ask += f" (Compared with how it was when {since}. Say since when. A line can also be new or gone only because such a page loads its parts one by one.)"
         elif marked:
             at = got.text.find(marked[:80])
-            text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
+            text = f"He marked this:\n{allofit.cut(marked, 20_000, 'what he marked')}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
         self.respond(got, ask, about, text, window, turn)
 
     def room(self, start=True):
@@ -739,10 +742,10 @@ class Reader:
             self.code(got, window)
             text, part = pick(got.text, ask, got.near, self.room(False))
         except Exception:                       # only ever a help: what shows is there already
-            return rows[:20_000]
+            return allofit.cut(rows, 20_000, "this window")
         if len(text) < 1.2 * len(rows):
-            return rows[:20_000]
-        return rows[:6000] + "\n\nAll that it says, also further down:\n" + text + "".join(f"\n(You have {g}.)" for g in got.gaps + ["only the parts that fit the question"] * (part < 1))
+            return allofit.cut(rows, 20_000, "this window")
+        return allofit.cut(rows, 6000, "what shows of this window") + "\n\nAll that it says, also further down:\n" + text + "".join(f"\n(You have {g}.)" for g in got.gaps + ["only the parts that fit the question"] * (part < 1))
 
     def respond(self, got, ask, about, text, window, turn):
         gaps, long, text_given = list(got.gaps), False, bool(text)
@@ -769,7 +772,8 @@ class Reader:
         if none and more:          # the text does not have it, but a picture on the page might
             gaps.append("the pictures on it only as far as they show")
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
-        if gaps and (none or about in ("sum", "change")):
+        counted = long and allofit.COUNTS.search(ask) and not {x.replace(",", "") for x in re.findall(r"\d[\d,]*", out)} & {x.replace(",", "") for x in re.findall(r"\d[\d,]*", allofit.tally(got.text, ask))}
+        if gaps and (none or about in ("sum", "change") or counted):
             out += f" I read {', and '.join(gaps[:2])}."
         self.tell(f"{out} {got.note}" if got.note and not text_given else out, spoken)
 
@@ -779,6 +783,8 @@ class Reader:
                 (f"What shows right now:\n{got.near[:2500]}\n\n" if got.near and about != "change" else "") +
                 ("The text is the same as with the last question.\n\n" if again else f"{'The differences' if about == 'change' else 'The parts of the text that matter here' if long else 'The text'}:\n{text}\n\n" if text else "") +
                 ("The picture shows the window as it looks right now.\n" if look else "") + "".join(f"You have {g}. He is told that by itself, so do not say it.\n" for g in gaps) +
+                (f"The program counted this in ALL {got.text.count(chr(10)) + 1:,} lines of the text: {tally}. If one of these is what he asks for, take that number. Never count or add up long lists yourself: if none fits, say that you cannot count it.\n"
+                 if about not in ("sum", "change") and allofit.COUNTS.search(ask) and (tally := allofit.tally(got.text, ask)) else "") +
                 (f"Said just before:\n{talk}\n\n" if talk else "") + f"He asks: {json.dumps(ask, ensure_ascii=False)}\n\n" +
                 "Your answer is read out to him. The first sentence is the whole answer in at most 20 words" +
                 (": what went wrong, in plain words, with the thing it is about. Then the fix: the first thing to do, and at most two more, as you would tell a friend. If several errors stand there, take the one that caused the others. "

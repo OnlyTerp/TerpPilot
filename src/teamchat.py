@@ -19,6 +19,7 @@ from collections import namedtuple
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
+import allofit
 import envelope
 import pilot
 import privacy
@@ -710,7 +711,7 @@ class Teamchat:
     # ---- reading
     def reader(self, app, ask, data, me="", most=70):
         """A model without hands reads it. What it says is heard, and nothing is done by it."""
-        text = READER.format(app=APPS[app], me=me or "him", ask=ask, most=most) + data[:24000]
+        text = READER.format(app=APPS[app], me=me or "him", ask=ask, most=most) + allofit.cut(data, 24_000, "these messages")
         got = " ".join(str(self.host.brain("fast").ask(privacy.scrub(text))["final"] or "").split())
         if not got:
             raise Trouble("no answer came")

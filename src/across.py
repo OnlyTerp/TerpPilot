@@ -12,6 +12,7 @@ import json
 import re
 import time
 
+import allofit
 import effects
 import native
 import overlay
@@ -172,7 +173,7 @@ class NoteScope:
         """Only the result of a native peek in the app selected for this request."""
         key = window.app.casefold(), window.at["window_id"], window.at.get("pid")
         if key in self.sources:
-            self.reads[key] = window.title, report[:6000]
+            self.reads[key] = window.title, allofit.cut(report, 6000, f"the window {window.title}")
 
     def for_thinker(self):
         if not self.reads:
@@ -406,7 +407,7 @@ def tab_text(view):
         if len(line) <= 2 or not line.startswith('"') or not line.endswith('"'):
             continue
         if len(line) > room:
-            lines.append("(More text was left out.)")
+            lines.append(f"(NOT ALL: {len(view):,} letters of it are there, and more of its text was left out here.)")
             break
         lines.append(line)
         room -= len(line)
@@ -715,7 +716,7 @@ class Across:
                 report += "\nPeek only read the text, not the controls. " + self.switch_to(tab, number)
             return report
         other.read()
-        report = self.whole(other, where) if hasattr(other, "tap") else f"{where}: {other.describe()[:3000]}{self.more(other, where, most=2600)}"
+        report = self.whole(other, where) if hasattr(other, "tap") else f"{where}: {allofit.cut(other.describe(), 3000, f'the window {other.title}', 'To see all of it, go to that window with window.')}{self.more(other, where, most=2600)}"
         if scope.omitted:
             context = getattr(self.host.terppilot, "project_context", None)
             if isinstance(context, NoteScope) and context.goal == scope.goal and context.desktop is d:
@@ -858,7 +859,8 @@ class Across:
                     return None
                 near[n] = other
                 go = self.host.terppilot.written(dict(do="window", window=n))
-                lines.append(f"\nWindow {n} was read as well. To work there, write {go} and go straight on with its controls.\n{other.describe()[:12_000]}{self.more(other, f'window {n}', still=still)}")
+                name = f"the window {(other.at.get('title') or other.app)[:80]}"
+                lines.append(f"\nWindow {n} was read as well. To work there, write {go} and go straight on with its controls.\n{allofit.cut(other.describe(), 12_000, name, 'Go to it for the rest.')}{self.more(other, f'window {n}', still=still)}")
                 continue
             where = f"tab {s['tab']['id']} of window {n}"
             if still or not (WEIGH.search(goal) or re.search(r"(?i)\bfrom\b(?! (?:this|here)\b)", goal)):

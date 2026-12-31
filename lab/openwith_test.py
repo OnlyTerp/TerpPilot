@@ -50,6 +50,12 @@ class Opens(unittest.TestCase):
         self.assertIsNone(self.ran(self.shop, "VLC"))                       # it would take the folder for a file
         self.assertIsNone(self.ran(self.shop, "Photoshop"))
 
+    def test_a_program_with_more_behind_it(self):
+        """Chrome's entry in the Start menu ended in "chrome.exe" --source-shortcut-location=start-menu, and Windows found no such file."""
+        for launch, exe in (('"C:\\Program Files\\Google\\chrome.exe" --source-shortcut-location=start-menu', "C:\\Program Files\\Google\\chrome.exe"), ("C:\\Program Files\\X\\x.exe --a", "C:\\Program Files\\X\\x.exe"),
+                            ('"C:\\Apps\\Code.exe"', "C:\\Apps\\Code.exe"), ('"C:\\D\\Update.exe" --processStart Discord.exe', "")):
+            self.assertEqual(system.System.program(dict(launch_path=launch)), exe)
+
     def test_godot_wants_a_project(self):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertEqual(self.ran(self.game / "project.godot", "Godot"), ("godot.exe", f"--path {self.game} -e"))

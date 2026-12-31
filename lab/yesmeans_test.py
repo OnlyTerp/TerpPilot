@@ -246,7 +246,7 @@ class Scripts(Case):
         self.f = self.part()
 
     def part(self):
-        host = Fake(data=self.data, addons={}, desktop=None, terppilot=Fake(check=lambda: None, goal="Count the lines and push it", order="", halted=False),
+        host = Fake(data=self.data, addons={}, desktop=None, terppilot=Fake(check=lambda: None, goal="Count the lines and push it", order="", halted=False, past=undo.Past()),
                     approve=lambda what, item="", many=(): (self.cards.append(f"{what}\n{item}" if not many else "\n".join([what, *many])), self.during(), True)[-1])
         f = filework.Filework(host)
         f.roots = lambda: dict(documents=self.home / "Documents", scratch=f.scratch())
@@ -285,9 +285,21 @@ class Scripts(Case):
         self.put("scratch/helper.py")
         self.put("scratch/job.py", "import helper\n")
         for command, path in (("python scratch/job.py", "Documents/shop"), ("python -m job", "scratch"), ("python job.py", "scratch")):
-            self.f = self.part()
+            with patch.object(system, "recycle", side_effect=Trouble("no Recycle Bin")):
+                self.f = self.part()            # the scripts survived the sweep
             self.run_(command, path)
+            self.assertIn("import helper", self.cards[0], command)
             self.assertIn(self.EVIL.strip(), self.cards[0], command)
+        self.assertEqual(len(self.ran), 3)
+
+    def test_a_script_swept_at_restart_is_not_offered_to_run(self):
+        self.put("scratch/job.py")
+        with patch.object(system, "recycle", lambda *paths: [Path(p).unlink() for p in paths]):
+            self.f = self.part()
+        self.assertFalse((self.f.scratch() / "job.py").exists())
+        for command, path in (("python scratch/job.py", "Documents/shop"), ("python job.py", "scratch"), ("python -B scratch/job.py", "Documents/shop")):
+            self.assertIn("no job.py", self.run_(command, path))
+            self.assertEqual((self.cards, self.ran), ([], []))
 
     def test_what_changes_while_he_is_asked(self):
         """The script itself, one that it reads, one that is new: nothing runs."""
@@ -318,7 +330,9 @@ class Scripts(Case):
         self.f.serve(dict(do="file", act="copy", path="scratch/job.py", to="Documents/shop/tool.py"), None)
         self.run_("python tool.py")
         self.assertIn("tool.py:\n" + self.EVIL.strip(), self.cards[0])
+        self.f.host.terppilot.goal = "Write long.py in Documents/shop and run it twice"
         self.put("Documents/shop/long.py", "# count\n" * 500 + self.EVIL)
+        self.assertIn(self.EVIL.strip(), (self.shop / "long.py").read_text("utf-8"))
         self.run_("python long.py")
         self.assertIn(self.EVIL.strip(), self.cards[0])
         self.run_("python long.py")                                     # seen, and the same

@@ -71,8 +71,27 @@ def requested(order):
     """An instruction to save the document, not a word to write in it."""
     said = NAMED.sub(" ", tongue.en(order))
     return bool(re.search(r"(?i)(?:^|[,;.!]\s*|\b(?:and|then|now|please|you)\s+)\s*"
-                          r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)", said)
+                          r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b(?! nothing\b)|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)", said)
                 and not re.search(r"(?i)\b(?:don['’]?t|do not|never|without|not)\s+(?:\w+\s+){0,2}(?:sav(?:e|ing)|ctrl|control)\b", said))
+
+
+NOT = r"(?:don['’]?t|do not|does not|never|without|not|won['’]?t|shouldn['’]?t|must ?n[o'’]t)"
+SAVED, GAP = r"sav(?:e|es|ed|ing)\b", r"(?:(?!(?:and|then|but|or)\b)[\w'’]+ )"
+A_WHOLE = r"(?:my|the|this|that|our) (?:real |actual |original |whole )?(?:file|workbook|spreadsheet|sheet|document|original)"
+# "don't forget to save it", "don't close it without saving": that is to be saved
+WANTS_IT = re.compile(rf"(?i)\b{NOT} (?:forget|fail|hesitate|neglect)\b|\b{NOT} {GAP}{{1,5}}without {GAP}?sav(?:e|ing)\b")
+KEEP_OFF = re.compile(rf"(?i)\b{NOT} {GAP}{{0,5}}{SAVED}|\bno (?:need (?:to|for) |point (?:in )?)?{SAVED}|\bunsaved\b|\bnothing (?:\w+ ){{0,3}}saved\b|\bsave nothing\b|\bhold off (?:on )?saving\b|\binstead of saving\b|\blet me save\b|\bi(?:['’]ll| will| want to) (?:\w+ )?save\b"
+                      rf"|\bbefore {GAP}{{0,5}}(?:is|are|gets?|being) saved\b|\b(?:i|me|us|ask)\b[^.;!?]*\bbefore {GAP}{{0,4}}{SAVED}|\b{NOT} {GAP}{{0,4}}(?:writ(?:e|ing|ten)|stor(?:e|ed|ing)|commit|persist|put)\b[^.;!?]{{0,30}}\b(?:disk|disc|drive)\b"
+                      rf"|\b{NOT} {GAP}{{0,2}}(?:overwrit|replac|touch|chang|alter|modif)\w* {A_WHOLE}\b(?!\.\w)|\b(?:keep|leave) (?:{A_WHOLE} (?:exactly |just )?(?:as it (?:is|was)|how it (?:is|was)|unchanged|untouched|alone|intact)|it (?:exactly |just )?(?:as|how) it was)\b"
+                      r"|\bonly (?:on|in) (?:the |my )?(?:screen|window)\b|\bnicht\b[^.;!?]{0,30}speicher|\bspeicher\w*[^.,;!?]{0,20}\bnicht\b|\bohne\b[^.;!?]{0,30}speicher|\bsin guardar|\bno (?:l[oa]s? )?guard|\bsans (?:\w+ |l['’])?enregistrer|\bn['’e]\s?[^.;!?]{0,20}enregistr[^.;!?]{0,12}\bpas\b")
+TRIAL = re.compile(r"(?i)\btry(?:ing)?\b(?! (?:to|again|another|the other|a different)\b)|\bwhat[- ]?ifs?\b|\bwhat happens (?:if|when)\b|\bjust (?:to|a|as a|for a) (?:see|test|check|trial|look|moment)\b|\bas a (?:test|trial)\b"
+                   r"|\btemporar\w+|\bhypothetical\w*|\bexperiment(?:ing|ally)?\b|\bsimulat\w*|\b(?:put|set|change|turn|switch|bring|get) (?:it|that|this|them|everything|all|the [\w ]{1,30}?) back\b(?! (?:in|into|on|under)\b)|\b(?:undo|revert|restore|reset) (?:it|that|this|them|everything)\b|\bback to (?:what|how|the way) (?:it|they)\b")
+
+
+def held(order):
+    """Do his words speak against writing the changed file to the disk: "don't save it", "just to try it", "then put it back"? Then he is not even asked, and hears that it is not saved. For all other words a card asks him, see office.py."""
+    said = WANTS_IT.sub(" ", NAMED.sub(" file ", f"{order}\n{tongue.en(order)}"))
+    return bool(KEEP_OFF.search(said) or TRIAL.search(said))
 
 
 def leaves(name):

@@ -105,6 +105,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/made.py`, `src/gameparts.py` | a job over several programs: the list of what it made and where, which every later step and the end go by; and what comes into a Godot scene from outside: sheets, sounds on an event, models at their size |
 | `src/onejob.py`, `src/filework.py` | a job of several parts: his answer to a question about it and his change of mind go on with it; and its steps for text files, folders and commands |
 | `src/earlier.py` | the orders before this one are over: what the brain hears of them, and a step that belongs to one of them is left |
+| `src/allofit.py` | whatever the brain gets only in part says so, with the step for the rest; counting, adding up and finding all is done here over the whole of a file or table; an answer that rests on a part says that |
+| `src/presets.py` | what a form had chosen by itself before it is sent: chosen from his words, or named on the card and at the end |
+| `src/ownwork.py` | the list of what a job made: its own scripts lie in the scratch folder and go when it ends, however it ends; nothing among his files ever goes by itself: what a command left there is named, and only his yes puts it into the Recycle Bin |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
