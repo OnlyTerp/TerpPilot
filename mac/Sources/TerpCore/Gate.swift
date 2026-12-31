@@ -231,10 +231,10 @@ public enum Gate {
     }
 
     private static let endingApp = Rule(#"^(?:force quit|quit|exit application|terminate process|end task)(?: |$)"#)
-    private static let nameToQuit = Rule(#"(?:quit|close|exit|stop|end|shut down) (.+)"#)
+    private static let nameToQuit = Rule(#"(?:^|\b(?:and|then)\s+)(?:quit|close|exit|stop|end|shut down) (.+?)$"#)
     static func namesApp(_ app: String, in goal: String) -> Bool {
-        guard let named = nameToQuit.full(WordSense.phrase(goal))?[1] else { return false }
-        return !app.isEmpty && MacDesktop.plain(named) == MacDesktop.plain(app)
+        guard !app.isEmpty, let named = nameToQuit.find(WordSense.phrase(goal))?[1] else { return false }
+        return MacDesktop.plain(named) == MacDesktop.plain(app)
     }
 
     // Planner commands are not an alternative way to terminate processes or

@@ -2395,11 +2395,16 @@ public final class Pilot: @unchecked Sendable {
     }
     /// What the brain was told is open. A window of the same app that was not among it came from our own step.
     private var told1: Set<Int> = []
+    private static let createsWindow = Rule(#"\b(?:new|open|neu|öffnen|nouveau|ouvrir|nuevo|abrir)\b"#, .caseInsensitive)
     private func newWindow() async {
         guard ran.contains(where: { ["menu", "key", "click"].contains($0.act) }), let s = screen, !s.isBrowser, !s.display, Self.followTarget == nil else { return }
-        for _ in 0..<8 {
+        let wait = ran.last.map { step in
+            step.act == "menu" && Self.createsWindow.has(step.strings("path").last ?? "")
+                || step.act == "key" && ["cmd+n", "cmd+o", "cmd+shift+n"].contains((step.string("keys") ?? "").lowercased())
+        } ?? false
+        for attempt in 0..<(wait ? 8 : 1) {
             if let f = desktop.current(), f.key != s.key, !f.isClosed, !s.bundle.isEmpty, f.bundle == s.bundle, !told1.isEmpty, !told1.contains(f.key), (try? f.read()) != nil, f.dialog == nil { brought.insert(f.key); screen = f; typed = nil; draft = nil; return }
-            guard ran.last?.act != "click", onDesktop(s) else { return }
+            guard wait, attempt < 7, onDesktop(s) else { return }
             try? await Task.sleep(for: .milliseconds(60))
         }
     }
@@ -4239,7 +4244,7 @@ public final class Pilot: @unchecked Sendable {
                             }
                             try await move(e, words)
                             if opening == nil, destinations.isEmpty, !e.say.isEmpty, !Self.promising.has(e.say.replacingOccurrences(of: "’", with: "'")), !(halves && one), guest || !ChessMatch.requested(goal, in: screen) {
-                                if kind == "open", let target = openTarget {
+                                if ["open", "window"].contains(kind), let target = openTarget {
                                     await settle()
                                     if let outcome = await verifyOrResolveOpen(target, said: e.say) { return outcome }
                                 }
@@ -4491,6 +4496,7 @@ public final class Pilot: @unchecked Sendable {
             h.reveal(path)
             return finish(.done, "\(label) is selected in the Finder. It may be a program from the internet, so I leave opening it to you.")
         }
+        let existingWindows = Set(desktop.windows().map(\.number))
         guard h.open(path) else {
             h.reveal(path)
             return finish(.fail, "No app opened \(label). It is selected in the Finder.")
@@ -4506,6 +4512,7 @@ public final class Pilot: @unchecked Sendable {
             let wantName = URL(fileURLWithPath: path).lastPathComponent
             if let info = desktop.windows().first(where: { OpenTarget.titleMatches($0.title, name: wantName, allowStem: !target.isFolder) }) {
                 let peeked = try? desktop.peek(info.number)
+                if peeked?.isClosed == true { continue }
                 if let peeked, let doc = peeked.document {
                     if doc.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path {
                         screen = peeked
@@ -4513,8 +4520,10 @@ public final class Pilot: @unchecked Sendable {
                     }
                     continue
                 }
-                if let peeked { screen = peeked }
-                return finish(.done, "Opened \(label).")
+                if !existingWindows.contains(info.number) || info.current {
+                    if let peeked { screen = peeked }
+                    return finish(.done, "Opened \(label).")
+                }
             }
         }
         return finish(.unproven, "I opened \(label), but I couldn't confirm a window showing it.")

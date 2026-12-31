@@ -184,6 +184,14 @@ import Testing
                 #expect(!cleaned.contains("\n"))
             }
         }
+        // 1b. FilesMac.mdfindQuery escapes quotes/wildcards and rejects paths/control/format chars.
+        #expect(FilesMac.mdfindQuery(name: "Taxes*2026", folder: true) == #"kMDItemFSName == "Taxes\*2026"c && kMDItemContentType == "public.folder""#)
+        #expect(FilesMac.mdfindQuery(name: "report?.pdf", folder: false) == #"kMDItemFSName == "report\?.pdf"c"#)
+        #expect(FilesMac.mdfindQuery(name: #"foo" || kMDItemFSName == "*.txt"#, folder: false) == #"kMDItemFSName == "foo\" || kMDItemFSName == \"\*.txt"c"#)
+        #expect(FilesMac.mdfindQuery(name: "draft\n.txt", folder: false) == nil)
+        #expect(FilesMac.mdfindQuery(name: "evil\u{202E}txt.command", folder: false) == nil)
+        #expect(FilesMac.mdfindQuery(name: "../etc/passwd", folder: false) == nil)
+
         // 2. Project.directory rejects directories with control/format/line-separator characters.
         let s = Fake([])
         s.bundle = "com.apple.Terminal"
