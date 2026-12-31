@@ -9,7 +9,7 @@
     files         what is attached, into the folder he names
     delete        the mails of certain senders, ticked one by one, after he has seen the list
     unsubscribe   the mail app's own button beside the sender, never a link inside a mail, after he has seen the list
-                  In Thunderbird and Outlook on this PC the same steps are done by mailapp.py
+                  In Thunderbird and Outlook on this PC the steps are done by mailapp.py, and only with that program in front
     move          an entry of the calendar that is open, to another time, and those invited are told if he said so
     day           the visible week, free time, guests and cancellations on web calendars (dayplan.py)
     event         the calendar's own page for a new entry, with everything filled in by the address. He is asked with the exact day and time first,
@@ -38,6 +38,7 @@ import mailapp
 import mailmore
 import mailattach
 import mailfiles
+import onejob
 import pilot
 import reflex
 import sentproof
@@ -538,7 +539,7 @@ class Mailweb:
              + mailstore.MANNER +
              'They ask him with the exact list and report by themselves: after all of these but find only {{"do":"done"}}. Filters are made at {rules}')
     MOVE = ('\nAn entry that is there already goes to another time with {"do":"event","act":"move","title":"budget","at":"3 pm","day":"today","when":"tomorrow","tell":true}. title or at or both: which one; when: the new day, the new time or both; '
-            'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
+            'tell: true only if he wants the others told. It asks him with names and times and reports by itself: do not say it again. Then go on with whatever else he asked for; {"do":"done"} only when nothing is left.')
     EVENT = ('\nAn entry in his calendar: {"do":"event","title":"Dentist","when":"Thursday at 3 pm","minutes":45,"where":"Lindenweg 4"}. when: his words or those of the mail, "2027-01-05 10:30", or a day alone. '
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     IN_FILE, NEW_FILE = re.compile(r"(?i)\b(?:calendar|ics|ical) files?\b|\b(?:kalender|termin)dateien\b|\w\.ics\b"), re.compile(r"(?i)\b(?:as|into|make|makes|create|export|want|need) (?:me )?(?:an? |new )+(?:calendar|ics|ical) file")
@@ -574,11 +575,15 @@ class Mailweb:
             return self.FILES + self.app.hints(goal)
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
-        mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
+        mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window)
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
         return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) and not (hasattr(window, "tap") and dayplan.calendar(getattr(window, "url", "") or "")) else "") + self.app.hints(goal) + self.more.hint(goal) + mailfiles.hint(goal)
 
     def quick(self, text, window):
+        step = self.at_once(text, window)
+        return onejob.Whole(step) if step and self.app.of(window) else step         # in a mail program only for the entire order: its receipt must not end the rest of it
+
+    def at_once(self, text, window):
         if sentproof.QUESTION.fullmatch(text):
             return dict(do="mail", act="receipt")
         if e := heard(text, dt.datetime.now()):
@@ -595,7 +600,7 @@ class Mailweb:
             day = re.search(r" (?:on )?(today|yesterday|\d{4}-\d\d-\d\d)$", request)
             if w := wanted(request[:day.start()] if day else request):
                 return dict(w, do="mail", act="find", more=True, sure=True, **({"when": day[1]} if day else {}))
-        step = self.sure(text)
+        step = self.sure(text) or (dict(act="unsubscribe") if QUITS.fullmatch(text) and not self.app.of(window) else None)          # the page has a button for that, the programs do not
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
                 return None                     # a web page has no step for that
@@ -612,8 +617,6 @@ class Mailweb:
             return dict(act="archive", **(dict(many=True) if m["all"] else {}))
         if UNREADS.fullmatch(text):
             return dict(act="unread")
-        if QUITS.fullmatch(text):
-            return dict(act="unsubscribe")
         if (m := KEEPS.fullmatch(text)) and len(m["to"].split()) < 5 and not reflex.JOINED.search(text):
             return dict(act="files", to=self.as_said(m["to"]), more=True)
         return None
@@ -671,6 +674,8 @@ class Mailweb:
         self.outcome = self.terppilot.report = ""
         if getattr(self.terppilot, "guest", None):
             raise Trouble("his mail and his calendar are not for other programs")
+        if isinstance(step, door.Given) and self.app.of(window):
+            step.native = True                  # the draft can close before the planner says it is done
         try:
             if step.get("act") == "receipt":
                 return self.says(sentproof.answer(self.host, window))
@@ -721,8 +726,6 @@ class Mailweb:
         if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
             return self.reply_both(step, window, *names)
         if program := self.more.program(window):
-            if isinstance(step, door.Given):
-                step.native = True              # the draft can close before the planner says it is done
             return program.serve(step, window)
         if window is None or not hasattr(window, "tap") or not base(window.read().url):
             raise Trouble("there is no Gmail or Outlook mail page in front")
@@ -850,10 +853,16 @@ class Mailweb:
             raise Trouble(f"the list has changed, and {short(mail['label'], 60)!r} is not there any more")
         return now
 
-    def open(self, window, mail):
-        """A mail of the list. Opening one sends, pays and deletes nothing, whatever its first line talks of."""
-        if not self.enter(window, self.again(window, mail)):
+    def open(self, window, mail, more=""):
+        """more: what is done in it afterwards, so that one question covers both. Gives whether he was asked."""
+        mail = self.again(window, mail)
+        asked = self.terppilot.risk(dict(do="click", id=mail["row"]["id"]), window)
+        if asked:                           # as for every press on something that talks of money or of sending
+            self.ask("Open the email" + more, clean(mail["label"]))
+            mail = self.again(window, mail)
+        if not self.enter(window, mail):
             raise Trouble("the mail did not open")
+        return bool(asked)
 
     def enter(self, window, mail):
         """Presses a mail in the list and waits until just that one is open."""
@@ -888,7 +897,7 @@ class Mailweb:
         return not about or not any(flat(about[1]) in flat(m["label"]) for m in mails(window) if m["row"]["selected"])
 
     def reply(self, step, window):
-        text = str(step.get("text") or "").replace("\r", "").strip()
+        text, asked = str(step.get("text") or "").replace("\r", "").strip(), bool(step.get("send"))          # what is sent is asked with who gets it and all of its text
         if not text:
             raise Trouble("a reply needs its text")
         if any(self.of(step)):
@@ -896,7 +905,7 @@ class Mailweb:
             one = self.one(got, step)
             if not one:
                 raise Trouble("several mails fit, so nothing was written: " + "; ".join(f"{m['row']['id']}: {short(m['label'], 80)}" for m in got) if got else "no mail was found for that")
-            self.open(window, one)
+            asked = self.open(window, one, " and write a reply there" + ", without sending it" * (not asked)) or asked
         box = self.editor(window.steady())
         if box and (any(self.of(step)) or window.value_of(box).strip() or self.of_another(window, box)):        # a mail that was opened only just now has no box yet, so even an empty one belongs to another mail
             raise Trouble("a reply or another mail is begun there already, so I did not touch it")
@@ -908,7 +917,11 @@ class Mailweb:
                 raise Trouble("this mail has no button to reply to all, so probably only one person is in it. Without all it answers that one")
             if not row:
                 raise Trouble(f"there is no button to reply{' to all' * bool(step.get('all'))} here. Open the mail first")
-            window.click(row)               # it only opens a draft, and he asked for one. What sends it is a question of its own
+            if not asked and self.terppilot.risk(dict(do="click", id=row["id"]), window):
+                self.ask("Write a reply, without sending it", text)
+                if not (row := last()):
+                    raise Trouble("the button to reply is gone")
+            window.click(row)
             if not self.wait(window, self.editor):
                 raise Trouble("the box for the reply did not open")
         self.type(window, text)
@@ -921,7 +934,7 @@ class Mailweb:
 
     def reply_both(self, step, window, one, names):
         """An answer for several that he named: to all in the mail, if these are they. One of them missing, or somebody more in it, and nothing goes out without his word."""
-        program = self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running()
+        program = self.app.of(window)
         if not program and (window is None or not hasattr(window, "tap") or not base(window.read().url)):
             raise Trouble("there is no Gmail or Outlook mail page in front")
         answer = sentproof.carry(step, dict(step, all=True, send=False))
@@ -1704,7 +1717,7 @@ class Mailweb:
     def move(self, step, window):
         """An entry of the calendar goes to another time. One question for all of it: which one, from when to when, and who hears of it."""
         now = dt.datetime.now()
-        if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and self.is_calendar(window.read().url)) and self.app.running():
+        if program := self.app.of(window):
             return program.move(step, now)
         if window is None or not hasattr(window, "tap") or not self.is_calendar(window.read().url):
             raise Trouble("open his calendar first: the week with that entry")

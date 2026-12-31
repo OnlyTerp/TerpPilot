@@ -342,19 +342,17 @@ class More:
             return False
 
     def program(self, window):
-        """The mail program that a step here is about, as mailweb.Mailweb.serve finds it."""
-        import mailweb
-        return self.web.app.of(window) or not (window is not None and hasattr(window, "tap") and mailweb.base(page.address(window.at["window_id"]) or "")) and self.web.app.running() or None
+        """The mail program that a step here is about: the one in front, never one that is open behind something."""
+        return self.web.app.of(window)
 
     def hint(self, goal):
         """What the planner is told besides. Nothing, unless one of the four is what he asks for: else it reads what it always read."""
-        import mailapp
         import mailweb
         window, out = getattr(self.terppilot, "window", None), ""
         if not any(map(self.on, SWITCHES)):
             return ""
         web = hasattr(window, "tap") and bool(mailweb.base(getattr(window, "url", "") or ""))
-        program = None if web else self.web.app.of(window) or (self.web.app.running() if mailapp.MAILS.search(goal) or copied(goal) else None)
+        program = None if web else self.web.app.of(window)
         if not web and not program:
             return ""
         if got := self.named(goal):
@@ -364,7 +362,9 @@ class More:
             out += (f'\nHe wants {what}, and here that can be done: {key} in the reply, write or forward step, with everything else as always. '
                     f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it. It reads back who gets it by itself: after it {{"do":"done"}} without expect.')
         try:
-            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (self.web.app.of(window) or mailapp.SPEAKS.search(goal)) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
+            if program and program.private():
+                return out                          # nothing out of a window that he keeps private
+            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
                 there = self.clash(program, got)
                 out += (f"\nThe open mail invites him: {self.when(got)}. In his calendar at that time: {agenda.listed(there) if there else 'nothing else'}. "
                         '{"do":"mail","act":"invite","answer":"accept"} answers it (accept, decline or maybe) after his yes, and tells the one who invited him. Another time is a reply as always.')
