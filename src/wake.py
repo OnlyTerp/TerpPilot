@@ -18,6 +18,7 @@ import ears
 import hiswords
 import likely
 import native
+import onlyhis
 import recall
 import tongue
 import turns
@@ -431,6 +432,7 @@ class Wake:
         self.extra_name = self.opened = self.lead = 0
         self.behind = self.faint = self.calm = 0        # frames far below his loudest word, and how many of them were quiet in a row; and those that may be a voice, but not a loud one, since his words were read
         self.wrote = [], 0, 0                   # what was read in his last pause, how much of a voice there was by then, and where that pause began
+        self.caller, self.lead_in = [], 0       # the sound of the phrase itself, and how much of what is kept that is
         self.sounded = []                       # the sound of what he has said last, without the quiet behind it
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
@@ -676,6 +678,7 @@ class Wake:
     def woke(self):
         self.catch("said")
         self.called = self.told
+        self.caller, self.lead_in = list(self.kept), len(self.kept)
         self.address = getattr(self.judge, "address", "")
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
         self.guess, self.ahead = None, False
@@ -876,6 +879,7 @@ class Wake:
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
             self.sounded = self.mine()[:len(self.kept) - max(0, self.quiet - GAP)]
+            self.lead_in = self.lead_in if self.first else 0
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
@@ -941,8 +945,12 @@ class Wake:
             return True
         text = rest or text
         said = self.mode == "said" and (began, ended)
-        if said and self.sounded:
-            s.onlyhis.by_phrase(np.concatenate(self.sounded), s.whose.aside(text, began))
+        plays = began - getattr(s.speakers, "sounding", -1e9) < 2
+        if said and self.sounded[self.lead_in:] and self.caller:
+            if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
+                s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")
+                return False
+            s.onlyhis.by_phrase(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began))
         if said and self.sounded:               # he may go on, and then all of it is read again as one
             s.ears.keep(np.concatenate(self.sounded), began, ended)
             if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about

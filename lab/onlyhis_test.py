@@ -123,6 +123,18 @@ onlyhis.wants["orders"] = "me"
 # ---- a yes is as strict as before
 s = session(); s.verdict = lambda p, text: words.verdict(text); s.pending = dict(what="Delete the file", done=Fake(is_set=lambda: False)); m = s.onlyhis.phrase; SAYS["now"] = (by(HE), 1.0); s.whose.heard([np.zeros(1600, np.float32)], "Yes.", 1.0, 2.0, .08); check("a yes to a card is left to its own rules, also in his voice", m("Yes.", 1.0, 2.0) is False)
 
+# ---- behind the start phrase, while this PC plays something
+import wake
+def behind(who, plays):
+    """He says "Hey Terp", and then these words are heard. Do they become a request?"""
+    s = session(); s.state, s.ran = "idle", []; s.speakers.sounding = P() if plays else -1e9; s.speakers.required = False; s.written = lambda text, *a, **k: s.ran.append(text); s.log = lambda *a, **k: None; s.ears.keep = lambda *a: None; s.adds_behind = lambda *a: False
+    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase = s, 0.0, "said", "Hey Terp", "Hey Terp"; w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
+    voice, words_ = np.full(512, 1., np.float32), np.full(512, 2., np.float32); w.caller, w.lead_in, w.sounded = [voice] * 20, 20, [voice] * 20 + [words_] * 60; real = hisvoice.place
+    hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
+    try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran
+    finally: hisvoice.place = real
+check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  his own words behind it are one, and with nothing playing anybody's", behind(HE, True) and behind(SHE, False))
+
 # ---- the network itself
 import importlib; importlib.reload(hisvoice); t = np.arange(32000) / 16000
 def vowel(high, forms): return sum(np.sin(2 * np.pi * high * k * t + k) * sum(np.exp(-((high * k - f) / 130) ** 2) for f in forms) for k in range(1, 40)).astype(np.float32) * (np.sin(2 * np.pi * 2.5 * t) > -.6) * .05

@@ -7772,7 +7772,8 @@ class Server:
         tongue.use(self.settings["language"])
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
-        self.settings["orders"] = onlyhis.choose(self.settings["orders"])
+        if "orders" in self.settings:
+            self.settings["orders"] = onlyhis.choose(self.settings["orders"])
         gaming.live.update(hand=self.settings["hand"])
         access.use(self.settings)
         silent.use(self.settings)
@@ -8089,7 +8090,8 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
-        self.settings["orders"] = onlyhis.choose(self.settings["orders"])
+        if "orders" in self.settings:
+            self.settings["orders"] = onlyhis.choose(self.settings["orders"])
         gaming.live.update(hand=self.settings["hand"])
         self.push(t="settings", **self.current_settings())
         if changed:
