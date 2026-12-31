@@ -535,6 +535,7 @@ class Mail(App):
         return 0
 
     def begin(self, step):
+        wake(self.h)
         self.was = written(self.h, self.r.mark)         # an empty box answers with its own name, and his signature may stand in it
 
     def look(self, step):
@@ -547,6 +548,15 @@ class Mail(App):
 
     def shut(self):
         pass
+
+
+def wake(h):
+    """A browser that was covered may go on believing it, and then neither paints nor tells what is typed. Put away and brought back, it knows."""
+    u.ShowWindow(w.HWND(h), 6)
+    time.sleep(.3)
+    end = time.monotonic() + 3
+    while not front(h) and time.monotonic() < end:
+        time.sleep(.2)
 
 
 def parts_of(h, *kinds):
@@ -585,7 +595,7 @@ def discard(h, mark):
     from page import U
     if not u.IsWindow(w.HWND(h)):
         return False                            # closed by somebody, and Gmail may have kept the draft
-    front(h)                                    # a browser may stop describing a page that is covered
+    wake(h)
     end = time.monotonic() + 5
     while written(h, mark) is None:
         if time.monotonic() > end:
@@ -916,7 +926,9 @@ class Round:
             return
         self.safe()
         try:
-            front(app.h if app else found(lambda h, pid, _: pid == self.card))
+            h = app.h if app else found(lambda h, pid, _: pid == self.card)
+            if not self.until(lambda: front(h), 5):
+                row["front"] = False            # TerpPilot works in the window in front, so this may be why it goes wrong
             if app:
                 app.begin(s["id"])
         except Lacks as e:
