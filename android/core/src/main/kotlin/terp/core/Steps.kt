@@ -237,6 +237,7 @@ fun Step.toldLine(name: String? = null): Line {
             else -> Line(Line.Key.STEP_WROTE_TEXT_IN, label)
         }
         "type" -> Line(Line.Key.STEP_TYPED_TEXT)
+        "paste" -> if (label.isEmpty()) Line(Line.Key.STEP_ADDED_TEXT) else Line(Line.Key.STEP_ADDED_TEXT_IN, label)
         "key" -> field("keys").let { k -> if (k.isEmpty()) Line(Line.Key.STEP_PRESSED_KEY_ANY) else Line(Line.Key.STEP_PRESSED, keyLine(k) ?: k) }
         "scroll" -> when (val way = field("way").ifEmpty { "down" }) {
             "top" -> Line(Line.Key.STEP_SCROLLED_TOP)

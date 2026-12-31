@@ -502,11 +502,48 @@ object Gate {
             it.id != target.id && it.label.trim().lowercase() in menuLabels }
     }
 
+    private val shareLabels = setOf("share", "share video")
+    private fun shareSheet(page: Seen, target: Row): Boolean {
+        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            page.app.isBlank() || target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled ||
+            target.selected != null || target.holds || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, true) ||
+            target.label.trim().lowercase() !in shareLabels) return false
+        if (page.rows.any { row ->
+                row.secret || row.web || row.url.isNotBlank() ||
+                    row.kind.holdsText && !searches(row.label, row.hint) && row.value.isNotBlank() ||
+                    plain(row.label + " " + row.value).let { p -> money.containsMatchIn(p) || payment.containsMatchIn(p) }
+            }) return false
+        val dialog = page.dialog
+        if (dialog != null) {
+            if (dialog.none { it.isNotBlank() }) return false
+            val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+            if (Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) != null) return false
+            if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
+        }
+        return true
+    }
+
+    private val copyLink = setOf("copy link", "copy url")
+    /** Copying a YouTube link inside YouTube's own share sheet sends nothing outside the phone. */
+    private fun copyShareLink(step: Step, r: Row, s: Screen, name: String): Boolean {
+        if (step.act != "click" || s.pack != "com.google.android.youtube" || s.partial || s.url.isNotBlank() ||
+            r.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !r.enabled || r.selected != null || r.holds ||
+            r.web || r.secret || r.url.isNotBlank() || name !in copyLink ||
+            s.rows.any { it.secret || it.web || it.url.isNotBlank() }) return false
+        val dialog = s.dialog ?: return false
+        if (dialog.none { it.isNotBlank() }) return false
+        if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
+        val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
+        val page = Seen.read(s, 0, 0)
+        return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
+    }
+
     fun knownPress(asked: Asked): Boolean = with(asked) {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -517,6 +554,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
             navigationMenu(page, target)) return asked.copy(navigationMenu = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            shareSheet(page, target)) return asked.copy(shareSheet = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -622,6 +662,8 @@ object Gate {
         if (onward && (pack.endsWith(".emergency") || pack.endsWith(".safetyassurance"))) return ask()
         if (pack.endsWith(".routines") && (name == "play" || onward || unknown(r))) return ask()
         if (leads(step, r, s, name)) return null
+        if (copyShareLink(step, r, s, name)) return null
+        if (s.pack == "com.google.android.youtube" && s.dialog != null && name in copyLink) return ask()
         if (settings(s) && (r.selected != null || onward || guards.containsMatchIn(name))) return ask()
         if (pack.endsWith(".systemui") && (choice || quick.containsMatchIn("$name $id ${plain(s.title)}") || unknown(r))) return ask()
         if (choice || r.kind == Kind.SLIDER || "switch" in id || r.kind == Kind.MENU ||
@@ -1187,6 +1229,7 @@ object Gate {
         val r = when (step.act) {
             "set" -> s.row(step.id)
             "type" -> s.focused()
+            "paste" -> if ("id" in step.raw) s.row(step.id) else s.focused()
             else -> null
         }
         return r != null && (r.kind.holdsText || r.kind == Kind.SLIDER) && matchesField(r, name)
@@ -1233,9 +1276,18 @@ object Gate {
                 return null
             }
             "key" -> return key(step, s, typed, spoken, known)
-            "click", "hold", "set", "type" -> {
-                val r = if (step.act == "type") s.focused() else s.row(step.id)
+            "click", "hold", "set", "type", "paste" -> {
+                val r = when (step.act) {
+                    "type" -> s.focused()
+                    "paste" -> if ("id" in step.raw) s.row(step.id) else s.focused()
+                    else -> s.row(step.id)
+                }
                 if (r?.secret == true) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
+                if (step.act == "paste") {
+                    if (own(s) || r == null || !r.kind.holdsText)
+                        return question(s, Line(Line.Key.GATE_TYPE, "clipboard", place(s)), Event.Hold.Action.TYPE, typed)
+                    return null
+                }
                 // Without a control both ask below.
                 if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken)) {
                     val first = if (step.act == "type") Line(Line.Key.GATE_TYPE, field("text"), place(s))
@@ -1471,7 +1523,7 @@ object Gate {
             "go" -> "open " + step.string("url").orEmpty()
             "phone" -> step.string("act").orEmpty()
             "timer" -> if (step.string("cancel") != null) "cancel" else ""
-            "type", "mark", "wait", "look", "answer", "done" -> return null
+            "type", "paste", "mark", "wait", "look", "answer", "done" -> return null
             else -> step.act
         }
         // A prefix hides the verb from the refusal check. Only expand complete tokens.
