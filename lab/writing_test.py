@@ -74,15 +74,36 @@ class Writes(unittest.TestCase):
             self.bar.catches(ord(x.upper()), 1, 0x80)
         return out
 
+    def settle(self):
+        self.bar.changed()
+        with patch.object(time, "perf_counter", return_value=time.perf_counter() + .1):
+            self.bar.changed()
+
     def test_a_window_that_takes_the_keyboard_gets_no_letter(self):
         self.assertEqual(self.type("no wa"), "no wa")
         self.u.front = NEW                      # the table he waits for is there
         self.assertEqual(self.type("it"), "")
         self.assertTrue(self.bar.stays())
-        self.bar.changed()
+        self.settle()
         self.assertEqual(self.u.front, BAR)
         self.assertEqual([x for x in self.u.sent if x[0] != 0xE8], [(73, False), (73, True), (84, False), (84, True)])
         self.assertEqual(self.type("!"), "!")
+
+    def test_a_second_popup_before_the_box_has_its_keyboard(self):
+        self.type("a")
+        self.u.front = NEW
+        self.assertEqual(self.type("b"), "")
+        self.bar.changed()                # foreground changed; the old keyboard owner is still going away
+        self.assertFalse([k for k, _ in self.u.sent if k != 0xE8])
+        self.assertEqual(self.type("c"), "")
+        self.u.front = NEW
+        self.bar.changed()
+        self.assertFalse([k for k, _ in self.u.sent if k != 0xE8])
+        self.assertEqual(self.type("d"), "")
+        with patch.object(time, "perf_counter", return_value=time.perf_counter() + .1):
+            self.bar.changed()
+        self.assertEqual("".join(chr(k) for k, up in self.u.sent if not up and k != 0xE8), "BCD")
+        self.assertEqual(self.type("e"), "e")
 
     def test_a_window_opening_under_alt_needs_no_extra_key(self):
         self.type("no")
@@ -110,7 +131,7 @@ class Writes(unittest.TestCase):
         self.bar.changed()
         self.assertEqual((self.u.front, self.u.sent), (NEW, []))
         self.u.style[BAR] = 0                   # now the box is there
-        self.bar.changed()
+        self.settle()
         self.assertEqual(self.u.front, BAR)
         self.assertEqual("".join(chr(k) for k, up in self.u.sent if not up and k != 0xE8), "WAIT")
 
@@ -171,7 +192,7 @@ class Writes(unittest.TestCase):
                 self.type("a")
                 self.u.front = NEW
                 self.assertEqual(self.type("it"), "")
-                self.bar.changed()
+                self.settle()
             self.assertEqual("".join(m["text"] for m in self.told if m["t"] == "kept words"), "IT"[(took + 1) // 2:], took)
             self.assertTrue([m for m in self.told if m["t"] == "note"], took)
             self.assertFalse([x for x in tries[1:] if any(not up for _, up in x)], "no letter goes out a second time")
@@ -211,7 +232,7 @@ class Writes(unittest.TestCase):
             self.bar.changed()
             self.assertEqual(self.u.front, NEW)         # whoever lent it gives it back
             self.u.front = BAR
-        self.bar.changed()
+        self.settle()
         self.assertEqual("".join(chr(k) for k, up in self.u.sent if not up and k != 0xE8), "WAIT")
 
 
@@ -268,6 +289,16 @@ class Holds(unittest.TestCase):
                 self.me.call("click", window_id=NEW)
             self.assertEqual((self.at, self.u.sent), ([], []))
 
+    def test_a_new_modifier_after_the_final_check_cannot_delay_a_press(self):
+        with letup.step():
+            letup.before_checks(lambda: None)
+            self.u.down = {0xA4}
+            with patch.object(time, "sleep", side_effect=lambda _: self.u.down.clear()):
+                with self.assertRaisesRegex(letup.Held, "Alt"):
+                    self.me.call("click", window_id=NEW)
+        self.assertEqual(self.at, [])
+        self.assertEqual(self.u.down, {0xA4})
+
     def test_a_timeout_also_stops_the_steps_that_wait_directly(self):
         self.u.down = {0xA2}
         with patch.object(letup, "MOST", .05), self.assertRaisesRegex(letup.Held, "Ctrl"):
@@ -277,6 +308,48 @@ class Holds(unittest.TestCase):
         def press():
             raise letup.Held("he is holding Alt down")
         self.assertEqual(pilot.TerpPilot.knob(press)["text"], "he is holding Alt down")
+
+
+class Vetoes(unittest.TestCase):
+    def test_an_order_held_up_by_alt_is_still_his_to_cancel(self):
+        import injection_test as rig
+
+        class Mail(rig.Rig):
+            def approve(self, what, item=""):
+                self.asked.append(what)
+                return True
+
+        class Driver(hands.Hands):
+            def __init__(self, window):
+                self.window = window
+
+            def pass_on(self, tool, **args):
+                self.window.did.append((tool, self.window.rows[1]["label"]))
+                return dict(ok=True, ms=1, text="", data={})
+
+        for veto in ("Don't send it", "Please don't send my message", "changed", ""):
+            with self.subTest(veto=veto):
+                box = rig.Native(rig.button("Send"), title="Your mail", app="mail.exe")
+                mail = Mail.__new__(Mail)
+                held = iter((True, False))
+
+                def down():
+                    if not mail.asked:
+                        return []
+                    still = next(held, None)
+                    if still:
+                        return [0xA4]
+                    if still is False:
+                        if veto == "changed":
+                            box.rows[1]["label"] = "Delete"
+                        elif veto:
+                            mail.L.bars.forbid({"send"}, set(), veto, time.perf_counter())
+                    return []
+
+                with patch.object(rig, "Driver", Driver), patch.object(letup, "down", down):
+                    mail.__init__(box, [rig.click()], "Click Send")
+                self.assertTrue(mail.asked)
+                self.assertEqual(box.did, [] if veto else [("click", "Send")])
 
 
 if __name__ == "__main__":

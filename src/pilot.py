@@ -3372,7 +3372,11 @@ class TerpPilot:
         """One step in a window. However it ends, nothing of it is on its way any more after that."""
         outer, whole = self.bars.leaving, undo.Whole(self, step, window)
         try:
-            return TerpPilot._act(self, step, window, *args, **more)
+            with letup.step():
+                return TerpPilot._act(self, step, window, *args, **more)
+        except letup.Held as e:
+            whole.back()
+            raise Stop(str(e)) from e
         except bars.Said as e:
             whole.back()
             raise Barred(str(e)) from e
@@ -3797,6 +3801,7 @@ class TerpPilot:
             check()                             # "don't send it" is a no to this card, and only that one step is left out
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+            letup.before_checks(check)
             time.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
             now, there = shown(), True
             if numbered and not of:
@@ -3844,6 +3849,8 @@ class TerpPilot:
                 gate.begin(window, step)
             self.agreed |= {(place(window), x) for x in told.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
+        else:
+            letup.before_checks(check)
         if background:
             if gate:
                 gate.full = True

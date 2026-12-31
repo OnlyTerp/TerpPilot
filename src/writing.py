@@ -21,6 +21,7 @@ import letgo
 KEY, OPENED, PAUSE = 2.0, 5.0, 4.0          # seconds: after his last key; after the box opened, while he thinks how to begin; and with words that he has not sent, until that is a pause
 WENT, SENT = 1.5, .5                        # so long a window may take to come up after alt+tab; and the bar to close after Enter
 TRY, LOST = .02, 1.5                        # so often it takes the keyboard back, and then gives up
+SETTLE = .04                                # returning the foreground is asynchronous across input queues
 MOST = 90.0                                 # the longest that a step waits for him
 MARK = 0x7E4B1                              # on the keys that are handed on to the bar
 SHIFT, CTRL, ALT, TAB, ENTER, ESC = (16, 0xA0, 0xA1), (17, 0xA2, 0xA3), (18, 0xA4, 0xA5), 9, 13, 27
@@ -64,6 +65,7 @@ class Bar:
         self.held = self.away = self.hook = None        # the window of ours with the keyboard; since when another one has it; and the look at the keys
         self.last = self.opened = self.went = self.sent = self.called = -99.0          # called: when he pressed the key for the text box
         self.kept, self.downs, self.passing, self.lent, self.taken = [], set(), False, 0, []
+        self.back = None                        # since when the box has its keyboard back
         self.thread, self.number, self.lock, self.u = None, 0, threading.Lock(), None
 
     # ---- what the others ask ----------------------------------------------------
@@ -183,7 +185,7 @@ class Bar:
 
     def rest(self):
         """He is done there, or somewhere else."""
-        self.held, self.away, self.called = None, None, -99.0
+        self.held, self.away, self.back, self.called = None, None, None, -99.0
         if self.hook:
             self.u.UnhookWindowsHookEx(self.hook)
             self.hook = None
@@ -216,6 +218,7 @@ class Bar:
             if self.away or self.kept:
                 self.hand_on()
             return
+        self.back = None
         if not self.held:
             if self.hook and time.perf_counter() - self.called > LOST:          # it did not open
                 return self.left() if self.kept else self.rest()
@@ -271,7 +274,16 @@ class Bar:
         """The bar has it again: what he typed meanwhile, in its order. What he goes on typing waits behind that."""
         at = Threads(c.sizeof(Threads))
         if not self.u.GetGUIThreadInfo(self.u.GetWindowThreadProcessId(self.held, None), c.byref(at)) or not at.focus:
+            self.back = None
             return                              # its window is in front, and its box not ready
+        if self.away:
+            # A window can already be in front but still processing the loss of
+            # focus. Keep the next keys behind these until the box stays there.
+            now = time.perf_counter()
+            if self.back is None:
+                self.back = now
+            if now - self.back < SETTLE or self.u.GetForegroundWindow() != self.held:
+                return
         self.passing = True
         try:
             while self.kept:
@@ -281,7 +293,7 @@ class Bar:
                     self.fell_short(now + self.kept, went)
                     break
         finally:
-            self.passing, self.away = False, None
+            self.passing, self.away, self.back = False, None, None
 
     def fell_short(self, events, went):
         """Windows took only the first of these keys. None is sent twice: the bar gets the letters of the others as text, and he is told. An Enter among them sends nothing."""
