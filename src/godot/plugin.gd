@@ -10,6 +10,11 @@ const MOST := 600                                # nodes told of one scene
 var here := ""                                   # what this editor's files begin with: another editor may have the same project open
 var breaks := {}                                 # the debugger -> what stopped the game, and where
 var hidden := false
+var last_camera := 0
+var last_view := Transform3D.IDENTITY
+var last_lens := Vector3.ZERO
+var watch_at := 0
+var moved_at := -5000
 
 
 func _enter_tree() -> void:
@@ -37,7 +42,11 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	if hidden or not FileAccess.file_exists(here + ".ask"):
+	if hidden:
+		return
+	if Time.get_ticks_msec() >= watch_at:
+		_watch_view()
+	if not FileAccess.file_exists(here + ".ask"):
 		return
 	var asked = JSON.parse_string(FileAccess.get_file_as_string(here + ".ask"))
 	DirAccess.remove_absolute(here + ".ask")
@@ -536,6 +545,54 @@ func _along(near: Node3D, bounds: AABB, stride: Vector3, i: int, total: int) -> 
 	return null
 
 
+# Sampling the editor camera also catches keyboard navigation and trackpads.
+# Never touch a scene camera, even while the editor previews one.
+func _watch_view(ours := false) -> Camera3D:
+	var now := Time.get_ticks_msec()
+	watch_at = now + 150
+	var viewport := EditorInterface.get_editor_viewport_3d(0)
+	var camera := viewport.get_camera_3d() if viewport else null
+	if not camera or camera.get_parent() != viewport or camera.owner != null:
+		return null
+	var lens := Vector3(camera.fov, camera.size, camera.projection)
+	if not ours and camera.get_instance_id() == last_camera and (not last_view.is_equal_approx(camera.global_transform) or lens != last_lens):
+		moved_at = now
+	last_camera = camera.get_instance_id()
+	last_view = camera.global_transform
+	last_lens = lens
+	return camera
+
+
+func _frame_model(bounds: AABB, beside: Variant) -> void:
+	var camera := _watch_view()
+	if not camera or Time.get_ticks_msec() - moved_at < 5000:
+		return
+	var pixels := camera.get_viewport().get_visible_rect().size
+	if pixels.x <= 0 or pixels.y <= 0:
+		return
+	# Game models face -Z. Look from the gap between the two objects,
+	# towards the larger one, so the smaller stays in sight.
+	var center := bounds.get_center()
+	var side := 0.0
+	if beside != null and camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		side = clampf((beside.end.x - center.x) / bounds.size.length(), -0.35, 0.35)
+	var view := Basis.looking_at(Vector3(-side, -0.26, 1))
+	var inverse := view.transposed()
+	var span := pixels / (pixels.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else pixels.x)
+	var slope := tan(deg_to_rad(camera.fov) / 2)
+	var distance := 0.0
+	var half := 0.0
+	for i in 8:
+		var p := inverse * (bounds.get_endpoint(i) - center)
+		var edge := maxf(absf(p.x) / span.x, absf(p.y) / span.y) / 0.85
+		half = maxf(half, edge)
+		distance = maxf(distance, p.z + maxf(camera.near * 2, edge / slope))
+	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		camera.size = 2 * half
+	camera.global_transform = Transform3D(view, center + view.z * distance)
+	_watch_view(true)
+
+
 func _model(plan: Dictionary, options: Dictionary) -> String:
 	# Work off-tree: a missing clip, bad neighbour or empty mesh must not
 	# leave a half-built body, animation or group in the user's scene.
@@ -551,6 +608,7 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 	var stride := Vector3.ZERO
 	plan.owned = []
 	plan.placed = []
+	plan.neighbour = there
 	for i in plan.made.size():
 		var n: Node = plan.made[i]
 		if not n is Node3D:
@@ -631,6 +689,8 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 		var delta := floor_at - Vector3(b.get_center().x, b.position.y, b.get_center().z)
 		plan.made[i].position += plan.under.global_basis.inverse() * delta
 		plan.placed.append([floor_at.x, floor_at.y, floor_at.z, b.size.x, b.size.y, b.size.z])
+		b.position += delta
+		plan.frame = b.merge(plan.get("frame", there if there != null else b))
 	return ""
 
 
@@ -785,6 +845,8 @@ func do_add_many(a: Dictionary) -> Dictionary:
 		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual, placed = plan.get("placed", []),
 				uid = str(plan.made[0].get_instance_id()) if plan.has("placed") and plan.made.size() == 1 else ""})
 	_choose(made)
+	if pending.size() == 1 and pending[0].has("frame"):
+		_frame_model(pending[0].frame, pending[0].neighbour)
 	return _with(_after(root), {groups = groups})
 
 

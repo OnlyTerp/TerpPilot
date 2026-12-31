@@ -1283,20 +1283,69 @@ def viewport(ctx):
     return area and area.spaces.active
 
 
-def show(space, objects, unit, empty):
-    """Colors in the Solid view, which shows plain gray otherwise. In an empty scene the view also goes to the new thing.
+def bar_in_region(ctx, hwnd, bar):
+    """Physical screen rectangle to Blender region pixels, with the origin at bottom left."""
+    x, y, w, h = bar
+    user = ctypes.windll.user32
+    point, rect = wintypes.POINT(x, y), wintypes.RECT()
+    if not (user.ScreenToClient(hwnd, ctypes.byref(point)) and user.GetClientRect(hwnd, ctypes.byref(rect)) and rect.right and rect.bottom):
+        return None
+    sx, sy = ctx.window.width / rect.right, ctx.window.height / rect.bottom
+    return point.x * sx - ctx.region.x, ctx.window.height - (point.y + h) * sy - ctx.region.y, w * sx, h * sy
+
+
+def frame_clear(view, region, bar, corners):
+    """Fit all eight corners above, below, left or right of the bar. Choose the closest view."""
+    w, h = region.width, region.height
+    x, y, wide, tall = bar
+    if x >= w or y >= h or x + wide <= 0 or y + tall <= 0:
+        return
+    view.update()
+    ortho = view.view_perspective == 'ORTHO'
+    focal = view.window_matrix[0][0] * w / 2 * (view.view_distance if ortho else 1)
+    turn = view.view_rotation.inverted()
+    points = [turn @ (p - view.view_location) for p in corners]
+
+    def fit(axis, start, end, span):
+        # At distance d a corner projects to focal * (x - pan) / (d - z).
+        # Intersect all the allowed pan intervals to find the first d that fits.
+        left, right = (start - span / 2) / focal, (end - span / 2) / focal
+        low = max(p[axis] + (0 if ortho else right * p.z) for p in points)
+        high = min(p[axis] + (0 if ortho else left * p.z) for p in points)
+        return (low - high) / (right - left), (low + high) / 2, (left + right) / 2
+
+    best = None
+    for l, b, r, t in ((0, y + tall, w, h), (0, 0, w, y), (0, 0, x, h), (x + wide, 0, w, h)):
+        gap = .08 * min(r - l, t - b)
+        if gap < 1:
+            continue
+        dx, px, ax = fit(0, l + gap, r - gap, w)
+        dy, py, ay = fit(1, b + gap, t - gap, h)
+        distance = max(.02, dx, dy)
+        if best is None or distance < best[0]:
+            best = distance, Vector((px - distance * ax, py - distance * ay, 0))
+    if best:
+        view.view_distance = best[0]
+        view.view_location += view.view_rotation @ best[1]
+
+
+def show(space, objects, unit, frame, *, region=None, bar=None):
+    """Colors in the Solid view, which shows plain gray otherwise. Frame a newly made model clear of the bar.
     Returns how it was: a view is not part of Blender's undo."""
     view, look = space.region_3d, space.shading
     before = dict(color=look.color_type)
     if look.type == 'SOLID' and look.color_type == 'MATERIAL':
         look.color_type = 'TEXTURE'
-    if empty:
+    if frame:
         before.update(place=view.view_location.copy(), far=view.view_distance, turn=view.view_rotation.copy(), how=view.view_perspective)
-        low, high = extent([o.matrix_world @ Vector(c) for o in objects if o.type == 'MESH' for c in o.bound_box])
+        corners = [o.matrix_world @ Vector(c) for o in objects if o.type == 'MESH' for c in o.bound_box]
+        low, high = extent(corners)
         view.view_perspective = 'PERSP' if view.view_perspective == 'CAMERA' else view.view_perspective
         view.view_location = (low + high) / 2
         view.view_distance = max(.02, (high - low).length * max(1, space.lens / 50) * 1.25)
         view.view_rotation = Euler((math.radians(68), 0, math.radians(-28))).to_quaternion()
+        if bar and region:
+            frame_clear(view, region, bar, corners)
     return before
 
 
@@ -1320,7 +1369,7 @@ def named_source(ctx, wear):
     return obj
 
 
-def asset(ctx, cmd):
+def asset(ctx, cmd, bar=None):
     require(ctx.mode == 'OBJECT' and ctx.preferences.edit.use_global_undo and ctx.preferences.edit.undo_steps >= 2,
             'Use Object Mode with Global Undo on.')
     act = cmd['action']
@@ -1394,7 +1443,8 @@ def asset(ctx, cmd):
     empty = not any(o.type == 'MESH' and o.visible_get() for o in ctx.scene.objects)
     done = voiced(ctx, dict(make=place))
     if space:
-        before = show(space, ctx.selected_objects, ctx.scene.unit_settings.scale_length, empty and not source)
+        frame = not source and (empty or bar and space.region_3d.view_perspective != 'CAMERA')
+        before = show(space, ctx.selected_objects, ctx.scene.unit_settings.scale_length, frame, region=ctx.region, bar=bar)
         group.setdefault('looked', (space, before))
     return done
 
@@ -1450,7 +1500,8 @@ def dispatch(ctx, job):
     cmd = job['command']
     act = cmd['action']
     if act in ('begin', 'draft', 'picture', 'install'):
-        return asset(ctx, cmd)
+        bar = bar_in_region(ctx, job['hwnd'], job['bar']) if act == 'install' and job.get('bar') else None
+        return asset(ctx, cmd, bar)
     if act == 'gamecopy':
         return gamecopy(ctx, cmd)
     if act == 'scene':

@@ -197,6 +197,7 @@ class Projects(unittest.TestCase):
         self.alone()
         made, bar = self.a.projects, dict(work=dict(x=0, y=0, width=1280, height=752), most=dict(x=410, y=540, width=460, height=190), scale=1)
         self.h.push = lambda **m: m.get('do') == 'where' and self.a.bar_at(bar)
+        self.assertEqual(host.Host.bar_bounds(self.h), (410, 540, 460, 190))
         box = made.seat()
         self.assertFalse(projectstart.gameseat.hits(box, (410, 540, 460, 190)))
         made.was = (20, 10, 700, 500)
@@ -206,6 +207,7 @@ class Projects(unittest.TestCase):
         self.h.push = lambda **m: None
         with patch.object(made.told, 'wait', return_value=False):
             self.assertIsNone(made.seat())
+            self.assertIsNone(host.Host.bar_bounds(self.h))
 
     def changing(self, raw, window):
         self.h.order = self.h.said = self.h.goal = raw
