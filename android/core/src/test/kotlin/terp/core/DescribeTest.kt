@@ -44,6 +44,30 @@ class DescribeTest {
         assertTrue(Describe.list(page, "", 3).text.length <= 3)
     }
 
+    @Test fun `an exact fit keeps screen order and one character less keeps the earliest ties and focused field`() {
+        val page = before.copy(app = "Demo", title = "Orders", focus = 5,
+            rows = (1..4).map { Row(it, Kind.BUTTON, "Press") } + Row(5, Kind.FIELD, "Search", selected = true))
+        val first = "Screen \"Orders\" in \"Demo\"\n[1] button \"Press\"\n[2] button \"Press\""
+        val last = "\n[5] field \"Search\" (selected) (focused)"
+        val full = "$first\n[3] button \"Press\"\n[4] button \"Press\"$last"
+        val listing = Describe.list(page, "Search", full.length)
+        assertEquals(Describe.Listing(full, (1..5).toSet()), listing)
+        assertEquals((1..5).toList(), listing.ids.toList())
+        assertEquals(Describe.Listing("$first$last\n(Some controls are not listed.)", setOf(1, 2, 5)),
+            Describe.list(page, "Search", full.length - 1))
+    }
+
+    @Test fun `a repeated id keeps its first place last masked text and best weight`() {
+        val page = before.copy(rows = listOf(Row(1, Kind.BUTTON, "Press"), Row(2, Kind.BUTTON, "Train"),
+            Row(3, Kind.TEXT, "Your verification code is 482913"), Row(2, Kind.TEXT, "Copy 482913")))
+        val header = "Screen \"Notes\" in \"Notes\""
+        val copy = "\n[2] text \"Copy (hidden code)\""
+        val full = "$header\n[1] button \"Press\"$copy\n[3] text \"Your verification code is (hidden code)\""
+        val short = "$header$copy\n(Some controls are not listed.)"
+        assertEquals(Describe.Listing(full, setOf(1, 2, 3), masked = true), Describe.list(page, "Train", full.length))
+        assertEquals(Describe.Listing(short, setOf(2), masked = true), Describe.list(page, "Train", short.length))
+    }
+
     @Test fun `one changed line can be sent alone but reordered or removed controls need the whole screen`() {
         val lines = (1..100).map { "[$it] button \"Press\"" }
         val old = lines.joinToString("\n")
@@ -52,6 +76,61 @@ class DescribeTest {
         assertTrue("[44]" in diff && "[45]" !in diff)
         assertNull(Describe.changes(old, lines.reversed().joinToString("\n")))
         assertNull(Describe.changes(old, lines.drop(1).joinToString("\n")))
+    }
+
+    private fun orders() = before.copy(app = "Demo", title = "Orders", rows = (1..100).map { Row(it, Kind.BUTTON, "Press") })
+    private fun Seen.listed() = Describe.list(this, "", 10000).text
+
+    @Test fun `new controls at the end reconstruct the complete listing from rendered lines`() {
+        val page = orders()
+        val old = page.listed()
+        val new = page.copy(rows = page.rows + Row(101, Kind.BUTTON, "Press")).listed()
+        assertEquals("Same screen, with these controls added at the end\n[101] button \"Press\"", Describe.changes(old, new))
+
+        val details = page.copy(url = "https://example.org", dialog = listOf("Choose"), selection = "Order \"A\"")
+        val more = details.copy(focus = 101, rows = details.rows + listOf(
+            Row(101, Kind.FIELD, "Name", "A\n[1] button \"Press\"", enabled = false),
+            Row(102, Kind.CHECKBOX, "Ready", selected = true))).listed()
+        val delta = Describe.changes(details.listed(), more)!!
+        assertEquals(more, details.listed() + "\n" + delta.substringAfter('\n'))
+    }
+
+    @Test fun `an append requires an unchanged line prefix and only fresh distinct control ids`() {
+        val old = orders().listed()
+        val row = "\n[101] button \"Press\""
+        val reordered = old.replace("[1]", "[0]").replace("[2]", "[1]").replace("[0]", "[2]")
+        for (prefix in listOf(old.replace("Orders", "Other"), old.replaceFirst("Press", "Next"),
+            old.replace("[1]", "[500]"), reordered, old + " (disabled)"))
+            assertNull(Describe.changes(old, prefix + row))
+        for (extra in listOf("\n[1] button \"Press\"", row + row, "\n[0101] button \"Press\"",
+            "\n[2147483648] button \"Press\"", "\n[101] unknown \"Press\"", "\n[101] button",
+            "\nA picture is unavailable.", "$row\nDialog \"New\"", "$row\n(Some controls are not listed.)"))
+            assertNull(extra, Describe.changes(old, old + extra))
+    }
+
+    @Test fun `incomplete private or masked listings cannot be extended by a short update`() {
+        val page = orders()
+        val more = "\n[102] button \"Press\""
+        val omitted = Describe.list(page, "", 400).text
+        assertTrue("not listed" in omitted)
+        for (old in listOf(omitted, page.copy(partial = true).listed(), page.copy(hidden = 1).listed(),
+            page.listed().substringAfter('\n'), page.listed() + "\nA picture is unavailable."))
+            assertNull(Describe.changes(old, old + more))
+        for (row in listOf(Row(101, Kind.FIELD, "", secret = true), Row(101, Kind.TEXT, "Verification code 482913"))) {
+            val sensitive = page.copy(rows = page.rows + row).listed()
+            assertNull(Describe.changes(page.listed(), sensitive))
+            assertNull(Describe.changes(sensitive, sensitive + more))
+        }
+    }
+
+    @Test fun `an append must be shorter than half of the new listing`() {
+        val row = "\n[2] button \"Press\""
+        val update = "Same screen, with these controls added at the end$row"
+        val base = "Screen \"Orders\" in \"Demo\"\n[1] text \""
+        val equal = base.padEnd(2 * update.length - row.length - 1, 'x') + "\""
+        assertNull(Describe.changes(equal, equal + row))
+        val longer = equal.replace("Orders", "Orders 2")
+        assertEquals(update, Describe.changes(longer, longer + row))
     }
 
     @Test fun `every kind of check needs a real change`() {
