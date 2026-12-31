@@ -66,8 +66,19 @@ def names(label):
     return label if len(label) < 60 and NAME.search(label) and not OTHER.search(label) and not proof.bad(label) else ""
 
 
+# "Und speicher sie", behind other parts of an order that tongue.en() cannot turn into English
+ORDERED = dict(de=(r"und|dann|danach|jetzt|bitte", r"speicher[en]?|sicher[en]?", r"nicht|nie|kein\w*|ohne"), es=(r"y|luego|después|ahora|por favor", r"gu[aá]rda(?:l[oa]s?|r)?", r"no|nunca|sin"),
+               fr=(r"et|puis|ensuite|maintenant", r"enregistre[rz]?|sauvegarde[rz]?", r"pas|jamais|sans"), pt=(r"e|depois|agora|por favor", r"(?:salv|guard)[ae]r?", r"não|nunca|sem"),
+               it=(r"e|poi|adesso|ora|per favore", r"salva(?:l[oaie]|re)?", r"non|mai|senza"))
+
+
 def requested(order):
     """An instruction to save the document, not a word to write in it."""
+    if tongue.code in ORDERED:
+        joins, saves, no = ORDERED[tongue.code]
+        for part in re.split(rf"(?i)[,;.!]\s*|\s(?=(?:{joins})\s)", NAMED.sub(" ", order)):
+            if re.match(rf"(?i)\s*(?:(?:{joins})\s+)*(?:{saves})(?!\w)", part) and not re.search(rf"(?i)(?<!\w)(?:{no})(?!\w)", part):
+                return True
     said = NAMED.sub(" ", tongue.en(order))
     return bool(re.search(r"(?i)(?:^|[,;.!]\s*|\b(?:and|then|now|please|you)\s+)\s*"
                           r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)", said)

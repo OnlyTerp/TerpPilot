@@ -2475,6 +2475,12 @@ _THING = r"(?:the |a |an |my |some |those |these )?"
 _SWAP = [re.compile(rf"(?i){_CUE}{x}(?:\W+(?:please|thanks|thank you|instead))*\W*") for x in (
     rf"(?:replace|swap|exchange) {_THING}(?P<old>[^,.;!?]+?) (?:with|for|by) {_THING}(?P<new>[^,.;!?]+?)",
     rf"(?:(?:use|take|do|get|pick|make it) )?{_THING}(?P<new>[^,.;!?]+?) instead of {_THING}(?P<old>[^,.;!?]+?)")]
+# "Put them in Backup, not Archive", "that should be settings.py, not config.py", "not c, take e.txt", "nicht David, sondern Daniel"
+_AT = r"(?:it['’]?s|that['’]?s|ist|in(?:to)?|on(?:to)?|to|at|for|with|from|be|is|use|take|make (?:it|that|them)|make|name|word|an|auf|für|nimm|mach|heißen|sein) "
+_THE = r"(?:(?:the|a|an|my|der|die|das|den|dem) )?"
+_RATHER = [re.compile(rf"(?i){_CUE}{x}\W*") for x in (
+    rf"(?:[^,;!?]*(?<!\w){_AT})?{_THE}(?P<new>[^\s,;!?]+(?: [^\s,;!?]+)?),? (?:and |und )?(?:not|nicht) (?:{_AT})?{_THE}(?P<old>[^\s,;!?]+(?: [^\s,;!?]+)?)",
+    rf"(?:not|nicht) (?:{_AT})?{_THE}(?P<old>[^\s,;!?]+(?: [^\s,;!?]+)?), (?:(?:but|sondern) )?(?:[^,;!?]*(?<!\w){_AT})?{_THE}(?P<new>[^\s,;!?]+(?: [^\s,;!?]+)?)")]
 
 
 def uncued(text):
@@ -2487,11 +2493,12 @@ def swaps(first, second):
     said = " ".join(second.split())
     if len(said) > 120 or tongue.QUOTATION.search(said):
         return None
-    m = next((m for rule in _SWAP if (m := rule.fullmatch(said))), None)
+    m = next((m for rule in (*_SWAP, *_RATHER) if (m := rule.fullmatch(said))), None)
     if not m or len(m["new"].split()) > 5 or m["old"].casefold() in ("it", "that", "this", "them", "one"):
         return None
-    had = re.findall(rf"(?i)(?<!\w){re.escape(m['old'])}(?!\w)", first)
-    return (had[-1], m["new"]) if had else None
+    old, new = m["old"].rstrip("."), m["new"].rstrip(".")
+    had = re.findall(rf"(?i)(?<!\w){re.escape(old)}{'' if '.' in old else '(?:[.][a-z][a-z0-9]{1,4}(?![a-z0-9]))?'}(?!\w)", first)          # "c" is c.txt, if that is what he had said
+    return (had[-1], new) if had else None
 
 
 _IDLE = re.compile(r"(?:(?:just|please|oh|okay|ok|and|hey|well) )*(?:(?:make it|be) (?:quick|fast|snappy)|hurry(?: up)?|as (?:fast|quick) as you can|take your time|the other (?:day|night|week|month|morning|evening|time)|"

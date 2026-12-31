@@ -540,6 +540,11 @@ class Ledger:
                     p.release(held)
         return heard
 
+    def stands(self):
+        """His order with what he exchanged in it: "copy a.txt to Backup" after "to Backup, not Archive". Nothing if he only added or took something out."""
+        text, new, _ = self.job.asked() if self.job and self.job.changes else ("", (), ())
+        return text if new else ""
+
     def unasks(self):
         """No yes that he gave before counts any more."""
         self.pilot.agreed.clear()

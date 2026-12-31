@@ -7,9 +7,13 @@ Whole jobs go through the real session, planner loop, ledger and gates with the 
 from here import LAB, ROOT
 import sys
 import unittest
+from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
+import app
 import bars
+import ledger
 import onejob
+import saves
 import steerjoin_cases as cases
 import steerjoin_rig as rig
 import takeback
@@ -45,6 +49,40 @@ class Words(unittest.TestCase):
 
     def test_hold_it_dont_send_holds_the_send(self):
         self.assertEqual(words.forbids("Hold it, don't send.")[0], {"send"})
+
+
+class Stands(unittest.TestCase):
+    def test_the_order_as_it_stands(self):
+        """The folder, the file and the name are read out of his order by rule. They held him to the old one: "That is not the folder you named. Use Archive"."""
+        for job, said, there, gone in (("copy", "Put them in Backup, not Archive.", "Backup", "Archive"), ("code", "That should be settings.py, not config.py.", "settings.py", "config.py"), ("copy", "Not c, take e.txt.", "e.txt", "c.txt"),
+                                       ("mail", "Make it 4, not 3.", " 4 ", " 3 "), ("mail", "Thursday, not Friday.", "Thursday", "Friday"), ("mail", "Take budget.pdf, not the report.", "budget.pdf", "report"), ("list", "No, not Carla, Clara.", "Clara", "Carla")):
+            with self.subTest(said=said):
+                goal = cases.JOBS[job]["ask"]
+                j = ledger.Job(goal)
+                j.changed(said, goal)
+                text = j.asked()[0]
+                self.assertIn(there, text)
+                self.assertNotIn(gone, text)
+                self.assertNotIn(there.strip() + "." + there.strip()[-3:], text)
+
+    def test_what_exchanges_nothing(self):
+        for said in ("Don't send it, not today.", "And e.txt as well.", "Nice, not bad."):
+            self.assertIsNone(words.swaps(cases.JOBS["copy"]["ask"], said), said)
+
+
+class Saves(unittest.TestCase):
+    def tearDown(self):
+        tongue.use("en")
+
+    def test_an_order_to_save_behind_other_parts(self):
+        """Said in German, the list was written and never saved: "The user did not ask to save"."""
+        for lang, yes, no in (("de", (LISTE, LISTE + " Lass den Letzten weg.", "Schreib Hallo hinein und dann speicher das."), ("Schreib Hallo hinein.", "Schreib Hallo hinein und speicher es nicht.", "Schreib \"speicher das\" hinein.", "Schreib, wie viel Speicher frei ist.")),
+                              ("es", ("Escribe hola y guárdalo.",), ("Escribe hola y no lo guardes.",)), ("fr", ("Écris bonjour et enregistre le fichier.",), ("Écris bonjour et ne l'enregistre pas.",)),
+                              ("it", ("Scrivi ciao e salvalo.",), ("Scrivi ciao e non salvarlo.",)), ("pt", ("Escreve olá e salva o ficheiro.",), ("Escreve olá e não salva.",))):
+            tongue.use(lang)
+            for x in yes + no:
+                with self.subTest(order=x):
+                    self.assertEqual(saves.requested(x), x in yes)
 
 
 class Held(unittest.TestCase):
@@ -86,6 +124,19 @@ class Jobs(unittest.TestCase):
             with self.subTest(id=id):
                 case = next(x for x in cases.ALL if x[0] == id)
                 run = rig.Run(case, "typed")
+                self.assertEqual(run.verdict(), [], run.row())
+
+    def test_words_that_nobody_took_along_are_not_lost(self):
+        """He heard "I'll take that into account", and the job was just being closed."""
+        on = lambda text, added="": Fake(text=text, added=added)
+        for have, want in ((on(LIST), ""), (on(LIST, "Add Greta too."), "Add Greta too."), (on(LIST + " Add Greta too."), "Add Greta too."), (on(LIST + " thanks"), ""), (on(LIST + " Wait. Go on."), "")):
+            with self.subTest(text=have.text[len(LIST):], added=have.added):
+                self.assertEqual(app.unused(LIST, have), want)
+
+    def test_said_at_the_last_step_of_an_answer_with_its_done(self):
+        for id in ("c06", "c16"):
+            with self.subTest(id=id):
+                run = rig.Run(next(x for x in cases.ALL if x[0] == id), "typed", once=True, state="over")
                 self.assertEqual(run.verdict(), [], run.row())
 
     def test_what_changes_nothing_leaves_the_job_alone(self):

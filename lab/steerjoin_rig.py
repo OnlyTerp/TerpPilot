@@ -88,8 +88,8 @@ def errand():
 
 
 class Run:
-    def __init__(self, case, how="spoken"):
-        self.case, self.how = case, how
+    def __init__(self, case, how="spoken", once=False, state="live"):
+        self.case, self.how, self.once = case, how, once      # once: the model writes all of the job in one answer, with the done behind it
         self.id, self.job, self.when, self.words, self.want = case
         self.kind, self.moment, self.n = KIND[self.job], *(self.when.split(":") + ["0"])[:2]
         self.old = cases.JOBS[self.job]
@@ -108,6 +108,7 @@ class Run:
         p.host = None
         s.terppilot, s.desktop = p, Fake(describe=lambda w: "", current=lambda: self.world, known=lambda n: self.world, windows=list, rolling=lambda: False, front=7)
         s.host.quick = lambda *a, **k: None
+        s.state = state                         # "over": he types, and no call is up
         s.speak = lambda text, *a, **k: self.told.append(text)
         s.push = lambda **m: None
         s.played = s.doubtful = lambda *a, **k: False
@@ -223,6 +224,8 @@ class Run:
             steps = [dict(do="click", id=self.at(f"Copy {f} to {d}" if x else f"Take {f} out of {d}")) for (f, d), x in aim.items() if now[f, d] != x]
         else:
             steps = [dict(do="set", id=self.at(k), value=x) for k, x in aim.items() if now[k] != x]
+        if steps and self.once and w.button and out and self.mind != "only":
+            return [*steps, dict(do="click", id=self.at(w.button)), dict(do="answer", say="All set.")]
         if steps:
             return [*steps, dict(do="look")]
         if out and (not w.out or w.out[-1] != aim) and not (w.kind == "mail" and w.out and not knows):
@@ -237,7 +240,6 @@ class Run:
         now, change = w.now(), isinstance(self.want, dict)
         if self.said_at is None:
             return ["never said"]
-        after = [x for t, x in w.acts if t > self.said_at]
         behind = [x for t, x in w.acts if t > self.said_at + .7]
         if self.end == "stopped":
             return ["went on"] if behind else []
@@ -275,12 +277,13 @@ def main():
     args = sys.argv[1:]
     how = next((x[4:] for x in args if x.startswith("how=")), "spoken")
     out = next((x[4:] for x in args if x.startswith("out=")), None)
-    pick = [x for x in args if "=" not in x]
+    once = "once" in args
+    pick = [x for x in args if "=" not in x and x != "once"]
     rows = []
     for case in cases.ALL:
         if pick and not any(case[0].startswith(x) for x in pick):
             continue
-        r = Run(case, how).row()
+        r = Run(case, how, once).row()
         rows.append(r)
         print(("ok    " if not r["faults"] else "WRONG_"), r["id"], r["when"], repr(r["said"]), r["faults"] or "", f"{' '.join(r['minds'])} cards {len(r['cards'])} {r['took']} s", flush=True)
         if pick and r["faults"]:

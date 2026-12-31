@@ -320,6 +320,14 @@ class LiveTask:
         return note + (" · no outside help" if len(directions) == 2 else "")
 
 
+def unused(knew, on):
+    """What he added to this job and the planner, which knew these words, never took along: it came while the end was being checked, or was read ahead and not used. It must not be lost, he has heard that it counts."""
+    had = on.text[len(knew):].strip() if knew and on.text and on.text.startswith(knew) else ""          # no text: he took back what he had only begun to say
+    if had and (words.idle(knew, had) or all(words.waits(x) or words.resumes(x) for x in re.split(r"[.!?]+\s+", had) if x.strip(" .!?"))):
+        had = ""
+    return f"{had} {on.added}".strip()
+
+
 class Head:
     """A request that is being thought about before it is certain that he is done talking. Nothing is done for it until then."""
 
@@ -7256,14 +7264,18 @@ class Session:
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
                         self.typed_job = None
-                        rest = (more or typed) and (more or typed).added
+                        rest = (more or typed) and unused(getattr(self.terppilot, "goal", ""), more or typed)
                         if rest and (words.forbids(rest)[2] or self.terppilot.bars.took(rest)):
                             rest = ""           # what was not to be done was not done, or he has heard that it was too late
                         if self.going is more:
                             self.going = None
                         if rest and not live.switched and not self.terppilot.halted:
                             self.latest = (more or typed).text, (more or typed).ended
-                            self.jobs.put((epoch, rest, self.recent[-8:] + ([] if typed else self.onto(rest, more.ended)), None))
+                            back = None
+                            if typed:           # typed, so it needs no call to be done
+                                back = Errand()
+                                back.here, back.origin = True, getattr(errand, "origin", None)
+                            self.jobs.put((epoch, rest, self.recent[-8:] + ([] if typed else self.onto(rest, more.ended)), back))
                 if live.switched:
                     # A new request silences the old one. It cannot retract a handoff.
                     r = dict(status="stopped", say="", steps=(r or {}).get("steps", []), calls=(r or {}).get("calls", 0),

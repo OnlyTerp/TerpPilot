@@ -8017,6 +8017,10 @@ class TerpPilot:
                 return ordinary(reading)
             if lines.words is not None:
                 left_open, compares = open_lines(lines.words), not re.search(r"(?m)^\s*[-*•]", "".join(lines.words))      # it may look first, and compare in the answer after that
+            if ending and ending.get("do") in ("done", "answer") and not (misheard or more or stale or trouble) and (heard := pending_words()):
+                correction()                    # he said it while the last step ran: the job is not over yet
+                misheard, more = (None, heard) if acted else (heard, None)
+                ending, fresh, kept = None, True, self.drop()
             if misheard or broke:
                 self.clock.append({})
                 basis = None                # the window is told anew below
@@ -8093,6 +8097,8 @@ class TerpPilot:
                 self.goal_split = len(self.goal) if not self.guest and goal.startswith(self.goal) else 0
                 if words.adds(goal.removeprefix(self.goal)):            # "and send it to Tom" means this request here, so no earlier one comes back with it
                     self.order = "" if self.guest else self.order.replace(self.goal, goal, 1)
+                if stands := "" if self.guest else self.ledger.stands():
+                    self.order = stands         # what reads the folder, the file or the name out of his order must not hold him to the old one
                 self.spoken, self.goal = "" if self.guest else spoken, goal
                 manual += "" if self.guest or not desktop else ahead()
                 if source and not fresh:
