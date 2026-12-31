@@ -469,7 +469,12 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     import small
     job = getattr(host, 'terppilot', None)
     raw = order if order is not None else getattr(job, 'file_order', '') or getattr(host, 'order', '') or getattr(job, 'order', '')
-    text = ' '.join(raw.partition(' user: ')[0].casefold().replace('\\', '/').split())
+    current, _, previous = raw.partition(' user: ')
+    # An answer to a choice narrows the prior request. It does not turn
+    # the other files, or a different destination, into acceptable choices.
+    if previous and re.fullmatch(r'(?i)(?:yes|ok(?:ay)?|both|(?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|other|newest)(?: one)?)[.! ]*', current.strip()):
+        current = previous.partition(' user: ')[0]
+    text = ' '.join(current.casefold().replace('\\', '/').split())
     if not text:
         return
     system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
@@ -495,6 +500,15 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     possible.update(dict.fromkeys(chosen))
     possible.update(dict.fromkeys(original))
     spans = fits(text, possible, how, places, host)
+    if how in ('copy', 'move', 'open', 'rename', 'delete', 'zip', 'upload', 'attach'):
+        for a, b, group in spans:
+            if not b or not group or not (suffix := text[b:]).startswith(' '):
+                continue
+            if any(end == b or start > b and re.fullmatch(r' and ', text[b:start]) for start, end, _ in spans if start > a):
+                continue
+            for path in group:
+                if path in chosen and text[a:b] == path.stem.casefold() and path.suffix:
+                    siblings(path, text[a:b], suffix, places, source=True)
     if original:
         spans = [(a, b, list(dict.fromkeys(original.get(p, p) for p in ps))) for a, b, ps in spans]
     if spans and not (isinstance(step, pointing.Pick) and step.token is not None):
@@ -516,38 +530,48 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
         return check_target(text, Path(folder), files, spans, chosen, output)
 
 
-def siblings(folder, match, suffix, places):
-    """A join can be part of a directory name. Look on disk, including when
-    the planner supplied an alias or the index has never seen this directory."""
+def siblings(path, match, suffix, places, *, source=False):
+    """Check every continuation, not just words that look like commands.
+    Neither the search index nor a planner's shortened path proves a boundary."""
     import small
     leaf = match.rsplit('/', 1)[-1]
     tail = re.split(r'[,;!?"\u201d]', suffix, maxsplit=1)[0].rstrip('. ')
     whole = leaf + tail
     short, longer = False, []
     try:
-        with os.scandir(folder.parent) as entries:
+        with os.scandir(path.parent) as entries:
             for entry in entries:
                 name = entry.name.casefold()
-                if name == folder.name.casefold():
-                    short = entry.is_dir()
-                elif len(name) > len(leaf) and whole.startswith(name) and whole[len(name):len(name)+1] in ('', ' ') and entry.is_dir():
+                if name == path.name.casefold():
+                    short = entry.is_file() if source else entry.is_dir()
+                    continue
+                if not name.startswith(leaf):
+                    continue
+                if source:
+                    name = os.path.splitext(name)[0]
+                if len(name) > len(leaf) and whole.startswith(name) and whole[len(name):len(name)+1] in ('', ' ') and (entry.is_file() if source else entry.is_dir()):
                     longer.append(Path(entry.path))
-        if match in places:
+        if not source and match in places:
             # "Desktop and Save" can also be a bare folder in Documents,
             # rather than a sibling of the redirected Desktop.
             cuts = [m.start() for m in re.finditer(r' (?:and|then|folder)\b', whole) if m.start() > len(leaf)]
-            for root in {p for roots in places.values() for p in roots}:
+            for root in {Path(p) for roots in places.values() for p in roots}:
                 for end in (*cuts, len(whole)):
                     if '/' not in whole[:end] and (root / whole[:end]).is_dir():
                         longer.append(root / whole[:end])
     except OSError as e:
-        raise Unmatched(f'I could not check the folders in {folder.parent}. Nothing was changed.') from e
+        raise Unmatched(f'I could not check {path.parent}. Nothing was changed.') from e
+    kind = 'file' if source else 'folder'
     if longer:
         if short:
-            raise small.Which('Which folder? ' + choices([folder, *dict.fromkeys(longer)]))
-        raise Unmatched('Use the whole destination folder name: ' + choices(longer))
-    if not short or not (join := JOINS.match(suffix)) or not words.has_order(suffix[join.end():]):
-        raise small.Which('Which folder? ' + choices([folder, folder.parent / whole.removesuffix(' folder')]))
+            raise small.Which(f'Which {kind}? ' + choices([path, *dict.fromkeys(longer)]))
+        raise Unmatched(f'Use the whole {kind} name: ' + choices(longer))
+    if source and re.match(r' (?:from|in|on|to|into|onto|as|with|under|over to|for|file|document|folder|pdf|photo|image|video)\b', suffix):
+        return
+    if short and (re.fullmatch(r'(?: (?:please|now|for me|thanks|while you.re at it))+', tail)
+                  or (join := JOINS.match(suffix)) and words.has_order(suffix[join.end():])):
+        return
+    raise small.Which(f'Which {kind}? ' + choices([path, path.parent / whole.removesuffix(' folder')]))
 
 
 def check_target(text, folder, files, spans, chosen, output):
@@ -583,7 +607,7 @@ def check_target(text, folder, files, spans, chosen, output):
             continue
         if match:
             suffix = rest[len(match):]
-            if suffix.startswith((' and ', ' then ', ' to ')):
+            if suffix and not re.match(r'^[,;!?"\u201d\']|^\.(?: |$)|^ folder\b', suffix):
                 siblings(folder, match, suffix, places)
             if match not in places and '/' not in match:
                 same = [Path(d) for d in getattr(files, 'dirs', ()) if os.path.basename(d).casefold() == match]
@@ -626,7 +650,8 @@ VERBS = dict(copy=r'(?i)\bcop(?:y|ies)\b', move=r'(?i)\bmov(?:e|ing)\b', rename=
 
 def amiss(files, order, paths):
     """Why these files are not the ones of this order, or nothing."""
-    what, *source = re.split(r'(?i) from ', order.what, maxsplit=1)
+    whole = len(paths) == 1 and order.what.strip('"').casefold() == Path(paths[0]).stem.casefold()
+    what, *source = [order.what] if whole else re.split(r'(?i) from ', order.what, maxsplit=1)
     path = Path(what.strip('"'))
     if path.is_absolute() and [Path(p) for p in paths] != [path]:
         return 'That is not the file you named.'
@@ -638,7 +663,7 @@ def amiss(files, order, paths):
         folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', path_of(source[0])))
         if any(Path(p).parent != folder for p in paths):
             return 'That is not the source folder you named.'
-    if name := order.filename():
+    if not whole and (name := order.filename()):
         asked = {n.strip(' "') for n in re.split(r',\s*(?:and )?| and ', name.casefold())}
         chosen = {Path(p).name.casefold() for p in paths}
         if chosen not in (asked, {name.casefold()}):

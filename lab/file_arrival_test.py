@@ -410,6 +410,24 @@ class Arrival(unittest.TestCase):
         self.s.do_file(step, self.w)
         self.assertEqual((short / self.file.name).read_bytes(), b'forest')
 
+    def test_a_name_cannot_lose_its_last_words_even_when_the_index_is_empty(self):
+        for name in ('Reports 2026', 'Photos old', 'Clients A-M', 'Projects (new)'):
+            short = name.split()[0]
+            short_file = self.source / f'{short}.txt'
+            short_file.write_text('mine')
+            for target in (short, name):
+                (self.source / target).mkdir()
+            (self.source / f'{name}.txt').write_text('theirs')
+            with self.subTest(name=name):
+                self.s.found = [str(self.file)]
+                self.execute(f'Move pines.txt to Downloads/{name}, please', I.sys_('file', n=1, how='move', to=f'Downloads/{short}'))
+                self.assertEqual(self.file.read_bytes(), b'forest')
+                self.assertFalse(list((self.source / short).iterdir()))
+                self.s.found = [str(short_file)]
+                self.execute(f'Copy {name} to Desktop', I.sys_('file', n=1, how='copy', to='Desktop'))
+                self.assertFalse(list(self.desktop.iterdir()))
+                self.assertFalse(self.r.asked)
+
     def test_namesakes_need_the_folder_before_the_first_action(self):
         other = self.source / 'Archive' / self.file.name
         other.parent.mkdir()
