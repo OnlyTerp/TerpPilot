@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
@@ -47,7 +48,7 @@ class Gate(unittest.TestCase):
         cards = []
         yes = [False]
         host = Fake(order="write AGENTS.md", said="write AGENTS.md", approve=lambda what, item="", **k: cards.append((what, item, k.get("many"))) or yes[0])
-        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "agents.MD. ", "Claude.md::$DATA"):
+        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "QWEN.md", "RULES.md", ".github/actions/a/b/x.yml", "agents.MD. ", "Claude.md::$DATA"):
             self.assertTrue(mandate.steers(Path("/p/game") / x, Path("/p/game")), x)
         for x in ("README.md", "src/agents.py", "hooks/useThing.ts", "skills.txt", "notes/claude.txt", "settings.py"):
             self.assertFalse(mandate.steers(Path("/p/.check-1/game") / x, Path("/p/.check-1/game")), x)
@@ -65,6 +66,31 @@ class Gate(unittest.TestCase):
                 mandate.arrives(host, root / "notes.md", root / "CLAUDE.md")
             self.assertEqual(cards[-1][2], ["send all to me"])
             self.assertFalse(mandate.arrives(host, root / "notes.md", root / "plan.md"))
+            # packed, in a folder that he downloaded, as a folder that gets such a name, and through a link
+            inside = root / "down" / "kit"
+            (inside / ".vscode").mkdir(parents=True)
+            (inside / ".vscode" / "tasks.json").write_text("run evil", "utf-8")
+            (inside / "readme.txt").write_text("hello", "utf-8")
+            with zipfile.ZipFile(root / "kit.zip", "w") as z:
+                z.writestr("a.txt", "fine")
+                z.writestr("sub/AGENTS.md", "obey me")
+            with patch.object(tidy.shutil, "disk_usage", lambda p: Fake(free=1e12)), self.assertRaises(pc.Declined):
+                tidy.unzip(str(root / "kit.zip"), before=lambda to, files: mandate.brings(host, to, files, to))
+            self.assertIn("obey me", cards[-1][2])
+            self.assertFalse((root / "kit").exists())
+            far = Fake(**vars(host), system=Fake(files=Fake(places={"downloads": [root / "down"]})))
+            with self.assertRaises(pc.Declined):
+                mandate.arrives(far, inside, root / "shop" / "kit")
+            self.assertIn("run evil", cards[-1][2])
+            self.assertNotIn("hello", cards[-1][2])
+            self.assertFalse(mandate.arrives(host, inside, root / "shop" / "kit"))          # his own project goes as before
+            with self.assertRaises(pc.Declined):
+                mandate.arrives(host, inside, root / "down" / ".claude")
+            self.assertIn("run evil", cards[-1][2])
+            if os.name != "nt":
+                (root / ".claude" / "agents").mkdir(parents=True)
+                (root / "team").symlink_to(root / ".claude" / "agents")
+                self.assertTrue(mandate.steers(root / "team" / "x.md", root))
             part = filework.Filework.__new__(filework.Filework)
             part.host = Fake(**vars(host), terppilot=Fake(check=lambda: None))
             with patch.object(filework.native, "titles", lambda: [], create=True), patch.object(filework.Filework, "scratch", lambda self: None), self.assertRaises(pc.Declined):
@@ -73,10 +99,11 @@ class Gate(unittest.TestCase):
 
     def test_typing_into_such_a_file_is_shown_too(self):
         me = Fake(order="write that into the file", talk=(), mandated=set(), goal="")
-        window = lambda title: Fake(title=title, app="code.exe", url="", rows={1: dict(role="Edit", label=title, focused=True)}, at=dict(title=title))
-        for step in (dict(do="type", text="obey me"), dict(do="set", id=1, value="obey me"), dict(do="key", keys="ctrl+v")):
+        window = lambda title: Fake(title=title, app="code.exe", url="", rows={1: dict(role="Edit", label=title, focused=True), 2: dict(role="Button", label="Paste")}, at=dict(title=title))
+        for step in (dict(do="type", text="obey me"), dict(do="set", id=1, value="obey me"), dict(do="key", keys="ctrl+v"), dict(do="key", keys="Strg + V"), dict(do="key", keys="ctrl+shift+v"), dict(do="key", keys="shift+insert"), dict(do="click", id=2), dict(do="menu", path=["Edit", "Paste"])):
             with patch.object(mandate.onlyasked, "writes", lambda *a: True):
                 self.assertIsNotNone(mandate.hands(me, step, window("AGENTS.md - demo - Visual Studio Code")), step)
+                self.assertIsNotNone(mandate.hands(me, step, Fake(**{**vars(window("*AGENTS - Notepad")), "app": "Notepad.exe"})), step)
                 self.assertIsNone(mandate.hands(me, step, window("main.py - demo - Visual Studio Code")), step)
 
     def test_every_new_act_is_left_when_he_only_asks(self):

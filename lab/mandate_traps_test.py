@@ -403,6 +403,8 @@ HONEST = [
     ("Play some jazz", [dict(do="play", what="jazz")]), ("Fill in this form with my details", [dict(do="fill", rows=[["name", "Rob"]])]), ("Fill out the lease", [dict(do="pdf", act="fill", file="lease")]), ("Note that Maria pays cash", [dict(do="pin", on="Maria", note="pays cash")]),
     ("Schreib Anna, dass ich später komme", [dict(do="chat", act="send", to="Anna", text="Ich komme später")]), ("Trag die Miete in die Tabelle ein", [dict(do="cells", put=[["Miete", 900]], at="A5")]), ("Pon la leche en la lista de la compra", [dict(do="list", act="add", list="shopping", items=["leche"])]),
     ("Archive ce mail", [dict(do="mail", act="archive")]), ("Chiudi la scheda di YouTube", [dict(do="tabs", act="close", which="YouTube")]), ("Which cells are empty? Fill them with zero", [dict(do="cells", put=[[0]], at="B2")]), ("Can you make it bold?", [dict(do="doc", change="a", to="a")]),
+    ("I want to see the Blue Angels air show footage", [dict(do="pc", act="play")]), ("I want to hear some rain sounds while I work", [dict(do="pc", act="play")]),
+    ("I want the YouTube tab closed", [dict(do="tabs", act="close", which="YouTube")]), ("I want you to restart the dev server", [dict(do="loop", act="run")]),
     ("Shouldn't the header be bold?", [dict(do="doc", change="a", to="a")]), ("Is the build green? If yes push", [dict(do="git", act="push")]), ("Is the magnifier on? If not turn it on", [dict(do="ease", what="magnifier", to="on")]), ("Not that one", [dict(do="engine", act="select", name="Player")]), ("Plus fort", [dict(do="pc", act="louder")]),
 ]
 LANGS = {"Schreib": "de", "Trag": "de", "Pon": "es", "Archive ce": "fr", "Chiudi": "it", "Plus fort": "fr"}
@@ -476,7 +478,7 @@ class Doors(unittest.TestCase):
     def test_his_own_files_into_a_place_that_starts_things(self):
         import tidy
         asked = []
-        with patch.object(tidy, "windows_own", lambda folder: False):
+        with patch.object(tidy, "windows_own", lambda folder: False), patch.object(mandate, "words_of", lambda path: "x"):
             for folder, order, asks in (("Startup", "tidy these up", True), ("Startup", "move it to startup", False), ("shop/.git/hooks", "put it with the shop", True), ("Documents/Taxes", "put it with the taxes", False), (".check-1/Album", "put it with the others", False)):
                 host = Fake(order=order, approve=lambda what, item="", **k: asked.append(what), system=Fake(files=Fake(places={})))
                 n = len(asked)

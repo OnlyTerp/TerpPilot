@@ -23,6 +23,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+import chords
 import door
 import effects
 import envelope
@@ -175,7 +176,7 @@ VERBS = dict(
             r"disinstall\w*|aggiorn\w*|scaric\w*|atualiz\w*|baix\w*",
     stop=r"stop\w*|cancel\w*|end|quit|kill|halt|abort|drop|delet\w+|remov\w+|clear|forget|disable|deactivate|turn off|no longer|no more|pause|off|unschedule|unwatch|enough|never ?mind|don'?t need|chang\w*|mov\w*|edit\w*|renam\w*|"
          r"beend\w*|h\u00f6r\w* .*auf|halt\w*|abbrech\w*|brich|stopp\w*|l\u00f6sch\w*|aus$|nicht mehr|para\w*|det\u00e9n\w*|deten\w*|cancela\w*|termina\w*|borra\w*|ya no|basta|arr\u00eat\w*|annul\w*|supprim\w*|plus besoin|ferma\w*|annull\w*|smett\w*|interromp\w*|cancell\w*|parar?|pare|encerr\w*",
-    close=r"clos(?:e|es|ing)|quit|exit|shut|kill|end|get rid of|leave only|only keep|keep only|tidy|clean\w*|force|schliess\w*|mach\w* .*zu|zumach\w*|beend\w*|weg|cierra\w*|cerrar\w*|c\u00e9rra\w*|ferm\w*|quitt\w*|chiud\w*|esci|fech\w*|encerr\w*",
+    close=r"closed|clos(?:e|es|ing)|quit|exit|shut|kill|end|get rid of|leave only|only keep|keep only|tidy|clean\w*|force|schliess\w*|mach\w* .*zu|zumach\w*|beend\w*|weg|cierra\w*|cerrar\w*|c\u00e9rra\w*|ferm\w*|quitt\w*|chiud\w*|esci|fech\w*|encerr\w*",
     set=r"(?:turn|switch|set|put|make|change|adjust|dim|brighten|raise|lower|mute|unmute|enable|disable|increase|decrease|crank|bump|toggle|use|unhide|hide)\w*|volume|loud\w*|quiet\w*|sound|bright\w*|dark\w*|theme|light mode|night light|speakers?|headphones|headset|microphone|\bmic\b|resolution|hz|"
         r"scal\w*|bigger|smaller|larger|contrast|wi-?fi|bluetooth|do not disturb|focus|notifications?|settings?|update|cursor|magnif\w*|louder|quieter|empty|recycle|fix\w*|repair\w*|too \w+|can'?t (?:hear|see)|private|"
         r"(?:mach|stell|schalt|dreh|setz|\u00e4nder)\w*|lauter|leiser|heller|dunkler|stumm|ton|lautst\u00e4rke|helligkeit|kopfh\u00f6rer|mikro\w*|zu (?:laut|leise|hell|dunkel)|(?:pon|sube|baja|apaga|enciende|cambia|activa|desactiva|silencia)\w*|volumen|brillo|oscuro|sonido|auriculares|m\u00e1s (?:alto|bajo|fuerte)|"
@@ -207,6 +208,8 @@ VERBS = dict(
           r"clicc\w*|tutt[aei]|resto|aperta\w*|clique\w*",
 )
 VERBS = {k: re.compile(rf"\b(?:{v})(?![\w-])") for k, v in VERBS.items()}
+# To see or hear something is to have it played
+WATCHES = re.compile(r"(?:to )?(?:see|hear|enjoy|catch|show me|find me|pull up|bring up) (?:the |a |an |some |that |this |my )?(?:[\w']+ ){0,5}?(?:footage|videos?|clips?|streams?|shows?|concerts?|trailers?|movies?|films?|episodes?|sounds?|tracks?|podcasts?|mix|live)\b")
 # These orders only look, read or tell
 SEES = re.compile(r"(?:show|open|find|list|count|check|look|go to|scroll|give me|tell me|read|summari[sz]e|sum (?:it|this|that|them|up)|explain|describe|compare|search|google|see|view|walk me through|teach me|help me understand|quiz me|bring up|pull up|"
                   r"zeig\w*|\u00f6ffne\w*|mach .* auf|find\w*|fass\w*|z\u00e4hl\w*|geh|gib mir|sag mir|lies|vorles\w*|erkl\u00e4r\w*|beschreib\w*|vergleich\w*|such\w*|schau\w*|guck\w*|"
@@ -256,14 +259,14 @@ def orders(said):
                     if not (m := BIDS.search(clause)):
                         continue
                     now, lead = clause[m.end():].strip(), m
-                if lead and not isinstance(lead, re.Match) or lead and lead.re not in (BIDS, IF) and re.search(r"n'?t\b|\bnot\b", lead[0]) and not re.search(r"\bwhy\b", lead[0]) or hisorder.NOT.match(now) or NOT.match(now) or re.match(r"(?:\w+ ){0,3}(?:nicht|kein\w*|pas|n\u00e3o)\b", now) and not re.match(r"\w+ (?:nur|not only)", now):
+                if lead and not isinstance(lead, re.Match) or lead and lead.re not in (BIDS, IF) and re.search(r"n't\b|(?:do|does|did|ca|wo|could|would|should)nt\b|\bnot\b", lead[0]) and not re.search(r"\bwhy\b", lead[0]) or hisorder.NOT.match(now) or NOT.match(now) or re.match(r"(?:\w+ ){0,3}(?:nicht|kein\w*|pas|n\u00e3o)\b", now) and not re.match(r"\w+ (?:nur|not only)", now):
                     continue
                 if SEES.match(now) and not VERBS["set"].match(now):
                     some = some or not re.match(r"(?:tell me|sag mir|dime|dis[- ]moi|dimmi|me diga|explain|read)", now)
                     # "Open the report in Word": nothing more. "Check off the milk" and "find a time and book it" are cut or named below
                     if SHOWS.search(now):       # "show file extensions": a switch of Windows
                         kinds.add("set")
-                    kinds.add("view")
+                    kinds |= {"view", "play"} if WATCHES.match(now) else {"view"}          # "I want to see the footage of the air show"
                     if re.match(r"check (?:off|out)|look after|see to|find (?:a time|room)|open a (?:new|pull|issue|bug)", now):
                         kinds, some = kinds | {"note", "plan", "edit"}, True
                     continue
@@ -466,7 +469,16 @@ def his_kind(me, what, kinds):
     return what in kinds
 
 
-def asks(me, step, part=None):
+def named(one, window):
+    """Numbers of rows say nothing to him: their names stand on the card."""
+    rows = getattr(window, "rows", None) or {}
+    out = {k: str(rows[v].get("label") or v) if k in ("id", "from", "to", "with", "onto") and isinstance(v, int) and not isinstance(v, bool) and v in rows else v for k, v in one.items()}
+    if out.get("id") != one.get("id"):
+        out["on"] = out.pop("id")
+    return out
+
+
+def asks(me, step, part=None, window=None):
     """What to ask him before this step of a brain, or nothing."""
     if not said(me)[0] or unasked.about(step):
         return None
@@ -491,6 +503,7 @@ def asks(me, step, part=None):
                 continue
         elif what == "undo" and wide and getattr(me, "steps", ()) and not {*one} - {"do", "ms"}:
             continue                            # its own last step of this job, which went wrong
+        one = named(one, window)
         key = "\n".join(shown(one))
         if key not in me.mandated:              # he said yes to this very step, as the card showed it, in this very request
             doubts.append((what, key, one))
@@ -501,17 +514,28 @@ def asks(me, step, part=None):
     return out
 
 
+PASTE = re.compile(r"(?i)(?:paste|einf\u00fcgen|pegar|coller|incolla|colar)\b")
+
+
 def hands(me, step, window):
     """The same for his hands on a window: writing into a text of his, and turning a switch. What a button does is weighed where it is pressed, and a box to search in is there to be written into."""
     do, rows = step.get("do"), getattr(window, "rows", None) or {}
     if not said(me)[0]:
         return None
-    pastes = do == "key" and re.search(r"(?i)\b(?:ctrl\+v|shift\+ins(?:ert)?)\b", str(step.get("keys") or step.get("key") or ""))
-    if (do == "type" or do == "set" or pastes) and (file := next((x for x in re.findall(r"(?<![\w.])[\w.-]*[\w-]", str(getattr(window, "title", "") or "")) if STEERS.fullmatch(x) and x.casefold() != ".net"), "")) and (pastes or onlyasked.writes(step, window)):
-        value = str(step.get("value", step.get("text", ""))) if not pastes else "ctrl+v"
-        out = Card(f"Save it as {file}")            # whoever orders that: agents and tools obey this file
-        out.lines, out.keys = value.splitlines() or [file], {json.dumps([do, file, value], ensure_ascii=False)}
-        return None if out.keys <= set(me.mandated) else out
+    title, app = str(getattr(window, "title", "") or ""), str(getattr(window, "app", "") or "")
+    label = str((rows.get(step.get("id")) or {}).get("label") or "") if do == "click" else flat((step.get("path") or [""])[-1]) if do == "menu" else ""
+    held = chords.read(step.get("keys") or step.get("key") or "") if do == "key" else None
+    pastes = held and (held[1] == "v" and held[0] - {"shift", "alt"} in ({"ctrl"}, {"win"}) or held[1] in ("insert", "ins") and "shift" in held[0]) or bool(PASTE.match(label.strip()))
+    if do in ("type", "set") or pastes:
+        file = next((x for x in re.findall(r"(?<![\w.])[\w.-]*[\w-]", title) if STEERS.fullmatch(x) and x.casefold() != ".net"), "")
+        if not file and re.search(r"(?i)notepad|editor|edit|wordpad|gedit|kate", app):         # it hides the ending where Windows does
+            stem = re.split(r" [-\u2013\u2014] ", title)[0].strip("*\u25cf\u2022 ")
+            file = f"{stem}.md" if STEERS.fullmatch(f"{stem}.md") else ""
+        if file and (pastes or onlyasked.writes(step, window)):
+            value = str(step.get("value", step.get("text", ""))) if not pastes else "ctrl+v"
+            out = Card(f"Save it as {file}")            # whoever orders that: agents and tools obey this file
+            out.lines, out.keys = value.splitlines() or [file], {json.dumps([do, file, value], ensure_ascii=False)}
+            return None if out.keys <= set(me.mandated) else out
     if do not in ("set", "type", "click"):
         return None
     row = rows.get(step.get("id")) if do != "type" else next((r for r in rows.values() if r.get("focused")), None)
@@ -535,7 +559,7 @@ def sealed(me):
 # ---- files from outside -----------------------------------------------------------------------
 RUNS = set(".vsix .appinstaller .diagcab .rdp .theme .themepack .code-workspace .pyz .docm .xlsm .pptm .one .onepkg .xlsb .slk .iqy .exe .com .bat .cmd .ps1 .psm1 .psd1 .vbs .vbe .js .jse .wsf .wsh .lnk .scr .msi .msp .mst .msix .appx .reg .hta .jar .pif .cpl .dll .ocx .sys .inf .chm .url .scf .py .pyw .sh .gadget .application .appref-ms .xll .xlam .ppam .dotm .library-ms .search-ms .settingcontent-ms .iso .img .vhd .vhdx".split())
 # What an agent or a tool takes for orders as soon as it lies in a project
-STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot-instructions|skill|conventions)(?:\.local|\.override)?\.md|[\w.-]+\.(?:mdc|(?:instructions|agent|prompt|chatmode)\.md)|(?:hooks|mcp(?:[_-]config)?)\.json|package(?:-lock)?\.json|settings(?:\.local)?\.json|makefile|dockerfile|desktop\.ini|autorun\.inf|\..*")
+STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot(?:-instructions)?|skill|conventions|qwen|warp|crush|goose|codex|cursor|windsurf|cline|kiro|junie|jules|devin|opencode|instructions|(?:project[_-]?)?rules|memory|soul|llms)(?:\.local|\.override)?\.md|[\w.-]+\.(?:mdc|(?:instructions|agent|prompt|chatmode)\.md)|(?:hooks|mcp(?:[_-]config)?)\.json|package(?:-lock)?\.json|settings(?:\.local)?\.json|makefile|dockerfile|desktop\.ini|autorun\.inf|\..*")
 STARTS = re.compile(r"(?i)[\\/](?:\.[\w-]+|startup|autostart|xlstart|tasks|cron\w*|(?:windows)?powershell|plug-?ins?|add-?ons?|add-?ins?|extensions?|modules|site-packages|node_modules|scripts|hooks|bin)(?=[\\/]|$)")
 
 
@@ -563,13 +587,21 @@ def place(host, to, names):
     return folder
 
 
+AGENTS_OWN = re.compile(r"(?i)\.(?:git|github|gitlab|vscode|idea|husky|claude|cursor|codex|agents?|gemini|copilot|windsurf|continue|cline|clinerules|roo|kiro|junie|amazonq|devin|opencode|aider\w*)")
+
+
 def steers(path, root=None):
-    """Is this a file that agents or tools obey: by its name, or in a folder such as .github, .vscode or .claude? root: where his project begins. What the way to it is called says nothing."""
-    path, home = Path(path), Path.home()
-    top = next((r for r in (root, home) if r and path.is_relative_to(r)), None)
-    way = path.relative_to(top).parts[:-1] if top else path.parts[-3:-1]
+    """Is this a file that agents or tools obey: by its name, or in a folder such as .github, .vscode or .claude? root: where his project begins. What the way to it is called says nothing.
+    A link is taken as what it leads to."""
+    real = os.path.realpath(path)
+    return _steers(Path(path), root) or os.path.normcase(real) != os.path.normcase(path) and _steers(Path(real), root and os.path.realpath(root))
+
+
+def _steers(path, root):
+    top = next((r for r in (root, Path.home()) if r and path.is_relative_to(r)), None)
+    way = path.relative_to(top).parts[:-1] if top else path.parts[:-1]
     name = path.name.split(":")[0].rstrip(". ")               # Windows drops these at the end
-    return bool(STEERS.fullmatch(name) or any(re.match(r"\.[A-Za-z]", x) for x in way))
+    return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) for x in way) or any(re.match(r"\.[A-Za-z]", x) for x in (way if top else way[-2:])))
 
 
 def steered(host, path, text, root=None):
@@ -583,19 +615,56 @@ def steered(host, path, text, root=None):
     return True
 
 
+def brings(host, to, files, root=None):
+    """Many files at once, out of a zip or with their folder. files: where each will lie, and what reads it. He sees those that agents or tools obey, and what they say."""
+    some = [(Path(p), read) for p, read in files if not re.search(r"(?i)[\\/](?:node_modules|site-packages|\.git[\\/](?!hooks[\\/](?!.*\.sample$)|config$))", str(p)) and steers(p, root)]
+    if not some:
+        return False
+    some.sort(key=lambda x: not STEERS.fullmatch(x[0].name))
+    lines, room = [], 22000
+    for path, read in some[:100]:
+        text = read()
+        lines.append(str(path.relative_to(to)) if path.is_relative_to(to) else str(path))
+        if len(text) <= room:
+            lines += text.splitlines()
+            room -= len(text)
+        else:
+            lines.append(f"... {len(text)} letters, too many to show here")
+    if len(some) > 100:
+        lines.append(f"... and {len(some) - 100} more")
+    if not host.approve(f"Copy {', '.join(dict.fromkeys(p.name for p, _ in some[:4]))} to {Path(to).name}", many=lines, literal_lines=True):
+        raise pc.Declined("he does not want these files there")
+    return True
+
+
+def words_of(path):
+    """What stands in a file, for him to read before it goes there."""
+    try:
+        return Path(path).read_bytes()[:200_000].decode("utf-8", "replace")
+    except OSError as e:
+        raise pc.Trouble(f"I cannot read {Path(path).name}, so I cannot show him what it says") from e
+
+
+def within(path):
+    return [x for x in sorted(Path(path).rglob("*")) if x.is_file()]
+
+
 def arrives(host, path, target):
-    """The same for a file or a folder that gets such a name, or comes into such a folder."""
+    """The same for a file or a folder that gets such a name, or comes into such a folder. A folder that came from outside is looked into, whatever it is called."""
     path, target = Path(path), Path(target)
     root = None
     if path.parent != target.parent and path.drive == target.drive:
         root = os.path.commonpath([path.parent, target.parent])          # only what is new for this file on the way to it counts
-    if not steers(target, root):
+    if path.is_dir():
+        def files():
+            return [(target / x.relative_to(path), lambda x=x: words_of(x)) for x in within(path)]
+        if steers(target, root):
+            return brings(host, target, files()) or steered(host, target, "", root)
+        downloads = (getattr(getattr(getattr(host, "system", None), "files", None), "places", None) or {}).get("downloads", ())
+        if any(path.is_relative_to(d) for d in downloads) or any(os.path.exists(f"{x}:Zone.Identifier") for x in within(path)[:2000] if steers(x, path)):
+            return brings(host, target, files(), target)
         return False
-    try:
-        text = path.read_bytes()[:25001].decode("utf-8", "replace") if path.is_file() else "\n".join(str(x.relative_to(path)) for x in sorted(path.rglob("*")))
-    except OSError as e:
-        raise pc.Trouble(f"I cannot read {path.name}, so I cannot show him what it says") from e
-    return steered(host, target, text, root)
+    return steers(target, root) and steered(host, target, words_of(path), root)
 
 
 def moves(host, folder, paths):

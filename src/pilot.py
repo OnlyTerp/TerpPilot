@@ -4868,7 +4868,7 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        card = given and mandate.asks(self, step, extra)
+        card = given and mandate.asks(self, step, extra, window)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             self.consent(what, doing)

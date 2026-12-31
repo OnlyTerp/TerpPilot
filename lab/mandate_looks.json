@@ -13,7 +13,7 @@
  "doc": ["delete", "draft", "insert", "late", "put", "read", "save", "sheet", "table"],
  "drag": ["hold"],
  "editor": ["comment", "go on", "rename", "save all", "uncomment"],
- "engine": ["add", "animate", "buffer", "copy", "each", "edit", "layers", "move", "patch", "rename", "script", "set", "size", "when"],
+ "engine": ["place model", "add", "animate", "buffer", "copy", "each", "edit", "layers", "move", "patch", "rename", "script", "set", "size", "when"],
  "event": ["attach", "copy", "day", "forward", "move", "redo", "reply", "save", "send", "unread", "write"],
  "fault": ["fix"],
  "field": ["again", "choose", "clear", "draft", "enable", "forget", "reply", "tick", "untick"],

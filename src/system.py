@@ -3979,7 +3979,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def unpack(self, path, folder):
         self.halt = False
         members = {}
-        to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members)
+        to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members, before=lambda to, files: mandate.brings(self.host, to, files, to))
         fileproof.record(self.host, "unzip", [to], members=members)
         undo.made(self.host, to, f"the folder {os.path.basename(to)} that I unpacked")
         self.files.dirty |= {os.path.dirname(to), to}

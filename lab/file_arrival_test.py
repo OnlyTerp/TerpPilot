@@ -15,6 +15,7 @@ sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
 import fileproof
+import mandate
 import pc
 import native
 import pickers
@@ -350,7 +351,7 @@ class Arrival(unittest.TestCase):
         part = Fake(DO={'board'}, outcome='', unproven='', serve=complete)
         for app, kind in [('chrome.exe', I.Page), ('notepad.exe', I.Native)]:
             for goal in goals:
-                with self.subTest(app=app, goal=goal):
+                with self.subTest(app=app, goal=goal), patch.dict(mandate.TABLE, board={'*': 'edit'}):
                     window = kind(I.item('Pending'), app=app)
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
