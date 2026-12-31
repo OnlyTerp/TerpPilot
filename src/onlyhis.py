@@ -95,10 +95,11 @@ class OnlyHis:
     carded = None                               # set once the card about what was left out is gone
     braked = -99.0                              # when a job was held last on the word of another voice
     read_until = -99.0                          # until then the three sentences may still come from the voice service
+    used_sound = 0.0                            # a handoff may use a capture only once, even if the service repeats the words
 
     def __init__(self, session, voices=None):
         self.s, self.voices, self.lock = session, voices, threading.RLock()
-        self.moments, self.called, self.waiting, self.reading, self.passed, self.nagged, self.noted = collections.deque(maxlen=24), None, None, None, "", -99.0, -99.0
+        self.moments, self.called, self.waiting, self.reading, self.nagged, self.noted = collections.deque(maxlen=24), None, None, None, -99.0, -99.0
         self.patience, self.sounded, self.woke = ("", 0.0), 0.0, ""      # until when words of the voice service wait for this PC's ears; when somebody last talked; whose the start phrase was
 
     @property
@@ -109,7 +110,9 @@ class OnlyHis:
         """The call has ended."""
         with self.lock:
             self.moments.clear()
-            self.called = self.waiting = self.reading = None
+            self.lets_go()
+            self.called = self.reading = None
+            self.sounded, self.used_sound, self.woke = 0.0, 0.0, ""
 
     # ---- whose was it ------------------------------------------------------
     def who(self, got):
@@ -133,22 +136,42 @@ class OnlyHis:
         return m
 
     def moment(self, began, ended=None):
-        return next((m for m in reversed(list(self.moments)) if abs(m.began - began) < .02 or ended is not None and abs(m.ended - ended) < .02), None)
+        return next((m for m in reversed(list(self.moments)) if m.began == began and (ended is None or m.ended == ended)), None)
 
-    def turn(self, began, ended):
-        """Whose was all that he said since then? Several phrases together tell more than each by itself. What was dropped as another voice does not count."""
-        some = [m for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"]
-        if not some:
-            return ""
-        return self.together([(m.text, m) for m in some])
+    def independent(self, text):
+        """The only exception to proof for every piece: a question or shortcut that stands by itself.
+        "Open the folder" may be an answer, "the folder" the end of a deletion. Neither may enter an unfinished job on its own merits."""
+        s = self.s
+        if not SHOWS.match(" ".join(words.clean(text))) or acts(text) or lifts(text) or brakes(text) or words.trails(text) or words.lacks(text):
+            return False
+        said = words.clean(text)
+        return not (s.active or s.going or s.pending or s.address_open or s.address_doubt or s.address_sent
+                    or (awaits := getattr(s.host, "awaits", None)) and awaits(text)
+                    or s.piece[0] and words.clean(s.piece[0]) != said or s.kept and words.clean(s.kept) != said or s.since and s.since != said
+                    or s.recent and s.recent[-1][0] == "assistant" and s.recent[-1][1].rstrip().endswith("?")
+                    or s.latest and time.perf_counter() - s.latest[1] < words.OPEN_END and words.goes_on(s.latest[0], text))
 
-    def together(self, parts):
-        """Whose are these words, each stretch of them with its phrase? What somebody else could have added has to be proven by itself: his voice in front of it proves nothing."""
-        open_ = [m for text, m in parts if m.who != "his" and not GLUE.issuperset(words.clean(text) or ["?"])]        # a name alone can be what matters
-        if not open_ and any(m.who == "his" for _, m in parts):
-            return "his"
-        some = open_ or [m for _, m in parts]
-        return self.who(hisvoice.one([m.got for m in some])) if all(m.got for m in some) else "unsure" if self.voices.known() or self.called else "new"
+    def holds_pieces(self, text, some, *, ask=True):
+        """Before a piece can join anything, including a correction or the answer to a question. Never average an unsure piece into a sure one."""
+        if some and all(m.who == "other" for m in some):
+            return True
+        held = self.waiting
+        if (held and time.perf_counter() - held[1] < WAITS and (words.trails(held[0]) or words.lacks(held[0]))
+                and not words.has_order(text) and not brakes(text) and not words.only_answer(text)
+                and words.clean(text) != words.clean(held[0]) and words.goes_on(held[0], text)):
+            # A sure ending doesn't make an uncertain beginning his.
+            return not ask or self.asks(words.continued(held[0], text), "unsure", [held[3]])
+        if some and all(m.who == "his" for m in some):
+            return False
+        if len(some) <= 1 and (LEARN.fullmatch(" ".join(words.clean(text))) or self.independent(text)):
+            return False
+        if not ask or self.waiting and self.waiting[0] == text and time.perf_counter() - self.waiting[1] < WAITS:
+            return True
+        return self.asks(text, "unsure" if self.voices.known() or self.called else "new", [m.got for m in some if m.who not in ("his", "other")])
+
+    def may_reread(self, began):
+        """The ears keep ALL the sound, even phrases that we refused to join."""
+        return not self.on or all(m.who == "his" for m in list(self.moments) if m.began >= began - .05)
 
     def hands(self):
         """Is his hand on this PC right now? Not while this program itself presses keys: Windows counts those as well."""
@@ -179,7 +202,7 @@ class OnlyHis:
     def phrase(self, text, began, ended):
         """True: these words are dealt with, or nobody's order. Nothing is done with them."""
         s = self.s
-        if not self.on or s.mode:
+        if not self.on or s.mode in ("hold", "dictate"):
             return False
         if not (m := self.moment(began, ended)):
             m = Moment(began, ended, text, None, "unsure")
@@ -198,10 +221,10 @@ class OnlyHis:
         if addressed.mine(s, text):
             return self.phrased(text, m)
         if m.who == "his":
-            return False
+            return bool(self.waiting and not s.pending and self.holds_pieces(text, [m], ask=s.alone))
         p = s.pending
-        if p and s.verdict(p, text) is not None:
-            return False                        # the rules for a yes are in whose.py, and a no counts whoever says it
+        if p and (answer := s.verdict(p, text)) is not None and (answer or words.only_answer(text)):
+            return answer                       # a no counts whoever says it. A yes must also pass whose.py; never hold it for replay
         doing = s.doing()
         if doing and (words.is_stop(text) or words.named_stop(text) or s.cancellation(text, doing, bool(p)) is not None or words.stop_doubt(text) and m.who == "other"):
             if m.who == "unsure" and words.is_stop(text) and len(words.clean(text)) < 3 and self.voices.nearly(m.got):
@@ -210,16 +233,22 @@ class OnlyHis:
         if words.is_stop(text):
             return False                        # with nothing at work a stop only makes it quiet
         if doing and brakes(text):              # "Wait, don't save it", "not to Ben!": hoarse or over a video he may sound like anybody. To hold or forbid on somebody else's word does little harm, and to miss his does
-            if m.who == "unsure":
-                s.bar(text, began)
-                return False
-            return self.held_back(text, began, ended)
+            if m.who == "other":
+                return self.held_back(text, began, ended)
+            s.bar(text, began)
         if m.who == "unsure" and began - getattr(s.speakers, "sounding", -1e9) < 2 and self.voices.firm():
             s.log("other voice", plays=True)
             self.note(hiswords.CLOUDED)         # a video or a game talks, and he is known well by now: so it was that
             return True
         if m.who != "other":
-            return False
+            if s.alone and not p:
+                with s.lane:
+                    earlier, until = s.piece
+                    if earlier and began - until < 8 + words.extra() and words.goes_on(earlier, text):
+                        text = words.continued(earlier, text)
+                        s.piece = ("", 0.0)
+                        s.no_head()             # neither the incomplete order nor its last word may run by itself
+            return self.holds_pieces(text, [m], ask=s.alone)
         s.log("other voice", did=acts(text))
         if not s.alone:                         # it has heard the same, and would answer
             s.voice.know("Somebody else in the room said the last words, not the user. Do not answer them, do not pass them on, and do nothing about them.")
@@ -291,7 +320,7 @@ class OnlyHis:
 
     def only(self, text):
         """Is every order in these words surely nobody else's? For words that were taken down before all of it was judged."""
-        return not self.on or self.s.alone or self.passed == text or addressed.mine(self.s, text) or not acts(text) or all(m.who == "his" for _, m in self.service(text))
+        return not self.on or self.s.alone or all(m.who == "his" for _, m in self.service(text))
 
     def goes_on(self):
         s = self.s
@@ -370,13 +399,9 @@ class OnlyHis:
 
     def holds(self, text, began, ended):
         """All of his order is here. Does it wait until it is certain that it is his?"""
-        if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
-            self.passed = ""
+        if not self.on:
             return False
-        who = self.turn(began, ended)
-        if who == "his":
-            return False
-        return self.asks(text, who or "unsure", [m.got for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"])
+        return self.holds_pieces(text, [m for m in list(self.moments) if m.began >= began and m.ended <= ended and m.who != "other"])
 
     def asks(self, text, who, some):
         s, gone = self.s, threading.Event()
@@ -385,7 +410,7 @@ class OnlyHis:
                 self.waiting[2].set()
             self.waiting = held = text, time.perf_counter(), gone, hisvoice.one(some)
         s.log("not sure", who=who)
-        say = f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"I can't tell voices apart on this PC right now. Say {self.named()}, and I do it." if hisvoice.fault or not s.ears else f"Was that you? Say {self.named()}, and I do it."
+        say = f"I can't tell voices apart on this PC right now. Say {self.named()}, and I do it." if hisvoice.fault or not s.ears else f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"Was that you? Say {self.named()}, and I do it."
         if time.monotonic() - self.nagged > NAGS:
             self.nagged = time.monotonic()
             s.speak(say)
@@ -410,20 +435,17 @@ class OnlyHis:
     def goes(self, held):
         """He said his phrase, or clicked: it goes the way it would have gone at once."""
         s, (text, _, gone, _) = self.s, held
+        epoch, cut = s.epoch, s.speech_cut
         gone.set()
 
         def does():
             end = time.perf_counter() + 2
             while s.pending and time.perf_counter() < end:      # the card about it goes first
                 time.sleep(.02)
-            if s.state != "live":
+            if s.state != "live" or s.pending or s.epoch != epoch or s.speech_cut != cut:
                 return
-            if s.alone:
-                self.passed = text
-                s.onset = now = time.perf_counter()
-                s.deliver_turn(text, now, s.epoch, s.speech_cut, None)
-            else:
-                s.written(text[:4000])
+            s.onset = now = time.perf_counter()
+            s.deliver_turn(text, now, epoch, cut, None, confirmed=True)
         threading.Thread(target=does, daemon=True).start()
 
     # ---- with a voice service ----------------------------------------------
@@ -448,7 +470,7 @@ class OnlyHis:
         whole = [m for m, one in ones if said and any(one[n:n + len(said)] == said for n in range(len(one) - len(said) + 1))]
         if whole:
             return [max(whole, key=lambda m: m.ended)] * len(said)
-        label, close = [None] * len(said), []
+        label = [None] * len(said)
         for m, one in sorted(ones, key=lambda x: (x[0].who == "his", -len(x[1]))):            # what somebody else said is looked for first
             at = inside(one)
             if at is not None and not GLUE.issuperset(one):
@@ -457,27 +479,19 @@ class OnlyHis:
             steps = difflib.SequenceMatcher(None, said, one, autojunk=False).get_opcodes()
             same = sum(b - a for kind, a, b, _, _ in steps if kind == "equal")
             if same > 1 and same >= .6 * min(len(one), len(said)):
-                close.append((m, steps))
-                for kind, a, b, _, _ in steps:
-                    if kind == "equal":
-                        label[a:b] = [x or m for x in label[a:b]]
-        if all(m.who == "his" for m in moments):         # heard a little differently here and there, and nobody else has said a word
-            for m, steps in close:
                 for kind, a, b, c, d in steps:
-                    if kind == "replace" and b - a <= d - c + 1:
+                    # "ten" and "10" are one word. "Ben" and "Kim" are not.
+                    if kind == "equal" or kind == "replace" and words.numbers(" ".join(said[a:b])) == words.numbers(" ".join(one[c:d])):
                         label[a:b] = [x or m for x in label[a:b]]
         return label
 
     def parts(self, text):
         """The same as it is known at this moment, with nothing for words that no phrase had."""
         now, said = time.perf_counter(), words.clean(text)
-        lately, sound = [m for m in list(self.moments) if now - m.ended < LATELY], self.just_said()
+        lately = [m for m in list(self.moments) if now - m.ended < LATELY]
         busy = getattr(self.s.ears, "talking", False) is True
         new = [m for m in lately if m.text and not m.spent]
-        old = [m for m in lately if m.text and m.spent and not busy and self.sounded <= m.ended + .5]        # somebody has talked since: then they need not be those
         label = self.labels(said, new)
-        if not any(label):                      # the same words once more: a call to the hands and the words written down are one and the same
-            label = self.labels(said, old)
         runs = []
         for n, m in enumerate(label):
             if runs and runs[-1][2] is m:
@@ -502,8 +516,8 @@ class OnlyHis:
             m = None
             if mute and not busy:               # it heard somebody, and could read nothing in it
                 m = mute[-1] if all(x.who == mute[-1].who for x in mute) else Moment(now - 1, now, "", None, "unsure")
-            elif self.sounded > heard + .3 and (got := hisvoice.place(sound)):         # it is still reading that
-                m = Moment(now - 1, now, "", got, self.who(got))
+            elif len(sound := self.just_said()) and self.sounded > max(self.used_sound, max((x.ended for x in lately), default=0)) + .3 and (got := hisvoice.place(sound)):
+                m = Moment(self.sounded - got[1], self.sounded, "", got, self.who(got))
             missing = [n for n, x in enumerate(out) if x[2] is None]
             if m and missing:
                 out[missing[-1]][2] = m         # the sound is of what was said last
@@ -511,7 +525,8 @@ class OnlyHis:
 
     def just_said(self):
         """The sound of the last thing that somebody said and finished. The voice service can be faster than a slow PC, which has not read that yet, but its microphone has it."""
-        got = hisvoice.sound(b"".join(d for _, d in list(self.s.usual)))
+        frames = list(self.s.usual)
+        got = hisvoice.sound(b"".join(d for _, d in frames))
         n = len(got) // 512
         if n < 12:
             return got[:0]
@@ -523,36 +538,43 @@ class OnlyHis:
         if len(parts) > 1 and n - parts[-1][-1] < 8 and n - parts[-2][-1] < 80:
             parts.pop()                         # somebody has begun to say something else
         if parts:
-            self.sounded = time.perf_counter() - (n - parts[-1][-1]) * .032
+            self.sounded = frames[-1][0] - (n - parts[-1][-1]) * .032
         return got[max(0, parts[-1][0] - 2) * 512:(parts[-1][-1] + 3) * 512] if parts else got[:0]
 
     def theirs(self, text):
         """Did another voice say all of what the voice service wrote down or passes on? It hears the microphone as well, so only what comes of it can be left out."""
         s = self.s
-        if not self.on or s.alone or self.passed == text or addressed.mine(s, text) or (p := s.pending) and s.verdict(p, text) is not None:
+        if not self.on or s.alone or (p := s.pending) and s.verdict(p, text) is not None:
             return False
         if time.perf_counter() < self.read_until and max(difflib.SequenceMatcher(None, " ".join(words.clean(text)), " ".join(words.clean(one)), autojunk=False).ratio() for one in (*SENTENCES, " ".join(SENTENCES))) > .6:
             return True                         # read aloud so that the voice is learned
         return all(m.who == "other" for _, m in self.service(text))
 
-    def holds_service(self, text):
-        if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
+    def holds_service(self, text, *, transcript=False, preview=False):
+        """A transcript can steer, answer or amend work even without a handoff. Check it before any of those routes, not just the tool request."""
+        s = self.s
+        if not text or not self.on or s.alone:
             return False
+        if preview:
+            return not words.is_stop(text) and not words.forbids(text)[0] and not (s.pending and s.verdict(s.pending, text) is False)
         some = [m for _, m in self.service(text)]
-        for m in list(self.moments):
-            m.spent = True
-        if all(m.who == "his" for m in some):   # it is as sure as the least sure piece of it. Which order was whose is not sorted out
-            return False
-        return self.asks(text, "unsure" if self.voices.known() or self.called else "new", [m.got for m in some if m.who not in ("his", "other")])
+        if not transcript:
+            for m in some:
+                m.spent = True
+                if m.got:
+                    self.used_sound = max(self.used_sound, m.ended)
+        if s.pending and (answer := s.verdict(s.pending, text)) is not None and (answer or words.only_answer(text)):
+            return not transcript or answer and not all(m.sure for m in some)
+        if transcript and (words.is_stop(text) or words.forbids(text)[0]) and not all(m.sure for m in some):
+            if s.doing():
+                s.bar(text, time.perf_counter())
+            if words.is_stop(text):
+                return False
+        return self.holds_pieces(text, some)
 
-    def doubts(self, text, began=None, ended=None):
-        """Is this an order that waits until all of it is here, because it may not be his? Without a time: words of the voice service."""
-        if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
-            return False
-        if began is None:
-            return any(not m or m.who != "his" for _, m in self.parts(text))
-        m = self.moment(began, ended)
-        return not m or m.who != "his"
+    def doubts(self, text):
+        """An early shortcut while the voice service is still writing."""
+        return self.on and self.holds_pieces(text, [m for _, m in self.service(text)], ask=False)
 
     def now(self, text):
         """Is the one who talks at this moment surely he? For what is begun before he is done talking."""
@@ -574,7 +596,13 @@ class OnlyHis:
                 threading.Thread(target=self.chooses, daemon=True).start()
                 return "Click Yes, and I take orders from anyone."
             self.s.choose_orders("me")
-            return f"I can't tell voices apart on this PC right now. Until I can, whatever changes something waits for {self.named()} or a click." if hisvoice.lacks() or not self.s.ears else "Only your voice gives orders now."
+            ears = self.s.ears
+            if (not self.on or hisvoice.lacks(probe=True) or not getattr(ears, "model", None) or getattr(ears, "failed", None)
+                    or getattr(getattr(ears, "whose", None), "only", None) is not self):
+                return f"I can't tell voices apart on this PC right now. Say {self.named()} before an order, or type it."
+            if not self.voices.known():
+                return "I don't know your voice yet. Say Learn my voice to teach me."
+            return "Only your voice gives orders now."
         if LEARN.fullmatch(said):
             return self.begins("")
         if m := LETS.fullmatch(said):

@@ -65,6 +65,7 @@ class Guard(st.Speakers):
 def session(alone=True, known=True):
     s = st.session(alone, Guard()); s.whose = Whose(s.mixed); s.onlyhis = s.whose.only = onlyhis.OnlyHis(s, hisvoice.Voices()); s.ears.since = 0.0; s.asks, s.ringing = [], None
     s.wanted = lambda what, item, *a, **k: s.asks.append((what, item, k)) or s.yes; s.yes = None; s.usual = []; onlyhis.wants["orders"] = "anyone" if "open" in sys.argv else "me"
+    s.ears.whose, s.ears.model = s.whose, "listening"
     if known: [s.onlyhis.voices.learn((by(HE), 2.0)) for _ in range(5)]
     return s
 def says(s, who, text, long=1.5, like=.8, hands=99.0, level=.08):
@@ -87,6 +88,60 @@ def orders(s, wait=2.5):
             text and got.append(text)
         time.sleep(.01)
     return got
+# ---- A word added to an order is itself an order, even across turns.
+if "pieces" in sys.argv or len(sys.argv) == 1:
+    from app import Head
+    def working(alone=True):
+        s = session(alone); s.active = "Send the draft to"; s.going = Head(s.active); s.going.ended = P() - 1.6
+        s.terppilot.halted = False; s.terppilot.bars = bars.Bars()
+        return s
+    def deliver(s, text):
+        s.on_voice("heard", dict(text=text, final=True))
+        s.on_voice("handoff", dict(id="1", text=text, talk=[]))
+    for alone in (True, False):
+        for tail in ("Ben.", "Actually, Kim.", "And copy Lee.", "The second one."):
+            s = working(alone); says(s, HE, tail, like=.38)
+            if not alone: deliver(s, tail)
+            check(f"an unsure addition waits: {alone=} {tail}", not orders(s, .25) and not s.going.added and s.onlyhis.waiting, (s.going.added, s.told))
+        s = working(alone); says(s, HE, "Ben.")
+        if not alone: deliver(s, "Ben.")
+        until(lambda: s.going.added, 2)
+        check(f"his own answer joins once: {alone=}", s.going.added == "Ben.", s.going.added)
+        s = session(alone); s.recent = [("user", "Where should I save this?"), ("assistant", "Which folder?")]
+        s.host.awaits = lambda text: True
+        if alone: s.turn_here("Downloads.", P() - 1, P())
+        else: SAYS.update(now=None); deliver(s, "Downloads.")
+        check(f"an answer with no voice cannot choose the folder: {alone=}", not orders(s, .3) and s.onlyhis.waiting, s.told)
+    for first, last in ((.8, .38), (.38, .8)):
+        s = session()
+        says(s, HE, "Send the draft to", like=first)
+        says(s, HE, "Ben.", like=last)
+        check(f"the unfinished order waits as a whole: {first=}", not orders(s, .2) and not s.piece[0] and s.onlyhis.waiting and words.clean(s.onlyhis.waiting[0]) == words.clean("Send the draft to Ben."), (s.piece, s.told))
+        says(s, HE, "Hey Terp.", .6)
+        got = orders(s, .4)
+        check("the phrase releases the whole, once", len(got) == 1 and words.clean(got[0]) == words.clean("Send the draft to Ben."), got)
+    s = session(False); s.ears.talking = False
+    s.onlyhis.moments.append(onlyhis.Moment(P() - 2, P() - 1, "Send the draft to Ben.", None, "his"))
+    deliver(s, "Send the draft to Kim.")
+    check("a different recipient needs evidence of its own", not orders(s, .2) and s.onlyhis.waiting, s.told)
+    s = session(False); s.active = "Delete the file"; s.verdict = lambda p, text: words.verdict(text)
+    s.pending = dict(what="Delete the file", done=threading.Event())
+    deliver(s, "Yes.")
+    check("an unproved yes is neither an answer nor an order to replay", not s.pending["done"].is_set() and not s.onlyhis.waiting, s.told)
+    s = session(False); s.ears.talking = False
+    s.onlyhis.moments.append(onlyhis.Moment(P() - 2, P() - 1, "Delete this.", None, "his"))
+    deliver(s, "Delete this."); first = orders(s, .1)
+    deliver(s, "Delete this.")
+    check("a new turn cannot borrow the voice of an identical earlier one", len(first) == 1 and not orders(s, .1), first)
+    s = session(); s.ears.failed = "not listening"
+    check("no assurance without a working listener", "Only your voice" not in s.onlyhis.asked("Only listen to me."))
+    s = working(); s.going.ended = P() - words.QUIET - .1
+    s.terppilot.provisional = None
+    s.went_on(s.going, dict(do="open", app="notepad"))
+    check("the first step can still be taken back during the correction window", s.terppilot.provisional is not None)
+    if "pieces" in sys.argv:
+        print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))
+
 # ---- a stop
 if "stops" in sys.argv:
     def runs(s):
@@ -197,7 +252,7 @@ s = session(known=False); s.onlyhis.by_phrase(np.zeros(1600), True, s.onlyhis.ha
 s = session(); s.speakers.sounding = P(); says(s, HE, "Is it good?", like=.38); check("a video talks, and it is not surely he: not even a question", orders(s) == [] and not s.told); s.speakers.sounding = P(); says(s, HE, "What time is it?"); check("  his own over the video is answered", orders(s) == ["What time is it?"])
 
 # ---- louder, softer
-s = session(); s.near = .06; says(s, HE, "Set a timer for ten minutes.", like=.2, level=.2); check("he shouts, and nobody sounds like himself then: asked, not dropped", s.told == [] and orders(s) == [] and len(s.told) == 1, s.told)
+s = session(); s.near = .06; says(s, HE, "Set a timer for ten minutes.", like=.2, level=.2); check("he shouts, and nobody sounds like himself then: asked once, not dropped", orders(s) == [] and len(s.told) == 1 and len(s.asks) == 1, s.told)
 
 # ---- with a voice service: its words come a second later
 def service(s, text, final=True): s.on_voice("heard", dict(text=text, final=final)); s.on_voice("handoff", dict(id="1", text=text, talk=[]))
@@ -229,15 +284,18 @@ s = session(); s.verdict = lambda p, text: words.verdict(text); s.pending = dict
 
 # ---- behind the start phrase, while this PC plays something
 import wake
-def behind(who, plays):
+def behind(who, plays, *, follows=False):
     """He says "Hey Terp", and then these words are heard. Do they become a request?"""
     s = session(); s.state, s.ran = "idle", []; s.speakers.sounding = P() if plays else -1e9; s.speakers.required = False; s.written = lambda text, *a, **k: s.ran.append(text); s.log = lambda *a, **k: None; s.ears.keep = lambda *a: None; s.adds_behind = lambda *a: False
     s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase, w.request = s, 0.0, "said", "Hey Terp", "Hey Terp", Fake(); w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
     voice, words_ = np.full(512, 1., np.float32), np.full(512, 2., np.float32); w.caller, w.lead_in, w.sounded = [voice] * 20, 20, [voice] * 20 + [words_] * 60; real = hisvoice.place
+    if follows:
+        w.lead_in, w.sounded = 0, [words_] * 60
     hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
     try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran
     finally: hisvoice.place = real
 check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  his own words behind it are one, and with nothing playing anybody's", behind(HE, True) and behind(SHE, False))
+check("the next phrase does not inherit Hey Terp", not behind(SHE, False, follows=True) and behind(HE, False, follows=True))
 
 # ---- the network itself
 import importlib; importlib.reload(hisvoice); t = np.arange(32000) / 16000

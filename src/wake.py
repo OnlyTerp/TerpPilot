@@ -906,6 +906,18 @@ class Wake:
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
         text = addressed.plain(text)
+        only = getattr(s, "onlyhis", None)      # a stand-in has none
+        follow = self.mode == "said" and not self.lead_in and self.caller
+        if only and only.on and follow and at > self.hung_up and not s.played(text, began, at):
+            # The start phrase belonged to the previous request. Check the next piece before recall, addressed.follows or adds_behind can join it.
+            sound = np.concatenate(self.sounded) if self.sounded else np.empty(0, np.float32)
+            m = only.heard(sound, text, began, at - self.quiet * FRAME / RATE, True)
+            only.woke = m.who
+            if m.who != "his" and not words.is_stop(text):
+                if onlyhis.brakes(text):
+                    s.bar(text, began)
+                if only.holds_pieces(text, [m]):
+                    return True
         if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
             return True
         text = addressed.joined(s, recall.of(s).opening() or text, not s.pending)
@@ -946,10 +958,9 @@ class Wake:
         text = rest or text
         said = self.mode == "said" and (began, ended)
         plays = began - getattr(getattr(s, "speakers", None), "sounding", -1e9) < 2
-        only = getattr(s, "onlyhis", None)      # a stand-in has none
-        if only:
+        if only and not follow:
             only.woke = ""
-        if only and said and self.sounded[self.lead_in:] and self.caller:
+        if only and not follow and said and self.sounded[self.lead_in:] and self.caller:
             if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
                 s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")
                 return False

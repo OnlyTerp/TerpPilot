@@ -1589,6 +1589,7 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
+        self.onlyhis.over()
         self.fell = time.time()
         self.drop_speech(kept)
         for one in ("count", "formfill"):         # also when he dictates in the middle of it
@@ -2175,6 +2176,10 @@ class Session:
             data = dict(data, text=self.heard_twice(words.names(data["text"])))
             writing = self.mode == "dictate" or self.dictation.on
             skip = self.withheld.heard(data["text"], data["final"], writing) if kind == "heard" else self.withheld.request(data, writing)
+            if not skip and kind == "heard":
+                skip = self.onlyhis.holds_service(data["text"], transcript=True, preview=not data["final"])
+                if not self.current_transcript(revision):
+                    return
             if skip:
                 if data.get("cut"):
                     self.cut_short(data["cut"])
@@ -2664,8 +2669,6 @@ class Session:
                 self.handed, self.kept, self.owed, self.piece = words.clean(text), "", 0.0, ("", 0.0)
                 self.spend(text, ended)
             return self.speak(say)
-        if self.onlyhis.doubts(text, began, ended):
-            return                              # nothing is done from here. Once the voice service passes it on he is asked, see sort_out
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
@@ -3256,14 +3259,14 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
+        if self.onlyhis.phrase(text, began, ended):
+            return True
         if (not self.piece[0] or recall.of(self).began[0] and addressed.salutation(self.piece[0])) and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()                   # "No, wait": about what he has just asked of an app, see recall.py
             return self.no_head()
         self.changed_order(text, began)
         text = recall.of(self).opening() or text
-        if self.onlyhis.phrase(text, began, ended):        # "Can you close the window, please?", said to somebody else over there
-            return
         if self.slips(text, began):
             with self.lane:
                 had, self.piece = self.piece, (f"{self.piece[0].rstrip(' .,!?')}, {text.strip(' .,!?').lower()},", ended)
@@ -3319,10 +3322,9 @@ class Session:
                 self.log("heard", text=text)
                 return True
             text = rest or text
-        doubted = self.onlyhis.doubts(text, began, ended)      # it goes on with the rest of what he says, and is looked at once more before anything is done, see deliver_turn
-        if not doubted and not self.piece[0] and not self.far() and self.side_question(text):
+        if not self.piece[0] and not self.far() and self.side_question(text):
             return True
-        if not doubted and not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
+        if not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
             self.piece = ("", 0.0)
             return self.no_head()
         earlier, until = self.piece
@@ -3502,7 +3504,7 @@ class Session:
     def as_one(self, glued, began):
         """What he has said since then. The ears read all of the sound again, because half a sentence is often written down wrong, and with a full stop where he only took a breath."""
         read = getattr(self.ears, "once_more", None) if self.alone else None
-        said = read(began) if read else ""
+        said = read(began) if read and self.onlyhis.may_reread(began) else ""
         if said and addressed.mine(self, said) and not addressed.mine(self, glued):       # it was said behind the start phrase, and that is in the sound as well
             said = wake.behind(said, self.wake.own_phrase)
         return turns.one(glued, words.names(said)) if said else glued
@@ -3656,7 +3658,8 @@ class Session:
             head.begun = head.begun or not more
         if not more:
             if self.going is head and step and step.get("do") not in ("look", "peek", "done", "answer", "ask", "fail"):
-                if time.perf_counter() - head.ended < words.QUIET and (step.get("do") in FREE or hands.reversible(step)):
+                # Recognition can consume most of QUIET before planning starts. Keep the undo boundary for the same interval as onto().
+                if time.perf_counter() - head.ended < within() and (step.get("do") in FREE or hands.reversible(step)):
                     if hands.provisional is None:
                         hands.provisional = hands.past.job, hands.past.count
                 else:
@@ -3796,7 +3799,9 @@ class Session:
         talk.origin = self.spoken_at
         return talk
 
-    def deliver_turn(self, text, ended, epoch, cut, head):
+    def deliver_turn(self, text, ended, epoch, cut, head, *, confirmed=False):
+        if not confirmed and self.onlyhis.holds(text, self.onset, ended):
+            return head and head.over(None)
         maybe, self.address_maybe = self.address_maybe, None
         if self.alone and maybe and addressed.parts(text)[0] == addressed.parts(maybe[0])[0]:
             head and head.over(None)            # an order for the wrong one is worse than a question
@@ -3811,8 +3816,6 @@ class Session:
         if say := self.onlyhis.asked(text):
             head and head.over(None)
             return self.speak(say)
-        if self.onlyhis.holds(text, self.onset, ended):
-            return head and head.over(None)
         text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
         self.push(t="heard", text=text, final=True)
         self.log("heard", text=text)
@@ -5611,6 +5614,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
+            self.onlyhis.lets_go()
             self.usual.clear()
             self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:

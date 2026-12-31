@@ -52,11 +52,13 @@ def network():
 fault = ""                                      # what lacks() found last
 
 
-def lacks():
+def lacks(*, probe=False):
     """Why voices cannot be told apart here, or nothing. Then nobody is surely he, so what changes something waits for "Hey Terp" or a click. It looks again each time: the file may be back."""
     global fault
     try:
-        network()
+        run = network()
+        if probe:                               # before giving an assurance: loading the session is not the same as running it
+            run(np.zeros(RATE, np.float32))
         fault = ""
     except Exception as e:                      # no onnxruntime, a file that is missing or another one
         fault = str(e)[:200] or type(e).__name__
@@ -84,7 +86,12 @@ def place(sound):
     long = voiced(sound)
     if long < LEAST:
         return None
-    got = network()(sound[:int(MOST * RATE)])
+    global fault
+    try:
+        got = network()(sound[:int(MOST * RATE)])
+    except Exception as e:                      # ONNX providers can also fail on first use
+        fault = str(e)[:200] or type(e).__name__
+        return None
     size = float(np.linalg.norm(got))
     return (got / size, min(long, MOST)) if size else None
 
