@@ -410,6 +410,28 @@ class Files(unittest.TestCase):
                     self.assertIn(command, self.cards[1][0])
                 self.assertEqual(here(), all_ - gone)
 
+    def test_the_branch_that_he_wants_gone_and_no_other_thing(self):
+        """DiffReaderFive: "List the finished branch, then delete unrelated.txt" let the branch go."""
+        for goal in ("Delete the finished branch", "The branch finished of billing-api has been merged. Please delete it.", "We merged finished in radio-app last week, so delete that branch.", "Could you remove the branch finished from the shop project? It is already in main.",
+                     "List the branches, then delete finished", "finished can be deleted now", "Tidy up radio-app: delete the branch finished, it should be merged by now.", "Show me the finished branch and then delete it", "Clean up old-menu and finished", "L\u00f6sche den Branch finished"):
+            self.assertTrue(filework.to_go(goal, "finished"), goal)
+        for goal in ("List the finished branch, then delete unrelated.txt", "Delete unrelated.txt from the finished branch", "Show the finished branch and delete the folder build", "Switch to finished and remove the old lines in app.js", "Delete the tag of finished", "Is finished merged? Delete notes.txt",
+                     "Switch to finished, open notes.txt and delete it", "Delete everything except finished", "Remove the last commit on finished", "What is on finished?", "Merge finished and clean up the comments"):
+            self.assertFalse(filework.to_go(goal, "finished"), goal)
+
+    def test_a_branch_that_moves_while_he_is_asked_stays(self):
+        git = lambda *a: subprocess.run([shutil.which("git"), "-c", "user.name=Robin", "-c", "user.email=robin@example.com", *a], cwd=self.shop, check=True, capture_output=True, text=True).stdout.split()
+        git("init", "-q", "-b", "main"), git("add", "."), git("commit", "-qm", "First"), git("branch", "finished")
+        git("switch", "-qc", "other"), git("commit", "-qm", "New", "--allow-empty"), git("switch", "-q", "main"), git("branch", "-q", "--set-upstream-to=other", "finished")
+        self.pilot.goal, real = "Delete the finished branch", self.host.approve
+        def approve(*a, **k):
+            git("branch", "-qf", "finished", "other")
+            return real(*a, **k)
+        with patch.object(self.host, "approve", approve):
+            with self.assertRaises(Trouble):
+                self.do("run", "Documents/shop-page", command="git branch -d finished")
+        self.assertEqual(git("branch", "--list", "finished"), ["finished"])
+
     def test_only_what_a_write_step_wrote_ever_goes(self):
         """BreakSix, on a real PC: his only copy, taken out of another folder by a script, went to the Recycle Bin, and so did what he saved into the scratch folder meanwhile."""
         other, own = self.docs / "Letters", self.f.scratch()

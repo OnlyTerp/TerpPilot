@@ -56,6 +56,30 @@ DELETES = re.compile(r"(?i)\b(?:delet\w*|remov\w*|drop\w*|clean\w*|prun\w*|tidy\
 NO_DELETE = re.compile(r"(?i)\b(?:keep|leave|not|never|without|nicht|behalt\w*|garde\w*|no)\b|n['\u2019]t\b")
 
 
+GOES_AWAY = re.compile(r"(?i)\b(?:can|may|should|could|must|has to|have to|needs? to|ought to|is to|ready to)\s+(?:now |safely )?(?:be (?:delet|remov|dropp|clean|prun)\w*|go\b)")
+IT_GOES = re.compile(r"(?i)^\W*(?:up |away )?(?:it|them|that|this|those|these|both)(?: (?:one|ones|two|branch|branches))?\b(?! \w+\.\w)|^\W*(?:up )?(?:the|that) (?:merged |old )?branch(?:es)?\s*(?:$|[.!?]|now\b|too\b|please\b|here\b|there\b)")
+OTHER_THING = re.compile(r"(?i)\b(?:from|in|inside|into|of|on|out|to|for|with|about|files?|folders?|lines?|commits?|tags?|comments?|notes?|rows?|words?|changes|everything|all|except|other|unlike)\b|\w\.[a-z]\w{0,4}\b")
+
+
+def to_go(goal, name):
+    """Is it this very branch that he wants deleted? "List the finished branch, then delete unrelated.txt" names it and says delete, and means something else."""
+    import onejob
+    called = re.compile(rf"(?i)(?<![\w/.-])(?:{re.escape(name)}|{re.escape(name.rsplit('/', 1)[-1])})(?![\w/-]|\.\w)")
+    before = False                                  # was this one the last thing that he named?
+    for deed in onejob.deeds(re.sub(r"([.!?;])\s+", r"\1 , ", goal)):
+        verbs, at = list(DELETES.finditer(deed)), called.search(deed)
+        if at:
+            if any(v.end() <= at.start() and not OTHER_THING.search(deed[v.end():at.start()]) for v in verbs) or GOES_AWAY.search(deed[at.end():]) and not re.search(r"\w\.[a-z]\w{0,4}\b", deed[at.end():]):
+                return True
+            before = True
+            verbs = [v for v in verbs if v.start() >= at.end()]
+        if before and any(IT_GOES.search(deed[v.end():]) for v in verbs):
+            return True
+        if not at and onejob.FILE.search(deed):
+            before = False                          # "delete it" speaks of that file now
+    return False
+
+
 def reaches(verb, args):
     """Does this git command throw something away, or go to a place that is not one of the project's own? "+main" pushes over what others did, ":main" deletes the branch there."""
     rest = [x for i, x in enumerate(args) if not (verb == "switch" and x == "-c") and not (verb in ("commit", "tag", "merge", "stash") and args[i - 1:i] in (["-m"], ["-am"], ["--message"]))]
@@ -786,12 +810,13 @@ A long file comes in parts: each says how much is missing and gives the step for
             if not says(name) and not (says(leaf(name)) and sum(leaf(x) == leaf(name) for x in some.splitlines()) == 1):
                 raise Trouble(f"he did not name the branch {name}. Only one that he names is deleted")
             clause = next((x for x in re.split(r"(?i)[;!?]|\.\s|,|\bbut\b", goal) if leaf(name) in x.casefold()), "")
-            if NO_DELETE.search(clause) or not DELETES.search(goal):
+            if NO_DELETE.search(clause) or not to_go(goal, name):
                 raise Trouble(f"he did not ask to delete {name}")
             if re.fullmatch(r"(?i)main|master|trunk|develop(?:ment)?", name):
                 raise Trouble(f"the work of the project comes together in {name}, so that one stays")
             if name not in done:
                 raise Trouble(f"Git says that {name} has commits that are not merged into {now or 'this commit'}, so it stays. Tell him that")
+        return deeds.git(str(folder), "rev-parse", "HEAD", *(f"refs/heads/{name}" for name in names))
 
     def mine(self, text, folder):
         """scratch/job.py, Documents/scratch/job.py or, for a script that was put there, job.py alone: with the whole path of its own folder."""
@@ -874,6 +899,8 @@ A long file comes in parts: each says how much is missing and gives the step for
         pilot, self.halt = self.host.terppilot, False
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init") or git == "branch" and any(x in argv for x in ("-d", "--delete"))
+        gone = [x for x in argv[argv.index("branch") + 1:] if x not in ("-d", "--delete", "--")] if git == "branch" and irreversible else []
+        tips = self.merged(gone, folder) if gone else None
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
         card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
@@ -882,6 +909,8 @@ A long file comes in parts: each says how much is missing and gives the step for
             raise Declined("he does not want that run")
         pilot.check()
         door.same(code, lambda: self.script(argv), "the script was changed while he was asked", "it did not run")
+        if gone and (not tips or self.merged(gone, folder) != tips):         # -d alone would take a branch that is only in the one it follows, and not in the one he is on
+            raise Trouble("the branch was moved while he was asked, so it was not deleted. Look at it again")
         self.agreed.update(code)
         if "core.editor=true" not in argv:
             self.wrote.clear()
