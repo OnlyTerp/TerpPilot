@@ -49,7 +49,7 @@ HOMELY = '[helper]\nuse="local"\nmodel="small-one"\n'
 def fresh(text="", **answers):
     """A host with these models, and what was asked of each since."""
     parts.NOW = setup(text); Model.made = []; ANSWERS.clear(); ANSWERS.update(dict(brain="usual", thinker="thinker", helper="small") | answers)
-    s = F(push=lambda **k: None, log=lambda kind, **f: NOTES.append(f), approve=None, hands=None, desktop=F(front=None), data=HOME, terppilot=F(goal="", report="", wish=lambda: ""), state="live", active=None, pending=None, speaking=False, playing=0.0, mode="", recent=[], stop=None, worker=None)
+    s = F(push=lambda **k: None, log=lambda kind, **f: NOTES.append(f), approve=None, hands=None, desktop=F(front=None), data=HOME, terppilot=F(goal="", report="", wish=lambda: ""), state="live", active=None, pending=None, speaking=False, playing=0.0, mode="", recent=[], stop=None, worker=None, asking=threading.RLock(), secrets=[])
     s.spoken = []; h = hosts.Host(s); h.say = lambda t, exact=False: s.spoken.append(t); h.private = lambda: None; NOTES.clear(); return h
 
 

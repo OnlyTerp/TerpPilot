@@ -270,7 +270,8 @@ def greetings():
     c = Call(("Set a timer for 25 minutes.", "Stop."), "local", think=.05).play(.6)
     check("a known timer is neither sent to the planner nor started before Stop", not c.terppilot.brain.asked and not c.did, c.terppilot.brain.asked)
     c = Call(("Set a timer for 25 minutes", "and put a green shade on the lamp."), "local", think=.05).play(.6)
-    check("the timer did not swallow the second request", len(c.terppilot.brain.asked) == 1 and ids(c) == [2],
+    first, *more = c.terppilot.brain.asked          # this brain forgets the timer: it is reminded, and does not do the lamp twice
+    check("the timer did not swallow the second request", "timer for 25 minutes and put a green shade" in str(first) and len(more) < 3 and all("Problem: that was one part of the job" in str(x) and "Set a timer" in str(x) for x in more) and ids(c) == [2],
           (c.terppilot.brain.asked, c.did))
 
 

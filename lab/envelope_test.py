@@ -178,7 +178,7 @@ FINE = [
  ("Open Any Desk", Page(), [opens("AnyDesk")]),
  ("Ask the weather chat what is new", Page(), [dict(do="agent", act="ask", to=["Weather page"], text="What is new?")], dict(title="Weather page")),
  ("Have an agent compare the prices of desk lamps", Page(text="Lamps"), [work("Compare the prices of desk lamps on lamps.example and shop.example. Result: a short table.")]),
- ("Move it to my documents", Page(), [sys_("file", n=1, how="move", to="documents")], dict(files=[__file__])),
+ ("Move it to my documents", Page(), [sys_("file", n=1, how="move", to="documents")], dict(files=[str(ROOT / "README.md")])),       # not one that lies there already: that one stays, and he is told
  ("Ten minutes until I call 0190 5550 1999", Page(), [dict(do="timer", minutes=10, **{"for": "call 019055501999"})]),
 ]
 

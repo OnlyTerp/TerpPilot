@@ -301,6 +301,7 @@ def dragged_back(change):
         assert step["book"] == one["id"] and one["did"] == rows
         if change == "legacy":
             assert "move_ids" not in one
+            del one["marks"]                    # nor had they these
         elif change == "bin parent":
             assert s.returned(one) == ([], [], 1) and one["did"] == rows[:1] and not restored
             parents[archive] = b"reused"
