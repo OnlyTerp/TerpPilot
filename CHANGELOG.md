@@ -44,6 +44,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Show a picture.** A photo you ask to see is opened, not only marked in its folder. Try this: "Show me the newest screenshot."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
+- **Choose the microphone TerpPilot listens to on Windows.** Other apps keep their own. If you unplug it, TerpPilot stops listening until you reconnect it or choose another one; it never switches to a different microphone by itself. Pick it under Settings → Sound → Audio input and use Test mic.
 
 ### Fixed
 

@@ -1141,6 +1141,7 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Ik kon het resultaat niet verifiëren"
 "Check Audio output in Settings" = "Controleer de audio-uitvoer in de instellingen"
+"Saved microphone is unavailable. Check Audio input in Settings." = "De opgeslagen microfoon is niet beschikbaar. Controleer de audio-invoer in de instellingen."
 "Switch it on there, then press Talk" = "Zet hem daar aan en druk dan op Praten"
 "That did not start. Try once more" = "Dat startte niet. Probeer het nog eens"
 "Your plan's voice is used up. Choose another one" = "De stem van je abonnement is op. Kies een andere"

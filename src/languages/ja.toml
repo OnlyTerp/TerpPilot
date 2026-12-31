@@ -1177,6 +1177,7 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "結果を確認できませんでした"
 "Check Audio output in Settings" = "設定で音声出力を確認してください"
+"Saved microphone is unavailable. Check Audio input in Settings." = "保存したマイクは使えません。設定で音声入力を確認してください。"
 "Switch it on there, then press Talk" = "そこでオンにして、「話す」を押してください"
 "That did not start. Try once more" = "開始できませんでした。もう一度試してください"
 "Your plan's voice is used up. Choose another one" = "プランの音声を使い切りました。別の音声を選んでください"

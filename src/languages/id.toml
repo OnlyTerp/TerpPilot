@@ -1159,6 +1159,7 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Saya tidak bisa memastikan hasilnya"
 "Check Audio output in Settings" = "Periksa keluaran audio di pengaturan"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Mikrofon tersimpan tidak tersedia. Periksa masukan audio di Setelan."
 "Switch it on there, then press Talk" = "Nyalakan di sana, lalu tekan Bicara"
 "That did not start. Try once more" = "Itu tidak mulai. Coba sekali lagi"
 "Your plan's voice is used up. Choose another one" = "Suara paketmu habis. Pilih yang lain"
