@@ -2212,7 +2212,8 @@ class LiveAgent:
                 continue
 
             fn = str(parsed.get("tool") or "")
-            args = parsed.get("args") if isinstance(parsed.get("args"), dict) else {}
+            _raw_args = parsed.get("args")
+            args: dict[str, Any] = _raw_args if isinstance(_raw_args, dict) else {}
             self._trace(
                 "strategist_turn",
                 {"turn": turn, "thought": str(parsed.get("thought") or "")[:240], "tool": fn, "streamed_actions": len(stream_results)},
