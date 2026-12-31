@@ -49,7 +49,7 @@ class Phrase:
 
     def __init__(self, sound, text, began, ended, level, aside):
         self.sound, self.text, self.began, self.ended, self.level, self.aside = sound, text, began, ended, level, aside
-        self.other = False                  # somebody else, as far as that can be told
+        self.other = self.stranger = False  # somebody else, as far as that can be told; stranger: by the voice itself, see hisvoice.py
 
     def look(self):
         sound = self.sound
@@ -58,6 +58,8 @@ class Phrase:
 
 
 class Whose:
+    only = None                                 # who asks which orders are his, see onlyhis.py
+
     def __init__(self, aside=lambda text, began: False):
         self.aside, self.phrases, self.lock = aside, deque(maxlen=24), threading.Lock()         # with the live voice the answer comes on another thread than the phrases
         self.forget()
@@ -69,7 +71,11 @@ class Whose:
 
     def heard(self, sound, text, began, ended, level):
         """A phrase, before anybody acts on it."""
-        self.phrases.append(Phrase(sound, text, began, ended, level, self.aside(text, began)))
+        p = Phrase(sound, text, began, ended, level, self.aside(text, began))
+        m = self.only and self.only.heard(np.concatenate(sound), text, began, ended, p.aside)
+        p.stranger = bool(m and m.who == "other" and not p.aside)
+        if text:                                # a voice service writes the longer ones down, and then only whose it was is of use
+            self.phrases.append(p)
 
     def learn(self):
         """And after that: whose was it, and what does it say about how he sounds?"""
@@ -80,7 +86,7 @@ class Whose:
             p.look()
             if not p.aside:
                 far = self.off(p)
-                p.other = far > 1
+                p.other = far > 1 or p.stranger
                 if not p.other and not (far >= YES and words.verdict(p.text)):         # a yes that is doubted teaches nothing, else saying it often enough would make it his
                     self.his(p)
 
@@ -97,6 +103,18 @@ class Whose:
         high = self.away(p) / HIGHER if len(self.high) >= FEW and p.voiced >= least else 0
         ring = float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS if len(self.rings) >= FEW and p.shape is not None else 0
         return soft ** 2 + high ** 2 + ring ** 2
+
+    def one_voice(self):
+        """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""
+        with self.lock:
+            both = list(self.phrases)[-2:]
+            if len(both) < 2 or both[1].ended - both[0].ended > 20:
+                return False
+            [p.look() for p in both]
+            a, b = both
+            if min(a.voiced, b.voiced) < 6 or abs(math.log(a.pitch / b.pitch)) > HIGHER * .8:
+                return False
+            return a.shape is None or b.shape is None or float(np.sqrt(np.mean((a.shape - b.shape) ** 2))) < RINGS
 
     def one_voice(self):
         """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""

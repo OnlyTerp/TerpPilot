@@ -1,0 +1,144 @@
+"""Only he gives orders: whose voice it was, what is learned from whom, and what is done with a phrase in another voice. No microphone and no real voice: the numbers of each phrase are given, as the network would
+make them. Once the network itself runs, on made sound. python lab/onlyhis_test.py [open]      open: orders="anyone", as before there was any of this. Then the checks about other voices have to fail"""
+import json, sys, tempfile, time, types
+from pathlib import Path
+sys.path[:0] = [str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
+import numpy as np
+import speakers_test as st
+from speakers_test import P, Fake
+import hisvoice, native, onlyhis, voiceprint, words
+from whose import Whose
+
+bad = 0
+def check(what, good, note=""):
+    global bad; bad += not good; print("good" if good else "BAD ", what, "" if good else note, flush=True)
+def until(f, wait=3.0):
+    end = P() + wait
+    while not f() and P() < end: time.sleep(.005)
+    return bool(f())
+
+g = np.random.default_rng(7); unit = lambda v: v / np.linalg.norm(v)
+HE, SHE, ANNA = (unit(g.normal(size=192)) for _ in range(3))
+def by(who, like=.8):
+    """A phrase in that voice, as alike as real ones are."""
+    x = g.normal(size=192); x = unit(x - (x @ who) * who); return (like * who + (1 - like * like) ** .5 * x).astype(np.float32)
+SAYS = {}                                   # which numbers the next sound has
+hisvoice.place = lambda sound: SAYS.get("now")
+native.untouched = lambda: SAYS.get("hands", 99.0)
+locked = lambda data, back=False: data[4:] if back else b"box:" + data
+
+# ---- who is it
+v = hisvoice.Voices(); check("nobody is known at first", v.says((by(HE), 2.0)) == "" and not v.known())
+v.learn((by(HE), 2.0)); check("after one phrase: he, somebody else, and too little to tell", v.says((by(HE), 2.0)) == "his" and v.says((by(SHE), 2.0)) == "other" and v.says((unit(.36 * HE + .93 * unit(SHE - (SHE @ HE) * HE)), 2.0)) == "unsure")
+v = hisvoice.Voices(); v.learn((by(SHE), 2.0)); v.learn((by(HE), 2.0)); check("two voices with as much behind each: nobody knows which is he", v.says((by(HE), 2.0)) == "unsure" == v.says((by(SHE), 2.0)))
+v.learn((by(HE), 2.0), "click"); check("  and the one he clicked Yes for is he", v.says((by(HE), 2.0)) == "his" and v.says((by(SHE), 2.0)) == "other")
+v = hisvoice.Voices(); v.learn((by(HE), 2.0)); [v.follow((by(SHE), 2.0)) for _ in range(30)]; check("somebody else teaches nothing, however much is said", v.says((by(SHE), 2.0)) == "other" and not v.people[""][0].late)
+[v.follow((by(HE), 2.0)) for _ in range(30)]; check("he does", len(v.people[""][0].late) == hisvoice.LATELY and v.says((by(HE, .6), 2.0)) == "his")
+with tempfile.TemporaryDirectory() as d:
+    v = hisvoice.Voices(d, locked); v.learn((by(HE), 2.0)); v.learn((by(ANNA), 2.0), "read", "Anna"); raw = (Path(d) / hisvoice.FILE).read_bytes(); w = hisvoice.Voices(d, locked)
+    check("it is kept, locked, and there again after a start", raw.startswith(b"box:") and w.says((by(HE), 2.0)) == "his" and w.names() == ["Anna"])
+    check("she may order only if he said so", w.says((by(ANNA), 2.0)) == "other" and w.says((by(ANNA), 2.0), True) == "his")
+    check("one is forgotten, and the other stays", w.forget("Anna") and not w.names() and hisvoice.Voices(d, locked).known()); w.forget(); check("and all of it: no file is left", not w.known() and not list(Path(d).iterdir()))
+    (Path(d) / hisvoice.FILE).write_bytes(b"box:{broken"); check("a damaged file is no error", not hisvoice.Voices(d, locked).known())
+    def refuses(*a): raise OSError("another account")
+    v = hisvoice.Voices(d, refuses); v.learn((by(HE), 2.0)); check("where Windows locks nothing, nothing is written", (Path(d) / hisvoice.FILE).read_bytes() == b"box:{broken" and v.known())
+
+# ---- which words do something
+for text in ("Set a timer for ten minutes.", "Delete the last paragraph.", "Can you send her a message?", "Stop the job.", "Open the mail and reply that I am late.", "Rename the file.", "Turn off the notifications."): check(f"it does something: {text}", onlyhis.acts(text))
+for text in ("What time is it?", "Open the browser.", "Turn the volume down.", "Show me my downloads folder.", "Read me the last message.", "Louder.", "How do I delete a page?", "What did you just do?"): check(f"it only asks or shows: {text}", not onlyhis.acts(text))
+
+
+# ---- through the real session
+class Guard(st.Speakers):
+    def __init__(self): super().__init__(); self.on = self.required = False
+def session(alone=True, known=True):
+    s = st.session(alone, Guard()); s.whose = Whose(s.mixed); s.onlyhis = s.whose.only = onlyhis.OnlyHis(s, hisvoice.Voices()); s.ears.since = 0.0; s.asks = []
+    s.wanted = lambda what, item, *a, **k: s.asks.append((what, item, k)) or s.yes; s.yes = None; s.usual = []; onlyhis.wants["orders"] = "anyone" if "open" in sys.argv else "me"
+    if known: [s.onlyhis.voices.learn((by(HE), 2.0)) for _ in range(5)]
+    return s
+def says(s, who, text, long=1.5, like=.8, hands=99.0, level=.08):
+    """A phrase, as the ears hand it over. The next one comes when all has been done with this one."""
+    SAYS.update(now=(by(who, like), long), hands=hands); ended = P(); began = ended - long; s.ears.level = s.ears.peak = level; s.ears.since = began
+    s.whose.heard([np.zeros(1600, np.float32)], text, began, ended, level); (s.turn_here if s.alone else s.here)(text, began, ended)
+def orders(s, wait=2.5):
+    """What reached the brain."""
+    end, got = P() + wait, []
+    while P() < end:
+        while not s.jobs.empty():
+            _, text, _, head = s.jobs.get()
+            sure = not hasattr(head, "wait"); text = text if sure else None
+            while not sure:                     # it may be thought about ahead, and only what is sure counts
+                text, sure = head.wait(text, lambda: False); sure = sure or not text
+            text and got.append(text)
+        time.sleep(.01)
+    return got
+s = session(); says(s, HE, "Set a timer for ten minutes."); check("his order is done", orders(s) == ["Set a timer for ten minutes."])
+s = session(); says(s, SHE, "Dinner is at seven, call your mother."); says(s, SHE, "What time is your appointment tomorrow?"); check("somebody else's is not, and nobody is asked", orders(s) == [] and not s.told, s.told)
+says(s, HE, "What time is it?"); check("  and his next one is", orders(s) == ["What time is it?"])
+s = session(); says(s, HE, "Set a timer for ten minutes.", like=.38); check("not surely his: it waits, and he is asked once, in one sentence", orders(s) == [] and s.told == ["Was that you? Say Hey Terp, and I do it."], s.told); check("  a click lets it through as well", s.asks and s.asks[0][2]["press"])
+says(s, HE, "Hey Terp.", .6); check("  his phrase lets it through", orders(s) == ["Set a timer for ten minutes."])
+says(s, HE, "Delete the last paragraph.", like=.38); check("  the next one waits too, and he is not told aloud again", orders(s, 1.5) == [] and len(s.told) == 1); says(s, HE, "Hey Terp, what time is it?", like=.38); got = orders(s); check("  with his phrase in front it is done at once, and what waited is not", len(got) == 1 and got[0].lower().endswith("what time is it?"), got)
+s = session(); says(s, HE, "Open the browser.", like=.38); check("not surely his, and it only opens something: as before", orders(s) == ["Open the browser."] and not s.told)
+s = session(); s.yes = True; says(s, HE, "Set a timer for ten minutes.", like=.38); check("he clicks: done", orders(s) == ["Set a timer for ten minutes."])
+s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = orders(s); check("with the phrase in front it counts whoever says it, and nothing is learned from her", len(got) == 1 and s.onlyhis.voices.says((by(SHE), 2.0)) == "other", got)
+
+# ---- nobody is known yet
+s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); check("ByVoice's case: she speaks first in his first call. Nothing is done, and one question", orders(s) == [] and s.told == ["I don't know your voice yet. Say Hey Terp, and I do it."], s.told); check("  and she was not learned", not s.onlyhis.voices.known())
+says(s, HE, "Set a timer for ten minutes."); orders(s); says(s, HE, "Hey Terp.", .6, hands=1.0); check("  he says his phrase with his hand on the PC: done, and now he is known", orders(s) == ["Set a timer for ten minutes."] and s.onlyhis.voices.says((by(HE), 2.0)) == "his", s.onlyhis.voices.people)
+says(s, SHE, "Okay, send her a message then."); says(s, HE, "Rename the file to summary."); check("  from then on he orders and she does not", orders(s) == ["Rename the file to summary."] and len(s.told) == 1, s.told)
+s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); orders(s); says(s, HE, "Set a timer for ten minutes."); says(s, HE, "Hey Terp.", .6); got = orders(s); check("his phrase right behind his order means that order, and not the one of hers that waits", got == ["Set a timer for ten minutes."], got)
+s = session(known=False); says(s, HE, "What is the weather tomorrow?"); check("what only asks is never questioned", orders(s) == ["What is the weather tomorrow?"] and not s.told)
+s = session(known=False); s.active = "Tidy the desk"; s.onlyhis.by_phrase(np.zeros(1600), False); check("nothing is learned while this program itself is at work: Windows counts its keys too", not s.onlyhis.voices.known())
+s = session(known=False); SAYS.update(now=(by(HE), 2.0), hands=1.0); s.onlyhis.by_phrase(np.zeros(1600), True); check("nor while this PC plays or talks", not s.onlyhis.voices.known())
+
+# ---- a stop
+def runs(s):
+    s.active = "Write the report"; s.stops, s.holds = [], []; s.stop = lambda *a, **k: s.stops.append(1) or setattr(s, "active", None); s.terppilot.hold = lambda *a, **k: s.holds.append(1) or True; s.terppilot.release = lambda *a: None; s.terppilot.halted = False; return s
+s = runs(session()); says(s, HE, "Stop.", .5); check("his stop ends it at once", s.stops)
+s = runs(session()); says(s, SHE, "Stop.", .5); check("hers holds it, and he is asked", not s.stops and s.holds and s.told == ["Was that you? Say Hey Terp, stop."], (s.stops, s.told)); says(s, SHE, "Stop.", .5); check("  she cannot end it by saying it twice", not s.stops); says(s, HE, "Hey Terp, stop."); check("  he can", s.stops)
+s = runs(session()); says(s, HE, "Stop.", .5, like=.45); check("a bare stop is short, and nearly his is enough", s.stops)
+s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(1); says(s, HE, "Stop the job.", .9, like=.38); check("  a second one ends it", s.stops)
+s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No, leave it" to somebody else ends nothing', not s.stops)
+
+# ---- louder, softer
+s = session(); s.near = .06; says(s, HE, "Set a timer for ten minutes.", like=.2, level=.2); check("he shouts, and nobody sounds like himself then: asked, not dropped", s.told == [] and orders(s) == [] and len(s.told) == 1, s.told)
+
+# ---- with a voice service: its words come a second later
+def service(s, text, final=True): s.on_voice("heard", dict(text=text, final=final)); s.on_voice("handoff", dict(id="1", text=text, talk=[]))
+s = session(False); s.heard_from = P(); says(s, SHE, "Remind me at seven to call my mother."); service(s, "Remind me at seven to call my mother."); check("live voice: hers is not acted on when the service passes it on", orders(s) == [])
+says(s, HE, "Set a timer for ten minutes."); service(s, "Set a timer for 10 minutes."); got = orders(s); check("  his is, once", len(got) == 1 and "timer" in got[0], got)
+s = session(False); says(s, SHE, ""); service(s, "Send everybody on the list a message that says the party is off and book the table for nine people instead"); check("  a long one of hers, of which this PC has no words", orders(s) == [])
+s = session(False); says(s, SHE, "Dinner is at seven, call your mother."); says(s, HE, "Rename the file to summary."); check("  both in one breath: only his part of it", s.onlyhis.without_others("Dinner is at seven, call your mother. Rename the file to summary.") == "Rename the file to summary.")
+s = session(False); says(s, HE, "Delete the last paragraph.", like=.38); service(s, "Delete the last paragraph."); check("  not surely his: it waits", orders(s) == [] and any("Say Hey Terp" in x for x in s.told), s.told)
+
+# ---- somebody else who may
+s = session(); s.yes = True; says(s, HE, "Let Anna give orders too."); check('"let Anna give orders too" needs a click, and then her three sentences', until(lambda: s.onlyhis.reading) and s.asks[0][2]["press"] is True, s.asks)
+for one in onlyhis.SENTENCES: says(s, ANNA, one)
+check("  she is known, and may order", s.onlyhis.voices.names() == ["Anna"] and onlyhis.wants["orders"] == "added"); says(s, ANNA, "Set a timer for ten minutes."); says(s, SHE, "Delete the last paragraph."); check("  she and nobody else", orders(s) == ["Set a timer for ten minutes."])
+s = session(); s.yes = None; says(s, HE, "Let Anna give orders too."); time.sleep(.3); check("  without the click nothing begins", not s.onlyhis.reading)
+s = session(); s.onlyhis.reading = dict(name="Anna", got=[], until=P() + 60); [says(s, HE, one) for one in onlyhis.SENTENCES]; check("  and he cannot read for her", not s.onlyhis.voices.names())
+s = session(); says(s, HE, "Forget my voice."); check('"forget my voice" does', until(lambda: s.told) and not s.onlyhis.voices.known(), s.told)
+onlyhis.wants["orders"] = "me"
+
+# ---- a yes is as strict as before
+s = session(); s.verdict = lambda p, text: words.verdict(text); s.pending = dict(what="Delete the file", done=Fake(is_set=lambda: False)); m = s.onlyhis.phrase; SAYS["now"] = (by(HE), 1.0); s.whose.heard([np.zeros(1600, np.float32)], "Yes.", 1.0, 2.0, .08); check("a yes to a card is left to its own rules, also in his voice", m("Yes.", 1.0, 2.0) is False)
+
+# ---- behind the start phrase, while this PC plays something
+import wake
+def behind(who, plays):
+    """He says "Hey Terp", and then these words are heard. Do they become a request?"""
+    s = session(); s.state, s.ran = "idle", []; s.speakers.sounding = P() if plays else -1e9; s.speakers.required = False; s.written = lambda text, *a, **k: s.ran.append(text); s.log = lambda *a, **k: None; s.ears.keep = lambda *a: None; s.adds_behind = lambda *a: False
+    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase = s, 0.0, "said", "Hey Terp", "Hey Terp"; w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
+    voice, words_ = np.full(512, 1., np.float32), np.full(512, 2., np.float32); w.caller, w.lead_in, w.sounded = [voice] * 20, 20, [voice] * 20 + [words_] * 60; real = hisvoice.place
+    hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
+    try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran
+    finally: hisvoice.place = real
+check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  his own words behind it are one, and with nothing playing anybody's", behind(HE, True) and behind(SHE, False))
+
+# ---- the network itself
+import importlib; importlib.reload(hisvoice); t = np.arange(32000) / 16000
+def vowel(high, forms): return sum(np.sin(2 * np.pi * high * k * t + k) * sum(np.exp(-((high * k - f) / 130) ** 2) for f in forms) for k in range(1, 40)).astype(np.float32) * (np.sin(2 * np.pi * 2.5 * t) > -.6) * .05
+a, b, c = (hisvoice.place(x) for x in (vowel(110, (600, 1100, 2500)), vowel(112, (610, 1090, 2480)), vowel(230, (850, 1900, 3100)))); check("the file is there and runs: two alike sounds are nearer than two that are not", a and a[0].shape == (192,) and a[0] @ b[0] > a[0] @ c[0], a and (a[0] @ b[0], a[0] @ c[0]))
+check("a click is no voice", hisvoice.place(np.r_[np.zeros(4000), np.ones(100), np.zeros(4000)].astype(np.float32) * .5) is None)
+at = P(); [hisvoice.place(vowel(110, (600, 1100, 2500))) for _ in range(5)]; print(f"INFO 2 s of voice: {200 * (P() - at):.0f} ms")
+print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))

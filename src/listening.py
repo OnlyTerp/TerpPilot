@@ -4,6 +4,7 @@ import threading
 import time
 
 import psutil
+import gaming
 import silent
 
 
@@ -127,7 +128,7 @@ class Listening:
             self.said, self.echo_until = "", -99.0
         fault = self.health.check(active, now)
         receiving = now - max(self.health.since, self.health.last) < Health.GONE
-        talking = bool(s.ears.talking or s.dictation.on and getattr(s.dictation, "now", None)
+        talking = bool(s.ears.talking or gaming.asks["lull"] and s.wake and s.wake.mode == "said" or s.dictation.on and getattr(s.dictation, "now", None)
                        or s.state == "live" and s.ear is None and time.perf_counter() - s.heard_from < 2)
         try:
             self.duck.set(active and receiving and talking)
