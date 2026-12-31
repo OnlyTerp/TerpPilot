@@ -161,6 +161,7 @@ class Code:
         def chord(keys, stay=None):
             code.tick(.01)
             stay and stay()
+            code.tick()                         # between the last look and the key
             code.press(keys)
             code.tick(.01)
         window = Box(cursor=lambda: None, body=[], monaco=lambda r: True, marked=lambda r: None, url=openfile.INSIDE, app='Code.exe', at=dict(window_id=1), holds_cursor=lambda r: True, chord=chord)
@@ -292,18 +293,19 @@ class Moments(unittest.TestCase):
         for kind, more, edit in self.KINDS:
             old = self.text(kind)
             for start in range(1, self.moments(kind, more, edit) + 1):
-                for wide in (0, 5):
+                for wide, to in ((0, 100), (5, 100), (0, 0), (0, old.index(edit[0]) + 9), (3, old.index(edit[0]) + 14), (0, len(old))):
                     code = Code(old, **more)
 
                     def clicks():
                         code.last = code.moment
                         code.watch.record(1)
-                        code.quick, code.a, code.b, code.typing = None, 100, 100 + wide, False
+                        code.quick, code.a, code.b, code.typing = None, to, min(len(code.text), to + wide), False
                     code.due.append((start, clicks))
                     (status, say), _ = code.change(edit)
-                    with self.subTest(kind=kind, start=start, wide=wide, say=say, keys=code.keys):
+                    with self.subTest(kind=kind, start=start, wide=wide, to=to, say=say, keys=code.keys):
                         self.assertEqual(code.text.replace('7_00', '700'), old.replace(*edit, 1) if status == 'done' else old)
                         self.assertNotIn('NOT as it was', say)
+                        self.assertNotIn(codewindow.STAYED, say if status != 'done' and code.text != old else '')
 
     def test_he_says_stop(self):
         for kind, more, edit in self.KINDS:
