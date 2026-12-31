@@ -120,7 +120,7 @@ class Pilot(
         if (Vaults.credentials(s.url)) throw Blocked(Line(Line.Key.NO_SIGN_IN_PAGE))
     }
 
-    private suspend fun look(metadataOnly: Boolean = false): Window = runInterruptible {
+    private suspend fun readWindow(metadataOnly: Boolean): Window = runInterruptible {
         if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
         val s = phone.current() ?: return@runInterruptible Window(null, null)
         checkPrivacy(s)
@@ -174,6 +174,7 @@ class Pilot(
         val open = mutableMapOf<JsonObject, Int>()
         val unended = Step("do" to "look")
         var failedProof = false
+        var drewCanvas = false
         /** Something on a page was pressed or written, or a page was opened that has to show it. */
         var touched = false
         /** The last step was a timer, a note or the volume, and it said itself what came of it. */
@@ -197,6 +198,21 @@ class Pilot(
         /** The question behind the yes that was given last, until the next step. */
         var agreed: Question? = null
         private val epoch = stops.get()
+
+        private fun sameCanvas(page: Seen?, now: Seen?) =
+            page != null && now != null && page.samePage(now) &&
+                page.width == now.width && page.height == now.height &&
+                !now.partial && now.hidden == 0 && now.rows.none { it.secret }
+
+        private suspend fun look(metadataOnly: Boolean = false): Window {
+            val window = readWindow(metadataOnly)
+            // Even a read-only turn can observe a departure before the planner returns.
+            if (drewCanvas && !sameCanvas(before, window.seen)) {
+                drewCanvas = false
+                throw Unsure(changedLine)
+            }
+            return window
+        }
 
         fun finish(status: Status, say: String, aloud: String = say, english: String = say): Outcome {
             if (status == Status.STOPPED) stops.incrementAndGet()
@@ -712,7 +728,7 @@ class Pilot(
             val target = Gate.at(step, s, (page ?: throw Trouble(changedLine)).width, page.height)
             val mapped = target?.let { risk(Step("do" to "click", "id" to it.id)) }
             val base = raw ?: Gate.Prompt(Line(Line.Key.GATE_TOUCH_PLACE), when {
-                step.act == "swipe" -> Event.Hold.Action.SWIPE
+                step.act == "swipe" || step.act == "draw" -> Event.Hold.Action.SWIPE
                 step.string("how") == "hold" -> Event.Hold.Action.HOLD
                 else -> Event.Hold.Action.TAP
             })
@@ -866,6 +882,8 @@ class Pilot(
 
         suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
+            // A changed picture proves only the last draw, even if the next action fails.
+            drewCanvas = false
             if (usedModel || step.act != "app") validate(step)
             activeStepAct = step.act
             if (!restoring) {
@@ -939,9 +957,13 @@ class Pilot(
             if (row?.enabled == false && step.act != "mark") throw Trouble(Line(Line.Key.CONTROL_DISABLED))
             if ((step.act == "type" || step.act == "paste") && row?.kind?.holdsText != true) throw Trouble(Line(Line.Key.TAP_TEXT_BOX))
             if (step.act == "swipe") place(step, page ?: throw Trouble(changedLine), "to")
-            val spot = if (gesture) place(step, page ?: throw Trouble(changedLine)) else null
+            val drawPaths = if (step.act == "draw") strokePoints(step, page ?: throw Trouble(changedLine)) else null
+            val spot = if (gesture && step.act != "draw") place(step, page ?: throw Trouble(changedLine)) else null
             if (gesture && (page != shown || picture == null)) throw Trouble(Line(Line.Key.NEED_NEW_PICTURE))
-            var box = spot?.let { Box(it.first - 12, it.second - 12, it.first + 12, it.second + 12) } ?: row?.box
+            var box = drawPaths?.let { paths ->
+                val pts = paths.flatten()
+                Box(pts.minOf { it.first }, pts.minOf { it.second }, pts.maxOf { it.first } + 1, pts.maxOf { it.second } + 1)
+            } ?: spot?.let { Box(it.first - 12, it.second - 12, it.first + 12, it.second + 12) } ?: row?.box
 
             if (lastPress?.let { (prior, old) ->
                     (prior.act == step.act && prior.id == step.id && prior.string("keys") == step.string("keys")) &&
@@ -953,9 +975,14 @@ class Pilot(
                 throw Blocked(Line(Line.Key.LEFT_AFTER_FAILURE))
             w = authorized(step, w, box)
             var captured: ByteArray? = null
+            var preGesturePic: ByteArray? = null
             if (gesture || screenshot) {
                 val still = w.screen?.picture(keep = screenshot) ?: throw Blocked(Line(Line.Key.CANNOT_TAKE_PICTURE))
                 if (screenshot) captured = still
+                if (step.act == "draw") {
+                    if (still.isEmpty()) throw Blocked(Line(Line.Key.CANNOT_TAKE_PICTURE))
+                    preGesturePic = still.copyOf()
+                }
                 if (gesture && !still.contentEquals(picture)) throw Blocked(changedLine)
                 w = look()
                 if (page != w.seen) throw Blocked(changedLine)
@@ -1060,6 +1087,7 @@ class Pilot(
                                 val end = place(step, page!!, "to")
                                 screen.swipe(spot!!.first, spot.second, end.first, end.second)
                             }
+                            "draw" -> screen.draw(drawPaths!!)
                         }
                     } } catch (e: Unsure) { if (step.act != "set" || !write || !flipped(step, row!!, page!!)) throw e }
                     else -> {
@@ -1114,6 +1142,24 @@ class Pilot(
             approved = false
             if (step.act == "wait" || step.act == "mark") return
             picture = null
+            if (step.act == "draw" && screenAction && page != null) {
+                before = page
+                touched = true
+                typed = null
+                ids = emptySet()
+                delay(150)
+                val current = look()
+                if (!sameCanvas(page, current.seen)) throw Unsure(changedLine)
+                val afterPic = current.screen?.picture()
+                if (afterPic == null || afterPic.isEmpty() || preGesturePic == null)
+                    throw Trouble(Line(Line.Key.CANNOT_TAKE_PICTURE))
+                if (look().seen != current.seen) throw Unsure(changedLine)
+                if (afterPic.contentEquals(preGesturePic)) {
+                    throw Trouble("Nothing visibly changed on the canvas. Switch to drawing or pen mode first, then look and see again.")
+                }
+                drewCanvas = true
+                return
+            }
             if (screenAction && page != null) {
                 if (page.pack in files) usedFiles = true
                 val earlier = before
@@ -1289,7 +1335,10 @@ class Pilot(
                 picture = w.screen?.picture()?.copyOf()
                 if (picture != null && page != look().seen) throw Trouble(changedLine)
             }
-            return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
+            return listing.text + if (wantPhoto && picture == null) {
+                if (w.screen?.keyboardOpen == true) "\nA picture is unavailable while the keyboard is open. Use {\"do\":\"key\",\"keys\":\"close keyboard\"} then {\"do\":\"see\"}."
+                else "\nA picture is unavailable."
+            } else ""
         }
 
         /** Nothing on this page changes for a while, and the user says nothing new. */
@@ -1491,10 +1540,27 @@ class Pilot(
         }
 
         suspend fun proof(step: Step): Boolean {
+            // A failed draw cannot be rescued by a coincidental change in control text.
+            if (undone == "draw") return false
             val old = before ?: return false
             val raw = step.raw["expect"] as? JsonArray ?: return false
             val checks = step.steps("expect")
             if (raw.size != checks.size || checks.size !in 1..3) return false
+            if (drewCanvas && checks.any { it.raw.keys == setOf("changed") && it.int("changed") == 0 }) {
+                val rest = checks.filterNot { it.raw.keys == setOf("changed") && it.int("changed") == 0 }
+                repeat(12) { attempt ->
+                    if (attempt > 0) delay(100)
+                    val page = look().seen ?: return false
+                    val new = Describe.complaint(old, page)
+                    if (new != null) {
+                        complaint = new
+                        throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(new, 300)))
+                    }
+                    if (page.partial || !old.samePage(page)) return false
+                    if (rest.isEmpty() || Describe.proved(rest, old, page)) return true
+                }
+                return false
+            }
             // A ticking clock cannot prove a press. Files has its own destination check.
             val evidence = if (lastPress != null && !(usedFiles && requestedFolder() != null))
                 checks.filterNot { "changed" in it.raw } else checks
@@ -1634,10 +1700,43 @@ class Pilot(
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()
             }
+            "draw" -> {
+                need("on")
+                val list = raw["strokes"] as? JsonArray ?: invalid()
+                if (list.size !in 1..16) invalid()
+                for (s in list) {
+                    val pts = s as? JsonArray ?: invalid()
+                    if (pts.size !in 2..64) invalid()
+                    for (pt in pts) {
+                        val pair = pt as? JsonArray ?: invalid()
+                        if (pair.size != 2) invalid()
+                        val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: invalid()
+                        val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: invalid()
+                        if (x !in 0..1000 || y !in 0..1000) invalid()
+                    }
+                }
+            }
             "click", "hold", "mark", "dismiss", "undo" -> Unit
             else -> invalid()
         }
         Unit
+    }
+
+    private fun strokePoints(step: Step, page: Seen): List<List<Pair<Int, Int>>> {
+        val list = step.raw["strokes"] as? JsonArray ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+        if (list.size !in 1..16 || page.width < 1 || page.height < 1) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+        return list.map { elem ->
+            val pts = elem as? JsonArray ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+            if (pts.size !in 2..64) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+            pts.map { pt ->
+                val pair = pt as? JsonArray ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+                if (pair.size != 2) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+                val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+                val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+                if (x !in 0..1000 || y !in 0..1000) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
+                Gate.gesturePixel(x, page.width) to Gate.gesturePixel(y, page.height)
+            }
+        }
     }
 
     private fun place(step: Step, page: Seen, key: String = "from"): Pair<Int, Int> {
@@ -1646,7 +1745,7 @@ class Pilot(
             val n = if (step.act == "point") step.int(field)
                 else (pair?.takeIf { it.size == 2 }?.get(index) as? JsonPrimitive)?.content?.toIntOrNull()
             if (n == null || n !in 0..1000 || size < 1) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
-            return (n * size / 1000.0).roundToInt().coerceAtMost(size - 1)
+            return Gate.gesturePixel(n, size)
         }
         return pixel(0, "x", page.width) to pixel(1, "y", page.height)
     }
@@ -1755,7 +1854,7 @@ class Pilot(
         val silentLine = Line(Line.Key.BRAIN_SILENT)
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
         val presses = setOf("click", "hold")
-        val gestures = setOf("point", "swipe")
+        val gestures = setOf("point", "swipe", "draw")
         val byNumber = presses + setOf("set", "mark", "dismiss")
         val actions = byNumber + gestures + setOf("scroll", "type", "paste", "key")
         /** Where another time on the page can mean another table or another train. */

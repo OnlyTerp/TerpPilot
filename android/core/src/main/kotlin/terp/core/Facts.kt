@@ -6,12 +6,12 @@ import terp.core.Asked.*
 internal object Facts {
     /** Nothing for steps that press no control: opening an address, a note, a timer. Their question is a sentence. [target] is what [step] will touch. [known]: earlier screens. */
     fun read(step: Step, page: Seen, target: Row?, known: String = ""): Asked? {
-        val gesture = step.act == "point" || step.act == "swipe"
+        val gesture = step.act in setOf("point", "swipe", "draw")
         val enter = step.act == "key" && PhoneKey.of(step.string("keys").orEmpty()) == PhoneKey.ENTER
         if (!gesture && !enter && step.act !in setOf("click", "hold", "set") || Gate.own(page.pack)) return null
         val app = App(page.app, page.pack, if (page.url.isBlank()) "" else Vaults.host(page.url))
         val how = when {
-            step.act == "swipe" -> How.SWIPE
+            step.act == "swipe" || step.act == "draw" -> How.SWIPE
             step.act == "hold" || step.string("how") == "hold" -> How.HOLD
             enter -> How.ENTER
             target?.kind == Kind.CHECKBOX -> {

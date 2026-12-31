@@ -97,6 +97,8 @@ interface Screen {
     /** The same number as long as it is the same window. */
     val key: Int
     val rows: List<Row>
+    /** Whether a soft keyboard window currently sits over this window. */
+    val keyboardOpen: Boolean get() = false
     /** There was more than could be read in time, so what is missing in [rows] may still be there. */
     val partial: Boolean get() = false
     /** The words of a dialog that is open here, or nothing. */
@@ -129,6 +131,8 @@ interface Screen {
     /** A finger on a place, for what no control stands for. */
     fun tap(x: Int, y: Int, long: Boolean = false)
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long = 300)
+    /** Draws 1 to 16 continuous strokes on the screen in display pixels. */
+    fun draw(strokes: List<List<Pair<Int, Int>>>) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     fun focused(): Row? = null
     /** All of the text in it. A row holds only the beginning of a long one. */
     fun whole(row: Row): String = row.value

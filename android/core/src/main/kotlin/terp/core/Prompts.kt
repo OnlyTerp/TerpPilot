@@ -26,6 +26,7 @@ object Prompts {
         Only just after see, use one gesture for a control without an id. 0 to 1000 from the upper left. Describe what is there.
         {"do":"point","x":412,"y":230,"on":"the red pencil"} add "how":"hold" for a long press.
         {"do":"swipe","from":[500,800],"to":[500,200],"on":"the map"}
+        {"do":"draw","strokes":[[[300,300],[700,300],[700,700],[300,700],[300,300]]],"on":"the drawing canvas"} draws 1 to 16 strokes (2 to 64 points each) on a canvas.
         {"do":"phone","act":"volume","to":30} also brightness with to, louder, quieter, mute, unmute, play, pause, next, previous, flashlight on, flashlight off, brighter, darker, do not disturb on, do not disturb off, screenshot, lock, battery.
         {"do":"timer","minutes":10} or seconds. {"do":"timer","cancel":"pasta"}
         {"do":"alarm","time":"07:30"} rings once at the next 07:30. "days":["mon","fri"] repeats it every week. No other dates.
@@ -35,6 +36,7 @@ object Prompts {
         {"do":"private","name":"Chase"} only if they say never to look there. Add "off":true to look there again. {"do":"private","list":true}
         {"do":"undo"} takes back my last reversible change.
         For phone, timers, notes, routines, privacy, undo and marks, use look for the result then answer from that result.
+        To draw on screen, close the keyboard if open, switch to pen or drawing mode if available, then use see and draw. Finish draw with done and {"changed":0}.
 
         Complete all parts of a multi-step request before ending with done.
         After typing into a chat or search box, use look if Send or the results are not listed yet.
