@@ -31,6 +31,7 @@ import mailweb
 import mandate
 import native
 import parts
+import pickers
 import privacy
 import reach
 import sentproof
@@ -944,10 +945,17 @@ class Bird(Program):
         self.at_work = some[0][0]["window_id"]
 
     def begun(self, had, wait=20.0):
-        """The window for a mail that has just opened, once it is ready. A slow PC shows it long before it can be written in, and another mail begun meanwhile would only make that worse."""
+        """The window for a mail that has just opened, once it is ready. One that comes up behind another program is brought to the front: as long as nothing of it shows, Thunderbird says that all in it is out of sight.
+        A slow PC shows it long before it can be written in, and another mail begun meanwhile would only make that worse."""
         new = lambda: [(x, r) for x in self.windows() if x["window_id"] not in had and (r := self.root(x))]
+        first = None
         def ready():
+            nonlocal first
             for x, r in new():
+                first = first or time.perf_counter()
+                if time.perf_counter() - first > 1 and native.u.GetForegroundWindow() != x["window_id"]:
+                    with contextlib.suppress(Trouble, Stop):
+                        self.host.desktop.front_of(x)
                 if self.part(r, "msgSubject") and self.paper(r) and self.seen(self.part(r, "msgIdentity")) and self.says(self.part(r, "msgIdentity")):
                     return x, r
         got = self.until(ready, wait) or self.until(new, .1) and self.until(ready, 40)
@@ -1111,16 +1119,16 @@ class Bird(Program):
                         return got
                     if asks:                    # its text is told now, and the draft takes nothing while the message stands before it
                         self.push_aside(choice[0])
-                    raise sentproof.NotSent("Thunderbird did not send it" + (f': "{agenda.title(said, 160)}"' if said else "") + ". The draft is still open")
+                    raise sentproof.NotSent("Thunderbird did not send it" + (f': "{agenda.title(said, 160)}"' if said else "") + ". The draft is still open", refused=bool(asks))
             elif now - closed > 20:
                 break
             time.sleep(.25)
         raise settled.Unsettled("unproven", sentproof.PRESSED + (f' Thunderbird says: "{agenda.title(said, 160)}"' if said else ""))
 
     def asks(self, x):
-        """A message of Thunderbird's own in front of that window: (its text, its buttons but the one in its title bar), or nothing."""
+        """A message of Thunderbird's own that belongs to that window: (its text, its buttons but the one in its title bar), or nothing. One about another mail or an account is not touched."""
         for w in self.windows():
-            if w["window_id"] != x["window_id"] and native.kind(w["window_id"]) == "MozillaDialogClass" and (root := self.root(w)):
+            if w["window_id"] != x["window_id"] and native.kind(w["window_id"]) == "MozillaDialogClass" and x["window_id"] in pickers.owners(w["window_id"]) and (root := self.root(w)):
                 text = " ".join(e.CurrentName or "" for e in self.parts(root, page.AUTO, "infoBody"))
                 if text:
                     return text, [e for e in self.parts(root, 30003, 50000) if self.seen(e) and e.CurrentAutomationId != "Close"]

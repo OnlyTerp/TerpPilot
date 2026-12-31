@@ -412,7 +412,7 @@ AFTER_ALL = re.compile(r"(?i)(?<!['\u2019]t )(?<!dont )(?<!\bnot )(?<!\bnever )(
 
 def unsent(goal, who=()):
     """He said not to send it, and has not said otherwise after that: "only a draft, don't send it. Actually, reply yes and send it". What goes out is asked with its text in any case."""
-    here = mailfiles.names(who)
+    here = mailfiles.names(who, True)
     said = [m for m in UNSENT.finditer(goal) if mailfiles.held(re.split(r"[.!?;](?:\s|$)", goal[m.start():], maxsplit=1)[0], here)]          # "don't send anything to Ben" is about Ben
     return bool(said) and not AFTER_ALL.search(goal, said[-1].end())
 
@@ -1027,6 +1027,9 @@ class Mailweb:
         rows = [(r, words.shown(str((self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")).strip()) for r in rows]
         near, typed = [], ("Edit", "ComboBox", "Document")
         for r, text in reversed(rows):          # the lines right over the text, as long as each follows close on the next, and from there up no more: that is the mail he answers
+            anchor = lambda x, t: mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "")
+            if any(anchor(x, t) for x, t in near) and r["role"] == "Button" and own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")):
+                break                           # the head of the mail he answers
             if r["id"] == about or r["role"] in ("Header", "DataItem", "CheckBox"):
                 if r["id"] == about:
                     near = []                   # what stands between the subject and the text is neither
@@ -1034,14 +1037,17 @@ class Mailweb:
                 break
             if not text:
                 continue
-            anchored = any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near)
+            anchored = any(anchor(x, t) for x, t in near)
             if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
                 break
             near.insert(0, (r, text))
-        while near and not any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near):
+        while near and not any(anchor(x, t) for x, t in near):
             near.pop()
-        out, whole = [], True
+        out, whole, self.loose = [], True, set()
+        top = next((r["at"][1] for r, t in near if anchor(r, t)), 0)
         for r, text in near:
+            if r["at"][3] <= top + 2 and len(text.split()) > 1 and any(w[0].islower() and w not in ("de", "van", "von", "der", "la", "di", "bin", "al") for w in text.split()):
+                self.loose |= {x.strip(" <>\"'\t|") for x in re.split(r"[,;\n]", text)}          # a line of the mail he answers, right over the first of those who get it: told on the card, but nobody who has to be in Sent
             if MORE_OF.search(text) and len(text) < 40:
                 out, whole = out + [text], False
             elif own(r):
@@ -1062,6 +1068,7 @@ class Mailweb:
         return out, whole
 
     whole = True                                # could everybody who gets the draft be read
+    loose = frozenset()                         # what was read there and is nobody
 
     def draft(self, window):
         """The mail that is being written: everybody it goes to, what it is about, and its text. Read from the page each time, never from memory."""
@@ -1147,7 +1154,7 @@ class Mailweb:
         snapshot, subject = self.page_draft(now, bool(delivery))
         body = " ".join(text.split())
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
-        ticket.named, ticket.unknown = not all(m for _, m in who), sentproof.PRESSED
+        ticket.named, ticket.unknown = [n for n, m in who if not m and n not in self.loose], sentproof.PRESSED
 
         def unchanged():
             fresh = window.steady()
@@ -1220,7 +1227,7 @@ class Mailweb:
             ident, label = items[0]
             if parts := sent_mail(sent, label):
                 target, preview, title = parts
-                if not ticket.is_it(target, body, title):
+                if not ticket.is_it(target, body, title, mailstore.PEOPLE.findall(label[4:].partition(" , ")[0] if sent.endswith("#sent") else label[4:])[:len(target[1])]):
                     return None
                 if body == preview:
                     return ident, None
@@ -1285,7 +1292,7 @@ class Mailweb:
         text = rows[n].get('value') or ' '.join(r['label'] for r in rows[n + 1:] if r['role'] in ('Text', 'Hyperlink'))
         addresses = sorted(x.casefold() for x in envelope.MAIL.findall(to[0]))
         target = base(sent), addresses
-        if addresses and any(ticket.is_it(target, ' '.join(text.split()), title) for title in heads):
+        if addresses and any(ticket.is_it(target, ' '.join(text.split()), title, mailstore.PEOPLE.findall(to[0][4:])) for title in heads):
             return sentproof.identifier(opened[1])
 
     @staticmethod
@@ -1317,7 +1324,7 @@ class Mailweb:
                 body.append(r['label'])
         text = ' '.join(' '.join(body).split())
         prefix = start.removesuffix('…').removesuffix('...')
-        return bool(prefix) and text.startswith(prefix) and ticket.is_it((base(sent), addresses), text, subject)
+        return bool(prefix) and text.startswith(prefix) and ticket.is_it((base(sent), addresses), text, subject, mailstore.PEOPLE.findall(recipient))
 
     def received(self, window, receipt, key, content):
         if not hasattr(window, "tap"):

@@ -41,7 +41,11 @@ class Result:
 
 
 class NotSent(Trouble):
-    """Send was pressed and it certainly did not go out: the program says so, the draft is still there, and nothing of it lies in Sent or in the Outbox."""
+    """Send was pressed and it did not go out: the draft is still there, and nothing of it lies in Sent or in the Outbox.
+    refused: the program itself said so. Without that the next card for the same mail warns that this one may still arrive."""
+    def __init__(self, text, refused=False):
+        super().__init__(text)
+        self.refused = refused
 
 
 class _Bound(dict):
@@ -237,7 +241,7 @@ class Ticket:
         if private(host):
             raise Trouble("I can't keep a receipt in private mode. I didn't send or save anything.")
         self.before_press = getattr(step, 'before_press', None)
-        self.target, self.named = target, False         # named: one of the receivers stands in the draft without an address
+        self.target, self.named = target, ()            # named: the receivers that stand in the draft without an address
         self.fp = step.fingerprint if isinstance(step, _Bound) else secrets.token_hex(32)
         self.unknown = UNSAVED if place.endswith('calendar') else UNKNOWN
         with book(host.data) as (db, key):
@@ -250,12 +254,21 @@ class Ticket:
         if self.previous:
             self.warning = '. ' + (tongue.MAY_COME if self.previous[1] == 'unknown' else tongue.IS_THERE)
 
-    def is_it(self, target, text, subject):
-        """Is a mail among the sent ones this one? The same text, subject and receivers. Where the draft showed somebody by a name alone, those whose address it did show have to be among them."""
-        if self.digest(target, text, subject) == self.content:
-            return True
+    def is_it(self, target, text, subject, people=()):
+        """Is a mail among the sent ones this one? The same text, subject and receivers. people: (name, address) as it shows them.
+        Whom the draft showed by a name alone has to be there under that name, everybody else under his address, and nobody besides."""
         here, addresses = target
-        return self.named and set(self.target[1]) <= set(addresses) and self.digest((here, self.target[1]), text, subject) == self.content
+        if not self.named:
+            return self.digest(target, text, subject) == self.content
+        left = {m.casefold(): n for n, m in people}
+        if set(left) != set(addresses) or any(left.pop(m, None) is None for m in self.target[1]) or len(left) != len(self.named):
+            return False
+        for name in self.named:
+            hits = [m for m, n in left.items() if name.casefold() in (n.strip(" ,;").casefold(), m, m.partition("@")[0])]
+            if len(hits) != 1:
+                return False
+            del left[hits[0]]
+        return self.digest((here, self.target[1]), text, subject) == self.content
 
     def digest(self, target, text, subject=''):
         return mark(self.key, self.place, target, subject, len(text), text)
@@ -298,9 +311,10 @@ class Ticket:
         self.proven, self.pending = False, ''
         try:
             yield control
-        except NotSent:
-            with book(self.host.data) as (db, _):
-                db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
+        except NotSent as e:
+            if e.refused:
+                with book(self.host.data) as (db, _):
+                    db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
             raise
         except settled.Unsettled:               # it says more than we could
             raise

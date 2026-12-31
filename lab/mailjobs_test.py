@@ -5,6 +5,7 @@ Stand-ins for the mail page and the list of what can be taken back; real files i
     python lab/mailjobs_test.py
 """
 import random
+import tempfile
 import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
@@ -12,9 +13,14 @@ from unittest.mock import patch
 import ledger_test
 import mailfiles_test
 import onejob_test
+import sentproof_test
+import mailapp
 import mailfiles
 import mailweb
+import native
+import pickers
 import pilot
+import sentproof
 import settled
 import tidy
 import undo
@@ -161,6 +167,30 @@ class Jobs(unittest.TestCase):
                 self.assertIs(mailfiles.sending(words, who), want)
                 want and self.assertFalse(mailweb.unsent(words, who))
 
+    def test_a_name_that_many_have(self):
+        for who in (("Team", "team@work.example"), ("", "office@work.example"), ("Jo", "jo@work.example")):
+            name = who[0] or "office"
+            for first in ("Send it to {}.", "Mail the plan to {} and send it."):
+                with self.subTest(who=who, first=first):
+                    self.assertTrue(mailfiles.sending(first.format(name), [who]))
+                    self.assertFalse(mailfiles.sending(first.format(name) + f" Wait, don't send it to the {name}.", [who]))
+                    self.assertTrue(mailfiles.sending(first.format(name) + " Don't send it to Ben.", [who]))
+                    self.assertTrue(mailweb.unsent(first.format(name) + f" Wait, don't send it to the {name}.", [who]))
+                    self.assertFalse(mailweb.unsent(first.format(name) + " Don't send it to Ben.", [who]))
+
+    def test_a_file_that_he_took_back(self):
+        """He named it, and later called it something else: "leave out the certificate picture". Held back once, then the card says what is not there."""
+        self.say("Mail Ana the plan.pdf and staplerschein.jpg, attached. Actually leave the certificate picture out.")
+        self.put("Documents/staplerschein.jpg", b"j")
+        plan = self.put("Documents/plan.pdf", b"p")
+        ana = "Ana Petrova", "ana@petrova.example"
+        with self.assertRaisesRegex(Trouble, "staplerschein"):
+            self.batch(["plan.pdf"], ana)
+        got = mailfiles.Batch(self.h, ["plan.pdf"], who=[ana])
+        self.addCleanup(got.close)
+        self.assertEqual([f.path for f in got.files], [plan])
+        self.assertIn("staplerschein.jpg", " ".join(got.doubts))
+
     def test_german_and_french_orders(self):
         for words, name, who in (("Erstell für jedes Mitglied eine Abrechnung als PDF und schick sie jedem per Mail, aber häng sonst nichts an.", "Berg.pdf", ("Anna Berg", "a@b.example")),
                                  ("Schreib das Protokoll, speicher es als protokoll.odt und schick es an Petra mit der Datei im Anhang.", "protokoll.odt", ("Petra Lang", "p@l.example")),
@@ -185,6 +215,64 @@ class Jobs(unittest.TestCase):
         self.say("Save the minutes and mail the file to Ana.")
         with self.assertRaisesRegex(Trouble, "changed after"):
             self.batch(["minutes.odt"])
+
+
+class Letters(unittest.TestCase):
+    """The draft shows somebody by a name alone. What lies in Sent afterwards proves the mail only if it went to just these."""
+    def sent(self, people, row, stays=False):
+        class Page(sentproof_test.Web):
+            @property
+            def body(self):
+                rows = super().body
+                if self.writing:
+                    rows[0]["label"] = people[0]
+                    rows[1:1] = [sentproof_test.row(n, "Text", n) for n in people[1:]]
+                return rows
+
+            def entry(self):
+                return super().entry().replace("Ana Ruiz (ana.ruiz@example.org)", row)
+
+            def click(self, r):
+                if stays:
+                    self.count += 1
+                else:
+                    super().click(r)
+        for google in (True, False):
+            with tempfile.TemporaryDirectory() as folder:
+                h = sentproof_test.host(folder)
+                w, m = Page(h, google, False), h.addons["mailweb"]
+                m.wait = lambda w, test, *a: test(w.steady())
+                with patch.object(mailweb.page, "tabs", w.tabs), patch.object(mailweb.page, "address", lambda hwnd: w.url):
+                    for n in range(1 + stays):
+                        step = sentproof.bind(dict(do="mail", act="send"), f"try-{n}")
+                        try:
+                            m.serve(step, w)
+                        except (Trouble, settled.Unsettled):
+                            pass
+                        yield sentproof.lookup(h, step.fingerprint, w).status, w.count, h.cards[-1]
+
+    def test_a_name_without_an_address(self):
+        ana, bob, eve = "Ana Ruiz (ana.ruiz@example.org)", "Bob Marsh (bob@example.com)", "Eve North (eve@example.com)"
+        for people, row, proof in (((ana,), ana, "seen"), ((ana, "Bob Marsh"), f"{ana}, {bob}", "seen"), ((ana, "bob"), f"{ana}, {bob}", "seen"), ((ana, "Bob Marsh"), ana, "unknown"),
+                                   ((ana, "Bob Marsh"), f"{ana}, {eve}", "unknown"), ((ana, "Bob Marsh"), f"{ana}, {bob}, {eve}", "unknown"), ((ana,), f"{ana}, {eve}", "unknown"), ((ana,), eve, "unknown")):
+            with self.subTest(people=people, row=row):
+                self.assertEqual([(status, count) for status, count, _ in self.sent(people, row)], [(proof, 1)] * 2)
+
+    def test_a_draft_that_stays_open_may_still_have_gone(self):
+        got = list(self.sent(("Ana Ruiz (ana.ruiz@example.org)",), "", stays=True))
+        self.assertEqual([status for status, _, _ in got], ["unknown"] * 4)
+        for _, _, card in got[1::2]:
+            self.assertIn("may still arrive", card)
+
+
+class Message(unittest.TestCase):
+    def test_a_message_about_something_else_is_left_alone(self):
+        bird, part = mailapp.Bird.__new__(mailapp.Bird), lambda name: Fake(CurrentName=name, CurrentAutomationId=name)
+        bird.windows, bird.root, bird.seen = lambda: [dict(window_id=1), dict(window_id=3)], lambda w: w, lambda e: True
+        bird.parts = lambda root, kind, value: [part("Sending of the message failed.")] if value == "infoBody" else [part("OK"), part("Close")]
+        for chain, asks in (([3, 1], True), ([3, 5, 1], True), ([3], False), ([3, 2], False)):
+            with self.subTest(chain=chain), patch.object(native, "kind", lambda h: "MozillaDialogClass" if h == 3 else "MozillaWindowClass"), patch.object(pickers, "owners", lambda h: chain):
+                self.assertEqual(bool(bird.asks(dict(window_id=1))), asks)
 
 
 class Several(ledger_test.Lab):

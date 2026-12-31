@@ -78,9 +78,14 @@ def request(host):
     return whole + mark + rest if own and own in whole else now
 
 
-def names(who):
-    """The words that somebody is known by: of the name, and of the address."""
-    return {w for x in who for part in x for w in re.findall(r"[^\W_]+", str(part or '').casefold()) if len(w) > 1 and w not in NOBODY}
+def names(who, common=False):
+    """The words that somebody is known by: of the name, and of the address. common: also one that many are called by, "the team", as long as it is all there is of a name."""
+    out = set()
+    for text in (str(part or '').casefold() for x in who for part in x):
+        for n, half in enumerate(text.split('@')):
+            some = {w for w in re.findall(r"[^\W_]+", half) if len(w) > 1}
+            out |= some - NOBODY or (some if common and not n else set())
+    return out
 
 
 NOBODY = set("to it is at de co uk fr ch the and com net org example mail info office hello www gmail outlook gmbh inc ltd llc und der die das les des team club shop".split())
@@ -120,7 +125,7 @@ GOES = r"\b(?:(?:ver|ab|zu|los)?(?:zu)?(?:schicke?n?t?|senden?t?)|mailen?t?|weit
 
 def sending(order, who=()):
     """Is this mail to go out? What he said last about it counts. who: (name, address) of those who get it."""
-    here, out = names(who), False
+    here, out = names(who, True), False
     for part in PARTS.split(order.split(' user: ')[0]):
         if held(part, here):
             out = False
@@ -370,7 +375,7 @@ class Batch:
         if len(set(out)) != len(out):
             return None
         if gone := self.missing(wants, out):
-            raise Trouble(f'He also wants {", ".join(gone)} on this mail. Name every file for it in attach')
+            self.twice(f'He also named {", ".join(gone)} for this mail', 'Name every file for it in attach. If he took that back since, give the same step again', out)
         return [(p, False) for p in out]
 
     def called(self, wants):
@@ -436,10 +441,14 @@ class Batch:
         about = lambda p: bool(here & set(re.findall(r"[^\W_]+", self.says(p))))
         if about(path) or not (better := [p for p in some if p != path and about(p)]):
             return
-        why, again = f'{path.name} does not name {" or ".join(n or m for n, m in self.who)}, and {", ".join(p.name for p in better[:3])} does', self.job.__dict__.setdefault('odd_files', set())
-        if (path, tuple(self.who)) not in again:
-            again.add((path, tuple(self.who)))
-            raise Trouble(why + '. Take the right file for this mail. If it is meant so all the same, give the same step again')
+        self.twice(f'{path.name} does not name {" or ".join(n or m for n, m in self.who)}, and {", ".join(p.name for p in better[:3])} does', 'Take the right file for this mail. If it is meant so all the same, give the same step again', [path])
+
+    def twice(self, why, then, files):
+        """Something that looks like a slip is held back once. Given again it goes on the card, with why he should look twice."""
+        again, this = self.job.__dict__.setdefault('odd_files', set()), (why, tuple(files), tuple(self.who))
+        if this not in again:
+            again.add(this)
+            raise Trouble(f'{why}. {then}')
         self.doubts.append(why)
 
     @staticmethod
