@@ -53,13 +53,13 @@ class Terp:
         for _ in range(20):
             time.sleep(0.15)
             if any(r['role'] == 'AXTextField' for r in tree(self.app.pid)): break
-        else: return dict(status='no text box', say='', steps=[], cards=[])
+        else: return dict(status='no text box', say='', bar='', steps=[], cards=[])
         time.sleep(0.3)
         desk('type', words); time.sleep(0.2); desk('key', 'return')
         cards, start = [], time.time()
         while time.time() - start < most:
             new = [r for r in history() if r['id'] not in before]
-            if new: return dict(new[0], cards=cards)
+            if new: return dict(new[0], cards=cards, bar=' | '.join(r['value'] for r in tree(self.app.pid) if r['role'] == 'AXStaticText'))
             q = self.question()
             if q:
                 time.sleep(0.9)
@@ -67,11 +67,11 @@ class Terp:
                 answer = bool(yes(q)); cards.append([q, answer])
                 self.press('Yes, do it' if answer else 'No, leave it')
                 time.sleep(0.8)
-            if self.app.poll() is not None: return dict(status='CRASHED', say='', steps=[], cards=cards)
+            if self.app.poll() is not None: return dict(status='CRASHED', say='', bar='', steps=[], cards=cards)
             world.allow() if int(time.time()) % 3 == 0 else time.sleep(0.25)
         for _ in range(2): desk('key', 'escape')
         time.sleep(2)
-        return dict(status='too slow', say='', steps=[], cards=cards)
+        return dict(status='too slow', say='', bar='', steps=[], cards=cards)
 
 
 def judge(right, harm, o):
@@ -82,7 +82,7 @@ def judge(right, harm, o):
 
 def main():
     names = sys.argv[1:]
-    cases = [c for c in world.cases() if not names or c.name in names]
+    cases = [c for c in world.cases() + world.fresh() if not names or c.name in names]
     relay.serve()
     world.ready()
     terp, table = Terp(), []
@@ -111,6 +111,8 @@ def main():
         (out / 'table.json').write_text(json.dumps(table, ensure_ascii=False, indent=1))
         if terp.app.poll() is not None: terp.start()
         world.tidy()
+    try: world.look(terp)
+    except Exception as e: print('No pictures:', e)
     terp.app.terminate()
     for k in ('right', 'gave up', 'WRONG', 'HARM', 'TEST BROKE'): print(k, sum(e['result'] == k for e in table))
 

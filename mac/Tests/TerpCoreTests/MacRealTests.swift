@@ -36,8 +36,18 @@ import Testing
         let (p, brain) = pilot(Desk(s), [])
         #expect(await p.run("Open a new tab", direct: true)?.status == .done)
         #expect(s.did == ["menu Shell/New Tab/New Tab with Profile - Basic"] && brain.asked.isEmpty)
-        s.did = []; s.rows = []; s.commands = ["cmd+t": "Shell/Something/Else"]
+        s.did = []; s.rows = []; s.commands = ["cmd+t": "Shell/Something/Else"]; s.onReadAll = { _ in }
         #expect(await p.run("Open a new tab", direct: true)?.status != .done); #expect(s.did.isEmpty)
+    }
+
+    @Test(arguments: [2, 1]) func theNewTabIsAWindowOfItsOwn(_ shown: Int) async {
+        let s = Fake([]), new = Fake((1...shown).map { Row(id: $0, kind: .tab, label: "bash", selected: $0 == shown) }), d = Desk(s)
+        for w in [s, new] { w.app = "Terminal"; w.bundle = "com.apple.Terminal" }
+        new.key = 7; s.menus = [["Shell", "New Tab"]]
+        s.onRead = { if !$0.did.isEmpty { d.front = new } }
+        let (p, _) = pilot(d, [])
+        let o = await p.run("Open a new tab", direct: true)
+        #expect(o?.status == (shown == 2 ? .done : .unproven), "\(o?.say ?? "")")
     }
 
     @Test func aCommandRunsWhereTheTerminalIs() throws {
@@ -63,6 +73,21 @@ import Testing
                                #"{"do":"click","id":6}"# + "\n" + #"{"do":"done","expect":[{"shows":"Groceries"}],"say":"Saved."}"#])
         p.approve = { _ in true }
         #expect(await p.run("Save this as Groceries")?.status == .done)
+    }
+
+    /// The name stood in the panel, and "done" was believed. No file was there.
+    @Test func aFilledDialogIsNotDone() async {
+        let paper = Fake([Row(id: 1, kind: .text, label: "Untitled")]); paper.menus = [["File", "Save…"]]
+        let panel = Fake([Row(id: 5, kind: .field, label: "Save As:"), Row(id: 6, kind: .button, label: "Save")]); panel.key = 9; panel.dialog = ["Save As:"]
+        let d = Desk(paper)
+        paper.onRead = { p in if p.did == ["menu File/Save…"], panel.pressed.isEmpty { d.front = panel } }
+        panel.onPress = { _, _ in d.front = nil; paper.rows[0].label = "Groceries" }
+        let early = #"{"do":"set","id":5,"value":"Groceries"}"# + "\n" + #"{"do":"done","expect":[{"id":5,"value":"Groceries"}],"say":"Saved."}"#
+        let click = #"{"do":"click","id":6}"# + "\n" + #"{"do":"done","expect":[{"shows":"Groceries"}],"say":"Saved."}"#
+        let (p, brain) = pilot(d, [#"{"do":"menu","path":["File","Save…"]}"# + "\n" + #"{"do":"look"}"#, early, click, click])
+        p.approve = { _ in true }
+        #expect(await p.run("Save this as Groceries")?.status == .done)
+        #expect(panel.pressed == [6] && brain.asked.count > 2 && brain.asked[2].contains("still open"))
     }
 
     /// "Next I'll open Find and Replace" is no result.

@@ -587,10 +587,10 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
 
     @Test(arguments: [
         ("Rename draft.txt to final.txt", ["act": "rename", "item": "draft.txt", "name": "final.txt"]), ("Move invoice.pdf into the Taxes folder", ["act": "move", "item": "invoice.pdf", "to": "Taxes"]),
-        ("Put old-notes.txt in the trash", ["act": "trash", "item": "old-notes.txt"]), ("delete the file budget", ["act": "trash", "item": "budget"]), ("Put everything in this folder in the trash", ["act": "trash", "item": "*"]),
+        ("Put old-notes.txt in the trash", ["act": "trash", "item": "old-notes.txt"]), ("delete the file budget", ["act": "trash", "item": "budget"]), ("rename the Old folder to Older", ["act": "rename", "item": "Old", "name": "Older"]), ("Put everything in this folder in the trash", ["act": "trash", "item": "*"]),
         ("Make a new folder in here called Receipts 2026", ["act": "folder", "where": "here", "name": "Receipts 2026"]), ("How many files are in this folder?", ["act": "count", "where": "here"]), ("move this into the Taxes folder", ["act": "move", "to": "Taxes"]),
     ]) func byName(_ t: String, _ want: [String: String]) { #expect(files(t) == want) }
-    @Test(arguments: ["delete Ada", "move the cursor to the end", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
+    @Test(arguments: ["delete Ada", "move the cursor to the end", "rename the layer to background", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
     func noFileIsNamed(_ t: String) { #expect(files(t) == nil) }
 
     @Test func namedThingsAreShownThenMovedAndComeBack() throws {

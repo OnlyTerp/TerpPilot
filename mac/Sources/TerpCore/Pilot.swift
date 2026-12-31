@@ -597,7 +597,7 @@ public final class Pilot: @unchecked Sendable {
         self.fix = fix; granted = fix?.granted ?? []
         if halted { return Outcome(status: .stopped, say: "", steps: [], ms: 0, usedModel: false, aloud: false, granted: granted) }
         steps = []; ran = []; filled = []; shownAs = [:]; aged = false; started = Date(); waited = 0; typed = nil; picked = false; draft = quick || Reflexes.isErase(tongue.command(goal)) ? draft : nil; marking = nil; shownMark = false; moved = false; held = false; self.guest = guest; words = guest ? "" : goal + " " + talk.filter { $0.hasPrefix("user:") }.joined(separator: " "); told = []; hushed = []; heard = ""; served = 0; usedModel = false; firstLook = [:]; shownIDs = []; prior = [:]; last = nil; eyes = false; glance = nil; before = nil; firstGlance = [:]; playing = false; after = nil; tallies = []; bulked = []
-        webCreation = nil; openers = [:]
+        webCreation = nil; openers = [:]; leftOpen = []
         ledgerRunning = false; ledgerResuming = false; ledgerGoal = nil
         screen = desktop.current(); spoken = goal
         let (pendingVolume, cancelledReply) = lock.withLock {
@@ -1222,7 +1222,7 @@ public final class Pilot: @unchecked Sendable {
             try ensureShowing(s, requireFocus: true)
             guard !s.isClosed else { throw Closed.no }
             try s.readAll()
-            let title = s.title, page = s.currentPage
+            let title = s.title, page = s.currentPage, tabs = s.tabs.count
             guard let step = try command.target(s) else {
                 return finish(.answer, "The player already shows the opposite of \(command.item). I left it alone.")
             }
@@ -1237,7 +1237,19 @@ public final class Pilot: @unchecked Sendable {
                     throw Trouble("the control or window changed, so I stopped")
                 }
             })
-            if let proof {
+            if case .menu(.terminal, _, let item) = command {
+                // Each tab of Terminal is a window of its own to macOS, and only the one that shows is there.
+                let until = ContinuousClock.now + .milliseconds(1800)
+                repeat {
+                    try check()
+                    if let now = desktop.current(), now.bundle == s.bundle, !now.isClosed, (try? now.readAll()) != nil, !now.partial {
+                        if now.key == s.key { if let message = proof?() { return finish(.done, message) } }
+                        else if item == "New Window" { return finish(.done, "A new Terminal window is in front.") }
+                        else if !onDesktop(s), now.tabs.count == max(1, tabs) + 1, now.tabs.filter({ $0.selected == true }).count == 1 { return finish(.done, "A new Terminal tab is selected.") }
+                    }
+                    try await Task.sleep(for: .milliseconds(50))
+                } while ContinuousClock.now < until
+            } else if let proof {
                 let until = ContinuousClock.now + .milliseconds(600)
                 repeat {
                     try check()
@@ -2268,7 +2280,7 @@ public final class Pilot: @unchecked Sendable {
     // MARK: what came of the last press
 
     /// The window in front, if it is a dialog that the app of this window has opened.
-    private var openers: [Int: Screen] = [:]           // for each dialog that came up, the window behind it
+    private var openers: [Int: Screen] = [:], leftOpen: Set<Int> = []           // for each dialog that came up, the window behind it. And of which the brain was told that it is still there
     /// A dialog that closed gives way to the window it came from, and to no other: a saved document has its new name there.
     private func comeBack(waiting: Bool = false) async {
         guard let s = screen, let p = openers[s.key] else { return }
@@ -4010,6 +4022,13 @@ public final class Pilot: @unchecked Sendable {
                switchedBrowser || (completedBrowsers < destinations.count && (destinations.count > 1 || destination?.requiredTab != nil)) {
                 trouble = "a requested browser action is still missing. Check which browser is in front before acting"
             }
+            // A name in the Save panel is not a saved file. Told once: the user may have wanted no more than the panel.
+            if kind == "done", trouble == nil, let s = screen {
+                await comeBack(waiting: ran.last?.act == "click" || ran.last?.act == "key")
+                if screen?.key == s.key, openers[s.key] != nil, onDesktop(s), leftOpen.insert(s.key).inserted {
+                    trouble = "the dialog that came up is still open, so nothing in it is done yet. Press its button now. Only if the user wanted it left open, end the same way again"
+                }
+            }
             if kind == "answer", trouble == nil, ran.count > served, !tongue.wantsWords(goal), !failed { trouble = "you did something, so end with done and a check that shows it worked" }
             if kind == "answer" && failed && trouble == nil { trouble = "you said this was done and the check failed, so end with done and a check that holds now, or with fail" }
             if let append, trouble == nil, kind == "done" || kind == "answer" {
@@ -4106,7 +4125,6 @@ public final class Pilot: @unchecked Sendable {
                         kind = "look"                       // something came back that the brain has not seen yet
                         break
                     }
-                    await comeBack(waiting: true)
                     let before = screen.flatMap { s in firstLook[s.key].map { Seen(rows: $0.rows, text: $0.text + "\n" + (firstGlance[s.key] ?? ""), url: $0.url) } }
                     let missing = await missing(expect, before)
                     if batch != nil {

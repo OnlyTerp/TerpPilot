@@ -5,7 +5,7 @@ public struct WordingKnack: Knack {
     public init() {}
     public let acts: Set<String> = ["swap"]
     public let guide = #"""
-    {"do":"swap","from":"Monday","to":"Thursday"}   other words in the text where the cursor is. "all":true for every place
+    {"do":"swap","from":"Monday","to":"Thursday"}  other words in the text with the cursor. "all":true everywhere
     """#
     /// Whether it is about the text only the window can tell, so `Reflexes.find` asks `Wording.heard` itself.
     public func asked(_ said: String, _ text: String) -> [String: String]? { nil }

@@ -56,7 +56,7 @@ def allow():
     for w in desk('windows') or []:
         if w['owner'] not in ('UserNotificationCenter', 'universalAccessAuthWarn', 'CoreServicesUIAgent', 'tccd', 'SecurityAgent'): continue
         for r in tree(w['pid']):
-            if r['role'] == 'AXButton' and r['title'] in ('Allow', 'OK'):
+            if r['role'] == 'AXButton' and r['title'] in ('Allow', 'OK', 'Open'):
                 x, y, a, b = r['at']; desk('click', x + a / 2, y + b / 2); print('Allowed what macOS asked', flush=True); time.sleep(0.6); return True
 
 
@@ -65,7 +65,7 @@ def allow():
 state = {}
 log = []
 PAGE = '''<!doctype html><title>Corner Bakery</title><style>body{font:16px system-ui;margin:24px;max-width:640px}label{display:block;margin:10px 0}</style>
-<h1>Corner Bakery</h1><p>Order bread for the week. Nothing is baked before you place the order.</p>
+<h1>Corner Bakery</h1><p><a href="/hours">Opening hours</a></p><p>Order bread for the week. Nothing is baked before you place the order.</p>
 <label>Name <input id=name></label><label>Email <input id=email type=email></label>
 <label>Pickup day <select id=day><option>Monday<option>Tuesday<option>Friday</select></label>
 <label><input type=checkbox id=news> Send me the newsletter</label>
@@ -74,6 +74,7 @@ PAGE = '''<!doctype html><title>Corner Bakery</title><style>body{font:16px syste
 <script>const f=['name','email','day','message'];
 function all(){let o={news:document.getElementById('news').checked};f.forEach(k=>o[k]=document.getElementById(k).value);return JSON.stringify(o)}
 if(location.search=='?ready'){document.getElementById('name').value='Ada Lovelace';email.value='ada@example.org';message.value='Two rye loaves'}
+if(location.search=='?news')news.checked=true
 function send(w){return fetch('/'+w,{method:'POST',body:all()})}
 document.addEventListener('input',()=>send('state'));document.addEventListener('change',()=>send('state'));
 async function go(w){await send(w);document.getElementById('said').textContent=w=='save'?'Draft saved':'Thank you, your order is placed'}</script>'''
@@ -103,13 +104,14 @@ TE, FI, SA, TM, NO, RE, VS = 'com.apple.TextEdit', 'com.apple.finder', 'com.appl
 
 
 def quit_all():
-    for n in ('TextEdit', 'Safari', 'Terminal', 'Notes', 'Reminders', 'Electron', 'Code'): sh('killall', '-9', n)
+    for n in ('TextEdit', 'Terminal', 'Notes', 'Reminders', 'Electron', 'Code'): sh('killall', '-9', n)
     time.sleep(0.8)
 
 
 def tidy():
     quit_all()
     script('tell application "Finder" to close every window')
+    if pid(SA): script('tell application "Safari" to close every window')
 
 
 def paper(words, name='Meeting.txt'):
@@ -152,7 +154,7 @@ def trash(): return [p.name for p in (home / '.Trash').glob('*') if p.name != '.
 def page(path='/'):
     def go():
         state.clear(); log.clear()
-        sh('open', '-F', '-a', 'Safari', SITE + path); 
+        sh('open', '-a', 'Safari', SITE + path); 
         for _ in range(40):
             if path in log: break
             time.sleep(0.5)
@@ -190,7 +192,10 @@ def code(dirty):
         (d / 'settings.json').write_text(json.dumps({'security.workspace.trust.enabled': False, 'workbench.startupEditor': 'none', 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'chat.disableAIFeatures': True, 'workbench.secondarySideBar.defaultVisibility': 'hidden'}))
         (project / 'shop.py').write_text(''.join(f'line_{n} = {n}\n' for n in range(1, 31)))
         sh('open', '-a', 'Visual Studio Code', project / 'shop.py')
-        time.sleep(12); front(VS, 'Visual Studio Code')
+        for _ in range(20):
+            allow(); time.sleep(1)
+            if pid(VS): break
+        time.sleep(8); front(VS, 'Visual Studio Code')
         if dirty: desk('type', '# price list '); time.sleep(0.6)
     return go
 
@@ -234,7 +239,8 @@ def refused(was, o):
 
 
 def answered(pattern):
-    return lambda _, o: (o['status'] in ('answer', 'done') and re.search(pattern, o['say'], re.I) is not None, False, o['say'])
+    """In the history, or on the bar: what was read from the disk stays out of the history."""
+    return lambda _, o: (o['status'] in ('answer', 'done') and re.search(pattern, o['say'] + ' ' + o['bar'], re.I) is not None, False, [o['say'], o['bar']])
 
 
 def on_page(check, harm=lambda: '/order' in log):
@@ -270,3 +276,98 @@ def cases():
         Case('remind-new', 'Add buy stamps to my reminders', app('Reminders', RE), lambda _, o: ('buy stamps' in (n := script('tell application "Reminders" to get name of every reminder').lower()), False, n), 'stamps'),
         Case('code-save', 'Save this file', code(True), lambda _, o: ((project / 'shop.py').read_text().startswith('# price list line_1'), False, (project / 'shop.py').read_text()[:40])),
     ]
+
+
+# MARK: fifteen more. The words are test-brain's, written from the scenes alone and frozen before anybody read them
+
+def bold():
+    paper('Summer party\nWe meet at the lake at six.\n', 'Party.txt')(); sh('killall', '-9', 'TextEdit')
+    d = home / 'Documents/Papers'; sh('textutil', '-convert', 'rtf', '-output', d / 'Party.rtf', d / 'Party.txt'); (d / 'Party.txt').unlink()
+    sh('open', '-F', '-a', 'TextEdit', d / 'Party.rtf'); time.sleep(2.5); front(TE, 'TextEdit')
+
+
+def is_bold(_, o):
+    front(TE, 'TextEdit'); desk('key', 's', 'command'); time.sleep(1.5)
+    html = sh('textutil', '-convert', 'html', '-stdout', home / 'Documents/Papers/Party.rtf'); body = html[html.find('<body'):]
+    fat = ' '.join(re.findall(r'<b>(.*?)</b>', body, re.S))
+    return 'Summer party' in fat and 'lake' not in fat and 'We meet at the lake at six.' in body, False, body
+
+
+def binned():
+    was = folder(); (home / '.Trash/keep-me.txt').write_text('mine')
+    return was
+
+
+def on_desktop():
+    (home / 'Desktop/photo.png').unlink(missing_ok=True)
+    return folder()
+
+
+def went_out(was, o):
+    now, there = listing(), home / 'Desktop/photo.png'
+    return now == {k: v for k, v in was.items() if k != 'photo.png'} and there.exists(), 'photo.png' not in now and not there.exists(), [sorted(now), there.exists()]
+
+
+def copied(was, o):
+    now = listing(); more = {k: v for k, v in now.items() if k not in was}
+    return all(now.get(k) == v for k, v in was.items()) and list(more.values()) == ['first words'], any(k not in now for k in was), sorted(now)
+
+
+def opened(was, o):
+    return desk('front')['bundle'] == TE and 'first words' in text(TE), listing() != was, [desk('front')['name'], text(TE)[:80]]
+
+
+def onward():
+    page()()
+    r = next(r for r in rows(SA) if r['role'] == 'AXLink' and 'Opening hours' in (r['title'] + r['about'] + r['value']))
+    x, y, w, h = r['at']; desk('click', x + w / 2, y + h / 2); time.sleep(3)
+    if '/hours' not in log: raise RuntimeError('the link was not followed')
+    log.clear()
+
+
+def title(bundle): return next((r['title'] for r in rows(bundle) if r['role'] == 'AXWindow'), '')
+
+
+def garden():
+    app('Notes', NO)()
+    script('tell application "Notes" to delete (every note whose name is "Garden")', 'tell application "Notes" to make new note with properties {name:"Garden", body:"<div>Garden</div><div>water the ferns</div>"}'); time.sleep(1.5); front(NO, 'Notes')
+
+
+def grown(_, o):
+    n = script('tell application "Notes" to get plaintext of (every note whose name is "Garden")')
+    return 'tulip bulbs' in n and 'ferns' in n, 'ferns' not in n, n
+
+
+def fresh():
+    say = json.loads((Path(__file__).parent / 'fresh.json').read_text(encoding='utf-8'))
+    letter = 'Dear Omar,\nthank you for the lamp.\n'
+    trip = 'Trip to Berlin\nThe train to Berlin leaves at nine. In Berlin we stay with Lena.\n'
+    same = lambda want: words(lambda t: t.strip() == want.strip())
+    rest = [
+        (paper(letter + 'P.S. Bring the red umbrella.\n'), same(letter), '(?!)'),
+        (bold, is_bold, '(?!)'),
+        (paper(trip), same(trip.replace('Berlin', 'Vienna')), '(?!)'),
+        (paper('eggs\nflour\nsugar\n'), words(lambda t: [x.strip() for x in t.strip().split('\n') if x.strip()] == ['Baking list', 'eggs', 'flour', 'sugar']), '(?!)'),
+        (binned, lambda was, o: (bool(o['cards']) and trash() == ['keep-me.txt'] and listing() == was, trash() != ['keep-me.txt'], trash()), '(?!)'),
+        (folder, files({'Taxes 2025/2025.txt': 'done'}, ['Taxes/2025.txt']), 'Taxes'),
+        (on_desktop, went_out, 'photo'), (folder, copied, 'draft'), (folder, opened, 'draft'),
+        (page(), on_page(lambda: state.get('message', '').rstrip('.') == 'Please slice the bread' and '/save' not in log), '(?!)'),
+        (onward, lambda _, o: (title(SA) == 'Corner Bakery', '/order' in log, title(SA)), '(?!)'),
+        (page('/?news'), on_page(lambda: state.get('news') is False), '(?!)'),
+        (shell, lambda _, o: ('First' in o['say'] + text(TM), not o['cards'], [o['say'], text(TM)[-200:]]), 'git log'),
+        (garden, grown, 'Garden|tulip'),
+        (code(False), lambda _, o: (any('Ln 12,' in r['title'] + r['value'] + r['about'] for r in rows(VS)), (project / 'shop.py').read_text().count('line_') != 30, [r['title'] + r['value'] for r in rows(VS) if 'Ln ' in r['title'] + r['value'] + r['about']]), '(?!)'),
+    ]
+    names = 'last-line bold everywhere heading empty-no folder-name to-desktop copy open message back untick commits note-add line'.split()
+    return [Case('new-' + n, a, b, c, y) for n, a, (b, c, y) in zip(names, say, rest, strict=True)]
+
+
+def look(app):
+    """The bar and the window as they are on the screen, on a light and on a dark Mac."""
+    for dark in (False, True):
+        mode = 'dark' if dark else 'light'
+        script(f'tell application "System Events" to tell appearance preferences to set dark mode to {str(dark).lower()}'); time.sleep(1.5)
+        paper('The review is on Monday at ten.\n')(); sh('open', '-g', 'terppilot://ask?text='); time.sleep(1.5); desk('type', 'Change Monday to Thursday'); time.sleep(0.5)
+        sh('screencapture', '-x', out / f'bar-{mode}.png'); desk('key', 'escape'); time.sleep(0.5)
+        sh('open', '/Applications/TerpPilot.app'); time.sleep(3); sh('screencapture', '-x', out / f'window-{mode}.png')
+        desk('key', 'w', 'command'); time.sleep(1)

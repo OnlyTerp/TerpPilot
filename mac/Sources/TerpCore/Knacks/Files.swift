@@ -27,7 +27,7 @@ public struct FilesKnack: Knack {
     public let guide = """
     {"do":"files","act":"open","which":"download"}   the newest one in Downloads. Or "which":"screenshot" or "recording". With "kind":"pdf|picture|video|sound|zip|spreadsheet|presentation|document" and "when":"today|yesterday|monday" if they say so, "show":true to only select it in the Finder
     {"do":"files","act":"downloading"}  is a download done? {"do":"files","act":"wait"} opens it as soon as it is there
-    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, rename with "name":"Budget", move with "to":"Taxes". "item":"draft.txt" for one by its name in the Finder window in front, never by click or drag
+    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, rename with "name":"Budget", move with "to":"Taxes". "item":"draft.txt": by its name in the front Finder window, not by click or drag
     {"do":"files","act":"folder","name":"Taxes","where":"desktop|downloads|documents|here"}   a new folder. "with":"selected" puts what is selected into it
     {"do":"files","act":"eject","name":""}  a disk
     """
@@ -57,11 +57,11 @@ public struct FilesKnack: Knack {
     private static let renames = Rule("rename(?: \(any))?\(finder) (?:to|as) (.+)|change the (?:file )?name of \(any)\(finder) to (.+)")
 
     // By their names, in the Finder window in front. In any other app these words are about something else, and a brain gets them.
-    private static let called1 = "(?:the |my )?(?:(?:file|folder|document) )?(?:(?:called|named) )?(.+?)"
+    private static let called1 = "(?:the |my )?((?:file|folder|document) )?(?:(?:called|named) )?(.+?)( file| folder| document)?"
     private static let intoTrash = "(?:to|in|into) (?:the |my )?(?:trash|bin|trash can)", inHere = "(?:(?:in|inside|from) (?:this|the|the current) (?:folder|window)|(?:in )?here)"
     private static let everyOne = "(?:everything|all (?:of )?(?:(?:the|these|those) )?(?:files and folders|files|items|things|documents))"
     private static let trashAll = Rule("(?:move|put|throw|send|drag) \(everyOne) \(inHere) \(intoTrash)|(?:trash|delete|bin) \(everyOne) \(inHere)")
-    private static let trashOne = Rule("(?:move|put|throw|send|drag) \(called1)(?: \(inHere))? \(intoTrash)"), deleteOne = Rule("(?:trash|delete|bin) (the (?:file|folder) )?\(called1)(?: \(inHere))?")
+    private static let trashOne = Rule("(?:move|put|throw|send|drag) \(called1)(?: \(inHere))? \(intoTrash)"), deleteOne = Rule("(?:trash|delete|bin) \(called1)(?: \(inHere))?")
     private static let renameOne = Rule("(?:rename|change the name of) \(called1) (?:to|as|into) (.+)")
     private static let moveOne = Rule("(?:move|put|drag) \(called1) (?:in|into|to|inside) (?:the |my )?(.+?)( folder)?(?: \(inHere))?")
     private static let bareHere = Rule("(?:make|create|add)(?: me)? (?:an? |another )?(?:new |empty )*folder \(inHere)"), hereNamed = Rule("(?:(?:make|create|add|set up)(?: me)? (?:an? |another )?(?:new |empty )*|new )folder \(inHere) (?:called|named|with the name|and (?:call|name) it) (.+)")
@@ -157,8 +157,8 @@ public struct FilesKnack: Knack {
         if let m = Self.latestOne.full(said) { let w = m.first ?? ""; return step("trash", ["which": w == "download" ? w : w.hasSuffix("recording") ? "recording" : "screenshot"]) }
         if let m = Self.trashes.full(said) { return step("trash", ["finder": far(m)]) }
         if Self.trashAll.full(said) != nil { return step("trash", ["item": "*"]) }
-        if let m = Self.trashOne.full(said) { return Self.item(m[1], text).map { step("trash", ["item": $0]) } }
-        if let m = Self.deleteOne.full(said), let n = Self.item(m[2], text), m[1] != nil || Self.isFile(n) { return step("trash", ["item": n]) }
+        if let m = Self.trashOne.full(said) { return Self.item(m[2], text).map { step("trash", ["item": $0]) } }
+        if let m = Self.deleteOne.full(said), let n = Self.item(m[2], text), m[1] != nil || m[3] != nil || Self.isFile(n) { return step("trash", ["item": n]) }
         if let m = Self.doubles.full(said) { return step("duplicate", ["finder": far(m)]) }
         if let m = Self.paths.full(said) { return step("path", ["finder": far(m)]) }
         if let m = Self.sizes.full(said) { return step("size", ["finder": far(m)]) }
@@ -168,16 +168,16 @@ public struct FilesKnack: Knack {
             return Self.name(n, text).map { step("zip", ["finder": far(m), "name": $0]) }
         }
         if let m = Self.renames.full(said) { return Self.name(rest(m).first, text).map { step("rename", ["finder": far(m), "name": $0]) } }
-        if let m = Self.renameOne.full(said), let n = Self.item(m[1], text) { return Self.name(m[2], text).map { step("rename", ["item": n, "name": $0]) } }
+        if let m = Self.renameOne.full(said), let n = Self.item(m[2], text), m[1] != nil || m[3] != nil || Self.isFile(n) { return Self.name(m[4], text).map { step("rename", ["item": n, "name": $0]) } }
         for r in Self.gathers { if let m = r.full(said) { return Self.name(rest(m).first, text).map { step("folder", ["with": "selected", "finder": far(m), "name": $0]) } } }
         if let m = Self.named2.full(said) { let g = rest(m); return g.count < 2 ? nil : Self.name(g[1], text).map { step("folder", ["where": g[0], "name": $0]) } }
         if let m = Self.named1.full(said) { let g = rest(m); return g.count < 2 || Self.elsewhere.has(g[0]) ? nil : Self.name(g[0], text).map { step("folder", ["where": g[1], "name": $0]) } }
         if let m = Self.bareFolder.full(said) { return step("folder", ["where": m[1]]) }
         if let m = Self.hereNamed.full(said) { return Self.name(m[1], text).map { step("folder", ["where": "here", "name": $0]) } }
         if Self.bareHere.full(said) != nil { return step("folder", ["where": "here"]) }
-        if let m = Self.moveOne.full(said), let to = Self.item(m[2], text) {
-            let one = m[1].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[1].map { Rule(Self.any).full($0) != nil } ?? false
-            if m[3] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step("move", ["item": one, "to": to]) }
+        if let m = Self.moveOne.full(said), let to = Self.item(m[4], text) {
+            let one = m[2].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[2].map { Rule(Self.any).full($0) != nil } ?? false
+            if m[5] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step("move", ["item": one, "to": to]) }
         }
         if let m = Self.hereFolder.full(said), let n = m[1] { return Self.elsewhere.has(n) ? nil : Self.name(n, text).map { step("folder", ["where": "here", "name": $0]) } }
         if let m = Self.ejects.full(said) {

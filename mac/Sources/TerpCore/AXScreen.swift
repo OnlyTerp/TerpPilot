@@ -794,13 +794,25 @@ public final class AXScreen: Screen, @unchecked Sendable {
         func items() -> [(AXUIElement, String)] {
             AX.elements(e, kAXChildrenAttribute).filter { AX.string($0, kAXRoleAttribute) == kAXMenuRole }.flatMap { AX.elements($0, kAXChildrenAttribute) }.map { ($0, (AX.string($0, kAXTitleAttribute) ?? "").flat) }.filter { !$0.1.isEmpty }
         }
-        func close() { if let m = AX.elements(e, kAXChildrenAttribute).first { AX.perform(m, kAXCancelAction) } }
+        var loose = false
+        func close() {
+            if loose { try? key("escape") } else if let m = AX.elements(e, kAXChildrenAttribute).first { AX.perform(m, kAXCancelAction) }
+        }
+        let had = Set(rows.filter { $0.kind == .menu }.map(\.id))
+        /// Safari hangs the options of a page's list into the window and not under the list itself.
+        func apart() -> [(AXUIElement, String)] {
+            guard r.web, (try? read()) != nil else { return [] }
+            return rows.filter { $0.kind == .menu && !had.contains($0.id) && !$0.label.isEmpty }.compactMap { o in (try? element(o)).map { ($0, o.label.flat) } }
+        }
         var all = items()
         if all.isEmpty {
             // Opening it can keep the other app busy until the menu closes, so do not wait for its answer.
             DispatchQueue.global().async { AX.perform(e, kAXPressAction) }
             let end = Date().addingTimeInterval(1.2)
-            while all.isEmpty && Date() < end { Thread.sleep(forTimeInterval: 0.04); all = items() }
+            while all.isEmpty && Date() < end {
+                Thread.sleep(forTimeInterval: 0.04); all = items()
+                if all.isEmpty { all = apart(); loose = !all.isEmpty }
+            }
         }
         let want = Words.joined(value)
         let hit = all.first { Words.joined($0.1) == want } ?? {
