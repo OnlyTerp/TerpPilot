@@ -113,6 +113,13 @@ s = session(False); says(s, SHE, ""); service(s, "Send everybody on the list a m
 s = session(False); says(s, SHE, "Dinner is at seven, call your mother."); says(s, HE, "Rename the file to summary."); check("  both in one breath: only his part of it", s.onlyhis.without_others("Dinner is at seven, call your mother. Rename the file to summary.") == "Rename the file to summary.")
 s = session(False); says(s, HE, "Delete the last paragraph.", like=.38); service(s, "Delete the last paragraph."); check("  not surely his: it waits", orders(s) == [] and any("Say Hey Terp" in x for x in s.told), s.told)
 
+s = session(False); real = hisvoice.place; s.ears.talking = True; tone = lambda level, long: (np.random.default_rng(1).normal(0, level, int(16000 * long)) * 32767).astype("<i2")
+def heard(*parts): s.usual = [(P(), x.tobytes()) for level, long in parts for x in np.split(tone(level, long), range(512, int(16000 * long), 512))]
+hisvoice.place = lambda x: (by(HE if np.sqrt((x ** 2).mean()) > .03 else SHE), 1.5) if len(x) else None
+heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Remind me at seven to call my mother."); check("  the service is faster than this PC can read: hers is known by its sound", orders(s) == [])
+heard((.0005, 2), (.015, 1.5), (.0005, 1), (.05, 1.5), (.0005, .8)); service(s, "Set a timer for ten minutes."); got = orders(s); check("  and his too", got == ["Set a timer for ten minutes."], got)
+heard((.0005, 2), (.05, 1.5), (.0005, .8), (.015, .4)); service(s, "Rename the file to summary."); got = orders(s); check("  also when she begins to talk behind him", got == ["Rename the file to summary."], got); hisvoice.place = real
+
 # ---- somebody else who may
 s = session(); s.yes = True; says(s, HE, "Let Anna give orders too."); check('"let Anna give orders too" needs a click, and then her three sentences', until(lambda: s.onlyhis.reading) and s.asks[0][2]["press"] is True, s.asks)
 for one in onlyhis.SENTENCES: says(s, ANNA, one)

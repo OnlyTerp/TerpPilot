@@ -10,6 +10,9 @@ import re
 import threading
 import time
 
+import light                                    # noqa: F401  numpy with less memory
+import numpy as np
+
 import addressed
 import hisvoice
 import native
@@ -22,6 +25,7 @@ wants = dict(orders="me")                       # who may give orders: he, he an
 HANDS = 6                                       # seconds since he touched keyboard or mouse: he sits here
 WAITS = 20                                      # seconds in which an order that was not surely his can still be let through
 NAGS = 60                                       # he is asked aloud once in so many seconds. In between a line in the bar says it
+PAUSE = 20                                      # frames of quiet, .64 s, between two things that were said
 LATELY = 15                                     # seconds in which the voice service still sends the words of a phrase
 ASKS = "Do what was just said"                  # the card about such an order
 SENTENCES = ("The boat leaves the harbour at half past nine.", "My favourite soup has carrots and onions in it.", "We walked along the river until it began to rain.")
@@ -297,11 +301,34 @@ class OnlyHis:
 
     # ---- with a voice service ----------------------------------------------
     def service(self, text):
-        """The moments that these words of the voice service are from. It writes them down a second after this PC heard them, and often differently: by the words where there are any, else all since the last request."""
-        now, said = time.perf_counter(), words.clean(text)
+        """The moments that these words of the voice service are from. By the words, where this PC has written them down; else by the sound itself, where it is still reading; else all since the last request."""
+        now, said = time.perf_counter(), " ".join(words.clean(text))
         lately = [m for m in list(self.moments) if now - m.ended < LATELY]
-        close = lambda m: difflib.SequenceMatcher(None, " ".join(said), " ".join(words.clean(m.text)), autojunk=False).ratio() > .7 or f" {' '.join(words.clean(m.text))} " in f" {' '.join(said)} "
-        return [m for m in lately if m.text and close(m)] or [m for m in lately if not m.spent and not m.text] or [m for m in lately if not m.spent][-1:]
+        def close(m):
+            one = " ".join(words.clean(m.text))
+            return bool(one) and (f" {one} " in f" {said} " or f" {said} " in f" {one} " or difflib.SequenceMatcher(None, said, one, autojunk=False).ratio() > .7)
+        fits = [m for m in lately if close(m)]
+        fits = [m for m in fits if not m.spent] or fits[-1:]
+        if fits and (not fits[-1].spent or getattr(self.s.ears, "talking", False) is not True):
+            return fits
+        if getattr(self.s.ears, "talking", False) is True and (got := hisvoice.place(self.just_said())):
+            return [Moment(now - 1, now, "", got, self.who(got))]
+        return fits or [m for m in lately if not m.spent and not m.text] or [m for m in lately if not m.spent][-1:]
+
+    def just_said(self):
+        """The sound of the last thing that somebody said and finished. The voice service can be faster than a slow PC, which has not read that yet, but its microphone has it."""
+        got = hisvoice.sound(b"".join(d for _, d in list(self.s.usual)))
+        n = len(got) // 512
+        if n < 12:
+            return got[:0]
+        loud = np.sqrt(np.square(got[:n * 512].reshape(n, 512)).mean(1))
+        on = np.flatnonzero(loud > max(.002, 3 * np.percentile(loud, 10)))
+        if not len(on):
+            return got[:0]
+        parts = [p for p in np.split(on, np.flatnonzero(np.diff(on) > PAUSE) + 1) if len(p) > 5]
+        if len(parts) > 1 and n - parts[-1][-1] < 8 and n - parts[-2][-1] < 80:
+            parts.pop()                         # somebody has begun to say something else
+        return got[max(0, parts[-1][0] - 2) * 512:(parts[-1][-1] + 3) * 512] if parts else got[:0]
 
     def theirs(self, text):
         """Did another voice say all of what the voice service wrote down or passes on? It hears the microphone as well, so only what comes of it can be left out."""
@@ -310,10 +337,6 @@ class OnlyHis:
             return False
         if time.perf_counter() < self.read_until and max(difflib.SequenceMatcher(None, " ".join(words.clean(text)), " ".join(words.clean(one)), autojunk=False).ratio() for one in (*SENTENCES, " ".join(SENTENCES))) > .6:
             return True                         # read aloud so that the voice is learned
-        ears = s.ears
-        end = time.perf_counter() + .6
-        while (getattr(ears, "talking", False) is True) and time.perf_counter() < end and not self.service(text):       # it was faster than this PC: nothing is judged by half a phrase
-            time.sleep(.01)
         some = self.service(text)
         return bool(some) and all(m.who == "other" for m in some)
 
@@ -354,9 +377,8 @@ class OnlyHis:
         """Is the one who talks at this moment surely he? For what is begun before he is done talking."""
         if not self.on or not acts(text):
             return True
-        since = getattr(self.s.ears, "since", 0.0)
-        got = b"".join(d for at, d in list(self.s.usual) if at > since - .1)
-        return not got or self.who(hisvoice.place(hisvoice.sound(got))) == "his"
+        got = hisvoice.sound(b"".join(d for at, d in list(self.s.usual) if at > getattr(self.s.ears, "since", 0.0) - .1))
+        return not len(got) or self.who(hisvoice.place(got)) == "his"
 
     # ---- learning and forgetting, by voice ---------------------------------
     def asked(self, text):
