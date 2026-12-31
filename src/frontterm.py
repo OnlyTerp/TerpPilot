@@ -210,7 +210,7 @@ def twins(window):
     return (procs[0].pid, procs[0].create_time(), names.pop()),
 
 
-def reads(pilot, window, line, start):
+def reads(pilot, window, line):
     """What a line that a brain wants to type would show, when all of it only looks: [(command, text)], or nothing, and then the terminal's own question stands.
     It is worked out beside the terminal, for the folder its empty prompt stands in, so nothing is typed, run or left behind there."""
     import termread
