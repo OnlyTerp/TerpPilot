@@ -83,6 +83,20 @@ import Testing
         #expect(await p.run("Save this as Groceries")?.status == .done)
     }
 
+    /// Pressed too soon, the real panel saved into Documents while it showed Desktop.
+    @Test(arguments: ["Desktop", "Documents"]) func theDocumentSaysWhereItLies(_ went: String) async {
+        let paper = Fake([Row(id: 1, kind: .text, label: "Untitled")]); paper.menus = [["File", "Save…"]]
+        let panel = Fake([Row(id: 2, kind: .popup, label: "Where:", value: "Documents"), Row(id: 5, kind: .field, label: "Save As:"), Row(id: 6, kind: .button, label: "Save")]); panel.key = 9; panel.dialog = ["Save As:"]
+        let d = Desk(paper)
+        paper.onRead = { p in if p.did == ["menu File/Save…"], panel.pressed.isEmpty { d.front = panel } }
+        panel.onPress = { _, _ in d.front = nil; paper.rows[0].label = "Groceries"; paper.document = URL(fileURLWithPath: "/Users/ada/\(went)/Groceries.rtf") }
+        let go = [#"{"do":"set","id":5,"value":"Groceries"}"#, #"{"do":"set","id":2,"value":"Desktop"}"#, #"{"do":"click","id":6}"#, #"{"do":"done","expect":[{"shows":"Groceries"}],"say":"Saved on the desktop."}"#].joined(separator: "\n")
+        let (p, _) = pilot(d, [#"{"do":"menu","path":["File","Save…"]}"# + "\n" + #"{"do":"look"}"#, go, go])
+        p.approve = { _ in true }
+        let o = await p.run("Save this on the desktop as Groceries")
+        #expect(o?.status == (went == "Desktop" ? .done : .unproven), "\(o?.say ?? "")")
+    }
+
     /// The name stood in the panel, and "done" was believed. No file was there.
     @Test func aFilledDialogIsNotDone() async {
         let paper = Fake([Row(id: 1, kind: .text, label: "Untitled")]); paper.menus = [["File", "Save…"]]
@@ -121,9 +135,10 @@ import Testing
 
     @Test func aCommandNeedsNoWordInTheWindow() async {
         final class Taker: Services { func serve(_ step: Step, _ screen: Screen?) throws -> String { "The command worked." }; func facts() -> String { "" } }
-        let end = #"{"do":"done","expect":[{"shows":"made.txt"}],"say":"Made it."}"#, (p, brain) = pilot(Desk(Fake(form)), [#"{"do":"run","command":"touch made.txt"}"# + "\n" + end, end], Taker())
+        let end = #"{"do":"done","expect":[{"shows":"made.txt"}],"say":"Made it."}"#, own = Taker(), (p, brain) = pilot(Desk(Fake(form)), [#"{"do":"run","command":"touch made.txt"}"# + "\n" + end, end], own)
         p.approve = { _ in true }
-        #expect(await p.run("Run touch made.txt")?.status == .done); #expect(brain.asked.count == 2)
+        let o = await withExtendedLifetime(own) { await p.run("Run touch made.txt") }
+        #expect(o?.status == .done, "\(o?.say ?? "")"); #expect(brain.asked.count == 2)
     }
     @Test(arguments: ["which git branch am I on right now?", "What's the current branch?", "tell me what branch we're on"]) func theBranch(_ t: String) { if case .read(.branch)? = Project.job(t) {} else { Issue.record("\(t)") } }
 
@@ -152,6 +167,17 @@ import Testing
         _ = await p.run("Give the Taxes one the name Taxes 2025")
         #expect(s.did.isEmpty && s.rows[1].value == "Taxes" && brain.asked[1].contains("rename"))
     }
+    @Test func aLineNobodySpokeOfStays() async {
+        let text = "Summer party\nWe meet at the lake at six.\nBring a towel."
+        #expect(Wording.lost(text, in: "Summer party", goal: "Make the first line, Summer party, bold") == ["We meet at the lake at six.", "Bring a towel."])
+        #expect(Wording.lost(text, in: "Summer party\nWe meet at the lake at seven.\nBring a towel.", goal: "make it seven") == [])
+        #expect(Wording.lost(text, in: "Summer party\nWe meet at the lake at six.", goal: "delete the line bring a towel") == [])
+        let s = Fake([Row(id: 1, kind: .area, label: "text", value: text)])
+        let (p, brain) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"Summer party"}"#, #"{"do":"fail","say":"No."}"#])
+        _ = await p.run("Make the first line bold"); #expect(s.did.isEmpty && s.rows[0].value == text && brain.asked[1].contains("We meet at the lake"))
+        let again = #"{"do":"set","id":1,"value":"Party"}"#, (q, _) = pilot(Desk(s), [again, again, #"{"do":"done","expect":[{"id":1,"value":"Party"}],"say":"Done."}"#])
+        #expect(await q.run("Only keep one word of all this")?.status == .done)          // told once, and then it is the user's wish
+    }
     @Test func aLineThatIsTakenOutLeavesNone() {
         let t = "one\ntwo\nthree" as NSString
         #expect(Wording.line(NSRange(location: 4, length: 3), in: t) == NSRange(location: 4, length: 4)); #expect(Wording.line(NSRange(location: 8, length: 5), in: t) == NSRange(location: 7, length: 6)); #expect(Wording.line(NSRange(location: 4, length: 2), in: t) == NSRange(location: 4, length: 2))
@@ -169,6 +195,13 @@ import Testing
         #expect(await r.run("Delete the line that says Mark brings the wine")?.status == .fail)          // a name, and no order to mark
         own.got = []; let (q, _) = pilot(Desk(s), [gone], own)
         #expect(await q.run("Highlight the words about the wine for me")?.status == .done); #expect(own.got == ["select"])
+    }
+
+    @Test func whatOurOwnStepMarkedCanBeReplaced() async {
+        final class Marker: Services { let s: Fake; init(_ s: Fake) { self.s = s }; func serve(_ step: Step, _ screen: Screen?) throws -> String { s.selection = step.string("text"); return "" }; func facts() -> String { "" } }
+        let s = Fake([Row(id: 1, kind: .area, label: "text")]), own = Marker(s)
+        let (p, _) = pilot(Desk(s), [#"{"do":"select","text":"Lena"}"# + "\n" + #"{"do":"replace","text":"Mira"}"# + "\n" + #"{"do":"done","say":"Changed it."}"#], own)
+        #expect(await p.run("It should be the other name, Mira")?.status == .done); #expect(s.selection == "Mira")
     }
 
     /// File, New brought a second window. The brain went on being shown the first one.

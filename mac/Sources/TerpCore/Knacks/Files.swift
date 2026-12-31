@@ -250,6 +250,7 @@ public struct FilesKnack: Knack {
                 return Self.quote(p, 160) + (inside.map { " (a folder with \($0) \($0 == 1 ? "thing" : "things") in it)" } ?? "")
             }.joined(separator: ", ")
         }
+        if act == "open", let one = Self.opens1(step) { return Set(Words.clean(one)).isSubset(of: Words.clean(spoken)) ? nil : "Open “\(Self.visible(one).cut(160))”" }
         guard let cue = Self.cues[act] else { return nil }
         let said = Words.joined(spoken), foreign = !Set(Words.clean(name)).isSubset(of: Words.clean(spoken))
         let more = step.on("all") && !Self.everyDisk.has(said) || step.on("finder") && !Self.inFinder.has(said)
@@ -516,7 +517,19 @@ public struct FilesKnack: Knack {
         return all.sorted { $0.at > $1.at }
     }
 
+    /// "Open draft.txt" is about one file, and not about the newest. A brain writes its name in either place.
+    private static func opens1(_ step: Step) -> String? {
+        step.string("item") ?? step.string("which").flatMap { ["download", "screenshot", "recording", "finished"].contains($0) ? nil : $0 }
+    }
     private func open(_ step: Step, _ h: FilesHand, _ m: Moment) throws -> String {
+        if let one = Self.opens1(step) {
+            guard h.front() == "com.apple.finder" else { throw Pass() }
+            guard !m.isPrivate("Finder") else { throw Trouble("you keep the Finder private") }
+            guard one != "*" else { throw Trouble("name one file to open") }
+            let all = try named(one, h, m.stopped)
+            guard all.count == 1 else { throw Trouble("I open one file at a time") }
+            return try bring(all[0], step.on("show"), h)
+        }
         let which = step.string("which") ?? "download", kind = step.string("kind"), when = step.string("when") ?? ""
         guard ["download", "screenshot", "recording", "finished"].contains(which) else { throw Trouble("I can only open the newest download, screenshot or recording") }
         guard kind == nil || Self.kinds[kind!] != nil else { throw Trouble("I don't know files of the kind \(kind!.cut(30).json)") }

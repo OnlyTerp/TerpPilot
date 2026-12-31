@@ -840,7 +840,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
         AX.perform(hit.0, kAXPressAction)
         let end = Date().addingTimeInterval(1)
         while Date() < end {
-            if ((AX.get(e, kAXValueAttribute) as? String) ?? AX.string(e, kAXTitleAttribute) ?? "").flat == hit.1 { return }
+            if ((AX.get(e, kAXValueAttribute) as? String) ?? AX.string(e, kAXTitleAttribute) ?? "").flat == hit.1 {
+                // A Save panel shows the new folder at once and goes there a moment later. Pressed too soon, Save writes into the old one.
+                if dialog != nil { Thread.sleep(forTimeInterval: 0.7) }
+                return
+            }
             Thread.sleep(forTimeInterval: 0.04)
         }
         throw Trouble("\(r.name.json) did not change to \(value.json)")

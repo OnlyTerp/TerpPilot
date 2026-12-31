@@ -68,6 +68,16 @@ enum Wording {
         let same = all([])
         return same.isEmpty ? all(.caseInsensitive) : same
     }
+    /// The lines that a new text would leave out, without the ones that only changed a little and the ones that the user spoke of.
+    static func lost(_ old: String, in new: String, goal: String) -> [String] {
+        func lines(_ t: String) -> [String] { t.split(whereSeparator: \.isNewline).map { String($0).flat }.filter { !$0.isEmpty } }
+        let was = lines(old), now = lines(new), said = Set(Words.clean(goal))
+        guard was.count > 1, was.count <= 400, now.count <= 400 else { return [] }
+        return was.filter { l in
+            let words = Words.clean(l)
+            return !now.contains { $0 == l || $0.contains(l) || alike($0, l) >= 0.6 } && words.filter(said.contains).count * 2 < max(1, words.count)
+        }
+    }
     /// A line that is taken out leaves no empty one behind.
     static func line(_ r: NSRange, in text: NSString) -> NSRange {
         func isBreak(_ at: Int) -> Bool { at >= 0 && at < text.length && [10, 13].contains(text.character(at: at)) }

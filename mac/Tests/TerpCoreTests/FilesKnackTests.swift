@@ -615,6 +615,16 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         #expect(d.text("Documents/plan.txt") == "a" && d.text("Documents/plan.pdf") == "b" && d.text("Documents/Old/plan.txt") == "c")
         d.front = "com.apple.Safari"; #expect(throws: Pass.self) { try d.say("put plan.txt in the trash") }; #expect(throws: Pass.self) { try d.say("how many files are in this folder") }
     }
+    @Test func oneFileIsOpenedByItsName() throws {
+        let d = try FilesDesk(); try d.file("Documents/draft.txt"); try d.file("Documents/tool.sh")
+        for step in [Step(["do": "files", "act": "open", "which": "draft.txt"]), Step(["do": "files", "act": "open", "item": "draft"])] {
+            #expect(d.knack.question(step, spoken: "open draft.txt so I can read it") == nil); #expect(d.knack.question(step, spoken: "what is this") == "Open “\(step.string("item") ?? "draft.txt")”")
+            #expect(try d.knack.serve(step, d.moment) == "Opened “draft.txt”.")
+        }
+        #expect(d.opened == ["draft.txt", "draft.txt"])
+        _ = try d.knack.serve(Step(["do": "files", "act": "open", "item": "tool.sh"]), d.moment); #expect(d.opened.count == 2 && d.shown == ["tool.sh"])          // what could start a program is only shown
+        d.front = "com.apple.Safari"; #expect(throws: Pass.self) { try d.knack.serve(Step(["do": "files", "act": "open", "item": "draft.txt"]), d.moment) }
+    }
     @Test func aCopyAndSeveralAtOnce() throws {
         let d = try FilesDesk(); try d.file("Documents/plan.txt", "a"); try d.file("Documents/photo.png", "b"); try d.file("Documents/salt and pepper.txt", "c")
         #expect(try d.say("copy plan.txt onto my desktop") == "A copy of “plan.txt” is in “Desktop” now."); #expect(d.text("Desktop/plan.txt") == "a" && d.text("Documents/plan.txt") == "a")
