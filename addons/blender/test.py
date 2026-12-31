@@ -660,6 +660,11 @@ said, design = wish("Make a diary with a green strap", dict(new=[dict(name="diar
 assert design["new"][0]["base"] == "book" and "base" in asked[1], "improve a thin plan with a library base"
 said, design = wish("Make a diary with a green strap", dict(new=[dict(name="diary", parts=["body:box 779988 0 0 .04 .24 .32 .08"])]), dict(decline=True), "OK")
 assert design["new"][0]["name"] == "diary" and said.status == "unsure", "keep the first shape if the refinement fails"
+saucer = dict(new=[dict(name="saucer", base=[.18,.18,.03], parts=["dish:cup 446688 0 0 .015 .18 .18 .03"])])
+said, design = wish("Make a saucer", dict(decline=True), saucer, "OK")
+assert "base" not in design["new"][0] and design["new"][0]["parts"][0][0] == "cup" and said.status == "unsure", "base measurements are not a stock model"
+said, design = wish("Make a saucer", dict(decline=True), dict(new=[dict(saucer["new"][0], base="missing-body")]), "OK")
+assert "base" not in design["new"][0] and "missing" in said and "missing-body" in said and seen[-1]["action"] == "install"
 state["catalog"] = CATALOG
 shade = dict(new=[dict(name="pleated lamp shade", parts=["rim:ring 779988 0 0 .04 .24 .24 .02", "rib:beam 888888 .1 0 .09 .02 .02 .1 0 0 0"])])
 said, design = wish("Make a lamp shade with pleats", shade, "OK")

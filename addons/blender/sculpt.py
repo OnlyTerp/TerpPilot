@@ -222,10 +222,12 @@ def understood(text, order, catalog, again=False, labels=None):
         new['parts'] = solids(new, labels if labels is not None else {}, skipped)
         base = new.get('base')
         tidy(new, NEW)
-        if base:
-            if not again or not catalog.get(base, {}).get('base') or len(new['parts']) > 6:
-                raise ValueError('Use only a listed base with one to six added parts.')
-            new['base'] = base
+        # A planner may put the overall dimensions here. They are not a model name.
+        if again and isinstance(base, str) and base:
+            if catalog.get(base, {}).get('base') and len(new['parts']) <= 6:
+                new['base'] = base
+            else:
+                skipped.append('base ' + base[:40])
         if turned:
             new.setdefault('motion', json.loads(turned[1]))
         said = new.pop('motion', None)        # kind, axis, degrees and pivot. Without marked parts the whole of it moves
@@ -293,7 +295,7 @@ def compact_prompt(catalog):
     if not bases:
         return ''
     return ('\nFor new props use only 1-6 connected named solids now. Prefer a matching library body plus the identifying details. '
-            'Put "base" inside new beside "name" and "parts", NOT in items. Omit base if none fits. '
+            'Put "base" (one listed model name, never dimensions) inside new beside "name" and "parts", NOT in items. Omit base if none fits. '
             'Bodies centered on the ground at (0,0,0), width depth height in metres: ' + ', '.join(bases))
 
 
