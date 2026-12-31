@@ -209,7 +209,7 @@ class End(Case):
         made.of(pilot).sent = True                                  # the first try was sent to the step for it already
         for script in ("bpy.ops.export_scene.gltf(filepath='Crate.glb')", "shutil.copy2('props.blend', 'props.blend.bak')", "bpy.ops.render.render(write_still=True)"):
             self.assertRegex(ask(script), "beside his")
-        self.assertEqual(ask("bpy.ops.export_scene.gltf(filepath='C:/Users/a/TerpPilot Exports/Crate.glb')"), "")
+        self.assertEqual(ask("bpy.ops.export_scene.gltf(filepath='/home/TerpPilot Exports/Crate.glb')"), "")
         self.assertEqual(ask("print(1)"), "")
         pilot.goal = "Export the crate as a glb into my props folder and put it in the game"
         self.assertEqual(ask("bpy.ops.export_scene.gltf(filepath='Crate.glb')"), "")

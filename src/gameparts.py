@@ -246,7 +246,7 @@ class Parts:
 
     def blender(self, one=False):
         """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older. one: the hand-off of a single model was told already."""
-        return [('For a new colour, a share of its size or several objects instead: ' if one else '') + 'Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if made.blender_open(self.host) else []
+        return [('For a new colour, a share of its size or several objects instead: ' if one else '') + 'Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. If the scene has an older copy of it, add asks him itself and puts the new one in its place. No script and no file run for that.'] if made.blender_open(self.host) else []
 
     @staticmethod
     def near_top(root, most=3000):
@@ -465,7 +465,7 @@ class Parts:
             if x["name"] == path:
                 continue
             if x.get("own"):
-                self.keep(e, e.ask("remove", nodes=[x["name"]]), "the first sound")
+                self.keep(e, self.take_out(e, [x["name"]]), "the first sound")
                 self.job().remove(x)
         for x in [dict(x, name=n) for x, n in olds if x.get("wire") and n == path and x["wire"] != [on["path"] if on else "", signal]]:
             self.keep(e, e.ask("unwire", node=x["wire"][0], signal=x["wire"][1], target=path), "the first connection")
@@ -511,11 +511,17 @@ class Parts:
         old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and thing in (of.get(x.get("of")), x.get("of"))]
         if not old:
             return ""
-        d = e.ask("remove", nodes=[x["name"] for x in old])
+        d = self.take_out(e, [x["name"] for x in old])
         self.keep(e, d, f"the first {thing}")
         for x in old:
             rows.remove(x)
         return f" It takes the place of the {thing} that this job had put there before."
+
+    def take_out(self, e, paths):
+        """Nodes go from the scene. What was changed on them before has nothing to be compared with when it is saved."""
+        if edit := getattr(self, "pending", None):
+            edit["checks"] = {k: v for k, v in edit["checks"].items() if not any(k[0] == p or k[0].startswith(p + "/") for p in paths)}
+        return e.ask("remove", nodes=paths)
 
     @staticmethod
     def thing(path):
@@ -544,7 +550,7 @@ class Parts:
         if not any(s.get(k) for k in ("position", "beside", "upon")):
             self.keep(e, e.ask("settle", node=path, size={}, ground=s.get("ground") is True, beside="", position=None, like=old["path"]), "its place")
         name = self.title(old, look)
-        self.keep(e, e.ask("remove", nodes=[old["path"]]), f"the older {name}")
+        self.keep(e, self.take_out(e, [old["path"]]), f"the older {name}")
         row = self.job().note("node", path)
         if path.rsplit("/", 1)[-1] != name and "/" not in path and "/" not in old["path"]:
             d = e.ask("rename", node=path, to=name)
@@ -566,7 +572,7 @@ class Parts:
         for path, row in before.items():
             if row["sheet"] != sheet or path == self.it[0] or path not in now:
                 continue
-            self.keep(e, e.ask("remove", nodes=[path]) if row.get("own") else e.ask("unframe", node=path), "the first animation")
+            self.keep(e, self.take_out(e, [path]) if row.get("own") else e.ask("unframe", node=path), "the first animation")
             self.job().remove(row)
             said += f" {path} does not have it any more."
         return said

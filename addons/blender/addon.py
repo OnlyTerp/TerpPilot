@@ -105,7 +105,11 @@ class Addon:
                 if command and command['action'] == 'material' and not (re.search(rf"\b{command['color']}\b", order, re.I) if 'rgb' not in command else hued(command['color'], all_)):
                     raise RuntimeError('Say the material color directly. I will not substitute a different color.')
         if not command and re.match(r'(?i)\s*export\b.*\bglb\b', str(step.get('words') or '')):
-            raise RuntimeError('Only like this: export a [colour] copy of NAME [1.5 meters tall] as glb. The colour in his words, without other words; leave it out if none is a colour.')
+            raise RuntimeError('One object a step, only like this: export a [colour] copy of NAME [1.5 meters tall, or 0.25 times its size] as glb. The colour in his words; leave it out if none is a colour.')
+        if not command and 'mark' not in step and order and (m := re.fullmatch(r'(?i)(scale|move|rotate|turn|make|paint|colou?r|bevel|mirror|unwrap) (?:the )?([\w][\w.-]{0,60})( .+)?', str(step.get('words') or '').strip())):
+            command = parse(f'{m[1]} this{m[3] or ""}')          # "scale Teddy by 2": the same edit, on the object of that name
+            if command and (reply := self.exchange(window.at, dict(action='select', name=m[2]))).get('error'):
+                raise RuntimeError(reply['error'])
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy' and not command.get('target'):

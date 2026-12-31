@@ -1702,7 +1702,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         inside = sum(any(x["path"].startswith(n["path"] + "/") for n in some) for x in look["nodes"])
         if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "")):
             raise Declined("I removed nothing")
-        d = e.ask("remove", nodes=[n["path"] for n in some])
+        d = self.take_out(e, [n["path"] for n in some])
         self.keep(e, d, listed(d["gone"]))
         self.changed(e, look)
         return f"{listed(d['gone'])} {'are' if len(d['gone']) > 1 else 'is'} gone. Ctrl+Z brings {'them' if len(d['gone']) > 1 else 'it'} back."

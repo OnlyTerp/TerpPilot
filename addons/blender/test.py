@@ -290,6 +290,9 @@ else:
     raise AssertionError("the selected cone is no lion")
 host.order = "Put this into my game level"
 assert addon.serve(dict(game), window) and seen[-1]["expected"] == ""
+host.order = "In Blender, make the teddy twice as big"
+assert addon.serve(dict(do="blender", words="scale Teddy by 2"), window)
+assert [c["action"] for c in seen[-2:]] == ["select", "scale"] and seen[-2]["name"] == "Teddy", seen[-2:]
 host.order = "Drop my crate into the game level and make it dark green"
 assert addon.serve(dict(do="blender", words="export a dark green copy of Crate as glb"), window) and seen[-1]["color"] == "dark green"
 seen.clear()
