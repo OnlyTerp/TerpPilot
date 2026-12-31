@@ -2078,6 +2078,13 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def search(window, title):
         window.look()
         caption = native.title(window.at["window_id"])
+        if title == caption == "Select Scene" and os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+            from PIL import Image
+            out = Path(__file__).resolve().parents[2] / "seen"
+            if out.is_dir() and (out / "game.app.txt").exists():
+                label = out / f"pick-{time.monotonic_ns()}"
+                label.with_suffix(".json").write_text(json.dumps(dict(at=window.at, rows=window.rows, ocr=window.ocr, lines=getattr(window.sight, "lines", None)), default=str, indent=1), "utf-8")
+                Image.fromarray(window.sight.read[:, :, :3][:, :, ::-1]).save(label.with_suffix(".png"))
         labels = {"Select Scene": r"Select Scene", "Select Script": r"Select Sc(?:ri|n)pt", "Go to Line": r"Line Number:"}
         return caption == title or TITLE.search(caption) and re.search("(?m)^" + labels[title] + "$", window.ocr)
 
