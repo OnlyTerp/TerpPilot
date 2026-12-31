@@ -1615,7 +1615,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         self.it = d["made"]
         self.keep(e, d, "the animated sprite")
         self.changed(e, look)
-        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation, own=not into or before.get(into["path"], {}).get("own", False))
+        row = self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation, own=not into or before.get(into["path"], {}).get("own", False))
+        row["frame_span"] = (first, first + count - 1) if first > 1 and not order_ else None
         note += self.elsewhere(e, path, before) if alone else ""
         self.job().used(path)
         which = f", frames {', '.join(map(str, order_))}" if order_ else f", from frame {first}" if first > 1 else ""

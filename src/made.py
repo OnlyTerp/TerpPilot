@@ -85,15 +85,22 @@ class Made(list):
 
     def with_summary(self, say, completed=()):
         """A handoff ends with its receipt. Other parts of a job can add to it."""
-        if not self.summary or self.unsaved:
+        if self.unsaved:
             return say
-        if completed and all(step["do"] in PROVEN for step in completed):
+        if self.summary and completed and all(step["do"] in PROVEN for step in completed):
             # The planner may have written its ending before the part even ran.
             saved = completed[-1].get("came") or ""
-            return saved if self.summary in saved else self.summary
-        if self.summary in (say or ""):
-            return say
-        return (self.summary + " " + (say or "")).strip()
+            say = saved if self.summary in saved else self.summary
+        elif self.summary and self.summary not in (say or ""):
+            say = (self.summary + " " + (say or "")).strip()
+        for row in self:
+            if span := row.get("frame_span"):
+                first, last = span
+                frames = f"frames {first} to {last}" if first != last else f"frame {first}"
+                sentence = f"For {row['name']}, I used {frames}."
+                if sentence not in (say or ""):
+                    say = ((say or "") + " " + sentence).strip()
+        return say
 
     def note(self, kind, name, **facts):
         facts = {k: v for k, v in facts.items() if v not in (None, "")} | dict(said=self.said)

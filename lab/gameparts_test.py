@@ -82,6 +82,24 @@ class Sheets(Case):
     def test_frames_that_touch_say_nothing(self):
         self.assertIsNone(gameparts.grid(sheet(self.dir / "a.png", 6, 2, gap=0)))
 
+    def test_the_end_names_the_frames_used_after_a_skipped_start(self):
+        sheet(self.dir / "crab.png", 6, 2, filled=10)
+        eng, _ = self.parts("Loop the crab sheet without its first two poses.")
+        look = dict(scene="res://Beach.tscn", nodes=[node(".")], step=1)
+        e = Fake(folder=self.dir, ready=lambda: True, ask=lambda act, **kw: dict(made=["Crab"]))
+        eng.bring = lambda *args: "res://crab.png"
+        eng.ask = lambda e, act: look
+        eng.do_animate(e, dict(file="crab.png", first=3))
+        saved = eng.do_save(e, {})
+        steps = [dict(do="engine", came=saved)]
+        end = eng.job().with_summary("The crab loops.", steps)
+        self.assertIn("frames 3 to 10", end)
+        self.assertIn("The crab loops.", end)
+        self.assertEqual(eng.job().with_summary(end, steps), end)
+        eng.do_animate(e, dict(file="crab.png", frames=[4, 2, 6]))
+        eng.do_save(e, {})
+        self.assertEqual(eng.job().with_summary("Changed it.", steps), "Changed it.")
+
     def test_a_guessed_grid_is_not_taken_and_his_own_is(self):
         sheet(self.dir / "crab.png", 6, 2)
         e = Fake(folder=self.dir)
