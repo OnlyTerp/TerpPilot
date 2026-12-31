@@ -52,7 +52,7 @@ The kinds of page. The first page is always the title page.
 {"page":"compare","title":"...","left":{"name":"...","points":["up to 9 words",...]},"right":{"name":"...","points":[...]},"better":"left|right|none"}   two options, before and after. 2 to 4 points each, about the same things in the same order, and only what differs: what is true on both sides stands on another page; for one number before and after take number. The title says which one wins and by what. better only if the notes say which one
 {"page":"timeline","title":"...","steps":[["March 2","up to 8 words"],...]}   3 to 6 real dates in order. A duration is no date
 {"page":"process","title":"...","steps":[["1 to 3 words","up to 10 words"],...]}   3 to 5 steps, one after the other
-{"page":"table","title":"...","head":["...","..."],"rows":[["...","..."],...],"note":"..."}   things with the same 2 to 5 facts each, up to 7 rows. A row "Total" only if the notes give the sums
+{"page":"table","title":"...","head":["...","..."],"rows":[["...","..."],...],"note":"..."}   things with the same 2 to 5 facts each, up to 7 rows. Never a row with a total, an average or a share: write "sum":true instead, and a program adds the total
 {"page":"chart","title":"what the numbers show","kind":"column|bar|line","unit":"$, %% or nothing","name":"what the numbers are","labels":["Jan",...],"values":[12,...],"mark":2,"note":"up to 14 words"}   3 to 12 numbers of one kind. If the title compares two rows of numbers of the same kind, such as new and lost members, add the other row: "second":{"name":"...","values":[...]}. bar for things with long names, line for more than 8 points in time. mark: which one the title is about, counted from 0
 {"page":"quote","words":"exact words from the notes","by":"who said it"}   only for words somebody really said
 {"page":"picture","title":"...","file":"exact name from the list of pictures","points":[["...","..."]]}   %(pictures)s
@@ -73,7 +73,7 @@ A block is one of these. "head" is its heading, 1 to 5 words:
 {"b":"facts","facts":[["Price","$1,480 a month"],["Ready","March 14"]]}   2 to 4 things that decide, with values of 1 to 4 words, no head. At most one, at the top
 {"b":"text","head":"...","text":"1 to 4 sentences"}
 {"b":"points","head":"...","points":[["2 to 4 words","what it means"],...]}   or plain strings: "points":["...","..."]
-{"b":"table","title":"...","head":["Item","Price"],"rows":[["...","..."]]}   things with the same facts each. A row "Total" only if the notes give the sums
+{"b":"table","title":"...","head":["Item","Price"],"rows":[["...","..."]]}   things with the same facts each. Never a row with a total, an average or a share: write "sum":true instead, and a program adds the total
 {"b":"tasks","head":"...","tasks":[["what","who","when"],...]}   "" for a who or a when that is not in the notes
 {"b":"checks","head":"...","checks":[["what to do","who or when, or empty"],...]}   boxes to tick, only in a checklist. Each thing once, not again as a check at the end"""
 
@@ -154,6 +154,23 @@ def measured(text):
     return [f for f in out if not 1990 < max(f.many) < 2100]
 
 
+def signed(row, cells_=False):
+    """The numbers of a line of the notes, exact and with their signs. One in brackets is a remark or a minus: only in a table it is surely a minus, elsewhere nothing is added up from it."""
+    out = []
+    for m in FIGURE.finditer(row):
+        before, behind = row[:m.start()], row[m.end():]
+        number = Decimal(str(value(m[1]))) * (Decimal(str(SCALE[m[2].casefold()])) if m[2] else 1)
+        if re.search(r"\($", before.rstrip("$\u20ac\u00a3 ")) and behind.lstrip().startswith(")"):
+            out += [-number] * bool(cells_)
+        elif re.search(r"\s[-\u2212\u2013\u2014]\s$", before):          # "roof - 1,200": a dash or a minus, nobody can tell
+            continue
+        elif re.search(r"(?:^|[\s|:=])[-\u2212\u2013\u2014][$\u20ac\u00a3]?\s?$|[$\u20ac\u00a3][-\u2212]$", before):
+            out.append(-number)
+        else:
+            out.append(number)
+    return out
+
+
 def alike(a, b):
     """May these two be added or taken from each other? A price a month and a price once may not, nor money and months."""
     return a.rate == b.rate and a.unit == b.unit and (a.coin == b.coin or not a.coin or not b.coin)
@@ -196,6 +213,7 @@ class Notes:
         for m in re.finditer(r"\b\d{4}-(\d\d)-(\d\d)\b", both):
             self.dates[int(m[1])] = m[0]
             self.amounts.add(float(m[2]))
+        self.signed = {n for row in text.splitlines() for n in signed(row, self.table)}
         self.figures = [f for row in text.splitlines() for f in measured(row)]
         self.dotted = bool(re.search(r"\d\.\d{3}(?!\d)", text)) and not re.search(r"\d,\d{3}(?!\d)", text)
         self.words = {bare(w) for w in re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?", both)}
@@ -216,6 +234,7 @@ class Notes:
         seen = [{n for _, many in amounts(p) for n in many} for p in (around, *pages)]
         together = lambda run: any(number in s and all(c.many & s for c in run) for s in seen)
         number = next((max(many) for w, many in amounts(shown)), 0)
+        dec = lambda x: Decimal(str(round(x, 6)))
         spots = [f for f in measured(around) if number in f.many]
         if number < 100 or not spots:
             return False
@@ -227,12 +246,12 @@ class Notes:
                     if not alike(a, b):
                         continue
                     others = {n for c in self.figures if c not in (a, b) for n in c.nouns} - a.nouns - b.nouns
-                    if less and abs(abs(max(a.many) - max(b.many)) - number) < .01 and alike(f, a) and alike(f, b) and not f.nouns & others and together([a, b]):
+                    if less and abs(dec(max(a.many)) - dec(max(b.many))) == dec(number) and alike(f, a) and alike(f, b) and not f.nouns & others and together([a, b]):
                         return True
                     if b.row == a.row:
                         run.append(b)
                         others = {n for c in self.figures if c not in run for n in c.nouns} - {n for c in run for n in c.nouns}
-                        if plus and abs(sum(max(c.many) for c in run) - number) < .01 and alike(f, a) and not f.nouns & others and together(run):
+                        if plus and sum(dec(max(c.many)) for c in run) == dec(number) and alike(f, a) and not f.nouns & others and together(run):
                             return True
         return False
 
@@ -274,16 +293,6 @@ def exact(cell):
     m = found[0]
     number = Decimal(str(value(m[1]))) * (Decimal(str(SCALE[m[2].casefold()])) if m[2] else 1)
     return -number if cell.startswith("(") or re.search(r"[-\u2212\u2013\u2014]", cell[:m.start()]) else number
-
-
-def summed(rows):
-    """Is the last row the sum of the others, signs and cents and all, in every column of numbers?"""
-    sums = []
-    for col in list(zip(*rows))[1:]:
-        if all(re.fullmatch(r"\D{0,4}[\d.,' ]*\d\D{0,6}", c) for c in col):
-            n = [exact(c) for c in col]
-            sums.append(None not in n and sum(n[:-1]) == n[-1])
-    return len(rows) > 2 and bool(sums) and all(sums)
 
 
 def two(points, most):
@@ -368,7 +377,7 @@ def page(p):
         head = [line(c, 40) for c in p.get("head") or []]
         if not rows or len({len(r) for r in rows + [head] * bool(head)}) != 1 or not 2 <= len(rows[0]) <= 6:
             return None
-        out.update(head=head, rows=rows[:9], total=summed(rows), note=line(p.get("note"), 140))
+        out.update(head=head, rows=rows[:10], total=False, sum=p.get("sum") is True, note=line(p.get("note"), 140))
     elif kind == "chart":
         plain_ = lambda some: [value(re.sub(r"[^\d.,]", "", v)) * (-1 if v.strip().startswith("-") else 1) if isinstance(v, str) and re.search(r"\d", v) else v for v in some if v is not None]
         labels, values = p.get("labels") or [], plain_(p.get("values") or [])
@@ -408,7 +417,7 @@ def block(b):
         return out if out["points"] else None
     if kind == "table":
         made = page(dict(b, page="table", title="x"))
-        return dict(b="table", title=line(b.get("title"), 80), head=made["head"], rows=made["rows"], total=made["total"]) if made else None
+        return dict(b="table", title=line(b.get("title"), 80), head=made["head"], rows=made["rows"], total=False, sum=made["sum"]) if made else None
     if kind == "tasks":
         out["tasks"] = three(b.get("tasks"), 16)
         return out if out["tasks"] else None
@@ -457,7 +466,7 @@ def settle(raw, kind):
     return out
 
 
-def texts(x, skip=("page", "b", "kind", "mood", "better", "file", "mark", "total", "seed", "open", "count", "pictures", "lang", "added")):
+def texts(x, skip=("page", "b", "kind", "mood", "better", "file", "mark", "total", "seed", "open", "count", "pictures", "lang", "added", "sum")):
     """Every word that will be read, without the names of the parts."""
     if isinstance(x, dict):
         return [t for k, v in x.items() if k not in skip for t in texts(v, skip)]
@@ -479,17 +488,9 @@ def items(p):
     return max((len(v) for k, v in p.items() if k in ("points", "steps", "rows", "labels", "facts", "tasks", "checks") and isinstance(v, list)), default=0)
 
 
-def totals(p):
-    """The numbers of a last row that are the sums of what stands above them, checked here, in columns of one unit."""
-    rows = p.get("rows") or []
-    if len(rows) < 3 or not summed(rows) or not PLUS.search(rows[-1][0]):
-        return set()
-    out = set()
-    for col in list(zip(*rows))[1:]:
-        figures_ = [measured(re.sub(r"[-\u2212\u2013\u2014()]", " ", c)) for c in col]
-        if None not in map(exact, col) and all(len(f) == 1 for f in figures_) and all(alike(f[0], figures_[0][0]) for f in figures_):
-            out |= figures_[-1][0].many
-    return out
+def totals(p, notes):
+    """The sums of a table that the program works out itself, for its title: "Two parts cost 440,000 together"."""
+    return {float(x) for x in column_sums(p, notes).values()}
 
 
 def false(story, notes):
@@ -497,7 +498,8 @@ def false(story, notes):
     out, pages = {}, [" ".join(texts(p)) for _, p in parts(story)]
     for name, p in parts(story):
         order = {str(n) for n in range(1, items(p) + 1)} if p.get("page") == "chart" else ()           # "1st sprint" where the notes only say "the last three"
-        around, sums = " ".join(texts(p)), totals(p)
+        around = " ".join(texts(p))
+        sums = totals(p, notes) if PLUS.search(around) else set()
         bad = list(dict.fromkeys(w for t in texts(p) for w in notes.strange(t, items(p), around, pages) if w not in order and not any(many & sums for _, many in amounts(w))))
         if p.get("page") == "quote" and re.sub(r"\W+", "", p["words"].casefold()) not in notes.flat:
             bad.append(p["words"])
@@ -590,6 +592,26 @@ def meant(open_, notes, kind):
         if any(sum(near({w}, r) for w in stems(t)) >= .34 * len(stems(t)) > 0 for r in rows) or kind in NEEDS and re.search(rf"(?i)\b(?:{NEEDS[kind]})\b", t) and not re.search(rf"(?i)\b(?:{NEEDS[kind]})\b", notes.text):
             out.append(t)
     return out[:4]
+
+
+DERIVED = re.compile(r"(?i)(?:the |grand |sub-?|in |all )*(?:total\w*|sums?|altogether|together|averages?|mean|percent\w*|share|summe|gesamt\w*|insgesamt|zusammen|durchschnitt\w*|anteil|suma|promedio|porcentaje|somme|moyenne|ensemble|media|somma|totaal|gemiddeld\w*)\b[\s:]*(.*)")
+
+
+def unsummed(story, notes):
+    """No total, average or share that the writer worked out stays, right or wrong: what is added up, the program adds up. A sum that he wrote down himself is his."""
+    his = [r for r in notes.text.splitlines() if SUMS.search(r) or "=" in r]
+    for p in [x for x in story.get("pages", story.get("blocks", ())) if x.get("rows")]:
+        keep = []
+        for r in p["rows"]:
+            m, there = DERIVED.fullmatch(r[0].strip()), [n for c in r[1:] if (n := exact(c)) is not None]
+            stated = there and any(all(n in signed(t) for n in there) for t in his)
+            if not m or len(p["rows"]) < 2 or stated or m[1] and there and all(n in notes.signed for n in there):            # "Total staff, 12" is a fact and no sum
+                keep.append(r)
+                p["total"] = bool(m and stated and r is p["rows"][-1])
+            else:
+                p["sum"] = p.get("sum") or bool(SUMS.search(r[0]))
+        p["rows"] = keep or p["rows"]
+    return story
 
 
 def marked(x, notes):
@@ -734,7 +756,7 @@ def pruned(story, notes):
         return story
     story = json.loads(json.dumps(story))
     pages = [" ".join(texts(p)) for _, p in parts(story)]
-    held = set().union(*(totals(p) for _, p in parts(story)))
+    held = set().union(*(totals(p, notes) for _, p in parts(story)))
     fine = lambda x: not any(not any(many & held for _, many in amounts(w)) for t in texts(x) for w in notes.strange(t, 0, " ".join(texts(x)), pages))
     def clean(p):
         for k in ("points", "steps", "tasks", "checks", "facts", "rows"):
@@ -769,11 +791,10 @@ def pruned(story, notes):
 
 
 def closed(story, notes):
-    """What a program adds at the end: the open points, once, on the last page, and the sum of the prices in an offer. opened() takes both away again."""
-    if story["kind"] == "offer":
-        for b in story["blocks"]:
-            if b["b"] == "table" and (sum_ := added(b, notes, story)):
-                b.update(rows=[*b["rows"], sum_], total=True, added=True)
+    """What a program adds at the end: the open points, once, on the last page, and the sums. opened() takes both away again."""
+    for p in story.get("pages", story.get("blocks", ())):
+        if p.get("rows") and (row := added(p, notes, story)):
+            p.update(rows=[*p["rows"], row], total=True, added=True)
     if story["kind"] == "slides" and story["open"]:
         last, many = story["pages"][-1], len(story["open"])
         if last["page"] == "next" or many < 3 or len(story["pages"]) >= (story.get("count") or 99):
@@ -793,7 +814,7 @@ def opened(story):
         last.pop("open", None)
         if last["page"] == "next" and not last.get("steps"):
             s["pages"].pop()
-    for b in s.get("blocks", ()):
+    for b in s.get("pages", s.get("blocks", ())):
         if b.pop("added", None):
             b.update(rows=b["rows"][:-1], total=False)
     return s
@@ -803,30 +824,46 @@ UNITS = re.compile(r"(?i)\b(?:per|each|every|once|twice|times?|weekly|monthly|ye
 SUMS = re.compile(r"(?i)\b(?:total|sum|altogether|all together|together|in all|all in|flat rate|package|discount|summe|gesamt\w*|zusammen|rabatt|pauschal\w*|paket|descuento|paquete|ensemble|remise|forfait|totale|sconto|totaal|korting)\b")
 
 
-def added(b, notes, story):
-    """The row with the sum of the prices of an offer, worked out here. None if they do not plainly add up: by the hour, one or the other, other units, or a sum of his own."""
-    rows, words = b["rows"], draftwords.words(story)
-    if b.get("total") or len(rows) < 2 or any(SUMS.search(r[0]) for r in rows):
+def column_sums(p, notes, last=False):
+    """{column: its sum}, added up here from numbers that stand in the notes with the same sign, to the last digit. A column is left out as soon as one cell is not surely
+    an amount of the same kind: a range, a price by the hour, one of two options, a share, a year, another currency. last: only the last column, that of the prices."""
+    rows, head = [r for r in p.get("rows") or [] if any(r)], p.get("head") or []
+    if len(rows) < 2 or p.get("total") or p.get("added"):
+        return {}
+    out, lines_ = {}, notes.text.splitlines()
+    for c in [len(rows[0]) - 1] if last else range(1, len(rows[0])):
+        col, name = [r[c] for r in rows], head[c] if c < len(head) else ""
+        n, kinds = [exact(x) for x in col], [measured(re.sub(r"[-\u2212\u2013\u2014()]", " ", x)) for x in col]
+        if None in n or any(x not in notes.signed for x in n) or any(len(k) != 1 or not alike(k[0], kinds[0][0]) or k[0].coin != kinds[0][0].coin or k[0].rate for k in kinds) or "%" in name + "".join(col) or UNITS.search(name):
+            continue
+        for r, x in zip(rows, n):               # "3 pieces at 285 each" is 855, "95 each further hour" is no part of a sum
+            said = [r[0], *(part for t in lines_ for part in re.split(r"[;/]\s|,\s", t) if x in signed(part, notes.table))]
+            by = [[*(exact(w) or 0 for w, _ in amounts(t)), *counted(t)] for t in said]
+            if any(map(UNITS.search, said)) and not any(a * b == x for some in by for i, a in enumerate(some) for b in some[i + 1:] if a > 1 and b > 1):
+                break
+        else:
+            if not any(SUMS.search(t) and amounts(t) and sum(n) not in signed(t) for t in lines_):             # a sum of his own that is another one
+                out[c] = sum(n)
+    return out
+
+
+def added(p, notes, story):
+    """The row with the sums, if the writer asked for one or an offer lists its prices. None if they do not plainly add up."""
+    offer, rows, words = story["kind"] == "offer", p["rows"], draftwords.words(story)
+    sums = column_sums(p, notes, offer) if offer or p.get("sum") else {}
+    if offer and any(exact(r[-1]) is not None and exact(r[-1]) <= 0 for r in rows):                # something taken off an offer is for him to work out
+        sums = {}
+    if not sums:
         return None
-    cells = [re.fullmatch(r"(\D{0,4}?)(\d[\d.,' \u00a0]*?)(\s?\D{0,4})", r[-1].strip()) for r in rows]
-    if not all(cells) or len({(m[1], m[3]) for m in cells}) > 1 or (m := cells[0]) and (m[1] + m[3]).strip() and not any(rule.search((m[1] + m[3]).strip()) for _, rule in COINS):
-        return None
-    prices = [exact(r[-1]) for r in rows]
-    if None in prices or min(prices) <= 0:      # something taken off is for him to work out
-        return None
-    prices, sum_ = [float(p) for p in prices], float(sum(prices))
-    for r, price in zip(rows, prices):          # "3 pieces at 285 each" is 855, "95 each further hour" is no part of a sum
-        said = [r[0], *(p for t in notes.text.splitlines() for p in re.split(r"[;/]\s|,\s", t) if any(price in many for _, many in amounts(p)))]
-        n = [[*(max(many) for _, many in amounts(t)), *counted(t)] for t in said]
-        if any(map(UNITS.search, said)) and not any(abs(x * y - price) < .01 for some in n for i, x in enumerate(some) for y in some[i + 1:] if x > 1 and y > 1):
-            return None
-    if any(SUMS.search(t) and amounts(t) and not any(sum_ in many for _, many in amounts(t)) for t in notes.text.splitlines()):
-        return None
-    apart = next((m[0] for r in cells if (m := re.search(r"(?<=\d)[.,' \u00a0](?=\d{3}(?!\d))", r[2]))), "." if words["code"] in ("de-DE", "es-ES", "it-IT", "nl-NL") else ",")
-    number = f"{sum_:,.2f}" if any(p % 1 for p in prices) else f"{sum_:,.0f}"
-    number = number.replace(",", "\0").replace(".", "," if apart in ". \u00a0" else ".").replace("\0", apart)
-    name = "Total of these prices" if words["total"] == "Total" and words["name"] == "English" and any(re.search(r"(?i)price|cost", t) for t in story["open"]) else words["total"]
-    return [name, *[""] * (len(rows[0]) - 2), cells[0][1] + number + cells[0][3]]
+    out = [words["total"] if not (offer and words["name"] == "English" and any(re.search(r"(?i)price|cost", t) for t in story["open"])) else "Total of these prices", *[""] * (len(rows[0]) - 1)]
+    for c, x in sums.items():
+        col = [r[c] for r in rows]
+        apart = next((m[0] for t in col if (m := re.search(r"(?<=\d)[.,' \u00a0](?=\d{3}(?!\d))", t))), "." if words["code"] in ("de-DE", "es-ES", "it-IT", "nl-NL") else ",")
+        digits = max((len(m[1]) for t in col if (m := re.search(r"\d[.,](\d{1,2})(?!\d)", t))), default=0)
+        number = f"{abs(x):,.{digits}f}".replace(",", "\0").replace(".", "," if apart in ". \u00a0" else ".").replace("\0", apart)
+        m = next(FIGURE.finditer(col[0]))
+        out[c] = "-" * (x < 0) + re.sub(r"[-\u2212\u2013\u2014()]", "", col[0][:m.start()]) + number + re.sub(r"[()]", "", col[0][m.end():])
+    return out
 
 
 def fewer(story):
@@ -944,7 +981,7 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
         except (ValueError, TypeError, AttributeError, KeyError) as e:
             question = f"That was not the JSON object I need ({str(e)[:80]}). The object only, exactly in the form described."
             continue
-        story = marked(story, notes)
+        story = unsummed(marked(story, notes), notes)
         story["open"] = meant(story["open"], notes, kind)
         story["by"] = speaker(story, notes)
         story = headed(story, notes)
@@ -1001,7 +1038,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
                 question = f"Page {only} only, and as one page. Write the whole object again with all the other pages as they were."
                 continue
             new = dict(story, pages=[new["pages"][only - 1] if i == only - 1 else p for i, p in enumerate(story["pages"])])
-        new = marked(new, notes)
+        new = unsummed(marked(new, notes), notes)
         new["open"] = meant(new["open"], notes, story["kind"])
         new["by"] = speaker(new, notes)
         new = headed(new, notes)

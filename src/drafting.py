@@ -111,7 +111,7 @@ def halved(story, pages):
             raise Trouble(f"page {n} has more words than fit. Select a shorter passage")
         if key:
             half = (len(p[key]) + 1) // 2
-            out += [dict(p, **{key: p[key][:half]}, total=False), dict(p, **{key: p[key][half:]}, title=p["title"])]
+            out += [dict(p, **{key: p[key][:half]}, total=False, added=False), dict(p, **{key: p[key][half:]}, title=p["title"])]
         else:
             out.append(p)
     return dict(story, pages=out)
@@ -368,9 +368,9 @@ def report(made, count, note):
         out.append(f"You asked for {count}. Say 'less text' for a shorter one.")
     if s["open"]:
         out.append(f"Still open: {'; '.join(s['open'])}".rstrip(".") + "." * (not s["open"][-1].endswith("?")))
-    for b in s.get("blocks", ()):
+    for b in s.get("pages", s.get("blocks", ())):
         if b.get("added"):
-            out.append(f"{b['rows'][-1][0]} {b['rows'][-1][-1]}, added up from your notes.")
+            out.append(f"{b['rows'][-1][0]} {', '.join(filter(None, b['rows'][-1][1:]))}, added up from your notes.")
     notes = tale.Notes(made.notes, made.wish)
     if left := [x for x in [*tale.unsaid(s, notes), *(tale.silent(s, notes) if made.there is not None else ())] if x not in (made.there or ())]:
         out.append(absent(left))
