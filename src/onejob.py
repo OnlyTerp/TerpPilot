@@ -37,6 +37,8 @@ QUALIFIES = re.compile(r"(?i)\b(?:but not|except for|unless|because|only if|(?<!
                        r"at (?:[0-9]{1,2}(?::[0-9]{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight))\b")
 JOINT = re.compile(r"(?i)(?:[.!?;,]\s+|\s+(?:and(?: then)?|then)\s+)(?:then |and )?")
 LINK = re.compile(r"(?i)\b(?:then|and)\b|[,;.!?]\s")
+# These say how the first part is to come out, and order nothing of their own: "a chest that opens, export as glTF", "merge these and leave page three out"
+SAME = re.compile(r"(?i)(?:export(?: it| this| that)? (?:as|to|for)\b(?!.*(?:[,;]| and | then ))|scale for\b|leave [\w\s]{1,40} out\W*$|(?:call|name) it\b(?!.*(?:[,;]| and | then )))")
 ORDER = re.compile(r"(?i)(?:" + "|".join(sorted(VERBS)) + r"|unmute|pause|play|scroll|summarize|press|next|previous|go)\b")
 
 
@@ -71,7 +73,7 @@ def shortcuts(goal, pieces):
         return pieces
     for m in JOINT.finditer(text):
         left, right = text[:m.start()].strip(), text[m.end():].strip()
-        if not left or not right:
+        if not left or not right or SAME.match(right):
             continue
         if not (ORDER.match(right) or ASKS.match(right)):
             if left.casefold() == right.casefold():

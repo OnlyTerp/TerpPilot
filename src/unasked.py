@@ -53,6 +53,8 @@ FIXES = {"no", "way", "nope", "nah", "wait", "actually", "rather", "mean", "mean
 BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
 
 
+# "Change the timer to 70 minutes", "make the tea timer 70": what it is to be from now on, and no name of another one
+LENGTH = re.compile(rf"(?:\b(?:to|for|until)|(?<=\btimer)|(?<=\balarm)|(?<=\breminder)|(?<=\bcountdown)|(?<=\bmake it)|(?<=\bmake that)|(?<=\bmake this))(?: (?:be|about|an?|{'|'.join(sorted(TIME))}|\d[\d:.]*|minutes?|mins?|seconds?|secs?|hours?|hrs?|o'clock|am|pm|please|instead|now|from))+\s*$")
 UNITS = {"minute", "minutes", "second", "seconds", "hours"}          # "No wait, ten minutes" arrives as "10 minutes." too
 OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
 
@@ -145,11 +147,15 @@ def surely(chosen, rows, kind, order, talk=()):
         return []
     before = [t.partition(": ")[2] for t in reversed(list(talk)[-4:]) if isinstance(t, str)]
     of = language(order)[0]
+    if of == "en" and kind == "timer":
+        if len(rows) == 1 and all(w in TIME | UNITS | FIXES | BESIDE or w[0].isdigit() for w in words.clean(order)):
+            return []                           # "No, 70 minutes": there is only this one
+        order = ", ".join(LENGTH.sub(" ", p) if ALTERS.search(p) else p for p in JOINT.split(order.casefold().replace("\u2019", "'")))
     if of == "en":
         rows = [{_same(w) for x in r for w in words.clean(x)} for r in rows]
 
         def his(said):
-            return {_same(w) for w in words.clean(said) if w not in words.SMALL | words.FILLER | LOOSE and (not KINDS[kind].fullmatch(w) and not GONE.fullmatch(w) or any(_same(w) in r for r in rows))}
+            return {_same(w) for w in words.clean(said) if w not in words.SMALL | words.FILLER | LOOSE and (not KINDS[kind].fullmatch(w) and not GONE.fullmatch(w) and not (kind == "timer" and ALTERS.fullmatch(w)) or any(_same(w) in r for r in rows))}
         said = " ".join(p for p in JOINT.split(order.casefold().replace("\u2019", "'")) if GONE.search(p) or ALTERS.search(p) or RINGS.search(p)) or order
         strange = his(said)
         count = lambda t: [len(his(t) & r) for r in rows]

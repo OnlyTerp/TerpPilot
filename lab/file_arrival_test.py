@@ -582,6 +582,32 @@ class SeveralParts(unittest.TestCase):
         for said in ("Move a.txt and b.txt to my desktop", "Copy notes.txt to Salt and Pepper", 'Move a.txt to "Copy and move it"', "Find a.pdf in downloads and move it to my desktop", "Move a.pdf to my desktop, no wait, to my documents"):
             self.assertEqual(len(fileproof.said(type("Host", (), dict(order=said)))), 1, said)
 
+    def test_what_he_adds_about_another_part_is_no_part_of_the_folder(self):
+        order = "Put Rome into the City box, then move report.pdf from my downloads to my desktop"
+        for more in ("Actually, make the City Paris", "Leave the Phone empty", "Not Rome, Paris in the City box", "Wait, the City is Paris"):
+            self.assertTrue(self.tried(f"{order} {more}", "move", "report.pdf", "Desktop"), more)
+            self.assertFalse(self.tried(f"{order} {more}", "move", "report.pdf", "Pictures"), more)
+        self.assertFalse(self.tried(order + " Actually, move it to my pictures", "move", "report.pdf", "Desktop"))
+        for more in ("No, leave it there", "Wait, don't"):          # that can be about the file: it is not set aside as something else
+            self.assertNotIn(more, fileproof.said(type("Host", (), dict(order=f"{order} {more}"))), more)
+
+    def test_a_file_that_this_job_moved_is_still_the_one_he_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            places = {x: [Path(folder, x)] for x in ("desktop", "downloads", "pictures")}
+            for x in places.values():
+                x[0].mkdir()
+            old, new = places["downloads"][0] / "report.pdf", places["desktop"][0] / "report.pdf"
+            new.write_bytes(b"%PDF")
+            me = Fake(file_results={}, file_trail={})
+            files, host = Fake(places=places), Fake(order="Move report.pdf from my downloads to my pictures", terppilot=me)
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [new])
+            fileproof.record(host, "move", (p for p in [new]), [old])
+            fileproof.check_source(host, files, "move", [new])
+            (places["pictures"][0] / "report.pdf").write_bytes(b"another")
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [places["pictures"][0] / "report.pdf"])
+
     def test_the_box_is_no_folder(self):
         said = "Move a.pdf to my desktop and put Rome in the City box"
         self.assertTrue(self.tried(said, "move", "a.pdf", "Desktop"))
