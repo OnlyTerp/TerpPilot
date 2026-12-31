@@ -9,7 +9,6 @@ import time
 from collections import namedtuple
 from urllib.parse import parse_qsl, quote
 
-import deck
 import disguise
 import onhand
 import page as pages
@@ -758,6 +757,7 @@ class Playit:
 
     def go_on(self, page):
         """What is open plays, or goes on."""
+        import deck
         if deck.Deck(page).look():
             return self.media_key("play", page)
         self.where = named_tab(page.title)[:90]
@@ -931,6 +931,7 @@ class Playit:
 
     def runs(self, page, thing):
         """Does it run? An advert in front of it counts. One that stands still is started, and what the page says instead he hears. Gives whether a Play button had to be pressed."""
+        import deck
         begun, pressed = time.perf_counter(), False
         rows = lambda pattern: [r for r in page.body if r["role"] == "Button" and re.match(pattern, r["label"] or "")]
         while (spent := time.perf_counter() - begun) < 6:

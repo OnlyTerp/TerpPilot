@@ -51,6 +51,29 @@ comes_out(f"{len(TRIES)} things that only Windows can do say so, each of them", 
     f"try: {x}\nexcept windows.NeedsWindows as e: assert str(e).startswith('needs Windows: '), e\nelse: print('FAIL ', {x!r}, 'went through')\n" for x in TRIES) + "print('PASS  all')", "went on without: 1 check held")
 
 # ---- what it does know is what Windows says of such a PC ----------------------------
+comes_out("the second video without process or audio packages", PASSED, f"""
+sys.modules.update(dict.fromkeys(('psutil', 'numpy')))
+sys.path.insert(0, {str(elsewhere.TOP / "src")!r})
+import reflex, windows
+rows = [dict(role="Hyperlink", label="Clip " + n, value="https://www.youtube.com/watch?v=example" + n) for n in "12"]
+assert reflex.nth(1, rows, "https://www.youtube.com/results") is rows[1]
+import handover
+before = windows.HANDLES.copy()
+assert handover.level(os.getpid()) == 8192
+k = c.WinDLL("kernel32")
+h, code = k.OpenProcess(0x1000, False, os.getpid()), c.c_uint()
+assert h and k.WaitForSingleObject(h, 0) == 0x102
+assert k.GetExitCodeProcess(h, c.byref(code)) and code.value == 259
+assert handover.called(os.getpid()) == os.path.basename(os.path.realpath(sys.executable)).casefold()
+assert k.CloseHandle(h) and windows.HANDLES == before
+for pid in (0, 2 ** 22 + 5):
+    c.set_last_error(0)
+    assert not k.OpenProcess(0x1000, False, pid) and c.get_last_error() == 87
+""")
+comes_out("another live process without psutil", NEEDS, """
+sys.modules["psutil"] = None
+c.windll.kernel32.OpenProcess(0x1000, False, os.getppid())
+""", "kernel32.OpenProcess")
 comes_out("a window that is not there: nothing can be done with it", PASSED, """
 import windows
 k = c.WinDLL('kernel32')
