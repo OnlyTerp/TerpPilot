@@ -10,6 +10,7 @@ import privacy
 import reflex
 import studiobuild
 import studiolive
+import studiosense
 from outcome import Outcome
 import undo
 
@@ -51,8 +52,8 @@ def operand(text, units, prefix=None, percentages=False):
     return result
 
 
-def request(text):
-    """Only one direct request. Keep restrictions out of the target and numeric operands."""
+def request(text, sense=True):
+    """Only one direct request. Keep restrictions out of the target and numeric operands. sense: also what studiosense has to look at first."""
     if len(text) > 480:
         return
     original = ' '.join(text.replace('’', "'").split())
@@ -66,6 +67,8 @@ def request(text):
         report = studiolive.request(original,text)
         if report and report.get('kind')=='profile':
             return report
+    if sense and studiosense.asked(text):
+        return dict(act='job', kind='sense')
     if OTHER.search(text.replace('save data','saved data')) or 'studio settings' in text or re.search(r"^(?:how (?:can|do|would|to)|should|could i|don't|do not|never|stop)\b", text):
         return
     if re.search(r'\b(?:rojo|sourcemap|synced project|studio mirror)\b',text) and (CHANGE.search(text) or 'studio' in text):
@@ -387,6 +390,8 @@ def play(owner, window, conn, target):
 def run(owner, window, conn, act, kind, **data):
     if kind == 'clarify':
         return Outcome('nothing', data['message'])
+    if kind == 'sense':
+        return studiosense.run(owner, window, conn, NUM)
     writing = kind not in studiolive.READS and kind not in ('uses','round')
     if writing:
         if missing := unsupported(kind, owner.host.goal):
