@@ -557,12 +557,12 @@ def once():
     from types import SimpleNamespace as Fake
     from unittest.mock import patch
     import strokes
-    for text, asks, want in (("Pay $240.00", True, 1), ("Delete account", True, 1), ("Alpha", False, 2)):
+    for text, asks, want, said in (("Pay $240.00", True, 1, "pay the 240 dollars"), ("Delete account", True, 1, "close my account"), ("Alpha", False, 2, "open Alpha"), ("Sell", True, 2, "double click Sell")):
         row = dict(web=True, el=None, role="Button", label=text, box=(0, 40, 200, 70))
         for page in (False, True):
             window = Fake(at=dict(window_id=1), app="example.exe", title="Club", rows={1: row}, body=[row], **(dict(tap=1) if page else {})); window.read = lambda window=window: window
             presses, hand = [], object.__new__(strokes.Strokes)
-            hand.host, hand.careful = Fake(terppilot=Fake(card=None)), None
+            hand.host, hand.careful = Fake(terppilot=Fake(card=None), said=said), None
             hand.meant, hand.ask, hand.background = lambda *a: f"Press {text}" if asks else None, lambda *a: True, lambda *a: None
             hand.aim = lambda *a, **k: ((100, 50), row, window.at["window_id"]); hand.under = lambda *a: [row]
             hand.pen, hand.unchanged = lambda w_: Fake(press=lambda x, y, which="left", n=1, after=0: presses.extend([which] * n)), lambda *a: lambda: False

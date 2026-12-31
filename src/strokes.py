@@ -62,6 +62,7 @@ LEAN = re.compile(r"\b(?:this|that(?! (?:shows|explains|goes|comes))|these|those
 
 # What he ordered for a file that is dragged into a folder. "The copy" is a file as well
 COPIES = re.compile(r"(?i)(?<!the )(?<!this )(?<!that )(?<!my )(?<!old )(?<!other )\b(?:copy|copies|copying|duplicate)\b")
+TWICE = re.compile(r"(?i)\b(?:double|twice|two times|doppel\w*|zweimal|doble|dos veces|deux fois)\b")          # he wants two presses himself
 MOVES = re.compile(r"(?i)\b(?:mov(?:e|es|ing)|drag|cut)\b")
 
 # Keys that make sense held down, as they are said. A letter alone could be any word, so it needs "key", "down" or a time.
@@ -2372,7 +2373,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if hasattr(window, "his") and any(window.his(r) for r in there) or act == "hold" and robot(window):         # "Press and hold to confirm that you are human"
             raise Trouble(HIS)
         asked, what = act != "hover" and self.asked(window, spot, spot), None
-        self.one_press = act == "double" and bool(asked) and bool(row) and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink")       # his yes was for one payment, not for two
+        self.one_press = act == "double" and bool(asked) and bool(row) and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and not TWICE.search(str(getattr(self.host, "said", "") or ""))       # his yes was for one payment, not for two
         if act == "double" and not asked and (what := self.opens(window, there)):
             if not self.ask(what, "A double click opens it"):
                 raise Declined("he did not say yes, so nothing was opened")
