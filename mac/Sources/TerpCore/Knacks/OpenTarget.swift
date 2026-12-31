@@ -179,8 +179,11 @@ enum OpenTarget: Equatable, Sendable {
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return }
             let actualFolder = isDir.boolValue && !hand.package(path)
             guard actualFolder == folder else { return }
-            let leaf = (path as NSString).lastPathComponent
-            if leaf.hasPrefix(".") || isPrivate(leaf) || isPrivate((leaf as NSString).deletingPathExtension) { return }
+            let homePath = hand.home.standardizedFileURL.path
+            let rel = path.hasPrefix(homePath + "/") ? String(path.dropFirst(homePath.count + 1)) : path
+            let parts = rel.split(separator: "/").map(String.init)
+            guard let leaf = parts.last else { return }
+            if parts.contains(where: { $0.hasPrefix(".") || isPrivate($0) }) || isPrivate((leaf as NSString).deletingPathExtension) { return }
             let low = leaf.lowercased()
             if low == want {
                 exact.append(path)
@@ -190,10 +193,17 @@ enum OpenTarget: Equatable, Sendable {
         }
 
         // 1. Front Finder folder (immediate, matches what the user is looking at).
-        if let dir = frontFolder, !dir.isEmpty, let entries = try? FileManager.default.contentsOfDirectory(atPath: dir) {
-            for e in entries where !e.hasPrefix(".") {
-                if stopped() { break }
-                consider(dir + "/" + e)
+        if let dir = frontFolder, !dir.isEmpty {
+            let homePath = hand.home.standardizedFileURL.path
+            let normDir = URL(fileURLWithPath: dir).standardizedFileURL.path
+            let relDir = normDir.hasPrefix(homePath + "/") ? String(normDir.dropFirst(homePath.count + 1)) : normDir
+            let dirParts = relDir.split(separator: "/").map(String.init)
+            if !dirParts.contains(where: { $0.hasPrefix(".") || isPrivate($0) }),
+               let entries = try? FileManager.default.contentsOfDirectory(atPath: dir) {
+                for e in entries where !e.hasPrefix(".") {
+                    if stopped() { break }
+                    consider(dir + "/" + e)
+                }
             }
         }
         // 2. Desktop, Documents, Downloads + Spotlight via hand.search.
@@ -207,7 +217,7 @@ enum OpenTarget: Equatable, Sendable {
     }
 
     /// Bounded walk of Desktop/Documents/Downloads without Spotlight (also usable in tests).
-    static func walkStandardFolders(name: String, folder: Bool, home: URL, downloads: URL, package: (String) -> Bool, maxDepth: Int = 4, maxEntries: Int = 12_000, stopped: () -> Bool = { false }) -> [String] {
+    static func walkStandardFolders(name: String, folder: Bool, home: URL, downloads: URL, package: (String) -> Bool, maxDepth: Int = 4, maxEntries: Int = 12_000, stopped: () -> Bool = { false }, isPrivate: (String) -> Bool = { _ in false }) -> [String] {
         let want = name.lowercased()
         let wantStem = folder ? want : (want as NSString).deletingPathExtension
         let hasExt = !(want as NSString).pathExtension.isEmpty
@@ -228,6 +238,7 @@ enum OpenTarget: Equatable, Sendable {
                 visited += 1
                 if visited >= maxEntries || stopped() { return }
                 let nameHere = item.lastPathComponent
+                if isPrivate(nameHere) { continue }
                 let low = nameHere.lowercased()
                 let vals = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 if vals?.isSymbolicLink == true { continue }

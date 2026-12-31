@@ -4224,8 +4224,10 @@ public final class Pilot: @unchecked Sendable {
                             guard screen?.key == n, destination.here(screen, desktop) else { return finish(.ask, wrongWindow) }
                             switchedBrowser = true
                         } else {
-                            if kind == "open", openTarget != nil, openFinderFolder == nil, screen?.bundle == "com.apple.finder" {
-                                if let doc = screen?.document {
+                            if ["open", "window"].contains(kind), openTarget != nil, openFinderFolder == nil,
+                               let s = screen, s.bundle == "com.apple.finder", !s.isClosed,
+                               services?.isPrivate("Finder", s) != true {
+                                if let doc = s.document {
                                     var isDir: ObjCBool = false
                                     let p = doc.path
                                     if FileManager.default.fileExists(atPath: p, isDirectory: &isDir) {
