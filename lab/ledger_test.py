@@ -10,6 +10,7 @@ import json
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -18,7 +19,7 @@ from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
 import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
-from habits import Habits
+from habits import Habits, keep
 from horizon_script import Script
 
 HOME = Path(tempfile.mkdtemp(prefix="ledger", dir=SCRATCH))         # its own: a second run at the same time holds its files
@@ -394,10 +395,121 @@ class Restart(Lab):
                     self.assertEqual((r["status"], len(w.sent), len(w.sets)), ("done", 1, 5))
                     self.assertNotIn("cloud server", self.file(p))          # it is through, so nothing of it stays
 
+    def test_submit_needs_a_saved_checkpoint(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        failed = []
+        def full(path, text):
+            if json.loads(text)["course"].get("job", {}).get("sent"):
+                failed.append(self.file(p))
+                raise OSError("disk full")
+            return keep(path, text)
+        with patch("habits.keep", full):
+            r = self.say(p, GOAL, w)
+        self.assertEqual((r["status"], r["say"], self.asked, w.did), ("fail", "It was not saved.", [], []))
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(json.loads(failed[0])["course"]["job"]["sent"], [])
+        self.assertEqual(json.loads(self.file(p))["course"]["job"]["sent"], [])
+        self.assertEqual(p.ledger.kept()["sent"], [])
+
+    def test_unreadable_habits_stop_submit(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        with patch.object(p.host.addons["habits"], "unread", True):
+            r = self.say(p, GOAL, w)
+        self.assertEqual((r["status"], r["say"], self.asked, w.did), ("fail", "It was not saved.", [], []))
+        self.assertEqual(p.ledger.kept()["sent"], [])
+
+    def test_only_the_unissued_mark_is_lost(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        p.window, p.goal = w, GOAL
+        p.ledger.begin(GOAL)
+        job = p.ledger.job
+        job.kept, job.mark = True, lambda *args: "same"
+        marks = [dict(at="same", had=[], sure=None) for _ in range(400)]
+        job.sent = list(marks)
+        with patch.object(p.host.addons["habits"], "lead", return_value=1):  # a truthy non-acknowledgment
+            with self.assertRaisesRegex(pilot.settled.Unsettled, "It was not saved"):
+                p.ledger.before(dict(do="click", id=6), w.rows[6], self.fail)
+        self.assertEqual(job.coming, {})
+        self.assertEqual(list(map(id, job.sent)), list(map(id, marks)))
+
+    def test_late_checkpoint_does_not_press(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        h = p.host.addons["habits"]
+        save, release, finished = h.save, threading.Event(), threading.Event()
+        def late():
+            save()
+            if h.state["course"].get("sent"):
+                release.wait(5)                  # the write reached disk, but its answer is missing
+                finished.set()
+        with patch.object(h, "save", late), patch.object(ledger.door, "WAIT", .1):
+            try:
+                r = self.say(p, GOAL, w)
+                self.assertEqual((r["status"], r["say"], self.asked, w.did), ("fail", "It was not saved.", [], []))
+                self.assertFalse(finished.is_set())
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(2))
+        with h.lock:
+            self.assertEqual((self.asked, w.did, h.leading, p.ledger.kept()["sent"]), ([], [], False, []))
+
+    def test_declining_submit_leaves_no_pending_press(self):
+        w = Form()
+        p = self.start(w, self.filler(w), yes=False)
+        r = self.say(p, GOAL, w)
+        self.assertEqual((r["status"], len(self.asked), w.did), ("declined", 1, []))
+        self.assertEqual(json.loads(self.file(p))["course"]["job"]["sent"], [])
+
+    def test_private_and_brief_submits_stay_off_disk(self):
+        for private in (True, False):
+            with self.subTest(private=private):
+                w = Form(fields=FIELDS if private else {"Name": ""})
+                checked = []
+                p = self.start(w, self.filler(w), f"private{private}", yes=lambda _: checked.append(self.file(p)) or True)
+                with patch.object(sent.BOOK, "shut", lambda hwnd: private):
+                    self.say(p, GOAL if private else "Set Name to web one and submit it", w)
+                self.assertEqual((len(checked), w.did), (1, ["Submit"]))
+                for text in [*checked, self.file(p)]:
+                    self.assertNotIn("web one", text)
+                    self.assertNotIn('"job"', text)
+
+    def test_a_routine_owns_only_its_own_steps(self):
+        for separate in (False, True):
+            with self.subTest(separate=separate):
+                w = Form()
+                fill, routine = self.filler(w), course.new("morning", ["fill the form"])
+                def plan(text, p):
+                    if not h.running and (not separate or len(w.sets) == len(FIELDS)):
+                        with h.lock:
+                            h.select(routine, starting=True)
+                            h.leading = False
+                            h.running.add("morning")
+                    return fill(text, p)
+                p = self.start(w, plan, f"routine{separate}")
+                h = p.host.addons["habits"]
+                r = self.say(p, GOAL, w)
+                self.assertIs(h.state["course"], routine)
+                if separate:
+                    self.assertEqual((r["status"], self.asked, w.did, h.waiting[0]["sent"]), ("fail", [], [], []))
+                else:
+                    self.assertEqual((r["status"], len(self.asked), w.did, h.waiting), ("done", 1, ["Submit"], []))
+
+    def test_memory_only_submit_still_asks(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        with patch.object(p.host.addons["habits"], "sign", ""):
+            r = self.say(p, GOAL, w)
+        self.assertEqual((r["status"], len(self.asked), w.did), ("done", 1, ["Submit"]))
+        self.assertNotIn("cloud server", self.file(p))
+
     def test_killed_in_the_middle_of_a_press(self):
         """The file as it was in the moment of the press: he is not told that it was sent, and it is not sent again by itself."""
         w = Form()
-        p = self.start(w, self.filler(w), "killed")
+        approved = []
+        p = self.start(w, self.filler(w), "killed", yes=lambda _: approved.append(self.file(p)) or True)
         kept, press = [], w.click
         def click(row):
             kept.append(self.file(p))
@@ -405,6 +517,9 @@ class Restart(Lab):
         w.click = click
         self.say(p, GOAL, w)
         p.host.addons["habits"].close()
+        self.assertEqual((len(approved), w.did), (1, ["Submit"]))
+        self.assertEqual(approved, kept)
+        self.assertEqual([x["sure"] for x in json.loads(approved[0])["course"]["job"]["sent"]], [False])
         self.assertIn("cloud server", kept[0])
         w.sent.clear()                                      # nothing in the window shows it either
         (HOME / "killed/habits.json").write_text(kept[0], "utf-8")
