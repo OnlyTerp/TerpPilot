@@ -17,14 +17,17 @@ import door
 import gaming
 import java
 import letgo
+import letup
 import native
 import parts
 import stage
 import terminal
 import tk
+import writing
 from native import kind
 
 LOOKS = {"list_windows", "list_apps", "get_window_state", "set_agent_cursor_enabled"}       # these change nothing, so they can simply be asked again
+ACTS = {"click", "right_click", "double_click", "drag", "scroll", "type_text", "press_key", "hotkey", "invoke_menu"}
 WHOLE = {"press_key", "hotkey", "invoke_menu", "bring_to_front", "set_agent_cursor_enabled"}       # and these are never cut off in the middle: a key would stay down
 GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found", re.I)            # it says so before anything has happened
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
@@ -248,8 +251,16 @@ class Hands:
             return self.without(tool)
         at = args.get("window_id") or (args.get("target") or {}).get("window_id")
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
+        if tool == "bring_to_front" and writing.bar.keeps(at):
+            return dict(ok=False, text=writing.BUSY, data=dict(code="writing"), ms=0, image=None)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
+        if tool in ACTS:                        # a modifier that he holds would make something else of it
+            with letup.up():
+                return self.send_on(tool, at, args)
+        return self.send_on(tool, at, args)
+
+    def send_on(self, tool, at, args):
         if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY or args.get("terminal_pids") and args.get("terminal_cursor")):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):

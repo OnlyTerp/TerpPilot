@@ -559,6 +559,7 @@ class InputTests(unittest.TestCase):
                      u=types.SimpleNamespace(GetCursorPos=lambda p: 1, GetForegroundWindow=lambda: 7),
                      native=types.SimpleNamespace(untouched=lambda: 1, keep_focus=lambda *a: nullcontext(focus)),
                      gaming=types.SimpleNamespace(keys_free=lambda: None), outcome=lambda r: r,
+                     writing=types.SimpleNamespace(bar=types.SimpleNamespace(wait=lambda *a, **k: True)),
                      watched=lambda h, what, how, go: go(), first=lambda h: False)
         exec(compile(ast.Module(body=front, type_ignores=[]), "deaf.py", "exec"), scope)
         calls = []

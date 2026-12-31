@@ -69,6 +69,10 @@ To [hide your notes and lists](SAFETY.md#when-others-see-your-screen-or-hear-you
 
 It does not look at the shared picture or at anything in the call. None of this is sent, except that your brain learns with a request that others see your screen. When hiding begins, the bar says so and why. "Private while others watch" in the settings switches it off; it is on at first. The part for games and streams reads OBS's log too, also with this switched off. What all this does not notice or hide [stands here](SAFETY.md#when-others-see-your-screen-or-hear-you).
 
+### While you write on the bar
+
+Programs that open can take the keyboard away in the middle of a word. So while the bar's text box is open, TerpPilot is asked about each key before Windows delivers it. If another window has just taken the keyboard, the key goes to the bar and not to that window. It is kept in memory for the few milliseconds until then and nowhere written down. When the box closes, or when you go to another window yourself, this ends.
+
 ### Once a day
 
 - **Is there a new version?** One plain request to this project's releases on GitHub. It says "TerpPilot" and nothing else: not your version, no number of yours, nothing about your PC. Like every website GitHub sees your internet address. What it finds is one line in the window with your history. Switch it off under **Settings, Look for new versions**. With everything local it only looks when you ask. If you say "update yourself", the new version comes from the same place, after your yes. With it comes the one you have, once more, to see which of its files you changed.

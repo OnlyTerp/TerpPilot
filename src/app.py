@@ -134,6 +134,7 @@ import whynot
 import when
 import went
 import words
+import writing
 import terminal
 from host import ADDONS, Host, instructions
 from stage import fell, film, shell
@@ -8518,7 +8519,7 @@ class Server:
                             break
                         await asyncio.sleep(.01)
                     with contextlib.suppress(ConnectionError, RuntimeError):
-                        await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
+                        await ws.send_json(dict(t="shell", do="front", **(dict(stay=True) if writing.bar.stays() else self.goes_back())))
             elif d["t"] == "bar at":
                 if role == "shell" and self.session:
                     door.ask(self.session.host, "agents", "bar_at", d)
@@ -9238,7 +9239,8 @@ def main(server=None, data=DATA, more=(), ready=None):
             """Windows lets the program whose key was pressed take the keyboard, and only that one. The text box is in another program, so the right is passed on."""
             if not hwnd:
                 native.u.AllowSetForegroundWindow(window.pid)
-                if what == "write" and native.u.GetForegroundWindow() != server.windows.get("capsule"):        # known before the box opens: asking would take a moment, in which that right can go
+                if what == "write" and native.u.GetForegroundWindow() != server.windows.get("capsule"):
+                    writing.bar.call()          # what he types from here on is for the box
                     server.push(t="shell", do="front", **server.goes_back())
             elif what == "write":
                 native.u.SetForegroundWindow(hwnd)
@@ -9255,6 +9257,8 @@ def main(server=None, data=DATA, more=(), ready=None):
         access.beside.write = server.keys.get("write", "")
         if not test and not VOICE_COMPANION:
             server.start_hold()
+            if server.shelled:
+                writing.bar.begin(lambda: tuple(h for h in (server.windows.get("capsule"), server.windows.get("board")) if h), lambda: bool(server.session and server.session.drafting), server.push)
 
         afar = server.keys["far"] = doctor.far()
         def begin():

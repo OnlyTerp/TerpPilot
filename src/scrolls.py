@@ -12,6 +12,7 @@ from collections import namedtuple
 import access
 import gaming
 import knobs
+import letup
 import native
 import page as pages
 import physical
@@ -396,7 +397,9 @@ class Pane:
                 time.sleep(gap)
             self.check()
             n = n if way in ("up", "right") else -n
-            if not u.PostMessageW(w.HWND(to), 0x20E if across else 0x20A, (n & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF):
+            with letup.up():
+                went = u.PostMessageW(w.HWND(to), 0x20E if across else 0x20A, (n & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
+            if not went:
                 raise Trouble("Windows does not let me scroll in this window")
 
     def turn(self, part, way, screens, tells=True, current=None):

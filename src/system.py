@@ -56,6 +56,7 @@ import tongue
 import undo
 import went
 import words
+import writing
 from outcome import Outcome
 from pilot import formula, runs, whole
 from pc import Declined, Trouble, patient
@@ -3622,7 +3623,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not desktop or not hasattr(desktop, "installed"):
             return None
         if os.path.isdir(path) and EXPLORER.fullmatch(name):
-            return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
+            return lambda: os.startfile(path, **writing.behind())   # its entry in the Start menu takes no folder
         apps = desktop.installed()
         from desktop import command, plain as called
         near = desktop.meant_app(called(name), apps)
@@ -3633,7 +3634,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
                 raise Declined("the user said no, so it was not opened")
             shell, _ = command(apps[near])
-            return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
+            return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path, **writing.behind())
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
         (launch, own), folder = command(apps[near]), os.path.isdir(path)
@@ -3647,7 +3648,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             given = ["--path", root, "-e"] + [path] * path.casefold().endswith((".tscn", ".scn"))          # a scene lies in a folder of its project
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
-        return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
+        return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip(), **writing.behind())
 
     def view_picture(self, path):
         """'Show me the picture in Downloads' is not 'show me where it is'."""
@@ -3665,7 +3666,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
-        start = lambda: os.startfile(path)
+        start = lambda: os.startfile(path, **writing.behind())
         if app:
             offered, want = [] if os.path.isdir(path) else tidy.openers(path), simple(app)        # what Windows names for a folder cannot take one
             called = meant(want, [simple(x[2]) for x in self.windows()]); called = simple(NICE.get(called, called)) if want.endswith("browser") else called
@@ -3679,7 +3680,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             start = own
         exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
         if OFFICE.search(exe) and (told := as_table(path)):
-            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))
+            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]), **writing.behind())
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
@@ -3758,7 +3759,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 for p in born("openwith.exe", since):
                     with contextlib.suppress(psutil.Error):
                         p.kill()
-                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
+                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path], **writing.begun())
             elif not exe and born("openwith.exe", since):
                 return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
             until(take, 12.5 if app else 5, .08)

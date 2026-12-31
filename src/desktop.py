@@ -34,6 +34,7 @@ import terminal
 import went
 import webstate
 import words
+import writing
 from fresh import changes, owner
 from hands import Handless
 from pilot import APP_EDITION, TABLE, AppChanged, Private, Stop, Window, web_address
@@ -900,7 +901,7 @@ class Desktop:
             native.u.GetWindowThreadProcessId(hwnd, native.c.byref(pid))
             if pid.value != hidden["pid"] or native.title(hwnd) != hidden["title"]:
                 raise AppChanged(f"The {name} window changed. Please choose it again.")
-            native.u.ShowWindowAsync(native.w.HWND(hwnd), 9)
+            native.u.ShowWindowAsync(native.w.HWND(hwnd), 4 if writing.bar.on() else 9)
             end = time.perf_counter() + 2
             while time.perf_counter() < end:
                 go_on()

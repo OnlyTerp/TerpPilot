@@ -60,6 +60,7 @@ import gaming
 import java
 import ledger
 import letgo
+import letup
 from letgo import clock as time
 import line
 import native
@@ -4496,8 +4497,11 @@ class TerpPilot:
         """One of the harder controls, see knobs.py. What it gave is in "back"."""
         start, back, why = time.perf_counter(), None, ""
         try:
-            back = do(*what)
-        except ValueError as e:
+            with letup.up():
+                back = do(*what)
+        except pc.Declined:
+            raise
+        except (ValueError, pc.Trouble) as e:
             why = str(e) or "that did not work"
         except knobs.COMError:
             why = "the window changed while I was doing that"

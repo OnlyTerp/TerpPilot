@@ -38,6 +38,7 @@ import outcome
 import pc
 import privacy
 import undo
+import writing
 from outcome import Outcome
 from pc import ByHand, Declined, Trouble
 
@@ -912,7 +913,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if not self.waited(gone, 90):
                 raise Trouble("Godot is still open, so I changed nothing. Save there and ask me again")
         put(e.folder)
-        p = subprocess.Popen([e.exe, "--path", str(e.folder), "--editor"], cwd=e.folder, creationflags=0x8 | 0x200, close_fds=True)
+        p = subprocess.Popen([e.exe, "--path", str(e.folder), "--editor"], cwd=e.folder, creationflags=0x8 | 0x200, close_fds=True, **writing.begun())
 
         def up():
             return next((x for x in editors() if os.path.normcase(str(x.folder)) == os.path.normcase(str(e.folder)) and x.ready()), None)

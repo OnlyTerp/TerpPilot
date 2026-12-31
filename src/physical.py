@@ -98,6 +98,8 @@ class Session:
         self.watch = None
 
     def __enter__(self):
+        import letup                            # not above: this file also runs by itself, see release_watch
+        letup.free(self.check)                  # the Alt of his Alt+Y
         try:
             self.backend.open()
             self.guard()

@@ -17,6 +17,7 @@ from ctypes import wintypes as w
 import door
 import letgo
 import stage
+import writing
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -142,7 +143,7 @@ def uncover(hwnd):
     """Windows did not let this window come to the front. Lift it over the others without the keyboard, and say whether he can see it now."""
     end = time.perf_counter() + .6
     if u.IsIconic(w.HWND(hwnd)):
-        u.ShowWindowAsync(w.HWND(hwnd), 9)
+        u.ShowWindowAsync(w.HWND(hwnd), 4 if writing.bar.on() else 9)
     while covered(hwnd):
         if time.perf_counter() > end:
             return False
@@ -313,6 +314,10 @@ class keep_focus:
         return thread, pid.value
 
     def __enter__(self):
+        if not writing.bar.wait():              # he writes on the bar: his words come first
+            raise ValueError(writing.NOT_YET)
+        self.lending = writing.bar.lend()
+        self.lending.__enter__()
         self.before, self.start = u.GetForegroundWindow(), time.perf_counter()
         self.original, self.destination = self.identity(self.before), self.identity(self.target)
         self.owner = home(self.target)
@@ -336,6 +341,12 @@ class keep_focus:
         return False
 
     def __exit__(self, *_):
+        try:
+            return self.give_back()
+        finally:
+            self.lending.__exit__(None, None, None)
+
+    def give_back(self):
         end = time.perf_counter() + .08         # activation can arrive late
         front = u.GetForegroundWindow()
         for attempt in range(3):                # Windows may refuse this process, so the driver does it
@@ -422,7 +433,7 @@ def launch(command):
         raise OSError(RULE)
     shell.ShellExecuteW.restype = c.c_ssize_t
     c.set_last_error(0)
-    code = shell.ShellExecuteW(None, "open", exe, rest, home, 1)
+    code = shell.ShellExecuteW(None, "open", exe, rest, home, writing.behind().get("show_cmd", 1))
     if code <= 32:
         why = c.get_last_error()
         if why == 1223:

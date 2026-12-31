@@ -36,6 +36,7 @@ import handover                                                         # noqa: 
 import kinds                                                            # noqa: E402
 import knobs                                                            # noqa: E402
 import letgo                                                            # noqa: E402
+import letup                                                            # noqa: E402
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
@@ -2603,8 +2604,9 @@ class Page(Window):
             self.tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, stay=guard)
         else:
             press = x.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern)
-            guard()
-            press.Invoke()
+            with letup.up():
+                guard()
+                press.Invoke()
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
             time.sleep(GLIMPSE)
@@ -2636,9 +2638,11 @@ class Page(Window):
         his, me = u.GetForegroundWindow(), self.at["window_id"]
         return bool(his) and his != me and native.home(his) != me and u.GetWindowThreadProcessId(his, None) == u.GetWindowThreadProcessId(w.HWND(me), None)
 
+    @contextlib.contextmanager
     def aside(self):
-        """Around a press: if it takes the keyboard from him that way, he gets it back at once."""
-        return native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext()
+        """Around a press: he holds no alt or ctrl meanwhile, see letup.py, and if it takes the keyboard from him, he gets it back at once."""
+        with letup.up(), native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext():
+            yield
 
     def softly(self, r, x, y):
         """Presses it as a screen reader does. That leaves the keyboard where he types, so not even one letter of his goes astray. Gives whether it did.
@@ -2664,6 +2668,7 @@ class Page(Window):
     def soft_field(self, row, value, check, dispatch):
         Page.soft_switch(self, row, check, dispatch, value=value)
 
+    @letup.clear
     def soft_switch(self, row, check, dispatch, *, value=None):
         """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
         self.stir()
@@ -3143,6 +3148,7 @@ class Page(Window):
                 return False
         return True
 
+    @letup.clear
     def stroke(self, code, letter=0, held=(), stay=None):
         """A key, its letter, and the key up again. Handed over: from a key in its queue a browser makes the letter by itself, and with one beside it enter sent a form twice. Firefox makes that of enter, tab, escape and backspace in any case."""
         hwnd, scan, out = w.HWND(self.at["window_id"]), u.MapVirtualKeyW(code, 0), c.c_size_t()
@@ -3908,6 +3914,7 @@ class Page(Window):
         delivered runs once per complete character, even if waiting for a modifier made the check run twice.
         Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
+        letup.free()
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
@@ -5321,11 +5328,12 @@ class Page(Window):
         gone = gone or self.leaving()
 
         def turn(x, y, step):
-            if gone():                          # this takes a moment, and the next question none. So nothing can come over it in between
-                raise Moved(ELSEWHERE)
-            if not turns_at(h, x, y):
-                raise Stop(COVERED)
-            u.PostMessageW(w.HWND(h), 0x20A, (step & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
+            with letup.up():                    # with ctrl it would be a zoom
+                if gone():                      # this takes a moment, and the next question none. So nothing can come over it in between
+                    raise Moved(ELSEWHERE)
+                if not turns_at(h, x, y):
+                    raise Stop(COVERED)
+                u.PostMessageW(w.HWND(h), 0x20A, (step & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
         return turn
 
     def gist(self):

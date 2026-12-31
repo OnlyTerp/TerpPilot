@@ -33,6 +33,7 @@ import gecko
 import held
 import knobs
 import letgo
+import letup
 import native
 import overlay
 import physical
@@ -217,6 +218,7 @@ class Pen:
             if joined:
                 u.AttachThreadInput(me, them, False)
 
+    @letup.clear
     def key(self, name, hold=()):
         """Only the key itself, without a letter: for shortcuts."""
         code = CODES.get(name) or ord(name.upper())
@@ -230,6 +232,7 @@ class Pen:
             self.shown = time.perf_counter()
             self.show(round(x), round(y), bool(keys))
 
+    @letup.clear
     def press(self, x, y, button="left", times=1, hold=(), after=0):
         """after: that many presses there came before, so that the next one can be the second half of a double click."""
         down, up, flag = BUTTONS[button]
@@ -248,6 +251,7 @@ class Pen:
             time.sleep(.01)
         self.show(round(x), round(y), False)
 
+    @letup.clear
     def stroke(self, points, ms=260, button="left", hold=(), ease=EASE, rest=.012, trip=None, aim=None, before_down=None):
         """Press, along the points, release. Whatever happens on the way, the button does not stay down.
         When the app begins to carry something through Windows, `trip` takes over from there, and what became of it is given back.
@@ -331,6 +335,7 @@ class Pen:
                 self.trip = None
             self.show(round(at[0]), round(at[1]), False)
 
+    @letup.clear
     def wheel(self, turns, x, y, hold=(), sideways=False):
         at = (round(y) & 0xFFFF) << 16 | round(x) & 0xFFFF
         if hold and pages.fox(self.hwnd):       # it only looks for the keys when the turn has gone through its queue a second time
@@ -1758,6 +1763,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.03)
             self.going()
 
+    @letup.clear
     def once(self, window, points, long, button, hold, aim, before_down=None):
         """Gives what became of it, and whether the app broke it off itself before anything was let go."""
         pen = self.pen(window)                  # first: it looks at the keys of the app, and that must not come in between
@@ -2085,6 +2091,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         place, row = self.find(window, to)
         if where() != (on, title) or getattr(window, "url", "") != url:
             raise Trouble("the place changed while he was asked, so no file was dropped")
+        letup.free()                            # with ctrl held it would be copied, with alt linked
         trip = carry.Trip(window.at["window_id"], self.going, self.show, paths)
         trip.set()
         if not trip.carry([(place[0], place[1] + n) for n in (12, 8, 4, 0)], patience=1.5):        # a page that is behind says it late
@@ -2217,6 +2224,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             out.append(r)
         return out
 
+    @letup.clear
     def child_stroke(self, leaf, points, button="left", probe=None, *, fast=False):
         """Drag inside a normal window by sending its messages to the part under the start point, not by the driver.
         Each move asks ScreenToClient again because a control can move under the pointer. Windows may add a move with the real

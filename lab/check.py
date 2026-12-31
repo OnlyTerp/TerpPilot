@@ -395,6 +395,7 @@ TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in 
 TESTS.append("localkey_test.py"); STRICT.add("localkey")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
+TESTS.append("writing_test.py"); STRICT.add("writing"); ELSEWHERE["writing_real"] = "the usual desktop, where a real key arrives"          # his words on the bar while windows open
 TESTS.append("addon_options_test.py")
 TESTS.append("addon_settings_test.py")
 TESTS.append("turnon_test.py"); STRICT.add("turnon")
