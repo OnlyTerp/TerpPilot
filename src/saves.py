@@ -210,92 +210,36 @@ def raw_bytes(path):
         return None
 
 
-def _codec_and_eol(before_bytes):
-    if before_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
-        bom, codec = before_bytes[:2], "utf-16"
-        body = before_bytes
-    elif before_bytes.startswith(b"\xef\xbb\xbf"):
-        bom, codec = b"\xef\xbb\xbf", "utf-8"
-        body = before_bytes[3:]
-    else:
-        bom, codec = b"", "utf-8"
-        body = before_bytes
-    text = body.decode(codec) if codec == "utf-16" else body.decode(codec)
-    eol = "\r\n" if "\r\n" in text else "\n"
-    return bom, codec, text, eol
-
-
-def apply_lines(before_bytes, changes):
-    """Apply [(old, new), ...] replacements onto before_bytes, preserving exact BOM and line endings of every untouched byte.
-    Returns expected bytes, or None if an old segment does not match uniquely."""
-    if before_bytes is None or not changes:
-        return None
+def plain(raw):
+    """What an editor shows of these bytes, or nothing if they are no UTF-8."""
     try:
-        bom, codec, text, eol = _codec_and_eol(before_bytes)
+        return None if raw is None or b"\0" in raw else raw.decode("utf-8-sig").replace("\r\n", "\n")
     except UnicodeError:
         return None
-    norm = text.replace("\r\n", "\n")
-    out = norm
-    for old, new in changes:
-        old_n = str(old).replace("\r\n", "\n")
-        new_n = str(new).replace("\r\n", "\n")
-        if not old_n or out.count(old_n) != 1:
-            return None
-        out = out.replace(old_n, new_n, 1)
-    # Reconstruct preserving the exact EOL of each original line.
-    if eol == "\r\n":
-        out = out.replace("\n", "\r\n")
-    encoded = out.encode(codec)
-    return encoded if codec == "utf-16" else bom + encoded
 
 
-def expected_bytes(before_bytes, new_text):
-    """Expected exact bytes when new_text replaces a file whose original raw bytes are before_bytes."""
-    if before_bytes is None or new_text is None:
+def apply_lines(raw, old, new):
+    """The bytes of a file after these whole lines became those, with every other byte as it was. Nothing if the lines do not stand there exactly once."""
+    at = [m.span() for m in re.finditer(rb"\r?\n".join(map(re.escape, old.encode().split(b"\n"))), raw)] if raw and old else []
+    if len(at) != 1:
         return None
-    try:
-        bom, codec, _, eol = _codec_and_eol(before_bytes)
-    except UnicodeError:
-        return None
-    out = str(new_text).replace("\r\n", "\n")
-    if eol == "\r\n":
-        out = out.replace("\n", "\r\n")
-    encoded = out.encode(codec)
-    return encoded if codec == "utf-16" else bom + encoded
+    first, last = at[0]
+    end = b"\r\n" if b"\r\n" in raw[first:last] or b"\n" not in raw[first:last] and b"\r\n" in raw else b"\n"
+    return raw[:first] + new.encode().replace(b"\n", end) + raw[last:]
 
 
-def verify_and_restore(path, before_bytes, want_bytes):
-    """Read back raw bytes from disk. Only the wanted lines may differ; every other byte must match before_bytes.
-    On any mismatch, put before_bytes back on disk and report why."""
-    after = raw_bytes(path)
-    if after == want_bytes:
-        return True, ""
-    if after is None:
-        why = "the saved file could not be read back from disk"
-    else:
-        bl, al, wl = before_bytes.splitlines(keepends=True), after.splitlines(keepends=True), want_bytes.splitlines(keepends=True)
-        if len(al) != len(wl):
-            why = f"expected {len(wl)} lines on disk, got {len(al)}"
-        else:
-            untouched_bad = [i + 1 for i, (b, a, w) in enumerate(zip(bl, al, wl)) if b == w and a != b]
-            wanted_bad = [i + 1 for i, (b, a, w) in enumerate(zip(bl, al, wl)) if b != w and a != w]
-            if untouched_bad:
-                why = f"lines that had to stay were changed (line {', '.join(map(str, untouched_bad[:5]))})"
-            elif wanted_bad:
-                why = f"wanted lines did not match on disk (line {', '.join(map(str, wanted_bad[:5]))})"
-            else:
-                why = "the saved bytes did not match the requested lines"
-    restored = False
-    try:
-        with open(path, "wb") as f:
-            f.write(before_bytes)
-        restored = raw_bytes(path) == before_bytes
-    except OSError:
-        restored = False
-    name = os.path.basename(path)
-    if restored:
-        return False, f"the file {name} did not match the requested change ({why}), so I put the original file back"
-    return False, f"the file {name} did not match the requested change ({why}), and I could not put the original file back — please check it"
+def besides(path, before, want):
+    """What is different in the saved file besides the lines that he ordered, as a sentence for him, or nothing. It is only told and never put back: a formatter, another program,
+    an agent, git or he himself can have written it, nothing in the file says who it was, and what is written over their work is lost."""
+    now = raw_bytes(path)
+    if now is None or now in (before, want):
+        return ""
+    if plain(now) is not None and plain(now) == plain(want):
+        return " The words are right, but its line ends or its first bytes were changed too."
+    have, meant = (x.replace(b"\r\n", b"\n").split(b"\n") for x in (now, want))
+    odd = [str(n) for n, (a, b) in enumerate(zip(have, meant), 1) if a != b] if len(have) == len(meant) else []
+    where = f"line{'s' * (len(odd) > 1)} {', '.join(odd[:5])}{' and more' * (len(odd) > 5)}" if odd else "it has more or fewer lines"
+    return f" But the saved file is not just my change ({where}). I left it as it is, so look at it."
 
 
 def root(hwnd):
@@ -323,12 +267,12 @@ class Gone(Exception):
 class Save:
     """One press that saves, from right before it until it is known what came of it. state: yes, no, asks (a window came up and wants an answer) or open."""
     code = False
-    expect = None
+    expect, odd = None, ""
 
     def __init__(self, name, press, window, filled=(), expect=None):
         self.name, self.press, self.window, self.page = name, press, window, hasattr(window, "tap")
         self.code = self.page and openfile.fits(window)
-        self.expect = expect                     # (before_bytes, want_bytes) when an exact line edit is verified on disk
+        self.expect = expect                     # the bytes before and after a change of ours in this file; odd: what else is different in it, see besides()
         self.hwnd, self.state, self.why, self.how, self.told, self.mixed, self.place = press.window, "open", "", "", False, False, None       # mixed: good and bad news at once; place: the page it has to stay on, once he may go on himself
         self.alone, self.working = True, False                           # can only this press have changed the window, or is he at it again; does a box of its own say that it is saving
         self.top = root(self.hwnd)       # the window that this dialog belongs to
@@ -392,26 +336,6 @@ class Save:
         if not file or file == self.other:
             return None
         now = stamp(file)
-        if self.expect:
-            before_bytes, want_bytes = self.expect
-            cur = raw_bytes(file)
-            if cur is not None and cur != before_bytes:
-                steady, self.last = now == getattr(self, "last", None), now
-                if not steady:
-                    return False
-                ok, why = verify_and_restore(file, before_bytes, want_bytes)
-                if ok:
-                    return True
-                self.set("no", why)
-                return False
-            if now and now != self.was and not (self.star and STAR.search(native.title(self.top))):
-                # File timestamp updated with identical bytes (no-op or mismatch)
-                ok, why = verify_and_restore(file, before_bytes, want_bytes)
-                if ok:
-                    return True
-                self.set("no", why)
-                return False
-            return False
         if (file, now) != getattr(self, "looked", None):        # a large file is not read again sixty times a second
             if holds(file, self.text):
                 return True
@@ -471,9 +395,8 @@ class Save:
             if not self.page or self.code:
                 disk = self.on_disk()
                 if disk:
+                    self.odd = besides(self.file, *self.expect) if self.expect and self.file else ""
                     return self.set("yes", how="the file")
-                if self.state == "no":
-                    return self.state
                 if not self.page and not (native.u.IsWindow(self.hwnd) and native.u.IsWindowVisible(self.hwnd)):      # it closed. Without a file that is all there is to see of it
                     shut = shut or now
                     if disk is None and self.crashed():

@@ -3194,16 +3194,15 @@ class TerpPilot:
                 flow.may = self.clean if getattr(self.brain, "knows", "") else None
         else:
             flow = None
-        if do == "type" and hasattr(window, "tap") and openfile.fits(window) and not getattr(self, "by_hand", None) and "\n" in str(step.get("text") or ""):
-            cur = window.read().cursor() if not window.blind else None
-            if (cur is None or codetyped.code(window, cur)) and (f := openfile.of(window)) and f.text.strip():
-                raise Stop(openfile.EDIT)
+        if (do == "type" and hasattr(window, "tap") and openfile.fits(window) and not getattr(self, "by_hand", None) and "\n" in str(step.get("text") or "")
+                and codetyped.unseen(window) and (f := openfile.of(window)) and (f.text.strip() if f.path else not re.fullmatch(r"Untitled-\d+", f.name))):        # where the box is listed, several lines go in as ever
+            raise Stop(openfile.EDIT)
         if do in ("set", "type"):
             import pickers
             if info := pickers.save_box(window, step, window.rows.get(step.get("id")) if do == "set" else None):
                 val = str(step.get("value" if do == "set" else "text") or "")
                 if why := pickers.save_name_reason(val, self.order or self.goal, existing=info[0], title=info[1], asked=getattr(self, "name_question", "") == "file"):
-                    raise Stop(f"nothing was typed: {val.strip()!r} is not a file name he asked for ({why}). Use the file name he gave, keep the document's own name, or ask him what to name it")
+                    raise Stop(f"nothing was typed: {val.strip()!r} is no name for a file ({why}). If this window came up without his asking to save, close it with escape. Else use the name he gave or a short one that fits")
         if do in ("click", "set") or do == "menu" and step.get("id") is not None:
             row = window.rows.get(step.get("id"))
             if row is None:
@@ -3759,8 +3758,6 @@ class TerpPilot:
             gate.landing()
         if flow:
             step = dict(step, **{"value" if do == "set" else "text": flow.text})
-        if r["ok"] and do in ("set", "type") and not step.get("add") and not getattr(window, "term", None):
-            self.note_file_edit(window, str(step.get("value" if do == "set" else "text") or ""))
         self.emit("step", step=step, ok=r["ok"], ms=r["ms"], name=name, guarded=bool(consequential or what or keeps),
                   **(dict(saving=True) if save else {}))
         if do in ("set", "type"):               # also when it failed: a box that wrote it another way has it all the same
@@ -3878,31 +3875,16 @@ class TerpPilot:
         last = next((s for s in reversed(self.steps) if s["do"] != "type" and not (s["do"] == "key" and STAYS.fullmatch(s["keys"]))), {})
         return last.get("do") == "click" and last.get("id") == id or hasattr(self.window, "tap") and (cursor(self.window) or (None,))[0] == id
 
-    def _file_path(self, window):
-        if hasattr(window, "tap"):
-            return openfile.path_of(window) if openfile.fits(window) else None
-        return saves.of_title(native.title(saves.root(window.at["window_id"])) or getattr(window, "title", ""), window.at.get("pid"))
-
-    def note_file_edit(self, window, text):
-        """Record expected exact disk bytes for a multi-line file replacement so Save verifies and restores on mismatch."""
-        if not text or "\n" not in text:
-            return
-        path = self._file_path(window)
-        if not path:
-            return
-        key = os.path.normcase(path)
-        before_raw = self.file_edits[key][0] if key in self.file_edits else saves.raw_bytes(path)
-        if before_raw is None or b"\n" not in before_raw:
-            return
-        if want_raw := saves.expected_bytes(before_raw, text):
-            self.file_edits[key] = before_raw, want_raw
-
     def file_expect(self, window):
-        """Expected (before_bytes, want_bytes) for the file in this window, if a line edit was tracked."""
-        if not self.file_edits:
-            return None
-        path = self._file_path(window)
-        return self.file_edits.get(os.path.normcase(path)) if path else None
+        """The bytes before and after our last change of the code in this window, if he has not used the window since."""
+        path = self.file_edits and openfile.fits(window) and openfile.path_of(window)
+        before, want, used = self.file_edits.get(os.path.normcase(path or ""), (None, None, None))
+        return (before, want) if want is not None and used == self.used(window) else None
+
+    def used(self, window):
+        """How often he has used this window so far."""
+        watch = getattr(self, "activity", None)
+        return watch.mark(window.at["window_id"])[0] if watch else 0
 
     def keeps(self, step, window, meant=None):
         """What this step presses to save, or nothing."""
@@ -3995,7 +3977,8 @@ class TerpPilot:
 
     def twice(self):
         """For him, after a done: that one saving took a second press he was not asked about."""
-        return " " + said if any(s.twice and s.state == "yes" for s in self.saves.values()) and (said := saves.known(saves.TWICE)) else ""
+        odd = "".join(s.odd for s in self.saves.values() if s.state == "yes")
+        return (" " + said if any(s.twice and s.state == "yes" for s in self.saves.values()) and (said := saves.known(saves.TWICE)) else "") + odd
 
     def unsaved(self, shows=()):
         """What was to be saved, and nobody can say that it is. shows: the checks of the brain that hold, which may show it in their own way."""
@@ -4362,7 +4345,7 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
-                many = (bool(row) and window.lines(row)) or (openfile.fits(window) and (row is None or codetyped.code(window, row)) and bool(openfile.box(window)))
+                many = (bool(row) and window.lines(row)) or row is None and bool(codetyped.unseen(window))        # not while the cursor is in its terminal, where each line would run
                 window.write(str(step["text"]), many)
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
