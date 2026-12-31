@@ -193,8 +193,15 @@ class Editor:
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
-        if hasattr(window, 'chord') and unhinted(me, window, a, self.root, self.focus):
-            window.read()
+        for again in (True, True, False):
+            try:
+                if hasattr(window, 'chord') and unhinted(me, window, a, self.root, self.focus):
+                    window.read()
+                break
+            except page.comtypes.COMError:      # the list was drawn anew just then
+                if not again:
+                    raise
+                time.sleep(.06)
         until = time.monotonic() + BACK
         while not self.root.FindFirst(4, self.focus) and time.monotonic() < until:
             me.check()                          # in front, and the cursor follows a moment later
