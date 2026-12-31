@@ -130,7 +130,7 @@ def jobs():
     h = fresh(HOMELY, helper="In Bonn sind es 12 Grad, bis 19."); check("the weather in his language", sky(h).startswith("In Bonn") and who() == (1, 0, 0), who())
     h = fresh(HOMELY, helper="In Bonn sind es 21 Grad, bis 19.", brain="In Bonn sind es 12 Grad, bis 19."); check("  with another number it is not used", "12 Grad" in sky(h) and who() == (1, 1, 0), who()); tongue.code = was
     lines = [("a", "hi")] * 9; chat = lambda h: onair.Onair.do_chat(F(host=h, open_chat=lambda step: ((True, "x", "", None), lines)), dict(sum=True))
-    h = fresh(HOMELY, helper="They say hi."); check("what the live chat is about", chat(h) == "They say hi." and who() == (1, 0, 0), who())
+    h = fresh(HOMELY, helper="They say hi."); check("what the live chat is about", chat(h) is None and h.s.spoken == ["They say hi."] and who() == (1, 0, 0), who())
 
 
 def videos():

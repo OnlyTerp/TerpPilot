@@ -1350,7 +1350,7 @@ def local_filenames():
         def first(piece, *args):
             pieces.append(piece)
             if piece == "Open Notepad":
-                return dict(status="done", quick=True)
+                return dict(status="done", say="Opened Notepad.", quick=True)
             assert piece.startswith("search ")
             return run_piece(piece, *args)
         with patch.object(job, "reflex", first):

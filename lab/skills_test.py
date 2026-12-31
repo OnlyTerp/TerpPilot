@@ -735,10 +735,10 @@ def made(soak, app, one, page):
     demo = "make a skill from what I showed you"
     r, asked, told = one(demo, [], False)
     check("without a demonstration it asks him to show it again, even with other recent work", "watch me do this" in r["say"] and not told and not asked, (r, len(told), asked))
-    app.host.addons["teach"] = Fake(draft=dict(blanks=[]), lines=lambda r: [])
+    app.host.addons["teach"] = Fake(DO={"teach"}, draft=dict(blanks=[]), lines=lambda r: [])
     r, asked, told = one("make a skill from only what I've just shown you", [], False)
     check("an empty draft is not a demonstration either", "watch me do this" in r["say"] and not told and not asked, (r, len(told), asked))
-    app.host.addons["teach"] = Fake(draft=None, shown=lambda: dict(blanks=["name"]), lines=lambda r: ["Click Reply", "Type Hello <name>"])
+    app.host.addons["teach"] = Fake(DO={"teach"}, draft=None, shown=lambda: dict(blanks=["name"]), lines=lambda r: ["Click Reply", "Type Hello <name>"])
     r, asked, told = one(demo, [], False)
     check("only what he showed by hand goes to the writer, with the parts that change", len(told) == 1 and "Type Hello <name>" in told[0] and '"changes_each_time": ["name"]' in told[0] and '"he_said"' not in told[0] and "unrelated postcard" not in told[0] and len(asked) == 1 and r["status"] == "declined", (r, told))
     for source in ["create a skill based on the steps I showed you", "make a skill from my last demonstration"]:
