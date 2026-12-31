@@ -461,20 +461,57 @@ def only_reads(url):
     return not (effects.LEAVES.search(url) or disguise.acts(url, "") or SENDS.search(u.path)) and all(READS.fullmatch(x.partition("=")[0]) for x in re.split("[&;]", u.query) if x)
 
 
+def transient(it):
+    """An error that a single reload of a read-only address may clear."""
+    return bool(it and (it.kind in ("timeout", "reset") or it.kind == "server" and it.code in PASSING))
+
+
+def selected_tab(tabs):
+    """The unique selected tab id, or None when selection is missing or ambiguous."""
+    if not tabs or not all(isinstance(t, dict) for t in tabs):
+        return None
+    picked = [t.get("id") for t in tabs if t.get("selected")]
+    return picked[0] if len(picked) == 1 and picked[0] is not None and not isinstance(picked[0], bool) else None
+
+
+def window_of(page):
+    """The window handle bound to this page, or None when missing."""
+    at = getattr(page, "at", None)
+    hwnd = at.get("window_id") if isinstance(at, dict) else None
+    return hwnd if hwnd else None
+
+
 def again(page, url):
     """A page that was just opened by its address and failed for a moment is loaded once more. Only desktop.go asks for it: after a press it may be a form that is sent twice. Says whether it did."""
     from pilot import Stop
     it = of(page)
-    if not it or not only_reads(url) or LIVES.match(page.url or "") and not only_reads(page.url) or not (it.kind in ("timeout", "reset") or it.kind == "server" and it.code in PASSING) or page.quit() or getattr(page, "retried", False):
+    hwnd, tab_id = window_of(page), selected_tab(getattr(page, "tabs", None))
+    if not transient(it) or not hwnd or tab_id is None or not only_reads(url) or LIVES.match(page.url or "") and not only_reads(page.url) or page.quit() or getattr(page, "retried", False):
         return False
     page.retried, was = True, page.url
+
+    def stay():
+        if page.quit() or window_of(page) != hwnd:
+            raise Stop("he said stop before the page was loaded again")
+        if page.url != was or selected_tab(getattr(page, "tabs", None)) != tab_id or of(page) != it or getattr(page, "asks", ""):
+            raise Stop("another page is in front by now")
+        if not callable(getattr(page, "glance", None)):
+            raise Stop("cannot check the active tab before reloading")
+        title, tabs = page.title, page.tabs
+        try:
+            live = getattr(page.glance(), "tabs", None)
+        finally:
+            # Keep the last full reading tied to its own tab even if the check fails.
+            page.title, page.tabs = title, tabs
+        if selected_tab(live) != tab_id or page.quit() or window_of(page) != hwnd:
+            raise Stop("another tab is in front by now")
+
     try:
         page.steady()
-        if page.url != was:                     # he went on to another tab or page meanwhile, and that one is not reloaded
-            return False
-        page.travel("reload")
+        stay()
+        page.travel("reload", stay=stay)
         page.settle(3)
-    except Stop:                                # the browser asks something first, and that is for him
+    except Stop:                                # the browser asks something first, or the tab changed, and that is for him
         return False
     return True
 
