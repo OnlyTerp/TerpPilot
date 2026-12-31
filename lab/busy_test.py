@@ -189,7 +189,12 @@ def gone():
         try: b.ask("Hi")
         except Exception as x: e = x
         check(f"{kind}: cut off once, then nobody there: it does not end the request for good", isinstance(e, line.Down) and not isinstance(e, line.NoReplay) and len(S.got) - n == 1, repr(e))
-        e = None; S.plan[:] = [{"hang up": 1}] * 2; n = len(S.got); up(port)
+        import app
+        s = up(port); r = ask(b, {"hang up": 1}, {"hang up": 1}); check(f"{kind}:   another order has all its tries", r.say == "Hello." and r.n == 3, r)
+        me = Fake(terppilot=Fake(brain=b, window=None, halted=False), spare=Fake(gave_up=lambda role, e, old: e, planner=lambda *a: None), wait_for=lambda *a: True)
+        away = line.Away((AT, "127.0.0.1", port), e); away.__cause__ = e
+        check(f"{kind}:   the same order goes on with the same brain", app.Session.mend(me, away) is b)
+        e = None; S.plan[:] = [{"hang up": 1}] * 2; n = len(S.got)
         try: b.ask("Hi")
         except Exception as x: e = x
         check(f"{kind}:   the one that may have arrived still counts: three questions in all", isinstance(e, line.NoReplay) and len(S.got) - n == 2, (repr(e), len(S.got) - n)); S.plan.clear()

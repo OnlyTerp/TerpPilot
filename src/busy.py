@@ -55,6 +55,13 @@ def unmet(e):
     return any(type(x).__name__ in ("ConnectError", "ConnectTimeout") for x in (e, e.__cause__))
 
 
+def cuts(e):
+    """How often the question that ended with this may have arrived all the same."""
+    while e is not None and not hasattr(e, "cuts"):
+        e = e.__cause__
+    return e.cuts if e is not None else 0
+
+
 def full(e):
     """Was it more than the model has room for?"""
     return bool(ROOM.search(said(e))) and not MEMORY.search(said(e)) and status(e) in (0, 400, 413, 422, 500)
@@ -109,7 +116,7 @@ class Tries:
 
     def __init__(self, brain, where):
         self.brain, self.where, self.once, self.since, self.waited = brain, where[:1].upper() + where[1:], False, None, 0.0
-        self.disconnects, brain.cuts = getattr(brain, "cuts", 0), 0          # what the same question lost before it had to wait for the line
+        self.disconnects, brain.cuts = getattr(brain, "cuts", 0), 0          # what the same order lost before it had to wait for the line, see mend() in app.py
         self.unmet = False
 
     def rest(self, seconds):
@@ -128,7 +135,7 @@ class Tries:
         if cut(e) or late(e) and not self.brain.slow:
             if unmet(e):
                 if self.unmet:                  # whoever asked waits until somebody answers there again, see line.py
-                    self.brain.cuts = self.disconnects
+                    e.cuts = self.disconnects
                     return False
                 self.unmet = True
             elif self.disconnects + self.once >= 2:

@@ -6310,7 +6310,7 @@ class Session:
 
     def mend(self, e):
         """The planner broke off in the middle of a request. Gives one that can go on with it, or nothing if that would not help."""
-        old, end, failed = self.terppilot.brain, time.monotonic() + LATE, 0
+        old, end, failed, cuts = self.terppilot.brain, time.monotonic() + LATE, 0, busy.cuts(e)
         if isinstance(old, offline.Absent):
             return old.limited.follow(lambda: self.terppilot.halted)
         e = self.spare.gave_up("brain", e, old)
@@ -6327,6 +6327,7 @@ class Session:
                 if was and was[1] and not undo.same_page(window, was):
                     raise brains.Down("It is back, but that window shows another page by now, so I stopped. Ask me again if you still want it.")
                 if isinstance(old, brains.Web) and not old.gone():
+                    old.cuts = cuts
                     return old                  # it forgets a question that was not answered, and the rest it still knows
             stands = None                       # his plan is used up, and he may have another brain
             if not isinstance(e, line.Away) and not brains.lost(old, e):
