@@ -3349,7 +3349,7 @@ class TerpPilot:
         try:
             result = TerpPilot._act(self, step, window, *args, **more)
             if whole.covered():
-                self.over_his = "You typed into that box while I was writing, and that may be gone. Look at it."
+                self.over_his = "You used that window while I was writing. If you typed there just then, look whether it is still there."
             return result
         except bars.Said as e:
             whole.back()
