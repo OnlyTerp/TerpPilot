@@ -352,7 +352,7 @@ def verdicts(answer, wanted, many, pictures, lines=(), compared=False):
         shot = re.fullmatch(r'\W*(?:picture )?([A-D])\b.*', str(r.get('picture') or ''))
         shot = shot[1] if shot and pictures else ''
         w.state, w.proof = OPEN, ''
-        w.shaky = bool(re.search(r"(?i)\b(?:no|not|nothing|never|missing|lacks?|without|absent|nowhere)\b|n't\b", str(r.get('shows') or '')))
+        w.shaky = bool(re.search(r"(?i)\b(?:no|not|nothing|never|missing|lacks?|without|absent|nowhere|rather than|instead of|in place of)\b|n't\b", str(r.get('shows') or '')))
         if said == 'no':
             w.state, w.proof = NO, gameplan.line(r.get('shows'), 120)
             # "A hedgehog rolls down a mountain road", and only the road is not there: that is what he hears
