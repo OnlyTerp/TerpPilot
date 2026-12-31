@@ -47,6 +47,13 @@ class Answers(unittest.TestCase):
         got = answer("n", "k", twice, every=True, within=["class B:\n    def go(self, n):", "        return n"])
         self.assertEqual(applied(got, twice), "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, k):\n        return k\n")
 
+    def test_an_answer_that_thinks_aloud(self):
+        edit = json.dumps(dict(old="FEE = 6", new="FEE = 8", say="Changed it."))
+        for reply in (edit, f"The braces {{ }} are fine. The edit is\n\n```json\n{edit}\n```", f"  {edit}\n"):
+            self.assertEqual(applied(codepatch.proposal(TEXT, reply)), TEXT.replace("FEE = 6", "FEE = 8"), reply)
+        for reply in (edit + "\nBut do not make it.", edit[:-1], "{}", "No edit fits.", "[" + edit + "]"):
+            self.assertIsNone(codepatch.proposal(TEXT, reply), reply)
+
     def test_the_ends_of_functions(self):
         """In six languages, each with a neighbour that has the same names and the same last line."""
         for one in ("def {}(\n    n,\n):\n    if n:\n        return 0\n\n    return n", "function {}(n) {{\n  if (n) {{\n    return 0;\n  }}\n  return n;\n}}", "static int {}(int n)\n{{\n    return n;\n}}",

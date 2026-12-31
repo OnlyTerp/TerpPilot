@@ -26,7 +26,7 @@ def perform(me, window, desktop, action):
     previous, me.last_number = getattr(me, 'last_number', None), None
     window.read()
     editor = Editor(me, window)
-    return editor.save() if action == 'save' else editor.edit(*action, previous)
+    return editor.save() if action == 'save' else editor.noted(editor.edit(*action, previous))
 
 
 def folder(me, window, desktop):
@@ -127,7 +127,7 @@ def change(me, editor, *, discard=False):
         me.emit('repair', why=f'openfile: {result[1]}')
         me.by_hand = me.goal
         return None
-    return result
+    return editor.noted(result, discard)
 
 
 def before(me):
@@ -169,6 +169,7 @@ class Editor:
     in look() and write(), and it is known whether he touched anything meanwhile. loose: something is marked or written and not looked at yet. Whatever
     happens then, his typing, his stop, a lost focus, an error, goes through safely(), which looks at the file and takes back what is wrong before anybody is told anything."""
     pasted = moved = False  # did something of ours go in, and is his cursor somewhere else
+    changed = None              # (the text before, the text after) of the edit that was made
     loose = had = False
     known, sure = '', False     # the text from before, and was it read in the editor itself or only on disk
     got = ''                    # what the last look before any trouble copied
@@ -834,6 +835,15 @@ class Editor:
         with borrow.Clip(window) as self.clip:
             return self.safely(work)
 
+    def noted(self, result, discard=False):
+        """For "undo that", whichever way his order came. Without this it would take back something older of his."""
+        if result and result[0] == 'done' and (self.changed or discard):
+            if discard:
+                undo.note(self.me.host, 'other', f'I discarded your changes in {self.path}')
+            else:
+                undo.note(self.me.host, 'other', f'the edit in {self.path}', self.back)
+        return result
+
     def back(self):
         """The last edit made here goes back, unless something else changed since."""
         was, now = self.changed
@@ -846,7 +856,8 @@ class Editor:
             self.key('ctrl+z', self.opening)
             if self.written() != was:
                 raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
-        self.known, self.sure, self.loose, self.stored = now, False, False, None
+        self.known, self.sure, self.loose = now, False, False
+        self.stored = self.base = self.start = self.mended = None           # that was another request, and he may have saved since
         try:
             with borrow.Clip(self.window) as self.clip:
                 self.safely(work)
@@ -879,12 +890,16 @@ class Editor:
             start, end = hits[0]
 
             def finish():
+                self.changed = text, self.target
                 self.me.last_number = self.hwnd, self.path, fingerprint(text[:start] + value + text[end:]), name, time.monotonic() + 120, self.me.past.job
                 return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
             self.finish = finish
             if text[start:end] != value and not self.replace(text, start, end, value):
                 raise pc.Trouble('VS Code did not take the change exactly. The file is as it was.')
-            return finish()
+            result = finish()
+            if text[start:end] == value:
+                self.changed = None
+            return result
         with borrow.Clip(self.window) as self.clip:
             return self.safely(work)
 

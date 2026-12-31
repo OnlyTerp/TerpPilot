@@ -2,7 +2,7 @@
 
 The editor is made up: it marks, copies, pastes, takes back and reloads like Monaco, and it shows its text to nobody, which is VS Code as it comes. No window, no network.
 """
-import json
+import contextlib
 import sys
 import unittest
 from pathlib import Path
@@ -19,6 +19,7 @@ import openfile
 import page
 import pilot
 import small
+import undo
 
 PATH = r'C:\demo\steps.py'
 OLD = ''.join(f'def step_{n}(value):\n    return value + {n}\n\n' for n in range(1, 13))
@@ -29,10 +30,20 @@ AGENT = 'step_12(value):\n', 'step_12(value):  # the agent\n'
 
 class Me(Box):
     halted = property(lambda self: self.code.halted)
+    activity = property(lambda self: self.code.watch)
+
+
+class Patches(contextlib.ExitStack):
+    def __init__(self, *them):
+        super().__init__()
+        for x in them:
+            self.enter_context(x)
 
 
 class Code:
-    """One tab of VS Code. every: called at each moment, before and after each key and in each pause."""
+    """One tab of VS Code. moment: counts each time before and after a key and each pause."""
+    past_of_all = None
+
     def __init__(self, text=OLD, saved=True, autosave=0, spoils='', readable=False):
         self.text, self.a, self.b, self.disk, self.dirty = text, 60, 60, text if saved else text.replace('+ 3', '+ 33'), not saved
         self.past, self.future, self.typing, self.quick, self.board, self.other = [], [], False, None, None, 0
@@ -164,7 +175,7 @@ class Code:
         def check():
             if code.halted:
                 raise letgo.Halt()
-        me = Me(emit=lambda *a, **k: None, goal='Change it', check=check, person_working=person_working, more_to_come=lambda s: False, risk=lambda *a: None, report='', activity=code.watch, gone=lambda: False,
+        me = Me(emit=lambda *a, **k: None, goal='Change it', check=check, person_working=person_working, more_to_come=lambda s: False, risk=lambda *a: None, report='', gone=lambda: False,
                  host=Box(private=lambda: None, approve=lambda *a: True))
         me.code = code
         focus = Box(CurrentClassName='native-edit-context', CurrentIsPassword=False)
@@ -201,9 +212,11 @@ class Code:
                 return code.board if code.other != had else None
         sleep, clock = code.tick, lambda: code.now
         fake = Box(monotonic=clock, perf_counter=clock, sleep=sleep, time=clock)
-        with patch.object(borrow, 'Clip', Clip), patch.object(openfile, 'box', lambda w: row), patch.object(openfile, 'of', of), patch.object(openfile, 'on_disk', lambda p: code.disk), \
+        me.host.terppilot = Box(past=self.past_of_all)
+        self.world = lambda: Patches(patch.object(borrow, 'Clip', Clip), patch.object(openfile, 'box', lambda w: row), patch.object(openfile, 'of', of), patch.object(openfile, 'on_disk', lambda p: code.disk), \
                 patch.object(codepatch, 'plan', planned), patch.object(codewindow, 'time', fake), patch.object(letgo, 'pause', sleep), \
-                patch.object(codewindow.Editor, 'quiet', lambda s, end: code.rests(), create=True):
+                patch.object(codewindow.Editor, 'quiet', lambda s, end: code.rests(), create=True))
+        with self.world():
             try:
                 result = codewindow.change(me, it)
                 return (result or ('by hand', '', 0))[:2], me
@@ -329,6 +342,28 @@ class Moments(unittest.TestCase):
         code.change()
         at = code.keys.index('ctrl+v')
         self.assertEqual(code.keys[at - 2:at], ['shift+down', 'ctrl+c'])
+
+    def test_undo_that_knows_the_edit(self):
+        """Whichever way the order came: the newest thing to take back is this edit, and not his timer from before. And it goes only while the text is still ours."""
+        for later, left in (('', False), ('Y', True)):
+            code, past = Code(), undo.Past()
+            past.begin()
+            past.add('timer', 'the timer', lambda: self.fail('his timer went'))
+            past.begin()
+            code.past_of_all = past
+            code.change()
+            deed = past.done[-1]
+            self.assertEqual((deed.kind, deed.said, len(past.done)), ('other', f'the edit in {PATH}', 2))
+            if later:
+                code.types(later)
+            now, code.watch = code.text, activity.Watch()          # another request, which counts from nothing
+            with code.world():
+                if left:
+                    with self.assertRaises(undo.Left):
+                        deed.back()
+                else:
+                    deed.back()
+            self.assertEqual(code.text, now if left else OLD)
 
     def test_undo_by_name(self):
         """What he typed in the middle of taking the edit back."""
