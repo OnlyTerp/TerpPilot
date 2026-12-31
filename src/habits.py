@@ -708,6 +708,8 @@ After these, end with done and no expect.'''
 
     def quick(self, text, window=None):
         there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
+        if not there and (step := self.retime(text)):
+            return step
         if (m := re.fullmatch(r"(?:every (\w+day) do (?:that|this|it)|do (?:that|this|it) every (\w+day))", said)) and self.recent:
             # Only replay a named folder, never what happens to be selected next week.
             from system import TIDY
@@ -832,7 +834,7 @@ After these, end with done and no expect.'''
         if self.rehearsal(request):
             return                              # looking through a routine is no demonstrated action or lesson step
         if (result or {}).get("status") != "ask":
-            self.choice = 0.0, "", ()           # he went on to something else, so "both" is about that
+            self.choice = 0.0, "", (), None     # he went on to something else, so "both" is about that
         mine, self.touched = self.touched, False
         names = privacy.names.all()
         front = getattr(getattr(self.host, "desktop", None), "front", None)
@@ -1184,7 +1186,7 @@ After these, end with done and no expect.'''
         return text
 
     # ---- "cancel the timer", and there are two ----------------------------------------
-    choice = 0.0, "", ()                        # until when an answer counts, timers or routines, and which ones, in the order he heard
+    choice = 0.0, "", (), None                  # until when, which kind, their order, and a pending time change if any
 
     @staticmethod
     def ask_which(kind, rows):
@@ -1203,7 +1205,7 @@ After these, end with done and no expect.'''
     def asks_which(self, step, _):
         raise Which(self.question(step["kind"], step["rows"]))
 
-    def question(self, kind, rows):
+    def question(self, kind, rows, change=None):
         """One short question, and his answer goes to which_answer()."""
         if kind in ("schedules", "watchers"):
             field = "request" if kind == "schedules" else "what"
@@ -1218,7 +1220,7 @@ After these, end with done and no expect.'''
             called = [x if called.count(x) == 1 else f"{x} with {left(r)} left" for x, r in zip(called, rows)]
         else:
             called = [f"the {short(n, 40)} one" for n in rows]
-        self.choice = time.monotonic() + 60, kind, tuple(rows)
+        self.choice = time.monotonic() + 60, kind, tuple(rows), change
         if len(called) > 4:
             called = called[:4] + [f"one of {len(called) - 4} more"]
         if tongue.code != "en":                 # their names are his own words, and need no sentence around them
@@ -1229,7 +1231,7 @@ After these, end with done and no expect.'''
 
     def which_answer(self, said):
         """The step for "the tea one", "the second", "both" or "neither", right after that question. None: he says something else."""
-        until, kind, rows = self.choice
+        until, kind, rows, change = self.choice
         if time.monotonic() > until or not rows:
             return None
         if len(rows) == 1 and words.verdict(said):
@@ -1239,6 +1241,8 @@ After these, end with done and no expect.'''
         name = ANSWERS.fullmatch(said)[1]
         if kind == "timers":
             now = {self.timers.name(t): t for t in self.timers.all}
+            if change and any(r not in now for r in rows):
+                return privacy.Sure(do="habit", act="which", kind="", rows=[], aloud=True)
             rows = [r for r in rows if r in now]
         if ALL_OF_THEM.fullmatch(name):
             hit = rows
@@ -1258,6 +1262,8 @@ After these, end with done and no expect.'''
                 hit = [r for r in rows if set(words.clean(bare)) - words.SMALL <= set(words.clean(texts.get(r, "")))]
         if not hit:
             return None
+        if change:
+            return privacy.Sure(change, ids=list(hit) if len(hit) == 1 else list(rows))
         if len(hit) > 1 and not ALL_OF_THEM.fullmatch(name):
             return self.ask_which(kind, list(dict.fromkeys(hit)))
         return privacy.Sure(do="habit", act="which", kind=kind, end=list(hit), rows=[], aloud=True)
@@ -1266,11 +1272,11 @@ After these, end with done and no expect.'''
         """"Never mind" or "cancel that" to that question: it is over, and nothing ended. Gives what he hears. A plain stop only ends the question."""
         if time.monotonic() > self.choice[0] or not words.is_stop(text):
             return ""
-        self.choice = 0.0, "", ()
+        self.choice = 0.0, "", (), None
         return "" if len(words.clean(text)) < 2 else "Okay, I left them as they are."
 
     def which_done(self, step, _):
-        self.choice = 0.0, "", ()
+        self.choice = 0.0, "", (), None
         if not (end := step.get("end")):
             return "Okay, I left them as they are."
         if step["kind"] == "timers":
@@ -1321,6 +1327,22 @@ After these, end with done and no expect.'''
             return "Okay, I cancelled the " + (f"reminder {what}" if what.startswith("to ") else timer_called(what)) + "."
         return self.timers.said([t for t in self.timers.all if when.matches_name(t, str(step.get("what") or ""))])
 
+    def retime(self, text):
+        """Resolve the user's correction against live rows, not a planner's proposed new timer."""
+        if not self.timers or not self.timers.all or not (c := when.correction(text)):
+            return None
+        kind, name = c["kind"], c["name"]
+        rows = [t for t in self.timers.all if (t.get("kind") or ("reminder" if t["what"].startswith("to ") else "timer")) == (kind or "timer")]
+        if not kind:
+            rows = [t for t in rows if self.timers.mentioned.get(self.timers.name(t), 0) > time.monotonic()]
+            if not rows:
+                return None
+        if name:
+            duration = self.timers.set_for(name + " timer")
+            rows = [t for t in rows if t in duration or key(t["what"].removeprefix("to ")) == name]
+        return privacy.Sure(do="habit", act="timers", change="replace", seconds=c.get("seconds", 0), at=c.get("at"),
+                            ids=[self.timers.name(t) for t in rows], every=False, aloud=True)
+
     def changes(self, said):
         """"Five more minutes on the pasta", "pause the timer", if there is one that he can mean."""
         if not self.timers.all or not (c := when.change(said)) or THERE.search(key(getattr(self.host, "asked", ""))):
@@ -1339,6 +1361,12 @@ After these, end with done and no expect.'''
             raise Trouble("a timer can only be cancelled and set again this way")
         act, by, timers = step["change"], step["seconds"], self.timers
         rows = [t for t in timers.all if timers.name(t) in step["ids"]]
+        if act == "replace":
+            if not rows:
+                raise Which("Which timer, alarm or reminder should I change? I left the list as it was.")
+            if len(rows) > 1:
+                raise Which(self.question("timers", step["ids"], step))
+            self.choice = 0.0, "", (), None
         if not rows:
             raise Trouble("it has rung already")
         if len(rows) < len(step["ids"]) and not step["every"]:
@@ -1354,7 +1382,21 @@ After these, end with done and no expect.'''
         for t in rows:
             now, new = time.time(), None
             left = t["left"] if "left" in t else t["at"] - now
-            if act in ("more", "less"):
+            if act == "replace":
+                if when.often(t):
+                    raise Which("This one repeats. What schedule should it have? I left it unchanged.")
+                if step["at"]:
+                    try:
+                        new = when.row({"at": step["at"], "on": t.get("on"), "for": t["what"], "alarm": t.get("kind") == "alarm"}, now)
+                    except ValueError as exc:
+                        raise Trouble(str(exc)) from exc
+                    left = new["at"] - now
+                else:
+                    left = by
+                    new = dict({k: v for k, v in t.items() if k not in ("on", "clock")}, at=now + by, long=by)
+                if "left" in t:
+                    new["left"] = left
+            elif act in ("more", "less"):
                 left += by if act == "more" else -by
                 if left < 1:
                     out.append(f"{cap(named(t))} has only {lasting(left + by)} left, so I left it as it is")
@@ -1379,11 +1421,14 @@ After these, end with done and no expect.'''
                 out.append(f"{cap(named(t))} has rung already")
                 continue
             done.append((t, new))
+            if act == "replace" and t.get("kind"):
+                out.append(when.told(new))
+                continue
             out.append(f"{cap(named(t))} is {'still ' * (act != 'pause')}paused, with {lasting(left)} left" if "left" in new else f"{cap(named(t))} {'goes on and ' * (act == 'on')}{'now ' * (act != 'on')}rings in {lasting(left)}, at {clock(new['at'])}")
         late = not all(timers.taken(t, new) for t, new in done)
         if done:
             timers.mention([new for _, new in done])
-            undo.note(self.host, "timer", " ".join(f"{cap(named(t))} {'is as it was' if act in ('more', 'less') else 'goes on' if act == 'pause' else 'is paused again'}." for t, _ in done), lambda: self.unalter(done))
+            undo.note(self.host, "timer", " ".join(f"{cap(named(t))} {'is as it was' if act in ('more', 'less', 'replace') else 'goes on' if act == 'pause' else 'is paused again'}." for t, _ in done), lambda: self.unalter(done))
         return ("Okay. " if done else "") + ". ".join(out) + (". " + UNSURE if late else "")
 
     def unalter(self, done):

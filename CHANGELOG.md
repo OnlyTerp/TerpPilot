@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
 - **One order, then the next.** What you left unanswered or stopped no longer gets done along with your next order. You can still lean on what was before. Try this: "Add 40 euros for rent in March to the list." Then "And the same for April."
 - **What did I say yes to?** Even when call logs fill up, History keeps a separate copy of confirmation cards for your log interval, up to 90 days (30 by default). With `keep` set to 0, there's no separate copy and call logs stay until you delete them. Try this: "What did I say yes to today?"
 

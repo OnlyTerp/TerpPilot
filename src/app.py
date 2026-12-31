@@ -1106,6 +1106,13 @@ class Session:
                 return False
 
     def timer(self, step, _):
+        pilot = getattr(self, "terppilot", None)
+        habits = getattr(getattr(self, "host", None), "addons", {}).get("habits")
+        if habits and not getattr(pilot, "guest", False):
+            # A correction can arrive while the job runs. Only the new words can change a timer.
+            said = getattr(pilot, "goal", "")[getattr(pilot, "goal_split", 0):]
+            if change := habits.retime(said):
+                return habits.alter(change)
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=getattr(getattr(self, "terppilot", None), "order", "") or getattr(self, "said", ""),
