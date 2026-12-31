@@ -143,7 +143,7 @@ WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
 def transfer(order):
     """Only a hand-off of something already there; 'make a tree' is a different job."""
     t = order.casefold().replace('’', "'")
-    if re.search(r"^an? |\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
+    if re.search(r"^(?:an?|some|\d+) |\b(?:like|love|want|give me) (?:an?|some|\d+)\b|\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
         return ''
     thing = OBJECT.search(t)
     if not (thing or re.search(r'\b(?:this|it|that|these|selected|selection|model)\b', t)):
