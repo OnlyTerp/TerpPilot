@@ -376,7 +376,7 @@ class Thinks(Exception): pass
 def brain(): raise Thinks
 def first(said):
     """What is done of it at once, or nothing if the brain gets all of it."""
-    L = pilot.TerpPilot(None, None, None); L.reflex = lambda piece, *a: dict(status="done", quick=False, did=piece); L.roll = Fake(stop=brain)       # a timer ends the request: quick=False
+    L = pilot.TerpPilot(None, None, None); L.reflex = lambda piece, *a: dict(status="done", say="Timer set.", quick=False, did=piece); L.roll = Fake(stop=brain)       # a timer ends the request: quick=False
     try: return L.run(said, None, desktop=Desktop())["did"]
     except Thinks: return None
 for c, said in dict(de="Stell einen Timer auf 1 Stunde und 30 Minuten", es="Pon un temporizador de una hora y 30 minutos", fr="Mets un minuteur de 1 heure et 15 minutes", pt="Coloca um timer de 1 hora e 30 minutos", it="Metti un timer di 1 ora e 15 minuti", en="Set a timer for five minutes and open YouTube").items():

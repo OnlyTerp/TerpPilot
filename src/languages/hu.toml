@@ -769,6 +769,7 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Write this page and open it in your browser" = "Az oldal megírása és megnyitása a böngésződben"
 "The page and your words go to {}" = "Az oldal és a szavaid ide mennek: {}"
 "Nothing leaves this PC" = "Semmi sem hagyja el ezt a gépet"
 "Make a small game in a new folder and start it in your browser" = "Egy kis játékot tenni egy új mappába, és elindítani a böngésződben"
@@ -1146,6 +1147,7 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Take a step out of {}" = "Egy lépés kivétele ebből: {}"
 
 [hu.about]
+"I could not read all receivers. {}" = "Nem sikerült minden címzettet elolvasnom. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "A beviteli szkript mentése a projektbe és csatolása csak az új modellhez:\n{}"
 "Save this input script in the project and attach it only to the new model" = "A beviteli szkript mentése a projektbe és csatolása csak az új modellhez"
 "Copy the saved scene, sharing its external resources, and open the copy" = "A mentett jelenet másolása ugyanazokkal a külső erőforrásokkal, és a másolat megnyitása"

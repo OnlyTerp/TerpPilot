@@ -709,6 +709,7 @@ blank = "titik-titik"
 "I could not see whether the step before that worked" = "Saya tidak bisa melihat apakah langkah sebelumnya berhasil"
 
 [id.cards]
+"Write this page and open it in your browser" = "Tulis halaman ini dan buka di perambanmu"
 "The page and your words go to {}" = "Halaman dan kata-katamu dikirim ke {}"
 "Nothing leaves this PC" = "Tidak ada yang keluar dari PC ini"
 "Make a small game in a new folder and start it in your browser" = "Menaruh game kecil di folder baru dan menjalankannya di browser"
@@ -1086,6 +1087,7 @@ blank = "titik-titik"
 "Take a step out of {}" = "Keluarkan satu langkah dari {}"
 
 [id.about]
+"I could not read all receivers. {}" = "Saya tidak bisa membaca semua penerima. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Salin adegan tersimpan dengan sumber daya luar yang sama, lalu buka salinannya"

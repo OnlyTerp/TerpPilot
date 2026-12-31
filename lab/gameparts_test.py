@@ -200,11 +200,25 @@ class GameModel(Case):
                             ("Put this model from Blender in Godot beside the chair", ""),
                             ("Export the taxi for Roblox", "taxi"),
                             ("Put the model called Coral Fan in the level", "coral fan"),
+                            ("Now put the windmill in my Godot level, next to the house.", "windmill"),
+                            ("Okay, get that torch into my level in Godot, next to the house.", "torch"),
+                            ("Bring the West Sluice.002 into Godot beside the lamp", "west sluice.002"),
+                            ("Put it in my level next to the crate", ""),
+                            ("Put that model in the game by the tree", ""),
+                            ("Work with the selected Far Beacon in Blender. Put it only in Godot.", "far beacon"),
+                            ("Oh, the west dam, yes, put it in the level beside House", "west dam"),
+                            ("By the west dam, put it in my Godot level", ""),
+                            ("Export it only for Godot", ""),
                             ("Take Taxi.001 into my level", "taxi.001")):
             target = "Roblox" if "Roblox" in order else "Godot"
             with self.subTest(order=order):
                 cmd = spoken.selection_copy(order, "export selection for " + target)
                 self.assertEqual(cmd["expected"], name)
+
+    def test_creation_and_unrelated_requests_do_not_export_the_selection(self):
+        for words in ("Make a tree near the house", "I'd love a chair for my game", "Move the camera in Godot",
+                      "Build a windmill for my level", "Put my email in the game"):
+            self.assertFalse(spoken.transfer(words), words)
 
     def test_place_uses_the_checked_file_and_a_unique_neighbour(self):
         eng, _, look = self.export("Put the prop beside the tower")

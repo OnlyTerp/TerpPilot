@@ -159,7 +159,8 @@ class Hands:
 
     def rpc(self, method, params):
         with self.lock:
-            if not self.p or self.p.poll() is not None:          # none: it could not be started, or this is being closed
+            replaced = not self.p or self.p.poll() is not None  # none: it could not be started, or this is being closed
+            if replaced:
                 self.again()
             args = params.get("arguments") or {}
             # Windows UI Automation keeps handles to each program it inspected,
@@ -169,6 +170,7 @@ class Hands:
                 if len(self.readers) >= 8 and sum(not psutil.pid_exists(p) for p in self.readers) >= 8:
                     self.p.kill()
                     self.again()
+                    replaced = True
                 self.readers.add(pid)
             row, at, rest = str(args.get("element_token") or "").partition("@")
             if at:                              # see pass_on
@@ -184,6 +186,8 @@ class Hands:
                 return self.trade(method, params)
             except (EOFError, OSError):
                 try:
+                    if replaced:
+                        raise RuntimeError("driver exited")
                     self.again()
                 except RuntimeError:            # it is being renewed, say. The next call tries again, and what may have happened has to be told now
                     if params.get("name") in LOOKS:

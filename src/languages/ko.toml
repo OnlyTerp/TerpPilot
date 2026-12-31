@@ -733,6 +733,7 @@ blank = "빈칸"
 "I could not see whether the step before that worked" = "앞 단계가 잘 됐는지 볼 수 없었어요"
 
 [ko.cards]
+"Write this page and open it in your browser" = "이 페이지를 작성하고 브라우저에서 열기"
 "The page and your words go to {}" = "페이지와 하신 말씀이 {}(으)로 전송됩니다"
 "Nothing leaves this PC" = "이 PC 밖으로 나가는 것은 없습니다"
 "Make a small game in a new folder and start it in your browser" = "작은 게임을 새 폴더에 넣고 브라우저에서 시작하기"
@@ -1110,6 +1111,7 @@ blank = "빈칸"
 "Take a step out of {}" = "{}에서 단계 하나 빼기"
 
 [ko.about]
+"I could not read all receivers. {}" = "받는 사람을 모두 읽을 수 없었습니다. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결:\n{}"
 "Save this input script in the project and attach it only to the new model" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결"
 "Copy the saved scene, sharing its external resources, and open the copy" = "저장된 장면을 외부 리소스를 공유한 채 복사하고 복사본 열기"

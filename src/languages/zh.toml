@@ -727,6 +727,7 @@ blank = "空格"
 "I could not see whether the step before that worked" = "看不出前一步是否成功"
 
 [zh.cards]
+"Write this page and open it in your browser" = "编写此页面并在你的浏览器中打开"
 "The page and your words go to {}" = "页面和你说的话会发送给{}"
 "Nothing leaves this PC" = "没有任何内容离开这台电脑"
 "Make a small game in a new folder and start it in your browser" = "把一个小游戏放进新文件夹，并在浏览器中打开"
@@ -1104,6 +1105,7 @@ blank = "空格"
 "Take a step out of {}" = "从 {} 中去掉一步"
 
 [zh.about]
+"I could not read all receivers. {}" = "我未能读取所有收件人。{}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "把这个输入脚本保存到项目中，并且只附加到新模型:\n{}"
 "Save this input script in the project and attach it only to the new model" = "把这个输入脚本保存到项目中，并且只附加到新模型"
 "Copy the saved scene, sharing its external resources, and open the copy" = "复制已保存的场景，共用外部资源，并打开副本"

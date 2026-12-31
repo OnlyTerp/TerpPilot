@@ -336,6 +336,47 @@ class Request(unittest.TestCase):
             self.assertEqual(turnon.match('Add a cone', window('blender.exe')), 'blender')
             self.assertEqual(turnon.match('Can you model a small wooden well', window('blender.exe')), 'blender')
 
+    def blender_focus(self, after):
+        import blender_setup
+        self.front = window('blender.exe')
+        native = self.enterContext(patch.object(blender_setup, 'native'))
+        native.kind.return_value = 'GHOST_WindowClass'
+        native.titles.return_value = [(41, 7, 'Blender')]
+        native.u.GetForegroundWindow.side_effect = after
+        self.enterContext(patch.object(blender_setup.privacy, 'program', return_value='blender.exe'))
+        self.enterContext(patch.object(turnon.native, 'kind', return_value='GHOST_WindowClass'))
+        self.enterContext(patch.object(blender_setup, 'ready', return_value=False))
+        return self.enterContext(patch.object(blender_setup, 'install'))
+
+    def test_blender_offer_after_the_typing_bar_lets_go(self):
+        windows = iter([52, 52])
+        install = self.blender_focus(lambda: next(windows, 41))
+        self.send('Add a cone')
+        self.s.wanted.assert_called_once()
+        self.assertIn('helper', self.s.wanted.call_args.kwargs['ask'])
+        install.assert_called_once()
+        self.assertEqual(self.seen[0][1]['do'], 'blender')
+
+    def test_blender_no_offer_over_new_typing(self):
+        def writing():
+            self.s.drafting = True
+            return 41
+        install = self.blender_focus(writing)
+        self.send('Add a cone')
+        self.s.wanted.assert_not_called()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_stop_while_the_bar_has_focus(self):
+        def stopped():
+            self.s.epoch += 1
+            return 52
+        install = self.blender_focus(stopped)
+        self.send('Add a cone')
+        self.s.wanted.assert_not_called()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
     def test_blender_combined_card(self):
         install = self.blender()
         text = 'Move the selected mesh left by 4 units.'

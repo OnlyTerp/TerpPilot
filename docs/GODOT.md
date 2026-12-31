@@ -10,6 +10,8 @@ For work on live nodes and Inspector values, TerpPilot may offer its helper once
 
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 
+After an update, TerpPilot asks before replacing an older helper. It keeps a copy of the old script and asks Godot to reload just that script. Your scene stays open, including unsaved changes.
+
 ## What you can say
 
 | | Say |

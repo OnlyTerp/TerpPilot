@@ -2,7 +2,7 @@
 
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
-    list, read     only look. Never at what holds a key or a password, never at what he has made private
+    list, read     only look. Named settings are answered locally without credentials. Never at what he has made private
     change, write  one place, or a new file: he is asked every time and sees the lines, also in a file that he named, because to speak of a file is no order to change it.
     copy           asks as well. What was there is kept in memory, and "undo that" puts it back
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
@@ -58,6 +58,21 @@ def reaches(verb, args):
                verb in NET and (x[:1] in "+:/\\~." or "://" in x or "\\" in x or re.match(r"[\w.-]+@[\w.-]+:|[a-zA-Z]:[\\/]", x)) for x in rest if x)
 
 
+def missing_branch(folder, wanted, error):
+    """Only after Git reports a missing ref. The alternatives are data, never a second switch."""
+    import frontterm
+    import termflow
+    if not re.search(r"(?im)^fatal: invalid reference:", error):
+        return ""
+    try:
+        refs = frontterm.git(folder, ("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"))
+    except (RuntimeError, OSError):
+        return ""
+    names = [s for s in refs.splitlines() if re.fullmatch(r"[\w][\w./-]{0,119}", s) and not termflow.private(s) and not privacy.names.hides(title=s)]
+    near = difflib.get_close_matches(wanted, names, n=3, cutoff=0)
+    return " Closest existing branches: " + ", ".join(near) + "." if near else ""
+
+
 def written(raw):
     """How the letters of this file are written, so that it is saved the same way, or nothing. Excel's plain CSV and an old Notepad do not use UTF-8."""
     for code in ("utf-8", older(raw)[1]):
@@ -98,6 +113,70 @@ def outside(path, root):
         return True
 
 
+class Preferences(Outcome):
+    """A local answer, not a document for the planner to interpret or pass on."""
+    final = True
+
+
+CONFIG = re.compile(r"(?i)(?:^|[._-])(?:settings|preferences|config(?:uration)?|options)(?:[._-]|$)")
+STRUCTURED = {".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties"}
+CREDENTIAL = re.compile(r"(?i)pass|pwd|key|secret|token|auth|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|user|account|connection|dsn")
+# Other structured files also contain words like "author", "keyboard" or "user"
+# in ordinary prose. Look for credentials as fields there, not in every value.
+CREDENTIAL_FIELD = re.compile(r"""(?i)(?:pass(?:phrase|w(?:ord|d))?|pwd|key|secret|token|auth|authorization|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|connection|dsn)s?["']?\s*[:=]""")
+PREFERENCE = re.compile(r"(?i)(?:port|theme|mode|language|locale|timezone|time_zone|version|color|colour|font|font_size|size|width|height|enabled|debug|verbose|timeout|interval|retries|level|zoom|autosave|refresh|format|encoding|region|host|server|address|url)")
+
+
+def named_config(path, goal):
+    """A path spoken with the file must match too; a generic request is not permission to choose a private file."""
+    if path.suffix.lower() not in STRUCTURED:
+        return False
+    said = goal.replace("\\", "/")
+    if match := re.search(rf"(?i)(?<![\w./-])((?:[\w.-]+/)*{re.escape(path.name)})(?![\w-])", said):
+        return ("/" + path.as_posix().casefold()).endswith("/" + match[1].casefold())
+    return bool(CONFIG.fullmatch(path.stem) and re.search(rf"(?i)\b{re.escape(path.stem)} file\b", goal)
+                and re.search(rf"(?i)(?<!\w){re.escape(path.parent.name)}(?!\w)", goal))
+
+
+def preferences(path, text, goal):
+    """Decode locally. Never quote unparsed lines, comments, compound values, or data in a credential section."""
+    import configparser
+    import termflow
+    import yaml
+    ext = path.suffix.lower()
+    text = text.removeprefix("\ufeff")
+    try:
+        if ext == ".json":
+            data = json.loads(text)
+        elif ext == ".toml":
+            import tomllib
+            data = tomllib.loads(text)
+        elif ext in (".yaml", ".yml"):
+            if any(isinstance(t, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken)) for t in yaml.scan(text)):
+                return ""
+            data = yaml.safe_load(text)
+        else:
+            parsed = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#", ";"), default_section="\0")
+            parsed.read_string("[top]\n" + text)
+            data = {k: dict(parsed[k]) for k in parsed.sections()}
+    except (ValueError, RecursionError, OverflowError, configparser.Error, yaml.YAMLError):
+        raise Trouble("I can't separate the settings from private values in that file, so I left it alone") from None
+    def fields(obj, depth):
+        if isinstance(obj, dict) and depth < 6:
+            for name, value in obj.items():
+                if not isinstance(name, str) or CREDENTIAL.search(name):
+                    continue
+                if isinstance(value, dict):
+                    yield from fields(value, depth + 1)
+                elif PREFERENCE.fullmatch(name) and type(value) in (str, int, float, bool):
+                    shown = str(value).strip("\"'")
+                    if re.fullmatch(r"[\w .:+-]{1,64}", shown) and not termflow.private(shown) and not CREDENTIAL.search(shown):
+                        yield name, shown
+    rows = list(fields(data, 0))
+    wanted = [(k, v) for k, v in rows if re.search(rf"(?i)\b{re.escape(k)}\b", goal)]
+    return "; ".join(f"{k}: {v}" for k, v in (wanted or rows)[:24])
+
+
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
@@ -106,11 +185,11 @@ class Filework:
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
 {"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
-{"do":"file","act":"read","path":"Documents/shop/cart.js"}
+{"do":"file","act":"read","path":"Documents/shop/cart.js"}  also for settings he names: the answer is given locally without passwords or keys, never use a script to print them
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
+{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (switch NAME reports nearby branches if missing, add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
@@ -212,7 +291,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if playtest.SECRET.search(str(path)) or termflow.private(path.name) or privacy.names.hides("", path.name) or path.is_symlink():
             raise Trouble(f"{path.name} may hold something private, so I leave it alone")
 
-    def text(self, path):
+    def text(self, path, *, reading=False):
         import termflow
         if not path.is_file():
             near = ", ".join(sorted(x.name for x in path.parent.iterdir())[:40]) if path.parent.is_dir() else ""
@@ -226,7 +305,19 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not code:
             raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
         text = raw.decode(code)
-        if termflow.private(text):
+        me = self.host.terppilot
+        goal = str(getattr(me, "goal", "") or "")
+        structured = path.suffix.lower() in STRUCTURED
+        settings = structured and (CONFIG.search(path.stem) or path.suffix.lower() in (".ini", ".cfg", ".conf", ".properties")
+                                   or re.search(r"(?i)\b(?:settings|preferences|config(?:uration)?)\b", goal))
+        named = reading and named_config(path, goal)
+        if (termflow.private(text) or settings and (named or CREDENTIAL.search(text))
+                or structured and (CREDENTIAL_FIELD.search(text) or "\\u" in text)):
+            if named and not me.guest:
+                self.host.private()
+                safe = preferences(path, text, goal)
+                return None, Preferences("nothing", (safe or "I found no settings I could safely read out") + ". I left out passwords, keys and other private values.",
+                                         brain="Private settings answered locally. No file contents are available.")
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
         return raw, text
 
@@ -360,7 +451,9 @@ After list, read and run write look: the answer comes next turn. change and writ
     def read(self, step, path, base):
         if path.is_dir():
             return self.list(step, path, base)
-        raw, text = self.text(path)
+        raw, text = self.text(path, reading=True)
+        if raw is None:
+            return text
         self.seen[os.path.normcase(path)] = raw
         return f"{path}, {len(text.splitlines())} lines" + (f", only the first {SHOWN} letters" if len(text) > SHOWN else "") + ":\n" + text[:SHOWN]
 
@@ -461,6 +554,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         if termflow.private(line):
             raise Trouble("that command has something like a password in it")
         if tool == "git":
+            # Never give Git a checkout pathspec: a file of the same name
+            # could otherwise be silently restored over uncommitted edits.
+            if len(args) == 3 and args[1] in ("checkout", "switch") and re.fullmatch(r"[\w][\w./-]{0,199}", args[2]):
+                args[1:2] = ["switch", "--no-guess", "--no-overwrite-ignore"]
             verb = next((x for x in args[1:] if not x.startswith("-")), "")
             said = self.host.terppilot.goal
             if args[1:2] != [verb] or verb not in GIT or reaches(verb, args[2:]) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
@@ -548,6 +645,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
         card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
+        switching = git == "switch" and argv[-3:-1] == ["--no-guess", "--no-overwrite-ignore"]
+        if switching:
+            card += "\nIf Git cannot find that branch, list nearby branch names."
         what = f"Run {shown[:120]} in {folder.name}{warning}"
         if not (self.host.approve(what, card) if len(card) < 5800 else self.host.approve(what, card, many=card.split("\n"))):          # a card for one thing ends after 6000 letters, a list goes on
             raise Declined("he does not want that run")
@@ -578,5 +678,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
         sore = good and FAULT.search(out)
+        if switching and not good:
+            why = out[-800:] or "Git did not switch branches."
+            note = why + missing_branch(folder, argv[-1], out)
+            return Outcome("failed", note, brain=f"Git did not switch. It reported (data): {note} Ask him which branch; do not create or choose another yourself.")
         return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
                        brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if not good else ', but it speaks of an error: read it' if sore else ' (it worked)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))

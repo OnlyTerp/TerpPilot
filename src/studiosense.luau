@@ -1,13 +1,14 @@
 -- Look at an existing place, measure a few bound changes, make them in one recording.
 -- Names and layout only: no script source is read and nothing in the place is run.
 local running = game:GetService('RunService')
-if running:IsRunning() then return 'TP:moved' end
+if running:IsRunning() then return 'TP:playing' end
 local http, light = game:GetService('HttpService'), game:GetService('Lighting')
 local gui, store = game:GetService('StarterGui'), game:GetService('ServerStorage')
 local selection = game:GetService('Selection'):Get()
 local v = Vector3.new
 local SCREENS = {{'phone', 288, 512}, {'tablet', 744, 963}, {'PC', 1280, 684}}
 local function reply(t) return 'TP:'..http:JSONEncode(t) end
+local function quote(name) return http:JSONEncode(name) end
 local function localEdit() return game.GameId==0 and game.PlaceId==0 and not running:IsRunning() end
 local lastYield = os.clock()
 local function breathe()
@@ -230,11 +231,11 @@ end
 
 -- ---- what is there -------------------------------------------------------------
 local function screen(ud, w, h) return ud.X.Scale*w+ud.X.Offset,ud.Y.Scale*h+ud.Y.Offset end
-local function menuParts(frame)
+local function menuParts(frame, deep)
     local buttons, other = {}, {}
-    for _,o in frame:GetChildren() do
+    for _,o in (if deep then frame:GetDescendants() else frame:GetChildren()) do
         if o:IsA('GuiButton') then table.insert(buttons,o)
-        elseif not o:IsA('UICorner') then table.insert(other,o.ClassName) end
+        elseif o.Parent==frame and not o:IsA('UICorner') then table.insert(other,o.ClassName) end
     end
     table.sort(buttons,function(a,b)
         local _,y = screen(a.Position,300,500);local _,z = screen(b.Position,300,500)
@@ -267,8 +268,9 @@ end
 local function hex(c) return c and '#'..c:ToHex() end
 
 if q.op=='look' then
-    local said = {}
+    local said, picked = {}, {}
     for _,w in q.said do said[w] = true end
+    for _,o in selection do picked[o] = true end
     local function called(o)
         local c = (clean(o.Name):gsub('%d+$',''))
         if c=='' or c==clean(o.ClassName) or c=='part' then return false end
@@ -279,8 +281,11 @@ if q.op=='look' then
     end
     local rows, seen = {}, {}
     local function add(kind, o, data)
-        if seen[o] or #rows>=110 then return end
-        seen[o] = true
+        -- A set of strays has no representative instance: its first part may be a named thing too.
+        if kind~='strays' then
+            if seen[o] or #rows>=110 then return end
+            seen[o] = true
+        end
         data.kind,data.name,data.path,data.key,data.class = kind,o.Name,o:GetFullName(),o:GetDebugId(32),o.ClassName
         for _,s in selection do
             if s==o then data.picked = 'this is what he has selected'
@@ -291,7 +296,7 @@ if q.op=='look' then
     end
     local total = {parts=0,loose=0,lights=0,scripts=0,meshes=0,mechanisms=0}
     local world, loose = workspace:GetDescendants(), {}
-    local spawns, signs, named, ways = {}, {}, {}, {}
+    local spawns, signs, named, ways, counts = {}, {}, {}, {}, {}
     for i,o in world do
         if o:IsA('Light') then total.lights += 1
         elseif o:IsA('LuaSourceContainer') then total.scripts += 1
@@ -308,7 +313,10 @@ if q.op=='look' then
             if o:IsA('SpawnLocation') then table.insert(spawns,o)
             elseif o:FindFirstChildOfClass('SurfaceGui') then table.insert(signs,o) end
         end
-        if (physical(o) or container(o)) and called(o) then table.insert(named,o) end
+        if (physical(o) or container(o)) and (picked[o] or called(o)) then
+            table.insert(named,o)
+            counts[o.Name] = (counts[o.Name] or 0)+1
+        end
         if (physical(o) or o:IsA('Model')) and #ways<60 then
             local own = false
             for _,t in tokens(o.Name) do own = own or WAY[t] end
@@ -358,12 +366,16 @@ if q.op=='look' then
         end
     end
     -- Things of one name in one place are one row: "12 OldAsh in Grove".
-    local groups = {}
+    local groups, models = {}, {}
+    for _,o in named do if o:IsA('Model') then models[o] = true end end
     for _,o in named do
         if not seen[o] then
-            local inside = false
-            for _,b in named do inside = inside or b~=o and o:IsDescendantOf(b) and b:IsA('Model') end
-            if not inside then
+            local inside, parent = false, o.Parent
+            while parent and parent~=workspace do
+                if models[parent] then inside = true break end
+                parent = parent.Parent
+            end
+            if not inside or picked[o] then
                 local id = o.Parent:GetDebugId(32)..'\0'..o.Name..'\0'..o.ClassName
                 groups[id] = groups[id] or {}
                 table.insert(groups[id],o)
@@ -372,14 +384,26 @@ if q.op=='look' then
     end
     for _,list in groups do
         local o = list[1]
-        local _,size = bounds(o)
-        local data = {count=#list,size={round(size.X),round(size.Y),round(size.Z)}}
+        local data = {count=#list,total_named=counts[o.Name]}
+        if not o:IsA('Folder') then
+            local _,size = bounds(o)
+            data.size = {round(size.X),round(size.Y),round(size.Z)}
+        end
         if container(o) and #list==1 then for k,n in stats(o) do data[k] = n end end
-        if #list>1 and #list<=400 then
+        if #list>1 then
             data.keys = {}
-            for _,p in list do table.insert(data.keys,p:GetDebugId(32)) end
+            for _,p in list do
+                local chosen = picked[p]
+                if chosen then
+                    o = p
+                    data.selected_count = (data.selected_count or 0)+1
+                end
+                if chosen or #list<=400 then table.insert(data.keys,p:GetDebugId(32)) end
+            end
         end
         add(if container(o) and #list==1 then 'group' else 'thing',o,data)
+        -- Do not offer the other members again as individual top-level folders.
+        for _,p in list do seen[p] = true end
     end
     local tops = workspace:GetChildren()
     table.sort(tops,function(a,b) return a.Name<b.Name end)
@@ -394,13 +418,13 @@ if q.op=='look' then
         if s:IsA('ScreenGui') then
             for _,f in s:GetChildren() do
                 if f:IsA('Frame') and #rows<108 then
-                    local buttons, other = menuParts(f)
+                    local buttons, other = menuParts(f,true)
                     local list, cut = {}, {}
                     for _,b in buttons do
                         local fw,fh = screen(f.Size,SCREENS[1][2],SCREENS[1][3])
                         local _,h = screen(b.Size,fw,fh)
-                        table.insert(list,{name=b.Name,text=b.Text,key=b:GetDebugId(32),height_on_phone=round(h),
-                            back=hex(b.BackgroundColor3),letters=hex(b.TextColor3),picture=b:IsA('ImageButton') or b:FindFirstChildWhichIsA('ImageLabel',true)~=nil,
+                        table.insert(list,{name=b.Name,text=if b:IsA('TextButton') then b.Text else '',key=b:GetDebugId(32),height_on_phone=if b.Parent==f then round(h) else nil,
+                            back=hex(b.BackgroundColor3),letters=if b:IsA('TextButton') then hex(b.TextColor3) else nil,picture=b:IsA('ImageButton') or b:FindFirstChildWhichIsA('ImageLabel',true)~=nil,
                             selected=table.find(selection,b)~=nil})
                     end
                     for _,d in SCREENS do cut[d[1]] = round(cutOff(f,d[2],d[3])) end
@@ -413,10 +437,12 @@ if q.op=='look' then
     local under = strays()
     if #under>0 then
         table.sort(under,function(a,b) return a.Name<b.Name end)
-        local data = {count=#under,names={},keys={}}
+        local data = {count=#under,names={},keys={},matches={}}
         for i,p in under do
             if i<=3 then table.insert(data.names,p.Name) end
-            table.insert(data.keys,p:GetDebugId(32))
+            local key = p:GetDebugId(32)
+            table.insert(data.keys,key)
+            if called(p) or (p.Name:find('%d') and said[clean(p.Name)]) then table.insert(data.matches,{name=p.Name,key=key}) end
         end
         add('strays',under[1],data).name = 'loose parts falling under the map'
     end
@@ -430,8 +456,12 @@ end
 
 -- ---- the changes ------------------------------------------------------------------
 if not localEdit() then return 'TP:local' end
-if #selection~=#q.selected then return 'TP:moved' end
-for _,o in selection do if not table.find(q.selected,o:GetDebugId(32)) then return 'TP:moved' end end
+local function sameSelection(current)
+    if #current~=#q.selected then return false end
+    for _,o in current do if not table.find(q.selected,o:GetDebugId(32)) then return false end end
+    return true
+end
+if not sameSelection(selection) then return 'TP:moved' end
 local objects = {}
 for _,root in {workspace,gui,store} do
     for i,o in root:GetDescendants() do
@@ -489,7 +519,8 @@ local function inspect(model)
         if not p.Archivable or p:IsA('Humanoid') then return stop('Which plain model should I use?') end
         if physical(p) then n += 1;bind(p,p.Size,p.CFrame,p.Anchored,p.Color,p.Transparency) else bind(p) end
     end
-    return n>0
+    if n==0 then return stop(quote(model.Name)..' contains no parts. Which other model should I use?') end
+    return true
 end
 -- What stands on the floor, and how wide it is there. A lamp stands on its stem, not on its shade.
 local function foot(model)
@@ -573,58 +604,107 @@ function handlers.light(l)
     say('Lighting %s %s to %s.',l.property,if type(l.value)=='string' then hex(old) or 'unset' else tostring(round(old)),tostring(l.value))
 end
 
+local anchorGroups = {}
 function handlers.anchor(l)
     local root = pick(l.key)
     if not root then return end
     local fixed, locked, n = 0, 0, #writes
-    for i,p in (if physical(root) then {root} else root:GetDescendants()) do
+    local parts = if physical(root) then {root} else root:GetDescendants()
+    if not physical(root) then anchorGroups[root] = #parts end
+    for i,p in parts do
         if mechanism(p) then return stop(root.Name..' has moving machinery in it. Which part of it stands still?')
         elseif physical(p) then
             if p.Anchored then fixed += 1 elseif p.Locked then locked += 1 else change(p,'Anchored',true) end
         end
         if i%300==0 then task.wait();lastYield = os.clock() end
     end
-    say('Anchored %d loose parts under %s. %d there were anchored already%s.',#writes-n,root:GetFullName(),fixed,if locked>0 then ', '..locked..' are locked and still loose' else '')
+    say('Anchored %d loose parts under %s. %d there were anchored already%s.',#writes-n,quote(root:GetFullName()),fixed,if locked>0 then ', '..locked..' are locked and still loose' else '')
+    if l.group then
+        local others = 0
+        for _,o in objects do
+            if o~=root and o.Name==root.Name and (physical(o) or container(o)) and o:IsDescendantOf(workspace) then others += 1 end
+        end
+        if others>0 then say('Left %d others called %s as they are.',others,quote(root.Name)) end
+    end
 end
 
 function handlers.remove(l)
-    local still, names = {}, {}
-    for _,p in strays() do still[p:GetDebugId(32)] = p end
+    local still, names, counts = {}, {}, {}
+    local under = strays()
+    for _,p in under do still[p:GetDebugId(32)] = p end
     for _,key in l.keys do
         local p = still[key]
         if not p then problem = 'moved' return end
         bind(p,p.CFrame,p.Size)
         change(p,'Parent',nil)
-        if #names<3 then table.insert(names,p.Name) end
+        if not counts[p.Name] then table.insert(names,p.Name) end
+        counts[p.Name] = (counts[p.Name] or 0)+1
     end
-    say('Removed %d loose parts under the map (%s%s): each has nothing beneath it and hangs on nothing.',#l.keys,table.concat(names,', '),if #l.keys>3 then ' and so on' else '')
+    table.sort(names)
+    for i,name in names do
+        names[i] = if counts[name]>1 then counts[name]..' called '..quote(name) else quote(name)
+    end
+    say('Removed %d loose parts under the map: %s. Each has nothing beneath it and hangs on nothing.%s',#l.keys,table.concat(names,', '),
+        if #under>#l.keys then (' Left %d other loose parts there.'):format(#under-#l.keys) else '')
 end
 
 function handlers.look(l)
     local donor, frame = pick(l.donor), pick(l.key)
     if not donor or not frame then return end
+    if not donor:IsA('TextButton') then return stop('Which text button should I copy?') end
     local props = {}
     local sets = {colors={'BackgroundColor3','BackgroundTransparency','TextColor3','TextTransparency'},font={'FontFace','TextSize'},border={'BorderSizePixel'},size={'Size'},corners={}}
     for _,k in l.what do for _,p in sets[k] do table.insert(props,p) end end
     local corner = donor:FindFirstChildOfClass('UICorner')
     if corner then bind(corner,corner.CornerRadius) end
     for _,p in props do bind(donor,p,donor[p]) end
-    local buttons = menuParts(frame)
-    local n = 0
-    for _,b in buttons do
+    -- Layout operates on direct children. Appearance also applies inside lists.
+    local total, n, square = 0, 0, {}
+    local target = if l.target then pick(l.target) else nil
+    if l.target and not target then return end
+    for _,b in frame:GetDescendants() do
+        if not b:IsA('GuiButton') then continue end
+        if target then
+            local name = l.name:lower()
+            if b.Name:lower()~=name and not (b:IsA('TextButton') and b.Text:lower()==name) then continue end
+            if b~=target then return stop('Which button called '..quote(l.name)..' in '..quote(frame.Name)..' should I change?') end
+        end
+        total += 1
         if b~=donor then
-            if not b:IsA('TextButton') then return stop(b.Name..' is a picture button. Should I leave it as it is?') end
+            if not b:IsA('TextButton') then return stop(quote(b.Name)..' is a picture button. Should I leave it as it is?') end
             local before = #writes
             for _,p in props do change(b,p,donor[p]) end
             local own = b:FindFirstChildOfClass('UICorner')
             if table.find(l.what,'corners') then
-                if (own==nil)~=(corner==nil) then return stop('Only some of these buttons have rounded corners. Should I match the colours and font alone?') end
-                if corner then change(own,'CornerRadius',corner.CornerRadius) end
+                if own and not corner then return stop('Only some of these buttons have rounded corners. Should I match the colours and font alone?') end
+                if corner and own then change(own,'CornerRadius',corner.CornerRadius)
+                elseif corner then
+                    bind(b)
+                    table.insert(square,b)
+                end
             end
-            if #writes>before then n += 1 end
+            if #writes>before or square[#square]==b then n += 1 end
         end
     end
-    say('All %d buttons in %s look alike now: %d took %s from %s, which stays as it was. Texts, positions and other menus as before.',#buttons,frame.Name,n,table.concat(l.what,', '),donor.Name)
+    if #square>0 then
+        extra += #square
+        table.insert(made,('%d new rounded corners'):format(#square))
+        local radius = corner.CornerRadius
+        table.insert(makes,function()
+            for _,b in square do
+                assert(not b:FindFirstChildOfClass('UICorner'))
+                local c = Instance.new('UICorner')
+                field(c,'CornerRadius',radius)
+                field(c,'Parent',b)
+            end
+        end)
+    end
+    if target then
+        if total~=1 then return stop('Which button called '..quote(l.name)..' in '..quote(frame.Name)..' should I change?') end
+        say('Only %s in %s matches %s on %s. Texts, positions and all other buttons as before.',quote(l.name),quote(frame.Name),quote(donor.Name),table.concat(l.what,', '))
+    else
+        say('All %d buttons in %s match on %s: %d changed. Copied from %s, which stays as it was. Texts, positions and other menus as before.',total,quote(frame.Name),table.concat(l.what,', '),n,quote(donor.Name))
+    end
 end
 
 function handlers.fit(l)
@@ -657,9 +737,9 @@ function handlers.fit(l)
         end
     end
     if l.panel then
-        say('%s was cut off by %d pixels on a phone. Now it is centred and all of it shows on phone, tablet and PC, its %d buttons %d pixels tall. Texts and other menus as before.',frame.Name,before[1],#buttons,height)
+        say('%s was cut off by %d pixels on a phone. Now it is centred and all of it shows on phone, tablet and PC, its %d buttons %d pixels tall. Texts and other menus as before.',quote(frame.Name),before[1],#buttons,height)
     else
-        say('The %d buttons in %s are %d pixels tall now.',#buttons,frame.Name,height)
+        say('The %d buttons in %s are %d pixels tall now.',#buttons,quote(frame.Name),height)
     end
 end
 
@@ -669,7 +749,7 @@ function handlers.sign(l)
     local face = sign:FindFirstChildOfClass('SurfaceGui')
     local label = face and face:FindFirstChildOfClass('TextLabel')
     bind(sign,sign.CFrame,sign.Size);bind(spawn,spawn.CFrame);bind(face,face.Face);bind(label,label.Text)
-    if l.letters then change(label,'TextColor3',Color3.fromHex(l.letters));say('The letters on %s are %s now.',sign.Name,l.letters) end
+    if l.letters then change(label,'TextColor3',Color3.fromHex(l.letters));say('The letters on %s are %s now.',quote(sign.Name),l.letters) end
     if l.backing then
         change(label,'BackgroundColor3',Color3.fromHex(l.backing));change(label,'BackgroundTransparency',0)
         say('The board behind them is %s now.',l.backing)
@@ -714,7 +794,7 @@ function handlers.sign(l)
                         change(label,'TextScaled',true)
                         touched[sign] = true
                         say('%s grew from %.1f by %.1f to %.1f by %.1f studs and its letters with it, about %.1f times as tall%s. Nothing stands between it and the spawn %d studs away. Same words, same colours, same spot.',
-                            sign.Name,old.X,old.Y,width,h,h/old.Y,if low>bottom+.01 then (', raised by %.1f so nobody bumps into it'):format(low-bottom) else '',distance)
+                            quote(sign.Name),old.X,old.Y,width,h,h/old.Y,if low>bottom+.01 then (', raised by %.1f so nobody bumps into it'):format(low-bottom) else '',distance)
                         facts.sign = {letters=hex(label.TextColor3),backing=hex(label.BackgroundColor3)}
                         return
                     end
@@ -735,8 +815,24 @@ function handlers.replace(l)
     local all, places = {}, {}
     for _,key in l.keys do
         local old = pick(key)
-        if not old or not inspect(old) then return end
+        if not old then return end
         table.insert(all,old)
+    end
+    local name, total, singles = all[1].Name, 0, 0
+    for _,o in workspace:GetDescendants() do
+        if o.Name==name and (physical(o) or container(o)) then
+            total += 1
+            if physical(o) then singles += 1 end
+        end
+    end
+    if not l.selected and total~=#all then
+        return stop(('I found %d called %s, including %d single parts. I cannot replace all of them together. Which models should I take?'):format(total,quote(name),singles))
+    end
+    for _,old in all do
+        if not old:IsA('Model') then
+            return stop(('I found %d called %s. This is %s, not a model. I left them alone. Which model should I replace?'):format(total,quote(old.Name),if physical(old) then 'a single part' else 'a folder'))
+        end
+        if not inspect(old) then return end
     end
     for _,old in all do
         local original, extent = old:GetBoundingBox()
@@ -764,8 +860,10 @@ function handlers.replace(l)
     end
     for _,p in places do table.insert(bound,tostring(p.pose)) end
     extra += 2*#places
-    table.insert(made,('%d %s go, %d %s come'):format(#places,all[1].Name,#places,source.Name))
-    say('Put %d copies of %s in place of every %s: same spots, same facing, on the ground and anchored. %s in storage is unchanged.',#places,source.Name,all[1].Name,source.Name)
+    table.insert(made,('remove %d %s, add %d %s'):format(#places,quote(name),#places,quote(source.Name)))
+    say('Replaced %d of %d called %s with %s of %s: same spots, same facing, on the ground and anchored. The model in storage is unchanged.%s',
+        #places,total,quote(name),if #places==1 then 'one copy' else #places..' copies',quote(source.Name),
+        if total>#places then (' %d others called %s stay as they are.'):format(total-#places,quote(name)) else '')
     table.insert(makes,function() for _,p in places do put(source,p.pose,p.parent,p.old) end end)
 end
 
@@ -913,10 +1011,10 @@ function handlers.row(l)
     if best.why['no ground'] then table.insert(left,'where the road has no ground beside it, such as on a bridge') end
     if best.why.crossing then table.insert(left,'where another road crosses') end
     extra += #best.list
-    table.insert(made,('%d copies of %s in a new folder %ss'):format(#best.list,source.Name,source.Name))
+    table.insert(made,('%d copies of %s in a new folder %s'):format(#best.list,quote(source.Name),quote(source.Name..'s')))
     say('%d copies of %s stand along %s on %s, spaced evenly, one every %s studs from one end to the other, %d studs off its edge, facing it, each on the ground and anchored.%s None stands in the road, in a crossing or in front of a door or sign. %s in storage is unchanged.',
-        #best.list,source.Name,way.Name,if best.sides==2 then 'both sides' else 'one side',if best.high-best.low<.1 then ('%.1f'):format(best.high) else ('%.1f to %.1f'):format(best.low,best.high),4,
-        if #left>0 then ' A step is left empty '..table.concat(left,' and ')..'.' else '',source.Name)
+        #best.list,quote(source.Name),quote(way.Name),if best.sides==2 then 'both sides' else 'one side',if best.high-best.low<.1 then ('%.1f'):format(best.high) else ('%.1f to %.1f'):format(best.low,best.high),4,
+        if #left>0 then ' A step is left empty '..table.concat(left,' and ')..'.' else '',quote(source.Name))
     table.insert(makes,function()
         local folder = Instance.new('Folder');folder.Name = source.Name..'s'
         for _,p in best.list do put(source,p[1]*offset,folder) end
@@ -1013,12 +1111,12 @@ function handlers.trail(l)
         end
     end
     local names = {}
-    for name in over do table.insert(names,name) end
+    for name in over do table.insert(names,quote(name)) end
     table.sort(names)
     extra += #poses
-    table.insert(made,('%d arrows in a new folder Arrows to %s'):format(#poses,to.Name))
+    table.insert(made,('%d arrows in a new folder %s'):format(#poses,quote('Arrows to '..to.Name)))
     say('%d arrows lie on the ground from %s to %s, one about every %d studs along a way of %d studs%s that I checked step by step%s%s%s%s. Each points along the way. They are bright yellow, 3 studs wide, anchored, and nobody trips over them.',
-        #poses,from.Name,to.Name,math.floor(length/#poses+.5),length,
+        #poses,quote(from.Name),quote(to.Name),math.floor(length/#poses+.5),length,
         if hops==0 and path[#path].at.Y-path[1].at.Y>4 then (', %d up by steps or stairs'):format(path[#path].at.Y-path[1].at.Y+.5) else '',
         if #names>0 then ' over '..table.concat(names,' and ') else '',
         if crossings>0 then (if bare>0 then (', past %d crossings, %d of them without an arrow'):format(crossings,bare) else (', with an arrow at each of the %d crossings'):format(crossings)) else '',
@@ -1088,7 +1186,8 @@ local function screens()
                     local w,h = screen(b.Size,fw,fh)
                     local bx,by = screen(b.Position,fw,fh)
                     local corner = b:FindFirstChildOfClass('UICorner')
-                    table.insert(rows,{round(x+bx-w*b.AnchorPoint.X),round(y+by-h*b.AnchorPoint.Y),round(w),round(h),b.Text,b.BackgroundColor3:ToHex(),b.TextColor3:ToHex(),corner and corner.CornerRadius.Offset or 0})
+                    local text = b:IsA('TextButton')
+                    table.insert(rows,{round(x+bx-w*b.AnchorPoint.X),round(y+by-h*b.AnchorPoint.Y),round(w),round(h),if text then b.Text else '',b.BackgroundColor3:ToHex(),if text then b.TextColor3:ToHex() else '000000',corner and corner.CornerRadius.Offset or 0})
                 end
                 menu[i] = {round(x),round(y),round(fw),round(fh),rows}
             end
@@ -1103,7 +1202,7 @@ for _,l in q.lines do
     if problem then return if problem=='moved' then 'TP:moved' else 'TP:ask:'..problem end
 end
 if #makes==0 and #writes==0 then return 'TP:same' end
-if #writes>10000 then return 'TP:ask:That is more than 10,000 changes at once. Which smaller group should I start with?' end
+if #writes+extra>10000 then return 'TP:ask:That is more than 10,000 changes at once. Which smaller group should I start with?' end
 for o in checked do
     if not safe(o) then return 'TP:ask:'..(o.Name:gsub('[%c?]',' '):sub(1,60))..' is locked or part of a package. Which other one should I use?' end
     breathe()
@@ -1128,21 +1227,43 @@ for o,id in checked do
     breathe()
 end
 for _,row in writes do if row[1][row[2]]~=row[3] then return 'TP:moved' end end
-if not localEdit() then return 'TP:moved' end
+if running:IsRunning() then return 'TP:playing' end
+if not localEdit() then return 'TP:local' end
+if not sameSelection(game:GetService('Selection'):Get()) then return 'TP:moved' end
 local history = game:GetService('ChangeHistoryService')
 local recording = history:TryBeginRecording(q.mark)
 if not recording then return 'TP:busy' end
+local playing = false
 local ok = pcall(function()
+    -- One history step, even for a whole city. After giving Studio a frame, check
+    -- the completed portion against the new values, and the rest against the old.
+    local removed = {}
+    if #writes>400 then
+        for _,w in writes do
+            if w[2]=='Anchored' then w[5] = w[1].CFrame end
+        end
+    end
     for i,row in writes do
+        if i>1 and (i-1)%400==0 then
+            task.wait()
+            playing = running:IsRunning()
+            assert(not playing and localEdit() and sameSelection(game:GetService('Selection'):Get()))
+            for o,id in checked do assert(removed[o] or identity(o)==id) end
+            for root,count in anchorGroups do assert(#root:GetDescendants()==count) end
+            for j,w in writes do
+                assert(matches(w[1][w[2]],if j<i then w[4] else w[3]))
+                if w[5] then assert(not w[1].Locked and w[1].CFrame==w[5]) end
+            end
+        end
         assert(row[1][row[2]]==row[3] and identity(row[1])==checked[row[1]])
         field(row[1],row[2],row[4])
-        if i%300==0 then task.wait();assert(localEdit()) end
+        if row[2]=='Parent' and row[4]==nil then removed[row[1]] = true end
     end
     for _,make in makes do make() end
     for _,row in writes do assert(matches(row[1][row[2]],row[4])) end
 end)
 history:FinishRecording(recording,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
-if not ok then return 'TP:failed' end
+if not ok then return if playing then 'TP:interrupted' else 'TP:failed' end
 local available, mark = history:GetCanUndo()
 if not available or mark~=q.mark then return 'TP:history' end
 return reply({done=true,world=picture(),screens=screens()})

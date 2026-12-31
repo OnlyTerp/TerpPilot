@@ -779,6 +779,7 @@ blank = "खाली जगह"
 "I could not see whether the step before that worked" = "पता नहीं चला कि पिछला कदम सफल हुआ या नहीं"
 
 [hi.cards]
+"Write this page and open it in your browser" = "यह पेज लिखें और इसे अपने ब्राउज़र में खोलें"
 "The page and your words go to {}" = "पेज और आपके शब्द {} को जाते हैं"
 "Nothing leaves this PC" = "इस पीसी से कुछ बाहर नहीं जाता"
 "Make a small game in a new folder and start it in your browser" = "एक छोटा गेम नए फ़ोल्डर में रखना और उसे ब्राउज़र में शुरू करना"
@@ -1156,6 +1157,7 @@ blank = "खाली जगह"
 "Take a step out of {}" = "{} से एक कदम हटाना"
 
 [hi.about]
+"I could not read all receivers. {}" = "मुझे सभी प्राप्तकर्ताओं के नाम पढ़ने में सफलता नहीं मिली। {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें:\n{}"
 "Save this input script in the project and attach it only to the new model" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें"
 "Copy the saved scene, sharing its external resources, and open the copy" = "सहेजे हुए सीन की कॉपी उन्हीं बाहरी संसाधनों के साथ बनाना और उसे खोलना"

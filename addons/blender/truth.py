@@ -178,6 +178,18 @@ def sizes(order, design, catalog):
                         ranged[id(item)] = [side, *values]
                     else:
                         wanted.setdefault(id(item), {})[side] = values[0] if len(values) == 1 else sum(values) / 2
+    scale = dict(tiny=.35, mini=.35, small=.55, little=.55, big=1.5, large=1.5, huge=2.2, giant=2.2, massive=2.2)
+    for item in design.get('items', []) if len(things) > 1 and design.get('arrange') != 'square' else ():
+        noun = dict(THINGS).get(item.get('model'), '(?!)')     # "a fire with little rocks": little beside the others
+        kinds = catalog.get(item.get('model'), {}).get('kinds', {})
+        usual = kinds.get(item.get('kind')) or next(iter(kinds.values()), None)
+        if usual and not wanted.get(id(item)) and not ranged.get(id(item)) and (
+                m := re.search(rf"\b({'|'.join(scale)}) (?:(?!and\b|with\b)[a-z]+ ){{0,2}}?(?:{noun})\b", text)):
+            k, size = scale[m[1]], item.pop('size', None)
+            item.pop('vary', None)
+            asked = size.get('height') if isinstance(size, dict) else None
+            fits = type(asked) in (int, float) and (.15 * usual[2] <= asked <= .75 * usual[2] if k < 1 else 1.2 * usual[2] <= asked <= 4 * usual[2])
+            item['size'] = dict(height=asked if fits else round(usual[2] * k, 3))      # the brain's own, if it says the same
     free = re.search(r'\b(?:tiny|small|little|mini\w*|big|large|huge|giant|massive|tall|short|low|wide|oversized|towering)\b', text)
     for item in design.get('items', []) + design.get('new', []):
         if ranged.get(id(item)):
@@ -244,7 +256,7 @@ def made_of(order, design, catalog):
 HAS = dict(door='door handle frame hinge', chest='lid lock padlock handle foot feet hinge', crate='lid', barrel='lid', house='roof chimney window door shutter step', well='roof bucket crank rope handle', cart='wheel handle', drone='propeller rotor leg camera eye antenna',
            windmill='sail door window roof', clocktower='roof door window clock', stall='awning roof', gazebo='roof step rail', sword='handle', axe='handle', hammer='handle spike', spear='handle tassel', scythe='handle', torch='handle', staff='handle',
            lantern='handle roof', chair='leg', table='leg', bench='leg', cauldron='leg handle', anchor='chain rope', boat='oar', crown='spike', trough='foot feet leg', bell='handle', spyglass='lens', key='handle', shield='handle spike', bow='string handle rope',
-           statue='carved', pedestal='carved step', rune='carved etched engraved', fountain='step', bridge='rail rope', sign='pole', tent='rope pole', fence='door', cactus='flower', campfire='log', scroll='seal ribbon handle', cone='stripe')
+           statue='carved', pedestal='carved step', rune='carved etched engraved', fountain='step', bridge='rail rope', sign='pole', tent='rope pole', fence='door', cactus='flower', campfire='log rock stone boulder flame fire', scroll='seal ribbon handle', cone='stripe')
 NAMED = (r'wings?|wheels?|roofs?|awnings?|chimneys?|windows?|doors?|handles?|lids?|padlocks?|locks?|legs?|antennas?|propellers?|cameras?|sails?|ropes?|buckets?|cranks?|flags?|chains?|spikes?|horns?|eyes?|feathers?|tassels?|sheaths?|scabbards?|'
          r'skulls?|vines?|ivy|cracked|cracks?|jagged|serrated|etched|engraved|engravings?|carvings?|carved|feet|ladders?|balcon(?:y|ies)|porch|shutters?|oars?|lens|dents?|dented|cobwebs?|barnacles?|bullet holes?|stairs?|bows? ?strings?|sloped|sloping|hilly|terraced')
 

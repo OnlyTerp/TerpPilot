@@ -715,6 +715,7 @@ blank = "mezera"
 "I could not see whether the step before that worked" = "Není vidět, jestli se předchozí krok povedl"
 
 [cs.cards]
+"Write this page and open it in your browser" = "Vytvořit tuto stránku a otevřít ji ve tvém prohlížeči"
 "The page and your words go to {}" = "Stránka a tvoje slova jdou k {}"
 "Nothing leaves this PC" = "Nic neopustí tento počítač"
 "Make a small game in a new folder and start it in your browser" = "Dát malou hru do nové složky a spustit ji v prohlížeči"
@@ -1092,6 +1093,7 @@ blank = "mezera"
 "Take a step out of {}" = "Odebrat krok z {}"
 
 [cs.about]
+"I could not read all receivers. {}" = "Nepodařilo se mi přečíst všechny příjemce. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Uložit tento vstupní skript do projektu a připojit ho jen k novému modelu:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Uložit tento vstupní skript do projektu a připojit ho jen k novému modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Zkopírovat uloženou scénu se stejnými externími zdroji a kopii otevřít"

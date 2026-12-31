@@ -88,7 +88,10 @@ def case(s, name, way):
         r = within(6, h.prompt); ok("the rules can be put together", r, "For practice." in str(r))
         r = within(6, ask, s, "practice word"); ok("another part works", r, r == ("done", "Practised."))
         for yes, says in (False, "Left alone."), (True, "Deleted."):
-            box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice ask")), daemon=True).start(); up = until(lambda: s.pending, 6); card = [m for m in seen if m["t"] == "hold"][-1:]; ok("the card asks", box, up and card and card[0]["what"] == "Delete the practice file")
+            box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice ask")), daemon=True).start()
+            # pending precedes publication. Wait for this card, not the identical one from the previous answer.
+            card = until(lambda: (p := s.pending) and next((m for m in reversed(seen) if m["t"] == "hold" and m["of"] == p["card"]["of"]), None), 6)
+            ok("the card asks", card, card and card["what"] == "Delete the practice file")
             time.sleep(.05); early = bool(p.did[len(box) + yes:]) and not box; s.answer(yes, "click"); until(lambda: box, 12); ok("yes is yes and no is no", box, box and box[0][1] == says and not early and s.pending is None)
         n = p.stops; box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice long")), daemon=True).start(); until(lambda: s.terppilot.serving and p.at == "long", 4); t = time.time(); r = within(6, s.stop); t = time.time() - t; until(lambda: box, 8); ok("stop stops", (r, round(t, 2), box), r is None and t < QUICK * soak.SLOW and p.stops > n and box and box[0][0] == "stopped")
         s.timers.add(1, "tea"); ok("a timer rings", seen[-3:], until(lambda: [m for m in seen if m["t"] == "ring"], 6)); within(4, s.quieted)

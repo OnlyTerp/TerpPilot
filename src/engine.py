@@ -28,6 +28,7 @@ from pathlib import Path
 import psutil
 
 import codepatch
+import door
 import editorlink
 import enginewords as say
 import editorwords
@@ -193,6 +194,11 @@ def project(pid):
 SEEN = {"position", "rotation", "rotation_degrees", "scale", "visible", "text", "modulate", "color", "z_index", "autoplay", "volume_db", "size", "speed", "wait_time", "autostart", "one_shot", "texture", "stream", "collision_layer", "collision_mask", "zoom", "energy", "light_energy"}
 
 
+@functools.cache
+def helper_digest():
+    return hashlib.sha256(HELPER.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 class Editor:
     """One open project."""
 
@@ -209,6 +215,12 @@ class Editor:
 
     def ready(self):
         return self.engine == "godot" and (self.box / f"{self.pid}.here").is_file()
+
+    def current(self):
+        try:
+            return json.loads((self.box / f"{self.pid}.here").read_bytes()) == dict(pid=self.pid, digest=helper_digest())
+        except (OSError, ValueError):
+            return False
 
     def ask(self, act, wait=8, still=lambda: False, **data):
         """One question to the helper, and its answer. Godot looks for it with every picture it draws."""
@@ -823,6 +835,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
+        if e.engine == "godot" and step.get("act") not in ("leave", "stop", "read", "uses") and e.ready() and not e.current():
+            self.renew(e)
         if step.get("act") in ("edit", "repair"):
             return self.edit(e, window, repair=step["act"] == "repair")
         some = step["steps"] if step.get("act") == "each" else [step]
@@ -885,6 +899,62 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         key = hashlib.sha256(os.fsencode(os.path.normcase(e.folder.resolve()))).hexdigest()
         return self.host.data / "addons-data" / "godot" / key
 
+    def renew(self, e):
+        """Reload only our script. Never close the editor, save its scenes or change project settings."""
+        folder = e.folder / "addons/terppilot"
+        path = folder / "plugin.gd"
+        marker = self.offered(e).with_suffix("." + helper_digest())
+        if marker.exists():
+            raise pc.Unmatched("use the editor without updating my helper")
+        changed = "The Godot project or helper changed. I didn't send the edit."
+        def installed():
+            if (path.resolve() != e.folder.resolve() / "addons/terppilot/plugin.gd"
+                    or pc.bytes_of(folder / "plugin.cfg") != CARD.encode()
+                    or not e.ready()):
+                raise Trouble(changed)
+            return pc.bytes_of(path)
+        before = installed()
+        if not before or not before.replace(b"\r\n", b"\n").startswith(b"@tool\nextends EditorPlugin\n## TerpPilot"):
+            raise Trouble("I don't recognize the helper in this project. Check addons/terppilot first.")
+        def target():
+            if self.halt or [x.pid for x in editors() if x.folder.resolve() == e.folder.resolve()] != [e.pid]:
+                raise Trouble(changed)
+            look = e.ask("look", still=lambda: self.halt)
+            if look.get("script") == "res://addons/terppilot/plugin.gd":
+                raise Trouble("Close the helper script in Godot before updating it.")
+            return look["scene"], look["chosen"], look["root"]
+        original = target()
+        yes = self.host.approve(f"Update my small helper in the Godot project {e.folder.name}",
+                                f"Replace {path} with the bundled script and reload it. I keep the previous script and leave the scene open.")
+        if yes is not True:
+            if not self.halt and not getattr(getattr(self.host, "s", None), "unanswered", False):
+                pc.keep(marker, "")
+            raise Declined("I left the project as it is")
+        if target() != original or installed() != before:
+            raise Trouble(changed)
+        new = HELPER.read_bytes()
+        if hashlib.sha256(new.replace(b"\r\n", b"\n")).hexdigest() != helper_digest():
+            raise Trouble(changed)
+        if before != new:
+            backup = marker.with_suffix("." + hashlib.sha256(before).hexdigest() + ".gd.bak")
+            pc.keep(backup, before)
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                staged = Path(tmp) / "script"
+                pc.keep(staged, new)
+                def replace():
+                    if (self.halt or door.left() or installed() != before or pc.bytes_of(backup) != before
+                            or pc.bytes_of(staged) != new):
+                        raise Trouble(changed)
+                    staged.replace(path)
+                pc.patient(replace)
+        e.ask("scan", 30, still=lambda: self.halt)
+        stamp = e.ask("version", still=lambda: self.halt)
+        if (stamp != dict(pid=e.pid, digest=helper_digest()) or not e.current()
+                or installed() != new or target() != original):
+            raise Trouble(changed)
+        self.kinds.pop(e.pid, None)
+        self.observed = None
+
     def helped(self, e):
         """The editor with the helper in it. The first time it asks him, and Godot starts again."""
         if e.ready():
@@ -917,7 +987,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         p = subprocess.Popen([e.exe, "--path", str(e.folder), "--editor"], cwd=e.folder, creationflags=0x8 | 0x200, close_fds=True)
 
         def up():
-            return next((x for x in editors() if os.path.normcase(str(x.folder)) == os.path.normcase(str(e.folder)) and x.ready()), None)
+            return next((x for x in editors() if os.path.normcase(str(x.folder)) == os.path.normcase(str(e.folder)) and x.current()), None)
         new = self.waited(up, 90)
         if not new:
             raise Trouble("Godot started, but my helper does not answer in it" if p.poll() is None else "Godot did not start again")

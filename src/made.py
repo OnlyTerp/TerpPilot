@@ -105,7 +105,6 @@ def heard(pilot, step, back):
         row = of(pilot).note("file", m[1], path=str(Path.home() / "TerpPilot Exports" / m[1]), of=(re.search(r"(?i)copy of ([\w. -]+?),", str(back)) or ["", ""])[1], size=size and size[0].split(", scale")[0])
         if "Y up, -Z forward, bottom centre." in back:
             row["model"] = "Roblox" if m[1].endswith(".gltf") else "Godot"
-            row["auto"] = "Sized for a 1.8 metre player." in back
             row["prop"] = "Static prop." in back
             if clips := re.search(r"Rig with ([^.]+)\. ", back):
                 row["plays"] = clips[1]

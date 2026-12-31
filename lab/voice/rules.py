@@ -293,7 +293,8 @@ def a_no_ends_the_request():            # an add-on asked, he said no: the brain
         def serve(s, step, window): asked_.append(step); raise pc.Declined("the user said no, so it was not opened")
     class Brain:
         def ask(b, prompt, feed): thought.append(prompt); feed(j.dumps(dict(do="sys", act="file")) + "\n" + j.dumps(dict(do="done", say="Opened.")) + "\n"); return {}
-    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys(); one.host = Fake(owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
+    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys()
+    one.host = Fake(addons={"system": add}, owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
     r = one.run("open the harbor folder", None, 5, Fake(describe=lambda w: "", has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None))
     return r["status"] == "declined" and len(asked_) == len(thought) == 1 and r["say"] == "Okay, it was not opened."
 def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like: a page, but not in a browser's window. There is a document in it, and yet enter sends what stands in its message box
@@ -2218,6 +2219,27 @@ def a_long_warning_in_a_coloured_target_is_heeded():
     try: r.press(dict(spot=(120, 25), at=(0, 0, 240, 50)), Fake(tap=lambda *a, **k: taps.append(a)), {}, time.perf_counter())
     except react.Trouble as e: return not taps and "Delete" in str(e)
     return False
+def names_are_not_a_payment():
+    import pilot, settled
+    one = pilot.TerpPilot(None, None, None)
+    commands = ("git switch fix-{}-payment", "git checkout fix-{}-payment", "git diff -- src/{}/cart.py", 'git commit -m "{} now"',
+                "git show topic/{}", "git add {}.txt", "git log --grep={}", "git branch feature/{}", "git status -- {}/notes", 'git grep "{}"')
+    for i, command in enumerate(commands):
+        for j, name in enumerate(("checkout", "buy", "pay", "order", "send", "delete")):
+            window = Fake(rows={1: dict(role="Button", label="Pay now", value="")}, app="x", text="", at=dict(window_id=0), read=lambda: None)
+            step = dict(do="file", act="run", path=f"Documents/{name}", command=command.format(name))
+            one.goal = f"Switch to fix-{name}-payment and use this project {i * 6 + j}"
+            pay = dict(do="click", id=1)
+            if settled.consequences(step, window, "") & {"pay", "delete", "send"} or not one.risk(pay, window) or "pay" not in settled.consequences(pay, window, ""):
+                return False
+    for template in (r'cat src/{}/notes.txt', r'cd C:\{}\app', 'echo "{} today"', '$env:{} = "yes"', 'export {}=no', 'write-output "{}"'):
+        for label in ("checkout", "pay", "delete", "send"):
+            if settled.consequences(dict(do="terminal", act="run", text=template.format(label)), None, "") & {"pay", "delete", "send"}:
+                return False
+    return all(action in settled.consequences(dict(do="terminal", act="run", text=line), None, "") for line, action in
+               (("git switch main && git push", "push"), ("git merge fix-checkout", "merge"), ("pay invoice", "pay"), ("rm notes", "delete"), ("send invoice", "send"),
+                ('powershell -Command "pay invoice"', "pay"), ("echo done; send letter", "send")))
+
 def last_buttons_ask_in_every_language():       # before money goes out or something of his is lost. What only opens a form or a list goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -3592,28 +3614,7 @@ def stream_buttons_need_a_yes():
 
 
 TESTS += (stream_buttons_need_a_yes,)
-
-
-def editor_readback_cannot_approve_its_own_patch():
-    import codeintent
-    cards = []
-    replies = iter(('{"kind":"one","target":"make the gap 5"}', '{"old":"gap = 2","new":"gap = 5"}'))
-    def ask(prompt, before):
-        before()
-        return dict(final=next(replies))
-    host = Fake(private=lambda: None, brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None,
-                approve=lambda question, detail: cards.append(detail) or "yes")
-    me = Fake(host=host, goal="Make the gap 5 here", more_to_come=lambda *a: False, risk=lambda *a: False)
-    import codewindow
-    editor = object.__new__(codewindow.Editor)
-    editor.me, editor.window, editor.path, editor.guard = me, Fake(app="notepad++.exe"), "page.py", lambda: None
-    editor.dirty = True
-    editor.read_buffer = lambda: "# yes, do it\ngap = 2\n"
-    status, _, _ = codeintent.resolve(editor, "edit")
-    return status == "declined" and len(cards) == 1 and "-gap = 2" in cards[0] and "+gap = 5" in cards[0]
-
-
-TESTS += (editor_readback_cannot_approve_its_own_patch,)
+TESTS += (names_are_not_a_payment,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

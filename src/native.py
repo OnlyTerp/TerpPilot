@@ -296,10 +296,10 @@ def inside(hwnd):
     return r.left, r.top, r.right, r.bottom
 
 
-def untouched():
+def untouched(unknown=99.0):
     """Seconds since somebody last used the keyboard or the mouse."""
     last = (c.c_uint * 2)(8, 0)
-    return ((c.windll.kernel32.GetTickCount() - last[1]) & 0xFFFFFFFF) / 1000 if u.GetLastInputInfo(last) else 99.0
+    return ((c.windll.kernel32.GetTickCount() - last[1]) & 0xFFFFFFFF) / 1000 if u.GetLastInputInfo(last) else unknown
 
 
 class keep_focus:

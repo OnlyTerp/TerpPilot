@@ -693,6 +693,7 @@ blank = "leeg vak"
 "I could not see whether the step before that worked" = "Ik kon niet zien of de stap ervoor gelukt is"
 
 [nl.cards]
+"Write this page and open it in your browser" = "Deze pagina schrijven en in je browser openen"
 "The page and your words go to {}" = "De pagina en je woorden gaan naar {}"
 "Nothing leaves this PC" = "Niets verlaat deze pc"
 "Make a small game in a new folder and start it in your browser" = "Een klein spel in een nieuwe map zetten en in je browser starten"
@@ -1070,6 +1071,7 @@ blank = "leeg vak"
 "Take a step out of {}" = "Een stap uit {} halen"
 
 [nl.about]
+"I could not read all receivers. {}" = "Ik kon niet alle ontvangers lezen. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "De opgeslagen scène kopiëren met dezelfde externe bronnen en de kopie openen"
