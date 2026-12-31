@@ -121,7 +121,7 @@ def plan(host, request, file, text, guard, *, part=None, near='', **cursor):
 def renamed(edit, request, text, line=None, bounded=False):
     """He gave both names, so the edit is held to them: nothing else is renamed, and none of its places in that function is forgotten.
     bounded: the edit went through function() already."""
-    hit = re.match(r'(?i)\W*(?:please )?(?:in (?:this|the) (?:function|method|file) )?(?:(?:in the )?(?:function |method )?\w+ )?rename (?:the )?(?:variable |parameter |argument |name )?`?(\w+)`?(?: in (?:this|the) (?:function|method|file))? to `?(\w+)`?(?=\W|$)', request)
+    hit = re.match(r'(?i)\W*(?:please )?(?:in (?:this|the) (?:function|method|file) )?(?:(?:in (?:the )?)?(?:function |method )?\w+ )?rename (?:the )?(?:variable |parameter |argument |name )?`?(\w+)`?(?: in (?:this|the) (?:function|method|file))? to `?(\w+)`?(?=\W|$)', request)
     if not isinstance(edit, tuple) or not hit or not (name := re.compile(rf'(?<!\w){hit[1]}(?!\w)')).search(text):
         return edit
     old, new, say = edit

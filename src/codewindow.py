@@ -149,16 +149,18 @@ TRIES = 3               # so often the old words alone are marked, then all of t
 ROWS = 25               # up to so many lines are marked line by line, which leaves the rest of the file alone. For more it is all of it
 READS = frozenset({'ctrl+a', 'ctrl+c', 'left', 'ctrl+z', 'ctrl+y'})
 UNDOS = 60              # so many steps back are looked at for the text from before
+# He is told these whole only up to 160 letters, see plain.failed
 TYPED = 'You typed while I was writing. Your file is as before; type that again.'
-USED = 'You used the window while I was writing, so I stopped. Your file is as before. If you typed just then, type it again.'
-OTHER = 'Something came in between while I was writing, and your file is NOT as it was. Press Ctrl+Z in VS Code until it is right, and look at it before you save.'
-UNKNOWN = 'Something came in between while I was writing, and I could not look at your file again. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
-SAVED = ' The saved copy on disk is different, so look at it before you save.'
+BEFORE = 'You used the window meanwhile, so I stopped. Your file is as before.'
+USED = BEFORE + ' If you typed, type it again.'
+BOXED = ' What you typed went into the Go to Line box, so type it again.'
+STAYED = 'You typed meanwhile, so I left my change out. Nothing of your file is gone. Look whether all you typed is there, and in its place.'
+PARTLY = 'You typed while I was reading, so I stopped. Look whether all you typed is there. Nothing else is changed.'
+OTHER = 'Your file is NOT as it was: something came in while I was writing. Press Ctrl+Z in VS Code until it is right, before you save.'
+UNKNOWN = 'I could not look at your file again after writing. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
+SAVED = ' The saved copy on disk differs from it.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
-STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
-PARTLY = 'You typed while I was reading your file, so I stopped. Nothing else in it is changed, but look whether what you typed is there.'
-BOXED = ' What you typed just then went into the Go to Line box of VS Code, so type that again.'
 
 
 def grown(text, was):
@@ -391,14 +393,14 @@ class Editor:
                 raise letgo.Halt() from e
             if how == 'new':
                 result = self.finish()
-                more = (WITHOUT if undone else BOXED if self.boxed else AFTER) if his else ''
+                more = (WITHOUT if undone else BOXED if self.boxed else AFTER) + self.on_disk(self.base, self.known, self.target) if his else ''
                 if result and more:
                     result = result[0], result[1] + more, *result[2:]
                 elif more:
                     self.me.emit('note', text=more.strip())
                 return result
             if how == 'grown':
-                raise small.Which(STAYED + (WITHOUT if undone else BOXED if self.boxed else '') + self.on_disk()) from e
+                raise small.Which(STAYED) from e
             if how == 'partly':
                 raise small.Which(PARTLY) from e
             if how == 'kept':
@@ -407,7 +409,7 @@ class Editor:
             if not how:
                 raise small.Which(self.unproven) from e
             if his:
-                raise small.Which((TYPED if undone else 'You used the window while I was writing, so I stopped. Your file is as before.' + BOXED if self.boxed else USED) + self.on_disk()) from e
+                raise small.Which(BEFORE + BOXED if self.boxed and not undone else (TYPED if undone else USED) + self.on_disk(self.known)) from e
             if isinstance(e, Broken):
                 raise pc.Trouble('Something came in between while I was writing. The file is as it was.') from e
             raise
@@ -446,7 +448,7 @@ class Editor:
         if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
             self.known, self.sure, taken = self.got, True, True         # it was copied whole while he typed, and his first letters can be in it already
         with letgo.through():
-            while undone <= UNDOS and misses < 25 and time.monotonic() < end:
+            while undone <= UNDOS and misses < 40 and time.monotonic() < end:
                 try:
                     if not self.quiet(end):
                         break
@@ -493,8 +495,8 @@ class Editor:
                     self.key('ctrl+z', self.free)
                     undone += 1
                 except Exception:               # it did not answer, or something lies over it
-                    misses += 5
-                    letgo.pause(.2)
+                    misses += 1
+                    letgo.pause(.25)
             try:
                 for _ in range(undone):         # what is older than this job is his and comes back
                     self.key('ctrl+y', self.free)
@@ -504,12 +506,12 @@ class Editor:
                 pass
         return None, undone
 
-    def on_disk(self):
-        """What he typed can have been saved, by VS Code itself or by him."""
-        if self.stored is None or self.stored != self.known:
+    def on_disk(self, *fine):
+        """What he typed over his file can have been saved, by VS Code itself or by him."""
+        if self.stored is None:
             return ''
         end = time.monotonic() + 2
-        while openfile.on_disk(self.path) != self.stored:
+        while (now := openfile.on_disk(self.path)) not in (None, *fine) and not any(x and grown(now, x) for x in fine):
             if time.monotonic() > end:
                 return SAVED
             time.sleep(.05)

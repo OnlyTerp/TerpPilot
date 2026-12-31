@@ -280,7 +280,7 @@ class Moments(unittest.TestCase):
                         if gone and kind != 'a formatter':
                             self.assertTrue(code.ate, 'nothing had to go for what he typed, and it was taken out all the same')
                         if gone:
-                            self.assertRegex(say, 'type that again|type it again|look whether what you typed is there')
+                            self.assertRegex(say, '(?i)type that again|type it again|look whether (?:what|all) you typed is there')
                         if 'as before' in say and getattr(codewindow, 'AFTER', '-') not in say:
                             self.assertEqual(code.text.replace('Y', '', 1), old)
                         self.assertNotIn('NOT as it was', say)
