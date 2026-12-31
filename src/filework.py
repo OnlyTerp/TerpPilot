@@ -101,6 +101,7 @@ After list, read and run write look: the answer comes next turn. change and writ
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
+        self.wrote = {}                             # scripts of its own in scratch that he has not said yes to
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -256,6 +257,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"I could not write {path.name}")
         self.seen[key] = raw
         if base == self.scratch():
+            self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
             return
         if was is not None:
             self.first[key] = was, raw
@@ -464,9 +466,14 @@ After list, read and run write look: the answer comes next turn. change and writ
         return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
 
     def script(self, argv):
-        """What the planner itself wrote and is about to run: he sees that too, not only its name."""
-        own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
-        return "".join(f"\n{Path(p).name}:\n{Path(p).read_text('utf-8', 'replace')[:2500]}" for p in dict.fromkeys(own))
+        """What the planner itself wrote and what may run now, whatever the command calls it: he sees that too, not only a name. Each file with its bytes."""
+        own = [Path(p) for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
+        return {p: p.read_bytes() for p in dict.fromkeys([*own, *self.wrote]) if p.is_file()}
+
+    @staticmethod
+    def told(path, raw):
+        text = raw.decode("utf-8", "replace")
+        return f"\n{path.name}:\n{text[:6000]}" + (f"\n... and {len(text) - 6000} more letters that you do not see here" if len(text) > 6000 else "")
 
     def run(self, step, path, base):
         import playtest
@@ -478,9 +485,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        code = self.script(argv)
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{"".join(self.told(*x) for x in code.items())}"):
             raise Declined("he does not want that run")
         pilot.check()
+        if self.script(argv) != code:
+            raise Trouble("the script was changed while he was asked, so it did not run")
+        self.wrote.clear()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()

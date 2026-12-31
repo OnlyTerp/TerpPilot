@@ -1590,9 +1590,15 @@ def unwrite(host, receipt):
         if not host.approve(receipt["ask"], str(path)):
             raise PermissionError(path.name)
         same()
+    if old is None:                             # a new file goes where he can get it back from, or it stays
+        import system
+        try:
+            system.bin_takes([str(path)])
+        except pc.Trouble as e:
+            raise Left(f"{str(e).rstrip('.')}.") from e
     try:
         if old is None:
-            path.unlink()
+            system.recycle(str(path))
         else:
             register.replace(path, old, same)
     except (PermissionError, pc.Trouble) as e:  # Windows, and not he: a program has it open. It can still go back later

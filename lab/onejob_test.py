@@ -242,8 +242,6 @@ class Gives(ledger_test.Lab):
     )
 
     def looks(self, goal, *plans, lies=None):
-        import os
-        from pathlib import Path
         import system
         home = ledger_test.HOME / "folders"
         for name, text in (self.LIES if lies is None else lies).items():
