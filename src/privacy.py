@@ -14,6 +14,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import cua_caps
 import meter
 import parts
 import pc
@@ -305,6 +306,16 @@ def program(pid):
 
 names = Names()                 # the session puts his file here
 CLOSED = "it is private: he asked for {} to be left alone"
+
+
+def excluded_apps():
+    """The programs the driver itself is told to keep out of every picture and every click: his private list and the password managers, except those he opened again
+    ("not Bitwarden"). Sites on his list stay with Names. Raises Trouble when the list cannot be read: then nothing is pushed, and Names already refuses everything."""
+    with names.lock:
+        if names.all() is names.UNREAD:
+            raise Trouble("I could not read the private list")
+        listed, free = list(names.list), set(names.free)
+    return cua_caps.excluded_names(listed, free)
 
 
 # ---- what is on disk ---------------------------------------------------------
