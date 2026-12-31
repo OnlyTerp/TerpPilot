@@ -7891,6 +7891,9 @@ class TerpPilot:
                 self.warned.add("look first")
                 sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
                 trouble, kind, fault = why, None, False
+            if kind in ("fail", "ask", "done") and not trouble and "press it" not in self.warned and calls < turns and scenekeys.fits(self.window) and scenekeys.UNABLE.search(str(ending.get("say") or ending.get("text") or ending.get("question") or "")):
+                self.warned.add("press it")             # once: it took the window for one that hears no clicks
+                trouble, kind, fault = scenekeys.PRESS, None, False
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
                 if looking := recovery.advance(self, ending, bool(desktop) and not restrict_web):

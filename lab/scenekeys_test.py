@@ -55,6 +55,12 @@ class Rows(unittest.TestCase):
                 with patch.object(scenekeys.native, 'title', return_value=title), self.assertRaises(pc.Trouble):
                     scenekeys.serve(host, step, window)
 
+    def test_giving_up_on_clicks(self):
+        for said in ("I can't click the Material tab in the Properties panel.", "I can't set that from here: the window doesn't take my clicks", "I can't reliably pick the bottom face", "I can't reach that control from here"):
+            self.assertTrue(scenekeys.UNABLE.search(said), said)
+        for said in ('The cube is now half its size.', 'Which box do you mean?', 'The camera is selected.'):
+            self.assertFalse(scenekeys.UNABLE.search(said), said)
+
     def test_what_only_shows(self):
         for row in ('shift+z', 'numpad7', 'numpad0', 'n', 'space'):
             self.assertTrue(scenekeys.only_shows(dict(keys=row)), row)

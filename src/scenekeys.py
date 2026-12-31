@@ -24,6 +24,10 @@ TAKES_AWAY = re.compile(r"(?i)\b(?:delet\w+|remov\w+|get(?:s|ting)? rid|clear|cl
 MAIN = re.compile(r" - Blender \d")            # "(Unsaved) - Blender 4.5.3 LTS". The windows for files and settings are called otherwise
 
 
+UNABLE = re.compile(r"(?i)\b(?:can(?:'t|not)|could(?:n't| not)|doesn't|not able to|unable to) (?:\w+ ){0,2}?(?:click|type|press|reach|aim|take|open|select|pick|see|add|set)\b")
+PRESS = 'You can press everything there: {"do":"scene","at":[x,y],"click":"what it is"} with its middle in the picture, then look, then press or type further. Do that now instead of telling him how'
+
+
 def fits(window):
     return bool(window) and not hasattr(window, "tap") and native.kind((getattr(window, "at", None) or {}).get("window_id") or 0) == GHOST
 
@@ -32,14 +36,15 @@ def note(window):
     """For the brain, while Blender is in front."""
     if not fits(window):
         return ""
-    return ('\nBlender draws its window itself: set, type, key and menu do not reach it. Do what a person does with the keyboard, the whole row in one step: {"do":"scene","keys":"s z 2 enter"}. '
+    return ('\nBlender draws its window itself: only the step scene reaches all of it, with real keys and real clicks. Use it in place of set, type, key, menu and point. The whole row in one step: {"do":"scene","keys":"s z 2 enter"}. '
             'It is about what is selected, and the pointer goes over the scene by itself. Rows that are right:\n'
             'g x 3 enter (move 3 on x; - before a number is the other way); s 0.5 enter; s z 2 enter; r z 45 enter; shift+d x 3 enter (a copy, 3 to the right); f2 "Table" enter (name); x enter (delete); '
             'shift+a "cone" enter (add a mesh, light or camera by its full name: "uv sphere", "point"); f3 "shade smooth" enter (any command by its English name in the menus, when no key is known); tab (edit mode and back); a (all), alt+a (none); '
             'h (hide), alt+h (show all), numpad/ (only the selected, and back); ctrl+2 (subdivision surface, level 2); ctrl+a s (apply scale); f3 "bevel" enter (a modifier by its own name, also "solidify", "mirror"); f3 "track to" enter (the first selected looks at the last one); ctrl+p enter (the last selected becomes the parent); shift+z (wireframe and back); numpad1 (front), numpad3 (right), numpad7 (top), numpad0 (camera), numpad5 (perspective); '
             'n (side panel), space (play and stop), shift+left (first frame), ctrl+z (undo).\n'
             'Something else than what is selected: first click its name in the list at the top right, then the row in the next answer. A number in a panel: {"do":"scene","id":12,"keys":"ctrl+a 200 enter"} with the number of its box, or "at":[412,300] in the picture; the box is double-clicked first. '
-            'A tab, an eye or another small picture without words, which click refuses: {"do":"scene","id":12,"click":"the wrench tab"}, also with "at"; keys may follow, and "with":"ctrl" adds a name of the list to what is selected. Never send him to click it himself before you tried that. '
+            'Everything in the panels and lists can be pressed: a tab, an icon, an eye, an arrow, a color box, a face of the mesh: {"do":"scene","at":[1180,412],"click":"the wrench tab"}, with its middle in the picture or its number "id" and then look at what opened. The tabs of the selected thing are the column of small pictures at the left edge of the properties: wrench is modifiers, green is its data (the power of a lamp, the lens of a camera), the red ball is the material, orange is the object. '
+            'keys may follow a click, and "with":"ctrl" adds a name of the list to what is selected. Do not say that you cannot click there: press it. '
             'After each row look at the picture. When it shows what he wanted, end with done and no expect: the picture cannot be checked for words.')
 
 
@@ -62,7 +67,7 @@ def read(text):
         else:
             raise pc.Trouble(f"{word!r} is no key that is pressed in a scene")
     if not 0 < len(out) <= MOST:
-        raise pc.Trouble('scene needs "keys", such as "r z 45 enter"')
+        raise pc.Trouble('scene needs "keys", such as "r z 45 enter", or "click":"what it is" with "at":[x,y] to press something once')
     return out
 
 

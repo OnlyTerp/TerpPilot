@@ -174,6 +174,7 @@ class Files(list):
     """Files that were listed, as long as nothing made plain rows of them."""
     top = None
     long = names = False
+    kept = 0                    # so many are there and are not told: .git, .env and such
 
     def rows(self):
         name = lambda p: str(p.relative_to(self.top)) if self.top else p.name
@@ -238,6 +239,7 @@ def listing(command, words, folder):
             return None
         out.top = out.top or (top if len(names) == 1 and top.is_dir() else folder)
         out += listed(top, bool(got.get("recurse")), bool(got.get("force") or got.get("hidden"))) if top.is_dir() else [top]
+    out.kept = sum(bool(PRIVATE.search(p.name)) for p in out) if not kind and "depth" not in got else 0
     out[:] = [p for p in out if (not kind or fnmatch.fnmatch(p.name.casefold(), kind.casefold())) and not ("file" in got and p.is_dir()) and not ("directory" in got and not p.is_dir())
               and not PRIVATE.search(p.name)]
     if "depth" in got:
@@ -358,6 +360,9 @@ SORTS = dict(length=lambda p: p.lstat().st_size, lastwritetime=lambda p: p.lstat
 EACH = re.compile(r"\|\s*(?:foreach-object|foreach|%)\s+(?:\{\s*\$(?:_|psitem)\.(line|name|fullname)(?:\.trim\(\))?\s*\}|-membername\s+(line|name|fullname))\s*(?=\||;|\n|$)", re.I)
 
 
+FORMED = re.compile(r"""\|\s*(?:foreach-object|foreach|%)\s+\{\s*"(?:\$\(\$_\.(?:path|filename|linenumber|line)(?:\.trim\(\))?\)|[\s:,|()\-])+"\s*\}""", re.I)          # a match written out his way: file, line and text
+
+
 def words_of(line):
     """[[["git", "log"], ["measure-object", "-line"]], [["git", "status"]]]: commands after each other, each with what it is piped into. Nothing for anything that only a shell knows."""
     out, at = [[[]]], 0
@@ -463,6 +468,7 @@ def plan(line, folder):
         if re.search(r"(?i)\| *(?:measure-object|measure)\b[^|]*$", m[1]):
             return inner
         return [(line, (lambda: [str(len(show()))]) if what in ("count", "length") else show)] if what in ("count", "length") or re.match(r"(?i)(?:get-command|gcm|get-location) ?", m[1]) else None
+    line = FORMED.sub(r"| each-one line ", line)
     commands, out = words_of(EACH.sub(lambda m: f"| each-one {(m[1] or m[2]).casefold()} ", line)), []
     if not commands or len(commands) > 5:
         return None
@@ -473,7 +479,7 @@ def plan(line, folder):
                 got = None if got is None else stage(words, got, folder)
             if got is None:
                 return None
-            out.append((" | ".join(" ".join(x) for x in command), got.rows if isinstance(got, Files) else got))
+            out.append((" | ".join(" ".join(x) for x in command) + (f" ({got.kept} more there with a private name, not listed)" if isinstance(got, Files) and got.kept else ""), got.rows if isinstance(got, Files) else got))
     except (OSError, ValueError):
         return None
     return out

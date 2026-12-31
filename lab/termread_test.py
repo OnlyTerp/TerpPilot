@@ -46,6 +46,8 @@ Get-ChildItem -Recurse -Filter *.py | Get-Content | Measure-Object -Line
 git config user.name; git config user.email
 Get-Content .gitignore
 Test-Path .gitignore
+git branch -vv -a
+Get-ChildItem docs -Recurse -File | Select-String -Pattern setup | ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
 git log --branches --not --remotes --oneline'''.splitlines()
 ASKS = r'''git push
 git fetch --dry-run
@@ -169,6 +171,10 @@ class Lines(unittest.TestCase):
         for line in ('$PSVersionTable = 3', '$PSVersionTable; rm x', '$env:TOKEN'):
             self.assertIsNone(frontterm.shell_version(line, shell), line)
         self.assertIsNone(frontterm.shell_version('$PSVersionTable', ((1, 0, 'bash'),)))
+
+    def test_what_is_kept_back_is_said(self):
+        self.assertIn('1 more there with a private name', termread.plan('Get-ChildItem -Force', self.at)[0][0])
+        self.assertNotIn('private', termread.plan('Get-ChildItem', self.at)[0][0])
 
     def test_he_only_wants_it_typed(self):
         for text in ('type git status but don\'t run it', 'Type git log --oneline', 'just write git status there'):
