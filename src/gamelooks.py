@@ -82,7 +82,7 @@ LOOKS = {
     'bird': ('sky', bird(), 'sparrow robin pigeon bluebird parrot toucan flapper'),
     'chick': ('yellow', bird('p .72,-.4 1,-.26 .72,-.14 orange'), 'chicken duckling hen rooster'),
     'duck': ('yellow', bird('e .86 -.22 .26 .1 orange'), 'goose swan'),
-    'owl': ('brown', bird('p .5,-.3 .62,-.08 .4,-.18 orange', 'c .3 -.4 .2 white; c .62 -.4 .18 white; c .32 -.4 .1 ink; c .62 -.4 .09 ink; p .08,-.62 .1,-1 .35,-.7 1; p .5,-.7 .75,-1 .78,-.58 1'), ''),
+    'owl': ('brown', 'l -.25 .75 -.25 1 .13 orange @a; l .25 .75 .25 1 .13 orange @b; p -.62,-.5 -.58,-1 -.18,-.78 1; p .62,-.5 .58,-1 .18,-.78 1; e 0 .08 .72 .85 1; e 0 .4 .42 .44 3; p -.6,-.1 -.98,.45 -.5,.62 2; p .6,-.1 .98,.45 .5,.62 2; c -.29 -.33 .31 white; c .29 -.33 .31 white; c -.25 -.31 .15 ink; c .25 -.31 .15 ink; c -.2 -.37 .05 white; c .3 -.37 .05 white; p -.11,-.14 .11,-.14 0,.1 orange', ''),
     'crow': ('black', bird(more='c .52 -.38 .1 white; c .54 -.38 .05 ink'), 'raven vulture eagle hawk falcon'),
     'heron': ('sky', bird('p .72,-.42 1.35,-.2 .72,-.18 gold', 'l .25 -.65 -.1 -.85 .1 2'), 'stork flamingo crane pelican'),
     'seagull': ('white', bird(more='p -.3,0 .25,.05 -.25,.6 grey @w'), 'gull albatross'),
@@ -231,6 +231,10 @@ LOOKS = {
     'grape': ('purple', 'l 0 -.6 .1 -1 .12 brown; c -.45 -.4 .3 1; c .05 -.45 .3 1; c .5 -.4 .3 1; c -.22 .05 .3 1; c .28 .05 .3 1; c .03 .5 .3 1; c -.5 -.5 .08 3; c 0 -.55 .08 3', 'grapes berries'),
     'wheat': ('gold', 'l 0 1 0 -.7 .1 2; e -.25 -.05 .13 .26 1; e .25 -.05 .13 .26 1; e -.25 -.42 .13 .26 1; e .25 -.42 .13 .26 1; e 0 -.8 .14 .28 1; e -.22 .32 .13 .24 1; e .22 .32 .13 .24 1', 'barley rice grain oats'),
     'drum': ('red', 'r -.8 -.35 1.6 1 1; e 0 .65 .8 .25 1; e 0 -.35 .8 .28 white; l -.7 -.1 -.3 .7 .07 gold; l -.3 .7 .1 -.05 .07 gold; l .1 -.05 .5 .7 .07 gold; l .5 .7 .78 -.1 .07 gold; l -.2 -.5 -.8 -1 .1 brown; l .2 -.5 .8 -1 .1 brown', 'drums'),
+    'finishflag': ('white', 'l -.65 1 -.65 -1 .13 brown; r -.6 -.95 1.5 .96 1; r -.6 -.95 .3 .32 ink; r 0 -.95 .3 .32 ink; r .6 -.95 .3 .32 ink; r -.3 -.63 .3 .32 ink; r .3 -.63 .3 .32 ink; r -.6 -.31 .3 .32 ink; r 0 -.31 .3 .32 ink; r .6 -.31 .3 .32 ink', 'finish finishline checkered chequered'),
+    'earth': ('blue', 'c 0 0 .95 1; e -.35 -.3 .34 .28 green; e .4 -.05 .26 .42 green; e -.2 .5 .3 .18 green; e -.05 -.85 .3 .08 white; e .05 .87 .26 .06 white', 'globe'),
+    'slug': ('brown', 'p -1.05,.8 -.75,.35 -.2,.1 .35,.05 .55,-.45 .9,-.45 .95,.2 .8,.8 1; e -.1 .62 .75 .16 3; l .62 -.4 .5 -.95 .09 1; l .82 -.4 .95 -.95 .09 1; c .5 -.98 .12 1; c .95 -.98 .12 1; c .5 -.98 .05 ink; c .95 -.98 .05 ink', 'slugs caterpillar worm'),
+    'wave': ('blue', 'p -1.05,.95 -1,.1 -.6,-.55 0,-.85 .6,-.75 .95,-.3 .55,-.4 .2,-.2 .2,.2 .55,.55 1.05,.95 1; p -.75,.95 -.55,.15 -.15,-.3 -.1,.35 .2,.95 3; c .62 -.72 .16 white; c .9 -.42 .13 white; c .3 -.84 .14 white', 'waves tsunami surf'),
     'teapot': ('sky', 'l .6 .1 1.05 -.35 .22 1; l -.65 -.15 -1 0 .13 2; l -1 0 -.65 .4 .13 2; e 0 .2 .75 .62 1; e 0 -.38 .42 .14 2; c 0 -.6 .14 gold; e -.25 0 .18 .13 3', 'kettle'),
 }
 ALIAS = {word: name for name, (_, _, more) in LOOKS.items() for word in [*more.split(), name]}
@@ -246,7 +250,7 @@ def singular(word):
     return word
 
 
-PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):
@@ -277,7 +281,8 @@ def look(like, name='', tint='', fallback='star'):
     """(figure, colour) for what the plan says, or for the name itself when that is a figure."""
     last = re.findall(r'[a-z]+', str(name).casefold())[-1:]
     vague = last and last[0] in VAGUE and known(like)            # "the boss" says nothing about how it looks
-    figure = vague or next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
+    shaped = re.search(r'([a-z]+)[ -](?:shaped|like)\b', str(name).casefold())
+    figure = vague or shaped and known(shaped[1]) or next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
     hue = color(tint, LOOKS[figure][0])
     if len(re.findall(rf'\b{hue}\b', LOOKS[figure][1])) > 1:
         hue = LOOKS[figure][0]              # its spots would vanish in that colour

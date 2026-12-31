@@ -276,6 +276,12 @@ func start():
 		if game.options.get("best") and other.best < facts.win_score or game.options.get("keep") and other.opened < game.level_count or game.options.get("best") and facts.win_score > 0 and other.scores.is_empty() or game.options.get("ghost") and other.ghosts.size() < game.ghosts.size():
 			return await end("it forgot what it should keep")
 		note("kept")
+		if game.options.get("best"):
+			game.visible = false
+			game.hud.visible = false
+			await photo("scores")
+			game.visible = true
+			game.hud.visible = true
 		other.free()
 	await end("")
 
@@ -451,6 +457,8 @@ func linger():
 			watch()
 			if i > 20 and world.me.up > 15:
 				await photo("jump")
+	if world.has("jump") and world.flat and not world.hollow and not seen.has("leap"):
+		await leaping()
 	for i in 60 * 45:
 		var open_: bool = o.get("rise") and tides() < 5 or o.get("hurry") and not seen.has("faster") or o.get("day") and not seen.has("night") or o.get("dim") and game.dark < .25
 		if not open_ or game.state != "play" or game.hp < facts.hearts or o.get("gauge") and game.gauge < .5 or game.timer and game.left < .6 * game.timer:
@@ -460,6 +468,31 @@ func linger():
 		watch()
 		if tides() > 3:
 			await photo("tide")
+
+func leaping():
+	# Over something that hurts, on purpose: a run-up, a jump, and down on the other side
+	var before: int = game.hp
+	var one = null
+	for i in 60 * 7:
+		var low: Array = world.things.filter(func(x): return x.role == "hazard" and not x.gone and x.does == "still" and (not world.has("run") or x.now.y < world.me.at.y - 60))
+		if low.is_empty() or seen.has("leap") or game.state != "play" or game.hp < before:
+			break
+		low.sort_custom(func(a, b): return a.now.distance_to(world.me.at) < b.now.distance_to(world.me.at))
+		if one == null or world.me.up <= 0 and not low.has(one):
+			one = low[0]
+		var to: Vector2 = one.now - world.me.at
+		var way := []
+		if absf(to.x) > 8:
+			way.append(KEY_RIGHT if to.x > 0 else KEY_LEFT)
+		if absf(to.y) > 8 and not world.has("run"):
+			way.append(KEY_DOWN if to.y > 0 else KEY_UP)
+		only(way)
+		if world.me.on != null or world.me.up <= 0:
+			if to.length() < 26 + world.fast() * .24 and world.me.v.normalized().dot(to.normalized()) > .9:
+				tap(KEY_SPACE)
+		await step(1)
+		watch()
+	only([])
 
 func winning() -> bool:
 	var last := -1
@@ -701,6 +734,8 @@ func walk():
 			ways.append(Vector2.from_angle(i * PI / 4))
 	var grounded: bool = me.on != null or world.flat and not world.hollow and me.up <= 0
 	var jumps: bool = not world.flat or world.has("jump")
+	if not world.flat and world.way == "up" and world.thin(me.on):
+		choices.append([Vector2.DOWN, false, 3])
 	for stick in ways:
 		choices.append([stick, false, 0])
 		if jumps and (grounded or world.has("fly")):
@@ -1193,6 +1228,10 @@ func bot_cards():
 
 func bot_gems():
 	if world.busy > 0 or not every(8):
+		return
+	if seen.get("swap", {}).get("", 0) > 2 and not seen.has("shuffle"):
+		memory.pair = null
+		press("Shuffle", KEY_S)
 		return
 	if world.first.x >= 0 and memory.get("pair"):
 		point(world.at(memory.pair[1]))

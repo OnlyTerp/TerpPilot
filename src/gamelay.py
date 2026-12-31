@@ -62,7 +62,7 @@ def size(thing, big=1.0):
 def place(scene, thing, x, y, **more):
     """One figure. y is where its feet are when it stands in a side view, its middle when seen from above."""
     keep = dict(role=thing['role'], label=thing['name'], look=thing['look'], tint=thing['tint'], size=size(thing), does=thing.get('does', 'still'))
-    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way', 'helps'):
+    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way', 'helps', 'secret', 'by'):
         if key in more or key in thing:
             keep[key] = more.get(key, thing.get(key))
     if 'speed' in keep:
@@ -426,8 +426,9 @@ def field(plan, level, dice, ease):
                 start = (250, 440)
                 gates = ((480, 432), (800, 420), (846, 284), (800, 140), (480, 134), (160, 140), (112, 284), (160, 420))
                 many_gates = max(3, min(8, plan['gates']))
-                for x, y in (gates[int(i * 8 / many_gates)] for i in range(many_gates)):
-                    scene.node('Gate', script='thing.gd', position=(x, y), role='gate', label='gate', look='flag', tint='gold', size=46.0)
+                for i, (x, y) in enumerate(gates[int(i * 8 / many_gates)] for i in range(many_gates)):
+                    last = i == many_gates - 1
+                    scene.node('Gate', script='thing.gd', position=(x, y), role='gate', label='finish line' if last else 'gate', look='finishflag' if last else 'flag', tint='white' if last else 'gold', size=46.0)
             used = [(*start, 130), (*finish, 90)]
 
             def spot(room, tries=300):
@@ -504,6 +505,8 @@ def files(plan, ease=1.0):
         out[name] = (PLAY / name).read_text('utf-8')
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
     looks |= {plan['options'][k]['look'] for k in ('reward',) if plan['options'].get(k)}
+    looks |= {plan['options']['mascot']['look']} if plan['options'].get('mascot') else set()
+    looks |= {'finishflag'} if plan['shape'] == 'track' else set()
     looks |= {plan['raft']['look']} if plan.get('raft') else set()
     looks |= {plan['ground']['figure']} if plan['ground'].get('figure') else set()
     looks |= {plan['hero']['with']['look']} if plan['hero'].get('with') else set()
@@ -539,6 +542,8 @@ def files(plan, ease=1.0):
                       moves=Raw(f'PackedStringArray({lit(hero["moves"])[1:-1]})'), waves={**plan['waves'], 'size': 20.0} if plan['waves'] else {})
         if kind == 'trail':
             fields['way'] = 'up' if plan['shape'] == 'up' else 'across'
+            if plan.get('spine'):
+                fields['spine'] = plan['spine']['tint']
         else:
             fields.update(hollow=plan['shape'] == 'islands', icy=plan['icy'], hover=16.0 if 'fly' in hero['moves'] else 0.0)
     main.node('World', script=kind + '.gd', **fields)

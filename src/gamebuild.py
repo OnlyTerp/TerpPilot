@@ -206,6 +206,7 @@ class Made:
     wanted: list = field(default_factory=list)     # everything he named, and what became of it
     new: list = field(default_factory=list)        # rules written for this game that were seen working
     trials: int = 0
+    change: bool = False                           # to a game that was there
 
 
 def without(form, key, name):
@@ -354,11 +355,12 @@ def invent(made, order, ask, trial, wishes, check=lambda: None):
     made.left += wishes[2:]
 
 
-def craft(form, order, ask, trial, *, wishes=(), wanted=(), check=lambda: None, compile_=gameplan.compile):
+def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=lambda: None, compile_=gameplan.compile):
     """From a filled form to files that were played through. .wanted says what became of everything he named."""
-    wanted = list(wanted) or gameseen.wants(order, form)            # cut before anything is built
+    wanted = list(wanted) or (gameseen.changes(order) if change else gameseen.wants(order, form))            # cut before anything is built
     plain = form.get('plain') is True
     made = settle(compile_(form, order), order, trial, check, compile_)
+    made.change = change
     gone = [*made.left, *made.plan.misses]
     if wishes:
         if made.plan['kind'] in (*gameplan.WALKS, 'shower'):
@@ -372,7 +374,7 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), check=lambda: None, 
         made.wanted = wanted
     else:
         built = [wish for wish, *_ in made.new]
-        made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built])
+        made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built], change)
     left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
     made.left = [w for w in left if not any(w != other and w in other for other in left)]
     return made
@@ -385,7 +387,7 @@ def message(made):
     done = f'I played it through, ' + (f'all {n} levels.' if n > 1 else 'from the title to the end.')
     new = ''.join(f' {name.capitalize()} is a new rule: {how}.' for _, name, how in made.new)
     more = [w for w in made.left if not any(gameseen.same(w, x.words) for x in made.wanted)]
-    return f'{gameseen.told(plan["title"], made.wanted, more)} {done}{new}'
+    return f'{gameseen.told(plan["title"], made.wanted, more, made.change)} {done}{new}'
 
 
 # ---- in Godot --------------------------------------------------------------------------------
@@ -534,7 +536,7 @@ def build(owner, editor, step, window):
         plan = gameplan.compile(form, order)
         wishes = wanting(order, plan, ask)
         current()
-    wanted = gameseen.wants(order, form)
+    wanted = gameseen.changes(order) if before else gameseen.wants(order, form)
     plan = gameplan.compile(form, order)
     path = root / before[0] if before else None
     known = {}
@@ -556,7 +558,7 @@ def build(owner, editor, step, window):
     name = plan['folder']
     show = editor.ready()
     # Short enough to be read: what he named, what kind of game it becomes, and what happens on his PC
-    text = ('You named: ' + '; '.join(w.words for w in wanted) + '. ' if wanted else '') + re.sub(r' \([^()]*\)', '', plan.facts[0]) + '. '
+    text = ('You want: ' if before else 'You named: ') * bool(wanted) + ('; '.join(w.words for w in wanted) + '. ' if wanted else '') + re.sub(r' \([^()]*\)', '', plan.facts[0]) + '. '
     if plan.misses:
         text += 'Not possible: ' + '; '.join(plan.misses) + '. '
     if wishes:
@@ -576,7 +578,7 @@ def build(owner, editor, step, window):
         plan_['folder'] = name
         return plan_
 
-    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, check=check, compile_=fixed)
+    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, change=bool(before), check=check, compile_=fixed)
     files = dict(made.files)
     form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
     files[FORM] = json.dumps(dict(form=form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)

@@ -148,6 +148,9 @@ func high() -> float:
 func can_double() -> bool:
 	return has("double") and (extra_jump or not things.any(func(x): return x.power == "jump"))
 
+func hopping() -> float:
+	return 24 * absf(sin(stride * PI / 7)) if has("hop") else 0.0
+
 func hidden() -> bool:
 	return things.any(func(x): return x.role == "hide" and x.now.distance_to(me.at) < x.size + 8)
 
@@ -277,6 +280,15 @@ func contacts():
 			if game.state != "play":
 				return
 	for x in things:
+		if x.secret and x.now.distance_to(me.at) < 170:
+			x.secret = false
+			game.sound.play("open", 1.4)
+			game.burst(seen(x.now, x.height), "gold", 14)
+			game.toast("You found it: %s" % x.label)
+			game.tell("found", x.label)
+		if x.role in ["foe", "hazard"] and not x.gone:
+			leap_over(x)
+	for x in things:
 		if x.gone or x.role in ["zone", "hide", "pal"]:
 			continue
 		if x.role in ["friend", "shop", "chore", "stall"]:
@@ -348,6 +360,18 @@ func contacts():
 						knock(x.now)
 						if game.state != "play":
 							return
+
+func leap_over(x):
+	# Jumped over it, and came down on the other side without touching it
+	var d: Vector2 = x.now - me.at
+	var beside: float = d.length() if flat else absf(d.x)
+	if meets(me, x, 0) or not flat and absf(d.y) > 260:
+		x.over = false
+	elif beside < x.size and me.on == null and (me.up > x.height + 8 if flat else d.y > x.size * .5):
+		x.over = true
+	elif x.over and beside > x.size + 6 and (me.up <= 0 or me.on != null if flat else me.on != null):
+		x.over = false
+		game.tell("leap", x.label)
 
 func worth(x) -> float:
 	var idle: bool = x.role == "stall" and purse <= spent or x.role in ["friend", "shop"] and x.used or x.role == "chore" and x.needs and bag.get(x.needs, 0) < 1

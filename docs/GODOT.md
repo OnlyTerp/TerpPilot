@@ -13,9 +13,9 @@ With a project open in Godot 4, say what you want to play. Try:
 - “Make a puzzle game where a penguin slides across the ice and collects fish.”
 - “Make a top-down farm game where I feed chickens, water crops and sell eggs at a market stall.”
 
-It shows what it is going to build and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Open the scene it names and press **F6**.
+It shows what you named and what kind of game it becomes, and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Then it opens the scene in your editor and starts it. You hear which folder it is in.
 
-Then change it: “Make the jumps higher.” “Add a boss at the end.” “Make it night.” “Add three more coins.” “Five lives.” Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
+Then change it: “Make the jumps higher.” “Make the hero a penguin instead.” “One more level.” “Add a boss at the end.” “Make it night.” “Five lives.” Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
 
 **What it can make**
 
@@ -25,9 +25,9 @@ Then change it: “Make the jumps higher.” “Add a boss at the end.” “Mak
 - **Puzzles:** pushing crates, sliding on ice, pipes, connecting dots, mirrors, memory, match three, number tiles, lights, falling blocks, sorting on a conveyor belt, quizzes, connect four and tic tac toe.
 - **Clickers** with things to buy, customers and a prestige button.
 
-Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors, a shop, things to do like feeding or mining, a minimap, a hint key, a fuel gauge, rain or snow, day and night, a stopwatch, a high score list, or a hat for the hero. Every game has a title screen, settings, pause, sounds and music.
+Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors, a shop, things to do like feeding or mining, a minimap, a hint key, a fuel gauge, rain or snow, day and night, a stopwatch, a high score list, a hat for the hero, a tide or lava that rises, fog that thins as you walk, a ghost of your best time, a pet that comes along, slimes that wander at random, a dungeon with twelve rooms, or a town that grows while you click. Every game has a title screen, settings, pause, sounds and music.
 
-**What it leaves out it tells you.** “Pirate Cat can be played. Everything but this: the grappling hook.” For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
+**It tells you what became of everything you named.** “You can play Pirate Cat: parrot, ship masts, coins. Not in it: the grappling hook.” It says “ready” only when each thing you named was seen in the test, doing what you said. A name or a line of text on the screen does not count. What it could not see there it calls “not sure”. For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
 
 **Good to know**
 
@@ -35,7 +35,7 @@ Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors,
 - The pictures are simple figures drawn by the program, and the sounds are made by it too. There are no downloads.
 - The scenes and scripts are ordinary Godot files. Levels are separate scenes, and names, numbers and figures are in the Inspector.
 - The test shows that the game can be won, lost and started again. It cannot tell you whether it is fun.
-- Plain wishes are read on your PC. For others the sentence goes to the AI model you have set up, never your project.
+- Plain wishes are read on your PC. For others the sentence goes to the AI model you have set up. After the test it also gets a log of what the new game did and four pictures of it. It never gets your project.
 - Speak English to it. It makes its own small games and does not add parts to a game you made yourself.
 
 ## The first time

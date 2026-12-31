@@ -171,6 +171,9 @@ func show_state(next: String):
 
 func tell(what: String, who := ""):
 	told.emit(what, who)
+	if options.get("mascot") and what in ["match", "take", "beat", "level", "win", "place", "join", "solved", "row", "perfect", "order", "land"] and hud.time - hud.glad > 3:
+		hud.glad = hud.time
+		tell("cheer", options.mascot.name)
 	for rule in rules:
 		if rule.get("when") == what and rule.get("who", "") in ["", who]:
 			follow_rule(rule)

@@ -32,6 +32,10 @@ const Art := preload("art.gd")
 @export var height := 0.0
 ## What a companion does on the way: collect, fight, or nothing
 @export var helps := ""
+## Not to be seen until the hero comes near
+@export var secret := false
+## It stands at this water: lake, river, sea, ...
+@export var by := ""
 ## Goes left and right, or else up and down
 @export var level_way := true
 var world
@@ -41,6 +45,7 @@ var age := 0.0
 var now := Vector2.ZERO
 var hp := 1
 var gone := false
+var over := false           # the hero is in the air above it
 var used := false
 var face := -1.0
 var dive := -1.0
@@ -343,7 +348,7 @@ func _process(_delta):
 		queue_redraw()
 
 func _draw():
-	if not world or world.game.view != "2d" or gone:
+	if not world or world.game.view != "2d" or gone or secret:
 		return
 	var t: float = world.game.clock + phase
 	var stride := t * speed / 9 if role in ["foe", "boss", "pal"] and does in ["patrol", "chase", "wander", "roam", "lap", "boss", "sleep", "pal"] and (does != "sleep" or awake) else 0.0
@@ -353,12 +358,23 @@ func _draw():
 				draw_circle(Vector2(0, 4 * sin(t * 4)), size * 1.55, Color(1, 1, .8, .28))
 			Art.figure(self, look, tint, Vector2(0, 4 * sin(t * 4)), size, t)
 		"goal":
+			if by:
+				draw_set_transform(Vector2(0, size * .9), 0, Vector2(1, .5 if world.flat else .16))
+				draw_circle(Vector2.ZERO, 128, Color("e8d7a0"))
+				draw_circle(Vector2.ZERO, 114, Color("3f9be0"))
+				for i in 3:
+					draw_arc(Vector2(-40 + 40 * i, 50 - 30 * (i % 2) + 4 * sin(t * 2 + i)), 22, .4, 2.7, 8, Color(1, 1, 1, .6), 5)
+				draw_set_transform(Vector2.ZERO)
 			if world.open_goal():
 				draw_circle(Vector2(0, 0), size * 1.35 + 4 * sin(t * 4), Color(1, .9, .5, .3))
 			Art.figure(self, look, tint if world.open_goal() else "grey", Vector2.ZERO, size, t)
 		"post": Art.figure(self, "flag", "teal" if used else "white", Vector2.ZERO, size, t)
 		"gate":
 			var next: bool = world.next_gate() == self
+			if look == "finishflag":
+				for i in 24:
+					draw_rect(Rect2(-14 + 14 * (i % 2), -84 + 14 * (i / 2), 14, 14), Art.INK if (i + i / 2) % 2 else Art.PAPER)
+				Art.figure(self, look, tint, Vector2(0, -100), 24, t)
 			draw_arc(Vector2.ZERO, size, 0, TAU, 40, Color(Art.GOLD if next else Color.WHITE, .9 if next else .3), 6 if next else 3)
 		"patch": Art.figure(self, look, tint, Vector2.ZERO, size, t)
 		"hide":

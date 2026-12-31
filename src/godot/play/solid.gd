@@ -43,6 +43,8 @@ func ring(body: Node3D, mesh: Mesh, by := Vector3.ONE):
 	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(edge)
 
+var ponds := {}
+
 func spot(at: Vector2, up := 0.0) -> Vector3:
 	return Vector3(at.x, up + at.y * tilt, at.y) * UNIT
 
@@ -323,7 +325,7 @@ func _build(place: String):
 			continue
 		var color := Art.paint(f.tint) if f.tint else Color("dfe9f5") if f.look in ["cloud", "ice"] else Color("cfd3ea") if f.look == "moon" else Art.TINT.green if f.look in ["leaf", "hedge"] else Art.TINT.brown if f.look in ["wood", "plank"] else Color("a7b0cb") if f.look == "stone" else grass
 		if f.solid():
-			var tall := 64.0 if world.game.view == "3d" else 110.0
+			var tall := 34.0 if world.game.view == "3d" else 110.0        # from behind, nobody may vanish behind a wall
 			color = Art.TINT.orange if f.does == "door" else Art.TINT.sky if f.does == "shutter" else color if f.look != "ground" else soil.lightened(.12)
 			var wall := block(spot(r.get_center(), tall / 2), Vector3(r.size.x * UNIT, tall * UNIT, r.size.y * UNIT), color)
 			models[f] = wall
@@ -344,6 +346,19 @@ func _build(place: String):
 			slab.add_child(lid)
 
 func add_thing(x):
+	if x.by and not ponds.has(x):
+		for row in [[150, Color("e8d7a0"), .6], [134, Color("3f9be0"), 1.4]]:
+			var pond := MeshInstance3D.new()
+			var disc := CylinderMesh.new()
+			disc.top_radius = row[0] * UNIT
+			disc.bottom_radius = row[0] * UNIT
+			disc.height = 1.0 * UNIT
+			pond.mesh = disc
+			pond.material_override = paint(row[1])
+			pond.position = spot(x.base, x.height + row[2])
+			pond.rotation.x = -atan(tilt)
+			add_child(pond)
+		ponds[x] = true
 	if x.role == "gate":
 		var ring := MeshInstance3D.new()
 		var hoop := TorusMesh.new()
@@ -353,6 +368,12 @@ func add_thing(x):
 		ring.material_override = paint(Art.GOLD)
 		add_child(ring)
 		models[x] = ring
+		if x.look == "finishflag":
+			for i in 24:
+				block(spot(x.base + Vector2(-7 + 14 * (i % 2), -77 + 14 * (i / 2)), .5), Vector3(14, 1, 14) * UNIT, Art.INK if (i + i / 2) % 2 else Color("d9d9e6"), true)
+			for side in [-92, 92]:
+				var pole := model("finishflag", "white", 34)
+				pole.position = spot(x.base + Vector2(0, side), 34)
 	elif x.look == "hoop":
 		var whole := Node3D.new()
 		var ring := MeshInstance3D.new()
@@ -399,7 +420,7 @@ func _process(_delta):
 			models[x].queue_free()
 			add_thing(x)
 		var m: Node3D = models[x]
-		m.visible = not x.gone
+		m.visible = not x.gone and not x.secret
 		if x.gone:
 			continue
 		var bob := 5 * sin(time * 4 + x.phase) if x.role == "pickup" else 0.0
@@ -416,7 +437,9 @@ func _process(_delta):
 				m.rotation.y = lerp_angle(m.rotation.y, -to.angle(), .2)
 			x.set_meta("was", x.now)
 			stir(m, time * 9, time)
-	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0) + world.lift)
+		if x.does == "roll":
+			m.rotation = Vector3((x.now.y - x.base.y) / x.size, 0, -(x.now.x - x.base.x) / x.size)
+	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0) + world.lift + world.hopping())
 	if gear:
 		_carry(_delta)
 	_extras()

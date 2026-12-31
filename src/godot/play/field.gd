@@ -29,7 +29,7 @@ func load_level(index: int):
 
 func hint() -> String:
 	if has("run"):
-		return "Left / Right steer   ·   Down brakes"
+		return "Left / Right steer   ·   Down brakes" + ("   ·   Space jump" if has("jump") else "")
 	var out := "Up walk   ·   Left / Right turn" if game.view == "first" else "Arrows drive" if has("drive") else "Arrows move"
 	if has("jump"):
 		out += "   ·   Space jump"
@@ -167,6 +167,9 @@ func tick(delta: float):
 		if absf(me.v.x) > 12:
 			face = signf(me.v.x)
 		aim = me.v.normalized()
+		if has("hop") and floori(stride / 7.0) < floori((stride + delta * 15) / 7.0):
+			game.sound.play("jump", 1.6)
+			game.tell("hopped")
 		stride += delta * 15
 		if has("drive"):
 			turn = lerp_angle(turn, me.v.angle(), minf(1, 9 * delta))

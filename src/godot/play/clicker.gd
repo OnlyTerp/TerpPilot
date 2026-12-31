@@ -13,6 +13,8 @@ extends "board.gd"
 @export var visitor := {}
 ## Houses, trees, ...: more and more of them stand there the further it goes, and each pays: name, look, tint
 @export var town := {}
+## What is hoarded lies there as a heap that gets higher: name, look, tint
+@export var pile := {}
 var homes := 0
 var doubled := 1
 var since := 0.0
@@ -146,7 +148,11 @@ func tick(delta: float):
 		stage = next
 		game.burst(Vector2(66 + 437 * next / 5.0, 446), "gold", 24)
 		game.sound.play("open", 1.5)
-		game.tell("grow")
+		game.tell("grow", thing.name)
+		if game.hero.get("look") != thing.look:
+			game.tell("grow", game.hero.name)
+		if pile:
+			game.tell("pile", pile.name)
 	if all >= game.need:
 		game.done()
 
@@ -175,6 +181,13 @@ func _draw():
 		for i in homes:
 			Art.figure(self, town.look, town.tint, home(i), 15 if i < homes - 1 else 18, game.clock)
 		Art.words(self, "%s: %d" % [str(town.name).capitalize(), homes], Vector2(20, 166), 17, Art.GOLD, 545, 6)
+	if pile:
+		var put := 0
+		for row in 7:
+			for k in 13 - 2 * row:
+				if put < int(4 + 45 * part):
+					Art.figure(self, pile.look, pile.tint, Vector2(320 + 19 * (row + k), 430 - 15 * row), 12)
+				put += 1
 	for g in guests:
 		var there: float = 1 - absf(2 * g - 1)
 		Art.figure(self, visitor.look, visitor.tint, Vector2(545 - 115 * there, 418), 26, game.clock, game.clock * 12, -1.0 if g < .5 else 1.0)

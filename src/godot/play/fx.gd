@@ -69,6 +69,28 @@ func _weather(shift: Vector2):
 				draw_set_transform(at, time * 2 + i, Vector2(1, .55))
 				draw_circle(Vector2.ZERO, 7, [Color("ff9647"), Color("ffc53d"), Color("d8643c")][i % 3])
 			draw_set_transform(Vector2.ZERO)
+		"steam", "smoke":
+			for i in 22:
+				var part := fposmod(time * (.09 + .01 * (i % 4)) + i * .137, 1.0)
+				var at := Vector2(fposmod(i * 173 + 26 * sin(time + i) + shift.x, 1000) - 20, 540 - 460 * part)
+				for k in 3:
+					draw_circle(at + Vector2(13 * k - 13, 5 * absf(k - 1)), 12 + 16 * part, Color(Color.WHITE if game.options.weather == "steam" else Color("6b6f80"), .42 * (1 - part)))
+		"bubbles":
+			for i in 30:
+				var at := Vector2(fposmod(i * 131 + 14 * sin(time * 2 + i) + shift.x, 980) - 10, 560 - fposmod(i * 83 + time * (40 + i % 30), 580))
+				draw_circle(at, 6 + i % 7, Color(1, 1, 1, .2))
+				draw_arc(at, 6 + i % 7, 0, TAU, 16, Color(1, 1, 1, .75), 2)
+		"petals":
+			for i in 30:
+				draw_set_transform(Vector2(fposmod(i * 197 - time * (40 + i % 20) + shift.x, 1000) - 20, fposmod(i * 83 + time * 40, 580) - 20), time * 2 + i, Vector2(1, .5))
+				draw_circle(Vector2.ZERO, 6, Color("ffb7d5"))
+			draw_set_transform(Vector2.ZERO)
+		"fireflies", "sparkles":
+			for i in 30:
+				var at := Vector2(fposmod(i * 193 + 40 * sin(time * .7 + i) + shift.x, 980) - 10, fposmod(i * 89, 500) + 26 * sin(time * .9 + 2 * i))
+				var glow := .5 + .5 * sin(time * 3 + i * 2)
+				draw_circle(at, 9, Color(1, .95, .5, .25 * glow))
+				draw_circle(at, 3, Color(1, 1, .75, glow))
 		"wind":
 			for i in 14:
 				var at := Vector2(fposmod(i * 211 + time * (420 + 30 * (i % 4)) + shift.x, 1200) - 160, 80 + (i * 97) % 400)

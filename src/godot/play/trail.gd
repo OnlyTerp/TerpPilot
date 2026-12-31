@@ -1,5 +1,7 @@
 extends "world.gd"
 # Seen from the side: run, jump, climb. Levels are floors and figures in the Level scenes.
+## What he climbs along: a trunk, a tower, a cliff of this colour behind the ledges. Empty is nothing
+@export var spine := ""
 var bottom := 640.0
 var limit := Rect2()
 var wob := 0.0             # he wobbles after a jump and a landing
@@ -11,6 +13,26 @@ func begin_view():
 		limit = limit.merge(f.rect())
 	deep = (limit.end.y if way == "up" else 470.0) + 130
 	bottom = deep
+
+func _draw():
+	if not spine or limit.size == Vector2.ZERO:
+		return
+	var wide := 74.0 if spine in ["green", "brown"] else 300.0
+	var top := limit.position.y - 260
+	var color := Art.paint(spine).darkened(.12)
+	Art.plate(self, Rect2(480 - wide / 2, top, wide, limit.end.y - top + 200), Color(color, .9), 14, 4)
+	if spine == "green":
+		for i in int((limit.end.y - top) / 90):
+			var side := 1 if i % 2 else -1
+			var at := Vector2(480 + side * (wide / 2 + 20), top + 60 + 90 * i)
+			draw_colored_polygon(PackedVector2Array([Vector2(480 + side * wide / 2, at.y + 14), at + Vector2(side * 16, -20), at + Vector2(side * 44, -6), at + Vector2(side * 18, 16)]), color.lightened(.25))
+			draw_arc(Vector2(480, at.y), wide / 2 - 8, .3, 2.4, 12, color.darkened(.25), 4)
+	else:
+		for i in int((limit.end.y - top) / 44):
+			for k in int(wide / 60) + 1:
+				var x := 480 - wide / 2 + 12 + 60 * k + 22 * (i % 2)
+				if x + 34 < 480 + wide / 2:
+					draw_line(Vector2(x, top + 30 + 44 * i), Vector2(x + 30, top + 30 + 44 * i), color.darkened(.22), 4)
 
 func respawn():
 	super()
@@ -24,7 +46,7 @@ func respawn():
 			me.at = Vector2(dry[0].rect().get_center().x, dry[0].rect().position.y - 20)
 
 func hint() -> String:
-	var out := "Space jump" if has("run") else "Arrows run   ·   Space jump"
+	var out := "Space jump" if has("run") else "Arrows run   ·   Space jump" + ("   ·   Down drops" if way == "up" else "")
 	if can_double():
 		out += " twice"
 	if has("glide"):
@@ -56,6 +78,10 @@ func advance(s: Dictionary, stick: Vector2, press: bool, hold: bool, delta: floa
 	if s.dash > 0:
 		s.dash -= delta
 		pace *= 2.4
+	if stick.y > .5 and thin(s.on):
+		s.at.y += 12            # down through a thin one
+		s.v.y = maxf(s.v.y, 60)
+		s.on = null
 	var slippery: bool = s.on != null and s.on.does == "ice"
 	s.v.x = move_toward(s.v.x, stick.x * pace, (560 if slippery else 2600 if s.on != null else 1900) * delta)
 	s.early = .11 if press else maxf(0, s.early - delta)
@@ -98,6 +124,9 @@ func advance(s: Dictionary, stick: Vector2, press: bool, hold: bool, delta: floa
 	s.on = ground if ground and ground.does != "bounce" else null
 	s.at.x = maxf(s.at.x, limit.position.x + 14)
 	return s.at.y < bottom
+
+func thin(f) -> bool:
+	return f != null and f.does == "still" and f.size.y < 71 and (way == "up" or f.size.y < 47) and f != floors[0]
 
 func tick(delta: float):
 	var stick: Vector2 = game.stick()

@@ -34,7 +34,24 @@ func setup(index: int):
 	busy = 0
 
 func hint() -> String:
-	return "Click two neighbours to swap them"
+	return "Click two neighbours to swap them   ·   S shuffle"
+
+func mix():
+	# The same pieces, in new places
+	for _try in 60:
+		for i in range(cells.size() - 1, 0, -1):
+			var k := dice.randi_range(0, i)
+			var kept: int = cells[i]
+			cells[i] = cells[k]
+			cells[k] = kept
+		if runs().is_empty() and move_there():
+			break
+	first = Vector2i(-1, -1)
+	for i in drop.size():
+		drop[i] = 40.0 + 6 * (i % COLS)
+	game.sound.play("open")
+	game.toast("Shuffled!")
+	game.tell("shuffle")
 
 func counters() -> Array:
 	return ["Moves left %d" % left]
@@ -118,7 +135,7 @@ func tick(delta: float):
 		game.tell("match")
 		if chain > 1:
 			game.fx.float_up("x%d" % chain, at(hit.keys()[0]))
-			game.tell("chain")
+			game.tell("chain", str(chain))
 		for x in COLS:
 			var to := ROWS - 1
 			for y in range(ROWS - 1, -1, -1):
@@ -143,6 +160,9 @@ func tick(delta: float):
 	if move_there().is_empty():
 		game.toast("New pieces!")
 		setup(game.level)
+		return
+	if game.hit_key([KEY_S]):
+		mix()
 		return
 	if not game.clicked:
 		return

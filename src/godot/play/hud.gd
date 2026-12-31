@@ -10,6 +10,7 @@ var speech := ""
 var typed := 0.0
 var volume: HSlider
 var time := 0.0
+var glad := -9.0            # when the one beside the board last cheered
 var spots := {}             # what can be clicked in the top bar while playing: its place and its key
 
 func _ready():
@@ -180,6 +181,8 @@ func presses() -> Array:
 	var out := []
 	if game.options.get("hint"):
 		out.append(["Hint", KEY_H])
+	if game.world.has_method("mix"):
+		out.append(["Shuffle", KEY_S])
 	if game.goal.get("kind") == "solve":
 		if "past" in game.world:
 			out.append(["Undo", KEY_Z])
@@ -271,6 +274,16 @@ func _paint():
 		Art.words(bar, press[0], Vector2(right, 39), 17, Art.PAPER, wide_)
 	if game.options.get("map") and game.state in ["play", "talk"]:
 		_paint_map()
+	if game.options.get("mascot") and game.state == "play":
+		var who: Dictionary = game.options.mascot
+		var happy := time - glad < 1.5
+		var up := 26 * absf(sin((time - glad) * 9)) if happy else 0.0
+		Art.figure(bar, who.look, who.tint, Vector2(92, 430 - up), 42, time, time * 14 if happy else 0.0)
+		if happy:
+			Art.words(bar, "Hooray!", Vector2(22, 364 - up), 24, Art.GOLD, 140, 8)
+		elif who.get("sleepy"):
+			Art.words(bar, "z  Z  z", Vector2(22, 374 + 4 * sin(time * 2)), 20, Art.PAPER, 140, 6)
+		Art.words(bar, who.name, Vector2(12, 494), 15, Art.PAPER, 160, 5)
 	if game.state == "play":
 		var near: String = game.world.prompt() if game.world.has_method("prompt") and game.view != "2d" else ""
 		if near:
