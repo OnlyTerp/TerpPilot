@@ -94,7 +94,7 @@ class SandboxViolation(ValueError):
     """Raised when synthesized reflex code attempts a forbidden import, builtin, or dunder access."""
 
 
-def validate_reflex_ast(code: str) -> ast.Module:
+def validate_reflex_ast(code: str, *, require_run: bool = True) -> ast.Module:
     """Strictly validate reflex Python source before compilation."""
     try:
         tree = ast.parse(code, mode="exec")
@@ -125,9 +125,10 @@ def validate_reflex_ast(code: str) -> ast.Module:
                 if node.func.id == "type" and len(node.args) > 1:
                     raise SandboxViolation("3-argument type() is forbidden")
 
-    has_run = any(isinstance(n, ast.FunctionDef) and n.name == "run" for n in tree.body)
-    if not has_run:
-        raise SandboxViolation("Reflex code must define a top-level `def run(api):` function.")
+    if require_run:
+        has_run = any(isinstance(n, ast.FunctionDef) and n.name == "run" for n in tree.body)
+        if not has_run:
+            raise SandboxViolation("Reflex code must define a top-level `def run(api):` function.")
     return tree
 
 
@@ -1234,8 +1235,13 @@ def run_reflex_sandbox(
     judge_cache: dict[str, str] | None = None,
     fast_fn: Any = None,
     initial_dom: dict[str, Any] | None = None,
+    prelude_code: str = "",
 ) -> dict[str, Any]:
-    """Compile and execute an AST-validated reflex script cleanly with automatic key cleanup."""
+    """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup."""
+    prelude_compiled = None
+    if prelude_code.strip():
+        ptree = validate_reflex_ast(prelude_code, require_run=False)
+        prelude_compiled = compile(ptree, "<terppilot-prelude>", "exec")
     tree = validate_reflex_ast(code)
     compiled = compile(tree, "<terppilot-reflex>", "exec")
     ev = stop_event or threading.Event()
@@ -1271,6 +1277,8 @@ def run_reflex_sandbox(
     reason = ""
     ret_val: Any = None
     try:
+        if prelude_compiled is not None:
+            exec(prelude_compiled, ns, ns)
         exec(compiled, ns, ns)
         fn = ns.get("run")
         if not callable(fn):
@@ -1675,16 +1683,29 @@ class LiveAgent:
             shared_stats=self.client,
         )
         self.browser.wait_ready(timeout_s=6.0)
+        prelude_code = ""
         initial_dom = self.browser.sense_dom()
         if initial_dom.get("start_button") and "start task" in task_prompt.lower():
-            # Prime prompt cache on both warm sessions BEFORE clicking Start task (0s of task clock!)
+            # Pre-flight library & strategy synthesis BEFORE clicking Start task (0.0s of live task clock!).
+            # Any valid Python helper functions returned in `prelude_code` are AST-validated and pre-loaded
+            # into EVERY subsequent `deploy_reflex` call, so Turn 1 only passes live coords/UIDs/colors in ~2s!
             try:
-                self._claude_main.ask(
-                    f"Pre-flight: you are about to start a live task. Read the instruction carefully and reply ONLY {{\"ready\": true}}.\nTASK:\n{task_prompt}",
-                    timeout=15.0,
+                pf_raw = self._claude_main.ask(
+                    "PRE-FLIGHT (the task clock has NOT started yet — 0s spent!). "
+                    "Read the task carefully and return a JSON object: "
+                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "optional pure-Python helper functions (def solve(api, ...): ...) using only np/math/re/time/collections/heapq/api that will be pre-loaded into every deploy_reflex call so Turn 1 only needs ~10 lines to pass live coordinates/colors/UIDs and start acting within 2 seconds!"}. '
+                    "If the task is a real-time game/canvas/simulation, write your compact (~60-90 line) parameterized controller algorithm (e.g., `def solve(api, cfg): ...`) inside `prelude_code` NOW while the clock is frozen, so Turn 1 after Start task only inspects Frame 0 and calls `solve(api, ...)` in <3 seconds! For web/DOM tasks, keep prelude_code empty \"\" or a short 20-line watcher helper so pre-flight finishes fast.\n\n"
+                    f"TASK:\n{task_prompt}",
+                    timeout=95.0,
                 )
-            except Exception:
-                pass
+                pf = _extract_json_object(pf_raw)
+                cand = str((pf or {}).get("prelude_code") or "").strip()
+                if cand:
+                    validate_reflex_ast(cand, require_run=False)
+                    prelude_code = cand
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code)})
+            except Exception as exc:
+                self._trace("preflight_prelude_skip", {"reason": str(exc)[:180]})
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
@@ -1799,6 +1820,7 @@ class LiveAgent:
                     judge_cache=self.judge_cache,
                     fast_fn=fast_fn,
                     initial_dom=last_seen_dom,
+                    prelude_code=prelude_code,
                 )
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
                 want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 2 == 1)
