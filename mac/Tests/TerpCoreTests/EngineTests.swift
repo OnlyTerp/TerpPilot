@@ -10,7 +10,7 @@ import Testing
 
 final class Fake: Screen {
     var ownerPID: pid_t? = 1
-    var projectDirectory: URL?
+    var projectDirectory: URL?, document: URL?
     // AX can already see a navigation while the captured rows still belong to the previous page.
     var livePage: String?
     var currentPage: String { isBrowser ? (livePage ?? url) : "" }

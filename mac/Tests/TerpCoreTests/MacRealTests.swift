@@ -90,6 +90,41 @@ import Testing
         #expect(panel.pressed == [6] && brain.asked.count > 2 && brain.asked[2].contains("still open"))
     }
 
+    /// The real Finder shows nobody the box in which a name is written.
+    @Test func aRenameByMenuIsSentToTheFiles() async {
+        let s = Fake([Row(id: 1, kind: .image, label: "Taxes")]); s.app = "Finder"; s.bundle = "com.apple.finder"; s.menus = [["File", "Rename"]]
+        final class Taker: Services { var got: [Step] = []; func serve(_ step: Step, _ screen: Screen?) throws -> String { got.append(step); return "Done." }; func facts() -> String { "" } }
+        let own = Taker(), (p, brain) = pilot(Desk(s), [#"{"do":"menu","path":["File","Rename"]}"#, #"{"do":"files","act":"rename","item":"Taxes","name":"Taxes 2025"}"# + "\n" + #"{"do":"done","say":"Renamed."}"#], own)
+        p.approve = { _ in true }
+        #expect(await p.run("Give the Taxes one the name Taxes 2025")?.status == .done)
+        #expect(!s.did.contains("menu File/Rename") && own.got.map(\.act) == ["files"] && brain.asked[1].contains("\"item\""))
+    }
+
+    @Test(arguments: [("Jump the cursor to line 12, please", "12"), ("go to line 7", "7"), ("take me down to line number 30", "30"), ("delete line 4", ""), ("go to line 4 and delete it", "")])
+    func aLineByItsNumber(_ t: String, _ want: String) { #expect((Wording.goto.full(Words.joined(t))?[1] ?? "") == want) }
+    @Test(arguments: [("go", true), ("not there", false)]) func onlyDigitsBehindTheColon(_ mode: String, _ works: Bool) async {
+        let s = Fake([Row(id: 1, kind: .button, label: "Ln 1, Col 1"), Row(id: 2, kind: .field, label: "input", value: "")]); s.app = "Code"; s.bundle = "com.microsoft.VSCode"; s.menus = [["Go", "Go to Line/Column…"]]
+        s.onRead = { w in if w.did == ["menu Go/Go to Line/Column…"] { w.at = 2; w.rows[1].value = works ? ":" : "" }; if w.did.last == "type 12" { w.rows[1].value = ":12" } }
+        s.onKey = { w, k in if k == "return" { w.rows[0].label = "Ln 12, Col 1" } }
+        let (p, brain) = pilot(Desk(s), [])
+        #expect(await p.run("go to line 12", direct: true)?.status == (works ? .done : .unproven)); #expect(brain.asked.isEmpty)
+        #expect(s.did == (works ? ["menu Go/Go to Line/Column…", "type 12", "key return"] : ["menu Go/Go to Line/Column…"]))
+    }
+
+    @Test(arguments: [true, false]) func theDiskSaysWhetherItIsSaved(_ writes: Bool) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("terp-save-\(UUID().uuidString).txt"); try Data("a".utf8).write(to: file); defer { try? FileManager.default.removeItem(at: file) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
+        let s = Fake([Row(id: 1, kind: .area, label: "text")]); s.document = file; s.menus = [["File", "Save"]]
+        s.onRead = { w in if writes, w.did == ["menu File/Save"] { try? Data("b".utf8).write(to: file) } }
+        let (p, brain) = pilot(Desk(s), [])
+        #expect(await p.run("Save this file", direct: true)?.status == (writes ? .done : .unproven)); #expect(brain.asked.isEmpty && s.did == ["menu File/Save"])
+    }
+    @Test func aLineThatIsTakenOutLeavesNone() {
+        let t = "one\ntwo\nthree" as NSString
+        #expect(Wording.line(NSRange(location: 4, length: 3), in: t) == NSRange(location: 4, length: 4)); #expect(Wording.line(NSRange(location: 8, length: 5), in: t) == NSRange(location: 7, length: 6)); #expect(Wording.line(NSRange(location: 4, length: 2), in: t) == NSRange(location: 4, length: 2))
+        #expect(WordingKnack().question(Step(["do": "swap", "from": "two", "to": ""]), spoken: "") == "Take “two” out of the text"); #expect(WordingKnack().question(Step(["do": "swap", "from": "two", "to": "2"]), spoken: "") == nil)
+    }
+
     /// "Next I'll open Find and Replace" is no result.
     @Test func aPromiseIsNotTheEnd() async {
         let s = Fake(form), d = Desk(s); d.possible = [s]

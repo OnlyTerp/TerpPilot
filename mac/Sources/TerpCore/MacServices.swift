@@ -435,7 +435,7 @@ public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
             return tongue == .de ? "Der Screenshot liegt auf dem Schreibtisch." : "The screenshot is on the desktop."
         case "lock":
             for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: Keys.code("q") ?? 12, keyDown: down); e?.flags = [.maskCommand, .maskControl]; e?.post(tap: .cghidEventTap) }
-        default: throw Trouble("I don't know how to do \(act.json)")
+        default: throw News(description: "there is no pc step \(act.json), so nothing was done. Use a control, a menu or a key")          // no failed action: nothing was tried
         }
         return ""
     }

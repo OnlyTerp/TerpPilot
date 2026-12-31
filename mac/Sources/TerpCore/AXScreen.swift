@@ -99,6 +99,10 @@ public final class AXScreen: Screen, @unchecked Sendable {
     @Locked private var heading = ""
     @Locked private(set) var site = ""
     public var title: String { isClosed ? Closed.title : heading }
+    public var document: URL? {
+        guard !isClosed, !vault, let d = AX.string(window, kAXDocumentAttribute), let u = URL(string: d), u.isFileURL else { return nil }
+        return u
+    }
     public var projectDirectory: URL? {
         guard !isClosed, !vault, bundle == "com.apple.Terminal" || bundle == "com.apple.finder",
               let document = AX.string(window, kAXDocumentAttribute), let directory = URL(string: document), directory.isFileURL else { return nil }
@@ -671,7 +675,14 @@ public final class AXScreen: Screen, @unchecked Sendable {
         let e = try element(r)
         guard AX.actions(e).contains("AXOpen") else { return try press(r) }
         try showing()
-        guard AX.perform(e, "AXOpen") == .success else { throw Unsure("\(app) reported a problem with \(r.name.json)") }
+        let was = heading
+        // The Finder reports a failure for a file that did open. So look before saying it did not.
+        if [.success, .cannotComplete].contains(AX.perform(e, "AXOpen")) { return }
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.1)
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid || (try? read()) == nil || heading != was { return }
+        }
+        throw Unsure("\(app) reported a problem with \(r.name.json)")
     }
     /// Only for a control that offers no other way: a real click, and the mouse goes back to where it was.
     private func click(_ r: Row, _ e: AXUIElement) throws {
@@ -1051,9 +1062,18 @@ public final class AXScreen: Screen, @unchecked Sendable {
         return (f, t)
     }
     public func finds(_ words: String) -> Int { prose().map { Wording.places(of: words, in: $0.1).count } ?? 0 }
+    public func mark(_ words: String) throws {
+        guard let (e, text) = prose() else { throw Pass() }
+        let hits = Wording.places(of: words, in: text)
+        guard hits.count == 1, let r = hits.first else { throw Trouble("\(words.cut(60).json) stands there \(hits.count) times. Name one place, with the words around it") }
+        try check(); try showing()
+        guard select(e, r.location, r.length) else { throw Trouble("I couldn't select \(words.cut(60).json)") }
+        for _ in 0..<20 { if range(e) == r { return }; Thread.sleep(forTimeInterval: 0.02) }
+        throw Trouble("I couldn't select \(words.cut(60).json)")
+    }
     public func swap(_ from: String, _ to: String, all: Bool) throws -> () throws -> Void {
         guard let (e, text) = prose() else { throw Pass() }
-        let hits = Wording.places(of: from, in: text)
+        let hits = Wording.places(of: from, in: text).map { to.isEmpty ? Wording.line($0, in: text) : $0 }
         guard !hits.isEmpty else { throw Trouble("\(from.cut(60).json) does not stand in this text") }
         guard all || hits.count == 1 else { throw Trouble("\(from.cut(60).json) stands there \(hits.count) times. Say it with “everywhere” at the end, or select the one you mean") }
         var backs: [() throws -> Void] = []

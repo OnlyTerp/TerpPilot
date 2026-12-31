@@ -3,14 +3,29 @@ import Foundation
 /// "Change Monday to Thursday": other words in the text with the cursor. Only what stands there word for word, so nothing is guessed and no model is needed.
 public struct WordingKnack: Knack {
     public init() {}
-    public let acts: Set<String> = ["swap"]
+    public let acts: Set<String> = ["swap", "select"]
     public let guide = #"""
-    {"do":"swap","from":"Monday","to":"Thursday"}  other words in the text with the cursor. "all":true everywhere
+    {"do":"swap","from":"Monday","to":"Thursday"}  other words in the text with the cursor. "all":true everywhere, "to":"" takes them out
+    {"do":"select","text":"Summer party"}  marks words there, before a Format command
     """#
     /// Whether it is about the text only the window can tell, so `Reflexes.find` asks `Wording.heard` itself.
     public func asked(_ said: String, _ text: String) -> [String: String]? { nil }
-    public func told(_ step: Step) -> String { "Changed “\((step.string("from") ?? "").flat.cut(40))” to “\((step.string("to") ?? "").flat.cut(40))”" }
+    /// Words that a page or a brain wants out are shown. The user's own order names them itself.
+    public func question(_ step: Step, spoken: String) -> String? {
+        guard step.act == "swap", step.string("to")?.flat.isEmpty == true, let from = step.string("from"), !from.flat.isEmpty else { return nil }
+        return "Take “\(from.flat.cut(400))” out of the text"
+    }
+    public func told(_ step: Step) -> String {
+        if step.act == "select" { return "Marked “\((step.string("text") ?? "").flat.cut(40))”" }
+        if step.string("to")?.flat.isEmpty == true { return "Took out “\((step.string("from") ?? "").flat.cut(40))”" }
+        return "Changed “\((step.string("from") ?? "").flat.cut(40))” to “\((step.string("to") ?? "").flat.cut(40))”"
+    }
     public func serve(_ step: Step, _ m: Moment) throws -> String {
+        if step.act == "select" {
+            guard let s = m.screen, let words = step.string("text"), !words.flat.isEmpty else { throw Trouble("select needs text") }
+            try m.check(); try s.mark(words)
+            return ""
+        }
         guard let s = m.screen, let from = step.string("from"), !from.flat.isEmpty, let to = step.string("to") else { throw Trouble("swap needs from and to") }
         try m.check()
         let back = try s.swap(from, to, all: step.bool("all") || step.string("all") == "yes")
@@ -47,6 +62,14 @@ enum Wording {
         let same = all([])
         return same.isEmpty ? all(.caseInsensitive) : same
     }
+    /// A line that is taken out leaves no empty one behind.
+    static func line(_ r: NSRange, in text: NSString) -> NSRange {
+        func isBreak(_ at: Int) -> Bool { at >= 0 && at < text.length && [10, 13].contains(text.character(at: at)) }
+        guard r.length > 0, r.location == 0 || isBreak(r.location - 1), NSMaxRange(r) == text.length || isBreak(NSMaxRange(r)) else { return r }
+        if isBreak(NSMaxRange(r)) { return NSRange(location: r.location, length: r.length + 1) }
+        return r.location > 0 ? NSRange(location: r.location - 1, length: r.length + 1) : r
+    }
+    static let goto = Rule(#"^(?:(?:please|can you|could you|now|just) )*(?:go|jump|move|take me|bring me|scroll|put|set|send)(?: me)?(?: (?:the|my) (?:cursor|caret))?(?: (?:down|up|over|straight))?(?: to| on| at)? (?:the )?line(?: number)? (\d{1,6})(?: please| for me)?$"#)
     /// Spoken words come in small letters. What began with a capital keeps one.
     static func fitted(_ new: String, for old: String, said: String) -> String {
         guard old != said, old.first?.isUppercase == true, new == new.lowercased(), let c = new.first else { return new }

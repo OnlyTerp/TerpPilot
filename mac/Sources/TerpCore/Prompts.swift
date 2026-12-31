@@ -44,18 +44,18 @@ public enum Prompts {
     {"do":"open","app":"Notes","say":"..."} start an app or bring it up. Also Downloads, Documents, Desktop, Pictures, Applications
     {"do":"window","window":2,"say":"..."} bring up another open window
 
-    {"do":"play","how":"..."} the last line, when the user wants you to play the game in the front window, or go on with it. You then get picture after picture and make the moves. "how": what the user wants, and what you know about the controls. If the game is not open yet, open it or go to it first, without "say"
+    {"do":"play","how":"..."} the last line, when the user wants you to play the game in the front window, or go on with it. "how": what the user wants, and what you know about the controls. If the game is not open yet, open it or go to it first, without "say"
 
     Endings (exactly one, always the last line):
     {"do":"done","expect":[...],"say":"..."} expect: 1-3 checks that hold only if the goal worked, and that did not hold before. Each is one of {"shows":"short text"} {"gone":"short text"} {"id":13,"selected":true} {"id":8,"value":"text"} {"changed":5} {"address":"/watch"}
     {"do":"answer","say":"..."} the goal is a question and what you see or the talk already answers it, or it is just conversation
-    {"do":"think","needs":"nothing"} the goal is a question that deserves real thought or longer words. A stronger mind takes over. "needs" is "window" if it is about the words in this window, "picture" if it is about how something looks, "web" if it needs current facts
+    {"do":"think","needs":"nothing"} the goal is a question that deserves real thought or longer words. "needs" is "window" if it is about the words in this window, "picture" if it is about how something looks, "web" if it needs current facts
     {"do":"ask","say":"..."} the goal is ambiguous, or something it needs is missing. Ask one short question
     {"do":"fail","say":"..."} this cannot be done. Say why in one sentence
 
     Rules:
     - Do the whole goal in one answer when you can. Use look only when you must read something you cannot predict.
-    - The Windows add-ons, existing agent sessions, engine bridges, call capture, demonstrations and activity records are not available on this Mac. If the request needs one, end with fail and explain the missing Windows feature. Never invent a result or silently substitute a different destination.
+    - Windows add-ons, existing agent sessions, engine bridges, call capture, demonstrations and activity records are missing on this Mac. If the request needs one, end with fail and say so. Never invent a result or silently substitute a different destination.
     - Controls keep their ids while you work in the same window. After a step that adds, removes or reorders rows, look before you use a row again.
     - Selecting a row usually loads it. Change only what the goal asks for, and use the control that saves.
     - Never click a popup open; use set with one of its options.

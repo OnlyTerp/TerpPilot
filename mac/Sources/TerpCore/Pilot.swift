@@ -555,6 +555,51 @@ public final class Pilot: @unchecked Sendable {
         }
         return these.finish(result)
     }
+    private static let saving = Rule("save(?: (?:it|this|that|(?:this|the|my)(?: \\w+)? (?:file|document|text|page|script|code)|my (?:work|changes)|the changes))?")
+    /// Whether it is saved the disk says, and not the window: many show nothing for it.
+    private func save(_ file: URL, _ s: Screen) async -> Outcome {
+        emit(.began); stopRolling()
+        func stamp() -> Date? { (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date }
+        let was = stamp(), name = "“\(file.lastPathComponent.flat.cut(80))”"
+        do {
+            try await act(Step(["do": "menu", "path": ["File", "Save"]]))
+            for _ in 0..<30 {
+                try check()
+                if let now = stamp(), now != was { return finish(.done, "Saved \(name).") }
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+            return finish(.unproven, "I chose Save, and \(name) on the disk is as it was. It may have had no changes.")
+        } catch is Halt { return finish(.stopped, "", aloud: false)
+        } catch is Declined { return finish(.declined, "Okay, I didn't save it.")
+        } catch { return finish(error is Unsure ? .unproven : .fail, plainly(error)) }
+    }
+    /// The box that opens takes commands as well. So only digits go in, and only behind the colon that makes them a line.
+    private func jump(to line: String, _ s: Screen) async -> Outcome {
+        emit(.began); stopRolling()
+        do {
+            guard let path = s.menuCommands().first(where: { $0.count == 2 && $0[0] == "Go" && $0[1].hasPrefix("Go to Line") }) else { throw Trouble("I found no “Go to Line” in the menus") }
+            try await act(Step(["do": "menu", "path": path]))
+            func box() -> Row? { (try? s.read()) != nil ? s.focused().flatMap { $0.kind.holdsText ? $0 : nil } : nil }
+            func waits(_ text: String) async throws -> Bool {
+                for _ in 0..<25 { try check(); if let b = box(), s.whole(b).flat == text { return true }; try? await Task.sleep(for: .milliseconds(60)) }
+                return false
+            }
+            guard try await waits(":") else { throw Unsure("the box for the line did not open") }
+            try ensureShowing(s, requireFocus: true)
+            try s.type(line)
+            guard try await waits(":" + line) else { throw Unsure("the box does not show the line I wrote") }
+            try ensureShowing(s, requireFocus: true)
+            try s.key("return")
+            for _ in 0..<25 {
+                try check()
+                if (try? s.read()) != nil, s.rows.contains(where: { $0.label.hasPrefix("Ln \(line),") }) { steps.append("Went to line \(line)"); return finish(.done, "The cursor is on line \(line).") }
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            return finish(.unproven, "I went to line \(line), but the window doesn't show it.")
+        } catch is Halt { return finish(.stopped, "", aloud: false)
+        } catch is Declined { return finish(.declined, "Okay, I left it.")
+        } catch { return finish(error is Unsure ? .unproven : .fail, plainly(error)) }
+    }
     private func project(_ job: Project.Job, _ s: Screen) async -> Outcome {
         emit(.began); stopRolling()
         guard let runner = services as? ProjectRunning, let folder = Project.directory(s) else {
@@ -635,6 +680,10 @@ public final class Pilot: @unchecked Sendable {
                 return finish(.ask, "Bring the Terminal window with that directory to the front and ask again.")
             }
             return await project(command, s)
+        }
+        if direct, !guest, !more, fix == nil, marked == nil, Self.followTarget == nil, let s = screen {
+            if let line = Wording.goto.full(Words.joined(goal))?[1], FrontCommand.App.code.matches(s.bundle) { return quick ? nil : await jump(to: line, s) }
+            if Self.saving.full(Reflexes.civil(goal)) != nil, let file = s.document, s.menuCommands().contains(["File", "Save"]) { return quick ? nil : await save(file, s) }
         }
         if marked == nil, let why = WindowsOnly.notice(goal) {
             return quick ? nil : finish(.fail, why)
@@ -1994,6 +2043,10 @@ public final class Pilot: @unchecked Sendable {
             }
         } else if step.act == "menu" { try? s.read() }
         if !playing, ["click", "key", "menu"].contains(step.act) { try await notice(step, row, s) }
+        // The name is written in a box that the Finder shows nobody, so it would never get there.
+        if step.act == "menu", s.bundle == "com.apple.finder", let last = step.strings("path").last, ["Rename", "Rename…", "New Folder"].contains(last) {
+            throw News(description: last == "New Folder" ? #"use {"do":"files","act":"folder","where":"here","name":"..."} for that"# : #"use {"do":"files","act":"rename","item":"the old name","name":"the new name"} for that"#)
+        }
         if let why = Gate.ruledOut(step, s, goal: ruling) { throw Trouble(why) }
         if unresolvedLauncher(step, s) { throw Unsure(WebCreation.uncertain) }
         if let button = Gate.webCreation(step, s) {

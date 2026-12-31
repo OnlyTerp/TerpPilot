@@ -10,7 +10,7 @@ permissions:
 jobs:
   tests:
     runs-on: macos-26
-    timeout-minutes: 38
+    timeout-minutes: 40
     permissions:
       contents: read
     defaults:
@@ -29,7 +29,7 @@ jobs:
       - run: swift test --skip-build --no-parallel --filter 'MacReal|FilesCounting|FilesKnack|Files|Browsing|ApplesKnack|MacParity|MacNext|MacFresh|PhraseCorpus|BrainAudit|HandsTests|German|DaysReview|Engine|AbilityTests|GuardTests'
   real:
     runs-on: macos-26
-    timeout-minutes: 38
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: mac
@@ -46,7 +46,7 @@ jobs:
       - run: ./build.sh --install
       - run: brew install --cask visual-studio-code || true
       - name: Requests in real programs
-        timeout-minutes: 26
+        timeout-minutes: 32
         env:
           WIRE_TOKEN: ${{ github.token }}
         run: python3 Support/real/real_test.py $(cat Support/real/only.txt)
