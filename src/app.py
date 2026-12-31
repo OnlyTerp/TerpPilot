@@ -2551,7 +2551,7 @@ class Session:
             b.held = b.held or bool(self.mode or self.active or self.pending or self.trying or self.head or self.claim or self.speaking or self.his_part()) or not (b.busy or self.jobs.empty())
             text = words.tail(text, len(self.turn) - self.taken)
             if b.hears(text) and not b.busy:
-                if self.host.doing(text) or self.routine() or self.played(text) or not self.onlyhis.now():
+                if self.host.doing(text) or self.routine() or self.played(text) or not self.onlyhis.now(text):
                     b.held = True
                 else:
                     self.jobs.put((self.epoch, "", self.recent[-8:], b.begins()))

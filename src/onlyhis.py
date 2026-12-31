@@ -345,13 +345,13 @@ class OnlyHis:
         m = self.moment(began, ended) if began is not None else next(reversed(list(self.moments)), None)
         return bool(m and m.who != "his")
 
-    def now(self):
+    def now(self, text):
         """Is the one who talks at this moment surely he? For what is begun before he is done talking."""
-        if not self.on:
+        if not self.on or not acts(text):
             return True
         since = getattr(self.s.ears, "since", 0.0)
         got = b"".join(d for at, d in list(self.s.usual) if at > since - .1)
-        return self.who(hisvoice.place(hisvoice.sound(got))) == "his"
+        return not got or self.who(hisvoice.place(hisvoice.sound(got))) == "his"
 
     # ---- learning and forgetting, by voice ---------------------------------
     def asked(self, text):

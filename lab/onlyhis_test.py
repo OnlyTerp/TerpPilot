@@ -128,7 +128,7 @@ import wake
 def behind(who, plays):
     """He says "Hey Terp", and then these words are heard. Do they become a request?"""
     s = session(); s.state, s.ran = "idle", []; s.speakers.sounding = P() if plays else -1e9; s.speakers.required = False; s.written = lambda text, *a, **k: s.ran.append(text); s.log = lambda *a, **k: None; s.ears.keep = lambda *a: None; s.adds_behind = lambda *a: False
-    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase = s, 0.0, "said", "Hey Terp", "Hey Terp"; w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
+    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase, w.request = s, 0.0, "said", "Hey Terp", "Hey Terp", Fake(); w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
     voice, words_ = np.full(512, 1., np.float32), np.full(512, 2., np.float32); w.caller, w.lead_in, w.sounded = [voice] * 20, 20, [voice] * 20 + [words_] * 60; real = hisvoice.place
     hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
     try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran

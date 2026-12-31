@@ -14,7 +14,7 @@ def session(best=True):
     for name in "sort_out here noted_here early sure_of better second".split():
         setattr(s, name, getattr(app.Session, name).__get__(s))
     now = time.perf_counter()
-    s.__dict__.update(truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
+    s.__dict__.update(onlyhis=app.Session.onlyhis, truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
                       pending=None, active=None, trying="", head=None, address_open=None, address_sent=None, address_doubt=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
                       phrase=0, began=None, near=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
     s.without.side_effect = s.meant.side_effect = lambda t: t
