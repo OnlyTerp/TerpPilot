@@ -859,7 +859,8 @@ class Across:
                     return None
                 near[n] = other
                 go = self.host.terppilot.written(dict(do="window", window=n))
-                lines.append(f"\nWindow {n} was read as well. To work there, write {go} and go straight on with its controls.\n{allofit.cut(other.describe(), 12_000, f'the window {other.title}', 'Go to it for the rest.')}{self.more(other, f'window {n}', still=still)}")
+                name = f"the window {(other.at.get('title') or other.app)[:80]}"
+                lines.append(f"\nWindow {n} was read as well. To work there, write {go} and go straight on with its controls.\n{allofit.cut(other.describe(), 12_000, name, 'Go to it for the rest.')}{self.more(other, f'window {n}', still=still)}")
                 continue
             where = f"tab {s['tab']['id']} of window {n}"
             if still or not (WEIGH.search(goal) or re.search(r"(?i)\bfrom\b(?! (?:this|here)\b)", goal)):

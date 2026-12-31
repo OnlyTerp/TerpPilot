@@ -259,7 +259,7 @@ def table(d, look=True):
     check("what nobody waits for any more does not happen later", lambda: later(d))
     big = [[f"n{i}", i, i * 2.5, "x"] for i in range(5000)]
     check("20,000 cells in one step", lambda: d.cells(put=big, at="H1") == "Filled in H1:K5000." and d.grid("I5000") == [[4999]] or d.o.last, 4000)
-    check("the planner gets only the ends of them, and quickly", lambda: "(rows 61 to 4997 are not listed)" in d.around() and 'n4999' in d.around() and len(d.around()) < 9000 or len(d.around()), 3000)
+    check("the planner gets only the ends of them, and quickly", lambda: "Rows 61 to 4997 are not listed" in d.around() and 'n4999' in d.around() and len(d.around()) < 9000 or len(d.around()), 3000)
     check("undo takes all of it", lambda: d.undo() and d.grid("H1:K1") == [["", "", "", ""]] or d.grid("H1:K1"))
 
 
