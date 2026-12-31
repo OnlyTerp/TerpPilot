@@ -60,6 +60,10 @@ DRAW = re.compile(r"(?:(?:ok(?:ay)?|yo|hey|now|alright|cool|so|and|then|please|t
                   r"(?: (?:in|on) (?:here|excalidraw|this board|the board))?(?: (?:please|for me|real quick|bro|man))*", re.I)
 LEAN = re.compile(r"\b(?:this|that(?! (?:shows|explains|goes|comes))|these|those|it|its|we|us|our|my|mine|i|here|above|below|earlier|before that|just|last|previous|same|screen|page|tab|article|video|conversation|then|after that|also|first)\b", re.I)
 
+# What he ordered for a file that is dragged into a folder. "The copy" is a file as well
+COPIES = re.compile(r"(?i)(?<!the )(?<!this )(?<!that )(?<!my )(?<!old )(?<!other )\b(?:copy|copies|copying|duplicate)\b")
+MOVES = re.compile(r"(?i)\b(?:mov(?:e|es|ing)|drag|cut)\b")
+
 # Keys that make sense held down, as they are said. A letter alone could be any word, so it needs "key", "down" or a time.
 KEYS = {"space": "space", "spacebar": "space", "space bar": "space", "shift": "shift", "control": "ctrl", "ctrl": "ctrl"} | {x: y for y in ("left", "right", "up", "down") for x in (f"{y} arrow", f"arrow {y}")}
 FOR = r"for (?P<n>half a|an?|[\w.]+(?: \w+)?) (?:seconds?|secs?)"
@@ -1959,7 +1963,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         raise Trouble(f"I do not see a file {what!r} in an open folder window")
 
     def filed(self, paths, to, here, step=None):
-        """What dragging from one folder window to another does: moved on the same drive, copied to another one."""
+        """What dragging from one folder window to another does: moved on the same drive, copied to another one, or when he said copy or the step holds ctrl."""
+        said, hold = str(getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "said", "") or ""), str((step or {}).get("hold") or "").casefold()
+        copy = "ctrl" in hold or "control" in hold or bool(COPIES.search(said) and not MOVES.search(said))
         s, want = self.host.system, to.strip().casefold()
         beside = {d for p in paths if here and want and os.path.isdir(d := os.path.join(os.path.dirname(p), to.strip()))}
         near = beside or {p for _, p, _ in carry.folders() if want in (os.path.basename(p).casefold(), p.casefold())}
@@ -1977,7 +1983,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             # The card removes invisible marks and collapses whitespace.
             raise Trouble("I cannot show those paths exactly for approval, so I left the files in place")
         drive = os.path.splitdrive(folder)[0].casefold()
-        plan = [(p, os.path.join(folder, os.path.basename(p)), os.path.splitdrive(p)[0].casefold() == drive) for p in paths]
+        plan = [(p, os.path.join(folder, os.path.basename(p)), not copy and os.path.splitdrive(p)[0].casefold() == drive) for p in paths]
         if len({os.path.normcase(dest) for _, dest, _ in plan}) != len(plan):
             raise Trouble("two files would have the same name there, so I left them in place")
         moves = sum(move for _, _, move in plan)
@@ -1995,7 +2001,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         else:
             what = f"{'Move' if moves else 'Copy'} {names} to {os.path.basename(folder) or folder}"
             if here:
-                s.allowed("move", what)
+                s.allowed("copy" if copy else "move", what)
             elif not self.host.approve(what):       # he may have meant a place on the page
                 raise Declined("the user said no, so nothing was moved")
         new, moved = {}, 0
