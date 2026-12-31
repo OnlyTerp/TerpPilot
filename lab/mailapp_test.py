@@ -296,21 +296,33 @@ def orders():
 def one_box(box, given=True):
     """Thunderbird before him: `lies` is the mail that stands there, box what the index holds. What is pressed goes to whatever stands there then."""
     import door
-    at = Fake(lies=[box[0]], title="Inbox - robin@vale.example - Mozilla Thunderbird", window=7); done, asked = [], []
+    at = Fake(lies=[box[0]], title="Inbox - robin@vale.example - Mozilla Thunderbird", window=7, tab=object()); done, asked = [], []
     me = Fake(check=lambda: None, waited=0, emit=lambda *a, **k: None)
     host = Fake(terppilot=me, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None))
     web = Fake(host=host, terppilot=me, senders=lambda s: [s["from"]] if s.get("from") else [], of=lambda s: (s.get("from", ""), ""), says=lambda t: t, ask=lambda what, item="", lines=(): (asked.append((what, list(lines))), at.then(at)))
     b = mailapp.Bird(web); b.files_ = Fake(there=lambda: True, mails=lambda who="": [m for m in box if not who or who in (m.mail, m.name)], people=lambda: [])
-    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None
+    b.main = lambda: (dict(window_id=at.window, title=at.title), at.tab); b.part = lambda root, id: Fake(id=id, CurrentName="", tab=root); b.seen = lambda e: e.id != "attachmentName"
+    b.focus = lambda tab: setattr(at, "tab", object())       # Thunderbird redraws the tab before the final identity check
     line = lambda m: f"{m.name} <{m.mail}>, {m.subject}, {m.at:%H:%M}"
-    b.rows = lambda tab: [mailapp.re.match(r"(.*?)(?: <(.+?)>)?, (.*)", line(m)) for m in at.lies] if len(at.lies) > 1 else []
+    def rows(tab):
+        selected = at.selected or (at.lies if len(at.lies) > 1 else [])
+        return [mailapp.re.match(r"(.*?)(?: <(.+?)>)?, (.*)", line(m)) for m in selected]
+    b.rows = rows
     b.head = lambda tab: (at.lies[0].name, at.lies[0].mail, at.lies[0].subject, f"{at.lies[0].at:%H:%M}") if len(at.lies) == 1 else None
     b.count = lambda tab: 0; b.text_of = lambda e: ""; b.parts = lambda *a: []
     def ask_it(link): at.lies = [next(m for m in box if mailapp.quote(m.id, safe="@$.+-_=!*") in link)]
     b.ask_it = ask_it
-    def push(e): done.append([m.id for m in at.lies]); at.lies = [LAST]
+    def push(e):
+        if e.tab is not at.tab:
+            raise AssertionError("pressed a button from a stale tab")
+        done.append([m.id for m in at.lies])
+        if at.after:
+            at.after(at, len(done))
+        else:
+            at.lies = [LAST]
     b.push = push
-    def go(act, then=lambda at: None, lies=None, **k):
+    def go(act, then=lambda at: None, lies=None, after=None, **k):
+        at.after, at.selected = after, None
         at.lies, at.then, at.title, at.window = list(lies or [box[0]]), then, "Inbox - robin@vale.example - Mozilla Thunderbird", 7; done.clear(); asked.clear()
         step = door.Given(do="mail", act=act, **k); step.doubt = given
         return says(getattr(b, act), step), [x for some in done for x in some], list(asked)
@@ -348,6 +360,66 @@ def same():
     check("Thunderbird: another text for a draft is refused before any key, and the planner is not offered that step", "nothing was changed" in got and not pressed and '"act":"redo"' not in mailapp.steps(b) and '"act":"send"' in mailapp.steps(b) and '"act":"redo"' in mailapp.steps(mailapp.Classic), (got, pressed))
     b = mailapp.Bird(Fake(host=Fake(), terppilot=Fake())); got = says(b.serve, dict(do="mail", act="unsubscribe"), None); check("Thunderbird has no step to unsubscribe", got.startswith("NO: a mail step has act"), got)
     mailapp.undo.note, mailapp.native.u = real, front
+
+
+def moves():
+    """One press per attempt. Only mail seen to have moved counts, even when the next one stalls."""
+    from unittest.mock import patch
+    clock, notes = Fake(now=0, redraw=None), []
+    def sleep(seconds):
+        clock.now += seconds
+        if clock.redraw:
+            clock.redraw()
+            clock.redraw = None
+    clock.perf_counter, clock.sleep = lambda: clock.now, sleep
+    a, b, c = letter("a@x"), letter("b@x", hour=8), letter("c@x", hour=7)
+    go = one_box([a, b, c, LAST])
+    sender = {"from": a.name}
+    with patch.object(mailapp, "time", clock), patch.object(mailapp.native, "u", Fake(GetForegroundWindow=lambda: 7)), \
+            patch.object(mailapp.undo, "note", lambda host, kind, text: notes.append((kind, text))):
+        for act, place in (("archive", "the archive"), ("delete", "the trash")):
+            one = [("mail", f"1 email went to {place}. Ctrl+Z in Thunderbird brings it back.")]
+            for stall in (1, 2):
+                notes.clear()
+                def push(at, n):
+                    clock.pressed = clock.now
+                    if n < stall:
+                        at.lies = [b]     # the next mail has the same sender and subject, but a different time
+                got, pressed, asked = go(act, after=push, **sender)
+                check(f"{act} by sender stalls on mail {stall}: no retry or later press, undo only for earlier moves",
+                      got.startswith("NO: I pressed") and pressed == [a.id, b.id][:stall] and len(asked) == 1 and len(asked[0][1]) == 3
+                      and notes == ([] if stall == 1 else one) and clock.now - clock.pressed >= 4, (got, pressed, notes))
+
+            for what, showing in (("an empty pane", []), ("an incomplete header", [a._replace(subject="")]), ("the same mail after a redraw", [a])):
+                notes.clear()
+                def redraw(at, n):
+                    at.lies = []
+                    clock.redraw = lambda: setattr(at, "lies", showing)
+                got, pressed, _ = go(act, after=redraw, **sender)
+                check(f"{act} by sender: {what} proves nothing", got.startswith("NO: I pressed") and pressed == [a.id] and not notes, (got, pressed, notes))
+
+            for what, change in (("a different window", dict(window=9)), ("a different folder", dict(title="Archive")), ("the old row still selected", dict(selected=[a]))):
+                notes.clear()
+                def switch(at, n):
+                    at.lies = [LAST]
+                    at.__dict__.update(change)
+                got, pressed, _ = go(act, after=switch, **sender)
+                check(f"{act} by sender: {what} cannot confirm a move", got.startswith("NO: I pressed") and pressed == [a.id] and not notes, (got, pressed, notes))
+
+            notes.clear()
+            def later(at, n):
+                at.lies = []
+                clock.redraw = lambda: setattr(at, "lies", [LAST])
+            got, pressed, _ = go(act, after=later, **sender)
+            check(f"{act} by sender waits through a redraw and confirms all three moves",
+                  got == f"{act.capitalize()}d 3 emails." and pressed == [a.id, b.id, c.id] and clock.redraw is None
+                  and notes == [("mail", f"3 emails went to {place}. Ctrl+Z in Thunderbird brings them back.")], (got, pressed, notes))
+
+            for chosen, showing in (([a], [a]), ([a], []), ([a, b], [b])):
+                notes.clear()
+                got, pressed, _ = go(act, lies=chosen, after=lambda at, n: setattr(at, "lies", showing), many=True)
+                check(f"{act} chosen mail: {len(chosen)} chosen, {len(showing)} still showing, no retry or unconfirmed undo",
+                      got.startswith("NO: I pressed") and pressed == [m.id for m in chosen] and not notes, (got, pressed, notes))
 
 
 def pages():
@@ -406,6 +478,6 @@ def hints():
 
 
 if __name__ == "__main__":
-    for part in (bird, outlook, times, said, same, pages, hints, orders):
+    for part in (bird, outlook, times, said, same, moves, pages, hints, orders):
         print("==", part.__name__); part()
     print(f"mailapp: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))

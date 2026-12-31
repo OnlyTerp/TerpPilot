@@ -859,15 +859,18 @@ class Bird(Program):
             raise Trouble("I pressed Send, and the mail is still open" + (f'. Thunderbird says: "{agenda.title(text, 160)}"' if text else "") + ". Look there before trying again")
 
     # ---- several
-    def front(self):
+    def front(self, current=None):
         """What is before him in it now: the window, what its title says (the folder and the account), and the chosen lines or the head of the open mail."""
-        x, tab = self.main()
+        x, tab = current or self.main()
         return (x["window_id"], x.get("title"), [r[0] for r in self.rows(tab)] or self.head(tab)) if tab else None
 
     def still(self, got, place=None):
-        """Right before a press: are just these mails chosen or open, by their own numbers, and in the window and folder where they were? The index takes a moment to read, so what is before him is looked at before and after."""
+        """The tab where just these mails are chosen or open, by their own numbers. Check before and after reading the index, and use the tab that passed the last check."""
         now = self.until(self.front, .3)
-        return bool(now) and (place is None or now[:2] == place) and [m.id for m in self.chosen()] == [m.id for m in got] and self.front() == now
+        if not now or place is not None and now[:2] != place or [m.id for m in self.chosen()] != [m.id for m in got]:
+            return None
+        current = self.main()
+        return current if self.front(current) == now else None
 
     def certain(self, got):
         """Each of them is known by its number, and lies in one account only."""
@@ -877,6 +880,28 @@ class Bird(Program):
                 raise Trouble(f'Thunderbird has not noted "{name}" yet, so I cannot tell it from another mail and left it alone. Try again in a moment')
             if len({urlsplit(x.where).netloc for x in self.mails(m.mail) if x.id == m.id}) > 1:
                 raise Trouble(f'"{name}" lies in two of his accounts, and I cannot tell which one is meant, so I left it alone')
+
+    def advanced(self, place, before, got):
+        """A different mail is showing in the same window. An empty pane while it redraws proves nothing."""
+        window, folder = place
+        def here():
+            x, tab = self.main()
+            if tab and x["window_id"] == window and (folder is None or x.get("title") == folder):
+                return tab
+        if not (tab := here()):
+            return False
+        head = self.head(tab)
+        if not head or head == before or not plain(head[2]) or not head[3].strip():
+            return False
+        rows = self.rows(tab)
+        if rows and (len(rows) > 1 or plain(head[2]) not in plain(rows[0][3])):
+            return False
+        if any(plain(m.subject) == plain(head[2]) for m in got):
+            # Consecutive mails may have the same subject. The index must tell them apart.
+            now = self.open_mail()
+            if not now or not now.id or any(now.id == m.id for m in got):
+                return False
+        return (tab := here()) and self.head(tab) == head
 
     def away(self, step, verb, button, done, place):
         here = self.until(self.front, .3)
@@ -888,33 +913,35 @@ class Bird(Program):
             shown(self, step, verb, got, True)
         else:
             shown(self, step, verb, got, verb == "Delete")
+
+        def press(current, batch):
+            x, tab = current
+            e = next((e for id in button if self.seen(e := self.part(tab, id))), None)
+            if not e:
+                raise Trouble(f"there is no {verb} button here")
+            # The folder and account are in the title over a list. A message tab has its own title.
+            place_ = x["window_id"], x.get("title") if self.seen(self.part(tab, "threadTree")) else None
+            before = self.head(tab)
+            self.push(e)
+            if not self.until(lambda: self.advanced(place_, before, batch), 8 if own else 4):
+                raise Trouble(f"I pressed {verb}, but I could not confirm the move. Check Thunderbird before trying again." + f" {many(gone)} went before." * bool(gone))
+
         gone = 0
         try:
             if own:
-                _, tab = self.main()
-                e = next((e for id in button if self.seen(e := self.part(tab, id))), None)
-                if not e:
-                    raise Trouble(f"there is no {verb} button here")
-                stands = lambda t: [r[0] for r in self.rows(t)] or self.head(t)
-                was = stands(tab)
-                for wait in (2, 6):             # one that is only just opening lets the first press lie. The second goes to the very same mails, or to none
-                    self.focus(tab)
-                    if not here or not self.still(got, here[:2]):
-                        raise Trouble(f"another mail is chosen or open now than the one he was asked about, so I did not press {verb}")
-                    self.push(e)
-                    if self.until(lambda: (now := self.main()[1]) and stands(now) != was, wait):
-                        break
-                else:
-                    raise Trouble(f"I pressed {verb}, and {'the mail is' if len(got) == 1 else 'they are'} still there. Look at it before trying again")
+                self.focus(self.main()[1])
+                if not here or not (current := self.still(got, here[:2])):
+                    raise Trouble(f"another mail is chosen or open now than the one he was asked about, so I did not press {verb}")
+                press(current, got)
                 gone = len(got)
             else:
                 for m in got:
-                    _, tab = self.show(m)
+                    x, tab = self.show(m)
                     self.focus(tab)
-                    if not self.until(lambda: self.still([m]), 3):
+                    current = self.until(lambda: self.still([m]), 3)
+                    if not current or current[0]["window_id"] != x["window_id"]:
                         raise Trouble(f'"{agenda.title(m.subject, 60)}" is not the one that is open, so I left it alone' + f". {many(gone)} went before" * bool(gone))
-                    self.push(self.part(tab, button[0]))
-                    self.until(lambda: not ((t := self.main()[1]) and (h := self.head(t)) and plain(h[2]) == plain(m.subject)), 4)
+                    press(current, [m])
                     gone += 1
         finally:
             if gone:
