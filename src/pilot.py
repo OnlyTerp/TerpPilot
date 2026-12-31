@@ -6185,6 +6185,14 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
+                    if (live and step.get("do") == "type" and isinstance(step.get("text"), str) and self.window and self.window is window and runs(window) and not lost_origin()
+                            and not (step.get("careful") or game or guard or self.shy or self.guest or led or returning or source or scope.omitted or self.session_scope)
+                            and scope.allows(window)):
+                        import frontterm
+                        if not frontterm.ONLY_TYPED.search(goal) and (shown := frontterm.reads(self, window, step["text"])):
+                            self.told.append(LOOKED + "\n".join(f"{line}\n{text}" for line, text in shown)[:6000])
+                            ending = dict(do="look")            # what he hears comes from what it showed
+                            continue
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
@@ -6641,14 +6649,6 @@ class TerpPilot:
                                 if answer := frontterm.handle(self, window, goal, start, desktop, suggestion=step["text"]):
                                     self.drop()
                                     return finish(answer["status"], answer["say"])
-                            if (live and step["do"] == "type" and isinstance(step.get("text"), str) and self.window and self.window is window and runs(window) and not lost_origin()
-                                    and not (step.get("careful") or game or guard or pair_ready or self.shy or self.guest or led or returning or source or scope.omitted or self.session_scope)
-                                    and scope.allows(window)):
-                                import frontterm
-                                if not frontterm.ONLY_TYPED.search(goal) and (shown := frontterm.reads(self, window, step["text"], start)):
-                                    self.told.append(LOOKED + "\n".join(f"{line}\n{text}" for line, text in shown)[:6000])
-                                    ending = dict(do="look")    # what he hears comes from what it showed
-                                    continue
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog

@@ -172,6 +172,7 @@ def note(window):
         return ""
     listed = json.dumps({r.name: told(r)[:200] for r in got}, ensure_ascii=False)[:ROOM]
     return (f"\nThis window has a list with the properties of what is selected. It says now: {listed}\n"
+            "- He means what is selected, also when he calls it a wall or a lamp and the list has another name for it. Do not ask about that.\n"
             "- He asks about one of them, in whatever words: answer from this list, with done or answer, and no other step.\n"
             '- He wants one to be different: {"do":"props","name":"Material","value":"Neon"}, the name and the way of writing as the list has them (on is True, a colour like "180, 20, 30" if it stands there like that). '
             "One step for each, no clicks, then done with no expect: each is read back by itself.")
