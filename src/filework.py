@@ -109,7 +109,7 @@ class Filework:
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"remove","path":"Documents/shop/tmp.csv"}  only a file that this job made itself and he does not want
+{"do":"file","act":"remove","path":"Documents/shop/tmp.csv"}  only a file that a command of this job made and he does not want. In his folders he is asked first
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first. What is only a step in between lies beside the script, in os.path.dirname(__file__): scratch is emptied after the job, and in his folders stands nothing that he did not ask for.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Only change and write plain text files here. For editing Office files use doc, cells or write.'''
@@ -163,7 +163,7 @@ After list, read and run write look: the answer comes next turn. change and writ
     def place(self, path):
         """Where it lies, as he would say it: Documents\\Press."""
         for name, root in self.roots().items():
-            if root == path or root in path.parents:
+            if name != "scratch" and (root == path or root in path.parents):
                 return str(Path(name.title()) / path.relative_to(root))
         return str(path)
 
@@ -375,7 +375,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         self.seen[key] = raw
         if base == self.scratch():
             self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
-            self.own().note(path, self.job(), True)
+            self.own().note(path, self.job(), had is None or any(r["path"] == str(path) and r["mine"] for r in self.own().rows))
             return
         if len(self.lines(old, new, 10 ** 9)) > 3000:
             self.wrote[path] = raw              # the card of the change had only the beginning
@@ -532,8 +532,25 @@ After list, read and run write look: the answer comes next turn. change and writ
         return f"Wrote {path}, {len(new.splitlines())} lines." + (f" It is a tool of your own, so it lies in scratch and not among his files. Run it as scratch/{path.name}." if tool else "")
 
     def remove(self, step, path, base):
-        """Only what this job made itself, as its list has it."""
-        if path.exists() and self.own().remove(path):
+        """Only what this job made itself, as its list has it. A tool in the scratch folder goes; what lies among his files goes to the Recycle Bin, after his yes."""
+        import system
+        own, pilot = self.own(), self.host.terppilot
+        if path.exists() and (own.remove(path) or own.row(path)):
+            if path.exists():
+                system.bin_takes([str(path)])
+                if not self.host.approve(f"Delete {path.name}", str(path)):
+                    raise Declined("he wants to keep that file")
+                pilot.check()
+                door.before_effect(pilot)
+                if not own.row(path):
+                    raise Trouble(f"{path.name} was changed by somebody else just now, so I leave it")
+                notes = {}
+                try:
+                    system.recycle(str(path), notes=notes)
+                finally:
+                    if notes:
+                        undo.recycled(self.host, [path], receipts=notes)
+                own.forget(path)
             self.seen.pop(os.path.normcase(path), None)
             return f"Removed {path.name}."
         raise Trouble(f"{path.name} is not one that this job made by a command and nobody changed since, so I leave it" if path.exists() else f"there is no {path.name}")
@@ -676,6 +693,23 @@ After list, read and run write look: the answer comes next turn. change and writ
             out += f"\n{path.name}:\n{text[:most]}" + (f"\n... and {len(text) - most} more letters that you do not see here" if len(text) > most else "")
         return out
 
+    def left(self, own, before, after, began):
+        """Notes what a script made. A file of his that it moved, renamed or copied has a new path as well and is no work of this job: it keeps its time, or something of his is missing now.
+        Then nothing new is taken for a tool, and nothing in his folders is asked after."""
+        his = [at for at in before if at != own]
+        moved = any(len(before[at]) >= ownwork.MOST or before[at].keys() - after[at].keys() for at in his)
+        for at, there in after.items():
+            for x, how in there.items():
+                if x in before[at] and (at != own or before[at][x] == how) or Path(x).name in ("made.json", "made.part"):
+                    continue
+                old = moved or how[1] / 1e9 < began - 2
+                if at == own or own in Path(x).parents:
+                    # What was there and is not known was put there by him; one of its own that the script wrote anew is still its own
+                    if x not in before[at] or any(r["path"] == x and r["mine"] for r in self.own().rows):
+                        self.own().note(x, self.job(), not old)
+                elif not old and not ownwork.named(x, self.host.terppilot.goal):
+                    self.own().note(x, self.job(), False)
+
     def run(self, step, path, base):
         import playtest
         folder = path if path.is_dir() else path.parent
@@ -698,6 +732,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             self.wrote.clear()
         own = self.scratch()
         before = {at: ownwork.files(at, () if at == own else playtest.SKIP) for at in ((own, folder) if any(own in p.parents for p in code) else ())}         # only a script of its own makes things nobody asked for
+        began = time.time()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()
@@ -713,13 +748,7 @@ After list, read and run write look: the answer comes next turn. change and writ
                 sure = work.how == "ended" and work.code == 0
                 said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
                 undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
-            for at, was in before.items():
-                for x, how in ownwork.files(at, () if at == own else playtest.SKIP).items():
-                    if was.get(x) == how or Path(x).name in ("made.json", "made.part") or x in was and at != own:           # what was there of his stays his, also when it was changed
-                        continue
-                    lies = own == Path(x).parent or own in Path(x).parents
-                    if lies or not ownwork.named(x, pilot.goal):
-                        self.own().note(x, self.job(), lies or bool(ownwork.PASSING.search(Path(x).stem)))
+            self.left(own, before, {at: ownwork.files(at, () if at == own else playtest.SKIP) for at in before}, began)
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()

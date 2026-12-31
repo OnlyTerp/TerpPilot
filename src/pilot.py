@@ -3465,7 +3465,11 @@ class TerpPilot:
         if do == "drag" and step.get("select") and not self.guest and (box := whichpara.boxed(window)) and (why := whichpara.wrong(self.goal, whichpara.split(box["value"]), str(step["select"]))):
             raise Hint(why[0].upper() + why[1:] + ". Mark that one.")
         keeps = self.keeps(step, window, meant)
-        paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
+        office = getattr(self.host, "office", None)
+        sheet_save = keeps and not self.guest and not hasattr(window, "tap") and office is not None and office.fits(window)
+        paper_save = sheet_save or keeps and not hasattr(window, "tap") and takes_lines(window)
+        if sheet_save and self.fetched and not saves.requested(self.order or self.goal):
+            raise Hint('A file that you opened for this job is saved with "save":true in a cells or doc step, not with a key or a click. He is asked there if he has to be.')
         if paper_save and not saves.requested(self.order or self.goal):
             raise Hint("The user did not ask to save. Leave the file on disk alone. Check the edit in the open document and report only what changed there.")
         if keeps and not hasattr(window, "tap") and self.steps and self.steps[-1]["do"] in ("set", "type"):
@@ -5475,6 +5479,7 @@ class TerpPilot:
         elif getattr(self, "asked_by", None):
             self.asked_by.wall = self.job_wall          # what the same job saved before he was asked, or before he changed his mind, is saved
         self.fetched = dict(getattr(self, "fetched", None) or {}) if joined else {}         # files that this order itself opened, and when a step last changed them in their window: see office.Office.own
+        self.kept_off, self.may_save = (set(getattr(self, x, None) or ()) if joined else set() for x in ("kept_off", "may_save"))          # of those: he said no to saving it, or yes
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
                 and effects.NEAR_ME.fullmatch(goal.strip())):

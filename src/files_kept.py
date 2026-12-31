@@ -336,7 +336,7 @@ def owed(me, since):
     window, goal = me.window, me.goal or ""
     if me.guest or me.bars.barred({"save"}):
         return None
-    if (left := unsaved(me)) and not saves.held(goal):
+    if (left := [p for p in unsaved(me) if p not in getattr(me, "kept_off", ())]) and not saves.held(goal):
         names = " and ".join(os.path.basename(p) for p in left)
         return f"{names} {'is' if len(left) == 1 else 'are'} changed in the window, but not saved.", (f"you opened and changed {names} for this job, and the disk still has the old "
                 f"{'one' if len(left) == 1 else 'ones'}. Bring each to the front and save it there with \"save\":true, and do what else he asked")
@@ -359,7 +359,9 @@ def left_open(me):
     """What he hears at the end when his own words kept a changed file from being saved."""
     import saves
     left = [] if me.guest else unsaved(me)
-    if not left or not (me.bars.barred({"save"}) or saves.held(me.goal or "")):
+    if not (me.bars.barred({"save"}) or saves.held(me.goal or "")):
+        left = [p for p in left if p in getattr(me, "kept_off", ())]
+    if not left:
         return ""
     names = " and ".join(os.path.basename(p) for p in left)
     return f"I did not save {names}: the change is only in the window."

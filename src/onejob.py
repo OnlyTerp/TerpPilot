@@ -405,7 +405,7 @@ def not_yet(ending, pilot, sent_on):
         return (why + "If the file is open, use window with the number of the one matching title, then read it. If a result is uncertain, check it first (file list or read); "
                 "do not repeat a write, switch inputs or overwrite on a guess. If a choice or approval is needed, ask")
     if ending["do"] == "done" and getattr(pilot, "ledger", None) and (beside := pilot.ledger.beside()):
-        return (f"your commands also left these in his folders, and his words name none of them: {json.dumps(beside, ensure_ascii=False)}. What is only a step in between, take away with file remove. What he wants stays: then end the same way again")
+        return (f"your commands also left these in his folders, and his words name none of them: {json.dumps(beside, ensure_ascii=False)}. He hears of them at the end, so they can stay. One that is certainly only a step in between of your own script you may offer to take away with file remove, and he is asked. Then end the same way again")
     if len(sent_on) > 2:
         return ""
     left = pilot.ledger.missing() if getattr(getattr(pilot, "ledger", None), "plan", None) else untouched(pilot, say if ending["do"] == "done" else "")

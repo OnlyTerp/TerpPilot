@@ -4,6 +4,7 @@ the name he said. Pure: no window, no model, no program.
     python lab/asking_test.py
 """
 from here import ROOT          # noqa: F401
+import contextlib
 import os
 from pathlib import Path
 import sys
@@ -22,6 +23,7 @@ import pc
 import tidy
 import saves
 import strokes
+import undo
 
 
 def q(text, *buttons, title="", fills=False, boxes=False):
@@ -559,12 +561,39 @@ class Fetched(unittest.TestCase):
                 self.assertEqual(own(True), path, end)
                 self.assertIsNone(files_kept.owed(me, time.time()), end)
                 self.assertEqual(files_kept.left_open(me), "I did not save Budget.xlsx: the change is only in the window.", end)
-            for end in ("then tell me what is left", "don't forget to save it", "don't close it without saving", "do not add a title and save it", "check the total before saving it", "then stop. Do not touch the header row", "try to keep the date format",
+            for end in ("then tell me what is left", "don't forget to save it", "don't close it without saving", "do not add a title and save it", "check the total before saving it", "then stop. Do not touch the header row", "try to keep the date format", "change the heading to What would you do",
                         "do not keep duplicates in the list", "then stop. Leave prices.xlsx as it is", "put the list back in order"):
                 me = self.me(first + end, **{path: time.time() + 9})
                 self.assertEqual(office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me, exactfile=None), goal=lambda: me.goal, made=set()), app), path, end)
                 self.assertIsNotNone(files_kept.owed(me, time.time()), end)
                 self.assertEqual(files_kept.left_open(me), "", end)
+
+    def test_a_file_from_before_the_job_is_saved_after_one_yes(self):
+        """No list of words holds: "leave the saving to me", "don't keep it". What he had before is only written over when he said save or says yes to a card."""
+        import bars
+        import office
+        first = "Open Budget.xlsx, change the rent to 1200 and tell me the new total"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(os.path.abspath(Path(d, "Budget.xlsx")))
+            for goal, yes, made, want in ((first, True, False, (2, 1)), (first + ", but leave the saving to me", False, False, (0, 1)), (first + " and save it", False, False, (2, 0)), (first + " and don't save it", True, False, (0, 0)), (first, False, True, (2, 0))):
+                f.write_text("old")
+                stored, cards, past = [], [], undo.Past()
+                past.begin()
+                me = types.SimpleNamespace(goal=goal, order=goal, fetched={str(f): time.time() + 9}, bars=bars.Bars(), guest=None, window=None, steps=[], saves={}, past=past, halted=False, check=lambda: None, kept_off=set(), may_save=set())
+                o = object.__new__(office.Office)
+                o.host = types.SimpleNamespace(terppilot=me, exactfile=None, approve=lambda what, item="", **k: cards.append(what) or yes)
+                o.made, o.count, o.line, o.last, o.goal, o.fits = {str(f)} if made else set(), iter(range(9)), None, "", lambda: goal, lambda w: True
+                app = types.SimpleNamespace(on_disk=lambda: f, doc=types.SimpleNamespace(Saved=False), book=None, sheet=1, store=lambda: (stored.append(1), f.write_text("new"), "Budget.xlsx")[2], title=lambda: "S", app="Excel")
+                o.ask = lambda w, work, *a, **k: work(app)
+                w = types.SimpleNamespace(at=dict(window_id=1, pid=2), app="EXCEL.EXE", title="Budget.xlsx - Excel", rows={})
+                with patch.object(office.native, "kind", lambda h: "XLMAIN"):
+                    for _ in range(2):
+                        with contextlib.suppress(pc.Trouble, pc.Declined):
+                            o.serve(dict(do="cells", save=True), w)
+                self.assertEqual((len(stored), len(cards)), want, (goal, cards))
+                if not stored:
+                    self.assertIsNone(files_kept.owed(me, time.time()))
+                    self.assertIn("I did not save Budget.xlsx", files_kept.left_open(me))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """What a job made for itself, and what it made for him.
 
 A script that finds the first note, a table in between: that lies in TerpPilot's own scratch folder and is gone when the job is over, also after a stop, a failure or a new start of the program.
-In his folders stands only what he asked for, and the last sentence names it with its place.
+In his folders nothing is ever taken away by itself: what a command left there is named at the end, and it goes to the Recycle Bin only after his yes.
 
 A list of what was made, each with its path, its time and the hash of what is in it. Only what stands in this list and is still exactly as it was made is ever taken away.
 """
@@ -15,7 +15,6 @@ from pathlib import Path
 CODE = {"py", "js", "mjs", "ps1", "sh", "bat", "cmd", "gd", "scm"}
 # He wants code: then a script that he did not name is the result, not a tool
 WANTS_CODE = re.compile(r"(?i)\b(?:scripts?|code|programs?|functions?|class|modules?|tests?|component|website|web ?page|plugin|add-?on|bot|refactor|implement|fix|bug|build|compile)\b")
-PASSING = re.compile(r"(?i)(?:^|[._ -])(?:te?mp|scratch|intermediate|debug|probe)(?:[._ \d-]|$)")
 MOST = 3000                             # files of a folder that are compared around a command
 
 
@@ -85,14 +84,30 @@ class Made:
             self.rows.append(dict(path=path, stamp=now, job=str(job), mine=mine))
         self.save()
 
+    def inside(self, path):
+        """Does it really lie in the scratch folder, also when a folder on the way is a link?"""
+        try:
+            return self.book.parent.resolve() in Path(path).resolve().parents
+        except (OSError, RuntimeError):
+            return False
+
+    def row(self, path):
+        """What the list says of this one, if it is still exactly as it was made."""
+        row = next((r for r in self.rows if os.path.normcase(r["path"]) == os.path.normcase(str(path))), None)
+        return row if row and stamp(path) == row["stamp"] else None
+
+    def forget(self, path):
+        self.rows = [r for r in self.rows if os.path.normcase(r["path"]) != os.path.normcase(str(path))]
+        self.save()
+
     def beside(self, job):
         """What a command of this job left in his folders without a word of his for it."""
         return [Path(r["path"]) for r in self.rows if r["job"] == str(job) and not r["mine"] and stamp(r["path"]) == r["stamp"]]
 
     def remove(self, path):
-        """One that this list knows and nobody touched since. Anything else stays."""
-        row = next((r for r in self.rows if os.path.normcase(r["path"]) == os.path.normcase(str(path))), None)
-        if not row or stamp(path) != row["stamp"]:
+        """A tool of its own in the scratch folder that nobody touched since. Anything else stays: this is for good."""
+        row = self.row(path)
+        if not row or not row["mine"] or not self.inside(path):
             return False
         try:
             Path(path).unlink()
@@ -110,7 +125,7 @@ class Made:
     def sweep(self, job=None):
         """The job is over, or, without one, all jobs are. What is held by a program is tried again next time; what somebody changed is his now."""
         for r in [r for r in self.rows if job is None or r["job"] == str(job)]:
-            if r["mine"] and stamp(r["path"]) == r["stamp"] and not self.remove(r["path"]):
+            if r["mine"] and self.inside(r["path"]) and stamp(r["path"]) == r["stamp"] and not self.remove(r["path"]):
                 continue
             if r in self.rows:
                 self.rows.remove(r)

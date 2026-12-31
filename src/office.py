@@ -2023,8 +2023,14 @@ They are checked here, so end with done and no checks. Answer questions about th
             if deck:
                 raise Trouble("that step is for a text document, not slides")
             if act == "save":
-                if not saves.requested(str(getattr(self.host.terppilot, "order", "") or self.goal())) and not self.own(app):
-                    raise Trouble("he did not ask to save, so the file on the disk stays as it is")
+                if not saves.requested(str(getattr(self.host.terppilot, "order", "") or self.goal())):
+                    if not (key := self.own(app)):
+                        raise Trouble("he did not ask to save, so the file on the disk stays as it is")
+                    if not self.fresh(key):
+                        question = Ask(f"Save {os.path.basename(key)}", f"{key}\nYou did not say that it should be saved. With no it stays open, and the file stays as it was", key)
+                        if yes != question and key not in self.host.terppilot.may_save:
+                            return question
+                        self.host.terppilot.may_save.add(key)
                 if late or stopped(asked):
                     raise Trouble("nobody waits for this any more")
                 work.begun, path = True, app.on_disk()
@@ -2093,6 +2099,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             if not isinstance(got, Ask):
                 break
             if not self.host.approve(got.what, cut(got.item)):
+                if act == "save":
+                    self.host.terppilot.kept_off.add(got.state)
                 raise Declined("the user said no, so nothing was changed")
             yes = got
         self.last = got if act != "read" else ""
@@ -2107,6 +2115,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         if fetched is None or not (fetched or writer and writer.mine) or me.bars.barred({"save"}) or not unsaved and saves.held(self.goal()) or not (at := app.on_disk()):
             return None
         at = os.path.abspath(at)
+        if not unsaved and at in getattr(me, "kept_off", ()):
+            return None                         # he said no
         key = next((p for p in me.fetched if os.path.normcase(p) == os.path.normcase(at)), None)
         if key and (key in self.made or onejob.several(self.goal())):
             import files_kept
@@ -2118,6 +2128,11 @@ They are checked here, so end with done and no checks. Answer questions about th
             self.made.add(at)
             return at
         return None
+
+    def fresh(self, path):
+        """Did this job itself make that file? Then there is nothing of his in it that a saving could write over."""
+        files, me = (getattr(self.host, "addons", None) or {}).get("filework"), self.host.terppilot
+        return path in self.made or bool(files) and any(os.path.normcase(p) == os.path.normcase(path) and deed.receipt["old"] is None for p, deed in files.writes(me.past.link))
 
     def drafted(self, step, window, sheet, job):
         """A new draft, or a new version of one: (what to say, None). For other slides (None, the words that change).

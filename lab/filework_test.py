@@ -4,14 +4,17 @@ No window, no model, no network. The commands are real ones: Python, and Git whe
 """
 from here import LAB, ROOT, SCRATCH
 import atexit
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
 import filework
@@ -267,14 +270,14 @@ class Files(unittest.TestCase):
                 "open(os.path.join(os.path.dirname(__file__), 'notes.csv'), 'w').write('n')\n")
         self.assertIn("found", self.do("run", "Documents", command="python onset.py"))
         self.do("run", "Documents", command="python Documents/scratch/cut.py")
-        self.assertEqual(self.f.beside("one"), [self.docs / "part1.png"])          # his words name the loop, and a "tmp" is no result
+        self.assertEqual(sorted(self.f.beside("one")), [self.docs / "menu_loop_tmp.wav", self.docs / "part1.png"])          # his words name the loop
         (own / "his.txt").write_text("he put this here")
         (own / "onset.py").write_text("he changed this one")
         self.f.tidy("another job")
         self.assertTrue((own / "cut.py").exists())
         self.f.tidy("one")
         self.assertEqual(self.names(own), ["his.txt", "onset.py"])
-        self.assertEqual(self.names(self.docs), sorted([*before, "menu_loop.ogg", "part1.png"]))
+        self.assertEqual(self.names(self.docs), sorted([*before, "menu_loop.ogg", "menu_loop_tmp.wav", "part1.png"]))
 
     def test_the_tools_of_a_job_that_was_cut_off_go_at_the_next_start(self):
         self.pilot.past.connect("one")
@@ -289,11 +292,58 @@ class Files(unittest.TestCase):
         self.refused("is not one that this job made", "remove", "Documents/shop-page/cart.js")
         self.do("write", "scratch/job.py", text="open('list.csv', 'w').write('a')\n")
         self.do("run", "Documents/shop-page", command="python scratch/job.py")
-        self.assertIn("Removed", self.do("remove", "Documents/shop-page/list.csv"))
+        import system
+        binned = []
+        with patch.multiple(system, bin_takes=lambda paths: None, recycle=lambda path, notes=None: (binned.append(path), Path(path).unlink())), patch.object(undo, "recycled", lambda *a, **k: None):
+            self.yes = False
+            with self.assertRaises(Declined):
+                self.f.serve(dict(do="file", act="remove", path="Documents/shop-page/list.csv"), None)
+            self.assertTrue((self.shop / "list.csv").exists())
+            self.yes = True
+            self.assertIn("Removed", self.do("remove", "Documents/shop-page/list.csv"))
+        self.assertEqual((binned, self.cards[-1][0]), ([str(self.shop / "list.csv")], "Delete list.csv"))
         self.do("run", "Documents/shop-page", command="python scratch/job.py")
         (self.shop / "list.csv").write_text("his own words")
         self.refused("nobody changed since", "remove", "Documents/shop-page/list.csv")
         self.assertEqual((self.shop / "list.csv").read_text(), "his own words")
+
+    def test_files_of_his_that_a_script_moved_are_never_its_own(self):
+        """"Temp readings.csv" sorted into a folder was taken for a tool and deleted for good, and letter.txt could be removed without a card."""
+        sort = "import pathlib, shutil\nfor p in list(pathlib.Path('.').iterdir()):\n    if p.is_file():\n        d = pathlib.Path(p.suffix[1:]); d.mkdir(exist_ok=True); shutil.move(str(p), str(d / p.name))\n"
+        name = "import pathlib\nfor p in list(pathlib.Path('.').iterdir()):\n    if p.is_file(): p.rename('2026 ' + p.name)\n"
+        anew = "import pathlib\nfor p in list(pathlib.Path('.').iterdir()):\n    if p.is_file(): pathlib.Path('2026 ' + p.name).write_bytes(p.read_bytes()); p.unlink()\n"
+        away = "import pathlib, shutil\nfor p in list(pathlib.Path('.').iterdir()):\n    if p.is_file(): shutil.move(str(p), pathlib.Path(__file__).parent / p.name)\n"
+        for n, script in enumerate((sort, name, anew, away, anew.replace("'2026 ' + p.name", "pathlib.Path(__file__).parent / p.name"))):
+            for age in (0, 900):
+                with self.subTest(n=n, age=age):
+                    job, box = f"job{n}{age}", self.docs / f"Inbox{n}{age}"
+                    box.mkdir()
+                    texts = [f"{job} {x}" for x in ("temp readings.csv", "Debug notes.txt", "letter.txt")]
+                    for x, text in zip(("temp readings.csv", "Debug notes.txt", "letter.txt"), texts):
+                        (box / x).write_text(text)
+                        os.utime(box / x, (time.time() - age,) * 2)
+                    self.pilot.goal = "Sort the files in my Inbox folder"
+                    self.pilot.past.connect(job)
+                    self.do("write", f"scratch/{job}.py", text=script)
+                    self.do("run", f"Documents/{box.name}", command=f"python scratch/{job}.py")
+                    self.yes = False
+                    for x in [*box.rglob("*"), *self.f.scratch().glob("*.[ct][sx][vt]")]:
+                        if x.is_file():
+                            with self.assertRaises((Trouble, Declined)):
+                                self.f.remove({}, x, x.parent)
+                    self.yes = True
+                    self.f.tidy(job)
+                    left = [x.read_text() for at in (self.docs, self.f.scratch()) for x in at.rglob("*") if x.is_file() and x.suffix in (".csv", ".txt")]
+                    self.assertTrue(set(texts) <= set(left), left)
+                    self.assertFalse((self.f.scratch() / f"{job}.py").exists())
+
+    def test_an_old_list_takes_nothing_out_of_his_folders(self):
+        import json
+        import ownwork
+        path = self.shop / "NOTES.txt"
+        (self.f.scratch() / "made.json").write_text(json.dumps([dict(path=str(path), stamp=ownwork.stamp(path), job="one", mine=True)]))
+        filework.Filework(self.host)
+        self.assertTrue(path.exists())
 
     def test_a_program_with_a_window(self):
         tool = self.home / "Blender/blender.exe"
