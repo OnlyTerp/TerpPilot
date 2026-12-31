@@ -236,6 +236,32 @@ class Jobs(unittest.TestCase):
         with self.assertRaisesRegex(Trouble, "Ask him which one"):
             mailstore.sure_of(mailstore.the_one("Rosa Vega <rosa@evil.example>", [rosa]), [rosa], "Write to Rosa")
 
+    def test_a_file_in_another_part_of_the_order(self):
+        """Fifteen things that he wants done with a file, before the mail and after it: none of them puts the file on the mail. With his word for it, it does."""
+        deeds = ("move report.pdf from my downloads to my desktop", "copy photo.jpg to my pictures", "rename offer.txt to deal.txt", "open report.pdf", "delete report.pdf", "print plan.pdf", "read notes.txt to me", "zip up report.pdf",
+                 "save report.pdf as a copy", "show me budget.xlsx", "upload photo.jpg to the drive", "set a timer for 13 minutes and move report.pdf to my desktop", "find invoice.pdf", "close report.docx", "make a copy of plan.pdf")
+        for deed in deeds:
+            for order in (f"Send this mail and {deed}", f"Send the mail to Ana, then {deed}", f"{deed[0].upper()}{deed[1:]} and send this mail", f"{deed[0].upper()}{deed[1:]}. Then send the mail."):
+                with self.subTest(order=order):
+                    self.assertFalse(mailfiles.requested(order))
+            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then attach terms.pdf to the mail and send it", f"Send terms.pdf to Ana and {deed}"):
+                with self.subTest(order=order):
+                    self.assertTrue(mailfiles.requested(order))
+                    self.say(order)
+                    self.put("terms.pdf", b"t")
+                    self.assertEqual([p.name for p in self.batch(["terms.pdf"], ("Ana", "ana@x.example"))], ["terms.pdf"])
+        for order in ("Verschick die Mail und lösch report.pdf", "Schick die Mail ab und verschieb report.pdf auf den Desktop", "Envoie le mail et ouvre report.pdf"):
+            with self.subTest(order=order):
+                self.assertFalse(mailfiles.requested(order))
+
+    def test_other_words_for_attaching(self):
+        plan = self.put("plan.pdf", b"p")
+        for order in ("Add the plan to this email", "Put the plan in this mail", "Include the plan in this mail", "I want the plan attached to this mail", "Häng plan.pdf an", "Add plan.pdf to the mail and send it", "Attach the plan as well"):
+            with self.subTest(order=order):
+                self.say(order)
+                self.assertTrue(mailfiles.requested(order))
+                self.assertEqual(self.batch(["plan.pdf"], ("Ana", "ana@x.example")), [plan])
+
     def test_german_and_french_orders(self):
         for words, name, who in (("Erstell für jedes Mitglied eine Abrechnung als PDF und schick sie jedem per Mail, aber häng sonst nichts an.", "Berg.pdf", ("Anna Berg", "a@b.example")),
                                  ("Schreib das Protokoll, speicher es als protokoll.odt und schick es an Petra mit der Datei im Anhang.", "protokoll.odt", ("Petra Lang", "p@l.example")),

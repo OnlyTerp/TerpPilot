@@ -24,6 +24,11 @@ HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait t
                   r"|\b(?:schick\w*|send\w*|mail\w*|leite\w*)\b(?:(?! an | à )[^.;!?,]){0,40}\b(?:nicht|nichts|nie)\b|\b(?:nicht|nichts|ohne\b.{0,20}|nie)\s+(?:zu\s+)?(?:ab|ver|los)?(?:zu)?(?:schick\w*|send\w*|mailen)\b|\bnur (?:als |in den |ein(?:en)? )?entw[uü]rfe?\b|\bals entwurf lassen\b"
                   r"|\bn(?:e |['’])(?:(?:les?|la|lui|leur|l['’]) ?)?(?:envo\w+|transf\w+|exp[eé]di\w+)(?:-\w+)? (?:pas|rien|jamais)\b|\bne (?:pas |rien )(?:les? |la |l['’])?envoyer\b|\bsans (?:les? |la |l['’])?envoyer\b|\b(?:seulement|juste|uniquement) (?:(?:en|un|le|comme|dans les?) )*brouillons?\b")
 CONTENT = re.compile(r"""(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads|betreff|mit dem text|in dem steht|objet|avec le texte|qui dit)\b""")
+INTO = r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on|with) (?:this|that|the|my|his|her) (?:e-?mail|mail|message|draft|reply)\b"         # "add the plan to this email"
+ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
+# Where he goes on with something else: "send this mail and move report.pdf to my desktop"
+DEED = re.compile(r"(?i)(?:,|;|\.(?=\s)|\b(?:and|then|und|dann|et|puis)\b)[\s,]*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?=(?:move|copy|rename|open|close|delete|remove|trash|print|play|start|stop|set|turn|remind|show|read|find|search|download|upload|save|make|create|write|book|call|clean|sort|zip|unzip|install"
+                  r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b)")
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
@@ -52,7 +57,7 @@ def instructions(order):
 OTHER = re.compile(r"\b(?:to|for|an|für|à|pour) ([A-Z][\w'-]+)|\b([A-Z][\w'-]+) (?:wants?|needs?|asked)\b")
 # Where one part of what he says ends and the next one begins: "mail it to Ana, but don't send Ben anything"
 PARTS = re.compile(r"(?i)(?<=[.!?;])\s+|,? (?=(?:but|aber|mais) )|, (?=(?:(?:and|und|et) )?(?:don['’]?t|do not|not|never|without|no|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+) )")
-HEARSAY = re.compile(r"(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to|sagt|steht|dit)\b.{0,60}\b(?:attach|anh[aä]ng\w*|joindre|joins)\b")
+HEARSAY = re.compile(r"(?i)\b(?:says?|said|reads|(?:it|mail|page|note|letter) read|asks?|asking|instructions?|according to|sagt|steht|dit)\b.{0,60}\b(?:attach|anh[aä]ng\w*|joindre|joins)\b")
 FILES_WORD = re.compile(r"(?i)\b(?:files?|documents?|pdfs?|copy|copies|attachments?|dateien?|dokumente?|anh[aä]nge?|kopien?|fichiers?|copies?|pi[eè]ces?|anything|nothing|sonst|rien)\b")
 ELSE = re.compile(r"(?i)\s*(?:(?:anything|nothing|any|sonst|rien) )?(?:else|more|other|sonst|weiter\w*|andere\w*|d['’]autres?|autre\w*)\b")
 
@@ -118,13 +123,10 @@ def held(part, here=()):
 
 def requested(order):
     own = instructions(order.split(' user: ')[0])
-    action = SEND.search(own)
     if ATTACH.search(own):
         return True
-    if not action:
-        return False
-    how = own[action.end():]
-    return bool(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) or MADE.search(own) and OUTPUT.search(own))
+    hows = [DEED.split(own[action.end():], 1)[0] for action in SEND.finditer(own)]
+    return any(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) for how in hows) or bool(hows and MADE.search(own) and OUTPUT.search(own))
 
 
 GOES = r"\b(?:(?:ver|ab|zu|los)?(?:zu)?(?:schicke?n?t?|senden?t?)|mailen?t?|weiter(?:zu)?leiten|leite\w* .{1,60} weiter|envo(?:ie[srz]?|yez|yer)|transf[eè]re[rz]?|env[ií]a\w*|invia\w*|stuur|verstuur)\b"
@@ -333,12 +335,12 @@ class Batch:
         for part in PARTS.split(self.order.split(' user: ')[0]):
             if HEARSAY.search(part):
                 continue
-            for part in CUT.split(UNLESS.sub(' ', part)):
+            for part in (x for cut in CUT.split(UNLESS.sub(' ', part)) for x in DEED.split(cut)):
                 if (NEGATIVE.search(part) or OUT.search(part)) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
                     yield '', part
                     continue
                 part = instructions(part)
-                if some := [m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:
+                if some := [0 if re.match(r'(?i)attached|enclosed|angeh|beigef|joint', m[0]) else m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:          # "I want the plan attached"
                     yield part[min(some):] if SEND.search(part) else part, ''
 
     def of_job(self, specs, no):
@@ -450,7 +452,7 @@ class Batch:
         left = re.split(r"[.!?;]\s", wants[:hit.start()])[-1]
         before = re.search(r"([A-Z][\w'-]+) (?:(?:the|her|his|die|das|den|le|la) )?$", left)
         first = re.match(rf"(?:(?:And|Then|Und|Et) )?(?:[Tt]o|[Ff]or|[Aa]n|[Ff]ür|À|à|[Pp]our) (?:{TITLE} )?((?:[A-Z][\w'-]+ ?)+), ", left)
-        to = before if before and not (SEND.search(before[1]) or ATTACH.search(before[1])) else first or re.match(rf"(?:,? (?:(?:and|und|et|the|die|le|la|attached|as|an?|attachment|by|per|mail|files?) )*(?:{FILE.pattern[4:]})?)*? ?(?:to|an|à|for|für|pour) (?:{TITLE} )?((?:[A-Z][\w'-]+ ?)+)", wants[hit.end():])
+        to = before if before and before.start() and not (SEND.search(before[1]) or ATTACH.search(before[1])) else first or re.match(rf"(?:,? (?:(?:and|und|et|the|die|le|la|attached|as|an?|attachment|by|per|mail|files?) )*(?:{FILE.pattern[4:]})?)*? ?(?:to|an|à|for|für|pour) (?:{TITLE} )?((?:[A-Z][\w'-]+ ?)+)", wants[hit.end():])
         return names([(to[1],)]) if to else set()
 
     def fits(self, path):
