@@ -186,7 +186,7 @@ def corrected(some, more):
 def pieces(raw):
     some = split(raw)
     if len(some) < 2:
-        some = tongue.parts(raw)
+        some = [x for part in tongue.parts(raw) for x in split(part)]        # "In this form put Rome into City, then move a.pdf to my desktop and add milk to my list"
     if len(some) < 2:
         return [raw]
     out = []
