@@ -191,13 +191,12 @@ def verify_port_is_isolated(port: int, profile_dir: Path | None = None) -> bool:
             )
         except Exception:
             return False
-    # Check registry of isolated profiles launched by TerpPilot in temp/scratch
-    reg_file = _isolated_registry_path()
+    # Check per-port registry file written by TerpPilot in temp/scratch
+    reg_file = _isolated_registry_path(port)
     if not reg_file.is_file():
         return False
     try:
-        entries = json.loads(reg_file.read_text(encoding="utf-8"))
-        info = entries.get(str(port))
+        info = json.loads(reg_file.read_text(encoding="utf-8"))
         if not isinstance(info, dict):
             return False
         p = Path(info.get("profile", ""))
@@ -206,33 +205,23 @@ def verify_port_is_isolated(port: int, profile_dir: Path | None = None) -> bool:
         return False
 
 
-_REG_LOCK = threading.Lock()
-
-
-def _isolated_registry_path() -> Path:
+def _isolated_registry_path(port: int) -> Path:
     base = Path(os.environ.get("TERPPILOT_LIVE_STATE", tempfile.gettempdir()))
-    return base / "terppilot_live_profiles.json"
+    return base / f"terppilot_live_port_{int(port)}.json"
 
 
 def _register_isolated_profile(port: int, profile_dir: Path, pid: int) -> None:
-    with _REG_LOCK:
-        reg = _isolated_registry_path()
-        reg.parent.mkdir(parents=True, exist_ok=True)
-        data: dict[str, Any] = {}
-        if reg.is_file():
-            try:
-                data = json.loads(reg.read_text(encoding="utf-8"))
-            except Exception:
-                data = {}
-        data[str(port)] = {
-            "port": int(port),
-            "profile": str(profile_dir.resolve()),
-            "pid": int(pid),
-            "created_at": time.time(),
-        }
-        tmp = reg.with_name(f"{reg.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        tmp.replace(reg)
+    reg = _isolated_registry_path(port)
+    reg.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "port": int(port),
+        "profile": str(profile_dir.resolve()),
+        "pid": int(pid),
+        "created_at": time.time(),
+    }
+    tmp = reg.with_name(f"{reg.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    tmp.replace(reg)
 
 
 def launch_isolated_chrome(
@@ -328,27 +317,52 @@ _DOM_EXTRACT_JS = r"""
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const inModal = (el) => !!el.closest('[role="dialog"],[aria-modal="true"],dialog,.modal,.dialog');
 
-  // Password field detection for privacy guard
-  const hasPassword = !!document.querySelector('input[type="password"]:not([disabled])');
+  // Collect this document + all visible same-origin iframes (recursively) with their viewport offsets
+  const docs = [];
+  const collectDocs = (doc, ox, oy, depth) => {
+    if (!doc || depth > 4) return;
+    docs.push({doc, ox, oy});
+    try {
+      for (const fr of doc.querySelectorAll('iframe')) {
+        const st = (doc.defaultView || window).getComputedStyle(fr);
+        if (!st || st.display === 'none' || st.visibility === 'hidden') continue;
+        const r = fr.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1) continue;
+        try {
+          if (fr.contentDocument) collectDocs(fr.contentDocument, ox + r.left, oy + r.top, depth + 1);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  };
+  collectDocs(document, 0, 0, 0);
 
-  // Largest visible canvas or video
+  // Password field detection across all docs
+  let hasPassword = false;
+  for (const {doc} of docs) {
+    try { if (doc.querySelector('input[type="password"]:not([disabled])')) { hasPassword = true; break; } } catch (_) {}
+  }
+
+  // Largest visible canvas or video across main document and same-origin iframes
   let bestCanvas = null;
   let bestArea = 0;
-  const mediaEls = document.querySelectorAll('canvas, video');
-  for (const el of mediaEls) {
-    if (!isVisible(el)) continue;
-    const r = el.getBoundingClientRect();
-    const area = r.width * r.height;
-    if (area > bestArea) {
-      bestArea = area;
-      bestCanvas = {
-        tag: el.tagName.toLowerCase(),
-        x: Math.round(r.left), y: Math.round(r.top),
-        w: Math.round(r.width), h: Math.round(r.height),
-        cw: el.width || Math.round(r.width),
-        ch: el.height || Math.round(r.height),
-        area_ratio: Number((area / Math.max(1, vw * vh)).toFixed(3)),
-      };
+  for (const {doc, ox, oy} of docs) {
+    let mediaEls = [];
+    try { mediaEls = doc.querySelectorAll('canvas, video'); } catch (_) { continue; }
+    for (const el of mediaEls) {
+      if (!isVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (area > bestArea) {
+        bestArea = area;
+        bestCanvas = {
+          tag: el.tagName.toLowerCase(),
+          x: Math.round(ox + r.left), y: Math.round(oy + r.top),
+          w: Math.round(r.width), h: Math.round(r.height),
+          cw: el.width || Math.round(r.width),
+          ch: el.height || Math.round(r.height),
+          area_ratio: Number((area / Math.max(1, vw * vh)).toFixed(3)),
+        };
+      }
     }
   }
 
@@ -476,39 +490,34 @@ _DOM_EXTRACT_JS = r"""
     } catch (_) {}
   };
 
-  visitRoot(document, 0, 0);
-  // Same-origin iframes
-  for (const fr of document.querySelectorAll('iframe')) {
-    if (!isVisible(fr)) continue;
-    try {
-      const fd = fr.contentDocument;
-      if (fd) {
-        const r = fr.getBoundingClientRect();
-        visitRoot(fd, r.left, r.top);
-      }
-    } catch (_) {}
+  for (const {doc, ox, oy} of docs) {
+    visitRoot(doc, ox, oy);
   }
 
-  // Structured visible text preserving tables, rows, alerts, modals, and loose text nodes
-  const extractText = (root) => {
-    const lines = [];
-    const body = root.body || root;
-    if (!body) return '';
-    // Active modals / alerts first so they are never truncated away
+  // Structured visible text across main document AND all same-origin iframes
+  const extractTextAll = () => {
     const alerts = [];
-    for (const a of body.querySelectorAll('[role="alert"],[role="status"],[role="dialog"],[aria-live],.alert,.toast,.banner,.modal')) {
-      if (!isVisible(a)) continue;
-      const t = norm(a.innerText || a.textContent || '');
-      if (t && t.length <= 400 && !alerts.includes(t)) alerts.push(t);
+    const chunks = [];
+    for (const {doc} of docs) {
+      const body = doc.body;
+      if (!body) continue;
+      try {
+        for (const a of body.querySelectorAll('[role="alert"],[role="status"],[role="dialog"],[aria-live],.alert,.toast,.banner,.modal')) {
+          if (!isVisible(a)) continue;
+          const t = norm(a.innerText || a.textContent || '');
+          if (t && t.length <= 400 && !alerts.includes(t)) alerts.push(t);
+        }
+      } catch (_) {}
+      const raw = (body.innerText || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (raw.length) chunks.push(raw.join('\n'));
     }
-    const raw = (body.innerText || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    const joined = raw.join('\n');
+    const joined = chunks.join('\n');
     return {
       text: joined.length > 14000 ? (joined.slice(0, 12000) + '\n...[truncated]...\n' + joined.slice(-1800)) : joined,
       alerts: alerts.slice(0, 12),
     };
   };
-  const txt = extractText(document);
+  const txt = extractTextAll();
 
   // Generic Start-task button detection (when hosted on a timed arena wrapper)
   let startBtn = null;
@@ -682,13 +691,19 @@ class LiveBrowser:
         while time.monotonic() < deadline:
             try:
                 ok = self.eval_js(
-                    "(() => { if (location.href === 'about:blank' || document.readyState === 'loading') return false;"
-                    " const cv = document.querySelector('canvas');"
-                    " if (cv && cv.width > 16 && cv.height > 16) return true;"
+                    "(() => { if (location.href === 'about:blank' || document.readyState !== 'complete') return false;"
+                    " const docs = [document];"
+                    " for (const fr of document.querySelectorAll('iframe')) { try { if (fr.contentDocument && fr.contentDocument.readyState === 'complete') docs.push(fr.contentDocument); } catch (_) {} }"
+                    " for (const d of docs) {"
+                    "   const cv = d.querySelector('canvas');"
+                    "   const t = ((d.body && d.body.innerText) || '').trim();"
+                    "   if (cv && cv.width > 16 && cv.height > 16 && !/loading\\b/i.test(t)) return true;"
+                    "   const nBtns = d.querySelectorAll('button,a[href],input,select,[role=\"button\"]').length;"
+                    "   if (nBtns >= 3 && !/^(?:loading|connecting|initializing|starting)\\b/i.test(t)) return true;"
+                    "   if (d !== document && t.length > 40 && !/connecting\\.{0,3}$|loading\\.{0,3}$|starting\\.{0,3}$/i.test(t)) return true;"
+                    " }"
                     " const txt = ((document.body && document.body.innerText) || '').trim();"
-                    " const nBtns = document.querySelectorAll('button,a[href],input,select,[role=\"button\"]').length;"
-                    " if (nBtns >= 3 && !/^(?:loading|connecting|initializing)\\b/i.test(txt)) return true;"
-                    " return txt.length > 60 && !/connecting\\.{0,3}$|loading\\.{0,3}$/i.test(txt); })()",
+                    " return txt.length > 60 && !/connecting\\.{0,3}$|loading\\.{0,3}$|starting\\.{0,3}$/i.test(txt); })()",
                     timeout=2.0,
                 )
                 if ok:
@@ -740,20 +755,35 @@ class LiveBrowser:
         if canvas_direct and clip is None:
             js = r"""
             (() => {
+              const docs = [];
+              const walk = (doc, ox, oy, depth) => {
+                if (!doc || depth > 4) return;
+                docs.push({doc, ox, oy});
+                try {
+                  for (const fr of doc.querySelectorAll('iframe')) {
+                    const r = fr.getBoundingClientRect();
+                    if (r.width <= 1 || r.height <= 1) continue;
+                    try { if (fr.contentDocument) walk(fr.contentDocument, ox + r.left, oy + r.top, depth + 1); } catch (_) {}
+                  }
+                } catch (_) {}
+              };
+              walk(document, 0, 0, 0);
               let best = null, bestA = 0;
-              for (const c of document.querySelectorAll('canvas')) {
-                const st = getComputedStyle(c);
-                if (st.display === 'none' || st.visibility === 'hidden') continue;
-                const r = c.getBoundingClientRect();
-                const a = r.width * r.height;
-                if (a > bestA && c.width > 16 && c.height > 16) { bestA = a; best = {c, r}; }
+              for (const {doc, ox, oy} of docs) {
+                for (const c of doc.querySelectorAll('canvas')) {
+                  const st = (doc.defaultView || window).getComputedStyle(c);
+                  if (st.display === 'none' || st.visibility === 'hidden') continue;
+                  const r = c.getBoundingClientRect();
+                  const a = r.width * r.height;
+                  if (a > bestA && c.width > 16 && c.height > 16) { bestA = a; best = {c, r, ox, oy}; }
+                }
               }
               if (!best) return null;
               try {
                 const dataUrl = best.c.toDataURL('image/jpeg', 0.90);
                 return {
                   dataUrl,
-                  x: Math.round(best.r.left), y: Math.round(best.r.top),
+                  x: Math.round(best.ox + best.r.left), y: Math.round(best.oy + best.r.top),
                   w: Math.round(best.r.width), h: Math.round(best.r.height),
                   cw: best.c.width, ch: best.c.height,
                 };
@@ -984,38 +1014,82 @@ class LiveBrowser:
           if (el.disabled || el.readOnly) return {{ok: false, reason: 'disabled_or_readonly'}};
           el.scrollIntoView({{block: 'center', inline: 'center', behavior: 'instant'}});
           el.focus();
+          if (typeof el.select === 'function') {{ try {{ el.select(); }} catch (_) {{}} }}
           const r = el.getBoundingClientRect();
-          const val = {json.dumps(str(text))};
-          const proto = el.tagName === 'TEXTAREA'
-            ? window.HTMLTextAreaElement.prototype
-            : window.HTMLInputElement.prototype;
-          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-          if (setter && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {{
-            setter.call(el, val);
-          }} else if (el.isContentEditable) {{
-            el.textContent = val;
-          }} else {{
-            el.value = val;
-          }}
-          el.dispatchEvent(new Event('input', {{bubbles: true}}));
-          el.dispatchEvent(new Event('change', {{bubbles: true}}));
-          return {{ok: true, x: found.ox + r.left + r.width / 2, y: found.oy + r.top + r.height / 2, value: el.value ?? el.textContent}};
+          return {{
+            ok: true,
+            x: found.ox + r.left + r.width / 2,
+            y: found.oy + r.top + r.height / 2,
+            tag: el.tagName,
+            type: (el.type || '').toLowerCase(),
+            ce: !!el.isContentEditable,
+          }};
         }})()
         """
         res = self.eval_js(js)
         if not isinstance(res, dict) or not res.get("ok"):
             self._record("fill_el", {"uid": uid, "reason": (res or {}).get("reason")}, ok=False)
             return res if isinstance(res, dict) else {"ok": False, "reason": "eval_failed"}
+        # Click + re-focus + select-all via real CDP input so React/Vue/Svelte controlled inputs always fire native events
+        self.click(res["x"], res["y"])
+        _find_uid_helper = (
+            f"const findUid = (root) => {{"
+            f"  const hit = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]');"
+            f"  if (hit) return hit;"
+            f"  for (const h of root.querySelectorAll('*')) {{ if (h.shadowRoot) {{ const s = findUid(h.shadowRoot); if (s) return s; }} }}"
+            f"  for (const fr of root.querySelectorAll('iframe')) {{ try {{ if (fr.contentDocument) {{ const s = findUid(fr.contentDocument); if (s) return s; }} }} catch (_) {{}} }}"
+            f"  return null;"
+            f"}};"
+        )
+        self.eval_js(
+            f"(() => {{ {_find_uid_helper} const el = findUid(document);"
+            " if (el) { el.focus(); if (typeof el.select === 'function') { try { el.select(); } catch (_) {} } } })()"
+        )
+        self.cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+        self.cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+        self.key("Backspace", hold_ms=15)
+        sval = str(text)
+        if sval:
+            self.cdp("Input.insertText", {"text": sval})
+        # Verify value landed (fallback with React _valueTracker reset for date/number/special inputs, iframe-safe)
+        check_js = f"""
+        (() => {{
+          {_find_uid_helper}
+          const el = findUid(document);
+          if (!el) return '';
+          const win = el.ownerDocument.defaultView || window;
+          const cur = el.isContentEditable ? (el.textContent || '') : String(el.value ?? '');
+          if (cur !== {json.dumps(sval)} && !el.isContentEditable) {{
+            const prev = cur;
+            const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+            const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+            if (setter) setter.call(el, {json.dumps(sval)});
+            else el.value = {json.dumps(sval)};
+            if (el._valueTracker) {{ try {{ el._valueTracker.setValue(prev); }} catch (_) {{}} }}
+            el.dispatchEvent(new Event('input', {{bubbles: true}}));
+            el.dispatchEvent(new Event('change', {{bubbles: true}}));
+          }}
+          return el.isContentEditable ? (el.textContent || '') : String(el.value ?? '');
+        }})()
+        """
+        final_val = self.eval_js(check_js)
         if submit:
             self.key("Enter")
-        self._record("fill_el", {"uid": uid, "len": len(str(text)), "submit": submit})
-        return {"ok": True, "uid": uid, "value": res.get("value", "")}
+        self._record("fill_el", {"uid": uid, "len": len(sval), "submit": submit})
+        return {"ok": True, "uid": uid, "value": final_val}
 
     def select_el(self, uid: str, option: str) -> dict[str, Any]:
         """Select an option on `<select>` element `uid` by value or case-insensitive label."""
         js = f"""
         (() => {{
-          const el = document.querySelector('[data-tp-uid={json.dumps(str(uid))}]');
+          const findUid = (root) => {{
+            const hit = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]');
+            if (hit) return hit;
+            for (const h of root.querySelectorAll('*')) {{ if (h.shadowRoot) {{ const s = findUid(h.shadowRoot); if (s) return s; }} }}
+            for (const fr of root.querySelectorAll('iframe')) {{ try {{ if (fr.contentDocument) {{ const s = findUid(fr.contentDocument); if (s) return s; }} }} catch (_) {{}} }}
+            return null;
+          }};
+          const el = findUid(document);
           if (!el || el.tagName !== 'SELECT') return {{ok: false, reason: 'not_select'}};
           const want = {json.dumps(str(option))}.trim().toLowerCase();
           let chosen = null;

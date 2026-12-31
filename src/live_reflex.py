@@ -554,14 +554,14 @@ class ModelClient:
                 self.total_cost_usd += float(cost)
             if self.usage_file is not None:
                 self.usage_file.parent.mkdir(parents=True, exist_ok=True)
-                rec: dict[str, Any] = {
-                    "model": model,
-                    "usage": {
-                        "input_tokens": in_tok,
-                        "output_tokens": out_tok,
-                        "cached_input_tokens": cached,
-                    },
+                usage_obj: dict[str, Any] = {
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                    "cached_input_tokens": cached,
                 }
+                if isinstance(cost, (int, float)):
+                    usage_obj["cost"] = round(float(cost), 8)
+                rec: dict[str, Any] = {"model": model, "usage": usage_obj}
                 if isinstance(cost, (int, float)):
                     rec["cost"] = round(float(cost), 8)
                 with self.usage_file.open("a", encoding="utf-8") as fh:
@@ -852,7 +852,12 @@ class ClaudeStreamSession:
                 self.usage_file.parent.mkdir(parents=True, exist_ok=True)
                 rec = {
                     "model": self._cli_model,
-                    "usage": {"input_tokens": in_tok + cached, "output_tokens": out_tok, "cached_input_tokens": cached},
+                    "usage": {
+                        "input_tokens": in_tok + cached,
+                        "output_tokens": out_tok,
+                        "cached_input_tokens": cached,
+                        "cost": round(delta_cost, 8),
+                    },
                     "cost": round(delta_cost, 8),
                 }
                 with self.usage_file.open("a", encoding="utf-8") as fh:
@@ -1354,7 +1359,8 @@ Available `api` methods:
    - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or unexpected dialogs before continuing.
 3. **Real-Time Interactive Canvas / Simulation / Game Tasks:**
    - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — the world moves faster than LLM latency!
-   - Click the canvas once for focus. Check the DOM status bar (`api.dom()["text"]`) for live goal/score/timer/notice readouts (which also report if a key or region is ignored). If the initial screenshot + motion probe already shows the board/entities clearly, deploy your concise **15-30 Hz closed-loop visual controller** (`deploy_reflex` with `np` + `api.cv.blobs`/`grid_stats`/`bfs_path`/`raycast`) IMMEDIATELY on Turn 1 (never waste turns while a fast-moving entity crashes!). If the visual layout is unclear, run a 0.8s visual probe first, then deploy the closed-loop controller and escalate if stuck!
+   - SPEED IS EVERYTHING ON REAL-TIME GAMES! Keep Turn-1 game reflex scripts ULTRA-COMPACT (**under 60 lines / 2,000 chars**, zero bloat) so code generation finishes in **4–6 seconds** BEFORE fast pieces stack up or fast sprites crash!
+   - Click the canvas once for focus. Check the DOM status bar (`api.dom()["text"]`) for live goal/score/timer/notice readouts. Use the initial Turn-1 screenshot + `motion_probe` (`frame_shape`, `moving_blobs_top8`, `canvas_palette`) to deploy a clean closed-loop visual controller IMMEDIATELY on Turn 1 (don't burn extra turns probing unless the canvas was completely blank). If anything drifts or misses, escalate fast with short diagnostic logs and fix it in <5s!
 4. **Never Declare Victory Prematurely:**
    - Only call `finish` when you have verified EVERY requirement of the task is satisfied (no leftover open orders, unconfigured items, pending second events, or unclosed forms) OR when the page reports the episode ended.
 """
@@ -1682,8 +1688,33 @@ class LiveAgent:
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
-            time.sleep(0.22)
-            self.browser.wait_ready(timeout_s=6.0)
+            # Wait cleanly until the task iframe actually mounts and renders real UI or non-black canvas pixels
+            # (never break early on the outer arena wrapper's 'Starting...' / 'Loading...' chrome!)
+            start_wait_end = time.monotonic() + 15.0
+            while time.monotonic() < start_wait_end:
+                time.sleep(0.20)
+                chk = self.browser.sense_dom()
+                txt_low = (chk.get("text") or "").lower()
+                if chk.get("start_button"):
+                    continue
+                if "starting…" in txt_low or "starting..." in txt_low or "loading " in txt_low:
+                    continue
+                has_cv = bool(chk.get("canvas") and chk["canvas"].get("tag") == "canvas")
+                if has_cv:
+                    try:
+                        arr, _ = self.browser.sense_frame(canvas_direct=True)
+                        if float(arr.std()) > 8.0:
+                            break
+                    except Exception:
+                        pass
+                    continue
+                # Non-canvas web task: verify an iframe or real task controls appeared beyond the wrapper
+                has_frame_ui = self.browser.eval_js(
+                    "(() => { const frs = document.querySelectorAll('iframe'); if (!frs.length) return true;"
+                    " for (const fr of frs) { try { const d = fr.contentDocument; if (d && d.readyState === 'complete' && ((d.body && (d.body.innerText||'').trim().length > 20) || d.querySelector('canvas'))) return true; } catch (_) {} } return false; })()"
+                )
+                if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
+                    break
 
         dom, b64, motion = self._capture_observation(motion_probe=True)
         last_seen_dom = dom
