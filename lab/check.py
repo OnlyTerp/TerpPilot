@@ -289,6 +289,7 @@ TESTS.append("tern_parents_test.py")          # which Claude runs in which pane 
 ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
+TESTS.append("steering_test.py"); STRICT.add("steering")          # a change of mind takes back his yes, and nothing is done twice
 TESTS.append("keptdeep_test.py")
 TESTS.append("onelook_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")

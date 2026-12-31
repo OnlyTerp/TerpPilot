@@ -104,6 +104,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar: a line for the brain with such a question only |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
+| `src/steering.py` | "no, the other one", "skip that", "make it 5", "pause" while a job runs: which words are a change, and that it takes back every yes and does nothing twice. No job uses it yet |
 | `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
 | `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
