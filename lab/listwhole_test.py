@@ -75,6 +75,7 @@ def plain():
     check("a tick goes with its words", m(["- [x] b", "- [ ] a"], ["a", "b"]) == ["- [ ] a", "- [x] b"], m(["- [x] b", "- [ ] a"], ["a", "b"]))
     check("one line is missing, new, or there twice: no", [m(["a", "b"], x) for x in (["a"], ["a", "c"], ["a", "a"], ["a", "b", "b"])] == [None] * 4)
     check("a point under a point: no", m(["- a", "  - b"], ["b", "a"]) is None)
+    his_own()
     kinds, worst = {"old": 0, "new": 0}, []
     for seed in range(500):
         x = made(seed); drawn = range(len(x.before), len(x.before) + len(x.rows)) if x.kind == "drawn" else ()
@@ -99,6 +100,44 @@ def plain():
     d = Doc(LIST); d.plain = lambda r: (r,); said = Desk(d).step(order=["apples", "figs", "pears"]); check("lines that look different: nothing, and it is said", d.t == LIST and "look of their own" in str(said), said)
     d = Doc(LIST); said = Desk(d, "change pears to apples").step(change="pears", to="apples"); check("he says himself that a line is to be like another one: done", d.t[1] == "apples", (d.t, said))
     d = Doc(LIST); said = Desk(d, "remove pears and sort the rest").step(change="pears", to=""); check("he wants a line out: that is no step of the sorting", d.t[1] == "", (d.t, said))
+
+
+def his_own():
+    """He takes a line out of a box while a step that writes there is on its way."""
+    import ctypes
+    old, new, cut, box = "milk\nbread\nsecret\neggs", "bread\neggs\nmilk\nsecret", "milk\nbread\neggs", [""]
+    class Window:
+        app, title, url = "notepad.exe", "list - Notepad", ""; at = dict(window_id=ctypes.windll.user32.GetDesktopWindow(), pid=1); rows = {}
+        def read(self): self.rows = {1: dict(role="Edit", label="Text Editor", value=box[0], automation_id="15")}; return self
+        def lines(self, row): return True
+    me = Me(); me.activity = types.SimpleNamespace(n=0, mark=lambda h: (me.activity.n, 0.0)); me.put = lambda step, window, text: box.__setitem__(0, text); step = dict(do="set", id=1, value=new); kind = undo.native.kind; undo.native.kind = lambda h: "Notepad"
+    def go(begun, *after):
+        box[0] = old; W = Window().read(); me.activity.n = 0
+        def write():
+            for text, his in after: box[0] = text; me.activity.n += his
+            raise RuntimeError("refused")
+        return broken(me, step, W, write, begun), box[0]
+    try:
+        said, now = go(False, (cut, True)); check("he takes a line out before we wrote anything: it stays out, and nothing is said about it", (said, now) == ("refused", cut), (said, now))
+        said, now = go(True, (cut, True)); check("he takes a line out while we write: it stays out, and he is told to look", now == cut and "left as it is" in said, (said, now))
+        said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: the old text is back", (said, now) == ("His text is back as it was", old), (said, now))
+        said, now = go(True, ("bread\neg", True)); check("ours broke off halfway and he only scrolled: the old text is back, or he is told to look", now == old or "left as it is" in said, (said, now))
+    finally: undo.native.kind = kind
+    import pilot, small
+    class T(pilot.TerpPilot):
+        def __init__(self): self.bars = types.SimpleNamespace(leaving=None, is_out=None)
+    class Back:
+        def __init__(self, *a): pass
+        def back(self): return "His text is back as it was"
+    def _act(self, *a, **k): raise self.e
+    real, undo.Whole, act, pilot.TerpPilot._act = undo.Whole, Back, pilot.TerpPilot._act, _act
+    try:
+        for e in (pilot.Changed("The page changed", dict(do="set", id=7)), pilot.Stop("no"), pilot.His("admin"), pilot.UserInput("you typed")):
+            t = T(); t.e = e
+            try: t.act({}, None); got = None
+            except pilot.Stop as x: got = x
+            check(f"{type(e).__name__} stays the same one, with its words and all it carries", got is e and str(got).endswith("His text is back as it was") and getattr(got, "step", {"id": 7})["id"] == 7, repr(got))
+    finally: undo.Whole, pilot.TerpPilot._act = real, act
 
 
 def writer():
@@ -147,9 +186,10 @@ class Me:
     def check(self): pass
 
 
-def broken(me, step, window, write):
-    """What pilot.act does around a step. Gives what he hears."""
+def broken(me, step, window, write, begun=True):
+    """What pilot.act does around a step. Gives what he hears. begun: pilot.writing() was called."""
     me.past.begin(); whole = undo.Whole(me, step, window); done = undo.about(me, step, window, window.rows[step["id"]])
+    begun and whole.begins()
     try: write()
     except Exception as e: done(None); return whole.back() or str(e)
     done(step); return "written"

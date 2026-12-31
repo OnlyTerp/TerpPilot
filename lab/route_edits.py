@@ -76,7 +76,14 @@ def vscode(host, doc):
             selected = old
         return Box(GetText=lambda n: old, Select=select) if old in text else None
 
-    def key(name, ready):
+    def key(name, ready=None):
+        nonlocal selected
+        if name == 'left':
+            selected = ''
+            return
+        if name == 'ctrl+a':
+            find(doc['text']).Select()
+            return
         if name not in ('ctrl+v', 'backspace'):
             raise AssertionError(name)
         ready()
@@ -92,17 +99,28 @@ def vscode(host, doc):
     el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
     row = dict(el=el, label=doc['file'] + ', editor', id=1, role='Edit', value=text)
     editor = object.__new__(codewindow.Editor)
-    editor.window = Box(app='code.exe', cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
+    editor.window = Box(app='code.exe', title=doc['file'] + ' - Garden - Visual Studio Code', rows={1: row}, body=[row],
+                        cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
                         marked=lambda r: ('', text), holds_cursor=lambda r: r is row)
-    editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
+    editor.me = Box(host=host, goal=host.goal, check=lambda: None, past=Box(job=1), more_to_come=lambda _: False, risk=lambda *a: None)
+
+    def write_buffer(before, after, *, restore=False):
+        """How it gets into the editor is what codesafe_test.py is for."""
+        if before != doc['text']:
+            raise AssertionError('planned for another text')
+        doc['text'], editor.more = after, ''
+        return True
+    if hasattr(codewindow.Editor, 'write_buffer'):
+        editor.write_buffer, editor.read_buffer = write_buffer, lambda: doc['text']
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
-    editor.navigate = navigate
+    editor.navigate, editor.show = navigate, lambda line: None
     editor.synchronized_buffer, editor.await_selection = lambda pattern: doc['text'], lambda ready: None
-    known = nullcontext()
-    if openfile := getattr(codewindow, 'openfile', None):       # builds that know the open file as a whole
-        file = openfile.File(doc['file'], doc['file'], text, row)
-        file.whole = True
-        known = patch.object(openfile, 'of', lambda w, **more: file)
-    with known, patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
+    with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
+        if hasattr(codewindow, 'openfile'):
+            reader = codewindow.openfile
+            file = reader.fill(reader.File(editor.path, editor.path, text, row), text, False)
+            file.line = doc['line']
+            with patch.object(reader, 'of', return_value=file):
+                return editor.change()
         return editor.change()

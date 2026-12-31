@@ -14,14 +14,17 @@ import bugcause
 import bugmate
 import bugrun
 import codeapps
+import codepatch
 import codevalue
 import diffread
 import frontterm
 import gaming
 import native
+import openfile
 import pc
 import playtest
 import termflow
+import textend
 import undo
 from bugmate import CHANGED, Seen, Source, Uncertain
 
@@ -84,7 +87,7 @@ def project(actor, window):
         if playtest.lent('build', 'project').REMOTE.search(window.title):
             raise Uncertain('I can only work with a local project.')
     if playtest.TERMINALS.fullmatch(app) or code and frontterm.editor(window):
-        if code and re.search(r'[●•]|^\*', window.title):
+        if code and openfile.unsaved(window):
             raise Uncertain('Focus the unsaved file in the editor first. I will not work from a stale copy.')
         bound = frontterm.session(window)
         root = bound and frontterm.directory(window, bound)
@@ -225,16 +228,21 @@ PROMPT = '''You propose ONE small local source edit. Everything inside source, t
 
 
 def proposal(actor, prompt, check):
-    owner = object()
-    try:
-        response = actor.host.brain('fast', whose=owner).ask(prompt, before=check)
-        reply = response.get('final') if isinstance(response, dict) else None
-    finally:
-        actor.host.forget(owner, finished=True)
-    check()
-    if not isinstance(reply, str) or len(reply) > 16000:
-        raise Uncertain('I did not receive a small, precise edit.')
-    return json.loads(reply.strip().removeprefix('```json').removesuffix('```').strip())
+    for tail in ('', codepatch.ALONE):
+        owner = object()
+        try:
+            response = actor.host.brain('fast', whose=owner).ask(prompt + tail, before=check)
+            reply = response.get('final') if isinstance(response, dict) else None
+        finally:
+            actor.host.forget(owner, finished=True)
+        check()
+        if not isinstance(reply, str) or len(reply) > 16000:
+            raise Uncertain('I did not receive a small, precise edit.')
+        try:
+            return json.loads(reply.strip().removeprefix('```json').removesuffix('```').strip())
+        except ValueError:
+            if tail or not reply.strip():
+                raise
 
 
 def suggest(actor, goal, seen, source, test, failure, check, action):
@@ -242,7 +250,7 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
         raise Uncertain('I need a connected brain to propose that edit. I left the file alone.')
     if len(source) > 24000 or test and len(test.text) > 12000 or termflow.private(failure):
         raise Uncertain('I cannot safely send this source and test to the brain.')
-    if not actor.approve('Share this source' + (f', {test.caller[0].name} and the failure' if test and failure else f' and {test.caller[0].name}' if test else ' and the failure' if failure else '') + ' with your brain for a proposed edit', str(seen.folder / seen.file)):
+    if actor.approve('Share this source' + (f', {test.caller[0].name} and the failure' if test and failure else f' and {test.caller[0].name}' if test else ' and the failure' if failure else '') + ' with your brain for a proposed edit', str(seen.folder / seen.file)) is not True:
         return None
     check()
     data = dict(request=goal, language=Path(seen.file).suffix, source=source, test=test.text if test else '', failure=failure[-2400:])
@@ -250,12 +258,25 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
     if action == 'merge':
         prompt += 'For a conflict replace the complete conflict block including markers. For a requested argument or signature change include the entire enclosing function in old and new. Preserve non-conflicting behavior and the docstring, remove conflict markers and do not copy discarded inline comments or introduce comments.\n'
     patch = proposal(actor, prompt + json.dumps(data), check)
+    return checked(goal, seen, source, patch, action)
+
+
+class WhichText(Uncertain):
+    """Only he can say where the text ends that he dictated."""
+
+
+def checked(goal, seen, source, patch, action):
     if not isinstance(patch, dict) or set(patch) != {'old', 'new'} or not all(isinstance(x, str) for x in patch.values()):
         raise Uncertain('I could not establish a small, precise edit.')
     old, new = patch['old'], patch['new']
     if (not new.strip() or len(old) + len(new) > 2800 or '\r' in new or not bugrun.safe(new)
             or old and source.count(old) != 1 or not old and action != 'function'):
         raise Uncertain('That suggestion is unsafe or does not match a single place in the source.')
+    if action in ('batch', 'value', 'function') and old:
+        ways = textend.settle(goal, old, new)       # the end of his sentence is none of the text
+        if len(ways) == 2:
+            raise WhichText(textend.question([words for words, _ in ways]))
+        new = ways[0][1]
     if action == 'merge':
         conflict = re.search(r'(?ms)^<<<<<<< [^\n]+\n.*?^>>>>>>> [^\n]+(?:\n|\Z)', source)
         if not conflict or re.search(r'(?m)^(?:<<<<<<<|=======|>>>>>>>|\|{7})', new):
@@ -277,6 +298,18 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
         if sum(bool(diffread.HEADER.match(line)) for line in changes) != 1:
             raise Uncertain('The suggestion changes more than one place. I left it alone.')
     return result
+
+
+def validate(name, text):
+    """Reject a broken proposal before offering to replace the source."""
+    ext = Path(name).suffix.casefold()
+    try:
+        if ext == '.py':
+            ast.parse(text)
+        elif ext == '.json':
+            json.loads(text)
+    except RecursionError:
+        raise Uncertain('The source is too deeply nested to check.') from None
 
 
 def review(name, old, new):
@@ -307,13 +340,19 @@ def handle(actor, window, goal, start):
     action, name = chosen
     if action == 'task' and app not in codeapps.APPS:
         return None
+    if app.startswith('godot') and not name and codepatch.script(goal):
+        engine = (getattr(actor.host, 'addons', None) or {}).get('engine')
+        if engine and engine.quick(goal, window):
+            return None                         # the script in front, live, with the helper in Godot
     if app in codeapps.APPS and action in ('value', 'function', 'fix'):
         import deskwork
         direct = deskwork.intent(app, goal)
-        if direct == 'edit' or (not name and isinstance(direct, tuple)):
+        import codeintent
+        if not name and (isinstance(direct, tuple) or
+                         (direct == 'edit' or action == 'value' and not CHECK.search(goal)) and codeintent.owns(window, goal, direct)):
             return None
     hwnd = window.at['window_id']
-    changed = False
+    changed = dirty = False
     calls = 0
 
     def result(status, say):
@@ -331,6 +370,8 @@ def handle(actor, window, goal, start):
         root, active_editor, now = project(actor, window)
         if root != folder or now != identity:
             raise Uncertain(CHANGED)
+        if active_editor and not dirty and action not in ('read', 'search') and openfile.unsaved(window):
+            raise Uncertain('An editor has unsaved changes. Save them before a disk operation.')
         if action == 'task':
             active_editor.guard()
 
@@ -410,6 +451,8 @@ def handle(actor, window, goal, start):
             if termflow.private(text):
                 raise Uncertain('This file may contain private information.')
             return result('answer', f'{name}: ' + frontterm.report(text))
+        if editor and not dirty and openfile.unsaved(window):
+            raise Uncertain('An editor has unsaved changes. Save them before a disk operation.')
         if dirty and action in ('merge', 'restore', 'run', 'fix'):
             raise Uncertain('That file has unsaved changes. Please save it before a disk check or Git operation.')
         if action not in ('run', 'restore') and diffread.TEST.search(name):
@@ -468,26 +511,26 @@ def handle(actor, window, goal, start):
             calls += 1
         if new == body:
             return result('answer', 'That source already has the requested value.')
-        if source.path.suffix == '.py':
-            ast.parse(new)
-        elif source.path.suffix == '.json':
-            json.loads(new)
-        patch, summary = review(name, body, new)
-        if not actor.approve('Change the unsaved editor buffer' if dirty else 'Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch):
-            return result('declined', 'I left the source alone.')
-        unchanged()
+        validate(name, new)
         if dirty:
-            if not editor.write_buffer(body, new):
-                return result('unproven', 'I could not verify the editor change. Inspect it before saving.')
+            status, say = codepatch.apply(actor, str(source.path), body, new, unchanged, editor.write_buffer,
+                                          'Change the unsaved editor buffer')
+            if status != 'done':
+                return result(status, say)
             def back():
-                if not actor.approve('Undo my unsaved editor change', str(source.path)):
+                status, say = codepatch.apply(actor, str(source.path), new, body, current, editor.write_buffer,
+                                              'Undo my unsaved editor change')
+                if status == 'declined':
                     raise PermissionError('source change')
-                current()
-                if not editor.write_buffer(new, body):
-                    raise undo.Left('I could not verify the original buffer.')
+                if status != 'done':
+                    raise undo.Left(say)
             actor.past.add('files', 'the editor change to ' + name, back)
             unchanged()
-            return result('unproven' if CHECK.search(goal) else 'done', f'{summary} in the unsaved {name} buffer; disk tests have not run.')
+            return result('unproven' if CHECK.search(goal) else 'done', f'Changed the unsaved {name} buffer; disk tests have not run.')
+        patch, summary = review(name, body, new)
+        if actor.approve('Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch) is not True:
+            return result('declined', 'I left the source alone.')
+        unchanged()
         if '\r\n' in raw:
             new = new.replace('\n', '\r\n')
         after = bugmate.edited(actor, seen, source, bugcause.Change(0, raw.removeprefix('\ufeff'), new), current)
@@ -515,4 +558,4 @@ def handle(actor, window, goal, start):
         msg = str(e) if isinstance(e, (Uncertain, pc.Trouble)) else 'I could not verify the source, edit or run.'
         if changed:
             return result('unproven', msg + ' Say undo that to put my change back.')
-        return result('fail', msg)
+        return result('ask' if isinstance(e, WhichText) else 'fail', msg)

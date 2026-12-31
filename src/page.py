@@ -4194,7 +4194,7 @@ class Page(Window):
                 return self.anew(r, value)
             self.aimed()
         if self.monaco(r) and codeapps.workbench(self.app, self.url):
-            return self.set_code(r, value)
+            raise Stop("Use a reviewed change in the open file, not automatic typing.")
         mine = self.aim(r)
         if self.lost(r):
             r = self.renewed(r)
@@ -4248,78 +4248,6 @@ class Page(Window):
             return self.put(r, value)
         if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")
-
-    def set_code(self, r, value):
-        """Replace a workbench buffer, not the input method's projection of it.
-        Simulated key-by-key typing in code adds indentation and closing braces."""
-        import borrow
-        el = r["el"]
-
-        def suggestion():
-            # A completion row can keep accessibility focus after the click.
-            # Dismiss only a suggestion belonging to this exact editor.
-            a = client()
-            parent = a.RawViewWalker.GetParentElement
-            owner, item = parent(parent(el)), self.has_it()
-            seen = False
-            for _ in range(8):
-                if not item:
-                    break
-                if a.CompareElements(item, owner):
-                    return seen
-                if "suggest-widget" in (item.CurrentClassName or "").split():
-                    seen = True
-                item = parent(item)
-            return False
-
-        def guard(dismiss=False):
-            if self.quit() and not self.had_stop():
-                raise Stop("he said stop")
-            if (not (suggestion() if dismiss else self.holds_cursor(r)) or el.CurrentIsPassword or self.named(r) != r["label"]
-                    or self.touched and self.touched() != self.touched_was):
-                raise Astray("the editor changed before I could finish")
-
-        def still_selected():
-            selection = pattern.GetSelection()
-            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == selected
-
-        def replace():
-            guard()
-            if (not still_selected() or self.value_of(r) != r["value"]
-                    or value and (not clip.ours() or clip.text() != value)):
-                raise Stop("the clipboard or the editor changed before I could paste")
-
-        self.aim(r)
-        if not self.holds_cursor(r) and suggestion():
-            self.chord("escape", stay=lambda: guard(dismiss=True))
-        end = time.perf_counter() + .6
-        while not self.holds_cursor(r) and time.perf_counter() < end:
-            time.sleep(.02)
-        with borrow.Clip(self) as clip:
-            self.chord("ctrl+a", stay=guard)
-            selected = clip.copied(lambda: self.chord("ctrl+c", stay=guard), wait=1)
-            if clip.owed or selected is None or clean(selected.replace("\r\n", "\n")) != r["value"]:
-                raise Stop("I could not verify the whole file in the editor, so I left it alone")
-            selected = selected.replace("\r\n", "\n")
-            # Electron can answer Copy before its accessibility tree shows Select All.
-            pattern = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            end = time.perf_counter() + .5
-            while not still_selected():
-                guard()
-                if time.perf_counter() >= end:
-                    raise Stop("I could not verify the selection in the editor")
-                time.sleep(.02)
-            if value:
-                clip.put(value)
-            self.chord("ctrl+v" if value else "backspace", stay=replace)
-            end = time.perf_counter() + 1.2
-            want = value.replace("\r\n", "\n")
-            while time.perf_counter() < end:
-                time.sleep(.03)
-                now = el.GetCurrentPropertyValue(VALUE) or ""
-                if now == want or want.endswith("\n") and now == want + "\n":
-                    return
-            raise Stop("I could not verify the new text in the editor")
 
     def anew(self, r, value):
         """Give a box its whole text at once. That needs no cursor."""

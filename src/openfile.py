@@ -4,16 +4,22 @@ VS Code shows other programs only 500 lines at a time, those of the page the cur
 saved file on disk. That is done only when the tab says which file it is, with its whole path, and what the window shows stands in that very file. A name alone is
 never enough: a project has many files called helpers.py. What is not saved yet is only in the window, and then he is told what was read.
 A private file, such as .env, is never read for a model.
+
+As it is installed, without its mode for screen readers, VS Code shows other programs none of the code, and its box is not even called after the file. Which file
+it is then says the tab of the very group of editors that the box stands in, together with the title. Its text comes from the disk, or by copying all of it.
 """
 import os
 import re
 
+import codeapps
 import privacy
+import small
 
-PROGRAMS = ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe")
 INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
+BOXES = ('native-edit-context', 'inputarea monaco-mouse-cursor-text')
+INNER = re.compile(r"(?i)chat|notebook|diff|merge|zone|output|repl|comment|interactive|peek")     # an editor in the editor: not the file
 DOT = "\u25cf"                                # in the title of a window whose file is not saved
 AT = re.compile(r"Ln ([\d.,\u202f\xa0' ]+), Col ")
 
@@ -23,6 +29,8 @@ class File:
     None when that cannot be told. whole: is text all that stands in the editor, with what is not saved."""
     def __init__(self, name, path, shown, row):
         self.name, self.path, self.shown, self.row = name, path, shown, row
+        self.language = os.path.splitext(path or name)[1][1:].casefold()
+        self.selection, self.silent = '', False         # silent: the window shows nothing of the code
         self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
 
     def state(self):
@@ -47,11 +55,14 @@ class File:
 
 def private(name):
     from playtest import SECRET
-    return bool(name and SECRET.search(name))
+    from termflow import PRIVATE
+    # Example files are deliberately readable; a private directory anywhere above one is not.
+    public = re.sub(r'(?i)(^|[/\\])\.env\.(?:example|sample|template)$', r'\1', name or '')
+    return bool(SECRET.search(name or '') or PRIVATE.search(public))
 
 
 def fits(window):
-    return (getattr(window, "app", "") or "").casefold() in PROGRAMS and str(getattr(window, "url", "") or "").startswith(INSIDE)
+    return codeapps.workbench(getattr(window, "app", "") or "", getattr(window, "url", ""))
 
 
 def its_name(row):
@@ -61,8 +72,48 @@ def its_name(row):
 
 def shows_private(title):
     """Is a private file open in this window of a code editor? Then no model gets its picture either."""
-    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Windsurf)(?: - .*)?", title or "")
+    if re.search(r" - (?:Notepad\+\+|Microsoft Visual Studio)(?: - .*)?$", title or ""):
+        return private(title.partition(" - ")[0].strip("* "))
+    if (title or "").startswith("Antigravity IDE - "):
+        return private(title.split(" - ")[1].lstrip(DOT + " "))
+    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
     return bool(m) and private(m[1])
+
+
+def unsaved(window):
+    """Disk operations must also respect changes in an inactive tab."""
+    if re.search(r'[●•]|^\*', getattr(window, 'title', '') or ''):
+        return True
+    return fits(window) and any(
+        row.get('role') == 'TabItem' and 'dirty' in (getattr(row.get('el'), 'CurrentClassName', '') or '').split()
+        for row in getattr(window, 'body', ()))
+
+
+def protected(window):
+    """A second editor group can contain private text even with a public tab in focus."""
+    return shows_private(getattr(window, "title", "")) or (fits(window) and any(
+        hides(window, row) if row.get("role") == "Edit" else row.get("role") == "TabItem" and opened(row.get("el")) and private((row.get("label") or "").split(",")[0])
+        for row in getattr(window, "body", ())))
+
+
+def script_input(window, step):
+    """Do not let a generic planner paste or type past the reviewed editor writer."""
+    app = (getattr(window, "app", "") or "").casefold()
+    if app.startswith("godot"):
+        return bool(re.search(r"(?i)\.(?:gd|cs)\b", window.title))
+    if app not in codeapps.APPS:
+        return False
+    if app in codeapps.MONACO:
+        if not fits(window):
+            return False
+        target = getattr(window, "rows", {}).get(step.get("id")) or window.cursor()
+        if target:
+            return window.monaco(target)
+        if unlisted(window):
+            return True
+    from bugmate import PROJECT_SOURCE
+    title = window.title.removeprefix("Antigravity IDE - ").partition(" - ")[0].rstrip("* ")
+    return os.path.splitext(title)[1].casefold() in PROJECT_SOURCE
 
 
 def hides(window, row):
@@ -75,6 +126,7 @@ def without(window, rows):
     import page
     mine = [r for r in rows if r.get("role") == "Edit" and private(its_name(r))] if fits(window) else []
     for r in [r for r in mine if window.monaco(r)]:
+        r["value"] = ""
         inside = {" ".join(x.split()) for x in page.written(r["el"], -1).split("\n")}
         rows = [x for x in rows if x.get("role") != "Text" or not any(" ".join(y.split()) in inside for y in (x.get("label") or "").split("\n") if y.strip())]
     return rows
@@ -85,7 +137,21 @@ def box(window):
     if not fits(window):
         return None
     boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
-    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    return next((r for r in boxes if r.get("focused")), None) or unlisted(window) or (boxes[0] if len(boxes) == 1 else None)
+
+
+def unlisted(window):
+    """Without the mode for screen readers the box of the code is a point on the screen, so it is on no list of what the window shows. The keyboard is in it all the same."""
+    import page
+    if not (getattr(window, "at", None) or {}).get("window_id") or any(r.get("focused") for r in window.body):
+        return None
+    try:
+        client = page.client()
+        el = client.ElementFromHandle(window.at["window_id"]).FindFirst(4, client.CreatePropertyCondition(page.FOCUS, True))
+        if el and not el.CurrentIsPassword and el.CurrentClassName in BOXES:
+            return dict(role="Edit", label=el.CurrentName or "", el=el, id=None, value="", focused=True)
+    except (page.comtypes.COMError, ValueError, AttributeError):
+        pass
 
 
 def there(label):
@@ -96,36 +162,73 @@ def there(label):
     return path if os.path.isabs(path) and not path.startswith(("\\\\", "//")) else ""
 
 
+def opened(tab):
+    return {"tab", "active", "selected"} <= set((getattr(tab, "CurrentClassName", "") or "").split())
+
+
+def group(el, client):
+    """(the editor this box belongs to, the group of editors around it), if the box is the code itself and not that of a chat, a comment or a comparison.
+    The group is nothing where VS Code does not tell it: then what lies above what has to say which tab is its own."""
+    walker, own, instance = getattr(client, 'RawViewWalker', None), None, False
+    for _ in range(60 if walker and el else 0):
+        el = walker.GetParentElement(el)
+        names = (el.CurrentClassName or "").split() if el else ["part"]
+        if "part" in names:
+            return (own, None) if instance else (None, None)
+        if "editor-group-container" in names:
+            return own, el if own else None
+        if any(map(INNER.search, names)) or own and "monaco-editor" in names:
+            break
+        if "monaco-editor" in names:
+            own = el
+        instance = instance or "editor-instance" in names
+    return None, None
+
+
+def over(editor, tabs):
+    """Of the open tabs of a split window, the one right above this editor."""
+    r = editor.CurrentBoundingRectangle
+    found = sorted(((t, x) for t, x in ((t, t.CurrentBoundingRectangle) for t in tabs) if r.left <= (x.left + x.right) / 2 <= r.right and x.bottom <= r.top + 4), key=lambda p: -p[1].bottom)
+    return [found[0][0]] if found and (len(found) == 1 or found[0][1].bottom > found[1][1].bottom) else []
+
+
+def caption(title):
+    return title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
+
+
+def silent(el, client, title, path):
+    """Is this the box of that file in an editor that keeps its code to itself? Its name says nothing then, so its place and the title have to."""
+    name = os.path.basename(path or '')
+    return bool(name and el and not el.CurrentIsPassword and el.CurrentClassName in BOXES
+                and re.match(re.escape(name) + r'(?:\s[-—–]\s|$)', caption(title or '')) and group(el, client)[0])
+
+
 def tab(root, el, client, title):
     """(the path in the tab that is open, is it marked as not saved), or two times nothing. el: the box of the code; with the editor split there is an open tab in every part."""
     import page
     kind = client.CreatePropertyCondition(page.KIND, 50019)
 
-    def opened(top):
+    def selected(top):
         found = top.FindAll(4, kind)
-        return [t for t in map(found.GetElement, range(found.Length)) if {"tab", "active", "selected"} <= set((t.CurrentClassName or "").split())]
-    tabs = opened(root)
+        return [t for t in map(found.GetElement, range(found.Length)) if opened(t)]
+    tabs = selected(root)
     def identify(tab):
         label = tab.FindFirst(4, client.CreatePropertyCondition(page.KIND, 50026))
         return there(label and label.CurrentName), "dirty" in (tab.CurrentClassName or "").split()
 
     if len(tabs) > 1 and el:
-        if el.CurrentIsPassword or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'):
+        if el.CurrentIsPassword or el.CurrentClassName not in BOXES:
             return "", None
+        own, home = group(el, client)
+        if own:
+            tabs = selected(home) if home else over(own, tabs)
+        found = [item for item in map(identify, tabs) if item[0]]
         name = (el.CurrentName or '').partition(',')[0]
-        caption = title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
-        if not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+        if own and len(found) == 1 and silent(el, client, title, found[0][0]):
+            return found[0]
+        if not re.match(re.escape(name) + r'\s[-—–]\s', caption(title)):
             return "", None
-        walker = getattr(client, 'RawViewWalker', None)
-        if walker:
-            for _ in range(40):
-                el = walker.GetParentElement(el)
-                if not el:
-                    break
-                if "editor-group-container" in (el.CurrentClassName or "").split():
-                    tabs = opened(el)
-                    break
-        matches = [item for item in map(identify, tabs) if os.path.basename(item[0]) == name]
+        matches = [item for item in found if os.path.basename(item[0]) == name]
         return matches[0] if len(matches) == 1 else ("", None)
     return identify(tabs[0]) if len(tabs) == 1 else ("", None)
 
@@ -140,7 +243,7 @@ def on_disk(path):
     return text if len(text) <= MOST and "\0" not in text else None
 
 
-def of(window):
+def of(window, *, saved_only=False):
     """The open file, or nothing when no code is in front."""
     import page
     row = box(window)
@@ -153,16 +256,24 @@ def of(window):
         path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title or "")
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
-    name = its_name(row)
+    name, mute = its_name(row), False
     if path and os.path.basename(path).casefold() != name.casefold():
-        path = ""                               # a comparison, or a tab that has just changed
+        try:
+            mute = silent(row["el"], client, window.title, path)
+        except page.comtypes.COMError:
+            return None
+        name, path, shown = (os.path.basename(path), path, "") if mute else (name, "", shown)         # else a comparison, or a tab that has just changed
+    if not path and shown.strip() == (row.get("label") or "").strip():
+        return None                             # the box of the chat, which keeps what is in it to itself just the same
     file = File(name, path, shown, row)
+    file.silent = mute
     if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
         file.line = int(re.sub(r"\D", "", m[1]))
     if file.private:
         file.text = file.shown = ""
         return file
-    return fill(file, on_disk(path) if path else None, bool(dirty) or DOT in (window.title or ""))
+    dirty = bool(dirty) or DOT in (window.title or "")
+    return fill(file, on_disk(path) if path and not (saved_only and dirty) else None, dirty)
 
 
 def fill(file, disk, dirty):
@@ -171,6 +282,8 @@ def fill(file, disk, dirty):
     first = not file.line or file.line <= PAGE
     if disk is not None and not dirty and shown in disk:
         file.text, file.saved, file.whole = disk, True, True
+    elif file.silent:                           # an empty view proves nothing
+        file.text, file.saved = disk or "", False if dirty else None
     elif dirty:
         file.saved = False
         file.whole = first and shown.count("\n") < PAGE - 1
@@ -181,6 +294,63 @@ def fill(file, disk, dirty):
     return file
 
 
+def focused(editor):
+    """Only the code pane, including the offscreen Monaco input outside Page's visible rows."""
+    window = editor.window
+    if not fits(window):
+        return True
+    row = window.cursor()
+    if row:
+        return window.monaco(row)
+    return bool(hasattr(window, 'chord') and editor.focused())
+
+
+def snapshot(editor):
+    """A verified, live file for an operation. Unlike a passive read, never mix disk and unsaved text."""
+    import page
+    import pc
+    window, path = editor.window, editor.path
+    if not path or private(path) or protected(window):
+        raise pc.Trouble('I need a non-private file in the editor.')
+    editor.guard()
+    if not fits(window):
+        text = editor.read_buffer()
+        file = File(os.path.basename(path), path, text, None)
+        file.whole, file.saved = True, not editor.dirty
+        if hasattr(editor, 'cursor'):
+            cursor = editor.cursor(text)
+            file.line, file.selection = cursor.get('line'), cursor.get('selection', '')
+        return file
+    row = window.cursor()
+    if not row and hasattr(window, 'chord') and (el := editor.focused()):
+        row = dict(el=el, label=el.CurrentName, id=None)
+    elif not row or not window.monaco(row):
+        raise pc.Trouble('I need the cursor in the file.')
+    file = of(window, saved_only=True)
+    if not file or file.path != path:
+        pattern = row['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        shown = (pattern.DocumentRange.GetText(-1) or '').replace('\r\n', '\n')
+        file = File(os.path.basename(path), path, shown, row)
+        client = page.client()
+        if its_name(row) != file.name and silent(row['el'], client, window.title, path):
+            file.shown, file.silent = '', True
+        fill(file, None if editor.dirty else on_disk(path), editor.dirty)
+    editor.line = file.line
+    if file.silent:
+        file.selection = editor.marked()
+    elif (mark := window.marked(row)) and mark[0] and len(mark[0]) <= 4000:
+        file.selection = mark[0]
+    if file.saved is False or getattr(editor, 'dirty', False) or file.silent and not file.whole:
+        file.text, file.saved, file.whole = editor.read_buffer(), False, True
+        if file.line and file.line > 1 and (said := editor.show(file.line)):         # copying all of it went to the top
+            raise small.Which('You used the window while I was reading, so I stopped.' + said)
+    elif file.silent:
+        pass                                    # saved: the text on disk, and nothing is typed before it was compared with the editor's
+    elif not file.shown.strip():
+        file.text, file.whole = '', False
+    return file
+
+
 def note(window):
     """For the brain: its list shows only the beginning of the box."""
     file = of(window) if fits(window) else None
@@ -188,9 +358,9 @@ def note(window):
         return ""
     if file.private:
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
-    if not file.shown.strip():
+    if not (file.text if file.silent else file.shown).strip():
         return ""
-    return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
+    return (f"\n{file.state()} Its box above shows only the first letters or nothing, so never say that something is not in it. What he wants decides the step:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'

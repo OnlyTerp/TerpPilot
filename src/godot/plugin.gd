@@ -1257,7 +1257,7 @@ func do_buffer(_a: Dictionary) -> Dictionary:
 		return {}
 	var code: CodeEdit = tab.get_base_editor()
 	if (not code.is_visible_in_tree() or not code.editable or code.get_caret_count() != 1
-			or script.is_tool() or "@tool" in code.text or code.text.length() > 48000):
+			or script.is_tool() or "@tool" in code.text or code.text.length() > 1000000):
 		return {}
 	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
 			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
@@ -1282,6 +1282,12 @@ func do_patch(a: Dictionary) -> Dictionary:
 	code.select(start.count("\n"), first - start.rfind("\n") - 1, end.count("\n"), last - end.rfind("\n") - 1)
 	code.insert_text_at_caret(a.new)
 	code.end_complex_operation()
+	if code.text != text.replace(a.old, a.new):
+		if code.text != text and code.get_version() != doc.version:
+			code.undo()
+		if code.text == text:
+			return {wrong = "The edit was not exact. The script is as it was."}
+		return {wrong = "I could not restore the previous text. Check the script before saving."}
 	return {edited = true}
 
 

@@ -158,9 +158,6 @@ class Desk(unittest.TestCase):
                 ('notepad++.exe', 'Which line is delay assigned on?', ('delay', None)),
                 ('devenv.exe', 'Visual Studio, set retries to 3 here, only the value.', ('retries', '3')),
                 ('antigravity ide.exe', 'Swap blue for orange in the label line in Antigravity, please.', 'edit'),
-                ('notepad++.exe', 'Find and highlight return foo(x) + scale in the open file for me.', (None, 'return foo(x) + scale')),
-                ('cursor.exe', 'Select the exact text state = "open" in this file.', (None, 'state = "open"')),
-                ('devenv.exe', 'Find retries = 3 in this file and select it.', (None, 'retries = 3')),
                 ('devenv.exe', 'Change the last line to "Still waiting?"', 'edit'),
                 ('cursor.exe', 'Discard my unsaved edits in this file and return to the saved version.', 'discard'),
                 ('cursor.exe', 'Set retry_count to 2 and delay to 4 here', (('retry_count', '2'), ('delay', '4')))):
@@ -218,9 +215,8 @@ class Desk(unittest.TestCase):
         self.assertIsNone(proposal('', 'def subtotal'))
         self.assertIsNone(proposal('def cost', 'def subtotal\0'))
         self.assertIsNone(codepatch.proposal(text, '{"old":"def cost","new":"def subtotal"'))
-        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,830]}'))
-        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,3]}'))
-        self.assertEqual(codepatch.proposal(text, '{"lines":[1,4]}'), 'Do you mean line 1 or line 4?')
+        self.assertIsNone(codepatch.proposal(text, '{"lines":["def cost(n):","def nowhere():"]}'))
+        self.assertEqual(codepatch.proposal(text, '{"lines":["def cost(n):","print(cost(1))"]}'), 'Do you mean line 1 or line 4?')
         old, new, _ = proposal('return n * 7', 'return n * 8')
         self.assertEqual((old, new), ('7', '8'))
         self.assertEqual(codepatch.proposal(text, json.dumps(dict(old='def cost', new='def total',
