@@ -124,6 +124,7 @@ from listening import Listening
 from whose import Whose
 import terppilot
 import system
+import takeback
 import tongue
 import tradinghours
 import turns
@@ -3847,7 +3848,7 @@ class Session:
         Only what the add-on is certain about, and only when it needs no window. An answer to an open question stays one, and so does the rest of a sentence."""
         if self.silent_now(text) or self.side_question(text) or self.just_done(text):
             return True
-        if self.active and not self.going and not self.pending and not self.terppilot.halted and words.forbids(text)[2] and not self.quoting(self.onset):
+        if (self.active and not self.going or not self.active and self.parted()) and not self.pending and not self.terppilot.halted and self.only_leaves(text) and not self.quoting(self.onset):
             return True                         # what was typed takes no more words. The step itself tells the brain
         on, asks, works = self.going, self.pending, self.active or not self.jobs.empty()
         asks = asks if asks and not asks.get("job") and str(asks.get("who")).startswith("The add-on ") else None
@@ -4030,7 +4031,7 @@ class Session:
     def pause_doubt(self, text, began, ended=None, unsure=False, *, preview=False):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card. ended: only for what was heard. unsure: see like_stop()."""
         self.forbid(text, began, preview=preview)
-        doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
+        doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text) or (self.active or self.parted()) and self.only_leaves(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         head = self.going
         if (head and not (self.pending or preview or unsure or self.mode or self.far() or self.quoting(began))
                 and getattr(getattr(self.terppilot, "serving", None), "dragging", None) is head
@@ -4135,10 +4136,27 @@ class Session:
         kinds, wants, _ = words.forbids(text)
         if preview and wants:
             wants &= kinds                      # "now send it" can still become "now send it?"
-        if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
-                or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
+        if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
+                or self.terppilot.halted or not (kinds or wants or not preview and (takeback.read(text) or self.terppilot.bars.heard)) or not self.order_runs()):
             return
-        late = self.terppilot.bars.forbid(kinds, wants, text, began)
+        parts, bars = self.parts_now(), self.terppilot.bars
+        if not (kinds or wants):
+            if back := takeback.read(text):
+                hit = [done for x, done in parts if back.hits(x, bars.at_part)]
+                if hit and all(hit) and self.only_leaves(text):
+                    say = tongue.say("That came too late, it is already done.")
+                    self.push(t="note", text=say)
+                    if self.state == "live":
+                        self.speak(say)
+            else:
+                hit = any(takeback.wants(text, x) and bars.off(x) for x, _ in parts)
+            if hit:
+                bars.hears(text, began)
+                if back and (p := self.pending) and p.get("job") and bars.at_part and bars.off(bars.at_part):
+                    self.answer(False, "voice", p)          # the question was about just that
+            return
+        firm = len(parts) > 1 and sum("delete" in takeback.groups(x) for x, _ in parts) == 1
+        late = self.terppilot.bars.forbid(kinds, wants, text, began, firm)
         if late:
             self.terppilot.told.append(f"I heard {json.dumps(text, ensure_ascii=False)} after the step had started.")
         for deed in late:
@@ -4150,6 +4168,46 @@ class Session:
                     or "does" not in card and re.match(r"(?i)send\b", p["what"]))
             if send or self.terppilot.bars.asking(kinds):
                 self.answer(False, "voice", p)      # the question was about just that
+
+    def just_said(self):
+        """His words that are being looked at right now, for bars.py."""
+        return () if self.mode in ("dictate", "hold") else tuple(self.__dict__.get("looked_at", {}).copy().values())
+
+    def parted(self):
+        """The parts of an order that runs as several requests, see runs.py: [(his words, is it done)]."""
+        return door.ask(self.host, "habits", "at_work", other=(), broke=()) or ()
+
+    def parts_now(self):
+        """The parts of the order under way, also between two of them and while it is being split up."""
+        bars = self.terppilot.bars
+        if some := self.parted():
+            return some
+        goal = self.active or (self.going.text if self.going else "") or next((j[1] for j in reversed(list(self.jobs.queue)) if self.his_request(j)), "") or next(iter(self.__dict__.get("looked_at", {}).copy().values()), "")
+        return [(x, False) for x in bars.parts(goal)]
+
+    def order_runs(self):
+        """Is an order of his at work, in line, between two of its parts, or just being read?"""
+        return bool(self.active or self.going or not self.jobs.empty() or len(self.__dict__.get("looked_at", ())) > 1 or self.parted())
+
+    def only_leaves(self, text):
+        """Do these words only take something out of the order under way? Then they are no request of their own, and the order goes on without that."""
+        if words.forbids(text)[2]:
+            return True
+        back, parts = takeback.read(text), self.parts_now()
+        if not back or not back.only or len(parts) < 2:
+            return False
+        hit = [done for x, done in parts if back.hits(x, self.terppilot.bars.at_part)]
+        if all(hit) and re.search(r"(?i)\bcancel", text):
+            return False                        # "cancel the timer", and it is set already: that is to be done now
+        return bool(hit) and len(hit) < len(parts)
+
+    def spares(self, text):
+        """Is this about another part of the order than the one that he is being asked about?"""
+        bars, kinds, back = self.terppilot.bars, words.forbids(text)[0], takeback.read(text)
+        others = [x for x, done in self.parts_now() if not done and x != bars.at_part] if bars.at_part and (kinds or back) else ()
+        if kinds:
+            return not bars.asking(kinds) and any(kinds & takeback.groups(x) for x in others)
+        return bool(back and not back.vague and not back.hits(bars.at_part)) and any(back.hits(x) for x in others)
 
     def too_late(self, deed):
         """Says once that something he does not want is done already. deed: see bars.py. One that is only just leaving is waited for."""
@@ -4269,6 +4327,8 @@ class Session:
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
         if self.changes_one(self.typed_job or self.going, text):
             return None                         # "Wait, the swap is Tuesday" takes back one thing of a job, and the rest of it stays wanted
+        if (self.active or self.parted()) and self.only_leaves(text):
+            return None                         # "Hold on, don't send it", "cancel the timer": that part is held (see forbid), and the others go on
         doing = self.active or self.his_part() or (self.going.text if self.going else "")
         named = None if doing and words.forbids(text)[0] else words.named_stop(text)         # "don't send it" while it works holds that step (see forbid), and the job goes on with his words
         if named and self.off[0] > began:
@@ -4960,6 +5020,8 @@ class Session:
         """He says something else while a message, a post or a payment waits for his yes. It may be about that, "I mean Sam", and a later yes would still send the old one. So the card is over, as with a no.
         began: when he began to say it; None: a new request, or typed. since: the same for a new request.
         An order of its own that he gave before the card came up waits behind it, as ever."""
+        if p and p.get("job") and self.spares(text):
+            return False                        # about another part of the order: that one is held, and this question stands
         if p and p["done"].is_set() and p["yes"] and p.get("job") and self.goes_out(p) and self.unsays(text):
             p["taken_back"] = text              # his yes was faster, but nothing has gone out for it yet
             return True
@@ -5022,7 +5084,7 @@ class Session:
         if (not isinstance(live, LiveTask) or began <= live.through or not self.active or self.mode
                 or self.pending and not self.pending.get("job") or self.far()
                 or not self.pending and self.quoting(began) or words.quotes(text)
-                or words.forbids(text)[2]):     # "don't delete it" and nothing else: bars.py holds just such steps, and every other one goes on
+                or self.only_leaves(text)):     # "don't delete it" and nothing else: bars.py holds just such steps, and every other one goes on
             return
         if (words.is_stop(text) or recall.takes_back(text) or mends.points(text)
                 or self.unsays(text) or mends.bare(self.active, text)):
@@ -5082,6 +5144,8 @@ class Session:
         if not said or f" {said} " in f" {' '.join(words.clean(goal))} ":
             return False
         text = self.behind_it(text, goal)
+        if self.spares(text):
+            return False                        # it takes back another part of the order than the one at work, and that one is held by itself
         return mends.which(text, [goal]) is not None or words.corrects(text) and words.verdict(text) is not True
 
     def yes_stands(self, p):
@@ -5250,7 +5314,8 @@ class Session:
         if not preview and not stale() and self.stop_front(text, began):
             self.release_transcript(revision)
             return
-        if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text):
+        if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text) \
+                and not (len(self.parts_now()) > 1 and self.only_leaves(text)):          # "don't press Delete" holds that part, and the others go on
             self.stop(said=text, revision=revision)
             self.release_transcript(revision)
             return
@@ -5380,6 +5445,8 @@ class Session:
         """Is that a yes or a no to this question, or neither?"""
         if once.takeover(text):
             return False
+        if p and p.get("job") and self.spares(text):
+            return None                         # "don't save it", while the card asks whether to send: another part of the order, and that one is held
         yes = words.verdict(text)
         forgotten = words.FORGETS.fullmatch(" ".join(words.clean(text)))
         named = words.named_stop(text)
@@ -6176,11 +6243,12 @@ class Session:
 
     def left_out(self, text, entered):
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
-        if self.mode or not words.forbids(text)[2]:
-            return False
+        only = not self.mode and self.only_leaves(text)
         self.forbid(text, entered / 1e9)
+        if not only:
+            return False
         with self.lane:
-            if not self.active or self.terppilot.halted:
+            if self.terppilot.halted or not self.order_runs():
                 return False
             if on := self.going or self.typed_job:
                 self.append_words(on, text)
@@ -6700,7 +6768,12 @@ class Session:
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
                 self.wake_result = None
                 self.last, self.hush = None, False
-            self.terppilot.bars.new_order(more.began or more.ended if more else None)
+            self.terppilot.bars.fresh = self.just_said
+            of = door.ask(self.host, "habits", "part_of", goal, other=0, broke=0) if errand and errand.waits else 0
+            began = more.began or more.ended if more else None
+            if not more and getattr(errand, "entered", None):
+                began = max(errand.entered / 1e9, self.__dict__.get("over_at", 0.0))
+            self.terppilot.bars.new_order(of or began, goal, bool(of), bool(errand and errand.waits) or bool(self.parted()))
             slow = threading.Timer(4, lambda job=self.job: self.job is job and self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and not self.speaking and not self.terppilot.halted and self.speak(WAIT[0]))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
@@ -6908,7 +6981,7 @@ class Session:
                         self.terppilot.live_task = None
                         self.typed_job = None
                         rest = (more or typed) and (more or typed).added
-                        if rest and words.forbids(rest)[2]:
+                        if rest and (words.forbids(rest)[2] or self.terppilot.bars.took(rest)):
                             rest = ""           # what was not to be done was not done, or he has heard that it was too late
                         if self.going is more:
                             self.going = None
@@ -7097,6 +7170,7 @@ class Session:
             self.log("trace", goal=privacy.scrub(goal)[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
                      acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(begun=since(ours.parts[0].at)) if ours else {}), **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
             check_status()
+            self.over_at = time.perf_counter()      # what he said until here was about this one, and not about one that waited behind it
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             if not (errand or returning):        # a background change must not keep his microphone open
                 self.moved = time.time()

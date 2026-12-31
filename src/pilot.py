@@ -3451,9 +3451,12 @@ class TerpPilot:
             if final and check_direction:
                 check_direction()
             if doing and not out:
-                self.bars.heed(doing)
+                self.bars.heed(doing, unwanted)
 
-        doing, out, outer = (), None, self.bars.leaving
+        def unwanted():
+            return "" if self.guest else self.bars.holds(step, window, self.goal, what)
+
+        doing, out, outer, what = (), None, self.bars.leaving, None
         if step["do"] == "set" and (seen := (getattr(window, "painted", None) or {}).get(step.get("id"))) and seen["role"] not in ("Edit", "Icon") and not step.get("add") and isinstance(step.get("value"), str) and not hasattr(window, "tap") and deaf.way(window.at["window_id"], "mouse") == "front":
             step = dict(do="menu", id=step["id"], path=[step["value"]], drops=True)         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
         do, self.led, self.kept, given = step["do"], False, None, step
@@ -3502,7 +3505,7 @@ class TerpPilot:
         if do == "drag" and step.get("select") and not self.guest and (box := whichpara.boxed(window)) and (why := whichpara.wrong(self.goal, whichpara.split(box["value"]), str(step["select"]))):
             raise Hint(why[0].upper() + why[1:] + ". Mark that one.")
         keeps = self.keeps(step, window, meant)
-        if keeps and saves.unsaved(self.goal):
+        if keeps and saves.unsaved(self.goal, window.title, current=window.title == getattr(self, "first_title", None)):
             raise Hint("He asked to close without saving. Leave the file on disk alone.")
         paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
         if paper_save and not saves.requested(self.order or self.goal):
@@ -3674,7 +3677,7 @@ class TerpPilot:
         else:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
-        self.bars.heed(doing)
+        self.bars.heed(doing, unwanted)
         if not getattr(self, "in_steps", 0):
             settled.before(self, step, window, what)
         if background:
@@ -3964,7 +3967,7 @@ class TerpPilot:
                 if pair_ready and not pair_ready(step):
                     raise Halt()
             door.before_effect(self)
-            out = self.bars.let_out(doing, name, stood, save)
+            out = self.bars.let_out(doing, name, stood, save, unwanted)
         except BaseException:
             done(None, attempted=False)
             raise
@@ -4913,19 +4916,21 @@ class TerpPilot:
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known, ran = undo.before(self, step, window), len(self.steps)
         doing = bars.kinds(step, window)
+        def unwanted():
+            return "" if self.guest else self.bars.holds(step, window, self.goal)
         if call is None:
             raise Stop(f"{step['do']} is not available here")
-        self.bars.heed(doing)
-        if "save" in doing and step["do"] == "file" and saves.unsaved(self.goal):
+        self.bars.heed(doing, unwanted)
+        if "save" in doing and step["do"] == "file" and saves.unsaved(self.goal, os.path.basename(str(step.get("path") or ""))):
             raise Hint("He asked to close without saving. Edit only in the window, then discard the changes.")
         card = given and mandate.asks(self, step, extra, window)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
-            self.consent(what, doing)
+            self.consent(what, doing, unwanted)
         if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
             self.meant = step, bool(doubtful)
         outer = self.bars.leaving
-        out = self.bars.let_out(doing, step["do"], self.past.count)
+        out = self.bars.let_out(doing, step["do"], self.past.count, holds=unwanted, slow=True)
         try:
             self.serving, went = extra, False
             if getattr(self, "tracking_sessions", False) and (step["do"] != "agent" or step.get("act") not in ("status", "waiting", "read", "more")):
@@ -5031,7 +5036,7 @@ class TerpPilot:
         self.even = self.past.count
         return result
 
-    def consent(self, what, doing=frozenset()):
+    def consent(self, what, doing=frozenset(), unwanted=None):
         """Asks him before a step that is not one of the hands. Without his yes it ends here. One that he did not order comes with all that it would do, and his yes counts for that deed in this request."""
         t = time.perf_counter()
         self.emit("hold", what=what, selected=[])
@@ -5043,7 +5048,7 @@ class TerpPilot:
             self.bars.weighed = set()
         self.waited += time.perf_counter() - t
         self.check()
-        self.bars.heed(doing)
+        self.bars.heed(doing, unwanted)
         if not yes:
             raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         if isinstance(what, mandate.Card):
@@ -5372,8 +5377,45 @@ class TerpPilot:
             result["say"] = (first["say"] + " " + result.get("say", "")).strip()
         return result
 
+    def before_question(self, say):
+        """Only name a timer or list item still there, not an attempted action."""
+        if not say or self.guest or not self.host:
+            return say
+        facts, heard, disk = [], tongue.en(say).casefold(), None
+        for step in self.steps:
+            if step["do"] == "timer" and not step.get("cancel") and not step.get("alarm"):
+                timers = getattr(getattr(self.host, "s", None), "timers", None)
+                if not getattr(timers, "path", None):
+                    continue
+                with contextlib.suppress(OSError, ValueError, RecursionError):
+                    seconds = round(float(step.get("minutes") or 0) * 60 + float(step.get("seconds") or 0))
+                    if not seconds or pc.lasting(seconds) in heard:
+                        continue
+                    if disk is None:
+                        disk = json.loads(timers.path.read_bytes())
+                    now = time.time()
+                    if isinstance(disk, list) and any(t.get("long") == seconds and not t.get("kind") and t["at"] > now
+                            and t["at"] - seconds >= self.started_at - 1 and t in disk for t in timers.list):
+                        facts.append(f"a timer for {pc.lasting(seconds)} is set")
+            elif step["do"] == "list" and step.get("act") == "add" and step.get("list") and isinstance(step.get("items"), list):
+                book = self.host.addons.get("lists")
+                if not book:
+                    continue
+                with contextlib.suppress(OSError, pc.Trouble):
+                    name = book.called(step["list"])
+                    lines = book.items(name)
+                    for item in step["items"]:
+                        if isinstance(item, str) and item in lines and item.casefold() not in heard:
+                            facts.append(f"“{privacy.scrub(item)[:70]}” is on {privacy.scrub(book.his(name))[:55]}")
+        if not facts:
+            return say
+        line = " and ".join(dict.fromkeys(facts))
+        return tongue.say(f"{line[:1].upper()}{line[1:]}.") + " " + say
+
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
+        self.first_title = getattr(given[1], "title", "") if len(given) > 1 else ""
+        self.started_at = time.time()
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
@@ -5390,6 +5432,8 @@ class TerpPilot:
                 if REVIEW_JOBS:
                     lastlook.over(self, wish, done := lastlook.truthful(self, done))
                 if done:
+                    if done.get("status") in ("ask", "unproven", "unverified"):
+                        done["say"] = self.before_question(done.get("say"))
                     if not (self.guest or more.get("quick") or self.project_context):
                         self.pages_read.saw(self.window)
                     self.more_page = None
@@ -8929,7 +8973,7 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except Barred:
-                    return end("declined", "Okay, I left that out.")
+                    return end("declined", "Okay, I left that out.", left_out=True)
                 except (Stop, pc.Trouble) as e:
                     if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not getattr(e, "untouched", False) or self.waited > asked and not pc.goes_on(e)
                             or self.past.count != changed or self.told or not unmatched(e, extra)):

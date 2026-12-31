@@ -117,6 +117,7 @@ class Runs:
     paused_window = None        # for going on in this session only: a window number does not belong in the file
     step_windows = None         # a completed step can also be repeated, even after a dialog or app change
     leading, led = False, False      # is the selected model request running; did this request write one down
+    order_began = 0             # when he began to say the order that runs now
     sign, which = "", None      # until begun: then none of this is on
 
     def begun(self):
@@ -434,7 +435,22 @@ class Runs:
             self.step_windows = None
             self.off(name, asks, todo, run)
 
+    def bars(self):
+        """What he said not to do since the order began, see bars.py."""
+        return getattr(getattr(self.host, "terppilot", None), "bars", None)
+
+    def part_of(self, goal):
+        """When the order began whose part this request is, or 0. His "don't save it", said while it was being split up or between two parts, is as good as one said to the part itself."""
+        return self.order_began if self.running and self.at_step and self.at_step == " ".join(words.clean(goal)) else 0
+
+    def at_work(self):
+        """The parts of the order that runs: [(his words, is it done)]."""
+        run = self.state["course"] if self.running else None
+        s = run and course.look(run)
+        return [(x, state in ("done", "skipped")) for x, state in zip(s["steps"], s["state"])] if s else []
+
     def off(self, name, asks, todo, run, target=None, windows=None):
+        self.order_began = getattr(self.bars(), "since", 0)
         self.running.add(name)
         self.runs += 1
         self.pausing = self.since_run = False
@@ -469,6 +485,7 @@ class Runs:
         self.target.bound = target
         windows = dict(windows or {})
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
+        kept = self.bars()
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
         try:
             if len(todo) >= 3 and on() and not self.pausing and (plan := course.preview([asks[i][0] for i in todo])):
@@ -480,6 +497,10 @@ class Runs:
                 self.target.bound = current_window(saved)
                 ask, seen, cue = asks[at]
                 n, r = at + 1, {}
+                if kept and not cue and on() and kept.off(ask):     # he took it back before its turn came
+                    course.mark(run, at, "skipped")
+                    self.written(run)
+                    continue
                 if on() and self.pausing:
                     course.stop(run, at, "paused")
                     self.host.push(t="habit", do="ran", name=name, ok=False, text=f"{title} is paused before step {n} of {len(asks)}.")
@@ -499,6 +520,9 @@ class Runs:
                         self.target.bound = after_condition(self.target.bound)
                     elif cue and cue.get("did"):
                         windows[at] = Branch(self.target.entry, self.target.bound)
+                if kept and not cue and on() and r.get("status") != "stopped" and not r.get("lost_target") and (ask in kept.held or r.get("left_out")):         # he took it back while it was at work, and the act itself was held
+                    course.mark(run, at, "skipped")
+                    continue
                 if not on() and r.get("status") in FINE:        # it was through before he said stop, so it is not done again
                     course.mark(run, at, "done")
                 if not on() or r.get("status") == "stopped":

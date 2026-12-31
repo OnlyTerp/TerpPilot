@@ -73,9 +73,31 @@ NO_SAVE = re.compile(rf"(?i)\b(?:{NEGATIVE}|without)\s+(?:\w+\s+){{0,2}}(?:sav(?
                      r"|\b(?:discard(?:ing)?|throw(?:ing)? away) (?:the |my |these |all )?(?:changes|edits)\b|\bclose (?:it |the file )?and discard\b")
 
 
-def unsaved(order):
-    """A change for the open editor only, not a change to its file on disk."""
-    return bool(order and NO_SAVE.search(KEEP.sub(" ", NAMED.sub(" ", tongue.en(order)))))
+def unsaved(order, target="", *, current=False):
+    """A discard applies to the edit, not to a separate, explicitly ordered save."""
+    said = tongue.en(order) if order else ""
+    if not NO_SAVE.search(KEEP.sub(" ", NAMED.sub(" ", said))):
+        return False
+    if not target:
+        return True
+    # Only release a named save when the veto names a different document.
+    # “Save the report, then discard the changes” has no such other object.
+    parts = re.split(r"(?i)(?:\s*[,;]\s*|\s+)(?:and then|then|and)\s+|[,;]\s*", said.casefold())
+    title = re.split(r"\s+(?:-|–|—|\|)\s+", str(target).casefold())[0].strip("* •")
+    for part in parts:
+        if not NO_SAVE.search(KEEP.sub(" ", NAMED.sub(" ", part))):
+            continue
+        other = re.search(r"\b(?:the )?other (?:file|document|tab|one)\b", part)
+        named = re.search(r"\b(?:save|(?:changes|edits) (?:to|in)|close)\s+(?:(?:the|my) )?([\w.-]+)(?: without saving)?[.!]?$", part)
+        if not other and (not named or named[1] in ("it", "this", "that", "file", "document", "tab", "changes")
+                          or named[1].rstrip(".") in (title, os.path.splitext(title)[0])):
+            return True
+    for part in parts:
+        if m := re.fullmatch(r"(?:please )?save (?:(?:the|my) )?(.+)", part):
+            name = m[1].strip(' ."')
+            if (current and name in ("this file", "this document", "this tab")) or name in (title, os.path.splitext(title)[0]):
+                return False
+    return True
 
 
 def requested(order):

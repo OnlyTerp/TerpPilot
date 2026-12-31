@@ -164,6 +164,74 @@ class Goes(ledger_test.Lab):
         self.assertIn("plan.txt", goal)
         self.assertNotIn("notes.txt", goal)
 
+    def test_a_part_keeps_its_veto_but_a_later_order_does_not(self):
+        order = "Press Save then put Rome in the City box and add milk to my shopping list"
+        b = pilot.bars.Bars()
+        b.new_order(10, order)
+        b.hears("Without the milk", 12)
+        city = Form(fields=dict(City=""))
+        self.assertFalse(b.holds(dict(do="set", id=1, value="Rome"), city, order))
+        milk = dict(do="list", act="add", list="shopping", items=["milk"])
+        self.assertTrue(b.holds(milk, city, order))
+        b.new_order(10, "add milk to my shopping list", part=True)
+        self.assertTrue(b.holds(milk, city, b.goal))
+        b.hears("Okay, add the milk after all", 11)
+        self.assertTrue(b.holds(milk, city, b.goal))
+        b.new_order(13, order)
+        self.assertFalse(b.holds(milk, city, order))
+
+    def test_save_one_but_close_the_other_without_saving(self):
+        for goal in ("Save the report then close the other tab without saving",
+                     "Save the report and discard changes to my notes",
+                     "Save the report and do not save the invoice"):
+            with self.subTest(goal=goal):
+                self.assertFalse(pilot.saves.unsaved(goal, "Report - Writer"))
+                self.assertTrue(pilot.saves.unsaved(goal, "Invoice - Writer"))
+        for goal in ("Save the report then don't save the report", "Close report.pdf without saving",
+                     "Change the report then close without saving", "Save the report then discard the changes"):
+            self.assertTrue(pilot.saves.unsaved(goal, "Report - Writer"))
+
+    def test_a_question_about_the_jump_names_only_what_is_still_on_disk(self):
+        import tempfile
+        from pathlib import Path
+        import lists
+        import pc
+        w = Form(fields=dict(Jump="300"))
+        ask = "I could not check the jump. Which project should I open?"
+        goal = "Set the jump to 520, set a timer for 12 minutes and add test the jump to my to-do list"
+        def plan(text, p):
+            if p.steps:
+                return [dict(do="ask", say=ask)]
+            return [dict(do="timer", seconds=720), dict(do="list", act="add", list="todo", items=["test the jump"]), dict(do="look")]
+        p = self.start(w, plan)
+        with tempfile.TemporaryDirectory() as home:
+            p.host.data = Path(home)
+            book = p.host.addons["lists"] = lists.Lists(p.host)
+            entry = book.path(book.called("to-do"))
+            entry.parent.mkdir()
+            timers = p.host.s.timers = pc.Timers(p.host.data / "timers.json", lambda *a: None, waits=True)
+            p.host.terppilot = p
+            p.host.owner = lambda do: book if do == "list" else None
+            def timer(step, window):
+                timers.add(720, "Timer")
+                return Outcome("done", "Okay, 12 minutes.", "timer file")
+            p.services["timer"] = timer
+            try:
+                result = self.say(p, goal, w)
+                self.assertEqual(result["status"], "ask", result)
+                self.assertTrue(result["say"].endswith(ask), result)
+                receipt = result["say"][:-len(ask)]
+                self.assertIn("12 minutes", receipt)
+                self.assertIn("test the jump", receipt, result)
+                self.assertNotIn("520", receipt)
+                self.assertEqual(receipt.count("."), 1)
+                timers.path.unlink()            # it still runs in memory
+                self.assertNotIn("12 minutes", p.before_question(ask))
+                entry.write_text("do not test the jump\n", encoding="utf-8")
+                self.assertEqual(p.before_question(ask), ask)
+            finally:
+                timers.close()
+
     def test_discarding_an_edit_is_not_a_request_to_save_the_source(self):
         w = Form(fields=dict(Total="1"))
         def plan(text, p):
