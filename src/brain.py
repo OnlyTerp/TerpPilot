@@ -1419,6 +1419,7 @@ class OpenBrain(Web):
             return
         o, sent, used, why = self.lib, sum(self.size(m, 0) for m in self.talk), None, None
         hidden = Hidden(deliver)
+        complete = ("stop", "tool_calls")
         calls = {}                              # steps that it hands over as calls of a tool, by their number
         wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
         before = self.went
@@ -1438,21 +1439,26 @@ class OpenBrain(Web):
                     continue
                 used = getattr(chunk, "usage", None) or used
                 for c in getattr(chunk, "choices", None) or ():       # not every server sends all that belongs in there
-                    if not getattr(c, "delta", None):
-                        why = getattr(c, "finish_reason", None) or why
+                    delta = getattr(c, "delta", None)
+                    fragments = getattr(delta, "tool_calls", None) or ()
+                    if fragments and why in complete:
+                        why = None              # the finish must cover the last piece of every call
+                    reason = getattr(c, "finish_reason", None)
+                    if reason and (not why or why in complete or reason == "content_filter"):
+                        why = reason            # a trailing stop cannot undo a refusal or a cut-off answer
+                    if not delta:
                         continue
-                    if getattr(c.delta, "refusal", None):
-                        raise Refused(c.delta.refusal[:600], self.name)
-                    hidden.add(c.delta.content or "")
-                    for call in getattr(c.delta, "tool_calls", None) or ():
+                    if getattr(delta, "refusal", None):
+                        raise Refused(delta.refusal[:600], self.name)
+                    hidden.add(delta.content or "")
+                    for call in fragments:
                         what, into = getattr(call, "function", None), calls.setdefault(getattr(call, "index", None) or 0, ["", ""])
                         into[0], into[1] = into[0] + (getattr(what, "name", None) or ""), into[1] + (getattr(what, "arguments", None) or "")
                     if self.cancelled():
                         break
-                    thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
-                    wrote += c.delta.content or (thought if isinstance(thought, str) else "")
+                    thought = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                    wrote += delta.content or (thought if isinstance(thought, str) else "")
                     mused = mused or bool(thought.strip() if isinstance(thought, str) else thought) or hidden.mused
-                    why = c.finish_reason or why
                 if len(wrote) - looked > 300:
                     looked = len(wrote)
                     if circles(wrote):
@@ -1486,13 +1492,24 @@ class OpenBrain(Web):
         read, old = getattr(used, "prompt_tokens", None) or 0, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", None) or 0
         if why:
             ENDS.add((self.where, self.name))
-        elif not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error, and half an answer is none
-            raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(read, old, getattr(used, "completion_tokens", None) or 0)
-        if called := [x for _, x in sorted(calls.items()) if x[0]]:
-            hidden.add("\n" + "\n".join(map(as_step, *zip(*called))) + "\n")
+        if why == "content_filter":
+            raise Refused("content filter", self.name)
+        error = line.NoReplay if t.out else Down       # ordinary text can already have delivered a step
+        if why == "length":
+            raise error(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
+        if calls and why not in complete:
+            raise line.NoReplay("connection closed in the middle of the answer")
+        if not why and not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error
+            raise RuntimeError("connection closed in the middle of the answer")
+        if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
+            raise error(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
         hidden.end()
+        if calls:
+            steps = [as_step(*calls[index]) for index in sorted(calls)]
+            if all(steps):                      # skipping a bad set could leave a click on its own
+                hidden.out("\n" + "\n".join(steps) + "\n")
         quiet = more.get("reasoning_effort") == "none"
         if not self.form and quiet and mused:       # noticed at warm-up, in time for the first request
             self.slipped()
@@ -1502,14 +1519,8 @@ class OpenBrain(Web):
             small.FORM.pop((self.where, self.name), None)
             self.form = None
         self.muses = self.muses or mused
-        if why == "content_filter":
-            raise Refused("content filter", self.name)
-        if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
-            raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
-        if why == "length":                     # half an answer is none, even when it was written down completely
-            raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once and not self.tries.disconnects:
+            if why in complete and not self.dropped and not self.tries.once and not self.tries.disconnects:
                 self.tries.once = True          # the model ended cleanly and said nothing, or only thought. Nothing has run, so ask once more
                 print(f"{self.name} gave an empty answer ({'after thinking' if mused else 'calls of tools that say nothing' if calls else 'not a word'}), asked once more", flush=True)
                 return True
@@ -1552,8 +1563,10 @@ def as_step(name, given):
         given = json.loads(given or "{}")
     except ValueError:
         return ""                               # cut off, and half a step is none
-    step = {"do": name, **(given if isinstance(given, dict) else {})}
-    if step["do"] in ("do", "json", "step", "steps", "function"):
+    if not name.strip() or not isinstance(given, dict):
+        return ""
+    step = {"do": name, **given}
+    if not isinstance(step["do"], str) or not step["do"].strip() or step["do"] in ("do", "json", "step", "steps", "function"):
         return ""                               # it named the form instead of a step
     return json.dumps({k: int(v) if k in ("id", "window", "tab") and isinstance(v, str) and re.fullmatch(r"\d{1,6}", v) else v for k, v in step.items()}, ensure_ascii=False)
 

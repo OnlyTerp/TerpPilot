@@ -101,6 +101,8 @@ def busy_(make=local, where=AT, much="that is too much right now"):
 
 def tools():
     """No tool was offered, and it calls one all the same."""
+    from steps import Steps
+
     part = lambda n, name=None, given="", end=None: dict(choices=[dict(index=0, delta=dict(tool_calls=[dict(index=n, function=dict(**(dict(name=name) if name else {}), arguments=given))]), finish_reason=end)])
     last = dict(choices=[dict(index=0, delta={}, finish_reason="tool_calls")])
     r = ask(local(), dict(say=[], then=[part(0, "set"), part(0, given='{"id":"65",'), part(0, given='"value":"42"}'), part(1, "click"), part(1, given='{"id":"66"}'), last]))
@@ -110,6 +112,73 @@ def tools():
         r = ask(b := local(effort="low"), dict(say=[], then=said)); check(f"{name}: asked once more, without the thinking", r.say == "Hello." and r.n == 2 and [x.get("reasoning_effort") for x in S.got[-2:]] == ["low", "none"], (r, [x.get("reasoning_effort") for x in S.got[-2:]]))
         r = ask(b); check("  and the next question has it again", S.got[-1].get("reasoning_effort") == "low", S.got[-1])
     r = ask(local(), *[dict(say=[], then=[part(0, "click", '{"id":'), last])] * 2); check("  half a one is none", "click" not in r.heard and "gave no answer" in r.say, r)
+
+    def stream(*answers, text="Hi"):
+        """The HTTP fixture always adds a stop. Here the last chunk really is the last one."""
+        asked, heard, spent, steps = [], [], [], Steps()
+
+        def create(**request):
+            asked.append(request["reasoning_effort"])
+            return iter(answers[len(asked) - 1])
+
+        def feed(piece):
+            heard.append(piece)
+            steps.add(piece)
+
+        b = brain.OpenBrain("fixture", "Rules.", client=Fake(chat=Fake(completions=Fake(create=create))), effort="low")
+        b.spent = lambda *usage: spent.append(usage)
+        try: result = b.ask(text, feed)["text"]
+        except (line.Down, brain.Refused) as e: result = e
+        return Fake(result=result, asked=asked, heard=heard, steps=steps.all, spent=spent)
+
+    def chunk(end=None, content=None, **delta):
+        return Fake(choices=[Fake(delta=Fake(content=content, **delta), finish_reason=end)])
+
+    def call(index, name=None, given="", end=None):
+        return chunk(end, tool_calls=[Fake(index=index, function=Fake(name=name, arguments=given))])
+
+    click = call(0, "click", '{"id":"7"}')
+    stop, finish = chunk("stop"), chunk("tool_calls")
+    filtered = Fake(choices=[Fake(delta=None, finish_reason="content_filter")])
+    usage = Fake(choices=[], usage=Fake(prompt_tokens=10, prompt_tokens_details=Fake(cached_tokens=2), completion_tokens=3))
+    for name, ending, error, why in (
+            ("ran out of room", [chunk("length")], line.Down, "ran out of room"),
+            ("filtered", [chunk("content_filter")], brain.Refused, "turned that one down"),
+            ("no finish before EOF", [], line.Down, "middle of the answer"),
+            ("a call after stop", [stop, call(1, "click", '{"id":8}')], line.Down, "middle of the answer"),
+            ("filtered before stop", [filtered, stop], brain.Refused, "turned that one down"),
+            ("unknown finish before stop", [chunk("error"), stop], line.Down, "middle of the answer"),
+            ("lost the rules", [finish], line.Down, "only read a part")):
+        r = stream([click, *ending, usage], text="x" * 9000 if name == "lost the rules" else "Hi")
+        check(f"{name}: counts the usage but delivers no call", isinstance(r.result, error) and why in str(r.result)
+              and not r.steps and not r.heard and r.asked == ["low"] and r.spent == [(10, 2, 3)], r)
+
+    for bad in (call(0, "set", '{"id":'), call(0, given="{}"), call(0, "set", "[]")):
+        mixed = [bad, call(1, "click", '{"id":7}'), finish]
+        r = stream(mixed, mixed)
+        check("a bad first call holds back the click too", isinstance(r.result, line.Down) and not r.steps
+              and not r.heard and r.asked == ["low", "none"], r)
+
+    split = [call(1, "click", '{"id":'), call(0, "set", '{"id":"6",'), call(1, given='"7"}')]
+    value = call(0, given='"value":"42"}')
+    want = [dict(do="set", id=6, value="42"), dict(do="click", id=7)]
+    r = stream([*split, finish, value, usage])
+    check("a finish before the last argument cannot cover it", isinstance(r.result, line.Down)
+          and not r.steps and not r.heard and r.asked == ["low"] and r.spent == [(10, 2, 3)], r)
+    for end in ([value, finish], [call(0, given='"value":"42"}', end="stop")]):
+        r = stream([*split, *end, usage])
+        check("both split calls arrive together once in index order", r.steps == want and r.heard == [r.result] and r.asked == ["low"], r)
+
+    thinking = [chunk(reasoning_content="Look first."), stop]
+    r = stream(thinking, [click, finish])
+    check("only thinking allows one retry", r.steps == want[1:] and r.heard == [r.result] and r.asked == ["low", "none"], r)
+    r = stream(thinking, thinking)
+    check("a second empty answer ends it", isinstance(r.result, line.Down) and "gave no answer" in str(r.result)
+          and not r.steps and not r.heard and r.asked == ["low", "none"], r)
+    first = '{"do":"click","id":1}\n'
+    r = stream([chunk(content=first), click, chunk("length"), stop])
+    check("a streamed step stays delivered once, the cut-off call never runs", isinstance(r.result, line.NoReplay)
+          and r.steps == [dict(do="click", id=1)] and r.heard == [first] and r.asked == ["low"], r)
 
 
 def quota():
