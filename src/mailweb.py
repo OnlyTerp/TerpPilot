@@ -489,6 +489,9 @@ def sent_mail(sent, label):
 
 
 NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
+# A list or a colleague by one word, "all-staff". The words that a page puts there itself are nobody
+ALONE = re.compile(r"(?i)(?!(?:to|cc|bcc|an|für|von|from|de|da|para|à|a|cci|cco|ccn|subject|betreff|objet|asunto|assunto|oggetto|onderwerp|recipients?|empfänger|external|extern\w*|remove|draft|saved|send|sent|reply|forward|more|details|expand|collapse|close|"
+                   r"undo|edit|search|inbox|now|today|new|attach\w*|encrypt\w*|confidential|sensitivity|suggest\w*|options?|and|show|hide|unknown|loading|compose|message|email|mail)\W*$)[^\W\d_][\w.&'’+/-]{1,60}")
 _NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
 BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
 
@@ -961,14 +964,14 @@ class Mailweb:
                 about = text
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
-                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip()) or ALONE.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
         near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
         for r, text in head:
             if mailstore.PEOPLE.search(text):
                 near = True
-            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;")) or ALONE.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
                 who.append((text.strip(" ,;"), ""))
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(getattr(window, "all_of", window.value_of)(box) or "").strip()
@@ -1454,8 +1457,7 @@ class Mailweb:
             self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
             window = window.steady()
             button = next(iter(buttons(ARCHIVE, window)), None)
-            if self.marked(window) != labels or not button:
-                raise Trouble("other mails are ticked or open now than the ones on the card, so I archived nothing")
+            door.same(labels, lambda: button and self.marked(window), "other mails are ticked or open now than the ones on the card", "I archived nothing")
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
@@ -1566,28 +1568,32 @@ class Mailweb:
         if not buttons(REPLY, now):
             raise Trouble("no mail is open. Say from which sender")
         who = self.sender_of(now) or "the sender of this email"
-        this = lambda w: (self.sender_of(w), self.subject(w), w.url)
-        mail = this(now)
+        mail = self.this(now)
         self.ask(f"Unsubscribe from {who}", self.subject(now))
-        if why := self.end(window, who, None, lambda: this(window.steady()) == mail):
+        if why := self.end(window, who, None, mail):
             raise Trouble(f"it did not work: {why}")
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
         return Outcome("done", self.says(f"You are unsubscribed from {who}."), "unsubscribe confirmed")
 
-    def end(self, window, name, label, still=lambda: True):
-        """One list. Gives why not, if it did not work. label: None for the mail that is open. still: is that the one he said yes to?"""
+    def this(self, w):
+        """Which mail is open there: its sender, its subject and the address of the page."""
+        return self.sender_of(w), self.subject(w), w.url
+
+    def end(self, window, name, label, card=None):
+        """One list. Gives why not, if it did not work. label: None for the mail that is open, and card is that one as he said yes to it."""
         mail = label is not None and next((m for m in self.by(window, name) if m["label"] == label), None)
         if label is not None and (not mail or not self.enter(window, mail)):
             return "the mail did not open"
         button = self.wait(window, lambda w: [r for r in w.body if ends(r)], 1.2) or []
+        card = card or self.this(window.steady())
+        still = lambda: door.same(card, lambda: self.this(window.steady()), "another mail is open now", "I pressed nothing more")
         if len(button) != 1:
             return "there are several unsubscribe buttons, so I pressed none" if button else "the mail has no unsubscribe button"
         old, read = {r["id"] for r in window.body}, {r["label"] for r in window.body}
         new = lambda w, test: [r for r in w.body if r["id"] not in old and test(r)]
         no = lambda w: new(w, lambda r: own(r) and CANCEL.match(r["label"] or ""))
         said = lambda w: new(w, lambda r: r["role"] == "Text" and r["label"] not in read and ENDED.search(r["label"]))         # not the text of the mail, drawn anew
-        if not still():
-            return "another mail is open now, so I pressed nothing"
+        still()
         button = [r for r in window.body if ends(r)]
         if len(button) != 1:
             return "its button is gone, so I pressed nothing"
@@ -1599,8 +1605,9 @@ class Mailweb:
             if len(yes) != 1:               # "Go to website": that is somebody else's page
                 window.click(box[0])
                 return "that only works on its own website"
-            if not still() or not (yes := new(window, ends)):
-                return "another mail is open now, so I did not confirm it"
+            still()
+            if not (yes := new(window, ends)):
+                return "its question went away, so I did not confirm it"
             window.click(yes[0])
         gone = 0
 
