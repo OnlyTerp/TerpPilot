@@ -2057,7 +2057,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 raise Trouble("Godot's search changed. I stopped.")
             if native.u.GetForegroundWindow() == main and any(x == main and pid == e.pid and TITLE.search(t) for x, pid, t in native.titles()):
                 native.u.SetForegroundWindow(h)
-            if native.u.GetForegroundWindow() != h or gameplay.last_input() != stamp:
+                # Windows posts the activation to Godot's UI thread. The old foreground can
+                # still be reported until Godot pumps that message.
+                self.waited(lambda: native.u.GetForegroundWindow() != main or gameplay.last_input() != stamp, 1)
+            if native.u.GetForegroundWindow() != h or gameplay.last_input() != stamp or (h, e.pid, title) not in native.titles():
                 raise Trouble("I stopped because Godot's search is no longer in front.")
 
         def popup():

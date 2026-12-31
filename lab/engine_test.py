@@ -200,9 +200,16 @@ def local_picker():
             return Fake(at=info, look=look, read=lambda: None, ocr="res://scenes/coin.tscn")
         part = engine.Engine.__new__(engine.Engine)
         part.host = Fake(desktop=Fake(at=at), terppilot=Fake(act=act))
-        part.window, part.waited = None, lambda test, seconds: test()
+        pending = []
+        def wait(test, seconds):
+            if result := test():
+                return result
+            if pending:
+                fg[0] = pending.pop()
+            return test()
+        part.window, part.waited = None, wait
         with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "title", side_effect=lambda h: next((n for x, p, n in rows if x == h), "")), \
-                patch.object(native.u, "GetForegroundWindow", side_effect=lambda: fg[0]), patch.object(native.u, "SetForegroundWindow", side_effect=lambda h: fg.__setitem__(0, h) or True), \
+                patch.object(native.u, "GetForegroundWindow", side_effect=lambda: fg[0]), patch.object(native.u, "SetForegroundWindow", side_effect=lambda h: pending.append(h) or True), \
                 patch.object(native.u, "IsWindow", side_effect=lambda h: any(x == h for x, p, n in rows)), patch.object(gameplay, "last_input", side_effect=lambda: stamp[0]), \
                 patch("borrow.Clip"), patch.object(engine, "read", return_value='open_scenes=["res://scenes/coin.tscn"]'):
             try:

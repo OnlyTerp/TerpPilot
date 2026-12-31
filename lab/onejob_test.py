@@ -544,6 +544,19 @@ class Slow(ledger_test.Lab):
                     self.assertIsNone(s.open(str(path), "VS Code"))
                     self.assertEqual(launch.call_args.args[0], [str(exe), str(path)])
                     shell.assert_not_called()
+            ordinary = desk.installed
+            desk.installed = lambda: {"code": dict(launch_path=str(exe), ambiguous=True, commands=[str(exe), "shell:AppsFolder\\Code"])}
+            launch.reset_mock()
+            s.windows = lambda: [row] if launch.called else [(61, 8, "Code.exe", "Shop - Visual Studio Code")]
+            with patch.object(system.psutil, "Process", return_value=Fake(exe=lambda: str(exe))):
+                self.assertIsNone(s.open(str(path), "VS Code"))
+                self.assertEqual(launch.call_args.args[0], [str(exe), str(path)])
+            launch.reset_mock()
+            with patch.object(system.psutil, "Process", return_value=Fake(exe=lambda: str(exe.parent / "other" / "Code.exe"))):
+                self.assertFalse(s.open(str(path), "VS Code").done)
+                launch.assert_not_called()
+            desk.installed = ordinary
+            s.windows = lambda: [row] if launch.called else []
             for app, title, front in (("OpenWith.exe", path.name, 61), ("Code.exe", "other-" + path.name, 61),
                                       ("Code.exe", path.name + ".bak", 61), ("other.exe", path.name, 61),
                                       ("Code.exe", path.name, 62), ("Code.exe", "Welcome", 61)):

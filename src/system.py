@@ -800,6 +800,37 @@ EXPLORER = re.compile(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file mana
 MANY = {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe", "audacity.exe", "blender.exe"}          # these name the document when it is there, so another window of theirs is not it
 
 
+class SceneLaunch:
+    """The first import can crash Godot after its scene title appears. Track only the editor we started."""
+    def __init__(self, args):
+        self.args = args
+        self.seen = self.retried = False
+        self.appeared = None
+
+    def __call__(self):
+        import gameplay
+        self.input = gameplay.last_input()
+        self.files = [self.args[0], os.path.join(self.args[2], "project.godot"), self.args[-1]]
+        self.before = [pointing.stamp(p) for p in self.files]
+        self.process = subprocess.Popen(self.args)
+
+    def ready(self, hit):
+        import gameplay
+        code = self.process.poll()
+        if code is not None:
+            if (code and self.seen and not self.retried and gameplay.last_input() == self.input
+                    and all(self.before) and self.before == [pointing.stamp(p) for p in self.files]):
+                self.retried, self.appeared = True, None
+                self.process = subprocess.Popen(self.args)
+            return False
+        if not hit or hit[1] != self.process.pid:
+            self.appeared = None
+            return False
+        self.seen = True
+        self.appeared = self.appeared or time.monotonic()
+        return time.monotonic() - self.appeared >= 2
+
+
 class Opening:
     """The same test for the first window and for one that comes up after the next look."""
 
@@ -839,6 +870,8 @@ class Opening:
             return False
         if self.document:
             return codeapps.APPS.get(program) == self.document and bool(re.match(rf"^[*●• ]*{re.escape(self.name)}(?:$| [–—-] | \[)", title, re.I))
+        if self.app == "godot" and self.name.casefold().endswith((".tscn", ".scn", ".escn")):
+            return program.startswith("godot") and title.removeprefix("(*) ").startswith(self.name + " - ") and " - Godot Engine" in title
         if self.name.lower().endswith((".html", ".htm")) and program in reflex.BROWSERS:
             from urllib.parse import unquote
             return unquote(page.address(h)).casefold() == unquote(Path(self.path).absolute().as_uri()).casefold()
@@ -3648,7 +3681,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             root = next((str(p) for p in ([Path(path)] if folder else Path(path).parents[:12]) if (p / "project.godot").is_file()), None)
             if not root:
                 return None
-            given = ["--path", root, "-e"] + [path] * path.casefold().endswith((".tscn", ".scn"))          # a scene lies in a folder of its project
+            given = ["--path", root, "-e"]
+            if path.casefold().endswith((".tscn", ".scn", ".escn")):
+                if own or not os.path.isabs(launch) or not os.path.basename(launch).casefold().startswith("godot"):
+                    return None
+                return SceneLaunch([launch, *given, path])
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
@@ -3687,7 +3724,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if editor not in codeapps.FAMILY or target and editor != target or not os.path.isabs(exe) or not os.path.isfile(exe):
                 continue
             if entry.get("ambiguous") and any(os.path.normcase(command(dict(launch_path=x))[0]) != os.path.normcase(exe) for x in entry["commands"]):
-                return Outcome("failed", f"Windows lists several installations of {editor.name}. Please choose one.")
+                # Windows lists the running editor beside its Start shortcut. Only the same binary counts.
+                try:
+                    running = {os.path.normcase(psutil.Process(pid).exe()) for _, pid, app_name, _ in self.windows()
+                               if codeapps.APPS.get(app_name.casefold()) == editor}
+                except psutil.Error:
+                    running = set()
+                if running != {os.path.normcase(exe)}:
+                    return Outcome("failed", f"Windows lists several installations of {editor.name}. Please choose one.")
             choices[os.path.normcase(exe)] = editor, exe
         if len(choices) != 1:
             return Outcome("failed", f"I need one installed copy of {target.name if target else 'an editor'} to open {os.path.basename(path)}. Please choose the program in Windows.")
@@ -3783,6 +3827,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("Stopped waiting for the window.")
             rows = [x for x in self.windows() if already or before.get(x[0]) != x[3]]
             hit = next((x for x in rows if opening.fits(*x)), None)
+            if isinstance(start, SceneLaunch) and not start.ready(hit):
+                return False
             if hit and self.front(hit[0], hit[1]) and u.GetForegroundWindow() == hit[0]:
                 if any(x[:2] == hit[:2] and opening.fits(*x) for x in self.windows()):
                     opening.target = hit[0], hit[1]
