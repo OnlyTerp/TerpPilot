@@ -92,7 +92,9 @@ def main():
         try:
             state = c.before()
             time.sleep(1)
-            entry['front'] = desk('front')['name']
+            who = desk('front'); entry['front'] = who['name']
+            seen = out / f"tree-{who['name'].replace(' ', '')}.json"
+            if not seen.exists(): seen.write_text(json.dumps(dict(rows=tree(who['pid']), menus=desk('menus', who['pid'])), ensure_ascii=False, indent=0))
             t = time.time()
             asks = [c.ask] if isinstance(c.ask, str) else c.ask
             for ask in asks[:-1]: entry['first'] = terp.say(ask, c.yes); time.sleep(1)

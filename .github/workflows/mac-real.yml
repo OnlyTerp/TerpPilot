@@ -8,6 +8,25 @@ concurrency:
 permissions:
   contents: write       # only for the branch on which the questions to the model go out, see relay.py
 jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 38
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: mac/.build
+          key: mac-real-tests-${{ github.sha }}
+          restore-keys: mac-real-tests-
+      - run: swift build --build-tests
+      - run: swift test --skip-build --no-parallel --filter 'MacReal|FilesCounting|FilesKnack|Files|Browsing|ApplesKnack|MacParity|MacNext|MacFresh|PhraseCorpus|BrainAudit|HandsTests|German|DaysReview|Engine|AbilityTests|GuardTests'
   real:
     runs-on: macos-26
     timeout-minutes: 38

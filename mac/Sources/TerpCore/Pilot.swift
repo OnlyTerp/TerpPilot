@@ -597,7 +597,7 @@ public final class Pilot: @unchecked Sendable {
         self.fix = fix; granted = fix?.granted ?? []
         if halted { return Outcome(status: .stopped, say: "", steps: [], ms: 0, usedModel: false, aloud: false, granted: granted) }
         steps = []; ran = []; filled = []; shownAs = [:]; aged = false; started = Date(); waited = 0; typed = nil; picked = false; draft = quick || Reflexes.isErase(tongue.command(goal)) ? draft : nil; marking = nil; shownMark = false; moved = false; held = false; self.guest = guest; words = guest ? "" : goal + " " + talk.filter { $0.hasPrefix("user:") }.joined(separator: " "); told = []; hushed = []; heard = ""; served = 0; usedModel = false; firstLook = [:]; shownIDs = []; prior = [:]; last = nil; eyes = false; glance = nil; before = nil; firstGlance = [:]; playing = false; after = nil; tallies = []; bulked = []
-        webCreation = nil
+        webCreation = nil; openers = [:]
         ledgerRunning = false; ledgerResuming = false; ledgerGoal = nil
         screen = desktop.current(); spoken = goal
         let (pendingVolume, cancelledReply) = lock.withLock {
@@ -2114,7 +2114,7 @@ public final class Pilot: @unchecked Sendable {
             switch step.act {
             case "click":
                 willPress(s, row!)
-                try s.press(row!)
+                if s.bundle == "com.apple.finder", Self.opening.has(Reflexes.civil(spoken)) { try s.open(row!) } else { try s.press(row!) }
                 if row!.kind == .checkbox, approved == nil { let r = row!; keep { try s.read(); guard let now = s.row(r.id) else { throw Trouble("that box is not in the window any more") }; if now.selected != r.selected { try s.press(now) } } }
                 if !row!.kind.holdsText && !(typed != nil && row!.web) { typed = nil }
                 draft = nil
@@ -2268,6 +2268,20 @@ public final class Pilot: @unchecked Sendable {
     // MARK: what came of the last press
 
     /// The window in front, if it is a dialog that the app of this window has opened.
+    private var openers: [Int: Screen] = [:]           // for each dialog that came up, the window behind it
+    /// A dialog that closed gives way to the window it came from, and to no other: a saved document has its new name there.
+    private func comeBack(waiting: Bool = false) async {
+        guard let s = screen, let p = openers[s.key] else { return }
+        let end = Date().addingTimeInterval(waiting ? 1.5 : 0)
+        while onDesktop(s), Date() < end, !halted { try? await Task.sleep(for: .milliseconds(60)) }
+        guard !onDesktop(s) else { return }
+        for _ in 0..<10 {
+            if onDesktop(p), desktop.current()?.key == p.key { screen = p; typed = nil; draft = nil; return }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+    }
+    private static let opening = Rule(#"^(?:open|double ?click|launch|play|view|show(?: me)?|go (?:in|into|to)|look (?:at|in|into))\b"#)
+    private static let promising = Rule(#"\b(?:i'll|i will|i'm going to|next,? i|let me|now i)\b"#, .caseInsensitive)
     private func inFront(of s: Screen, candidate: Screen? = nil) -> Screen? {
         guard !(s is Display), !s.bundle.isEmpty, let f = candidate ?? desktop.current(), f.key != s.key, f.bundle == s.bundle,
               Self.followTarget == nil || (!s.isBrowser && !f.isBrowser && !f.isClosed),
@@ -3102,7 +3116,9 @@ public final class Pilot: @unchecked Sendable {
                     if hidden {
                         if current.count == 2, Set(next).count == 2,
                            current.first(where: { $0.selected == false })?.label.flat == title,
-                           !selected[0].label.flat.isEmpty, selected[0].label.flat != title,
+                           !selected[0].label.flat.isEmpty,
+                           // A second empty tab carries the same name as the first, and so does the window then.
+                           selected[0].label.flat != title || s.title.flat == title,
                            selected[0].label != "private tab" { return }
                     } else if act == "new tab" {
                         if next.count == ids.count + 1, Set(next).isSuperset(of: ids), !ids.contains(selected[0].id) { return }
@@ -4065,7 +4081,7 @@ public final class Pilot: @unchecked Sendable {
                             switchedBrowser = true
                         } else {
                             try await move(e, words)
-                            if opening == nil, destinations.isEmpty, !e.say.isEmpty, !(halves && one), guest || !ChessMatch.requested(goal, in: screen) { return finish(.done, e.say) }
+                            if opening == nil, destinations.isEmpty, !e.say.isEmpty, !Self.promising.has(e.say.replacingOccurrences(of: "’", with: "'")), !(halves && one), guest || !ChessMatch.requested(goal, in: screen) { return finish(.done, e.say) }
                         }
                         halves = false                      // it sees now where it is, and goes on from there
                         await settle()
@@ -4090,6 +4106,7 @@ public final class Pilot: @unchecked Sendable {
                         kind = "look"                       // something came back that the brain has not seen yet
                         break
                     }
+                    await comeBack(waiting: true)
                     let before = screen.flatMap { s in firstLook[s.key].map { Seen(rows: $0.rows, text: $0.text + "\n" + (firstGlance[s.key] ?? ""), url: $0.url) } }
                     let missing = await missing(expect, before)
                     if batch != nil {
@@ -4141,7 +4158,8 @@ public final class Pilot: @unchecked Sendable {
             }
             if !Self.going.contains(kind) { await settle() }
             // An alert is a window of its own. The one behind it does not answer until that is dealt with.
-            if last != nil, let s = screen, let f = inFront(of: s) { screen = f; typed = nil; draft = nil }
+            await comeBack()
+            if last != nil, let s = screen, let f = inFront(of: s) { openers[f.key] = s; screen = f; typed = nil; draft = nil }
             let came = told; told = []
             let old = window
             (window, shot) = await view(goal, brain)

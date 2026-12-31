@@ -110,6 +110,8 @@ struct ApplesKnack: Knack {
     private static let explicitNote = #"(?:(?:\#(appleFirst)\#(creating)note)|\#(creating)(?:apple note|apple notes note|note\#(inNotes)))"#
     private static let nameFirst = Rule(#"\#(explicitNote) \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let nameLast = Rule(#"\#(creating)note \#(named) (.+?)(?:\#(emptyBody))?\#(inNotes)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    /// With a name of its own it is a note in the app, and nothing for Terp to remember.
+    private static let plainlyNamed = Rule(#"(?!open|give)\#(creating)note \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let bodyOnly = Rule(#"\#(explicitNote) \#(says) (.+)"#)
     private static let extraInstruction = Rule(#"\b(?:or|but|and (?:change|rename|replace|share|leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
     private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
@@ -157,7 +159,7 @@ struct ApplesKnack: Knack {
 
     private static func notes(_ said: String, _ text: String) -> [String: String]? {
         guard !destination.has(said) else { return nil }
-        let title = nameFirst.full(said) ?? nameLast.full(said)
+        let title = nameFirst.full(said) ?? nameLast.full(said) ?? plainlyNamed.full(said)
         if let m = title ?? bodyOnly.full(said) {
             let name = title?[1] ?? "", body = m[title == nil ? 1 : 2] ?? ""
             guard !(name + body).isEmpty, !also.has(said), !goesOn.has(said), !instruction.has(body),

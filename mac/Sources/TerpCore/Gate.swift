@@ -562,7 +562,7 @@ public enum Gate {
     /// What always needs a yes, whoever wants it: a command can do anything, and the rest ends everything that is open.
     static func grave(_ step: Step) -> String? {
         if step.act == "private", step.bool("off") { return "Look at \(step.string("name") == "this" ? "this window" : (step.string("name") ?? "").cut(60)) again. What is in it can then go to your brain" }
-        if step.act == "run" { return "Run this command:\n\((step.string("command") ?? "").trimmingCharacters(in: .whitespacesAndNewlines))\n\(printed)" }          // line by line, as it runs
+        if step.act == "run" { return "Run this command\(step.string("in").map { " in " + ($0 as NSString).abbreviatingWithTildeInPath } ?? ""):\n\((step.string("command") ?? "").trimmingCharacters(in: .whitespacesAndNewlines))\n\(printed)" }          // line by line, as it runs
         guard step.act == "pc", let a = step.string("act")?.lowercased() else { return nil }
         return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "wifi on": "Turn on Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }

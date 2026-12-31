@@ -69,6 +69,17 @@ case "activate":
     let a = NSRunningApplication.runningApplications(withBundleIdentifier: args[1]).first
     if let a { a.activate(); AXUIElementSetAttributeValue(AXUIElementCreateApplication(a.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
     out(a != nil)
+case "menus":
+    let bar = get(AXUIElementCreateApplication(pid_t(args[1])!), kAXMenuBarAttribute) as! AXUIElement
+    var found: [String] = []
+    func go(_ e: AXUIElement, _ path: [String]) {
+        for c in (get(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+            let t = text(c, kAXTitleAttribute), key = text(c, "AXMenuItemCmdChar"), mods = text(c, "AXMenuItemCmdModifiers"), here = t.isEmpty ? path : path + [t]
+            let below = (get(c, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+            if below.isEmpty { if !t.isEmpty { found.append(here.joined(separator: " > ") + (key.isEmpty ? "" : "  [\(key) \(mods)]")) } } else { go(c, here) }
+        }
+    }
+    go(bar, []); out(found)
 case "windows":
     out((CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).map { w -> [String: Any] in
         let b = CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! NSDictionary) ?? .zero

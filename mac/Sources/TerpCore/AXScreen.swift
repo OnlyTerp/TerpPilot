@@ -632,6 +632,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
             try showing()
             if AX.set(e, kAXSelectedAttribute, kCFBooleanTrue) == .success { return }
         }
+        // In the Finder a click selects, and only a double click opens. A file that opened by a press on it would hide the folder it is in.
+        if bundle == "com.apple.finder", can.contains("AXOpen") {
+            if try !picked(e) { try click(r, e) }
+            return
+        }
         if can.contains("AXOpen") {
             try showing()
             if AX.perform(e, "AXOpen") == .success { return }
@@ -643,6 +648,31 @@ public final class AXScreen: Screen, @unchecked Sendable {
         try click(r, e)
     }
 
+    /// Selected in the list or the icons that it stands in, and seen to be.
+    private func picked(_ e: AXUIElement) throws -> Bool {
+        var at = AX.element(e, kAXParentAttribute)
+        for _ in 0..<4 {
+            guard let list = at else { return false }
+            if AX.settable(list, kAXSelectedChildrenAttribute) {
+                try showing()
+                guard AX.set(list, kAXSelectedChildrenAttribute, [e] as CFArray) == .success else { return false }
+                for _ in 0..<12 {
+                    if AX.elements(list, kAXSelectedChildrenAttribute).contains(where: { CFEqual($0, e) }) { return true }
+                    Thread.sleep(forTimeInterval: 0.03)
+                }
+                return false
+            }
+            at = AX.element(list, kAXParentAttribute)
+        }
+        return false
+    }
+    public func open(_ r: Row) throws {
+        try check()
+        let e = try element(r)
+        guard AX.actions(e).contains("AXOpen") else { return try press(r) }
+        try showing()
+        guard AX.perform(e, "AXOpen") == .success else { throw Unsure("\(app) reported a problem with \(r.name.json)") }
+    }
     /// Only for a control that offers no other way: a real click, and the mouse goes back to where it was.
     private func click(_ r: Row, _ e: AXUIElement) throws {
         let at = CGPoint(x: r.frame.midX, y: r.frame.midY)
@@ -1000,6 +1030,29 @@ public final class AXScreen: Screen, @unchecked Sendable {
             try put(old)
             guard waits(old, now - k + n) else { throw Unsure("the window does not show the old text") }
         }
+    }
+
+    /// The text box with the cursor, if its words can be selected and changed one by one.
+    private func prose() -> (AXUIElement, NSString)? {
+        guard !vault, !isClosed, let f = liveField(), !Self.secret(f), [kAXTextAreaRole, kAXTextFieldRole].contains(AX.string(f, kAXRoleAttribute) ?? ""),
+              AX.settable(f, kAXSelectedTextRangeAttribute), let t = AX.get(f, kAXValueAttribute) as? NSString, t.length < 500_000, !Gate.isShell(self, focused()) else { return nil }
+        return (f, t)
+    }
+    public func finds(_ words: String) -> Int { prose().map { Wording.places(of: words, in: $0.1).count } ?? 0 }
+    public func swap(_ from: String, _ to: String, all: Bool) throws -> () throws -> Void {
+        guard let (e, text) = prose() else { throw Pass() }
+        let hits = Wording.places(of: from, in: text)
+        guard !hits.isEmpty else { throw Trouble("\(from.cut(60).json) does not stand in this text") }
+        guard all || hits.count == 1 else { throw Trouble("\(from.cut(60).json) stands there \(hits.count) times. Say it with “everywhere” at the end, or select the one you mean") }
+        var backs: [() throws -> Void] = []
+        // From the end, so that the places before it stay where they are.
+        for r in hits.reversed() {
+            try showing()
+            guard select(e, r.location, r.length), range(e) == r else { throw Trouble("I couldn't select \(from.cut(60).json)") }
+            do { backs.append(try replace(Wording.fitted(to, for: text.substring(with: r), said: from))) }
+            catch { if backs.isEmpty { throw error }; throw Unsure("\(backs.count) of \(hits.count) places are changed, but then it stopped: \(error)") }
+        }
+        return { for b in backs.reversed() { try b() } }
     }
 
     /// What was typed last goes away again, if it still stands right before the cursor.

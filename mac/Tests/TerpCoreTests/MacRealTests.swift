@@ -1,0 +1,92 @@
+import Foundation
+import Testing
+@testable import TerpCore
+
+/// What went wrong with the built app in the real TextEdit, Finder, Terminal and Notes of a hosted Mac. The programs themselves are asked by Support/real.
+@Suite struct MacRealTests {
+    @Test(arguments: [
+        ("Change Monday to Thursday", "Monday", "Thursday", false), ("please replace red wine with white wine everywhere", "red wine", "white wine", true), ("Correct Jon to John.", "Jon", "John", false),
+    ]) func otherWords(_ t: String, _ from: String, _ to: String, _ all: Bool) { let w = Wording.heard(t); #expect(w?.from == from && w?.to == to && w?.all == all) }
+    @Test(arguments: ["change the volume to 30", "change this to a list", "swap it with the other one", "change language to French", "change Monday", "replace the first line"])
+    func notWords(_ t: String) { #expect(Wording.heard(t) == nil) }
+    @Test func wholeWordsOnly() {
+        #expect(Wording.places(of: "art", in: "Start the art, not Art") == [NSRange(location: 10, length: 3)])
+        #expect(Wording.places(of: "monday", in: "Monday and Monday") .count == 2)
+        #expect(Wording.places(of: "x", in: "").isEmpty)
+        #expect(Wording.fitted("thursday", for: "Monday", said: "monday") == "Thursday"); #expect(Wording.fitted("iPhone", for: "Phone", said: "phone") == "iPhone")
+    }
+    @Test func wordsThatStandThereAreChangedAtOnce() {
+        let s = Prose("The review is on Monday at ten.")
+        #expect(find("Change Monday to Thursday", s) == .step(["do": "swap", "from": "Monday", "to": "Thursday", "all": ""]))
+        #expect(find("Change Tuesday to Thursday", s) == nil)
+    }
+    private func find(_ t: String, _ s: Prose) -> Reflex? { Reflexes.find(t, screen: s, desktop: nil) { [] } }
+
+    @Test(arguments: [
+        ("Make a note called Paint colours that says hallway in sage green", ["do": "notes", "how": "new", "name": "Paint colours", "text": "Hallway in sage green"]),
+        ("create a new note titled Trip", ["do": "notes", "how": "new", "name": "Trip"]),
+    ]) func aNamedNoteIsOneInNotes(_ t: String, _ want: [String: String]) { #expect(Knacks.asked(t) == want); #expect(Reflexes.kept(t) == nil) }
+    @Test func aFactIsStillRemembered() { #expect(Reflexes.kept("make a note that Ada likes tea")?.act == "remember") }
+
+    /// Shell, New Tab is a list of profiles in the real Terminal, and a window with one tab lists none.
+    @Test func terminalOpensATabWithTheUsersProfile() async {
+        let s = Fake([]); s.app = "Terminal"; s.bundle = "com.apple.Terminal"
+        s.menus = [["Shell", "New Tab", "New Tab with Profile - Basic"], ["Shell", "New Tab", "Basic"], ["Shell", "New Tab", "Grass"]]; s.commands = ["cmd+t": "Shell/New Tab/New Tab with Profile - Basic"]
+        s.onReadAll = { w in if !w.did.isEmpty { w.rows = [Row(id: 1, kind: .tab, label: "bash", selected: false), Row(id: 2, kind: .tab, label: "bash", selected: true)] } }
+        let (p, brain) = pilot(Desk(s), [])
+        #expect(await p.run("Open a new tab", direct: true)?.status == .done)
+        #expect(s.did == ["menu Shell/New Tab/New Tab with Profile - Basic"] && brain.asked.isEmpty)
+        s.did = []; s.rows = []; s.commands = ["cmd+t": "Shell/Something/Else"]
+        #expect(await p.run("Open a new tab", direct: true)?.status != .done); #expect(s.did.isEmpty)
+    }
+
+    @Test func aCommandRunsWhereTheTerminalIs() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("terp-run-\(UUID().uuidString)").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: dir) }
+        let s = Fake([]); s.bundle = "com.apple.Terminal"; s.projectDirectory = dir
+        let own = MacServices(store: temporary()), step = try own.ready(Step(["do": "run", "command": "touch made.txt", "in": "/Users/ada/elsewhere"]), s, heard: false)
+        #expect(step.string("in") == dir.path); #expect(Gate.grave(step)?.hasPrefix("Run this command in ") == true && Gate.grave(step)?.contains(dir.lastPathComponent + ":\ntouch made.txt") == true)
+        _ = try own.serve(step, s); #expect(FileManager.default.fileExists(atPath: dir.path + "/made.txt"))
+        s.projectDirectory = dir.deletingLastPathComponent(); #expect(throws: Trouble.self) { try own.serve(step, s) }          // it went elsewhere while the question stood there
+        s.bundle = "com.apple.TextEdit"; #expect(try own.ready(step, s, heard: false).string("in") == nil)
+    }
+
+    /// The Save panel of the real TextEdit is a window of its own. When it closes, the document stands there under its new name.
+    @Test func aClosedDialogGivesWayToItsWindow() async {
+        let paper = Fake([Row(id: 1, kind: .text, label: "Untitled")]); paper.menus = [["File", "Save…"]]
+        let panel = Fake([Row(id: 5, kind: .field, label: "Save As:"), Row(id: 6, kind: .button, label: "Save")]); panel.key = 9; panel.dialog = ["Save As:"]
+        let d = Desk(paper)
+        paper.onRead = { p in if p.did == ["menu File/Save…"], panel.pressed.isEmpty { d.front = panel } }
+        panel.onPress = { _, _ in d.front = nil; paper.rows[0].label = "Groceries" }
+        let (p, _) = pilot(d, [#"{"do":"menu","path":["File","Save…"]}"# + "\n" + #"{"do":"look"}"#,
+                               #"{"do":"set","id":5,"value":"Groceries"}"# + "\n" + #"{"do":"click","id":6}"# + "\n" + #"{"do":"done","expect":[{"shows":"Groceries"}],"say":"Saved."}"#,
+                               #"{"do":"click","id":6}"# + "\n" + #"{"do":"done","expect":[{"shows":"Groceries"}],"say":"Saved."}"#])
+        p.approve = { _ in true }
+        #expect(await p.run("Save this as Groceries")?.status == .done)
+    }
+
+    /// "Next I'll open Find and Replace" is no result.
+    @Test func aPromiseIsNotTheEnd() async {
+        let s = Fake(form), d = Desk(s); d.possible = [s]
+        let (p, brain) = pilot(d, [#"{"do":"window","window":1,"say":"It is in front. Next I'll change the words."}"#, #"{"do":"fail","say":"I can't."}"#])
+        #expect(await p.run("Swap the order of the paragraphs in the draft")?.status == .fail); #expect(brain.asked.count == 2)
+    }
+}
+
+/// A window with words in it that can be looked for.
+private final class Prose: Screen {
+    let words: String
+    init(_ w: String) { words = w }
+    var app = "TextEdit", bundle = "com.apple.TextEdit", title = "Meeting", url = "", key = 1, rows: [Row] = [], isBrowser = false, frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+    func finds(_ w: String) -> Int { Wording.places(of: w, in: words as NSString).count }
+    func read() throws {}
+    func press(_ r: Row) throws {}
+    func set(_ r: Row, _ v: String, add: Bool) throws {}
+    func type(_ t: String) throws {}
+    func key(_ c: String) throws {}
+    func scroll(_ w: String) throws {}
+    func menu(_ p: [String]) throws {}
+    func menuCommands() -> [[String]] { [] }
+    func focused() -> Row? { nil }
+    func window(_ a: String) throws {}
+}

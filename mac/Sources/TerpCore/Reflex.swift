@@ -913,6 +913,7 @@ public enum Reflexes {
         if gridding.full(said) != nil { return screen == nil ? nil : .grid }
         if ["grid", "the grid"].contains(said), screen != nil, named("grid", look()) == nil, screen.flatMap({ menuMatch("grid", $0) }) == nil { return .grid }          // many apps have a button of that name
         if enough2.full(said) != nil { return .unwatch }
+        if let w = Wording.heard(text), let s = screen, !s.isClosed, s.selection == nil, s.finds(w.from) > 0 { return .step(["do": "swap", "from": w.from, "to": w.to, "all": w.all ? "yes" : ""]) }
         if let k = Knacks.asked(text) { return .step(k) }
         if aloud.full(said) != nil { return screen?.selection == nil ? nil : .aloud }
         if screen != nil, let e = toEdge(text) { return .scroll(e) }
