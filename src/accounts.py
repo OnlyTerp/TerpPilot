@@ -215,15 +215,43 @@ def login(who):
 
 def start(who):
     """Its own sign-in, in a window he can see. It opens his browser. A program that is missing is fetched there first, after his yes. Gives what runs in that window, or None."""
-    at = Path.home()
+    at, small = Path.home(), None
     if program(who):
         do = login(who)
+        if who == "chatgpt" and os.name == "nt":         # that one asks nothing and only shows a long address, over the page where he has to sign in. Claude Code's may want a code, so it stays open
+            small = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)
     elif getter(who):
         do = [str(Path(sys.executable).with_name("python.exe")), str(Path(__file__).resolve()), who, "--get"]        # pythonw has no window to ask in
         at = Path(__file__).resolve().parent            # Python looks for winget and npm in the folder it stands in first, and in here nobody puts one
     else:
         return None
-    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10)
+    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10, startupinfo=small)
+
+
+PAGE = dict(chatgpt=re.compile(r"\bOpenAI\b"), claude=re.compile(r"\b(?:Claude|Anthropic)\b"))
+
+
+def forward(who, seconds=25):
+    """He clicked "Sign in", and the page for that opens in his browser, behind what he has open. Gives what is to be called now and then meanwhile: once that page is there, it is lifted over the rest, once."""
+    import native
+    import psutil
+    import reflex
+    had, left = {(h, title) for h, _, title in native.titles()}, [time.time() + seconds]
+
+    def look():
+        if time.time() > left[0]:
+            return False
+        for h, pid, title in native.titles():
+            if (h, title) not in had and PAGE[who].search(title):
+                try:
+                    name = psutil.Process(pid).name().casefold()
+                except psutil.Error:
+                    continue
+                if name in reflex.BROWSERS:
+                    left[0] = 0
+                    return native.uncover(h)
+        return False
+    return look
 
 
 def official(who):

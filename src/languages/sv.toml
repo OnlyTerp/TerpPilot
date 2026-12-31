@@ -104,6 +104,7 @@ words = ["noll", "ett", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "ni
 more = { "en" = 1, "hundra" = 100, "tjugoett" = 21, "tjugotvå" = 22, "tjugotre" = 23, "tjugofyra" = 24, "tjugofem" = 25, "tjugosex" = 26, "tjugosju" = 27, "tjugoåtta" = 28, "tjugonio" = 29, "trettio" = 30, "trettioett" = 31, "trettiotvå" = 32, "trettiotre" = 33, "trettiofyra" = 34, "trettiofem" = 35, "trettiosex" = 36, "trettiosju" = 37, "trettioåtta" = 38, "trettionio" = 39, "fyrtio" = 40, "fyrtioett" = 41, "fyrtiotvå" = 42, "fyrtiotre" = 43, "fyrtiofyra" = 44, "fyrtiofem" = 45, "fyrtiosex" = 46, "fyrtiosju" = 47, "fyrtioåtta" = 48, "fyrtionio" = 49, "femtio" = 50, "femtioett" = 51, "femtiotvå" = 52, "femtiotre" = 53, "femtiofyra" = 54, "femtiofem" = 55, "femtiosex" = 56, "femtiosju" = 57, "femtioåtta" = 58, "femtionio" = 59, "sextio" = 60, "sextioett" = 61, "sextiotvå" = 62, "sextiotre" = 63, "sextiofyra" = 64, "sextiofem" = 65, "sextiosex" = 66, "sextiosju" = 67, "sextioåtta" = 68, "sextionio" = 69, "sjuttio" = 70, "sjuttioett" = 71, "sjuttiotvå" = 72, "sjuttiotre" = 73, "sjuttiofyra" = 74, "sjuttiofem" = 75, "sjuttiosex" = 76, "sjuttiosju" = 77, "sjuttioåtta" = 78, "sjuttionio" = 79, "åttio" = 80, "åttioett" = 81, "åttiotvå" = 82, "åttiotre" = 83, "åttiofyra" = 84, "åttiofem" = 85, "åttiosex" = 86, "åttiosju" = 87, "åttioåtta" = 88, "åttionio" = 89, "nittio" = 90, "nittioett" = 91, "nittiotvå" = 92, "nittiotre" = 93, "nittiofyra" = 94, "nittiofem" = 95, "nittiosex" = 96, "nittiosju" = 97, "nittioåtta" = 98, "nittionio" = 99 }
 
 [sv.do]
+"make me a small game" = ["(gör|bygg|skapa) ett (litet|enkelt) spel [åt mig]"]
 "change {x} to {words} in this text" = ["(ändra|byt|byta|ersätt|ersätta) {x} (till|mot|med) {words} i den här texten"]
 "replace {x} with {words}" = ["(ersätt|ersätta|byt|byta) {x} (med|mot) {words}"]
 "press enter" = ["tryck [på ](enter|entertangenten|returtangenten)"]
@@ -281,6 +282,7 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "leave the call" = ["lämna (samtalet|mötet)"]
 
 [sv.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Här är ditt spel. Tryck på mellanslag eller klicka för att spela. Säg till exempel ”gör stjärnorna snabbare” för att ändra det."
 "I can't take this back." = "Det här kan jag inte ta tillbaka."
 "Should I save it under another name?" = "Ska jag spara det under ett annat namn?"
 "Which name should I use?" = "Vilket namn ska jag använda?"
@@ -688,6 +690,10 @@ blank = "lucka"
 "I could not see whether the step before that worked" = "Jag kunde inte se om steget innan lyckades"
 
 [sv.cards]
+"The page and your words go to {}" = "Sidan och dina ord går till {}"
+"Nothing leaves this PC" = "Inget lämnar den här datorn"
+"Make a small game in a new folder and start it in your browser" = "Lägga ett litet spel i en ny mapp och starta det i webbläsaren"
+"It is ready-made. Nothing leaves this PC." = "Det är redan färdigt. Inget lämnar den här datorn."
 "Play {} on W in {}" = "Spela {} med W i {}"
 "Discard unsaved changes and restore the version on disk" = "Kasta ändringar som inte är sparade och återställ versionen på disken"
 "Create {} beside {}" = "Skapa {} bredvid {}"
@@ -1396,6 +1402,8 @@ example = "Till exempel: {}. Eller fråga vad jag kan."
 easy = "Något lätt att börja med: “{}”."
 
 [sv.hello.try]
+"open Notepad" = "öppna Notepad"
+"make me a small game" = "gör ett litet spel åt mig"
 "open YouTube" = "öppna YouTube"
 "play the second video" = "spela den andra videon"
 "search for lofi beats" = "sök efter lofi"

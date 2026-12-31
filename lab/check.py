@@ -860,7 +860,7 @@ TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 TESTS.append("alike_test.py")
 STRICT.add("delivery")
-TESTS += ["project_start_test.py", "newapp_test.py"]
+TESTS += ["project_start_test.py", "gameseat_test.py", "newapp_test.py"]
 STRICT |= {"project_start", "newapp"}
 TESTS += ["agent_queue_test.py", "agent_board_test.py"]
 STRICT |= {"agent_queue", "agent_board"}

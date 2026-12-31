@@ -1756,7 +1756,8 @@ def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
         return
     import menuing
     # "I'll look first" and "for the last time" are no places in a list
-    if not re.search(rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b|^\w+ {menuing.NTH}$", reflex.plain(order)):
+    place = rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b"
+    if not re.fullmatch(rf"\w+ {menuing.NTH}", reflex.plain(order)) and not any(re.search(place, reflex.plain(part)) for part in re.split(r"[.!?;,]\s+", order)):          # "I'll look first. Mail Sam": nor is that a first mail
         return
     if alone and words.plain(label) and re.fullmatch(rf"(?:\w+ ){{0,2}}(?:press|click|tap|hit|push)(?: on)? (?:the )?(?:{menuing.NTH}(?: (?:one|button|link|option|choice))?|(?:button|{menuing.NUMBERED}) {menuing.COUNT})(?: please)?", reflex.plain(order)):
         return                                  # he counted the buttons themselves, no other says the same, and the card names this one

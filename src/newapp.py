@@ -1220,7 +1220,7 @@ def remember(host, app):
     if projects:
         info = app.folder.stat()
         with projects.owner.lock:
-            projects.last = dict(name=app.folder.name, device=info.st_dev, inode=info.st_ino, at=time.time(), app='terppilot')
+            projects.last = dict(name=app.folder.name, device=info.st_dev, inode=info.st_ino, at=time.time(), app='newapp')
             projects.pending = projects.failure = None
 
 

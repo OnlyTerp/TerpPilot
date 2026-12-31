@@ -24,17 +24,35 @@ def begins(chrome):
 
 def afterwards(chrome):
     b = new(chrome); b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300); check("it worked: that is said first", b.seen()[0] == "Opened Notepad", b.seen())
-    b.later(9); check("  then it offers to connect something", b.seen() == ["Connect ChatGPT or Claude", "For longer tasks, now or later", "Connect"], b.seen()); check("  and all of it can be read", b.whole(), b.seen())
+    b.say(t="tip", text="make me a small game"); b.later(9); check("  then one whole job, before anything is to be connected", b.seen() == ["Try \u201cmake me a small game\u201d", "Click Type, then press Enter", "Type"], b.seen())
+    b.js("$('main').click();1"); check("  its words stand in the box too", b.wait("$('box').value==='make me a small game'"), b.js("$('box').value")); b.js("write(false);1")
+    b.say(t="mode", to="practice"); b.js("$('main').click();1"); b.p.wait_for_timeout(200); check("  in practice the box is empty: there he writes himself", b.js("typing&&$('box').value") == "", b.js("$('box').value")); b.js("write(false);1"); b.say(t="mode", to="")
+    b.say(t="job", text="make me a small game").say(t="learned", n=2).say(t="result", status="done", text="Done", ms=300)
+    b.later(9); check("  that worked too: now it offers to connect something", b.seen() == ["Connect ChatGPT or Claude", "For longer tasks, now or later", "Connect"], b.seen()); check("  and all of it can be read", b.whole(), b.seen())
     b.js("$('main').click();1"); check("  the button opens the page for that, and signs nobody in", sent(b, t="panel", page="settings/brain") and not sent(b, t="signin"), b.js("OUT"))
     b.js("shown-=40000;1"); b.later(9); check("  left alone it goes away again, and what to try next is back", b.seen()[2] == "Type" and "Connect" not in b.seen()[0], b.seen())
     b.say(t="job", text="write a poem").say(t="result", status="error", text="That needs something that thinks for me.", ms=5); check("a request that needs it brings the button back", b.seen()[2] == "Connect", b.seen())
     b.say(t="limited", on=False, text="Everything works again", sub="", fix=""); b.later(9); check("connected: nothing asks for it any more", b.seen()[2] == "Type", b.seen()); check("no error on the page", not b.wrong, b.wrong)
 
 
+def playing(chrome):
+    """The small game is open: what to try next is a change of it, before anything is to be connected. While he plays the bar is small and says nothing."""
+    b = new(chrome, learned=1); b.say(t="job", text="make me a small game").say(t="learned", n=2).say(t="result", status="answer", text="Here is your game. Press Space or click to play.", ms=300)
+    b.say(t="tip", text="make the stars faster", first=True); b.p.wait_for_timeout(200); wide = b.js("$('cap').offsetWidth"); check("the answer stands there first", "Here is your game" in b.seen()[0], b.seen())
+    b.say(t="game", on=True); b.p.wait_for_timeout(700); check("he plays: it is small at once, by itself", b.seen()[0] == "Terp" and b.js("$('cap').offsetWidth") < wide and b.js("$('cap').offsetHeight") <= 60, (b.seen(), wide, b.js("$('cap').offsetWidth")))
+    check("  and the keyboard stays in the game", not b.js("document.activeElement===$('box')||typing"), b.js("document.activeElement.id"))
+    b.say(t="tip", text="make the stars faster", first=True); b.later(9); check("  no suggestion comes in between", b.seen()[0] == "Terp", b.seen())
+    b.say(t="game", on=False); b.p.wait_for_timeout(300); check("he stops: now it says what to try, and does not ask to be connected", b.seen() == ["Try \u201cmake the stars faster\u201d", "Click Type, then press Enter", "Type"], b.seen())
+    b.js("$('main').click();1"); check("  its words stand in the box", b.wait("$('box').value==='make the stars faster'"), b.js("$('box').value")); b.js("write(false);1")
+    b.say(t="hold", of="q", what="Change small-game", item="", who=""); b.say(t="game", on=True); b.p.wait_for_timeout(200); check("a question stays, also while he plays", b.js("holding"), b.seen()); b.say(t="held", yes=False)
+    b.say(t="game", on=False).say(t="tip", text="let me practise"); b.later(9); check("the game is changed or closed: now it offers to connect", b.seen()[2] == "Connect", b.seen()); check("no error on the page", not b.wrong, b.wrong)
+
+
 def others(chrome):
     sign = dict(t="limited", on=True, text="Sign in to ChatGPT", sub="For longer tasks, now or later", fix="chatgpt", owed=True)
     b = new(chrome, card=sign); check("not signed in: something works first all the same", b.seen()[2] == "Type" and "open Notepad" in b.seen()[0], b.seen())
-    b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300); b.later(9); check("  then the sign-in", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen()); b.js("shown-=40000;1"); b.later(9); check("  he chose that plan, so it stays there", b.seen()[2] == "Sign in", b.seen())
+    b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300).say(t="tip", text="make me a small game"); b.later(9); check("  then one whole job, which needs no sign-in either", "small game" in b.seen()[0], b.seen())
+    b.say(t="job", text="make me a small game").say(t="learned", n=2).say(t="result", status="done", text="Done", ms=300); b.later(9); check("  then the sign-in", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen()); b.js("shown-=40000;1"); b.later(9); check("  he chose that plan, so it stays there", b.seen()[2] == "Sign in", b.seen())
     b.js("$('main').click();1"); check("  the button signs in", sent(b, t="signin", who="chatgpt"), b.js("OUT")); b.say(**dict(sign, sub="Finish it in its window or your browser", doing=True)); check("  and it says where that goes on", "browser" in b.seen()[1], b.seen())
     b = new(chrome, card=sign, learned=3); check("somebody who has used it before and was signed out sees that at once", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen())
     b = new(chrome, card=dict(t="limited", on=True, text="No connection to Claude", sub="Short commands work, the rest when it is back", fix="", owed=False)); check("no internet is no matter of connecting: said at once, as before", "No connection" in b.seen()[0], b.seen())
@@ -57,6 +75,6 @@ def offered(chrome):
 if __name__ == "__main__":
     with sync_playwright() as p:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = p.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), headless=True)
-        for do in begins, afterwards, others, offered: do(chrome)
+        for do in begins, afterwards, playing, others, offered: do(chrome)
         chrome.close()
     print(f"{mic.good} of {mic.good + mic.bad}"); sys.exit(bool(mic.bad))

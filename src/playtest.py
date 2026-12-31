@@ -1209,6 +1209,9 @@ class Playtest:
         if place.kind == "term" and GIT_JOB.match(t := plain(words)) and not (CODE_JOB.match(t) or FIX.search(t) or self.named(step)):
             raise pc.Unmatched("That is a Git command, not a change to the code. Type it in the terminal in front")
         self.touch(place)
+        made = getattr(getattr(self.host, "addons", {}).get("agents"), "projects", None)
+        if made and made.mine(window) and not self.named(step):          # a page that TerpPilot wrote itself: it changes it itself as well
+            return made.change(words, made.owner.local_cancellation())
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
         own.mkdir(parents=True)

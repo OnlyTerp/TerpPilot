@@ -107,6 +107,7 @@ words = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht",
 more = { "een" = 1, "vijfentwintig" = 25, "dertig" = 30, "vijfendertig" = 35, "veertig" = 40, "vijfenveertig" = 45, "vijftig" = 50, "zestig" = 60, "zeventig" = 70, "vijfenzeventig" = 75, "tachtig" = 80, "negentig" = 90, "honderd" = 100 }
 
 [nl.do]
+"make me a small game" = ["(maak|bouw) een (klein|simpel|eenvoudig) spel [voor me|voor mij]"]
 "change {x} to {words} in this text" = ["(verander|wijzig|vervang) {x} (in|naar|door) {words} in deze tekst"]
 "replace {x} with {words}" = ["(vervang|wijzig|verander) {x} (door|met|in) {words}"]
 "press enter" = ["(druk|druk op|tik op) [de ](entertoets|enter toets)"]
@@ -284,6 +285,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "leave the call" = ["verlaat het gesprek", "verlaat de vergadering"]
 
 [nl.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Hier is je spel. Druk op spatie of klik om te spelen. Zeg bijvoorbeeld “maak de sterren sneller” om het te veranderen."
 "I can't take this back." = "Dit kan ik niet terugdraaien."
 "Should I save it under another name?" = "Zal ik het onder een andere naam opslaan?"
 "Which name should I use?" = "Welke naam zal ik gebruiken?"
@@ -691,6 +693,10 @@ blank = "leeg vak"
 "I could not see whether the step before that worked" = "Ik kon niet zien of de stap ervoor gelukt is"
 
 [nl.cards]
+"The page and your words go to {}" = "De pagina en je woorden gaan naar {}"
+"Nothing leaves this PC" = "Niets verlaat deze pc"
+"Make a small game in a new folder and start it in your browser" = "Een klein spel in een nieuwe map zetten en in je browser starten"
+"It is ready-made. Nothing leaves this PC." = "Het is al klaar. Niets verlaat deze pc."
 "Play {} on W in {}" = "{} afspelen met W in {}"
 "Discard unsaved changes and restore the version on disk" = "Niet-opgeslagen wijzigingen weggooien en de versie op schijf terugzetten"
 "Create {} beside {}" = "{} naast {} maken"
@@ -1401,6 +1407,8 @@ example = "Bijvoorbeeld: {}. Of vraag wat ik kan."
 easy = "Iets makkelijks om te beginnen: “{}”."
 
 [nl.hello.try]
+"open Notepad" = "open Notepad"
+"make me a small game" = "maak een klein spel voor me"
 "open YouTube" = "open YouTube"
 "play the second video" = "speel de tweede video"
 "search for lofi beats" = "zoek naar lofi"
