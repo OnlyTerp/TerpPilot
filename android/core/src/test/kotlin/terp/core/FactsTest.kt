@@ -1,5 +1,6 @@
 package terp.core
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import terp.core.Asked.*
@@ -158,6 +159,47 @@ class FactsTest {
             assertEquals("$lines", 0, asked.total?.amount?.compareTo(sum.toBigDecimal()))
             assertTrue("$lines", asked.yes)
         }
+    }
+
+    @Test fun `a renewal can cost as much as today or less`() {
+        for ((label, deed) in listOf("Buy now" to BUY, "Pay" to PAY, "Book now" to BOOK)) {
+            for (later in listOf("Renews at $45/month", "Renews at $15/month", "Then $15 after the trial",
+                "Auto-renews annually at $15", "Then $15 weekly", "Then $15 annually", "Then $15/mo",
+                "$15/month after the trial", "$15 billed annually after your free trial", "Renews at $15/month with your card",
+                "Pay with a credit card. Renews at $15/month")) {
+                val asked = read(page(text(2, "Total today $45"), text(3, later, 500), button(label), app = "Shop"))
+                assertEquals(label, deed, asked.deed)
+                assertNull(later, asked.total)
+                assertTrue(later, Part.TOTAL in asked.unknown)
+                assertFalse(later, asked.yes)
+            }
+        }
+        val transfer = read(page(text(2, "Total today $45"), text(3, "Renews at $15/month", 500), button("Transfer")))
+        assertEquals(setOf(Part.WHO, Part.TOTAL), transfer.unknown)
+    }
+
+    @Test fun `only a stated future charge rules out the single total`() {
+        for (other in listOf(text(3, "Does not renew at $15/month"), text(3, "No automatic renewal at $15/month"),
+            text(3, "No auto-renewal at $15/month"), text(3, "Then 3 monthly payments of $15"),
+            text(3, "Or $15/month with a card"), text(3, "Alternative plan renews at $15/month"),
+            Row(3, Kind.RADIO, "Annual plan renews at $15/year", selected = false),
+            text(3, "Then $15 per kg"), text(3, "Renews at $15/month").copy(secret = true),
+            box(3, "Notes", "Renews at $15/month"))) {
+            val asked = read(page(text(2, "Total today $45", 300), other, button("Buy now"), app = "Shop"))
+            assertEquals(other.label, "$45", asked.total.toString())
+            assertTrue(other.label, asked.yes)
+        }
+        assertTrue(read(page(text(2, "Renews at $15/month"), text(3, "Tax $1", 500), button("Buy now"))).yes)
+    }
+
+    @Test fun `a yes cannot press buy when there are two billing phases`() = runBlocking {
+        val phone = page(text(2, "Total today $45"), text(3, "Renews at $15/month", 500), button("Buy now"), app = "Shop")
+        val holds = mutableListOf<Event.Hold>()
+        val result = Pilot(phone, phone, { null }, { null }, { holds += it; true }).run("press buy now")
+        assertEquals(Status.FAIL, result.status)
+        assertEquals(Event.Hold.Action.NONE, holds.single().action)
+        assertFalse(holds.single().asked!!.yes)
+        assertTrue(phone.did.isEmpty())
     }
 
     @Test fun `a booking needs a price only where prices are shown`() {

@@ -25,7 +25,34 @@ internal object Facts {
         if (target == null) return if (gesture) Asked(Deed.PRESS, "", app, how) else null
         if (target.secret || step.act == "set" && target.kind.holdsText) return null
         val facts = Reading(page, target, how, app, known).asked(step.string("value").orEmpty())
-        return Gate.effect(facts, page, target, step.act)
+        val checked = Gate.effect(facts, page, target, step.act)
+        if (checked.total != null && checked.deed in setOf(Deed.BUY, Deed.PAY, Deed.BOOK) && separateCharges(page, checked.total))
+            return checked.copy(total = null, unknown = checked.unknown + Part.TOTAL)
+        return checked
+    }
+
+    /** Even equal prices cannot be folded together when one is due now and the other comes later. */
+    private fun separateCharges(page: Seen, total: Total): Boolean {
+        val lines = page.rows.asSequence().filter { !it.secret && !it.kind.holdsText &&
+            (it.selected != false || it.kind !in setOf(Kind.RADIO, Kind.CHECKBOX, Kind.TAB)) }
+            .map { (it.label + " " + it.value).flat }
+        // An offer in a different sentence does not cancel an explicit renewal.
+        val later = lines.flatMap { sentences.splitToSequence(it) }.firstNotNullOfOrNull(::futureCharge) ?: return false
+        // Set aside one occurrence of the future price. The total must also be visible independently.
+        val prices = lines.flatMap { Money.all(it) }
+        return (prices - later).any { Money.one(listOf(total, it)) != null }
+    }
+
+    private fun futureCharge(line: String): Total? {
+        val cue = future.find(line) ?: return null
+        val before = line.take(cue.range.first)
+        if (negated.containsMatchIn(before) || offer.containsMatchIn(line)) return null
+        val after = line.substring(cue.range.last + 1)
+        val price = Money.all(after).firstOrNull()
+            ?: if (cue.value.startsWith("after", ignoreCase = true)) Money.all(before).lastOrNull() else null
+        if (price == null) return null
+        if (price.per.isNotEmpty()) return price.takeIf { it.per in periods }
+        return price.takeIf { !cue.value.equals("then", ignoreCase = true) || billing.containsMatchIn(after) }
     }
 
     private class Reading(val page: Seen, val target: Row, val how: How, val app: App, val known: String) {
@@ -318,6 +345,11 @@ internal object Facts {
     private val picture = Regex("""\b(?:photo|picture|image|video|gif|sticker|screenshot|foto|bild|imagen|imagem|immagine)\b""")
 
     private val times = Regex("""\d ?[×x] ?\p{L}|\p{L} ?[×x] ?\d""")
+    private val sentences = Regex("""[.!?;] +""")
+    private val future = Regex("""\b(?:(?:auto[- ]?)?renew(?:s|al)?|then|after (?:the |your )?(?:free )?trial)\b""", RegexOption.IGNORE_CASE)
+    private val negated = Regex("""\b(?:no|not|never|without|won['’]t|doesn['’]t|don['’]t) (?:automatic(?:ally)? )?$""", RegexOption.IGNORE_CASE)
+    private val offer = Regex("""^\W*or\b|\b(?:(?:alternat(?:e|ive)|another|other) plan|switch to|optional|financ(?:e|ing)|instal{1,2}ments?|apr|\d+ (?:\w+ ){0,2}payments|with a (?:credit )?card)\b""", RegexOption.IGNORE_CASE)
+    private val billing = Regex("""\b(?:after (?:the |your )?(?:free )?trial|monthly|weekly|yearly|annually|quarterly)\b""", RegexOption.IGNORE_CASE)
     private val amount = Regex("""\b(?:amount|betrag|montant|importe|monto|valor|importo|bedrag|kwota|belopp|belob|tutar|jumlah|so tien)\b|сумма|сума|金額|금액|金额|المبلغ|राशि""")
     private val totals = Regex("""(?<![\p{L}-]|\bsub )(?:total(?! (?:savings?|saved|items?|discount))|grand total|amount due|to pay|you pay|gesamt(?:betrag|summe|preis)?|summe|zu zahlen|totale|totaal|te betalen|razem|do zapłaty|suma|totalt|""" +
         """att betala|i alt|at betale|å betale|toplam|ödenecek|tổng(?: cộng)?)(?!\p{L})|итого|к оплате|всього|разом|до сплати|合計|支払い金額|합계|총액|결제 금액|总计|合计|總計|应付|المجموع|الإجمالي|कुल""", RegexOption.IGNORE_CASE)
