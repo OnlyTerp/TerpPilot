@@ -211,7 +211,7 @@ class Words(unittest.TestCase):
             mind = newapp.memory(host)
             app = mind.last = mind.apps['x'] = newapp.Made(folder, about)
             front, other = Fake(url='http://127.0.0.1:41234/', app='chrome.exe'), Fake(url='https://example.com', app='chrome.exe')
-            for text in ('bigger buttons', 'no, the old colour', 'why does it not work', 'keep it after a reload', 'can you make it darker', 'go back to the old colour'):
+            for text in ('bigger buttons', 'no, the old colour', 'why does it not work', "why's it gone blank on me, did something break?", 'where did my notes go', 'keep it after a reload', 'can you make it darker', 'go back to the old colour'):
                 self.assertIs(newapp.about_it(host, text, front), app, text)
                 self.assertIsNone(newapp.about_it(host, text, other), text)
             for text in ('scroll down', 'open my mail', 'what time is it', 'thanks', 'click add', 'close this tab', 'play some music', 'ok great', 'send this to Anna'):
