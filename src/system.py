@@ -3915,8 +3915,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
         until(take, 2.5, .08)
         if not opening.target and not was_open:
-            if born("openwith.exe", since):
-                return Outcome("unsure", f"Windows asks which program should open {opening.name}. Please choose it there.")
+            if asks := born("openwith.exe", since):         # after another program was installed. Its question came up for this file alone
+                exe = "" if app else registered(path)
+                if not exe:
+                    return Outcome("unsure", f"Windows asks which program should open {opening.name}. Please choose it there.")
+                for p in asks:                  # Windows has a program for it all the same
+                    with contextlib.suppress(psutil.Error):
+                        p.kill()
+                subprocess.Popen([exe, path])
             until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)

@@ -137,7 +137,7 @@ TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" ho
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
 TESTS.append("earlier_test.py"); STRICT.add("earlier")      # nothing of an older order is carried out for the next one
-TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
+TESTS += ["onejob_test.py", "filework_test.py", "mediafiles_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -903,6 +903,7 @@ TESTS.append("codetyped_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS += ["codeedit_test.py", "agentorders_test.py"]
 TESTS += ["codewindow_test.py", "codesafe_test.py", "textend_test.py", "editororders_test.py"]
 TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
