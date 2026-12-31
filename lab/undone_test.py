@@ -3,10 +3,10 @@
     python lab/undone_test.py                 no model, no window: a form in memory, and a file in a folder of its own
 """
 from here import LAB, ROOT, SCRATCH
-import ast, os, shutil, sys, types
+import ast, os, shutil, sys, threading, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import bulk, pilot, rest, undo
+import bulk, hands, pilot, plain, rest, undo
 SRC, D, bad = Path(ROOT), Path(SCRATCH) / "undone", []
 SRC = SRC if (SRC / "undo.py").exists() else SRC / "src"
 Fake = types.SimpleNamespace
@@ -138,7 +138,141 @@ def looks():
     form, L, host = room(); a = moved(L); L.serve(dict(do="newkind"), None); r = back(L); check("a kind from somebody else's add-on is said to be done, as before", r and not r[0] and "It is dry" not in r[1] and not a.exists(), r)
 
 
-for f in (table, forms, likes, rows, looks):
+def unknown_submit():
+    """A lost driver reply on an approved or committing click keeps Undo on this request."""
+    class Pipe(hands.Hands):
+        def __init__(s, trade, restart=None, life=1):
+            s.session, s.driver, s.lock, s.n = "test", "", threading.Lock(), 0
+            s.begun, s.closed, s.started, s.cursor = None, False, 0.0, None
+            s.p, s.spare, s.lack, s.version = Fake(poll=lambda: None, kill=lambda: None), False, "", "0"
+            s.sending, s.asker = threading.Lock(), None
+            s.life, s.readers, s.gone = life, set(), set()
+            s._trade, s._restart, s.clicks = trade, restart, []
+        def again(s):
+            if s._restart:
+                return s._restart(s)
+            s.life += 1
+        def trade(s, method, params):
+            if params.get("name") == "click":
+                s.clicks.append(params["arguments"])
+            return s._trade(method, params)
+
+    class Panel:
+        app, title, blind, painted, text, old = "FormApp", "Members", False, None, "", False
+        def __init__(s, label="Submit", role="Button", snapshot="s1@1"):
+            s.at, s.snapshot, s.rows = dict(window_id=0, pid=0), snapshot, {9: dict(role=role, label=label, value=None, enabled=True)}
+        def read(s): return s
+        def describe(s): return f"{s.title}:{s.rows[9]['role']}:{s.rows[9]['label']}"
+
+    def setup(trade, *, restart=None, approve=True, label="Submit", role="Button", life=1, snapshot="s1@1"):
+        pipe, asked, sound = Pipe(trade, restart=restart, life=life), [], []
+        L = pilot.TerpPilot(pipe, Fake(knows=""), lambda *a, **k: asked.append(a) or approve, lambda *a, **k: None)
+        vars(L).update(guest=None, spoken="submit the form", order="", goal="", began=1, first=0, waited=0, halted=False)
+        L.past.begin(); L.past.add("sound", "previous sound", lambda: sound.append(1)); L.past.begin()
+        return L, pipe, Panel(label, role, snapshot), asked, sound
+
+    want = plain.sentence(plain.UNCERTAIN)
+    for tag, restart in (("restart ok", None), ("restart fails", lambda s: (_ for _ in ()).throw(hands.Handless("driver missing")))):
+        L, pipe, win, asked, sound = setup(lambda m, p: (_ for _ in ()).throw(EOFError("driver exited")), restart=restart)
+        try: L.act(dict(do="click", id=9), win); err = None
+        except Exception as e: err = e
+        undo.finished(L)
+        cur = [d for d in L.past.done if d.job == L.past.job]
+        r1, h1 = back(L), L.past.hint; r2 = back(L)
+        check(f"eof submit ({tag}): one click, no success, barrier kept across two generic Undos",
+              len(asked) == 1 and len(pipe.clicks) == 1 and isinstance(err, pilot.Stop) and hands.UNKNOWN in str(err) and not L.steps
+              and len(cur) == 1 and (cur[0].kind, cur[0].said, cur[0].back, cur[0].settle, cur[0].hint) == ("click", want, None, None, "")
+              and r1 == (False, want) and h1 == "" and r2 == (False, want) and not sound,
+              (asked, pipe.clicks, err, cur, r1, h1, r2, sound))
+        rt = undo.take(L, dict(do="undo", what="sound"))
+        check(f"eof submit ({tag}): explicitly targeted older Undo still works", rt == (True, "Put back previous sound.") and sound == [1], (rt, sound))
+
+    # Non-approved committing click (ledger.commits True, held=False): settle and hint must be cleared.
+    def eof_and_flip(m, p):
+        win.rows[9]["label"] = "Registered"
+        raise EOFError("driver exited")
+    L, pipe, win, asked, sound = setup(eof_and_flip, label="Register")
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L)
+    cur = [d for d in L.past.done if d.job == L.past.job]
+    r1, h1 = back(L), L.past.hint; r2 = back(L)
+    check("eof committing click without approval: settle and hint cleared, barrier holds",
+          not asked and len(pipe.clicks) == 1 and isinstance(err, pilot.Stop) and not L.steps
+          and len(cur) == 1 and (cur[0].kind, cur[0].said, cur[0].back, cur[0].settle, cur[0].hint) == ("click", want, None, None, "")
+          and r1 == (False, want) and h1 == "" and r2 == (False, want) and not sound,
+          (asked, pipe.clicks, err, cur, r1, h1, r2, sound))
+
+    # PICKS role on a commit click becomes a non-reversible click so restore() cannot drop it.
+    L, pipe, win, asked, sound = setup(lambda m, p: (_ for _ in ()).throw(EOFError("driver exited")), label="Submit", role="ListItem")
+    inner = []; L.past.add("text", "draft note", lambda: inner.append(1))
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L)
+    cur = [d for d in L.past.done if d.job == L.past.job]
+    r1 = back(L); r2 = back(L)
+    check("eof commit on PICKS role stays a click barrier and protects earlier steps",
+          len(pipe.clicks) == 1 and isinstance(err, pilot.Stop) and cur[-1].kind == "click"
+          and r1 == (False, want) and r2 == (False, want) and not inner and not sound,
+          (asked, pipe.clicks, err, cur, r1, r2, inner, sound))
+
+    # Denial control: zero clicks, no barrier.
+    L, pipe, win, asked, sound = setup(lambda m, p: dict(content=[dict(type="text", text="ok")], life=1), approve=False)
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L); r = back(L)
+    check("denial control: zero clicks and no barrier",
+          len(asked) == 1 and not pipe.clicks and isinstance(err, PermissionError) and not L.steps
+          and r == (True, "Put back previous sound.") and sound == [1], (asked, pipe.clicks, err, r, sound))
+
+    # Stale token control: zero clicks, no barrier.
+    L, pipe, win, asked, sound = setup(lambda m, p: dict(content=[dict(type="text", text="ok")], life=2), life=2, snapshot="s1@1")
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L); r = back(L)
+    check("stale token control: zero clicks and no barrier",
+          len(asked) == 1 and not pipe.clicks and isinstance(err, pilot.Stop) and hands.STALE in str(err) and not L.steps
+          and r == (True, "Put back previous sound.") and sound == [1], (asked, pipe.clicks, err, r, sound))
+
+    # Unmarked error text control: driver reply containing hands.UNKNOWN text (and spoofed key) never triggers barrier.
+    L, pipe, win, asked, sound = setup(lambda m, p: dict(isError=True, unknown=True, content=[dict(type="text", text=hands.UNKNOWN)], life=1))
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L); r = back(L)
+    check("unmarked error text control: never inferred from error text, no barrier",
+          len(asked) == 1 and len(pipe.clicks) == 1 and isinstance(err, pilot.Stop) and not L.steps
+          and r == (True, "Put back previous sound.") and sound == [1], (asked, pipe.clicks, err, r, sound))
+
+    # Non-approved, non-committing click on EOF leaves no barrier.
+    L, pipe, win, asked, sound = setup(lambda m, p: (_ for _ in ()).throw(EOFError("driver exited")), label="Details")
+    try: L.act(dict(do="click", id=9), win); err = None
+    except Exception as e: err = e
+    undo.finished(L); r = back(L)
+    check("non-committing click on EOF leaves no barrier",
+          not asked and len(pipe.clicks) == 1 and isinstance(err, pilot.Stop)
+          and r == (True, "Put back previous sound.") and sound == [1], (asked, pipe.clicks, err, r, sound))
+
+    # Ordinary successful undo still works (checkbox click reversed, then older inverse reachable).
+    def toggle(m, p):
+        win.rows[9] = dict(win.rows[9], selected=not win.rows[9]["selected"])
+        return dict(content=[dict(type="text", text="ok")], life=1)
+    L, pipe, win, asked, sound = setup(toggle, label="Dark mode", role="CheckBox")
+    win.rows[9]["selected"] = False
+    was_there, undo.there = undo.there, lambda h: True
+    try:
+        L.act(dict(do="click", id=9), win)
+        undo.finished(L)
+        L.past.begin(); r1 = L.take_back(dict(do="undo"))
+        r2 = back(L)
+    finally:
+        undo.there = was_there
+    check("ordinary successful click undo still reverses the click and then reaches older inverse",
+          len(pipe.clicks) == 2 and win.rows[9]["selected"] is False and r1 == "Put back Dark mode."
+          and r2 == (True, "Put back previous sound.") and sound == [1],
+          (pipe.clicks, win.rows[9], r1, r2, sound))
+
+
+for f in (table, forms, likes, rows, looks, unknown_submit):
     try: f()
     except Exception as e: import traceback; traceback.print_exc(); check(f"{f.__name__} ran to its end", False, repr(e))
 shutil.rmtree(D, True); print("all good" if not bad else f"{len(bad)} failed"); sys.exit(bool(bad))

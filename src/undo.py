@@ -23,6 +23,7 @@ import knobs
 import letgo
 import native
 import pc
+import plain
 import saves
 import small
 import tongue
@@ -895,17 +896,20 @@ def about(me, step, window, row, held=False):
     elif do == "type":
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
-    def done(step, *, attempted=True):
+    def done(step, *, attempted=True, unknown=False):
         with letgo.finish():
-            told(step, attempted)
+            told(step, attempted, unknown)
             if moved and attempted and deed and (pair := moved()):
                 me.past.drop(deed)              # not a key that nobody can take back, but a file with another name
                 files(me.host, [pair], f"the old name of {os.path.basename(pair[1])}")
 
-    def told(step, attempted):
+    def told(step, attempted, unknown):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
             me.past.drop(deed)
         elif deed and not step:         # it failed, but a box may have made something else of the text, or got a part of it
+            if unknown and do == "click":
+                deed.kind, deed.said, deed.back, deed.settle, deed.hint = "click", plain.sentence(plain.UNCERTAIN), None, None, ""
+                return
             if deed.kind == "text" and deed.settle:
                 return deed.settle()
             now = full(window, row) if row and deed.kind == "text" and deed.back else None

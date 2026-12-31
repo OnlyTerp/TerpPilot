@@ -31,6 +31,7 @@ NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_clic
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
 UNKNOWN = "the driver had to be started again just now, so nobody knows whether this step still ran. Look at the window before doing it again"
+_UNKNOWN = object()
 STALE = "the driver was started again since this window was read, so nothing was done. Look at the window again"
 REST = 5                # seconds until one that does not start is tried once more
 FIX = r"quit TerpPilot and run .\install.cmd -Keep in its folder."
@@ -188,7 +189,7 @@ class Hands:
                 except RuntimeError:            # it is being renewed, say. The next call tries again, and what may have happened has to be told now
                     if params.get("name") in LOOKS:
                         raise
-                    return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
+                    return {"isError": True, "content": [dict(type="text", text=UNKNOWN)], _UNKNOWN: _UNKNOWN}
                 if door.left():                 # his stop ended it. The new one is for his next request
                     raise letgo.Halt()
                 if params.get("name") in LOOKS:
@@ -196,7 +197,7 @@ class Hands:
                         return self.trade(method, params)
                     except (EOFError, OSError):
                         raise RuntimeError("driver exited")
-                return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
+                return {"isError": True, "content": [dict(type="text", text=UNKNOWN)], _UNKNOWN: _UNKNOWN}
             finally:
                 self.asker = None
 
@@ -275,7 +276,8 @@ class Hands:
         data = result.get("structuredContent") or {}
         if data.get("snapshot_id"):             # with the driver it came from
             data = dict(data, snapshot_id=f"{data['snapshot_id']}@{result['life']}")
-        return dict(ok=not result.get("isError"), text=text, data=data, ms=ms, image=image)
+        return dict(ok=not result.get("isError"), text=text, data=data, ms=ms, image=image,
+                    unknown=result.get(_UNKNOWN) is _UNKNOWN)
 
     def close(self):
         self.closed = True
