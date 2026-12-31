@@ -293,6 +293,8 @@ class Ticket:
             with book(self.host.data) as (db, _):
                 db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
             raise
+        except settled.Unsettled:               # it says more than we could
+            raise
         except (OSError, Trouble, pilot.Stop, comtypes.COMError) as e:
             raise settled.Unsettled('unproven', self.unknown) from e
         if not self.proven:

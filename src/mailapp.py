@@ -1103,12 +1103,14 @@ class Bird(Program):
                 if not asks and not self.until(lambda: self.seen(button), 0):
                     free = now                  # it is still sending
                 if asks:
-                    said, more = asks
-                    if more:                    # sent, but no copy kept: "try again?" So it is not certain
+                    said, choice = asks
+                    if len(choice) != 1:        # sent, but no copy kept: "try again?" So it is not certain
                         break
                 if now - free > (2 if asks else 4):
                     if got := self.until(look, 3):
                         return got
+                    if asks:                    # its text is told now, and the draft takes nothing while the message stands before it
+                        self.push_aside(choice[0])
                     raise sentproof.NotSent("Thunderbird did not send it" + (f': "{agenda.title(said, 160)}"' if said else "") + ". The draft is still open")
             elif now - closed > 20:
                 break
@@ -1116,12 +1118,12 @@ class Bird(Program):
         raise settled.Unsettled("unproven", sentproof.PRESSED + (f' Thunderbird says: "{agenda.title(said, 160)}"' if said else ""))
 
     def asks(self, x):
-        """A message of Thunderbird's own in front of that window: (its text, does it leave him a choice), or nothing."""
+        """A message of Thunderbird's own in front of that window: (its text, its buttons but the one in its title bar), or nothing."""
         for w in self.windows():
             if w["window_id"] != x["window_id"] and native.kind(w["window_id"]) == "MozillaDialogClass" and (root := self.root(w)):
                 text = " ".join(e.CurrentName or "" for e in self.parts(root, page.AUTO, "infoBody"))
                 if text:
-                    return text, len([e for e in self.parts(root, 30003, 50000) if self.seen(e)]) > 1
+                    return text, [e for e in self.parts(root, 30003, 50000) if self.seen(e) and e.CurrentAutomationId != "Close"]
         return None
 
     # ---- several
