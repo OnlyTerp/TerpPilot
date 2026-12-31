@@ -275,8 +275,16 @@ def spoken(text):
     return line
 
 
+# What people say before they begin. Only in front, never inside: there it can belong to the message
+FILLERS = re.compile(r'(?ai)^(?:(?:hey|hi|ok(?:ay)?|so|well|uh+|um+|hm+|er|ugh|oh|yeah|yo|alright|right|like|now|just|please|pls|(?:can|could|would) you)[, ]+)+')
+HAILED = re.compile(rf'(?ai)^(?:[a-z]+[, ]+){{0,3}}?(?:hey|hi|hello|ok(?:ay)?),? {WHO}[:,]? +(?!(?:code|cli|is|was|has|had|does|keeps|won.?t|just|still)\b)(.+)')
+
+
 def addressed(text):
     """Bind a literal message and its recipient together, including for foreground selection."""
+    if (hail := HAILED.fullmatch(text)) and FILLERS.sub('', text).lower().startswith(hail[1].lower()):
+        return hail[1].lower().split()[0], hail[2]
+    text = FILLERS.sub('', text)
     if m := TO_AGENT.fullmatch(text):
         who, message = m[1] or m[2], m[3]
     elif m := QUOTED.fullmatch(text):

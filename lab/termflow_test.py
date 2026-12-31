@@ -47,6 +47,16 @@ def attacks(flow, folder):
     print(f'{len(bad)} denied, {len(missed)} admitted')
 
 
+def hailed(folder):
+    import termflow
+    good = {'hey tell claude to leave the styles alone': ('claude', 'leave the styles alone'), 'uh so ask codex, does it build': ('codex', 'does it build'),
+            'hey claude what python version does this need': ('claude', 'what python version does this need'), 'ok codex, run it again': ('codex', 'run it again')}
+    for said, want in good.items():
+        assert termflow.addressed(said) == want, (said, termflow.addressed(said))
+    for said in ('open claude', 'hey what is claude doing', 'so claude is slow', 'hey claude code is broken again', 'hey is codex done'):
+        assert termflow.addressed(said) is None, said
+
+
 def dictated(folder):
     """New utterances, not just flags. A declined line must still reach the ordinary approval rule."""
     import termflow
@@ -481,7 +491,7 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    checks = (window,) if 'window' in sys.argv else (rules, dictated, revisions, first_run, guarded_tasks)
+    checks = (window,) if 'window' in sys.argv else (rules, dictated, hailed, revisions, first_run, guarded_tasks)
     for check in checks:
         if len(sys.argv) == 1 or check.__name__ in sys.argv:
             with tempfile.TemporaryDirectory() as case:
