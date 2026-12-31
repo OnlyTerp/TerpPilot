@@ -4,9 +4,11 @@ system.py talks and asks. This part only reads, plans, and does what was already
 """
 import collections
 import contextlib
+import csv
 import ctypes as c
 import datetime as dt
 import errno
+import io
 import stat
 import html
 import os
@@ -20,10 +22,10 @@ from pathlib import Path
 
 import copies
 import page
-from pc import Trouble, barred, patient
+from pc import Trouble, barred, older, patient
 
 P = c.c_void_p
-PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
+PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs ics vcf".split())
 PACKED = {"docx": r"word/(?:document|header\d*|footnotes)\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "xlsx": r"xl/(?:sharedStrings|worksheets/sheet\d+)\.xml", "odt": r"content\.xml", "ods": r"content\.xml", "odp": r"content\.xml"}
 WINDOWS = {"pdf": ("{6C337B26-3E38-4F98-813B-FBA18BAB64F5}", "{b824b49d-22ac-4161-ac8a-9916e8fa3f7f}", 3), "doc": ("{f07f3920-7b8c-11cf-9be8-00aa004b9986}", "{00000109-0000-0000-C000-000000000046}", 5),
            "rtf": ("{e2403e98-663b-4df6-b234-687789db8560}", "{00000109-0000-0000-C000-000000000046}", 5)}         # read by a part of Windows itself: which one, how it takes a file, and where that is in its table
@@ -49,6 +51,44 @@ def wanted(words):
     """The words of a search that say something. Also those with accents, and other alphabets."""
     all_ = [x for x in re.findall(r"[^\W_]+", str(words or "").casefold())]
     return [x for x in all_ if x not in SMALL] or all_
+
+
+def bits(name):
+    """The words of a file's name, one of many as one of one: "Parents_List2" is parent, list and 2, "forest_02" is forest and 2."""
+    out = re.findall(r"[^\W\d_]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(name)))
+    return {str(int(x)) if x.isdecimal() else x[:-1] if len(x) > 3 and x.endswith("s") and not x.endswith("ss") else x for x in map(str.casefold, out)}
+
+
+# ---- a table as text -----------------------------------------------------------
+def mark(text, ext="csv"):
+    """What stands between the columns of a table that is a text file."""
+    lines = [x for x in text[:4000].splitlines()[:5] if x.strip()] or [""]
+    return "\t" if ext == "tsv" else max(",;\t|", key=lambda x: min(line.count(x) for line in lines))
+
+
+CODES = {"utf-8": 76, "cp1250": 33, "cp1251": 34, "cp1252": 1, "cp1253": 35, "cp1254": 36, "cp1255": 37, "cp1256": 38, "cp1257": 39, "cp1258": 40}       # LibreOffice's numbers for them
+
+
+def as_table(path):
+    """How LibreOffice has to read this table, in its own words. It asks for that in a window otherwise, with whatever was used the last time, and what is guessed wrong there is saved wrong.
+    Cells such as 007 and long numbers stay as they are written. Nothing if it is no plain table."""
+    with open(path, "rb") as f:
+        raw = f.read(2_000_000)
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\0" in raw:
+        return ""
+    whole = raw if len(raw) < 2_000_000 else raw[:raw.rfind(b"\n") + 1]
+    try:
+        text, code = whole.decode("utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        text, code = older(whole)
+        code = f"cp{c.windll.kernel32.GetACP()}" if code == "mbcs" else code
+    if code not in CODES:
+        return ""
+    by, texts = mark(text, os.path.splitext(path)[1][1:].casefold()), set()
+    with contextlib.suppress(csv.Error):        # a cell longer than Python takes: then only what came before it is known
+        for row in csv.reader(io.StringIO(text, None), delimiter=by):
+            texts |= {i for i, x in enumerate(row, 1) if re.fullmatch(r"0\d+|\d{16,}", x.strip())}
+    return f"{ord(by)},34,{CODES[code]},1,{'/'.join(f'{i}/2' for i in sorted(texts))}" + ",0,false,false,true,false,false,0,false,true" * raw.startswith(b"\xef\xbb\xbf")
 
 
 # ---- what is in a file --------------------------------------------------------

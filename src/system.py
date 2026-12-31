@@ -95,10 +95,10 @@ SPELT = {"vs code": "VS Code", "youtube": "YouTube", "obs": "OBS", "chatgpt": "C
 KEEP = {"csrss", "wininit", "winlogon", "lsass", "services", "smss", "dwm", "system", "svchost", "explorer", "fontdrvhost", "sihost"}      # ending one of these takes Windows down with it
 KINDS = {"video": "mp4 mkv mov avi webm m4v flv wmv", "picture": "png jpg jpeg jfif webp gif heic heif bmp tif tiff svg avif dng nef cr2 arw", "pdf": "pdf",
          "document": "docx doc docm pdf txt md markdown rtf odt ott", "spreadsheet": "xlsx xls xlsm xlsb csv tsv ods ots", "presentation": "pptx ppt pptm key odp otp",
-         "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1 json jsonl yaml yml xml",
+         "calendar": "ics ical ifb vcs", "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1 json jsonl yaml yml xml",
          "audio": "mp3 wav flac m4a ogg aac opus", "archive": "zip rar 7z tar gz", "app": "exe msi msix", "folder": "", "file": ""}
 KINDS = {name: set(x.split()) for name, x in KINDS.items()}
-CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "sheet": "spreadsheet", "song": "audio",
+CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "calendar file": "calendar", "sheet": "spreadsheet", "song": "audio",
           "zip": "archive", "zip file": "archive", "slide": "presentation", "powerpoint": "presentation", "download": "file", "installer": "app", "pdf file": "pdf", "video file": "video"}
 BIN, BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket", r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"         # how he has set his Recycle Bin
 SKIP = tidy.SKIP
@@ -120,6 +120,18 @@ HELPS = {"magnifier": "magnifier", "narrator": "narrator", "high contrast": "hig
 PAGES |= {name: "easeofaccess-" + at for name, at in HELPS.items()}
 PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
+
+
+TABLE, OFFICE = re.compile(r"(?i)\.(?:csv|tsv)$"), re.compile(r"(?i)[\\/](?:soffice|scalc)\.(?:exe|bin|com)$")
+
+
+def as_table(path):
+    """What LibreOffice is started with, so that a table opens with its own columns and letters and is saved the same way."""
+    try:
+        how = tidy.as_table(path) if TABLE.search(path) else ""
+    except OSError:                             # it says itself that it cannot read it
+        how = ""
+    return [f"--infilter=Text - txt - csv (StarCalc):{how}"] if how else []
 
 
 def settings_frame(h):
@@ -1368,6 +1380,45 @@ class Files:
             partial = partial or bool(late or self.how or n > 2000 or len(hits) > 5)
             hits = hits[:5]
         return hits, partial
+
+    def spoken(self, words, most=10):
+        """[(path, how sure)] of the files and folders in his usual folders whose names hold words that he said, the surest first. words: {word: how much it says}, see onejob.named().
+        Only names are looked at. How sure: 1 when all of the name was said, or two words of it and of its folder that say something."""
+        self.hurry.set()
+        end = time.perf_counter() + 1.5
+        for r in self.roots:
+            self.ready[r].wait(max(0, end - time.perf_counter()))
+        self.fresh()
+        with self.lock:
+            folders = list(self.dirs.items())
+        hits, count, end = [], collections.Counter(), time.perf_counter() + .6
+        for d, rows in folders:
+            if time.perf_counter() > end or self.stopped or self.halt:
+                break
+            root = next((r for r in self.roots if under(d, r)), d)
+            above = {x: words[x] for x in tidy.bits(d[len(root):]) if x in words}
+            for name, ext, _, _, t in rows:
+                if name.startswith(".") or name.casefold() in SKIP | tidy.LEAVE or ext in tidy.HALF:
+                    continue
+                own = tidy.bits(name if ext == "folder" else os.path.splitext(name)[0])
+                said = {x for x in own if x in words}
+                if not said or not any(words[x] >= 1 for x in said) and not above:
+                    continue
+                count.update(said)
+                hits.append((os.path.join(d, name), said, above, len(said) / len(own), t))
+        def sure(hit):
+            _, said, above, whole, _ = hit
+            strong = sum(words[x] >= 1 for x in said | set(above))
+            return strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
+        # each word by itself: a rare one says more than one that half his files have, and all he named shall be in the list
+        rank = lambda hit: (sure(hit), sum(words[x] / count[x] ** .5 for x in hit[1]) + sum(hit[2].values()) / 4 + hit[3], hit[4])
+        hits.sort(key=rank, reverse=True)
+        out, had = [], collections.Counter()
+        for hit in hits:
+            if len(out) < most and any(had[x] < 3 for x in hit[1]):
+                had.update(hit[1])
+                out.append((hit[0], sure(hit)))
+        return out
 
     def nearby_rows(self, pending, seen, end, levels=None):
         """Breadth first, without caching the home folder or following links. Keep the frontier for a deeper pass."""
@@ -3486,6 +3537,19 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], len(before) + 1)]
         return (f"Found it{f', file {len(before) + 1}' if before else ''}: {rows[0].partition('. ')[2]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
+    def look_for(self, words):
+        """The planner wants to give up on something and has not looked for it: (what lies in his folders under the words that he said, whether that is it for sure). Numbered as after a find."""
+        import playtest
+        import termflow
+        self.files.stopped = False
+        hits = [(p, sure) for p, sure in self.files.spoken(words)
+                if not (playtest.SECRET.search(p) or termflow.private(os.path.basename(p)) or privacy.names.hides("", os.path.basename(p)))][:8]
+        if hits:
+            self.every, self.fresh = [p for p, _ in hits], time.time()
+            self.found = self.every[:]
+            self.searched = None, [], []
+        return self.every[:] if hits else [], any(sure for _, sure in hits)
+
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
         job = self.host.terppilot
@@ -3575,7 +3639,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         (launch, own), folder = command(apps[near]), os.path.isdir(path)
         if not launch:                          # it only starts another program, which would not get the file
             return None
-        given = [path]
+        given = [*as_table(path), path] if near.startswith("libreoffice") else [path]
         if near.startswith("godot"):
             root, scene = path if folder else os.path.dirname(path), path.casefold().endswith((".tscn", ".scn"))
             while scene and not os.path.isfile(os.path.join(root, "project.godot")) and os.path.dirname(root) != root:
@@ -3611,6 +3675,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             start = fits[0][1]
         elif os.path.basename(path).casefold() == "project.godot":
             start = self.by_app(path, "Godot") or start             # Godot's setup tells Windows nothing, and Windows would ask him
+        exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
+        if OFFICE.search(exe) and (told := as_table(path)):
+            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
@@ -3689,7 +3756,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 for p in born("openwith.exe", since):
                     with contextlib.suppress(psutil.Error):
                         p.kill()
-                subprocess.Popen([exe, path])
+                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
             elif not exe and born("openwith.exe", since):
                 return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
             until(take, 12.5 if app else 5, .08)

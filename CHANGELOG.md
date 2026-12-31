@@ -71,6 +71,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. It fits a car to the player’s scale and makes it solid, and a chest or a door that opens keeps its motion. With it still selected, "Smaller" makes it smaller. For Roblox it makes a glTF file in studs; it doesn’t open Studio. Try this: "Put the taxi in my level next to the house."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 - **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. If it breaks off, your text is back and you hear that. The same holds for several lines in a box and for cells in a Google sheet. Try this: "Sort this list alphabetically."
+- **It looks before it says no.** When it is about to say that it cannot see your file or does not know the program, it first looks through your folders for the names you said, and goes on with what is there. If that is not enough, it tells you what it saw. Try this: "What did I note about the roof repair?"
+- **Tables as text stay as they are.** A .csv keeps its separators, letters such as ü, and numbers such as 007, whether it is changed directly or opened in LibreOffice, which no longer stops to ask how to read it. Calendar files (.ics) are found, read and changed as files. Try this: "Move the training to 3 pm in the calendar file mia.ics."
 
 ### Fixed
 
@@ -102,6 +104,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it. When you order a job, what can be undone goes along with it; sending, deleting, running, installing or changing a setting that you did not ask for is shown to you first, with all that it would do. Files from outside go to no folder where they would start by themselves unless you say yes, and a file that coding agents or tools obey, such as AGENTS.md or one in .github, is always shown to you whole before it is written. Try this with a mail in front: "What does this mail say?"
 - When a job needs small scripts of its own, you say yes once for the job and see the first one. They can read your folders and write only into a folder of their own, without internet or other programs. Anything that has to do more is asked for each time.
 - Whether you ordered a step or only asked is told apart in English, German, Spanish, French, Italian and Portuguese. In other languages it asks you more often.
+- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
+- Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
+- An offer that comes up by itself, such as "Switch it on?" with a code editor in front, no longer stands in the way of the key that opens the box to type.
 
 ### Known gaps
 
