@@ -24,6 +24,7 @@ open class FakePhone(
     /** What a screenshot for the gallery gets while [photo] is not allowed. */
     var kept: ByteArray? = null
     var details = ""
+    var clipboard = ""
     var reads = 0
     var pictures = 0
     val did = mutableListOf<String>()
@@ -68,6 +69,14 @@ open class FakePhone(
         val r = focused() ?: throw Trouble("No cursor.")
         did += "type"
         replace(r.copy(value = r.value + text))
+    }
+    override fun paste(row: Row?) {
+        val r = row ?: focused() ?: throw Trouble("No cursor.")
+        if (!r.kind.holdsText) throw Trouble("Not a text box.")
+        if (clipboard.isEmpty()) throw Trouble("Clipboard is empty.")
+        did += if (row != null) "paste ${r.label}" else "paste"
+        replace(r.copy(value = r.value + clipboard))
+        focus = r.id
     }
     override fun key(key: PhoneKey) { did += "key ${key.word}"; onKey(key) }
     override fun scroll(way: Way, row: Row?) { did += "scroll ${way.word}" }

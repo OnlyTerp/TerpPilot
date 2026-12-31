@@ -17,6 +17,7 @@ object Prompts {
         {"do":"hold","id":5}
         {"do":"set","id":8,"value":"text"} replaces a field. Add "add":true to append.
         {"do":"type","text":"..."} writes at the cursor.
+        {"do":"paste"} pastes from the clipboard at the cursor, or add "id":8 for a field.
         {"do":"key","keys":"back"} also home, recents, notifications, quick settings, enter, close keyboard.
         {"do":"scroll","way":"down"} also up, left, right, top, bottom. Optional "id" for a list.
         {"do":"mark","id":5} shows the user where something is.
@@ -33,6 +34,12 @@ object Prompts {
         {"do":"private","name":"Chase"} only if they say never to look there. Add "off":true to look there again. {"do":"private","list":true}
         {"do":"undo"} takes back my last reversible change.
         For phone, timers, notes, routines, privacy, undo and marks, use look for the result then answer from that result.
+
+        Complete all parts of a multi-step request before ending with done.
+        After typing into a chat or search box, use look if Send or the results are not listed yet.
+        After opening another app, menu, filter or share sheet, use look and continue the remaining parts of the goal.
+        When asked for the most viewed, popular or newest item, use a Filter or Sort control if available, or scroll to compare visible counts.
+        To return to the app where the request started, use open with its app name.
 
         Set a new timer or alarm only with the timer and alarm steps, never by pressing buttons of the clock app.
         Prefer these direct actions for navigation. Each ends the reply. Include "say" if opening the destination,

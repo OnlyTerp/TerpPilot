@@ -119,6 +119,8 @@ interface Screen {
     fun set(row: Row, value: String, add: Boolean = false)
     /** Writes where the cursor is. */
     fun type(text: String)
+    /** Pastes from the system clipboard into [row] or the focused field. */
+    fun paste(row: Row? = null) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     /** Moves what can be scrolled. [row]: the list to move, or whatever is biggest. */
     fun scroll(way: Way, row: Row? = null)
     fun key(key: PhoneKey)

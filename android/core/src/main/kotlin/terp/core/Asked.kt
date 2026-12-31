@@ -33,6 +33,8 @@ data class Asked(
     val form: Boolean = false,
     /** An unambiguous, labelled navigation button in the native app. */
     val navigationMenu: Boolean = false,
+    /** YouTube's native Share sheet opener. Never sends directly; opens local share options. */
+    val shareSheet: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }
