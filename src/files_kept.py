@@ -25,22 +25,25 @@ DEEP, MOST = 3, 6000                            # how far down a usual folder is
 
 def named(goal):
     """The files that are to be there in the end, by the words of the order: what stands behind "save", "export" or "convert"."""
-    goal = str(goal or "")
-    m = KEEPS.search(goal)
-    if not m or NOT.search(goal):
+    import onejob
+    goal, out = str(goal or ""), []
+    if NOT.search(goal):
         return []
-    rest, out = goal[m.end():], []
-    names = [x[1].strip() for x in NAME.finditer(rest)]
-    # "convert notes.docx to notes.pdf": the first one is where it comes from
-    if m[0].casefold() in ("convert", "export") and len(names) > 1 and re.search(r"(?i)\b(?:to|as|into)\b", rest):
-        names = names[1:]
-    for name in names:
-        # he says a sentence and not a path, so words of it can stand before the name, and the end of the sentence before
-        name = re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-Z])", name)[-1]
-        parts = re.split(r"(?i)\b(?:as|called|named|to|into|under(?: the name)?)\s+(?=\S)", name)
-        name = parts[-1] if len(parts) > 1 else SMALL.sub("", name)
-        if name and name not in out:
-            out.append(name)
+    for deed in onejob.deeds(goal):             # "save the file, then move report.pdf": only the part that saves is held against its own file
+        if not (m := KEEPS.search(deed)):
+            continue
+        rest = deed[m.end():]
+        names = [x[1].strip() for x in NAME.finditer(rest)]
+        # "convert notes.docx to notes.pdf": the first one is where it comes from. Not so in "export the drawing as a.svg and b.png"
+        if m[0].casefold() in ("convert", "export") and len(names) > 1 and re.search(r"(?i)\b(?:to|as|into)\b", rest) and not re.search(r"(?i)\b(?:to|as|into)\b", names[0]):
+            names = names[1:]
+        for name in names:
+            # he says a sentence and not a path, so words of it can stand before the name, and the end of the sentence before
+            name = re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-Z])", name)[-1]
+            parts = re.split(r"(?i)\b(?:as|called|named|to|into|under(?: the name)?)\s+(?=\S)", name)
+            name = parts[-1] if len(parts) > 1 else SMALL.sub("", name)
+            if name and name not in out:
+                out.append(name)
     return out
 
 

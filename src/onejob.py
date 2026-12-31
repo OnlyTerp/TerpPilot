@@ -484,6 +484,17 @@ def clauses(goal):
             yield x
 
 
+def deeds(goal):
+    """His words, one piece for each thing to be done, with all that belongs to it: "save it as a.docx and as a.pdf" is one, "save the file, then move report.pdf" two."""
+    out, at = [], 0
+    for m in CUT.finditer(goal):
+        first = re.match(r"[\w-]+(?![\w.])", LEAD.sub("", goal[m.end():]).strip())
+        if first and first[0].casefold() in VERBS | ITS_OWN | {"email", "e-mail", "post", "remind", "play"} and goal[:m.start()].count('"') % 2 == 0:
+            out.append(goal[at:m.start()])
+            at = m.end()
+    return [*out, goal[at:]]
+
+
 TOUCH = r"(?:touch|chang|edit|alter|modif)\w*"
 BEFORE_KEPT = re.compile(rf"(?i)(?:\b(?:not|never|without)|n['\u2019]t)\s+{TOUCH}\s+(?:[\w-]+\s+){{0,3}}$")
 AFTER_KEPT = re.compile(rf"(?i)^(?:\s+[\w-]+){{0,4}}?\s+(?:untouched|unchanged|alone|as (?:is|(?:it|they) (?:is|are|was|were)))\b|^.*?\b(?:that|which) (?:i|we)\b[^,.;]{{0,8}}\bnot {TOUCH}")

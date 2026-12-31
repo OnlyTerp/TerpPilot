@@ -269,7 +269,12 @@ class There(unittest.TestCase):
         for goal, names in {
                 "save it as Q3 budget.xlsx": ["Q3 budget.xlsx"], "export notes.txt to notes.pdf": ["notes.pdf"], "convert talk.pptx to talk.pdf": ["talk.pdf"],
                 "save report.odt and close it": ["report.odt"], "save this": [], "open a.txt": [],
-                "Build de.json from the list. The save label should read Speichern. The cancel label in de.json is Zurueck": ["cancel label in de.json"], "save it as Dr. Smith.docx": ["Dr. Smith.docx"], "don't save b.txt": []}.items():
+                "Build de.json from the list. The save label should read Speichern. The cancel label in de.json is Zurueck": ["cancel label in de.json"], "save it as Dr. Smith.docx": ["Dr. Smith.docx"], "don't save b.txt": [],
+                # what another part of the job is about is not saved, so nobody says of it that it is still the old one
+                "Put 950 into cell B2 and save the file, then move report.pdf from my downloads to my pictures and set a timer for 30 minutes": [], "Put 950 into B2, save it and copy offer.pdf to my desktop": [],
+                "Save the file and delete old.txt": [], "Save it, zip report.pdf": [], "Save the file, and print offer.pdf": [], "Write the total into B2 and save, then attach offer.pdf to the mail": [], "Save this and open notes.txt": [],
+                "Save the file, then rename report.pdf to march.pdf": [], "Save this as plan.txt and then copy photo.jpg to my pictures": ["plan.txt"], "Export this to costs.csv and then mail costs.csv to Ana": ["costs.csv"],
+                "Save it as a.docx and as a.pdf": ["a.docx", "a.pdf"], "Export the drawing as a.svg and b.png": ["a.svg", "b.png"], "Open notes.docx and save it as Salt and Pepper.docx": ["Salt and Pepper.docx"]}.items():
             self.assertEqual(files_kept.named(goal), names, goal)
 
     def test_only_the_file_he_wants_kept_is_owed(self):
