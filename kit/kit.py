@@ -144,7 +144,7 @@ def attempt(name, words):
 def taken():
     """Every step name that exists without it, and TerpPilot's own parts by their names."""
     own = {n: getattr(importlib.import_module(n), c) for n, c in hosts.ADDONS.items()}
-    return pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in own.values() for d in a.DO}, own
+    return pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more", "tell"} | {d for a in own.values() for d in a.DO}, own
 
 
 def optional(folder, has):
