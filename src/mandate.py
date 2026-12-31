@@ -101,7 +101,7 @@ CAN = {
     "teach": {LOOK: "blank", "*": "note"}, "lesson": {"note": "make note copy", "press": "do", "*": LOOK}, "skill": {"note": "make on off", "delete": "forget", "*": LOOK},
     # ---- his things in here, and what is only shown or said
     "list": {LOOK: "read lists has open", "*": "note"}, "pin": {LOOK: "list show there", "*": "note"}, "saved": {LOOK: "list how where", "edit": "put", "*": "note"},
-    "captions": {"edit": "save", "*": "view"}, "hearsay": {"*": "view"}, "listen": {"*": LOOK}, "draw": {"*": LOOK}, "guide": {"press": "do press", "*": LOOK}, "follow": {"*": LOOK},
+    "captions": {"edit": "save", "*": "view"}, "hearsay": {"*": "view"}, "listen": {"*": LOOK}, "draw": {"*": LOOK}, "guide": {"press": "do press slow", "*": LOOK}, "follow": {"*": LOOK},
     "play": {"*": "play"}, "weather": {"*": LOOK}, "agenda": {"*": LOOK},
 }
 # A kind has "" for an act that was left out. In these it reads, whatever "*" says
