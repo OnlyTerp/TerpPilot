@@ -69,7 +69,10 @@ def main(argv: list[str] | None = None) -> int:
             proc.terminate()
             proc.wait(timeout=3)
         except Exception:
-            pass
+            try:
+                proc.kill()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

@@ -556,8 +556,11 @@ _DOM_EXTRACT_JS = r"""
   }
   const bodyLow = (txt.text || '').toLowerCase();
   const pageEnded = (
-    /\btask\s+(?:ended|complete|completed|finished|over|passed|failed)\b/.test(bodyLow) &&
-    (/\bnext\s+task\b/.test(bodyLow) || /\bresults?\b/.test(bodyLow) || /\bsubmission\b/.test(bodyLow))
+    /\bthis\s+task\s+has\s+ended\b/.test(bodyLow) ||
+    (
+      /\btask\s+(?:has\s+)?(?:ended|complete|completed|finished|over|passed|failed)\b/.test(bodyLow) &&
+      (/\bnext\s+task\b/.test(bodyLow) || /\bresults?\b/.test(bodyLow) || /\bsubmission\b/.test(bodyLow) || elements.length === 0)
+    )
   );
 
   return {
