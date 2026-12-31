@@ -97,6 +97,8 @@ def plain():
     d = Doc(LIST); said = Desk(d).step(change="pears\napples\nfigs", to="apples\nfigs\npears"); check("the lines of the list as one change: all at once", d.t == ["To do", "apples", "figs", "pears", "Bye"], (d.t, said))
     d = Doc(LIST); said = Desk(d, "swap pears and figs").step(order=["figs", "apples", "pears"]); check("two lines change places", d.t == ["To do", "figs", "apples", "pears", "Bye"], (d.t, said))
     d = Doc(LIST, (1, 2, 3)); said = Desk(d).step(order=["apples", "pears"]); check("one line of the list is forgotten: nothing, and it is named", d.t == LIST and "figs" in str(said), (d.t, said))
+    d = Doc(LIST, (1, 2, 3)); d.plain = lambda r: ("bold",) if r == 0 else ("as usual",); said = Desk(d).step(order=["To do", "apples", "figs", "pears", "Bye"]); check("the title and the last line are given along and stay where they are: only the list is put in order", d.t == ["To do", "apples", "figs", "pears", "Bye"], (d.t, said))
+    d = Doc(LIST, (1, 2, 3)); said = Desk(d).step(order=["pears", "To do", "apples", "figs"]); check("the title would come into the list: nothing", d.t == LIST and isinstance(said, Exception), (d.t, said))
     d = Doc(LIST); d.plain = lambda r: (r,); said = Desk(d).step(order=["apples", "figs", "pears"]); check("lines that look different: nothing, and it is said", d.t == LIST and "look of their own" in str(said), said)
     d = Doc(LIST); said = Desk(d, "change pears to apples").step(change="pears", to="apples"); check("he says himself that a line is to be like another one: done", d.t[1] == "apples", (d.t, said))
     d = Doc(LIST); said = Desk(d, "remove pears and sort the rest").step(change="pears", to=""); check("he wants a line out: that is no step of the sorting", d.t[1] == "", (d.t, said))

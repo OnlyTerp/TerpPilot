@@ -2150,6 +2150,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         old = [text[i].strip("\r\x07") for i in places]
         if new == old:
             return "They are in that order already."
+        moves = [i for i, (a, b) in enumerate(zip(old, new)) if a != b]          # a title above the list or a line below it, given along and left in its place, is no matter of the order
+        places, old, new = (x[moves[0]:moves[-1] + 1] for x in (places, old, new))
         if len({(app.point(spots[i]) or ())[:2] for i in places}) > 1:
             raise Trouble("nothing was changed: some of those lines are points under other points, and in another order nobody could tell whose they are")
         looks_ = {app.plain(spots[i]) for i in places}
