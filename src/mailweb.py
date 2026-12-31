@@ -489,9 +489,9 @@ def sent_mail(sent, label):
 
 
 NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
-# A list or a colleague by one word, "all-staff". The words that a page puts there itself are nobody
-ALONE = re.compile(r"(?i)(?!(?:to|cc|bcc|an|für|von|from|de|da|para|à|a|cci|cco|ccn|subject|betreff|objet|asunto|assunto|oggetto|onderwerp|recipients?|empfänger|external|extern\w*|remove|draft|saved|send|sent|reply|forward|more|details|expand|collapse|close|"
-                   r"undo|edit|search|inbox|now|today|new|attach\w*|encrypt\w*|confidential|sensitivity|suggest\w*|options?|and|show|hide|unknown|loading|compose|message|email|mail)\W*$)[^\W\d_][\w.&'’+/-]{1,60}")
+FIELD = re.compile(r"(?i)(?:to|cc|bcc|cci|cco|ccn|an|à|a|para|aan|naar|do|dw|udw|till|til|kopia|kopie)\W*(?:recipients?|field|empfänger|destinatarios?|destinataires?|destinatari)?\W*")          # what a page calls the boxes for those who get it
+MORE_OF = re.compile(r"(?i)\+ ?\d+\b|\b\d+ (?:more|others?|weitere|andere|más|autres?|altri|mais|meer)\b")
+CONTROL = re.compile(r"(?i)(?:c?cc?|bcc|to|from|send|remove|show|hide|expand|collapse|type|more|discard|add|details|pop|open|schedule|close|minimi|full|attach|format|insert|delete|undo|edit|change|reply|forward|select|save|help|options|settings|confidential|toggle|print|new|exit)\b\w*")          # the page's own buttons beside those who get it
 _NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
 BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
 
@@ -931,7 +931,7 @@ class Mailweb:
         fits = lambda n: [p for p in who if mailstore.fits(n, mailstore.Person(*p))]
         missing, more = [n for n in names if not fits(n)], [p for p in who if not any(p in fits(n) for n in names)]
         if missing or len(more) > one:
-            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {mailstore.addressed(who)}, and he named only some of them") + ". Ask him who is to get it")
+            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {", ".join(mailstore.addressed([p])[0] for p in who)}, and he named only some of them") + ". Ask him who is to get it")
         if step.get("send"):
             return program.send(step) if program else self.send(step, window)
         return self.says(f"Your reply to {mailstore.everybody(who)} is written and not sent.")
@@ -949,6 +949,48 @@ class Mailweb:
         return name[1] if name and site(window.url)[0] == "google" else next((r["label"] for r in window.body if r["role"] in ("Header", "Text") and str(r.get("hint") or "").startswith(("hP", "heading"))), "") or \
             next((short(m["label"], 80) for m in mails(window) if m["row"]["selected"]), "")
 
+    def named(self, window, rows, about):
+        """Who gets it besides those with an address: ([what the page shows of them], is that all). rows: what stands over the text, about: the row of the subject.
+        An answer to several shows some by their names alone, a group by one word, and those that find no room as "+3 more". What cannot be read as a person stands there as it is."""
+        rows = [(r, words.shown(str((self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")).strip()) for r in rows]
+        near, typed = [], ("Edit", "ComboBox", "Document")
+        for r, text in reversed(rows):          # the lines right over the text, as long as each follows close on the next, and from there up no more: that is the mail he answers
+            if r["id"] == about or r["role"] in ("Header", "DataItem", "CheckBox"):
+                if r["id"] == about:
+                    near = []                   # what stands between the subject and the text is neither
+                    continue
+                break
+            if not text:
+                continue
+            anchored = any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near)
+            if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
+                break
+            near.insert(0, (r, text))
+        while near and not any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near):
+            near.pop()
+        out, whole = [], True
+        for r, text in near:
+            if MORE_OF.search(text) and len(text) < 40:
+                out, whole = out + [text], False
+            elif own(r):
+                if len(text) < 60 and not CONTROL.match(text) and (re.fullmatch(r"\S*\w-\w\S*", text) or NAMED.fullmatch(text) and all(w[:1].isupper() or w in ("de", "van", "von", "der", "la", "di", "bin", "al") for w in text.split())):
+                    out.append(text)
+            elif r["role"] in typed and text == (r["label"] or "").strip() or FIELD.fullmatch(text):
+                continue                        # an empty field, or only its name
+            else:
+                for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", re.sub(r"(?i)^(?:to|cc|bcc|an) ?: ?", "", text))):
+                    x = x.strip(" <>\"'\t|")
+                    x = x if "(" in x else x.strip(")")
+                    if not re.search(r"\w", x) or FIELD.fullmatch(x) or len(x.split()) > 3 and x[-1] in ".!?":          # "No messages matched your search."
+                        continue
+                    if len(x) > 80 or len(x.split()) > 8:
+                        whole = False
+                    else:
+                        out.append(x)
+        return out, whole
+
+    whole = True                                # could everybody who gets the draft be read
+
     def draft(self, window):
         """The mail that is being written: everybody it goes to, what it is about, and its text. Read from the page each time, never from memory."""
         box = self.editor(window)
@@ -956,23 +998,19 @@ class Mailweb:
             raise Trouble("no mail is being written here")
         rows = [r for r in window.body if r["web"]]
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who, head = rows[max(0, at - 40):at], "", [], []
+        above, about, who, subject = rows[max(0, at - 40):at], "", [], None
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
-            head.insert(0, (r, text))
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
-                about = text
+                about, subject = text, r["id"]
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
-                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip()) or ALONE.fullmatch(x.strip())]
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
-        near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
-        for r, text in head:
-            if mailstore.PEOPLE.search(text):
-                near = True
-            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;")) or ALONE.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
-                who.append((text.strip(" ,;"), ""))
+        beside = lambda r: r["at"][2] <= box["at"][0] or r["at"][0] >= box["at"][2]          # the list of mails and the folders, left of it
+        others, self.whole = self.named(window, [r for r in rows[max(0, at - 400):at] if not beside(r) or r["at"] == box["at"]], subject)
+        who += [(x, "") for x in others if x not in [n for n, _ in who]] if who else []
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(getattr(window, "all_of", window.value_of)(box) or "").strip()
 
@@ -1005,6 +1043,7 @@ class Mailweb:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text:
             raise Trouble("there is no text in it yet, so I did not send it")
+        whole = self.whole
         here = base(window.url)
         place = "gmail" if site(here)[0] == "google" else "outlook"
         sent = here + ("#sent" if place == "gmail" else "sentitems")
@@ -1016,10 +1055,11 @@ class Mailweb:
             if delivery:
                 delivery.approve(True, ticket.warning)
             else:
-                self.ask(f"Send your email to {mailstore.addressed(who)}" + ticket.warning, f'"{about or "no subject"}": {text}')
+                to, all_ = mailstore.addressed(who)
+                self.ask(f"Send your email to {to}" + ticket.warning, "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}')
         before = self.among_sent(window, sent)
         now = window.steady()
-        if base(now.url) != here or self.draft(now) != draft:
+        if base(now.url) != here or self.draft(now) != draft or self.whole != whole:
             raise Trouble("the mail changed while I asked, so it was not sent")
         box, below = self.editor(now), None
         for r in now.body[next(n for n, r in enumerate(now.body) if r["id"] == box["id"]):]:
@@ -1317,7 +1357,7 @@ class Mailweb:
             if not to:
                 raise Trouble("I do not find the line for who gets it. The draft is still open")
             window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
-        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0]} == {m.casefold() for _, m in who}, 4)
+        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0] if m} == {m.casefold() for _, m in who}, 4)
         if not got:
             raise Trouble("the address does not stand there as it should. The draft is still open")
         if text:
