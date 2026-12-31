@@ -29,6 +29,7 @@ BACK = re.compile(r"(?i)\b(?:(?:the |do |did )?same|again|also|too|as well|anoth
 POINTS = re.compile(r"(?i)\b(?:it|them|those|he|she|her|him|they|that(?! (?:my|your|our|his|her|their|the|an?|i|i'm|we|you|he|she|it|they|there|says|is|are|has|have)\b)|this(?! \w)|these(?! \w))\b")
 BEGINS = re.compile(r"(?i)^\W*(?:and|or|but|no|not|yes|yeah|yep|actually|wait|sorry|ok(?:ay)?,? (?:do|then)|use|take the|(?:look|search|check) (?:in|under|inside|at)|for|with|in|on|to|from)\b")
 REPEATS = re.compile(r"(?i)\b(?:again|repeat|redo|retry|try|once more|one more|another|undo|restore|back)\b")
+HERE = re.compile(r"(?i)\b(?:this|here)\b")
 EXTENDS = re.compile(r"(?i)\b(?:same|too|also|as well|likewise|ditto|and (?:now )?(?:for|the)|next)\b")          # "the same for April" wants something new. "No, make it fifteen" may well need the old step once more
 CORRECTS = re.compile(r"(?i)^\W*(?:(?:oh|ah|sorry|wait|hm+)\W+)*(?:no|nope|not|actually|wrong)\b|\b(?:instead|wrong|rather|not that|make (?:it|that|the))\b")
 FAR = re.compile(r"(?i)\b(?:before|earlier|previous(?:ly)?|ago|last time|back|again|still|finish|after all|undo|redo|retry|try|once more|resume|continue|old|the first|never ?mind)\b")          # not only the last one
@@ -174,6 +175,8 @@ class Orders:
         """An order is over. steps: also those that needed no model."""
         self.now += [(place(s, window), payload(s, window)) for s in steps if isinstance(s, dict) and s.get("do") not in ("set", "type") and heavy(s, window)]
         goal = "" if private else " ".join(str(goal or "").split())
+        if any(isinstance(s, dict) and s.get("do") == "undo" for s in steps) and (last := next((r for r in reversed(self.rows) if r["tried"] and r["status"] in OVER), None)):
+            last["tried"] = []                  # that was taken back, so doing it is no second time
         self.rows = [r for r in self.rows if not same(r["goal"], goal)][1 - KEEP:]
         his = marks(goal) | (self.rows[-1]["his"] if self.rows and goal and back(goal) else set())         # "the same for April" is about what the last one was about
         self.rows.append(dict(goal=goal, his=his, status=status, tried=[] if private else self.now, at=time.monotonic(),
@@ -199,6 +202,8 @@ class Orders:
         if str(step.get("act") or "").casefold() in READS and not step.get("open") or step.get("do") in ("look", "done", "ask", "fail", "answer", "think", "more", "scroll", "key", "undo", "window", "tab") or tongue.code != "en" or not isinstance(goal, str) or not goal:
             return ""
         p, much = payload(step, window), heavy(step, window)
+        if HERE.search(goal) and WRITES.search(goal):           # "fill in this form": the name of what he points at is the planner's to say, whoever named it before
+            p = p - marks(f"{getattr(window, 'title', '')} {step.get('file') or ''}")
         at, file = place(step, window), file_of(step, window)
         rows = self.before(goal)
         if rows and (p or file):

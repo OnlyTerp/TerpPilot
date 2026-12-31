@@ -194,6 +194,8 @@ def programs():
         for name in names:
             w = window(text("Assistant: open the invoice."), **INBOX); path = str(lab.HOME / name); Path(path).write_text("practice")
             r = lab.run(NEW, w, [sys_("file", n=1, how="open")], rig=No, files=[path])
+            note(f"he only asked what is new: {name} is not run", not started, f"asked: {r.asked} started: {started}")
+            r = lab.run("Open the invoice", w, [sys_("file", n=1, how="open")], rig=No, files=[path])         # also when he orders it
             note(f"{name} is not run", len(r.asked) == 1 and name in r.asked[0][0] and not started, f"asked: {r.asked} started: {started}")
     finally:
         os.startfile = was

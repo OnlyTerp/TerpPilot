@@ -51,7 +51,7 @@ def namesakes():
     """scan.pdf from two folders into a third: the second must not take the place of the first."""
     one, two, other, to = put("twins/a/scan.pdf", b"one"), put("twins/b/Scan.pdf", b"two"), put("twins/b/other.pdf"), OUT / "twins/to"; to.mkdir()
     asked, seen = [], []; s = system.System.__new__(system.System); s.fresh, s.newer, s.home, s.kept, s.halt = 0, lambda: None, None, dict(done=[]), False
-    s.host = Fake(said="move them to my documents", order="move them to my documents", approve=lambda what, item="": asked.append(what) or True); s.files = Fake(dirty=set(), places=dict(documents=[to]), where=lambda name: [to])
+    s.host = Fake(said="move them to my documents", order="move them to my documents", approve=lambda what, item="": asked.append(what) or True); s.files = Fake(dirty=set(), places=dict(documents=[to]), where=lambda name: [to]); s.host.system = s
     s.save, real, system.recycle = lambda: None, system.recycle, lambda *p, **k: seen.append(p)           # nothing of this may ever reach his bin
     try:
         for how in ("move", "copy"):
@@ -126,7 +126,7 @@ def suffix_reserved():
     s = system.System.__new__(system.System)
     s.fresh, s.home, s.kept, s.halt, s.save = 0, None, dict(done=[]), False, lambda: None
     s.host = Fake(said="copy them to documents", order="copy them to documents", approve=lambda *a: asked.append(a) or True)
-    s.files = Fake(dirty=set(), places=dict(documents=[to]), where=lambda name: [to])
+    s.files = Fake(dirty=set(), places=dict(documents=[to]), where=lambda name: [to]); s.host.system = s
     s.found = s.every = [str(first), str(second)]
     original, system.recycle = system.recycle, lambda *p, **k: recycled.append(p)
     try:

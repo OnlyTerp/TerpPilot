@@ -416,7 +416,7 @@ class Files(unittest.TestCase):
         part.host, part.windows = Fake(terppilot=None, desktop=Fake(starting=lambda since: False)), lambda: []
         for exe, name, want in ((r"C:\LibreOffice\program\scalc.exe", "list.csv", "--infilter="), (r"C:\Office\EXCEL.EXE", "list.csv", ""), (r"C:\LibreOffice\program\scalc.exe", "NOTES.txt", "")):
             with patch.object(system, "registered", lambda path: exe), patch.object(system.os, "startfile", lambda *a: started.append(a)), patch.object(system, "until", lambda *a: False), \
-                    patch.object(system, "born", lambda *a: [1]), patch.object(system.os.path, "isfile", lambda x: True):
+                    patch.object(system, "born", lambda name, *a: [] if name == "openwith.exe" else [1]), patch.object(system.os.path, "isfile", lambda x: True):
                 part.open(str(self.shop / name))
             got = started.pop()
             self.assertEqual((got[0], want in got[-1]) if want else got, (exe, True) if want else (str(self.shop / name),))

@@ -637,7 +637,7 @@ def pending_skill_pages():
         with patch.object(parts, "NOW", parts.read(said={})), patch.object(parts, "asked", return_value=""), \
                 patch.object(skills, "data", side_effect=lambda path: disk.get(path, {})), patch.object(pc, "keep", side_effect=lambda path, text: disk.update({path: json.loads(text)})):
             p = pilot.TerpPilot(Driver(page), brain, lambda *a, **k: False)
-            host = p.host = Fake(data=x.folder, desktop=desk, terppilot=p, said=goal, quick=lambda *a: None, system=Fake(selected=lambda w: ""),
+            host = p.host = Fake(data=x.folder, addons={}, desktop=desk, terppilot=p, said=goal, quick=lambda *a: None, system=Fake(selected=lambda w: ""),
                                  push=lambda **k: None, log=lambda *a, **k: None, approve=lambda what, *a, **k: asked.append(what) or True)
             s = host.skills = skills.Skills(host)
             s.there = lambda: [x]
@@ -690,6 +690,7 @@ def whole():
     s = app.host.skills; s.yes.clear(); s.using = None; page.rows[1]["value"] = "hello"
     r, asked, told = one("use my release notes skill here", [open_, write, done], page, lambda p: app.stop() or True)       # his yes comes after his stop
     check("he says stop while the card is there: it is a no, nothing is written and nothing remembered", r["status"] != "done" and page.rows[1]["value"] == "hello" and len(told) == 1 and not s.yes and not s.page, (r, told, s.yes))
+    app.terppilot.ledger.orders.forget()        # that he stopped it a moment ago is another matter: earlier_test.py has that
     r, asked, told = one("write hi", [dict(do="set", id=1, value="hi"), dict(open_, act="open"), dict(do="done", expect=[dict(id=1, value="hi")], say="ok")], page)
     check("opened in the middle of a job: what is done already stays done and is told, and opening it once more costs no further question", r["say"] == "ok" and len(told) == 2 and 'set 1 "hi"\n\nThe window now' in told[1] and "<skill>" in told[1], (r, told[1:]))
     soak.how(steps=[dict(do="set", id=1, value="hi"), dict(do="done", expect=[dict(id=1, value="hi")], say="ok")]); page.rows[1]["value"] = "hello"; heard = iter(["", "", "write hi with my release notes skill"]); n = len(soak.got("claude"))
@@ -1065,7 +1066,7 @@ def claude():
 
     def run(goal, window):
         still(window); asked = []; h.asked.clear(); s.using = None; h.terppilot = L = pilot.TerpPilot(Driver(window), planner, lambda what, item="": asked.append(what) or False)
-        h.owner, h.quick, h.private, h.system, h.draw, L.host = lambda do: s if do == "skill" else None, lambda *a: None, lambda: None, Fake(selected=lambda w: ""), Fake(touch=lambda *a, **k: None, untouch=lambda: None), h
+        h.addons, h.owner, h.quick, h.private, h.system, h.draw, L.host = {}, lambda do: s if do == "skill" else None, lambda *a: None, lambda: None, Fake(selected=lambda w: ""), Fake(touch=lambda *a, **k: None, untouch=lambda: None), h
         desk = Fake(describe=lambda w: "", current=lambda: window, go=lambda url, *a: window.did.append("went to " + url) or window, tab=lambda *a: window, open=lambda a: window, view=lambda *a: window, windows=lambda: [], rolling=lambda: False)
         t = time.perf_counter(); r = L.run(goal, window, 6, desk); return r, asked, round(time.perf_counter() - t, 1)
     notes = lambda r, w: w.rows[2]["value"].startswith("WHAT CHANGED FOR YOU")

@@ -1247,7 +1247,7 @@ class Arrival(unittest.TestCase):
 
     def test_save_as_and_download_verify_and_remember_the_exact_file(self):
         p = pickers.Pickers(self.r.host)
-        p.open = lambda *a: Fake(box=1, type=None)
+        p.open = lambda *a: Fake(at=1, box=1, type=None)
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'forest')
         goal = self.r.L.order = 'Save as Pine Grove.txt on the desktop'
         with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
@@ -1265,7 +1265,7 @@ class Arrival(unittest.TestCase):
 
     def test_a_short_save_never_counts_as_the_whole_document(self):
         p = pickers.Pickers(self.r.host)
-        p.open = lambda *a: Fake(box=1, type=None)
+        p.open = lambda *a: Fake(at=1, box=1, type=None)
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'pine')
         self.r.L.order = 'Save this as Letter to Mom.txt on my desktop'
         with patch.object(pickers.saves, 'written', lambda h: 'pine woods'), patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
@@ -1276,7 +1276,7 @@ class Arrival(unittest.TestCase):
 
     def test_save_and_download_cannot_substitute_a_neighbor(self):
         p = pickers.Pickers(self.r.host)
-        p.open = lambda *a: Fake(box=1, type=None)
+        p.open = lambda *a: Fake(at=1, box=1, type=None)
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'')
         self.r.L.order = 'Save as pine.txt on the desktop'
         with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):

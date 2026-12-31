@@ -4125,7 +4125,7 @@ More: screenshots, one app's sound, lock or restart, tidy a folder, move, rename
                 for p in asks:                  # Windows has a program for it all the same
                     with contextlib.suppress(psutil.Error):
                         p.kill()
-                subprocess.Popen([exe, path])
+                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
             until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)

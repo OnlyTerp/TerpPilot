@@ -220,6 +220,30 @@ class Rules(unittest.TestCase):
         self.assertNotIn("481223", str(o.rows))
 
 
+class Again(unittest.TestCase):
+    STEP = dict(do="pdf", act="fill", file="lease")
+
+    def orders(self, *said):
+        o = earlier.Orders()
+        for goal, status, steps in said:
+            o.note(goal, status, steps=steps)
+        return o
+
+    def test_what_was_taken_back_can_be_ordered_again(self):
+        fill = "Fill in the lease, my name is Ada", "done", [self.STEP]
+        again = "Fill in the form, my name is Ada"
+        self.assertTrue(self.orders(fill).left(self.STEP, None, again))
+        self.assertFalse(self.orders(fill, ("undo that", "done", [dict(do="undo")])).left(self.STEP, None, again))
+        self.assertTrue(self.orders(fill, ("Sign the lease", "declined", [dict(self.STEP, act="sign")])).left(dict(self.STEP, act="sign"), None, again))
+
+    def test_what_lies_in_front_is_his_to_point_at(self):
+        fill = "Fill in the lease, my name is Ada", "done", [self.STEP]
+        front = Fake(title="Lease.pdf - Reader", rows={})
+        self.assertFalse(self.orders(fill).left(self.STEP, front, "Fill in this form, my name is Bo"))
+        self.assertFalse(self.orders(fill, ("Sign the lease", "declined", [dict(self.STEP, act="sign")])).left(self.STEP, None, "Fill in this form, my name is Bo"))
+        self.assertTrue(self.orders(fill).left(self.STEP, front, "Open the calculator"))
+
+
 class Answers(unittest.TestCase):
     """A question about a job of several parts is open. A whole order of its own closes it, and only what fits the question answers it."""
     JOB = "Open the contract for Hartwell in the client folder, change the end date to June, then save it as a PDF"

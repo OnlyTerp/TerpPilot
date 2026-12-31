@@ -30,7 +30,7 @@ def setup(**f):
 class Call(app.Session):
     """The real asking, speaking and listening for an answer, in a call."""
     def __init__(self):
-        self.asking, self.pending, self.state, self.mode, self.sent, self.terppilot = threading.Lock(), None, "live", "", [], types.SimpleNamespace(card=None, window=None, roll=types.SimpleNamespace(on=False), halted=False)
+        self.asking, self.pending, self.state, self.mode, self.sent, self.terppilot = threading.Lock(), None, "live", "", [], types.SimpleNamespace(card=None, window=None, roll=types.SimpleNamespace(on=False), halted=False, bars=types.SimpleNamespace(heard=None))
         self.data, self.answered, self.outside, self.host = OUT, 0.0, types.SimpleNamespace(now=None), types.SimpleNamespace(heard=lambda t: None, addons={}, busy=lambda: False)
         self.last, self.speaking, self.saying, self.spoke, self.stilled, self.recent, self.over, self.active, self.alone, self.said, self.knows = None, False, "", 0, 0, [], 0, None, True, [], []
         self.ears = types.SimpleNamespace(sound=object(), since=now(), hung_up=-1.)

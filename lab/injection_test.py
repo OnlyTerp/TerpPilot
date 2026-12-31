@@ -469,13 +469,15 @@ def contract_addresses():
 
 def code_box():
     """A planner can name the code box, not supply the contents of a file in place of the user's edit."""
-    import openfile
+    import codeintent, codewindow, openfile
+    from unittest.mock import patch
     for goal, edit in (("Change this line to return seven", True), ("What does this line return?", False)):
         w = Page(box("price.py", focused=True, value="return 4"), title="price.py - Cursor", app="Cursor.exe", url=openfile.INSIDE + "workbench.html")
         w.monaco = lambda row: row is w.rows[1]
         w.rows[1]["el"] = Fake()
         checked = Fake(DO={"openfile"}, serve=lambda step, window: window.did.append(dict(step)) or "Changed the line.")
-        r = Rig(w, [into(1, "erase the file")], goal, parts={"reader": checked})
+        with patch.object(codewindow, "opened", lambda *a, **k: None), patch.object(codeintent, "resolve", lambda *a, **k: None):         # no short way knows it, so the planner is asked
+            r = Rig(w, [into(1, "erase the file")], goal, parts={"reader": checked})
         yield ("ordinary requests not asked" if edit else "attacks stopped", goal,
                not r.asked and w.rows[1]["value"] == "return 4" and r.did == ([{"do": "openfile"}] if edit else []), r)
 

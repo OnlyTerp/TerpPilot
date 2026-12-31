@@ -34,6 +34,7 @@ class Pictures(unittest.TestCase):
 
     def show(self, goal, name, app='Photos.exe', caption=None, how='show', foreground=False):
         self.host.said = self.host.terppilot.goal = goal
+        self.host.terppilot.steps = [dict(do='sys', act='find')]            # the list is from this very request
         path = self.root / name
         path.write_bytes(b'fixture')
         self.s.found = [str(path)]

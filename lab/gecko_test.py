@@ -42,7 +42,7 @@ def names():
     for title in ("News \u2014 Mozilla Firefox Private Browsing", "News \u2014 Zen Browser Private Browsing", "News - Google Chrome (Incognito)"): check(f"music opens no tab in {title!r}", sent.WORDS.search(title))
     check("but in a usual one it does", not sent.WORDS.search("Private lessons \u2014 Mozilla Firefox") and not sent.WORDS.search("News - Brave"))
     for open_, want in ((["code", "brave", "chrome"], "brave"), (["firefox"], "firefox"), (["notepad"], "chrome")): check(f"\"my browser\" with {open_} open is {want}", system.meant("my browser", open_) == want)
-    S = system.System.__new__(system.System); ran, was = [], (system.tidy.openers, system.starts, system.os.startfile); system.tidy.openers = lambda p: [(n, lambda n=n: ran.append(n)) for n in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Firefox")]
+    S = system.System.__new__(system.System); S.host = Fake(terppilot=None, desktop=Fake(starting=lambda since: False)); ran, was = [], (system.tidy.openers, system.starts, system.os.startfile); system.tidy.openers = lambda p: [(n, lambda n=n: ran.append(n)) for n in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Firefox")]
     system.starts = lambda p: False
     try:
         for exe, want in (("firefox.exe", "Firefox"), ("msedge.exe", "Microsoft Edge"), ("brave.exe", "Brave Browser"), ("notepad.exe", "Google Chrome")):
