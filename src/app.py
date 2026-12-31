@@ -7965,7 +7965,7 @@ class Server:
     def current_settings(self):
         """Tell Settings what works now without saving a fallback over the user's choice."""
         issues = {}
-        shown = dict(self.settings, startup=atlogin.on(), keyissues=issues, wakes=[*addressed.WAKES])
+        shown = dict(self.settings, startup=atlogin.on(), keyissues=issues, wakes=[*addressed.WAKES], voices_off=bool(onlyhis.hisvoice.fault))
         def explain(setting, chosen, active, conflict):
             why = "could interfere with AltGr on one of your keyboards" if conflict else "is unavailable"
             issues[setting] = f"{chosen} {why}. " + (f"Using {active}." if active else "No shortcut is active. Pick another key.")

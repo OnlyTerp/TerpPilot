@@ -49,14 +49,18 @@ def network():
     return lambda sound: run.run(None, {name: voiceprint.features(sound)[None]})[0][0]
 
 
-@functools.cache
+fault = ""                                      # what lacks() found last
+
+
 def lacks():
-    """Why voices cannot be told apart here, or nothing. Then all is as it was before there was any of this, and doctor.py says so."""
+    """Why voices cannot be told apart here, or nothing. Then nobody is surely he, so what changes something waits for "Hey Terp" or a click. It looks again each time: the file may be back."""
+    global fault
     try:
         network()
+        fault = ""
     except Exception as e:                      # no onnxruntime, a file that is missing or another one
-        return str(e)[:200] or type(e).__name__
-    return ""
+        fault = str(e)[:200] or type(e).__name__
+    return fault
 
 
 def sound(data):
@@ -75,10 +79,10 @@ def voiced(sound):
 
 def place(sound):
     """(its 192 numbers, how many seconds of voice they are from), or nothing: too short, or the network does not run here."""
+    if lacks():
+        return None
     long = voiced(sound)
     if long < LEAST:
-        return None
-    if lacks():
         return None
     got = network()(sound[:int(MOST * RATE)])
     size = float(np.linalg.norm(got))

@@ -94,7 +94,7 @@ class OnlyHis:
 
     @property
     def on(self):
-        return self.voices is not None and wants["orders"] != "anyone" and not hisvoice.lacks()
+        return self.voices is not None and wants["orders"] != "anyone"
 
     def over(self):
         """The call has ended."""
@@ -105,6 +105,8 @@ class OnlyHis:
     # ---- whose was it ------------------------------------------------------
     def who(self, got):
         """"his", "other", "unsure", or "new": nobody was ever learned here."""
+        if hisvoice.fault:
+            return "unsure"
         if not self.voices.known():
             return "new" if not self.called else "his" if got and self.called.like(got) >= self.called.limit else "unsure"
         return self.voices.says(got, wants["orders"] == "added") or "unsure"
@@ -355,7 +357,7 @@ class OnlyHis:
                 self.waiting[2].set()
             self.waiting = held = text, time.perf_counter(), gone, hisvoice.one(some)
         s.log("not sure", who=who)
-        say = f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"Was that you? Say {self.named()}, and I do it."
+        say = f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"I can't tell voices apart on this PC right now. Say {self.named()}, and I do it." if hisvoice.fault else f"Was that you? Say {self.named()}, and I do it."
         if time.monotonic() - self.nagged > NAGS:
             self.nagged = time.monotonic()
             s.speak(say)
@@ -491,7 +493,7 @@ class OnlyHis:
                 threading.Thread(target=self.chooses, daemon=True).start()
                 return "Click Yes, and I take orders from anyone."
             self.s.choose_orders("me")
-            return "Only your voice gives orders now."
+            return f"I can't tell voices apart on this PC right now. Until I can, whatever changes something waits for {self.named()} or a click." if hisvoice.lacks() else "Only your voice gives orders now."
         if LEARN.fullmatch(said):
             return self.begins("")
         if m := LETS.fullmatch(said):
@@ -513,6 +515,8 @@ class OnlyHis:
             self.s.choose_orders("anyone")
 
     def begins(self, name):
+        if hisvoice.lacks():
+            return "I can't learn a voice right now: a file for it is missing or damaged. Run update.cmd in the TerpPilot folder."
         def asks():
             what = f"Let {name} give orders" if name else "Learn your voice"
             if not self.s.wanted(what, f"{name or 'You'} read three short sentences aloud. Only numbers are kept, on this PC, locked to your Windows account." if not name else f"{name} reads three short sentences aloud. Only numbers are kept, on this PC, locked to your Windows account.", once=True, press=True):

@@ -206,6 +206,10 @@ def vowel(high, forms): return sum(np.sin(2 * np.pi * high * k * t + k) * sum(np
 a, b, c = (hisvoice.place(x) for x in (vowel(110, (600, 1100, 2500)), vowel(112, (610, 1090, 2480)), vowel(230, (850, 1900, 3100)))); check("the file is there and runs: two alike sounds are nearer than two that are not", a and a[0].shape == (192,) and a[0] @ b[0] > a[0] @ c[0], a and (a[0] @ b[0], a[0] @ c[0]))
 check("a click is no voice", hisvoice.place(np.r_[np.zeros(4000), np.ones(100), np.zeros(4000)].astype(np.float32) * .5) is None)
 at = P(); [hisvoice.place(vowel(110, (600, 1100, 2500))) for _ in range(5)]; print(f"INFO 2 s of voice: {200 * (P() - at):.0f} ms")
-real = hisvoice.SHA; hisvoice.SHA = "0" * 64; hisvoice.network.cache_clear(); hisvoice.lacks.cache_clear(); s = session(True)
-check("another file in its place is not used: it says so, and orders are as they were before", "not the file" in hisvoice.lacks() and not s.only.on); hisvoice.SHA = real; hisvoice.network.cache_clear(); hisvoice.lacks.cache_clear(); check("  with the right one it is on", s.only.on)
+real = hisvoice.SHA; hisvoice.SHA = "0" * 64; hisvoice.network.cache_clear(); check("another file in its place is not used, and it says so", "not the file" in hisvoice.lacks() and hisvoice.place(vowel(110, (600, 1100, 2500))) is None)
+hisvoice.place = lambda sound: hisvoice.lacks() and None
+s = session(); says(s, HE, "Call your mother."); check("  nobody is surely he then: what changes something waits, and he hears why", orders(s) == [] and any("can't tell voices apart" in x for x in s.told))
+s = session(); says(s, HE, "What time is it in Tokyo?"); check("  a question is answered as ever", orders(s) != [])
+s = session(); check("  no promise that only his voice counts, and nothing is learned", "Only your voice" not in s.onlyhis.asked("Only listen to me.") and "can't learn" in s.onlyhis.asked("Learn my voice.") and not s.asks); onlyhis.wants["orders"] = "me"
+hisvoice.SHA = real; check("  with the right file back it works again, without a new start", hisvoice.lacks() == "" and "Only your voice" in s.onlyhis.asked("Only listen to me."))
 print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))
