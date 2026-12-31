@@ -10,6 +10,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import mailapp, mailstore, mailweb, pilot
+from outcome import Outcome
 from pc import Trouble
 good = bad = 0
 NOW = dt.datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
@@ -271,6 +272,7 @@ def orders():
         def serve(step, window):
             acts.append(step.get("act", step["do"]))
             p.told.append("Read back the change")
+            return Outcome("done", "Read back the change", "read back")
         p.serve = serve
         p.later = lambda hit, page, desktop, end, *a: acts.append(hit.kind) or end("done", hit.name, quick=True)
         window.did.clear()
@@ -311,6 +313,7 @@ def orders():
             (web.serve if not browser and step["do"] in ("mail", "event") else receipt)(step, page)
             p.steps.append(dict(step, ms=1))
             p.served += 1
+            return Outcome("done", p.report, "read back")
         p.serve = serve
         window.did.clear()
         result = p.run(goal, window, desktop=desktop)
@@ -345,7 +348,7 @@ def one_box(box, given=True):
     host = Fake(terppilot=me, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None))
     web = Fake(host=host, terppilot=me, senders=lambda s: [s["from"]] if s.get("from") else [], of=lambda s: (s.get("from", ""), ""), says=lambda t: t, ask=lambda what, item="", lines=(): (asked.append((what, list(lines))), at.then(at)))
     b = mailapp.Bird(web); b.files_ = Fake(there=lambda: True, mails=lambda who="": [m for m in box if not who or who in (m.mail, m.name)], people=lambda: [])
-    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None
+    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None; b.tabs = lambda: iter([b.main()])
     line = lambda m: f"{m.name} <{m.mail}>, {m.subject}, {m.at:%H:%M}"
     b.rows = lambda tab: [mailapp.re.match(r"(.*?)(?: <(.+?)>)?, (.*)", line(m)) for m in at.lies] if len(at.lies) > 1 else []
     b.head = lambda tab: (at.lies[0].name, at.lies[0].mail, at.lies[0].subject, f"{at.lies[0].at:%H:%M}") if len(at.lies) == 1 else None
@@ -400,14 +403,16 @@ def pages():
     for url in ("https://mail.google.com/mail/u/0/#inbox/x", "https://outlook.live.com/mail/0/inbox", "https://calendar.google.com/calendar/u/0/r/week"):
         mailweb.page.address = lambda hwnd: url
         try:
-            def touched(*a, **k): raise AssertionError("pressed")
-            w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, steady=touched); w.read = lambda: w
-            host = Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", order="", said="", addons={}, approve=touched, desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9)], shy=lambda h: False))
+            def touched(*a, **k): raise Trouble("this was for the page")
+            w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, chord=touched, visit=touched, find=lambda *a: None, doc=None); w.read = w.steady = lambda: w
+            host = Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", order="", said="", addons={}, approve=touched, system=Fake(files=Fake(where=lambda n: [SCRATCH], places=dict(downloads=[SCRATCH]))), desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9)], shy=lambda h: False))
             m = mailweb.Mailweb(host); program = Fake(EXE={"thunderbird.exe"}, there=lambda: True, private=lambda: False, serve=lambda *a: "PROGRAM", move=lambda *a: "PROGRAM", send=lambda *a: "PROGRAM", reply=lambda *a: "PROGRAM", draft_now=lambda: None)
             m.app.bird, m.app.outlook = program, Fake(EXE={"outlook.exe"}, there=lambda: False)
             for act in ("send", "write", "forward", "redo", "archive", "files", "unread"):
-                got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} reaches no program and presses nothing on an empty page", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got)
-            m.terppilot.goal = "Move the budget meeting to 5"; got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w); check(f"{url[8:22]}: no entry is moved in a program, and none is made of that", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got); m.terppilot.goal = ""
+                got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} is for the page alone and reaches no program", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got)
+            m.terppilot.goal = "Move the budget meeting to 5"
+            with patch("dayplan.serve", touched): got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w)
+            check(f"{url[8:22]}: no entry is moved in a program, and none is made of that", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got); m.terppilot.goal = ""
             check(f"{url[8:22]}: the planner hears nothing of a program", "Thunderbird" not in m.fits("Move the budget meeting to 5 and send it to Tom"), m.fits("Move the budget meeting to 5 and send it to Tom"))
             for said in ("send it", "archive this", "save the attachments to invoices", "mark this unread"):
                 step = m.quick(said, w); got = says(m.serve, dict(step), w) if step else "NO: "; check(f"{url[8:22]}: {said!r} is for the page or the brain, never for a program", "PROGRAM" not in str(got) and str(got).startswith("NO: "), (step, got))

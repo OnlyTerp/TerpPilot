@@ -508,6 +508,14 @@ def both(said):
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
+def to_line(r, text):
+    """Does this belong to the lines for who gets a draft: their name, their box, or addresses with nothing but names beside them? "Or write to bob@home.example if ..." in the text of a mail does not."""
+    if FIELD.fullmatch(text) or r["role"] in ("Edit", "ComboBox", "Document") and FIELD.fullmatch(r["label"] or ""):
+        return True
+    bare = [x for x in re.findall(r"([^<>()@;,:]*) (?=[\w.+'-]+@)", text) if any(w[:1].islower() and w not in ("de", "van", "von", "der", "la", "di", "bin", "al", "to", "cc", "bcc", "an") for w in x.split())]
+    return bool(mailstore.PEOPLE.search(text)) and not bare and all(len(x.split()) < 6 for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", text)))
+
+
 YES_NO = dict(accept=re.compile(r"(?i)^(?:yes|accept|annehmen|zusagen|ja|sí|aceptar|oui|accepter|sì|accetta)$"), maybe=re.compile(r"(?i)^(?:maybe|tentative|vielleicht|mit vorbehalt|tal vez|provisional|peut-être|provisoire|forse|provvisorio)$"), decline=re.compile(r"(?i)^(?:no|decline|absagen|ablehnen|nein|rechazar|non|refuser|rifiuta)$"))
 VERBS = dict(accept="Accept", maybe="Accept tentatively", decline="Decline")
 
@@ -694,12 +702,12 @@ class Mailweb:
                     raise Trouble("he said not to send it, so it is still a draft")
                 marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
                 marks and step.__dict__.update(marks)          # what mandate.py says about it
-            act = step.get("act")
+            act, self.card_comes = step.get("act"), step.get("send") is True
             files = act == "attach" or any(k in step for k in ("attach", "files", "attachments"))
             if files and act in ("attach", "write", "reply", "forward", "copy", "send", "redo"):
                 if not mailfiles.sending(self.host.order):
                     step = sentproof.carry(step, dict(step, send=False, act="attach" if act == "send" else act))
-                    act = step["act"]
+                    act, self.card_comes = step["act"], False
                 if step.get("in") and step.get("name"):
                     return self.connected(step, window)
                 if act not in ("attach", "send"):
@@ -896,8 +904,10 @@ class Mailweb:
             return not about or flat(about[1]) != flat(name[1])
         return not about or not any(flat(about[1]) in flat(m["label"]) for m in mails(window) if m["row"]["selected"])
 
+    card_comes = False                          # is this order to be sent as well? Then that question names who gets it and all of its text, and one is enough
+
     def reply(self, step, window):
-        text, asked = str(step.get("text") or "").replace("\r", "").strip(), bool(step.get("send"))          # what is sent is asked with who gets it and all of its text
+        text, asked = str(step.get("text") or "").replace("\r", "").strip(), self.card_comes
         if not text:
             raise Trouble("a reply needs its text")
         if any(self.of(step)):
@@ -975,14 +985,17 @@ class Mailweb:
                     near = []                   # what stands between the subject and the text is neither
                     continue
                 break
+            if own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")):
+                break                           # over it stands the mail that he answers
             if not text:
                 continue
-            anchored = any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near)
+            anchored = any(to_line(x, t) for x, t in near)
             if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
                 break
             near.insert(0, (r, text))
-        while near and not any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near):
-            near.pop()
+        first = next((r["at"] for r, text in near if to_line(r, text)), None)
+        while near and (not first or not to_line(*near[0]) and (near[0][0]["at"][3] <= first[1] or near[0][0]["at"][1] >= first[3])):
+            near.pop(0)                         # what stands over the first of these lines is the text of the mail that he answers
         out, whole = [], True
         for r, text in near:
             if MORE_OF.search(text) and len(text) < 40:
@@ -1018,7 +1031,7 @@ class Mailweb:
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about, subject = text, r["id"]
-            elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
+            elif (found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]) and to_line(r, text):
                 who = found + who
                 who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):

@@ -25,6 +25,8 @@ SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
 MADE = re.compile(r"(?i)\b(?:save[ds]?|make|made|create[ds]?|export(?:ed)?|just (?:wrote|finished)|copy of)\b")
 OUTPUT = re.compile(r"(?i)\b(?:(?:attach|enclose|send|e-?mail|mail) (?:it|them|each|the (?:new |saved )?(?:files?|copies|pdfs?))|(?:file|copy|document|pdf) (?:that )?(?:(?:you|we|I) )?just (?:made|saved|created|exported|wrote))\b")
+KEPT = re.compile(r"(?i)\b(?:save|store|download|keep|put|move|file) (?:me )?(?:(?:the|this|that|these|those|all|both|all the|all of the) )?(?:attachments?|attached files?)\b")          # what came with the open mail
+BARE = re.compile(r"(?i)\W*(?:it|this|that)?(?: (?:now|off|please|then|too))*\W*")
 CHANGE = re.compile(r"(?i)\b(?:not (?:that|this) one|scratch that|instead (?:of that )?(?:attach|use)|i meant?|actually (?:attach|use))\b[:, ]*")
 NEGATIVE = re.compile(r"(?i)\b(?:never|without|don['’]?t|do not|not|avoid|exclude|skip|except|forget)\b")
 PRIVATE = ((r"(?:^|[._-])env(?:$|\.)", 'environment secrets'),
@@ -62,11 +64,13 @@ def meant(order, people):
 def requested(order):
     own = instructions(order.split(' user: ')[0])
     action = SEND.search(own)
-    if ATTACH.search(own):
+    if ATTACH.search(KEPT.sub("", own)):
         return True
     if not action:
         return False
     how = own[action.end():]
+    if KEPT.search(own) and BARE.fullmatch(how):
+        return False                            # "save the attachment to invoices, send it": it is the draft
     return bool(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) or MADE.search(own) and OUTPUT.search(own))
 
 

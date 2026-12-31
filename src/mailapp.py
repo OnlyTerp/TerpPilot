@@ -45,12 +45,12 @@ SPEAKS = re.compile(r"(?i)\b(?:e-?mails?|mails?|mailbox|inbox|thunderbird|(?<!th
 ANSWERS = re.compile(r"(?i)\brepl(?:y|ies|ied)\b|\b(?:needs?|wants?|waiting for|owe\w*) (?:me |them |him |her )?(?:an? |my |your )?(?:answer|reply|response)\b|\b(?:have|need|got|left|should|must)(?: i)?(?: still)? (?:to )?(?:answer|reply|get back)\b|"
                      r"\bforward (?:it|this|that|the)\b.*\bto\b|\battachments?\b")
 OTHER = re.compile(r"(?i)\b(?:slack|discord|teams|whats ?app|telegram|signal|messenger|linkedin|sms|text messages?|tweets?|comments?|chats?|threads?|channel|codex|claude|cursor|agents?|hermes|github|issue|pull request)\b")
-# And these point at the mail that he has before him, when his mail program is in front. "Tell me a joke" and "what time is it" do not
-POINTS = re.compile(r"(?i)\b(?:this|these|those|them|he|she|him|her|his|hers|they|their|above|sender|draft|message|attach\w*|invoices?|summar\w+|rewrite|rephrase|respond|accept|decline|archive|delete|unread|signature|shorter|longer|warmer|friendl\w+|"
-                    r"(?:more |less )?formal\w*|nicer|polite\w*|write back|get back|send|forward|say (?:yes|no|thanks?|sorry|that|i)\b|(?:last|newest|latest|next|previous|first|open) one|who (?:wrote|sent|is (?:this|that))|is (?:this|that) (?:urgent|important|spam|real|true|for me)|"
-                    r"that(?=\W*$|[.,?!;]| (?:mail|message|one|to|in|into|for|about|and|now|please|back|away|mean|says?|was|is)\b)|(?<!time is )(?<!day is )it(?! (?:rain|snow|cold|hot|warm|going|like)\w*)(?!'s)|"
-                    r"dies\w*|ihm|ihr|ihnen|antwort\w*|(?:zusammen)?fass\w*|lösch\w*|archivier\w*|kürzer|cette?|lui|répond\w*|résum\w*|supprim\w*|est[aeo]s?|resum\w*|respond\w*|borra\w*|quest[aeio]|rispond\w*|riassum\w*|risponde\w*|dit|deze|hem|haar)\b"
-                    r"|\btranslat\w+(?!.*\b(?:word|phrase|sentence)\b)|\banswer\b(?! (?:in|my|the question|me|with)\b)")
+# And these point at the mail that he has before him, when his mail program is in front. "Tell me a joke", "send the coin to the left" and "what time is it" do not
+_LETTER = r"(?:messages?|letters?|ones?|drafts?|threads?|conversations?|newsletters?|invoices?|bills?|receipts?|attachments?|files?|persons?|people|guys?|senders?|offers?|contracts?|dates?|appointments?|meetings?)"
+POINTS = re.compile(rf"(?i)^\W*(?:(?:please|now|and|then|ok|okay|can you|could you) )*(?:reply|respond|archive|unsubscribe|accept|decline)\b|\b(?:he|him|she|her|they|them)\b|(?<!\bis )(?<!\bwas )(?<!\bdoes )(?<!\bwill )\bit\b(?! (?:is|was|will|rains?|snows?)\b)|"
+                    rf"\bthis\b(?! (?:is|was|song|track|week|weekend|month|year|morning|afternoon|evening|time|summer|winter|spring|autumn|fall)\b)|\bthese\b(?! days\b)|\b(?:that|those)(?: {_LETTER}\b|\W*$)|\bthe (?:\w+ )?{_LETTER}\b|"
+                    r"\b(?:shorter|longer|warmer|friendlier|more (?:friendly|formal|polite)|less formal|nicer|politer)\b|\bsay (?:yes|no|thanks?|sorry)\b|\bwho (?:wrote|sent) |\bis (?:this|that) (?:urgent|important|spam|real|true|for me)\b|"
+                    r"\b(?:dies\w*|ihm|ihr|ihnen|antwort\w*|(?:zusammen)?fass\w*|lösch\w*|archivier\w*|kürzer|cette?|lui|répond\w*|résum\w*|supprim\w*|est[aeo]s?|resum\w*|respond\w*|borra\w*|quest[aeio]|rispond\w*|riassum\w*|dit|deze|hem|haar)\b")
 PRESSING = re.compile(r"(?i)^\W*(?:what|which|who|anything|is there|do i|did i|have i|am i|catch|triage|show|list|tell me what)\b")
 MOOD = re.compile(r"(?i)\b(?:urgent|important|on fire|deadlines?)\b(?! (?:here|today|now|right now|this week|for me)\W*$)(?!\W*$)")          # "what is the most important river" is no look into his mail
 # Parts of names that are words of any sentence: "The Daily", "Will Summer"
