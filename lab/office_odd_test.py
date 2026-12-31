@@ -350,6 +350,123 @@ def saved_content():
         doc.RuntimeUID = "two"
         check("a different document cannot confirm the save", not proof.saved(doc))
         check("the original survives outside the delivery folder", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before])
+        # Word and Excel go by the same guard: their own "Saved" is not enough
+        import office
+        class Word:
+            ReadOnly, Name = False, "Letter to Jo.docx"
+            def __init__(self, writes, full=str(path)): self.Saved, self.writes, self.FullName = False, writes, full
+            def Save(self):
+                self.Saved = True
+                if self.writes is not None: path.write_bytes(self.writes); os.utime(path, ns=(stamp + 9 * 10**9,) * 2)
+        for writes, good in ((None, False), (b"", False), (b"broken", False), (after, True)):
+            path.write_bytes(before); os.utime(path, ns=(stamp,) * 2)
+            try: got = office.stored("Word", Word(writes))
+            except office.Trouble as e: got = str(e)
+            check(f"Word's own word for it is checked on the disk ({writes and len(writes)} bytes)", (got == "Letter to Jo.docx") is good and (good or got == libre.UNSAVED), got)
+        check("and each time the old file was put by first", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before] * 5)
+        got = office.stored("Word", Word(None, "https://d.docs.live.net/1/Letter to Jo.docx"))
+        check("a file in the cloud: he hears that only Word says so", "as Word says" in got and "could not look" in got, got)
+
+
+def column_money():
+    """The money of a new line is the money of its column, not that of his country."""
+    euro = '"\u20ac"#,##0.00'
+    x = Excel([["Item", "Amount", "Share"], ["Boat", 540, 0.5], ["Coach", 275, 0.25]])
+    try:
+        for at in ("B2", "B3"): x.sheet.Range(at).NumberFormat = euro
+        for at in ("C2", "C3"): x.sheet.Range(at).NumberFormat = "0.0%"
+        x.do(put=[["Race", 120, "=B4/480"]], at="A4")
+        check("a line under the table looks like the one above it", (x.sheet.Range("B4").NumberFormat, x.sheet.Range("C4").NumberFormat) == (euro, "0.0%"), (x.sheet.Range("B4").NumberFormat, x.sheet.Range("C4").NumberFormat))
+        x.do(put=[["Bus", 80]], at="A5"); x.do(look={"as": "currency", "bold": True}, at="B5")
+        check("as currency: that of the column", x.sheet.Range("B5").NumberFormat == euro and x.sheet.Range("B5").Font.Bold, x.sheet.Range("B5").NumberFormat)
+    finally:
+        x.close()
+
+
+def one_word_heading():
+    """A heading that is a word of the sentence below it can be named all the same. Two alike cannot."""
+    import office
+    def ask(text, old):
+        app = types.SimpleNamespace(text=lambda: list(text), words=lambda i: old, around=lambda i: text[i], drop=lambda i: text.pop(i))
+        me = types.SimpleNamespace(spots=lambda app, old: [i for i, p in enumerate(text) if old in p], goal=lambda: "take the Parking section out", styles=lambda app, goal: [])
+        question, go = office.Office.doc_remove(me, app, old, {})
+        return question.item, go(), text
+    text = ["Rehearsals", "Every Wednesday.", "Parking", "Parking is free for members.", "Contact"]
+    try: got = ask(text, "Parking")
+    except office.Trouble as e: got = str(e)
+    check("the heading goes, the sentence stays", got == ("Parking", got[1], ["Rehearsals", "Every Wednesday.", "Parking is free for members.", "Contact"]), got)
+    try: got = ask(["Parking", "Parking", "x"], "Parking")
+    except office.Trouble as e: got = str(e)
+    check("two headings alike are still a question", "there 2 times" in str(got), got)
+
+
+def dates_of_a_column():
+    """A field of a record that takes a date: as a date where the column has dates, as the words where it has words."""
+    import datetime as dt
+    for others, want in (("7 April 2027", "'10 April 2027"), ("", dt.datetime(2027, 4, 10))):
+        x = Excel([["Id", "Name", "Joined"], [1, "Ana", ""], [2, "Bo", others]])
+        try:
+            x.book.RangeSelection = x.sheet.Range("A1:C3")
+            got = x.do(row={"Id": 1}, set={"Joined": "2027-04-10"})
+            check(f"a date beside {others!r}", x.sheet.raw.get((2, 3)) == want and (others or x.sheet.Range("C2").NumberFormat == "m/d/yyyy"), (got, x.sheet.raw))
+        finally:
+            x.close()
+
+
+def two_files_in_one_job():
+    """The rows for the calendar went over those for the tasks, because the wrong window was in front."""
+    x = Excel([["Task", "Due"], ["Prune", "7 April 2027"]])
+    x.book.FullName, x.book.Path = r"C:\\w\\tasks.xlsx", r"C:\\w"
+    try:
+        me = x.host.terppilot
+        x.do(put=[["Net", "2027-04-10"], ["Weld", "2027-04-17"]], at="A3")
+        check("a date is written as the text above it", (x.sheet.raw[3, 2], x.sheet.raw[4, 2]) == ("'10 April 2027", "'17 April 2027"), x.sheet.raw)
+        x.sheet.raw.pop((3, 1)); x.sheet.raw.pop((4, 1)); x.sheet.raw.pop((3, 2)); x.sheet.raw.pop((4, 2))
+        me.goal = "Put each action from the minutes into tasks.xlsx, and add the dates to calendar.xlsx in the same folder"
+        import office, os
+        here = os.path.abspath("tasks.xlsx")
+        own = office.Excel.on_disk; office.Excel.on_disk = lambda app: here
+        me.fetched, me.bars = {here: None, os.path.abspath("calendar.xlsx"): 1.0}, types.SimpleNamespace(barred=lambda kinds: None)
+        try:
+            got = x.do(put=[["Net", "10 April 2027"], ["Weld", "17 April 2027"]], at="A3")
+            check("it hears which file that was", got.startswith("tasks.xlsx: Filled in A3:B4"), got)
+            got = x.do(put=[["Bottling", "28 April 2027"], ["Open day", "15 May 2027"]], at="A3")
+            check("other rows over its own are questioned", "NO:" in got and "calendar.xlsx" in got and "Net" in got and x.sheet.raw[3, 1] == "Net", got)
+            got = x.do(put=[["Net", "11 April 2027"], ["Weld", "17 April 2027"]], at="A3")
+            check("a correction of the same rows is not", "NO:" not in got and x.sheet.raw[3, 2] == "'11 April 2027", got)
+            got = x.do(put=[["Bottling", "28 April 2027"], ["Open day", "15 May 2027"]], at="A3")
+            check("and it is said once only", "NO:" not in got, got)
+        finally:
+            office.Excel.on_disk = own; me.fetched = {}
+    finally:
+        x.close()
+
+
+def tables_in_a_text():
+    """A row and a cell of a table in a document. The stand-in keeps the cells as lists; the real Writer was tried by hand, Word was not."""
+    import office
+    def fresh(): return [[["Kind", "Price"], ["Oak", "58"], ["Elm", "45"], ["Oak bark", "58"]], [["Total", "9"]]]
+    def ask(act, what, tables, **step):
+        app = types.SimpleNamespace(tables=lambda: tables, grid=lambda t: [list(r) for r in t], new_row=lambda t, n: t.insert(n, [""] * len(t[0])), drop_row=lambda t, n: t.pop(n), cell=lambda t, y, x: (t, y, x),
+                                    change=lambda at, v: at[0][at[1]].__setitem__(at[2], v))
+        me = types.SimpleNamespace(table_row=office.Office.table_row, line_of=office.Office.line_of)
+        try: return getattr(office.Office, act)(me, app, what, step)[1]()
+        except office.Trouble as e: return f"NO: {e}"
+    t = fresh(); got = ask("doc_row", ["Ash", 75.0], t, after="oak")
+    check("a new row goes under the one he means, not under one that only begins alike", t[0][2] == ["Ash", "75"] and len(t[0]) == 5 and t[1] == fresh()[1], (got, t))
+    t = fresh(); got = ask("doc_cell", {"row": "Oak", "column": "price"}, t, to=85)
+    check("the 58 of that row, not the other one", t[0][1] == ["Oak", "85"] and t[0][3] == ["Oak bark", "58"], (got, t))
+    for act, what, step, why in (("doc_row", ["Ash", 1], {}, "2 tables"), ("doc_row", ["Ash"], dict(after="Elm"), "2 columns"), ("doc_row", ["Ash", 1], dict(after="58"), "in 2 rows"), ("doc_row", ["Ash", 1], dict(after="Yew"), "no row"),
+                                 ("doc_cell", {"row": "Oak", "column": "Size"}, dict(to=1), "no one column"), ("doc_cell", {"row": "Oak"}, dict(to=1), "which cell"), ("doc_row", ["Ash", "1\n2"], dict(after="Elm"), "one line")):
+        t = fresh(); got = ask(act, what, t, **step)
+        check(f"table: {why}", got.startswith("NO:") and why in got and t == fresh(), got)
+    t = fresh(); got = ask("doc_remove", {"row": "Elm"}, t)
+    check("a row goes out, the others stay", [r[0] for r in t[0]] == ["Kind", "Oak", "Oak bark"] and t[1] == fresh()[1], (got, t))
+    t = fresh()[1:]; got = ask("doc_row", ["x", 1], t)
+    check("nothing goes below the total unasked", "last row is Total" in got and t == fresh()[1:], got)
+    app = types.SimpleNamespace(around=lambda r: r)
+    look = lambda hits: office.Office.whole_words(types.SimpleNamespace(spots=lambda app, w: hits), app, "Price")
+    check("the heading Price, not the start of Prices", look(["Prices are in euro", "Price", "The Price list"]) == ["Price"] and look(["Prices", "The Price list"]) == ["The Price list"] and look(["Prices", "Pricey"]) == ["Prices", "Pricey"])
 
 
 def displayed_amounts():
@@ -918,7 +1035,7 @@ def invoices():
         x.close()
 
 
-for part in (drafting, layout, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (drafting, layout, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, two_files_in_one_job, dates_of_a_column, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

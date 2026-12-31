@@ -3615,6 +3615,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    @staticmethod
+    def program(entry):
+        """The program of a Start menu entry, without what stands behind it: Chrome and Edge have more there. Nothing for one that is started through another."""
+        launch = str(entry.get("launch_path") or "").strip()
+        if "--processstart" in launch.casefold():
+            return ""
+        m = re.match(r'"([^"]+)"', launch) or re.match(r"(?i)(.+?\.exe)(?=[\s\"]|$)", launch)
+        return m[1] if m else launch.strip('"')
+
     def by_app(self, path, name):
         """Starts an installed app with this file or folder, where Windows has no "Open with" for the two: a project folder in VS Code or Godot. Never a program that runs what it is given."""
         desktop = getattr(self.host, "desktop", None)
@@ -3767,6 +3776,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
             pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
+        if pilot and not was_open and getattr(pilot, "fetched", None) is not None:
+            pilot.fetched[os.path.abspath(path)] = None
         if not opening.target:
             return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 

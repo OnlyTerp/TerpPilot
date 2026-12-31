@@ -118,7 +118,7 @@ def fits(name, person):
 
 def the_one(name, people):
     """The one person he means, or it says why that is not clear. Nobody is ever guessed."""
-    if (m := re.fullmatch(r"\s*<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*", name)):
+    if (m := re.fullmatch(r"\s*(?:[^<>@]{1,80}<)?<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*", name)):          # also "Nordlicht GmbH <office@nordlicht.example>"; the card shows the address
         return next((p for p in people if p.mail.casefold() == m[1].casefold()), Person("", m[1]))
     got = {p.mail.casefold(): p for p in reversed(people) if fits(name, p)}
     if len(got) == 1:

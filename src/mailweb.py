@@ -1305,6 +1305,8 @@ class Mailweb:
         """A new mail in the mail's own page for that, with everything filled in by its address."""
         text, about = str(step.get("text") or "").replace("\r", "").strip(), " ".join(words.shown(step.get("subject")).split())[:200]
         names = [x for x in (step.get("to") if isinstance(step.get("to"), list) else [step.get("to")]) if str(x or "").strip()]
+        if step.get("files"):
+            raise Trouble("I can attach files by myself only in Thunderbird. Write it without files, and attach them with the Attach button of this mail program")
         if not text or not names:
             raise Trouble("a new mail needs to and text")
         if self.editor(window.steady()):
