@@ -108,7 +108,7 @@ def online(port=0):
 
 # Use the same test boundary as bar_test: the live voice handshake still has
 # to go all the way to the Codex subprocess and return an answer to the bar.
-MEDIA = """window.device='A';const M=navigator.mediaDevices;
+MEDIA = """window.device='A';host.mic=async()=>'granted';const M=navigator.mediaDevices;
 M.getUserMedia=async()=>{if(!device)throw new DOMException('missing','NotFoundError');
  ctx??=new AudioContext();return ctx.createMediaStreamDestination().stream};
 M.enumerateDevices=async()=>device?[{kind:'audioinput',deviceId:'default',label:device,groupId:''}]:[];
@@ -246,7 +246,7 @@ class Shift:
             s.tick -= 300            # as if Windows didn't schedule the idle watcher for five minutes
             off = day.until(lambda: s.state == "idle" and js("!mic&&!pc&&ready&&ws.readyState===1"), 8)
             self.fault("wake", off and any(e[2] == app.ASLEEP for e in server.events), server.events)
-        else:
+        elif js("live()"):              # a failed reconnect may already have ended the call
             server.push(t="toggle")
         assert day.until(lambda: s.state == "idle" and js("!pc&&!mic")), server.events
         record(call=b, number=s.call, voice=s.voice.p.pid, state=s.state)
