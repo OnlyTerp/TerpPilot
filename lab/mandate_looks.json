@@ -17,7 +17,7 @@
  "event": ["attach", "copy", "day", "forward", "move", "redo", "reply", "save", "send", "unread", "write"],
  "fault": ["fix"],
  "field": ["again", "choose", "clear", "draft", "enable", "forget", "reply", "tick", "untick"],
- "file": ["change", "copy", "run", "write"],
+ "file": ["change", "command", "copy", "create", "edit", "new", "replace", "run", "write"],
  "follow": ["end", "next", "where"],
  "formcheck": ["first", "next"],
  "gather": ["best"],
