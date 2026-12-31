@@ -814,6 +814,38 @@ class Direct(unittest.TestCase):
         self.assertIn("2", self.a.held())
         self.assertEqual(len(self.prompts), 1)
 
+    def test_words_behind_the_last_wait_still_count_for_hermes(self):
+        """He begins to speak when the message is with the thread that writes it. Nothing leaves before his words are there, and his request is not over before that."""
+        from recall import Flight
+        for back in (True, False):
+            with self.subTest(back=back):
+                if back:
+                    ad = self.hermes_peer("quiet")
+                s = SimpleNamespace(talks=False)
+                s.hears_now = lambda: (s.talks, agents.time.perf_counter())
+                def cancelled():
+                    return False
+                flight = cancelled.flight = Flight(s, "hermes", "check the tests")
+                begin, over = ad._begin, threading.Event()
+                def begins(*a, **k):
+                    s.talks = True
+                    return begin(*a, **k)
+                sent = len(self.prompts)
+                with patch.object(ad, "_begin", begins):
+                    def new():
+                        ad.new("check the tests", cwd=self.work, wait=False, cancelled=cancelled)
+                        over.set()
+                    threading.Thread(target=new, daemon=True).start()
+                    self.assertFalse(over.wait(.5), "his request is still at work")
+                self.assertEqual(len(self.prompts), sent)
+                if back:
+                    self.assertTrue(flight.take("back"))
+                s.talks = False
+                self.assertTrue(over.wait(2))
+                self.assertTrue(back or self.wires[-1].started.wait(2))
+                self.assertEqual(len(self.prompts), sent + (not back))
+                self.assertEqual(flight.left, not back)
+
     def test_busy_hermes_stop_removes_the_waiting_request_too(self):
         self.busy_chat()
         self.assertEqual(self.say("Hey Hermes, list the open bugs")["status"], "done")

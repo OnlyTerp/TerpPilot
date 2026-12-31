@@ -10,6 +10,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Talkback in three steps on Windows.** Off tells you only what came of it, Minimal speaks summaries and findings as it works, Full says every step. Try this: "Talkback to full."
 - **Settings shows at once what becomes of a model choice on Windows.** Under What it runs on, picking another model tries it once first: the row says Checking, then In use, or Check failed and the one that works stays. Try this: "In Settings under What it runs on, choose another model for Planning."
 
+### Fixed
+
+- **"No, wait" counts on a busy PC too.** What you say before a message to Hermes, OMP or T3 Code has gone out stops it or moves it, however long your PC needs to make out the words. The same goes for a yes you clicked while you were saying something. Try this: "Hey Hermes, draft a test plan." Then at once: "No, wait."
+
 ### Known gaps
 
 - Test mic listens for three seconds and shows how loud you are, but does not play your voice back.

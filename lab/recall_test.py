@@ -4,6 +4,7 @@
     python lab/recall_test.py meaning     which words take a request back
     python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
     python lab/recall_test.py senders     the last look in the real senders for the three programs
+    python lab/recall_test.py busy        a PC so busy that his words are read and weighed seconds after he said them
     python lab/recall_test.py pieces [K N] a correction in one to three pieces, in six languages; or every N-th of them, from K
     python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
 
@@ -463,6 +464,76 @@ def name_first():
     check(t.apps_got() == ["hermes", "t3"], "a request behind the name: both get theirs, without that wait", t.seen())
 
 
+def busy():
+    """What he said before anything went out wins, however long it takes until somebody has read it. Here his words are always late, and never by chance."""
+    import recall
+    tongue.code = "en"
+    was = recall.meant
+
+    def slowly(text, *a, **k):
+        if text in ("Not Hermes.", "T3 Code Not Hermes."):
+            time.sleep(1)                       # the name he said before is over with, and what these words do is not known yet
+        return was(text, *a, **k)
+    recall.meant = slowly
+    try:
+        t = talk("Hey Hermes, draft a test plan.", "T3 Code.", "Not Hermes.", wait=4, gap=2.5)
+    finally:
+        recall.meant = was
+    check(t.sink == [("t3", "a", "draft a test plan.")], "the message is ready while his correction is being weighed", t.seen())
+
+    def late(app, text, sent, noticed):
+        """He says it while the app starts. noticed: whether somebody has heard that he talks, or the sound of that still waits. It is read 6 s later, when the message has long been ready."""
+        t = Talk(1)
+        s, at = t.s, []
+        s.ears.hears_now = lambda: (s.ears.talking, at[0] if at else time.perf_counter())
+        t.hear(f"Hey {app}, draft a test plan.")
+        t.until(lambda: s.recalls.flight if "recalls" in s.__dict__ else None)
+        at.append(time.perf_counter())
+        s.ears.talking = noticed
+        time.sleep(2.5)
+        s.ears.talking = True
+        time.sleep(3.5)
+        early = list(t.sink)
+        t.hear(text)
+        at.clear()
+        s.ears.talking = False
+        t.wait()
+        check(not early and t.sink == sent and not t.c.brain.goals, f"{app}, {text!r} is read 6 s late{'' if noticed else ', and nobody knew that he talks'}", (early, t.seen()))
+    moved = [("t3", "a", "draft a test plan.")]
+    cases = [(app, text, [], noticed) for app in ("Hermes", "OMP", "T3 Code") for text in ("No, cancel.", "Cancel that.", "Stop.", "No, wait.", "I meant the other one.", "No, the other one.") for noticed in (True, False)]
+    cases += [("Hermes", text, moved, noticed) for text in ("No, I meant T3 Code.", "Not Hermes, T3 Code.") for noticed in (True, False)]
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda c: late(*c), cases))
+
+    def flying():
+        t = Talk(1)
+        t.s.jobs.put((t.s.epoch, "Hey OMP, draft a test plan.", [], "local-final"))
+        t.until(lambda: "recalls" in t.s.__dict__ and t.s.recalls.flight)
+        return t, time.perf_counter()
+    t, _ = flying()                             # typed, and it takes a while until it is looked at
+    practised = t.s.practised
+    t.s.practised = lambda *a, **k: time.sleep(2) or practised(*a, **k)
+    t.s.written("No, wait.")
+    t.wait()
+    check(not t.sink and t.said == ["I have not sent it to OMP."], "typed before it went out, and looked at 2 s later", t.seen())
+    t, start = flying()                         # somebody goes on and on, and all of it is heard in time: that holds nothing up for longer than before
+    t.s.ears.talking = True
+    t.until(lambda: t.sink, 12)
+    took = time.perf_counter() - start
+    check(t.apps_got() == ["omp"] and 4.5 < took < 7, f"a television holds it up for 4 s once it is ready: {took:.1f} s in all", t.seen())
+    t.s.ears.talking = False
+    unread, recall.UNREAD = recall.UNREAD, 2.0          # nobody ever reads it: then it stays here, and he is told
+    try:
+        t, now = flying()
+        t.s.ears.talking, t.s.ears.hears_now = True, lambda: (t.s.ears.talking, now)
+        t.until(lambda: t.s.recalls.flight.over)
+        t.s.ears.talking = False
+        t.wait()
+        check(not t.sink and t.said == ["I have not sent it to OMP."], "words that nobody can read hold the message back, and he is told", t.seen())
+    finally:
+        recall.UNREAD = unread
+
+
 def pieces(only=0, of=1):
     """However he breaks it up: never the one he ruled out, never both, never to the brain. It goes to the right one, or he is told that it has not gone."""
     import recall
@@ -528,7 +599,7 @@ def race(first=0, last=320):
 if __name__ == "__main__":
     asked = sys.argv[1:]
     n = [int(x) for x in asked if x.isdigit()]
-    for part in (meaning, session, senders, name_first, pieces, race):
+    for part in (meaning, session, senders, name_first, busy, pieces, race):
         if part.__name__ in asked or not set(asked) - {str(x) for x in n}:
             part(*n) if part in (pieces, race) else part()
     print(f"{sum(R.good)}/{len(R.good)}")

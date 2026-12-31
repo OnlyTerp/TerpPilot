@@ -4,6 +4,10 @@ Whoever asks for a message may hand down a "cancelled" question with a flight on
 program that sends, so carry() hands the flight on, and last_look() is asked directly before the write. After that the message is out."""
 
 
+class Undecided(Exception):
+    """He has said something, and what it does to this message is not known yet: listen() once more, and ask again."""
+
+
 def carry(check, source):
     """check is asked instead of source from here on, about the same message."""
     if flight := getattr(source, "flight", None):
@@ -18,16 +22,26 @@ def listen(cancelled):
 
 
 def last_look(cancelled):
-    """True: it must not go out. Otherwise it counts as gone from here on."""
-    return bool(cancelled and cancelled()) or held(cancelled)
+    """True: it must not go out. Otherwise it counts as gone from here on. If he is saying something, his words come first, so never call this while holding a lock."""
+    while not (cancelled and cancelled()):
+        listen(cancelled)
+        try:
+            return held(cancelled)
+        except Undecided:
+            pass
+    return True
 
 
 def held(cancelled, turn=None):
-    """The same without asking whether its request is still at work, for a message that leaves after its request is done. turn: what the program calls it."""
+    """The same for whoever holds a lock: raises Undecided instead of waiting for his words. turn: what the program calls it."""
     flight = getattr(cancelled, "flight", None)
-    if flight and turn:
+    if not flight:
+        return False
+    if turn:
         flight.turn = turn
-    return bool(flight and not flight.leave())
+    if (goes := flight.leave()) is None:
+        raise Undecided
+    return not goes
 
 
 def kept(cancelled):
