@@ -1135,7 +1135,7 @@ class Whole:
                 return half                     # he wrote there meanwhile, and that is not for us to take away
             me.past.busy, me.halted = True, False
             try:
-                for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
+                for way in (self.quietly, *(() if stopped else (self.typed, deed and deed.back, self.typed))):          # after his stop no key is pressed any more
                     with contextlib.suppress(Exception):
                         way and way()
                     if same(1.5):
@@ -1168,7 +1168,7 @@ class Whole:
         if not hasattr(self.window, "tap"):
             return
         row = find(self.window, self.row, self.id, self.url)[1]
-        swap(self.window, row, None, self.old, self.old, False, "")
+        self.window.set(row, self.old)          # it knows how all of a list is marked: with swap() a rest of it could stay behind
 
 
 def lines_of(text):

@@ -202,7 +202,7 @@ def web():
             if left[0] < len(text): n, left[0] = left[0], None; n and real(self, text[:n], *a, **k); raise page.Stop("broken off on purpose")
             left[0] -= len(text); return real(self, text, *a, **k)
         page.Page.chars = chars; row = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
-        for name, box, count in (("Note", "document.querySelector('textarea')", 250), ("Editor", "document.querySelector('div')", 250)):
+        for name, box, count in (("Editor", "document.querySelector('div')", 250), ("Note", "document.querySelector('textarea')", 250)):
             show = lambda: tab.js(f"{box}.value??{box}.innerText").rstrip("\n"); worst, seen, began = [], {"old": 0, "new": 0}, time.perf_counter()
             for seed in range(count):
                 x = made(seed); old, new = "\n".join(x.old).strip("\n"), "\n".join(x.want).strip("\n")
