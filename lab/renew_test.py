@@ -894,10 +894,12 @@ def session():
 
 ALL = dict(words=words, download=download, look=look, news=news, stage=stage, signature=signature, leaving=leaving, switch=switch, owners=owners, cut=cut, trouble=trouble, git=git, session=session)
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ALL:
-        print("==", name, flush=True)
-        try: ALL[name]()
-        except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
+    # The local release server needs no fresh copy of Windows' trusted certificates for each request.
+    with mock.patch.object(parts, "trusted", return_value=parts.trusted()):
+        for name in sys.argv[1:] or ALL:
+            print("==", name, flush=True)
+            try: ALL[name]()
+            except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     import psutil
     for p in psutil.Process().children(recursive=True):
         try: p.kill()
