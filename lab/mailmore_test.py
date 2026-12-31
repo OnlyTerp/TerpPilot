@@ -5,7 +5,6 @@ On the stand-in for classic Outlook of mailapp_test.py, with invented people. No
 """
 import datetime as dt, sys
 from types import SimpleNamespace as Fake
-import mailapp_test as base
 from mailapp_test import ANNA, LENA, NOW, OTHER, ROBIN, Item, Many, says
 import mailapp, mailmore, mailstore, mailweb, parts
 good = bad = 0
