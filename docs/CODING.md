@@ -56,9 +56,10 @@ This needs no add-on, only Git for what is about Git. Have the project in front 
 
 - **Looking needs no yes:** "What did I change since the last commit?", "Who touched cart.py last?", "Which commit added the dark mode?", "Where is the TODO in the list file?", "Open the server file at the port."
 - **Taking back asks once**, with the files or the commit in the question: "Undo my uncommitted changes", "Throw out what I did to the styles file", "Unstage it", "Undo the last commit but keep the changes". What is thrown out goes into Git's stash first, and "undo that" brings it back. New files stay. A commit that is already pushed is left alone.
+- **"Delete the old notes file"** puts it into the Recycle Bin after one yes, also with a terminal in front. A delete command is typed only when you say the command.
 - **"Restart the dev server"** ends what runs in the terminal in front and starts the same line again, after one yes.
 
-It never forces a push, never resets hard and deletes no files. For fetching, pushing and merging there is the add-on `git`, or your terminal.
+It never forces a push and never resets hard. For fetching, pushing and merging there is the add-on `git`, or your terminal.
 
 ## The add-ons
 

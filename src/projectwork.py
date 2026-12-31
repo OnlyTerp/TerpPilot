@@ -31,7 +31,7 @@ from wordsense import Brief
 
 SHOWN, LINES, HITS, NAMES, FILES, BIG = 12_000, 400, 40, 60, 6000, 1_000_000        # letters and lines that go to the brain at once, places found, names listed, files looked through, bytes of one
 LOOK = {"look", "find", "read", "open", "site"}
-TAKES = {"discard", "unstage", "undo", "switch", "new", "stash", "pop", "commit"}
+TAKES = {"delete", "discard", "unstage", "undo", "switch", "new", "stash", "pop", "commit"}
 
 
 # ---- lines for git that only read ------------------------------------------------------
@@ -96,15 +96,15 @@ def shown(text):
 
 
 # ---- its files ----------------------------------------------------------------------
-def files(root, most=FILES):
-    """The text files of the project as he names them, without what tools fill and what is private. Nothing is started for it."""
+def files(root, most=FILES, texts=True):
+    """The text files of the project as he names them, or all of them, without what tools fill and what is private. Nothing is started for it."""
     out, seen = [], 0
     for at, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in playtest.SKIP and not playtest.linked(Path(at, d)))
         for n in sorted(names):
             seen += 1
             name = Path(at, n).relative_to(root).as_posix()
-            if (n.rpartition(".")[2].casefold() in TEXTS or "." not in n) and not SECRET.search(name) and not privacy.names.hides("", n):
+            if (not texts or n.rpartition(".")[2].casefold() in TEXTS or "." not in n) and not SECRET.search(name) and not privacy.names.hides("", n):
                 out.append(name)
         if seen > most:
             break
@@ -209,7 +209,7 @@ def ours(host, window, name, desktop):
 class Projectwork:
     DO, PROMPT = {"project"}, ""
     UNSEEN, unproven = True, ""             # what came back has to be read before it says done
-    PROOF = {**dict.fromkeys(LOOK, outcome.READ), "open": "the editor shows it", "site": "the page is open", "restart": "the prompt came back and the command runs again", **dict.fromkeys(TAKES, "Git was asked again")}
+    PROOF = {**dict.fromkeys(LOOK, outcome.READ), "open": "the editor shows it", "site": "the page is open", "restart": "the prompt came back and the command runs again", **dict.fromkeys(TAKES, "Git was asked again"), "delete": "it lies in the Recycle Bin"}
     BRIEF = (Brief(
         "Looks into the project of the editor or terminal in front, whatever has the cursor there, also behind a coding agent. He is asked nothing.",
         (dict(do="project", act="look", line="git log -3 --date=short -- src/cart.py"), "Any git line that only reads: status, log, diff, show, blame, branch, stash list, tag, grep. Who changed what and when, what is not committed or pushed, in which commit something came (log --all --oneline --grep=... or -S...)"),
@@ -229,10 +229,11 @@ class Projectwork:
         (dict(do="project", act="switch", branch="feature/login"), '"new" makes that branch'),
         (dict(do="project", act="stash"), '"pop" brings it back, or with "file" one that was discarded'),
         (dict(do="project", act="commit", message="Fix the login"), 'His message, or "own":true. "staged":true for only those'),
+        (dict(do="project", act="delete", files=["old.txt"]), "Files or a folder into the Recycle Bin, never with a command"),
         (dict(do="project", act="restart"), "Stops the server in the terminal in front and starts it again with the same command"),
         fields="Take these before typing a git line. Files as he calls them.",
-        isnt="deleting files, a push, or the last change of a coding agent if he says it was the agent's (loop back).",
-        front=here, least=1, words="undo revert restore discard throw away drop reset back get rid forget scrap lose nuke unstage staged add uncommit commit branch switch checkout create stash pop shelve changes edits work file server dev restart start stop kill hung stuck again weird"))
+        isnt="a push, or the last change of a coding agent if he says it was the agent's (loop back).",
+        front=here, least=1, words="undo revert restore discard throw away drop reset back get rid forget scrap lose nuke unstage staged add uncommit commit branch switch checkout create stash pop shelve changes edits work file server dev restart delete remove trash bin start stop kill hung stuck again weird"))
 
     def __init__(self, host):
         self.host, self.git, self.lock, self.seen = host, None, threading.Lock(), {}
@@ -242,7 +243,7 @@ class Projectwork:
 
     def told(self, step):
         name = os.path.basename(str(step.get("file") or "").replace("\\", "/"))[:60]
-        return dict(look="Looked at the project's history", find="Searched the project", read=f"Read {name}", open=f"Opened {name}", site="Opened the local page", discard="Git: discard changes", unstage="Git: unstage", undo="Git: undo the last commit", restart="Restarted the server",
+        return dict(look="Looked at the project's history", find="Searched the project", read=f"Read {name}", open=f"Opened {name}", site="Opened the local page", discard="Git: discard changes", unstage="Git: unstage", undo="Git: undo the last commit", restart="Restarted the server", delete="Put it in the Recycle Bin",
                     switch="Git: switch branch", new="Git: new branch", stash="Git: stash", pop="Git: back from the stash", commit="Git: commit").get(step.get("act"), "Worked on the project")
 
     def stop(self):
@@ -482,6 +483,42 @@ class Projectwork:
                 raise RuntimeError(str(got))
         undo.note(self.host, "project", what, back, place=str(root))
 
+    def delete(self, step, window):
+        """What he names, first in the folder the terminal stands in and then in the project, into the Recycle Bin. The part for his files asks, does it and knows the way back."""
+        import bugmate
+        import frontterm
+        system = (getattr(self.host, "addons", None) or {}).get("system")
+        root = "" if step.get("folder") else self.front(window)
+        bases = [str(x) for x in dict.fromkeys((not step.get("folder") and window is not None and frontterm.folder(window) or "", root or (step.get("folder") and self.where(step, window)) or "")) if x]
+        if not system or not bases:
+            raise Trouble("I do not see in which folder it is. Look for it with sys find, then sys file with how delete")
+        said, out = step.get("files") or step.get("file"), []
+        for name in [said] if isinstance(said, str) else said if isinstance(said, list) else ():
+            name = str(name).strip().strip('"').replace("\\", "/").removeprefix("./").rstrip("/")
+            found = why = None
+            for base in map(Path, bases):
+                if not bugmate.local_folder(base):
+                    raise Trouble("that folder is private, on another PC, or no place to work in")
+                if name and (base / name).exists():
+                    found = base / name
+                    break
+                try:
+                    found = base / pick(files(base, texts=False), name)
+                    break
+                except Trouble as e:
+                    why = why or e
+            if not found:
+                raise why or Trouble("say in files which ones")
+            real = found.resolve()
+            if any(real == Path(b).resolve() for b in bases) or not any(Path(b).resolve() in real.parents for b in bases) or ".git" in real.parts or playtest.linked(found):
+                raise Trouble(f"{found.name} is not something in this folder that I delete")
+            out.append(str(real))
+        if not out:
+            raise Trouble("say in files which ones")
+        system.delete_files(step, out)
+        names = [os.path.basename(p) for p in dict.fromkeys(out)]
+        return Outcome("done", f"{' and '.join(names) if len(names) < 3 else f'{len(names)} things'} {'is' if len(names) == 1 else 'are'} in the Recycle Bin.", self.PROOF["delete"])
+
     def unstage(self, root, step, window):
         addon, repo = self.borrowed(root)
         s = addon.ready(repo)
@@ -523,16 +560,18 @@ class Projectwork:
 
     # ---- what the pilot calls ------------------------------------------------------------------
     def serve(self, step, window):
-        act = dict(git="look", log="look", status="look", search="find", grep="find", files="find", list="find", show="open", goto="open", restore="discard", revert="discard", reset="discard", checkout="switch", uncommit="undo", create="new").get(step.get("act"), step.get("act"))
+        act = dict(git="look", log="look", status="look", search="find", grep="find", files="find", list="find", show="open", goto="open", restore="discard", revert="discard", reset="discard", checkout="switch", uncommit="undo", create="new", remove="delete", trash="delete").get(step.get("act"), step.get("act"))
         pilot = self.host.terppilot
         if act not in LOOK | TAKES | {"restart"}:
-            raise Trouble("project has the acts look, find, read, open, site, discard, unstage, undo, switch, new, stash, pop, commit and restart")
+            raise Trouble("project has the acts look, find, read, open, site, discard, unstage, undo, switch, new, stash, pop, commit, delete and restart")
         if getattr(pilot, "guest", None) or act not in LOOK and getattr(self.host, "by_phone", False):
             raise Trouble("he starts that himself, at the PC")
         if self.git:
             self.git.halted = False
-        root = self.where(step, window)
         try:
+            if act == "delete":
+                return self.delete(step, window)
+            root = self.where(step, window)
             return self.other(act, root, step, window) if act in ("undo", "switch", "new", "stash", "pop", "commit") else getattr(self, act)(root, step, window)
         except Trouble:
             raise

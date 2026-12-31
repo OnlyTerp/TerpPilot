@@ -293,6 +293,17 @@ TABS = re.compile(r"ctrl\+(?:w|f4|(?:shift\+)?tab|(?:shift\+)?t|page ?(?:up|down
 CLOSES = re.compile(r"\W*(?:(?:okay|ok|hey|so|now|please|can you|could you|would you|just)\b\W*)*(?:close|quit|exit|shut)\b(?!.*(?:\b(?:and|then|after|before|once|when|tabs?|panel|sidebar|menu|pop-?up|banner|all|both|every\w*|other|others|windows)\b|[,;]))", re.I)
 WITHOUT = re.compile(r"\b(?:without|ohne|sin|sem|sans|senza|not|don.?t)\b", re.I)
 # He only wants to be somewhere, and nothing more. Otherwise bringing up a window is a step on the way, whatever the brain says with it
+HALT = re.compile(r"(?i)\b(?:stop|enough|pause|halt|quit|hold (?:on|off)|knock it off|leave (?:it|that|this|everything|the rest))\b")
+HALTED = re.compile(r"(?i)\bI(?:['\u2019](?:ve|m|ll)| have| am| will)? (?:just |now |already )?(?:stop(?:ped|ping)?|paus(?:e|ed|ing)|halt(?:ed|ing)?)\b(?! (?:there|here|before|at|short|because|when)\b)")
+
+
+def idle_stop(window):
+    """What he hears when he says stop and nothing of ours was running. An agent in front may be what he means."""
+    import frontterm
+    who = frontterm.agent_in(window)
+    return "Nothing of mine was running, so I stopped nothing." + (f" If you mean {who} in front of you, say: tell {who.split()[0]} to stop." if who else "")
+
+
 THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would you|just|i want to|i'd like to|i wanna|let's|let me|will you|alright)\b)*\W*(?:open|go|show|switch|bring|take me|pull up|focus|get (?:me )?(?:back )?to|back|jump|return)\b(?!.*\b(?:and|then)\b)", re.I)
 INSTALLED = re.compile(r"(?i)\b(?:app|desktop (?:version|one|program))\b")
 # "Open Kubek by Marlo" is not done with a page of results: he wants the one thing. "Search for", "find" and the like are
@@ -2472,6 +2483,10 @@ class TerpPilot:
                 if terminal_check and not self.guest:
                     terminal_check()
                     return None
+                if not self.guest and (terminal.ERASES.search(typed) or terminal.AGAIN.search(typed)):
+                    import frontterm
+                    if why := terminal.roundabout(typed, self.order or self.spoken, frontterm.folder(window)):
+                        raise Stop(why)
                 return terminal.question(step, window)
             if (do != "key" or letters(step)) and (what := formula(self, step, window, at)):
                 return what
@@ -6374,6 +6389,9 @@ class TerpPilot:
             # A substituted question needs the same follow-up as one the planner asked itself.
             if status in ("fail", "unverified") and not (self.steps or game or mode or self.guest) and (say or "").endswith(("?", "？", "؟")):
                 status = "ask"
+            if status in ("done", "answer") and not (self.steps or game or mode or self.guest or begun or already) and HALTED.search(say or "") and HALT.search(goal):
+                status, say = "answer", idle_stop(self.window)          # "okay, I've stopped", and nothing had been running
+                extra.pop("proof", None)
             if status == "done" and later_up and self.steps and self.steps[-1]["do"] == "window" and not (self.halted or self.gone()):
                 with contextlib.suppress(Stop):     # it was all he wanted
                     self.window = desktop.view(later_up[-1], True)

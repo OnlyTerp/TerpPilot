@@ -139,6 +139,22 @@ def directory(window, bound):
         return folder
 
 
+def folder(window):
+    """The folder of this PC that the shell in front stands in, or nothing: another program runs in it, or it is on another PC."""
+    try:
+        bound = session(window)
+        return directory(window, bound) if bound else None
+    except (OSError, RuntimeError, ValueError, psutil.Error):
+        return None
+
+
+def agent_in(window):
+    """The name of the coding agent that shows in the terminal in front, or nothing."""
+    term = getattr(window, 'term', None)
+    seen = term and lent('pair', 'screens').look(term.lines, window.title, term.at, term.before)
+    return seen.name if seen else ''
+
+
 def git(folder, args):
     look = lent('repo', 'look')
     repo = next((p for p in (folder, *folder.parents) if (p / '.git').exists()), None)

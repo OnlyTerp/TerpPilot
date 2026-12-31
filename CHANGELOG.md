@@ -119,6 +119,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With code open in VS Code, some requests broke off with an error. They go on now.
 - A yes given with the keyboard to a request about the terminal no longer ends with "the terminal changed".
 - VS Code shows its text to other programs only in its screen reader mode. Without it, questions about the open file are answered from the saved copy, and you hear when changes are not saved yet.
+- "Delete the shopping list file" with a terminal in front puts it into the Recycle Bin after one yes, instead of typing a command that asked you again.
+- When you say stop and nothing was running, you hear that, not "I stopped it".
 - "Open the notes" with your project in front shows its notes file, not a Windows program with a similar name.
 - The question before a delete in Thunderbird or Outlook names the chosen mail, not the folder that is open.
 - When a program asks something in the middle of a job, the parts after it are no longer taken for done.

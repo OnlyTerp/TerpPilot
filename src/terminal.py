@@ -485,6 +485,22 @@ def full(window, now):
     return "a program that fills the window" if lines and PAGER.fullmatch(lines[-1]) or term and PAGER.fullmatch(term.before.strip()) else ""
 
 
+# A line that deletes files, and what makes such a line ask once more by itself
+ERASES = re.compile(r"(?i)(?:^|[;&|({\n])\s*(?:&\s*)?(?:cmd(?:\.exe)?\s+/c\s+)?(?:remove-item|rm|ri|del|erase|rd|rmdir)(?=\s)")
+AGAIN = re.compile(r"(?i)(?<!\S)-(?:confirm|cf)\b(?!:\$false)|(?:^|[;&|\n])\s*rm\s+(?:-\w+\s+)*-\w*i\w*\b|(?:^|[;&|\n])\s*(?:del|erase)\s+(?:/\w\s+)*/p\b")
+HIS_LINE = re.compile(r"(?i)\b(?:rm|rmdir|rd|remove[- ]item|command|power ?shell|cmd)\b|\bdel (?:/|[\w*-]+\.\w)")
+
+
+def roundabout(typed, said, folder):
+    """Why a line of the brain is not the way to do what he said, or nothing. A file he names goes into the Recycle Bin with one question, unless the command is his own word or the shell stands on another PC (no folder)."""
+    if folder and ERASES.search(typed) and not HIS_LINE.search(said):
+        return ('a file he names is not deleted with a command, which is for good. {"do":"project","act":"delete","files":["old.txt"]} puts it into the Recycle Bin, with one question that comes by itself. '
+                'For one that lies in another folder: sys find, then sys file with how delete')
+    if (again := AGAIN.search(typed)) and again[0].split()[-1].casefold() not in said.casefold():
+        return f"leave out {again[0].split()[-1]}: he is asked before the line runs, and his yes there is the yes"
+    return ""
+
+
 def refused(step, window):
     """What is never typed there, as he would hear it, or nothing."""
     if (kind := native.kind(window.at["window_id"])) == MINTTY or getattr(window, "term", None) and WINDOW.match(kind):

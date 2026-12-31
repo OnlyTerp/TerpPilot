@@ -1,11 +1,11 @@
 """The step "project" (src/projectwork.py) on a real Git project in a temp folder: what only reads, what asks, and that nothing else is touched. No window, no model."""
-import os, subprocess, sys, tempfile, unittest
+import os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]
-import bugmate, mandate, native, playtest, projectwork, undo
+import bugmate, frontterm, mandate, native, pilot, playtest, projectwork, terminal, undo
 from pc import Declined, Trouble
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | dict(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -174,6 +174,60 @@ class Project(unittest.TestCase):
         for files in (["ideas.txt"], ["ideas.txt", "look.css"]):
             self.assertRaisesRegex(Trouble, "new", self.ask, "discard", files=files)
         self.assertTrue((self.root / "ideas.txt").exists())
+
+    def bin(self):
+        """The part for his files, as far as this step goes to it: it asks, and then the files are gone."""
+        def away(step, paths):
+            if not self.approve(f"Move {', '.join(map(os.path.basename, paths))} to the Recycle Bin"):
+                raise Declined("no")
+            for p in paths:
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        self.host.addons = dict(system=Fake(delete_files=away))
+
+    def test_a_file_he_names_goes_to_the_bin(self):
+        """With and without its ending, from the terminal's own folder first; one question."""
+        self.bin(); self.put("old/shopping.txt", "x"); self.put("logo.png", "x"); (self.root / "old/more").mkdir()
+        window, at = object(), {}
+        with patch.object(frontterm, "folder", lambda w: at.get("folder")):
+            for said, gone in (("ideas", "ideas.txt"), ("logo.png", "logo.png"), (["look.css"], "src/look.css")):
+                at["folder"] = self.root
+                got = self.part.serve(dict(do="project", act="delete", files=said), window)
+                self.assertEqual("done", got.status)
+                self.assertFalse((self.root / gone).exists(), gone)
+            self.assertEqual(3, len(self.cards))
+            for said in ("", ".", "..", "../other.txt", ".git", ".git/config", str(self.home), "nowhere.txt", []):
+                self.assertRaises(Trouble, self.part.serve, dict(do="project", act="delete", files=said), window)
+            self.part.front = lambda w: ""      # no project, only a folder
+            at["folder"] = self.root / "old"
+            self.part.serve(dict(do="project", act="delete", files="shopping"), window)
+            self.assertFalse((self.root / "old/shopping.txt").exists())
+            at["folder"] = None
+            self.assertRaisesRegex(Trouble, "sys find", self.part.serve, dict(do="project", act="delete", files="cart.py"), window)
+        self.assertEqual(4, len(self.cards)); self.assertTrue((self.root / "src/cart.py").exists() and (self.root / ".git/config").exists())
+
+    def test_two_of_that_name(self):
+        self.bin(); self.put("a/notes.txt", "1"); self.put("b/notes.txt", "2")
+        with patch.object(frontterm, "folder", lambda w: self.root), self.assertRaisesRegex(Trouble, "a/notes.txt, b/notes.txt"):
+            self.part.serve(dict(do="project", act="delete", files="notes"), object())
+        self.assertEqual([], self.cards)
+
+    def test_not_by_a_command(self):
+        why = lambda typed, said, folder=self.root: terminal.roundabout(typed, said, folder)
+        for typed in ("Remove-Item -LiteralPath '.\\old.txt' -Confirm\n", "rm old.txt\n", "del old.txt\n", "cd x; Remove-Item old.txt\n", "if (Test-Path a) { ri a }\n", "cmd /c del old.txt\n"):
+            self.assertIn("Recycle Bin", why(typed, "delete the old notes file"), typed)
+            self.assertNotIn("Recycle Bin", why(typed, "delete the old notes file", None), typed)          # a shell on another PC
+        for typed, said in (("rm old.txt\n", "run rm old.txt"), ("Remove-Item old.txt\n", "delete old.txt with powershell"), ("git status\n", "delete the old file"), ("npm run delete-old\n", "delete the old ones"), ("echo del\n", "say del")):
+            self.assertEqual("", why(typed, said), typed)
+        self.assertIn("-Confirm", why("Remove-Item old.txt -Confirm\n", "run remove-item old.txt"))
+        for typed, said in (("Remove-Item old.txt -Confirm\n", "run remove-item old.txt -confirm"), ("Remove-Item old.txt -Confirm:$false\n", "run remove-item old.txt"), ("git commit --confirm\n", "commit it")):
+            self.assertEqual("", why(typed, said), typed)
+
+    def test_nothing_was_stopped(self):
+        self.assertTrue(all(pilot.HALTED.search(x) for x in ("Okay, I've stopped the pantry work.", "Okay, I'm stopping on the pantry work.", "I paused it.")))
+        self.assertFalse(any(pilot.HALTED.search(x) for x in ("The crash stopped on line 12.", "It stopped at line 3.", "I stopped there because the file is missing.")))
+        self.assertTrue(pilot.HALT.search("ok thats enough on the pantry thing for now"))
+        with patch.object(frontterm, "agent_in", lambda w: "Claude Code"):
+            self.assertEqual("Nothing of mine was running, so I stopped nothing. If you mean Claude Code in front of you, say: tell Claude to stop.", pilot.idle_stop(None))
 
     def test_who_may(self):
         self.host.by_phone = True
