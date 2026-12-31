@@ -713,6 +713,7 @@ blank = "mezera"
 "I could not see whether the step before that worked" = "Není vidět, jestli se předchozí krok povedl"
 
 [cs.cards]
+"Play {} on W in {}" = "Přehrávat {} klávesou W v {}"
 "Discard unsaved changes and restore the version on disk" = "Zahodit neuložené změny a vrátit verzi z disku"
 "Create {} beside {}" = "Vytvořit {} vedle {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Porovnat spuštění v editoru a po exportu v dočasné kopii: {} pro {}"
@@ -1085,6 +1086,8 @@ blank = "mezera"
 "Take a step out of {}" = "Odebrat krok z {}"
 
 [cs.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Uložit tento vstupní skript do projektu a připojit ho jen k novému modelu:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Uložit tento vstupní skript do projektu a připojit ho jen k novému modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Zkopírovat uloženou scénu se stejnými externími zdroji a kopii otevřít"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Tohle spustí kód tvé hry tvým jménem, s odděleným herním profilem. Pokračuj, jen když tomuto projektu věříš"
 "For repairs, read the named script and Workspace child names locally" = "Pro opravy místně přečíst uvedený skript a názvy prvků ve Workspace"

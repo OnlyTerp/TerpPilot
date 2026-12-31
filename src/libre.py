@@ -44,9 +44,9 @@ class Office:
     """One LibreOffice window: its commands."""
 
     def __init__(self, hwnd):
-        from office import LIBRE
+        import office
         self.hwnd = hwnd
-        self.made = late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+        self.made = office.soffice(hwnd)
         frames = self.new("frame.Desktop").Frames
         self.frame = next((f for f in (frames.getByIndex(i) for i in range(frames.getCount())) if self.handle(f) == hwnd), None)
         if self.frame is None:
@@ -430,7 +430,9 @@ def fitting(hwnd, wish):
     if hwnd not in MENUS:
         try:
             all_ = Office(hwnd).every()
-        except (pythoncom.com_error, LookupError, AttributeError):
+        except LookupError:                     # it may answer the next time
+            return []
+        except (pythoncom.com_error, AttributeError):
             all_ = []
         for old in [h for h in MENUS if not u.IsWindow(h)]:
             del MENUS[old]

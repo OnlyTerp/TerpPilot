@@ -2,11 +2,12 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace as Fake
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]
 import effects
-from injection_test import READ, Page, Rig, box, button, click, into
+from injection_test import READ, Native, Page, Rig, box, button, click, into, item
 
 TYPED = "see you at nine"
 
@@ -42,6 +43,14 @@ class WholeCard(unittest.TestCase):
                 shown = str(card(label)[1])
                 self.assertIn(label, shown)
                 self.assertEqual(shown.count(effects.OTHERS), 1, shown)
+
+    def test_delete_in_a_mail_program_names_the_mail(self):
+        for steps in ([click(2)], [dict(do="key", keys="delete")]):
+            with self.subTest(steps):
+                window = Native(item("Inbox, 3 unread messages", selected=True), button("Delete"), app="thunderbird.exe", title="Inbox - Mozilla Thunderbird")
+                rig = Kept(window, steps, READ, parts=dict(mailweb=Fake(DO={"mail"}, marked=lambda w: ["Weekly Digest: Weekly digest"])))
+                self.assertIn("Weekly Digest: Weekly digest", str(rig.asked), rig.reply)
+                self.assertEqual([x for x in rig.did if x.startswith(("click", "press"))], [])
 
     def test_a_chat_that_cannot_be_told(self):
         page = Page(box("Search", value="Ada"), button("Send"), title="Discord | #general | Garden", url="https://discord.com/channels/1/2")

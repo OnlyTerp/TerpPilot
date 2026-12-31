@@ -33,7 +33,7 @@ class ForgetRetry(unittest.TestCase):
         self.notes.new["New"] = time.time()
         self.pending = root / "memory.md.new"
         self.pending.write_text("partial", encoding="utf-8")
-        pilot = Stub(past=Stub(lock=threading.Lock(), done=[]))
+        pilot = Stub(pages_read={}, past=Stub(lock=threading.Lock(), done=[], clear=lambda since: None))
         s = Stub(terppilot=pilot, forget_chess=lambda since: None, outside=Stub(now=True),
                  file=None, notes=self.notes, from_phone=lambda: False)
         privacy_action = self.action = privacy.Privacy.__new__(privacy.Privacy)

@@ -364,7 +364,7 @@ class More:
             out += (f'\nHe wants {what}, and here that can be done: {key} in the reply, write or forward step, with everything else as always. '
                     f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it. It reads back who gets it by itself: after it {{"do":"done"}} without expect.')
         try:
-            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
+            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (self.web.app.of(window) or mailapp.SPEAKS.search(goal)) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
                 there = self.clash(program, got)
                 out += (f"\nThe open mail invites him: {self.when(got)}. In his calendar at that time: {agenda.listed(there) if there else 'nothing else'}. "
                         '{"do":"mail","act":"invite","answer":"accept"} answers it (accept, decline or maybe) after his yes, and tells the one who invited him. Another time is a reply as always.')
@@ -441,7 +441,7 @@ class More:
         if len(out) > len({x for x in less if any(fits(x, *p) for p in there)}):
             raise Trouble("more than one in it has that name. The draft is still open and not sent. Ask him which one")
         if act == "copy" and less and not out and not some:
-            raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {mailstore.addressed(draft()[0])}")
+            raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {', '.join(mailstore.addressed([p])[0] for p in draft()[0])}")
         for mail in out:
             self.drop(program, window, mail, who)
         want = (had | {p.mail.casefold() for p in some}) - out
@@ -702,6 +702,7 @@ class More:
         e = program.until(lambda: program.seen(e := program.part(tab, name)) and e, 6)
         if not e:
             raise Trouble("Thunderbird shows no button for that answer over this mail. It may be answered already")
+        program.stands(tab, mail)
         b = e.CurrentBoundingRectangle
         self.terppilot.check()
         knobs.tap(x["window_id"], b.left + min(24, (b.right - b.left) // 3), (b.top + b.bottom) // 2)          # a click told to the window, for it has no other way to press this. Behind the small arrow at its right is "Do not send a response"

@@ -396,6 +396,12 @@ public final class Helpers: @unchecked Sendable {
 
     /// What these words ask of the helpers, or nothing: then they are for somebody else. `list` decides what "the laptop one" can mean.
     static func asked(_ text: String, _ list: [Helper], now: Date = Date()) -> Order? {
+        if let replacement = Reflexes.revised(text) {
+            if let order = asked(replacement, list, now: now), case .start = order { return order }
+            // Don't forward even a fragment of a canceled brief.
+            if roleWord.has(Reflexes.civil(text)), provider.has(Reflexes.civil(text)) { return .cannot }
+            return nil
+        }
         let said = Reflexes.plain(text)
         guard said.contains(" ") else { return nil }
         // A name has to fit one of them. "The agent" and "the answer" are the one that was busy last, if that is not long ago.

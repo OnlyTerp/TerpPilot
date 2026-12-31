@@ -198,6 +198,7 @@ REVIEWED = {
     "tunes.Spot.fresh": "harmless: a new tab for the music",
     "tunes.Spot.visit": "asks in Tunes.serve, as above. The address is one of PLACES with those words",
     "tunes.Spot.back": "harmless: the tab he had before",
+    "undo.Whole.quietly": "the old text goes back after a writing that broke off, into the very box that TerpPilot was asked about, found again by its address and name",
     "undo.on_pc.video": "his undo: the sound of a video as it was",
     "undo.on_pc": "his undo: out of full screen again",
     "undo.on_pc.reopen": "his undo: opens the tab again that was closed",

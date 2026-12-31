@@ -42,15 +42,15 @@ l = ready(look_it_up, finish); r = l.run("Fill in this claim from the letter.", 
 check("a window on the way does not end the job", len(l.brain.asked) == 2 and r["say"] == "Filled in.", (r, shown))
 l = ready(look_it_up, finish, finish); r = l.run("Fill in this claim from the letter and save it.", people, 8, desk)
 check("nor does \"done\" when nothing was saved yet: it is asked about that, once", len(l.brain.asked) == 3 and "save it" in str(l.brain.asked[2]) and r["say"] == "Filled in.", (r, l.brain.asked[2:]))
-for goal in ("Zeig mir den Brief", "I need the letter up here"):         # other words for the same: one more turn, but it is on his screen at once, and saying it twice is enough
-    l = ready(look_it_up, look_it_up); r = l.run(goal, people, 8, desk); check(f"{goal!r} shows it at once and ends when it says so again", len(l.brain.asked) == 2 and r["say"] == "Opening the letter." and shown == [True, True], (r, shown))
+for goal in ("Zeig mir den Brief", "I need the letter up here"):         # other words for the same: more turns, but it is on his screen at once
+    l = ready(look_it_up, look_it_up, finish); r = l.run(goal, people, 8, desk); check(f"{goal!r} shows it at once, and it is no proof of other work: it is asked once more", len(l.brain.asked) == 3 and r["status"] == "done" and shown == [True, True], (r, shown))
 keep = native.untouched
 native.untouched = lambda: .02          # he goes on typing in his window
 def slow(l):
     """The model needs half a second for each answer, as a real one does."""
     real = l.brain.ask; l.brain.ask = lambda *a, **k: (time.sleep(.4), real(*a, **k))[1]; return l
 l = slow(ready(look_it_up, finish)); r = l.run("Fill in this claim from the letter.", people, 8, desk); check("he goes on typing: a window on the way stays behind his", r["say"] == "Filled in." and shown[0] is False, (r, shown))
-l = slow(ready(look_it_up, look_it_up)); r = l.run("Zeig mir den Brief", people, 8, desk); check("and when that window is all he wanted, it still comes up", r["say"] == "Opening the letter." and shown[-1] is True, (r, shown))
+l = slow(ready(look_it_up, look_it_up, finish)); r = l.run("Zeig mir den Brief", people, 8, desk); check("and when that window is all he wanted, it still comes up", r["status"] == "done" and shown[-1] is True, (r, shown))
 native.untouched = keep
 for goal in ("Show me the letter", "okay, can you go back to the letter", "Switch to the letter please", "Let me get back to the letter"):
     l = ready(look_it_up); r = l.run(goal, people, 8, desk); check(f"{goal!r} ends there, at once", len(l.brain.asked) == 1 and r["say"] == "Opening the letter." and shown == [True], (r, shown))
