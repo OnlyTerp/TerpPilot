@@ -76,6 +76,12 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Tables as text stay as they are.** A .csv keeps its separators, letters such as ü, and numbers such as 007, whether it is changed directly or opened in LibreOffice, which no longer stops to ask how to read it. Calendar files (.ics) are found, read and changed as files. Try this: "Move the training to 3 pm in the calendar file mia.ics."
 - **Lost in a big program.** TerpPilot points at the next button and waits until you pressed it, now also in LibreOffice and, if your AI sees pictures, in programs that draw their own window such as Blender and Godot. Click something else and it tells you. Try this: "What does this button do?" with your mouse on it, "I'm lost, what now?" or "Do it for me, slowly, sort this by price."
 - **Slides and letters you can send.** From messy notes or a table: slides whose titles say something, offers, letters, reports, minutes, checklists. In your template, logo or colours if it finds them beside your notes. It looks at every page before you do, which can take a few minutes, and what your notes leave open stands once at the end. Not yet tried in Microsoft Office itself. Try this: "Make five slides from these notes." Then "Make slide 2 punchier." [More](docs/APPS.md#offers-letters-and-slides-from-your-notes)
+- **A yes counts only for what the question showed.** If another mail is chosen, a file is added to the draft or a script changes while you are asked, nothing is done and you hear why. A script that TerpPilot wrote for a job stands in the question whole, or it does not run.
+- **Your mail stays out of other questions.** What stands in Thunderbird or Outlook goes to your AI only when you speak of mail, name somebody you have mail from, or point at the mail in front. What you wrote to others goes along only for an answer, or when you ask for your own style. Try this: "Write Anna an email in my style."
+- **Undo, hours later.** After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
+- **Unsubscribe in Thunderbird** sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
+- A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
+- **Change a [Studio map or menu](docs/CODING.md#roblox-studio) in your own words.** Try this: "Players never find the arena, put arrows on the ground that lead there." Or "Put street lamps along this road, twelve, no, nine." It measures the ground and the way first, shows what it will change, looks again afterwards and names what it left out. One undo takes it back.
 
 ### Fixed
 
@@ -108,6 +114,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
 - Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
 - An offer that comes up by itself, such as "Switch it on?" with a code editor in front, no longer stands in the way of the key that opens the box to type.
+- "The Guests folder in my documents" is one place again for a copy or a move, also when that folder is new.
+- With code open in VS Code, some requests broke off with an error. They go on now.
+- The question before a delete in Thunderbird or Outlook names the chosen mail, not the folder that is open.
+- When a program asks something in the middle of a job, the parts after it are no longer taken for done.
 
 ### Known gaps
 

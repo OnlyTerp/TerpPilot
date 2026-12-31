@@ -102,7 +102,7 @@ WHEN = re.compile(rf"(?i)\b\d{{1,2}}[/.:]\d{{1,2}}\b(?:[/.]\d+)?|\b(?:{'|'.join(
 FIGURE = re.compile(r"(?i)(?<![\w.,])(\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)(?!\d)(?:\s*(k|m|mn|bn|b|thousand|million|billion)(?![^\W_]))?")
 COINS = [(name, re.compile(rf"(?i)(?<![^\W\d_])(?:{rule})(?![^\W\d_])")) for name, rule in facts.MONEY.items()]
 SCALE = dict(k=1e3, thousand=1e3, m=1e6, mn=1e6, million=1e6, b=1e9, bn=1e9, billion=1e9)
-SMALL = dict(facts.TENS, first=1, second=2, third=3, both=2, once=1, twice=2, dozen=12, thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90, hundred=100)
+SMALL = dict(facts.TENS, first=1, second=2, third=3, both=2, once=1, twice=2, dozen=12, thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90, hundred=100, zwei=2, drei=3, vier=4, fünf=5, sechs=6, sieben=7, acht=8, neun=9, zehn=10, zwölf=12)
 
 
 # ---- what stands in the notes -------------------------------------------------------
@@ -130,7 +130,7 @@ def amounts(text):
 
 
 def counted(text):
-    return {SMALL[w]: w for w in re.findall(r"[a-z]+", str(text).casefold()) if w in SMALL}
+    return {SMALL[w]: w for w in re.findall(r"[^\W\d_]+", str(text).casefold()) if w in SMALL}
 
 
 def dates(text, loose=False):
@@ -305,7 +305,7 @@ def page(p):
         if not 2 <= len(labels) <= 14 or not fine(values):
             return None
         second = p.get("second") if isinstance(p.get("second"), dict) else {}
-        if second.get("name") and p.get("name") and fine(more := plain_(second.get("values") or [])):
+        if second.get("name") and p.get("name") and fine(more := plain_(second.get("values") or [])) and len(set(more)) > 1:         # the same number beside every column compares nothing
             out["second"] = dict(name=line(second["name"], 30), values=more)
         mark = p.get("mark")
         out.update(kind=p.get("kind") if p.get("kind") in ("column", "bar", "line") else "column", unit=line(p.get("unit"), 14), name=line(p.get("name"), 30), labels=[line(x, 40) for x in labels], values=values,
@@ -531,7 +531,7 @@ def lost(story, notes):
     return out
 
 
-KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b|\bnicht (?:sagen|erwähnen|schreiben)\b|\bunter uns\b")
+KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show|promise)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b|\bnicht (?:sagen|erwähnen|schreiben)\b|\bunter uns\b|\bnot (?:in|for) the (?:minutes|letter|report|offer|slides|paper|customer|client|members)\b")
 
 
 def named(row):
@@ -556,10 +556,12 @@ def unused(story, notes):
 
 
 def unsaid(story, notes):
-    """The lines of which a number or a date is nowhere in the draft: he hears about them, by name."""
+    """The lines of the notes of which something is nowhere in the draft: a number, a date, an address, or all of it. He hears about them, by name."""
     said = " ".join(texts({k: v for k, v in story.items() if k != "name"}) + story["open"])
     numbers, days = {n for _, many in amounts(said) for n in many} | set(counted(said)), set(dates(said, True))
     numbers |= {n + 12 for n in numbers if n < 12}              # 19:30 is 7:30 pm
+    stems = lambda t: {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", t.casefold())}
+    shown, close = stems(said), re.sub(r"\s+", "", said.casefold())
     gone, out = set(unused(story, notes)), []
     for row in notes.text.splitlines():
         plain_, there = re.sub(r"^\W*\d{1,2}[.)]\s", "", row), True
@@ -568,7 +570,10 @@ def unsaid(story, notes):
             there &= a in days and b in numbers or b in days and a in numbers or {a, b} <= numbers
         plain_ = re.sub(r"(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])", " ", plain_)
         there &= all(many & numbers for _, many in amounts(plain_)) and named(row) <= days
-        if not KEPT.search(row) and re.search(r"\w", row) and (not there or line(row, 120) in gone and not notes.table and (amounts(row) or dates(row, True))):
+        there &= all(x.casefold() in close for x in re.findall(r"[\w.+-]+@[\w.-]+\w|\bwww\.[\w./-]+\w", row))
+        if not notes.table:                     # "2,500 visit at the company": the number may stand somewhere, but nothing says what it is for
+            there &= all(own & shown for part in re.split(r"[,;/]\s+", plain_) if amounts(part) and len(own := stems(part)) > 1)
+        if not KEPT.search(row) and re.search(r"\w", row) and (not there or line(row, 120) in gone and not notes.table and not ("?" in row and stems(row) & stems(" ".join(story["open"])))):
             out.append(line(row, 120))
     return out
 
@@ -716,7 +721,7 @@ def weigh(story, notes, count=None, pictures=()):
         weak.append("too much is left out. Find a place for what the reader needs of this: " + "; ".join(map(repr, left[:6])))
     missing = unsaid(story, notes)
     if missing:
-        weak.append("these lines have a number or a date that is nowhere in what you wrote. Give each of them its place, on a page or as a note beside a table, unless he does not want it told: " + "; ".join(map(repr, missing[:8])))
+        weak.append("something of these lines is nowhere in what you wrote: a number, a date, what a number is for, or the whole line. Give each of them its place, on a page or as a note beside a table, unless he does not want it told: " + "; ".join(map(repr, missing[:8])))
     claimed_ = states(story, notes)
     return story, not_there + opposite + claimed_ + gone + weak, 5 * len(not_there) + 3 * len(opposite) + 4 * len(claimed_) + 2 * len(gone) + 2 * len(missing) + len(weak) + 3 * max(0, len(story.get("pages", ())) - (count or 99))       # the number he said comes before one more fact
 

@@ -149,7 +149,7 @@ class Jobs(unittest.TestCase):
         self.past = undo.Past()
         self.past.attach(self)
         self.assertNotIn(a.name, self.say('what did you change')[1])
-        self.assertFalse(self.say('undo that')[0])
+        self.assertIsNone(self.say("undo that"))          # nothing of it is left to put back: it is about the window in front
         self.assertTrue(a.exists())
 
     def test_restart(self):

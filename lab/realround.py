@@ -1,6 +1,8 @@
 """Eight sentences on his own PC, in the real programs: he says them, TerpPilot does them, this looks whether it is right.
 
-    <TerpPilot>\\.venv\\Scripts\\python -B lab\\realround.py [the folder of TerpPilot]
+    <TerpPilot>\\.venv\\Scripts\\python -B lab\\realround.py [--slides] [the folder of TerpPilot]
+
+With --slides it is one sentence only, in seven minutes at most: a draft for PowerPoint, which takes the model several of them.
 
 It never works in anything of his. It opens a new place, book, text, scene and mail of its own and looks only at those. With Studio, OBS, Word, Excel, a game or a
 stream open it does not begin. What it made is written down before it is made (open.json), so it can be cleaned up after a stop and, by a small second process
@@ -24,6 +26,7 @@ import tomllib
 import urllib.parse
 import winreg
 import zipfile
+import xml.etree.ElementTree as tree
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -41,7 +44,7 @@ u = native.u
 KEPT = Path(os.environ["LOCALAPPDATA"]) / "TerpPilot check"
 JOURNAL = KEPT / "open.json"
 NAME = "TerpPilot check"                    # everything it makes begins with this
-MOST = 12 * 60                              # seconds for all of it, cleaning up included
+MOST, MOST_SLIDES = 12 * 60, 7 * 60          # seconds for all of it, cleaning up included
 SWEEP = 25                                  # of these are kept for cleaning up
 MAIL = os.environ.get("REALROUND_MAIL") if testpc.marked() else None        # the page that stands in for Gmail on a test machine
 COMPOSE = MAIL or "https://mail.google.com/mail/?view=cm&fs=1&tf=1"
@@ -88,11 +91,18 @@ STEPS = (
     dict(id="list", app="word", name="A list in Word", lead="Say", say="Put oat milk at the end of this list", note="", ask="", most=55),
     dict(id="scene", app="obs", name="A scene in OBS", lead="Say", say="Switch to the break scene", note="", ask="", most=35),
     dict(id="mail", app="mail", name="A draft in Gmail", lead="Say", say="Write here that Friday at three works, and don't send it", note="It has no address, so it cannot go out.", ask="", most=60),
+    dict(id="slides", app="notes", needs=("notes", "deck"), name="Slides in PowerPoint", lead="Say", say="Turn this into three slides", note="This takes a few minutes. Hands off until they are there.", ask="Do the slides look right?", most=290),
     dict(id="build", app="studio", name="A course in Studio", lead="Say", say="Build a five jump obby, then play it and prove it can be finished", note="Say yes when it asks. Then hands off: it plays.", ask="Did the player land on the gold pad?", most=170),
 )
 ORDER = ("sheet", "stop", "list", "scene", "hear", "mail", "build", "undo")     # by what they decide in a minute, see out/RealRound.md. The undo needs the course
+SLIDES = ("slides",)
 BY = {s["id"]: s for s in STEPS}
-APPS = dict(studio="Roblox Studio", excel="Excel", word="Word", obs="OBS", mail="Gmail")
+APPS = dict(studio="Roblox Studio", excel="Excel", word="Word", obs="OBS", mail="Gmail", notes="Word", deck="PowerPoint")
+
+
+def needs(step):
+    """The programs without which this step cannot be tried."""
+    return step.get("needs") or ((step["app"],) if step.get("app") else ())
 
 
 # ---- what is open -------------------------------------------------------------------
@@ -116,7 +126,7 @@ def procs():
 
 
 CASTS = {"streamlabs obs.exe", "streamlabs desktop.exe", "xsplit.core.exe", "tiktok live studio.exe", "vmix64.exe", "vmix.exe", "prismlivestudio.exe", "twitchstudio.exe", "bandicam.exe", "camrecorder.exe", "wirecast.exe"}
-SHOWN = {"excel.exe": "Excel", "winword.exe": "Word"}         # Office keeps itself half started without a window: only one with a window is his
+SHOWN = {"excel.exe": "Excel", "winword.exe": "Word", "powerpnt.exe": "PowerPoint"}         # Office keeps itself half started without a window: only one with a window is his
 
 
 def hazard(games, mine=()):
@@ -186,7 +196,7 @@ def found(test):
 # ---- the programs ---------------------------------------------------------------------
 class App:
     """One program with something new in it. open() starts it, ready() is its window once it can be used, look() says True, False (something else happened) or None (nothing yet)."""
-    exe = ()
+    exe, why = (), ""                           # why: what is wrong, for the file, when look() says False
 
     def __init__(self, r):
         self.r, self.h, self.pid = r, 0, 0
@@ -352,7 +362,7 @@ class Office(App):
 
 
 class Excel(Office):
-    what, com, exe = "excel", "Excel.Application", ("excel.exe",)
+    what, com, exe, inside = "excel", "Excel.Application", ("excel.exe",), ("XLDESK", "EXCEL7")
     others = staticmethod(lambda prog: prog.Workbooks.Count)
 
     def open(self):
@@ -382,8 +392,12 @@ class Excel(Office):
 TEXT = (("Weekend", 0), ("For the party", 0), ("Bread", 1), ("Apples", 1), ("Coffee", 1), ("The shop closes at six.", 0))
 
 
-def docx(file):
-    """The smallest text that Word opens: three plain lines and a list with dots between them."""
+# What SlideCraft wrote down for this: four numbers that must arrive, and one thing that nobody knows yet
+NOTES = tuple((line, 0) for line in ("Phones for Harbor Point Dental, Dana Ruiz", "41 missed calls a week", "$1,480 a month, 36 months", "go live March 14", "Price of support: ?", "repair would cost 9,300"))
+
+
+def docx(file, lines=TEXT):
+    """The smallest text that Word opens: plain lines, and those with a 1 as points of a list."""
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     head, rel = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     dots = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
@@ -395,19 +409,19 @@ def docx(file):
         "word/_rels/document.xml.rels": f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{rel}/numbering" Target="numbering.xml"/></Relationships>',
         "word/numbering.xml": f'<w:numbering {ns}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="\u2022"/><w:lvlJc w:val="left"/>'
                               f'<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
-        "word/document.xml": f'<w:document {ns}><w:body>' + "".join(f"<w:p>{dots * dot}<w:r><w:t>{text}</w:t></w:r></w:p>" for text, dot in TEXT) + "<w:sectPr/></w:body></w:document>"}
+        "word/document.xml": f'<w:document {ns}><w:body>' + "".join(f"<w:p>{dots * dot}<w:r><w:t>{text}</w:t></w:r></w:p>" for text, dot in lines) + "<w:sectPr/></w:body></w:document>"}
     with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in parts.items():
             z.writestr(name, head + text)
 
 
 class Word(Office):
-    what, com, exe = "word", "Word.Application", ("winword.exe",)
+    what, com, exe, inside, text = "word", "Word.Application", ("winword.exe",), ("_WwF", "_WwB", "_WwG"), TEXT
     others = staticmethod(lambda prog: prog.Documents.Count)
 
     def open(self):
         file = self.r.root / f"{self.r.mark}.docx"
-        docx(file)
+        docx(file, self.text)
         prog = self.start()
         had = {h for h, _, _ in native.titles()}
         self.doc = prog.Documents.Open(str(file), False, False, False)          # the last: not into his recent files
@@ -426,6 +440,106 @@ class Word(Office):
             return None
         at = next(i for i, x in enumerate(self.was) if x[0] == "Coffee") + 1
         return bool(len(now) == len(self.was) + 1 and now[:at] == self.was[:at] and now[at + 1:] == self.was[at:] and bare(now[at][0]) == "oat milk" and now[at][1:] == self.was[at - 1][1:])
+
+
+class Notes(Word):
+    """The text that he wants slides of. It must stay as it is; the slides themselves are looked at by Deck."""
+    what, text = "notes", NOTES
+
+    def read(self):
+        deck = self.r.apps["deck"]
+        if self.lines() != self.was:
+            self.why = "the notes were changed"
+            return False
+        got, self.why = deck.look("slides"), deck.why
+        return got
+
+
+DRAFTS = Path.home() / "TerpPilot Drafts"           # where drafting.py puts them, see pageproof.py
+A, P, R = ("{http://schemas.openxmlformats.org/%s/2006/%s}" % x for x in (("drawingml", "main"), ("presentationml", "main"), ("officeDocument", "relationships")))
+
+
+def numbers(text):
+    """1,480 and 1480.0 are the same number."""
+    return {re.sub(r"(\.\d*?)0+$", r"\1", x.replace(",", "")).rstrip(".") for x in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", text)}
+
+
+def pages(file):
+    """[(what stands in its title placeholder, every word and number on it)] of a presentation, in the order in which they are shown."""
+    with zipfile.ZipFile(file) as z:
+        def linked(part):
+            at = Path(part)
+            return {r.get("Id"): os.path.normpath(at.parent / r.get("Target")).replace("\\", "/") if not r.get("Target").startswith("/") else r.get("Target")[1:]
+                    for r in tree.fromstring(z.read(f"{at.parent.as_posix()}/_rels/{at.name}.rels")) if r.get("TargetMode") != "External"}
+        words = lambda e: " ".join("".join(t.text or "" for r in p if r.tag != A + "fld" for t in r.iter(A + "t")) for p in e.iter(A + "p")).strip()          # a field is the number of the page
+        out, links = [], linked("ppt/presentation.xml")
+        for one in tree.fromstring(z.read("ppt/presentation.xml")).iter(P + "sldId"):
+            part = links[one.get(R + "id")]
+            slide = tree.fromstring(z.read(part))
+            title = next((words(x) for x in slide.iter(P + "sp") if (ph := x.find(f"{P}nvSpPr/{P}nvPr/{P}ph")) is not None and ph.get("type") in ("title", "ctrTitle")), "")
+            charts = [tree.fromstring(z.read(x)) for x in linked(part).values() if re.search(r"/charts/chart[^/]*\.xml$", x)]
+            out.append((title, " ".join([words(slide), *(v.text or "" for x in charts for v in x.iter() if v.tag.endswith("}v")), *map(words, charts)])))
+    return out
+
+
+def fault(shown):
+    """What is wrong with the slides of NOTES, or nothing."""
+    notes, open_ = " ".join(t for t, _ in NOTES), re.compile(r"(?i)\bstill open\b")
+    if len(shown) < 2:
+        return "fewer than two slides"
+    if any(not title for title, _ in shown):
+        return "a title is no title for PowerPoint"
+    if numbers(notes) - {"14"} - set().union(*(numbers(text) for _, text in shown)):
+        return "a number is missing"
+    if set().union(*(numbers(open_.sub("", re.sub(r"(?i)\b\d+ still open\b", "", text))) for _, text in shown)) - numbers(notes):
+        return "a number that is not in the notes"
+    if any(re.search(r"(?i)\bsupport\b", text) and not open_.search(text) for _, text in shown):
+        return "the open price is told as settled"
+    if any(re.search(r"(?i)\b(?:phones?|system|leas\w+)\b[^.]{0,30}\bcosts? less\b|\bcheaper than (?:a |the )?repair", text) for _, text in shown):
+        return "it says that 36 months cost less than the repair"
+    return ""
+
+
+class Deck(Office):
+    """PowerPoint is there once on a PC, so ours is started before TerpPilot asks for it, and is ours to close."""
+    what, com, exe = "deck", "PowerPoint.Application", ("powerpnt.exe",)
+    others = staticmethod(lambda prog: prog.Presentations.Count)
+
+    @classmethod
+    def lacks(cls, home):
+        return super().lacks(home) or ("" if (home.top / "src/drafting.py").is_file() else "this TerpPilot makes no drafts yet")
+
+    def open(self):
+        self.r.journal["drafts"] = dict(there=DRAFTS.is_dir(), since=time.time())
+        self.start()
+
+    def ready(self):
+        return 1 if self.pid else 0             # it has no window until there is something to show
+
+    def look(self, step):
+        self.why = ""
+        if any(pid == self.pid and native.kind(h) in ("#32770", "NUIDialog") for h, pid, _ in native.titles()):
+            self.why = "PowerPoint asked something, as about a repair"
+            return False
+        new = {str(f).casefold(): f for f in drafts(self.r.journal["drafts"]["since"])}
+        try:
+            for i in range(1, self.prog.Presentations.Count + 1 if new else 1):
+                one = self.prog.Presentations.Item(i)
+                if one.Windows.Count and (file := new.get(str(one.FullName).casefold())):          # without a window it is only being measured
+                    shown = pages(file)
+                    self.why = fault(shown) or ("" if one.Slides.Count == len(shown) and all(one.Slides.Item(n).Shapes.HasTitle for n in range(1, len(shown) + 1)) else "PowerPoint shows it otherwise than it is in the file")
+                    return not self.why
+        except self.busy:
+            pass
+        return None
+
+    def shut(self):
+        self.prog = None                        # closed from outside, see close(): he may have opened something of his in it
+
+
+def drafts(since):
+    """The files that TerpPilot made for this round. Older ones are his."""
+    return [f for f in DRAFTS.glob("Slides ????-??-?? ??????*.pptx") if f.stat().st_ctime >= since - 2] if DRAFTS.is_dir() else []
 
 
 class Obs(App):
@@ -613,7 +727,7 @@ def discard(h, mark):
     return not there
 
 
-KINDS = dict(studio=Studio, excel=Excel, word=Word, obs=Obs, mail=Mail)
+KINDS = dict(studio=Studio, excel=Excel, word=Word, obs=Obs, mail=Mail, notes=Notes, deck=Deck)
 
 
 # ---- cleaning up -----------------------------------------------------------------------
@@ -628,8 +742,27 @@ def ours(app, mark):
     return out
 
 
-def close(app, mark):
-    office = {"excel": ("XLDESK", "EXCEL7"), "word": ("_WwF", "_WwB", "_WwG")}.get(app["what"])
+def his_slides(since):
+    """Closes our slides. Is anything of his open in the same PowerPoint?"""
+    import pythoncom
+    import win32com.client.dynamic as late
+    mine = {str(f).casefold() for f in drafts(since)}
+    with contextlib.suppress(Exception):        # PowerPoint is not running any more
+        prog = late.Dispatch(pythoncom.GetActiveObject("PowerPoint.Application").QueryInterface(pythoncom.IID_IDispatch))
+        for i in range(prog.Presentations.Count, 0, -1):
+            one = prog.Presentations.Item(i)
+            if str(one.FullName).casefold() in mine:
+                one.Saved = True
+                one.Close()
+        return bool(prog.Presentations.Count)
+    return False
+
+
+def close(app, mark, since=0):
+    kind = KINDS[app["what"]]
+    office = getattr(kind, "inside", None)
+    if kind is Deck and his_slides(since):
+        return True
     for pid in ours(app, mark):
         mine = lambda: [(h, title) for h, p, title in native.titles() if p == pid]
         if office:
@@ -637,7 +770,7 @@ def close(app, mark):
             for h, title in mine():
                 if mark in title:
                     with contextlib.suppress(Exception):
-                        microsoft(h, lambda x: setattr(x.Parent if app["what"] == "excel" else x.Document, "Saved", True), *office)
+                        microsoft(h, lambda x: setattr(x.Parent if kind is Excel else x.Document, "Saved", True), *office)
                     u.PostMessageW(w.HWND(h), 0x10, 0, 0)
             end = time.monotonic() + 3
             while any(mark in title for _, title in mine()) and time.monotonic() < end:
@@ -689,11 +822,29 @@ def tidy(j):
             app["h"] = h
         if app["h"] and not discard(app["h"], mark):
             left.append(f"One draft called \u201c{mark}\u201d may still be in Gmail.")
+    made = j.get("drafts")
     for app in j["apps"]:
-        if app["what"] != "mail" and not close(app, mark):
+        if app["what"] != "mail" and not close(app, mark, made["since"] if made else 0):
             left.append(f"{APPS[app['what']]} did not close. Nothing of yours is in it.")
     if not drop(Path(j["root"])):
         left.append("One folder of test files could not be deleted yet.")
+    if made:
+        end, names = time.monotonic() + 6, set()
+        while (new := drafts(made["since"])) and time.monotonic() < end:         # TerpPilot may hold one for a moment longer
+            for f in new:
+                names.add(f.stem)
+                with contextlib.suppress(OSError):
+                    f.unlink()
+            time.sleep(.2)
+        if new:
+            left.append("One file of slides may still be in TerpPilot Drafts.")
+        for x in Path(os.environ["APPDATA"], "Microsoft").glob("*/Recent/*") if names else ():
+            if any(n in x.name for n in names):
+                with contextlib.suppress(OSError):
+                    x.unlink()
+        if not made["there"]:
+            with contextlib.suppress(OSError):
+                DRAFTS.rmdir()                  # only if nothing is in it
     for x in traces(mark):
         with contextlib.suppress(OSError):
             shutil.rmtree(x) if x.is_dir() else x.unlink()
@@ -763,7 +914,9 @@ def version_of(file):
 
 
 class Round:
-    def __init__(self, home):
+    def __init__(self, home, order=ORDER, most=MOST):
+        self.order, self.most = order, most
+        self.kinds = {what: k for what, k in KINDS.items() if any(what in needs(BY[x]) for x in order)}
         self.home, self.games = home, gaming.Games(home.data / "games.txt")
         self.halt, self.said, self.turn = threading.Event(), None, threading.Condition()
         self.screen, self.n, self.text = dict(screen="wait", say="One moment"), 0, ""
@@ -780,6 +933,8 @@ class Round:
         with self.turn:
             if what == "stop":
                 self.halt.set()
+                if self.screen["screen"] in ("prep", "step", "ask", "good"):          # seen at once, also while a program is slow to answer
+                    self.screen, self.n = dict(screen="clean", say="Cleaning up", note="", lead="", buttons=()), self.n + 1
             elif what in [b[0] for b in self.screen.get("buttons", ())]:
                 self.said = what
             self.turn.notify_all()
@@ -834,12 +989,12 @@ class Round:
             if not self.enter():
                 return
             began = time.monotonic()
-            self.end = began + MOST - SWEEP
+            self.end = began + self.most - SWEEP
             self.prepare()
-            for n, name in enumerate(ORDER, 1):
+            for n, name in enumerate(self.order, 1):
                 self.step(n, BY[name])
         except Stopped as e:
-            self.why = self.why or {"you": "", "time": "The twelve minutes are over."}.get(str(e), "")
+            self.why = self.why or {"you": "", "time": "The time is over."}.get(str(e), "")
             self.stopped = str(e)
         except Exception as e:
             self.why, self.stopped = "Something went wrong in this check, not in TerpPilot.", "check: " + type(e).__name__
@@ -858,11 +1013,15 @@ class Round:
             if bad:
                 self.show("refuse", bad[1], bad[2], buttons=[("again", "Look again", 1), ("stop", "Not now", 0)], why=bad[0])
             else:
-                self.lacks = {what: why for what, k in KINDS.items() if (why := k.lacks(self.home))}
-                out = [APPS[x] for x in self.lacks]
-                count = sum(BY[s].get("app") not in self.lacks for s in ORDER)
-                self.show("ready", f"{'Eight' if count == 8 else count} short things to say.", "Twelve minutes at most, and you can stop at any time. It works only in new files of its own and deletes them afterwards.",
-                          lead="Press Ctrl+Alt+L first, so that TerpPilot hears you.", foot=f"Not set up, so left out: {', '.join(out)}." if out else "", buttons=[("go", "Start", 1), ("stop", "Not now", 0)])
+                self.lacks = {what: why for what, k in self.kinds.items() if (why := k.lacks(self.home))}
+                foot = f"Not set up, so left out: {', '.join(APPS[x] for x in self.lacks)}." if self.lacks else ""
+                count = sum(not set(needs(BY[s])) & set(self.lacks) for s in self.order)
+                if not count:
+                    self.show("refuse", "There is nothing to try yet.", foot, buttons=[("again", "Look again", 1), ("stop", "Not now", 0)], why="nothing")
+                else:
+                    self.show("ready", "One short thing to say." if count == 1 else f"{'Eight' if count == 8 else count} short things to say.",
+                              f"{'Twelve' if self.most == MOST else 'Seven'} minutes at most, and you can stop at any time. It works only in new files of its own and deletes them afterwards.",
+                              lead="Press Ctrl+Alt+L first, so that TerpPilot hears you.", foot=foot, buttons=[("go", "Start", 1), ("stop", "Not now", 0)])
             if self.choice() == "go" and not hazard(self.games):
                 return True
 
@@ -875,7 +1034,7 @@ class Round:
         self.keep()
         self.root.mkdir()
         waiting = []
-        for what, k in KINDS.items():
+        for what, k in self.kinds.items():
             if what not in self.lacks:
                 app = self.apps[what] = k(self)
                 if self.trying(what, app.open) is not Lacks:
@@ -886,7 +1045,7 @@ class Round:
                 got = self.trying(what, self.apps[what].ready)
                 if got:
                     waiting.remove(what)
-                    self.move(self.apps[what].h)
+                    self.apps[what].h and self.move(self.apps[what].h)
             self.rest(.3)
         for what in waiting:
             self.lacks[what] = "did not open in time"
@@ -915,11 +1074,11 @@ class Round:
         u.SetWindowPos(w.HWND(h), None, x + 24, y + 24, min(1280, x2 - x - 48), min(860, y2 - y - 200), 0x14)
 
     def step(self, n, s):
-        app, what = self.apps.get(s.get("app")), s.get("app")
+        app = self.apps.get(s.get("app"))
         row = dict(id=s["id"], how="left out", seconds=0)
         self.rows.append(row)
-        if what and what in self.lacks:
-            row["why"] = self.lacks[what]
+        if lack := [self.lacks[x] for x in needs(s) if x in self.lacks]:
+            row["why"] = lack[0]
             return
         if s.get("after") and next(r for r in self.rows if r["id"] == s["after"])["how"] == "left out":
             row["why"] = "needs the step before it"
@@ -943,7 +1102,7 @@ class Round:
         more = dict(lines=LINES, ticks=[], box=True) if s["id"] == "hear" else {}
         ask = s["ask"] if s["id"] == "stop" else ""             # only he can hear that, so he is asked from the beginning
         buttons = [("yes", "Yes", 1), ("no", "No", 0)] if ask else [("no", "Didn\u2019t work", 0)]
-        self.show("step", f"\u201c{s['say']}\u201d" if s["say"] else "", s["note"], lead=s["lead"], ask=ask, buttons=buttons + [("stop", "Stop", 0)], n=n, of=len(ORDER), **more)
+        self.show("step", f"\u201c{s['say']}\u201d" if s["say"] else "", s["note"], lead=s["lead"], ask=ask, buttons=buttons + [("stop", "Stop", 0)], n=n, of=len(self.order), **more)
         began, last, result, still = time.monotonic(), None, None, 0
         while result is None and time.monotonic() - began < s["most"]:
             self.rest(.35)
@@ -976,6 +1135,8 @@ class Round:
                     seen, row["why"] = "blind", f"could not look: {type(e).__name__}"
                 else:
                     row.pop("why", None)
+                    if seen is False and app.why:
+                        row["why"] = app.why
                 if seen is True:
                     result = "right"
                 elif seen is not last:
@@ -990,7 +1151,7 @@ class Round:
             result = "unsure" if last == "blind" or ask else "wrong" if last is False or s["id"] == "hear" and row["heard"] else "nothing"
         row["how"] = result
         if result == "right" and s["ask"] and not ask:
-            self.show("ask", s["ask"], buttons=[("yes", "Yes", 1), ("no", "No", 0), ("stop", "Stop", 0)], n=n, of=len(ORDER))
+            self.show("ask", s["ask"], buttons=[("yes", "Yes", 1), ("no", "No", 0), ("stop", "Stop", 0)], n=n, of=len(self.order))
             end = time.monotonic() + 20
             while not self.said and time.monotonic() < end:
                 self.safe()
@@ -999,7 +1160,7 @@ class Round:
             if self.said == "no":
                 row["how"] = "wrong"
         elif result == "right" and s["id"] != "stop":
-            self.show("good", "That worked.", n=n, of=len(ORDER))
+            self.show("good", "That worked.", n=n, of=len(self.order))
             self.rest(1.1)
 
     def finish(self, began):
@@ -1009,17 +1170,17 @@ class Round:
                 app.shut()
         self.left = clear()
         done = {r["id"]: r for r in self.rows}
-        rows = [done.get(x) or dict(id=x, how="left out", seconds=0, why="stopped") for x in ORDER]
+        rows = [done.get(x) or dict(id=x, how="left out", seconds=0, why="stopped") for x in self.order]
         took, good = round(time.monotonic() - began), sum(r["how"] == "right" for r in rows)
         out = dict(terppilot=self.home.version(), windows=sys.getwindowsversion().build, seconds=took, stopped=self.stopped, clean=not self.left, steps=rows,
-                   programs=dict(studio=version_of(Studio.program()) if Studio.program() else "", obs=version_of(Obs.folder() / "bin/64bit/obs64.exe") if Obs.folder() else ""))
+                   programs=dict(office=version_of(reg(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe")), studio=version_of(Studio.program()) if Studio.program() else "", obs=version_of(Obs.folder() / "bin/64bit/obs64.exe") if Obs.folder() else ""))
         KEPT.mkdir(parents=True, exist_ok=True)
         self.file = KEPT / time.strftime("result-%Y%m%d-%H%M%S.json")
         self.file.write_text(json.dumps(out, indent=1), "utf-8")
         said = dict(right="Worked", wrong="Did not work", nothing="Nothing happened", unsure="Not sure")
         self.halt.clear()
         self.end = float("inf")
-        self.show("done", f"{good} of {len(ORDER)} worked", " ".join([self.why, *self.left] if self.left else [self.why, "Everything it opened is closed and deleted."]).strip(), bad=bool(self.left),
+        self.show("done", f"{good} of {len(self.order)} worked", " ".join([self.why, *self.left] if self.left else [self.why, "Everything it opened is closed and deleted."]).strip(), bad=bool(self.left),
                   rows=[(BY[r["id"]]["name"], r["how"], said.get(r["how"], "Left out")) for r in rows], foot="The result is saved for the team, without names, words or sound.", buttons=[("close", "Close", 1)])
 
 
@@ -1111,7 +1272,7 @@ def main(args):
     card = Path(tempfile.gettempdir()) / f"{NAME} card {secrets.token_hex(2)}"
     me = psutil.Process()
     subprocess.Popen([sys.executable, "-B", __file__, "--tidy", str(me.pid), repr(me.create_time()), str(card)], creationflags=NOWINDOW | 0x200, close_fds=True)
-    r = Round(home)
+    r = Round(home, SLIDES, MOST_SLIDES) if "--slides" in args else Round(home)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Door)
     server.daemon_threads, server.round, server.key = True, r, os.environ.pop("REALROUND_KEY", "") if testpc.marked() else ""
     server.key = server.key or secrets.token_urlsafe(24)
@@ -1121,8 +1282,18 @@ def main(args):
         print("port", server.server_port, flush=True)
     window = subprocess.Popen([str(program), str(LAB / "realcard")], env=env, creationflags=NOWINDOW)
     r.card = window.pid
-    work = threading.Thread(target=r.run)
+    work = threading.Thread(target=r.run, daemon=True)
     work.start()
+
+    def hung():
+        """A program that does not start or answer holds up the one thread that waits for it. Then this process ends, and the second one closes and deletes everything."""
+        while work.is_alive():
+            if r.halt.wait(1) and r.screen["screen"] != "done":
+                work.join(25)
+                if work.is_alive() and r.halt.is_set():
+                    os._exit(1)
+                time.sleep(.2)
+    threading.Thread(target=hung, daemon=True).start()
     while window.poll() is None:                # closing the card is a stop
         with r.turn:
             r.turn.wait_for(lambda: r.said == "close" or r.halt.is_set() and not work.is_alive(), .5)

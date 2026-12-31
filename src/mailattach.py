@@ -222,7 +222,7 @@ class Delivery:
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
-        to = ', '.join(mailstore.addressed([person]) for person in who)
+        to = ', '.join(mailstore.addressed([person])[0] for person in who)
         old = self.previous.files[:] if self.previous else []
         self.verify(old)
         lines = self.batch.card(to, subject, text)
