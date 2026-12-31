@@ -73,6 +73,33 @@ two = laid((1, "Button", "Edit", 10, 10, 60, 30), (2, "Button", "Edit", 70, 10, 
 check("and nothing where the thing beside it is not there", not lies("Click the button next to the coupon field", w))
 paint = laid((1001, "Icon", "", 10, 560, 40, 590), (1002, "Text", "Help", 60, 560, 100, 590), (1003, "Text", "File", 0, 0, 40, 20), (1004, "Button", "Share", 800, 0, 900, 20), seen=True); paint.painted = paint.rows; told = spots.hint("Click the icon at the bottom left", paint, paint.describe())
 check("what was painted without words is not told by its number, because this brain is not told of it", "1001" not in told, told)
+for kind in ("JSON", "page"):
+    paint = laid((1003, "Text", "File", 850, 0, 900, 20), (1004, "Button", "Print", 750, 0, 820, 20), (1001, "Icon", "", 10, 560, 40, 590), seen=True)
+    paint.painted = paint.rows
+    paint.rows[1001]["guess"] = "settings"
+    if kind == "page":
+        paint.body = [dict(id=1003, **paint.rows.pop(1003))]
+        view = '[1004] button "Print"\n[1001] icon, looks like settings'
+    else:
+        view = paint.describe()
+    goal = "Click the icon at the bottom left"
+    told = spots.hint(goal, paint, view)
+    check(f"{kind}: a listed icon with a unique shape has a number", told.endswith("can be: 1001."), told)
+    paint.rows[1004]["at"] = (50, 560, 100, 590)
+    told = spots.hint(goal, paint, view)
+    check(f"{kind}: a nearby button and the listed icon both fit", told.endswith("can be: 1001, 1004."), told)
+    cut = view[:view.index("1001") + 4]
+    for short in (cut.rpartition("\n")[0], cut):
+        told = spots.hint(goal, paint, short)
+        check(f"{kind}: a view cut short leaves only the button and a warning", told.endswith("can be: 1004, or an icon that is not listed."), told)
+    # Even a number still in the description needs a unique guess in the window.
+    del paint.rows[1001]["guess"]
+    told = spots.hint(goal, paint, view)
+    check(f"{kind}: an icon without a guess loses its number", told.endswith("can be: 1004."), told)
+    paint.rows[1001]["guess"] = "settings"
+    paint.rows[1005] = dict(paint.rows[1001], at=(800, 100, 830, 130))
+    told = spots.hint(goal, paint, view)
+    check(f"{kind}: a matching icon elsewhere makes the guess ambiguous", told.endswith("can be: 1004."), told)
 hidden = laid(*desk); hidden.rows[5]["is_password"] = True; check("nor a number that is not in what it is told", 5 not in lies("Click the button at the bottom left", hidden))
 
 

@@ -147,14 +147,14 @@ def hint(goal, window, view):
     if not re.search(rf"(?i)\b(?:{UP}|{SIDE}|next to|beside|below|under|underneath|beneath|above|over)\b", goal or ""):
         return ""
     rows = {**{r["id"]: r for r in getattr(window, "body", None) or () if "id" in r}, **(getattr(window, "painted", None) or {})} if getattr(window, "body", None) else window.rows
-    told = {int(n) for n in re.findall(r'(?m)^(?:\{"id":|\[)(\d+)\b', view)}
+    told = {int(m[1] or m[2]) for m in re.finditer(r'(?m)^(?:\{"id":(\d+)[,}]|\[(\d+)\])', view)}
     all_ = [(i, flat(r.get("label")), at, r["role"], bool(r.get("seen"))) for i, r in rows.items() if (at := spot(r)) and r["role"] not in ("Window", "Pane", "Group", "TitleBar", "ScrollBar", "Thumb") and (r.get("at") or in_view(r, rows))]
     if len(all_) < 2:
         return ""
     every = tuple(f(r[2][k] for r in all_) for k, f in enumerate((min, min, max, max)))
     all_ = [(*r, every) for r in all_]
     can = [r for r in all_ if r[0] in told or r[3] == "Icon"]
-    said, dark = spoken(goal, {r[1] for r in all_}), lambda some: [r for r in some if r[3] == "Icon"]
+    said = spoken(goal, {r[1] for r in all_})
     if m := BESIDE.search(said):
         way = m["side"] or dict.fromkeys(("below", "underneath", "beneath", "under"), "below").get(m["rel"]) or dict.fromkeys(("above", "over"), "above").get(m["rel"], "next")
         what, called, anchor_kind = upto(m["what"], {r[1] for r in all_}, goal)
@@ -166,7 +166,9 @@ def hint(goal, window, view):
         found, words_ = corner(pool(can, name, kind or SAID.get(m["k"])), up, side), m[0]
     else:
         return ""
-    unseen, found = dark(found), [r for r in found if r[3] != "Icon"]
-    if not found or len(found) > MOST:
+    guessed = getattr(window, "guessed", None)
+    ids = [r[0] for r in found if r[3] != "Icon" or (r[0] in told and guessed and guessed(rows[r[0]]))]
+    if not ids or len(ids) > MOST:
         return ""
-    return f'\nBy their places, "{words_.strip()}" can be: {", ".join(str(r[0]) for r in found)}' + (", or an icon that is not listed" if unseen else "") + "."
+    unseen = any(r[0] not in told for r in found)
+    return f'\nBy their places, "{words_.strip()}" can be: {", ".join(map(str, ids))}' + (", or an icon that is not listed" if unseen else "") + "."
