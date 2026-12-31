@@ -5,7 +5,7 @@ import re
 import borrow
 import chords
 import codeapps
-from codewindow import AFTER, Editor, Outside, TYPED, UNDOS, UNKNOWN, apart, grown, rows_of
+from codewindow import AFTER, Editor, Outside, STAYED, TYPED, UNDOS, UNKNOWN, apart, grown, rows_of
 import knobs
 import letgo
 from letgo import clock as time
@@ -94,6 +94,8 @@ class Native(Editor):
                 self.take_back(before)
                 if self.inputs() != seen:
                     raise small.Which(TYPED)
+            elif self.inputs() != seen and not self.pasted:
+                raise small.Which(STAYED)
             raise
         now = self.content()
         if now not in (before, after):          # a formatter can still be at it

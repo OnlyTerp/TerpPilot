@@ -199,6 +199,7 @@ UNKNOWN = 'Something came in between while I was writing, and I could not look a
 SAVED = ' The saved copy on disk is different, so look at it before you save.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
+BEFORE = 'You used the window just then, so I left my change out. Nothing of your file is gone. Say it again when you are done.'
 STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
 PARTLY = 'You typed while I was reading your file, so I stopped. Nothing else in it is changed, but look whether what you typed is there.'
 BOXED = ' What you typed just then went into the Go to Line box, so type that again.'
@@ -844,8 +845,12 @@ class Editor:
                 return self.write_buffer(old, new, restore=restore)
         else:
             write = self.write_buffer
+        from pilot import UserInput             # it imports this
         name = os.path.basename(self.path)
-        status, say = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
+        try:
+            status, say = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
+        except UserInput as e:                  # what the brain is told then is no sentence for him
+            raise small.Which(BEFORE) from e
         if status != 'done':
             return status, say
         if restore:                             # noted without a way back, so that "undo that" does not take something older of his
