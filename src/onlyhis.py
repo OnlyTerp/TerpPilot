@@ -279,7 +279,7 @@ class OnlyHis:
     def lets_go_on(self):
         """A click lifts the bar as well."""
         s, gone = self.s, threading.Event()
-        if s.pending or self.carded and not self.carded.is_set():
+        if not s or s.pending or self.carded and not self.carded.is_set():
             return
         self.carded = gone
 
