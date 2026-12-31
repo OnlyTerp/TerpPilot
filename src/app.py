@@ -82,6 +82,7 @@ import door
 import effects
 import handover
 import held
+import hiswords
 import addressed
 import atlogin
 import horizon
@@ -658,7 +659,7 @@ class Session:
         self.hands.call("set_agent_cursor_enabled", enabled=False)
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
-        self.speakers = Speakers()
+        self.speakers, self.pc_alone = Speakers(), hiswords.Clear()
         self.usual = collections.deque(maxlen=320)      # the last ten seconds of the usual track, in memory only
         self.held_back = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
         self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
@@ -1612,6 +1613,8 @@ class Session:
             self.wake_generation += 1
             self.wake_result = None
             self.idle, self.soon = BRIEF, time.monotonic() if self.state != "live" else -99
+        if gaming.asks["lull"]:
+            door.ask(self.host, "gaming", "called", wait=.3)
 
     def shut(self):
         file, self.file = self.file, None
@@ -2420,7 +2423,11 @@ class Session:
         elif ends:
             return False                        # in doubt a stop and a no are his: a loud video must never drown them out
         elif not self.speakers.theirs(began or now - 7, ended or now):
-            return None
+            part = getattr(self.speakers, "his_part", None)      # a stand-in has none
+            if not part or not began or getattr(self.wake, "mode", "") or self.state != "live" or (left := part(text, began, ended, lambda: ears.own(self.ears.model))):       # behind his phrase, wake.py has looked already
+                return None
+            if left is None:
+                self.push(t="note", text=hiswords.CLOUDED)
         elif off:
             self.stop(said=text)      # the stop counts here too, the rest does not
         if began:
@@ -3513,7 +3520,7 @@ class Session:
         if self.wake and (self.wake.mode or self.wake.reading):
             return self.wake.hears_now()
         talks, at = self.ears.hears_now()
-        return bool(self.piece[0]) or talks and not self.far(), at
+        return bool(self.piece[0]) or talks and not self.far() and not self.only_pc(), at
 
     def slowly(self):
         """Some pause for long after words that could have been all of it. Then he gets that long, once two of his last six did."""
@@ -3552,10 +3559,15 @@ class Session:
         (text, until), on = self.piece, self.going
         return (text, until) if text or not on or on.begun else (f"{on.text} {on.added}".strip(), on.ended)
 
+    def only_pc(self):
+        """Is what the ears hear right now nothing but what this PC plays? A video that talks on and on holds up no request."""
+        nobody = getattr(self.speakers, "nobody", None)      # a stand-in has none
+        return bool(nobody and self.ears.talking and nobody(self.ears.since))
+
     def distant(self):
         """Somebody far away talks, and nobody waits for that one. But when his own words stopped in the middle of a sentence, the soft voice right behind them is most likely his: that is waited for, a few seconds at most."""
         text, until = self.half()
-        return self.far() and not (text and self.ears.since - until < 1.5 and time.perf_counter() - self.ears.since < 6 and self.ears.level > self.near / 10 and words.promises(text))
+        return self.only_pc() or self.far() and not (text and self.ears.since - until < 1.5 and time.perf_counter() - self.ears.since < 6 and self.ears.level > self.near / 10 and words.promises(text))
 
     def trails_off(self, text, began):
         """He says the end of a sentence far more softly than its beginning. It is his if the words belong together, hardly a breath is between them, and both sound like the same voice."""
@@ -3667,7 +3679,7 @@ class Session:
         since = self.ears.since if self.ears.talking else self.heard_from if blind and self.ear is None else 0.0
         if since and since - head.ended < within() + .1:
             head.again = since, now
-            if self.playing and since > self.playing or self.far():
+            if self.playing and since > self.playing or self.far() or self.only_pc():
                 return False                    # the voice itself, or somebody at the other end of the room
             return now - since < 12 if self.alone else now - max(since, self.wrote) < within()       # a noise that no words come of holds nothing up for long
         since, until = head.again               # this PC's ears write down no long sentences, so those come a little later
@@ -5074,7 +5086,7 @@ class Session:
 
     def hearing_after(self, through):
         """Only speech newer than the plan counts. Never wait for our own request or a quiet sound queue."""
-        if self.ears.talking and self.ears.since > through and not self.far():
+        if self.ears.talking and self.ears.since > through and not self.far() and not (self.only_pc() and self.pc_alone.nobody(self.speakers, self.ears.since)):
             return True
         if self.wake and self.wake.mode == "said" and self.wake.hears_now()[0]:
             return True
@@ -7684,7 +7696,7 @@ class Server:
         self.data = Path(logs).parent
         self.fails, self.retry = 0, threading.Lock()         # how many starts in a row failed because of the connection
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
-        self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
+        self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **gaming.asks, **access.wants), self.data / "settings.json"
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
@@ -7731,6 +7743,7 @@ class Server:
                     pass
         tongue.use(self.settings["language"])
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
+        gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
         gaming.live.update(hand=self.settings["hand"])
         access.use(self.settings)
         silent.use(self.settings)
@@ -8046,6 +8059,7 @@ class Server:
         if {"wake", "phrase", "silent"} & set(new):
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
+        gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
         gaming.live.update(hand=self.settings["hand"])
         self.push(t="settings", **self.current_settings())
         if changed:
