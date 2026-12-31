@@ -28,6 +28,8 @@ OWN = "its own tab and the browser's bar"
 REVIEWED = {
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
     "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
+    "codewindow.Editor.change": "Backspace takes out just the lines that his order names: pilot.risk saw the change, a file that steers agents has its card, and ready() looks at the marking until the key goes",
+    "codetyped.put.key": "the keys around one paste into the code box, for a type step that pilot.act has already asked about: copy, paste, undo and arrows, never Enter",
     "codewindow.Editor.go": "Go to Line in VS Code: digits and Enter only while its own box holds a colon and just these digits, then the line number is read back",
     "codewindow.Editor.replace": "navigation with arrows only, before checking the selected number and position; Editor.key guards the paste",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",

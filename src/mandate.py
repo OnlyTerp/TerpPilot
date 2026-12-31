@@ -101,7 +101,7 @@ def left(me, step, part=None):
         what = can(one, part)
         if what == "unknown":
             return f"there is no step {one.get('do')!r}"
-        if what not in (None, LOOK) and order and hisorder.looks(order) and not (what == "send" and hisorder.sends(order) or what in hisorder.KINDS and hisorder.ordered(what, order)):
+        if what not in (None, LOOK, "send") and order and hisorder.looks(order) and not (what in hisorder.KINDS and hisorder.ordered(what, order)):
             return ONLY
     return ""
 
