@@ -253,11 +253,14 @@ class Voice:
         self.live = True
         return value
 
-    def say(self, text):
+    def narrate(self, text):
+        self.say(text, wait=False)  # Do not hold up an approval while waiting on the service.
+
+    def say(self, text, *, wait=True):
         """Something for the voice to say now, in its own words."""
         if self.live and text:
             sent.BOOK.told(text)
-            self.post("thread/realtime/appendSpeech", dict(threadId=self.thread, text=text))
+            self.post("thread/realtime/appendSpeech", dict(threadId=self.thread, text=text), wait=wait)
 
     def know(self, text):
         """Something for the voice to know, not to say."""

@@ -1212,6 +1212,7 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "我无法验证结果"
 "Check Audio output in Settings" = "请在设置中检查音频输出"
+"Saved microphone is unavailable. Check Audio input in Settings." = "保存的麦克风不可用。请在设置中检查音频输入。"
 "Switch it on there, then press Talk" = "在那里打开它，然后按“说话”"
 "That did not start. Try once more" = "没能启动。再试一次"
 "Your plan's voice is used up. Choose another one" = "套餐的语音用完了。换一个吧"

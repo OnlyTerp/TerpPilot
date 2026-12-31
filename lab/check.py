@@ -353,6 +353,7 @@ TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the
 TESTS.append("ears_behind_test.py")          # a PC that reads more slowly than he talks
 TESTS.append("setup_questions_test.py")
 TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
+TESTS.append("barmic_input_test.py")          # choosing and testing microphones in Settings and the bar
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
@@ -957,7 +958,11 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM"):
+                skipped = {"barmic_test.py", "barmic_input_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}
+                if skipped:
+                    picked = [x for x in picked if x.split()[0] not in skipped]
+                    for test in sorted(skipped): print(f"LOOK  no Chrome here, so lab/{test} was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

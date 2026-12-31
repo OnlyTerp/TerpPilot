@@ -2299,6 +2299,8 @@ class Session:
 
     def cut_short(self, cut):
         """He cut in. What was not said aloud he does not know, and neither the brain nor the next call may think he does. "Go on" says it."""
+        if cut.get("interim") and self.rest:
+            return  # An interrupted finding must not displace an unfinished answer.
         if not answers(self, " ".join([cut["heard"], *cut["rest"]]).strip()):        # only how far the job is: by the time he says "go on" that is old, and what he missed before stays
             return
         heard, rest = (answers(self, x) for x in (cut["heard"], " ".join(x for x in cut["rest"] if x not in FILL)))
@@ -6411,6 +6413,12 @@ class Session:
                 door.ask(self.host, "narrate", "stepped", text, f["ok"], (s, name) if f["ok"] and not f.get("saving") and not self.saves and not getattr(self.terppilot, "unseen", False) else None)
             self.saves = False
             self.log("step", text=text, ok=f["ok"], ms=f["ms"], code=f.get("code") or ("delivered" if f["ok"] else "could_not"))
+        elif kind == "tell":
+            text = str(f.get("say") or "").strip()
+            if not text or self.hush or self.secret(text, 1e9) or privacy.secret(text):
+                return False
+            # The ordinary step preview also speaks through the bar's live region.
+            return door.ask(self.host, "narrate", "finding", text) is True
         elif kind == "saving":
             self.saves = True                   # the step that comes now is pressed, and maybe not saved
             self.push(t="step", text=tongue.say("Saving..."), ok=True, doing="save")        # it can take a while until that is known
@@ -7493,7 +7501,7 @@ class Server:
         self.data = Path(logs).parent
         self.fails, self.retry = 0, threading.Lock()         # how many starts in a row failed because of the connection
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
-        self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
+        self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, talkback="minimal", keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
@@ -7514,6 +7522,9 @@ class Server:
                 raise
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
+            if kept.get("talkback") not in ("off", "minimal", "full"):
+                self.settings["talkback"] = "full" if self.settings["steps"] else "minimal"
+            self.settings["steps"] = self.settings["talkback"] == "full"
             new = "language" not in kept        # every change writes all of the settings, so he has made none
             if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
                 self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
@@ -7611,7 +7622,7 @@ class Server:
         if m["t"] == "unhurried":
             return self.set(patience=m["to"])
         if m["t"] == "say steps":
-            return self.set(steps=m["on"])
+            return self.set(talkback=m["mode"]) if "mode" in m else self.set(steps=m["on"])
         if m["t"] == "own voice":
             why = self.choices.tune(**{k: m[k] for k in ("speed", "loud") if k in m})
             return why and self.push(t="note", text=f"That holds until I am closed: {why}")
@@ -7750,6 +7761,16 @@ class Server:
     def _set(self, **new):
         if "silent" in new and type(new["silent"]) is not bool:
             del new["silent"]  # Only an explicit switch can bring the microphone and sound back.
+        if new.get("talkback") in ("off", "minimal", "full"):
+            new["steps"] = new["talkback"] == "full"
+        else:
+            new.pop("talkback", None)
+            if type(new.get("steps")) is bool:
+                # A redundant legacy "steps off" leaves Minimal alone.
+                if new["steps"] or self.settings["talkback"] == "full":
+                    new["talkback"] = "full" if new["steps"] else "off"
+            else:
+                new.pop("steps", None)
         for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
             if setting not in new:
                 continue
