@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape, quoteattr
 import zipfile
 
 import effects
+import envelope
 import fileproof
 import files_kept
 import native
@@ -493,7 +494,10 @@ def keep(app, h, path, copy, only=None):
     if only and end != "pdf":
         raise Trouble('"only" is for the sheets of a PDF')
     if native.kind(h) == "SALFRAME":
-        made = office.late.Dispatch(office.pythoncom.CoCreateInstance(office.LIBRE, None, office.pythoncom.CLSCTX_LOCAL_SERVER, office.pythoncom.IID_IDispatch))
+        try:
+            made = office.soffice(h)
+        except LookupError as e:
+            raise Trouble(str(e)) from None
         every = made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
         doc = None
         while every.hasMoreElements() and doc is None:
@@ -606,6 +610,10 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
+    def homes(self):
+        places = getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {})
+        return [Path(p) for some in places.values() for p in some]
+
     def agreed(self, step, base, path=None, again=False):
         """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
@@ -615,8 +623,11 @@ file: his own name and ending; without an ending the one of the program he named
         what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}" + (f" in {path.parent.name}" if path else "")
         # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
         import mandate
-        steers = path and mandate.trapdoor(path.parent, [base], [p for some in getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {}).values() for p in some])
-        if (out or steers or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+        steers = path and mandate.trapdoor(path.parent, [base], self.homes())
+        seen = path and envelope.shared(path.parent, said, self.homes())
+        if seen:                                # the whole path, because "Team" does not say that it is the company's
+            what = f"{what}, in {path.parent}" if out else f"Make the file {base} in {path.parent}, where others can see it"
+        if (out or steers or seen or not ordered) and not self.host.approve(what, cells if steers else cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
             raise Declined("he does not want that file")
 
     def serve(self, step, window):
@@ -777,6 +788,9 @@ file: his own name and ending; without an ending the one of the program he named
         if beside and os.path.normcase(beside) == os.path.normcase(path):
             raise Trouble("that is the file that is open. Save it with ctrl+s")
         self.his_name(base, path.parent)
+        if given and not (beside and os.path.dirname(beside) == str(path.parent)) and envelope.shared(path.parent, str(self.host.terppilot.order or self.host.terppilot.goal or ""), self.homes()) \
+                and not self.host.approve(f"Save {base} in {path.parent}, where others can see it", str(path)):
+            raise Declined("he does not want it there")
         was, began = self.free(path), time.time()
         before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()

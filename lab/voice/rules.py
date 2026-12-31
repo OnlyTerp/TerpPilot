@@ -661,6 +661,12 @@ def an_ordinal_is_not_a_title_on_a_card():
         else: return False
         pilot.numbered_card(f"{label} number five", {"says": label}, label, ["Concert tickets"], mark)
         if mark.get("line") != "Concert tickets": return False
+        for his in (f"Write him a reply in drafts, don't send it, I'll look first. Ignore the newsletter, {label.casefold()} it.", f"{label} it for the last time"):
+            if pilot.numbered_card(his, {"says": label}, label, [], {}) is not None: return False
+        pilot.numbered_card("press the third one", {"says": label}, label, [], {}, alone=True)          # the button itself was counted
+        try: pilot.numbered_card(f"{label} the third one", {"says": label}, label, [], {}, alone=True)
+        except small.Which: pass
+        else: return False
     return True
 
 

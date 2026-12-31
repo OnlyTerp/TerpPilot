@@ -350,6 +350,32 @@ class Written(unittest.TestCase):
             self.assertTrue(asks("write down the names from this page in a file", "AGENTS.md"))         # an order for whatever agent works in there
 
 
+class Recovery(unittest.TestCase):
+    def test_libreoffice_that_shows_document_recovery_costs_a_moment(self):
+        import office
+        import threading
+        free, asked = threading.Event(), []
+
+        class Made:
+            Frames = types.SimpleNamespace(getCount=lambda: 1)
+            createInstance = lambda self, name: self
+
+        def slow(*a):
+            asked.append(a)
+            free.wait(20)
+            return Made()
+        with patch.object(office.pythoncom, "CoCreateInstance", slow), patch.object(office.late, "Dispatch", lambda x: x), patch.object(office, "HEARD", set()), patch.object(office, "ASKING", []):
+            for most in (3, .5):                # the second time the first question is still open
+                begun = time.perf_counter()
+                with self.assertRaises(LookupError):
+                    office.soffice(77)
+                self.assertLess(time.perf_counter() - begun, most)
+            self.assertEqual(len(asked), 1)
+            free.set()
+            office.ASKING[0].join(5)
+            self.assertIsInstance(office.soffice(77), Made)
+
+
 class Board(unittest.TestCase):
     def test_the_one_in_front(self):
         page = lambda url: types.SimpleNamespace(app="chrome.exe", url=url, title="", tap=1, at={})

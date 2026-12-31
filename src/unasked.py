@@ -53,6 +53,8 @@ FIXES = {"no", "way", "nope", "nah", "wait", "actually", "rather", "mean", "mean
 BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
 
 
+# "Change the timer to 70 minutes", "make the tea timer 70": what it is to be from now on, and no name of another one
+LENGTH = re.compile(rf"(?:\b(?:to|for|until)|(?<=\btimer)|(?<=\balarm)|(?<=\breminder)|(?<=\bcountdown)|(?<=\bmake it)|(?<=\bmake that)|(?<=\bmake this))(?: (?:be|about|an?|{'|'.join(sorted(TIME))}|\d[\d:.]*|minutes?|mins?|seconds?|secs?|hours?|hrs?|o'clock|am|pm|please|instead|now|from))+\s*$")
 UNITS = {"minute", "minutes", "second", "seconds", "hours"}          # "No wait, ten minutes" arrives as "10 minutes." too
 OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
 
@@ -75,10 +77,10 @@ def corrects(order, name, talk):
     times = [w for w in said if w in TIME or w[0].isdigit()]
     if not OFF.fullmatch(now) and ("?" in now or not times or not (FIXES & set(said) or set(said) <= TIME | UNITS | set(times)) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
         return False
-    talk = [t for t in talk if isinstance(t, str)]
-    while talk and talk[-1].startswith("user: "):
+    talk, mine = [t for t in talk if isinstance(t, str)], set(words.clean(now))
+    while talk and talk[-1].startswith("user: ") and (set(words.clean(talk[-1][6:])) <= mine or not KINDS["timer"].search(talk[-1].casefold())):          # this request itself. The one before it may have got no answer yet
         talk.pop()
-    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-2:])
+    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-4:])         # a request of two parts leaves more than one line, and nothing ends without his yes
 
 
 def about(step):
@@ -145,11 +147,15 @@ def surely(chosen, rows, kind, order, talk=()):
         return []
     before = [t.partition(": ")[2] for t in reversed(list(talk)[-4:]) if isinstance(t, str)]
     of = language(order)[0]
+    if of == "en" and kind == "timer":
+        if len(rows) == 1 and all(w in TIME | UNITS | FIXES | BESIDE or w[0].isdigit() for w in words.clean(order)):
+            return []                           # "No, 70 minutes": there is only this one
+        order = ", ".join(LENGTH.sub(" ", p) if ALTERS.search(p) else p for p in JOINT.split(order.casefold().replace("\u2019", "'")))
     if of == "en":
         rows = [{_same(w) for x in r for w in words.clean(x)} for r in rows]
 
         def his(said):
-            return {_same(w) for w in words.clean(said) if w not in words.SMALL | words.FILLER | LOOSE and (not KINDS[kind].fullmatch(w) and not GONE.fullmatch(w) or any(_same(w) in r for r in rows))}
+            return {_same(w) for w in words.clean(said) if w not in words.SMALL | words.FILLER | LOOSE and (not KINDS[kind].fullmatch(w) and not GONE.fullmatch(w) and not (kind == "timer" and ALTERS.fullmatch(w)) or any(_same(w) in r for r in rows))}
         said = " ".join(p for p in JOINT.split(order.casefold().replace("\u2019", "'")) if GONE.search(p) or ALTERS.search(p) or RINGS.search(p)) or order
         strange = his(said)
         count = lambda t: [len(his(t) & r) for r in rows]

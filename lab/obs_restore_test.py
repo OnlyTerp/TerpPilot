@@ -419,7 +419,7 @@ class Restore(unittest.TestCase):
         self.assertNotIn("Desk", self.studio.writes)
 
     def test_clip_name_cannot_redirect_or_clobber(self):
-        for name in ("../demo", "D:\\secret", "CON", "foo:bar", "."):
+        for name in ("../demo", "C:\\secret", "CON", "foo:bar", "."):
             with self.assertRaisesRegex(obs.Trouble, "name"):
                 self.controller.serve(dict(act="clip", name=name))
 

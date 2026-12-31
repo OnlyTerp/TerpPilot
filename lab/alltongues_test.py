@@ -99,8 +99,8 @@ def failed(c, d):
     red = Outcome("failed", "2 tests failed.", run=("test", "failed", 2))
     english = lambda say: c != "en" and any(x in say for x in ("So I did", "Say it again", "tests failed", "didn't"))
     for said in d["send_after"]:
-        reply, ran, asked = request(said, [dict(do="engine", act="export"), send, done], [send, done], parts=dict(engine=RuntimeError("the disk is full")))
-        check(c, "no send after a step that failed", said, ran == ["engine export"] and reply["status"] == "fail" and reply["say"] and not english(reply["say"]), (ran, reply))
+        reply, ran, asked = request(said, [dict(do="media", act="zip"), send, done], [send, done], parts=dict(media=RuntimeError("the disk is full")))
+        check(c, "no send after a step that failed", said, ran == ["media zip"] and reply["status"] == "fail" and reply["say"] and not english(reply["say"]), (ran, reply))
     for said in d["push_after"]:
         reply, ran, asked = request(said, [dict(do="build", act="run"), push, done], parts=dict(build=red))
         check(c, "failed tests hold the push", said, ran == ["build run"] and reply["status"] == "fail" and "2" in reply["say"] and not english(reply["say"]), (ran, reply))
@@ -108,8 +108,8 @@ def failed(c, d):
         reply, ran, asked = request(said, [dict(do="build", act="run"), commit, done], parts=dict(build=red))
         check(c, "and the commit that depends on them", said, ran == ["build run"] and reply["say"] and not english(reply["say"]), (ran, reply))
     for said in d["if_fails"]:
-        reply, ran, asked = request(said, [dict(do="engine", act="export")], [send, done], parts=dict(engine=RuntimeError("the disk is full")))
-        check(c, "he is told when it fails, if he wants that", said, ran == ["engine export", "mail send"], (ran, reply))
+        reply, ran, asked = request(said, [dict(do="media", act="zip")], [send, done], parts=dict(media=RuntimeError("the disk is full")))
+        check(c, "he is told when it fails, if he wants that", said, ran == ["media zip", "mail send"], (ran, reply))
 
 
 class Shown(Window):

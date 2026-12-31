@@ -217,7 +217,7 @@ def put_in(s):
     if s.get("do") == "doc" and isinstance(s.get("row"), list):
         return [str(v) for v in s["row"]]
     if s.get("do") in ("cells", "doc"):
-        return [t for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+        return [t for t in (s.get("add"), s.get("to"), *(s.get("order") or ())) if isinstance(t, str)]
     return []
 
 

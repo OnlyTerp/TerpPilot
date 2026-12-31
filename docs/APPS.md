@@ -67,7 +67,8 @@ For "Make this sword look worn", select a static mesh named Sword first. It make
 - "Give it a blue metal material" assigns a new material to every face. "Make it low-poly" flat shades the mesh and adds an adjustable Decimate modifier targeting half the triangles.
 - "Fix the origin and scale for Unity" moves the pivot to the bottom and applies scale without moving the geometry. Use a static, single-user prop without parents, children, shape keys or modifiers. "Rename this to Supply Crate." "UV unwrap this" makes a new map with Smart UV Project.
 - "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
-- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export the selection for Unity" saves an FBX. "Export this for Godot" saves a GLB. "Export this for Roblox" saves one glTF file in studs. In Studio choose Studs and leave Merge Meshes off. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- With your [Godot level open](GODOT.md), try “Put the taxi beside the house.” A name picks the visible model in Blender even if another object is selected. If there are two, say the full name, for example “Taxi.001”. “This” uses your selection. Face models towards Blender’s -Y and use one shared texture sheet.
 - "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
 
 ### Work on a table
@@ -78,7 +79,39 @@ Select the table **including its headings**. Include both sides of any blank row
 
 In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
 
-“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
+“Summarize this in Word” and “Five slides from this” use the selected table or the text in a document. A table brings its own totals, so nobody has to add up.
+
+### Offers, letters and slides from your notes
+
+Open your notes in Word or Writer, messy ones too, and mark a part or nothing for all of it. A table in Excel or Calc works for slides, a report and a summary.
+
+| Say | You get |
+|---|---|
+| “Make five slides from these notes.” | slides that say something in every title: “New phones at all three clinics by March 14”, not “Delivery” |
+| “Make a one-page offer from these notes.” | an offer with the price, a table and a line to sign on |
+| “Write a letter from these notes.” “Turn this into minutes.” “Make a report from these notes.” “Make a checklist out of this.” | a finished page; the boxes of a checklist can be ticked |
+| “Make slides from these notes with speaker notes.” | the same, with what to say under each slide |
+
+- **Only what your notes say.** Numbers, dates, names and currencies are compared with your notes. What your notes leave open stands once at the end under “Still open”, and you hear it. What is missing from your notes, a number, a date, an address or a whole line, is asked for once more, and if it still stays out you hear that too: “Not in it: ...”. A model can still word something in a way you would not, so read it before it goes out.
+- **Fewer slides if there is less to say.** Five asked for and three worth it gives three, and it tells you.
+- **It looks at the pages.** Your own program renders every page out of sight. It is measured for lost, tiny or overlapping text, and a model that sees pictures judges it without knowing the plan. What is weak is written again, three rounds at most, so a deck can take a few minutes. The notes and small pictures of the pages go to the model you set up.
+- **In your look.** Put your template (`.potx`, `.dotx`, or a file with “template” in its name; in LibreOffice also `.otp` and `.ott`), a picture called “logo” or an earlier presentation beside your notes. A template is used exactly as it is. You can also say a colour such as #1f5fbf.
+- **Change it by saying so.** While the draft is in front and you have not worked in it: “More serious.” “Less text.” “Make slide 3 punchier.” “In our colours.” “Add speaker notes.” That makes a new version, and “Undo that” brings the one before back. In slides of your own, it shows you the new wording first and asks.
+- Look in **TerpPilot Drafts** in your Windows home folder. Your notes are never changed, and everything in the draft stays editable: text, tables, charts with their numbers, the master.
+- Without a model you get your own words laid out, and it says so.
+
+### Charts, headings and wording in open files
+
+- Keep one Calc file and one Impress presentation open. Leave space under the title on slide 3. With one chart on the active sheet, say “Put the chart from the sheet on slide 3.” Or select a small table including its headings and say “Put the table on slide 3.” Check the file names before saying yes. This makes an editable copy, not a live link.
+- “Make the headings the same” matches the lettering of named headings or slide titles to the first one. “Shorter” trims wordy phrases in the body or a selected passage. Check the proposed wording before saying yes. “Undo that” reverses the change in the program, not the copy on disk. Changes to open files are not saved for you.
+
+**Five-minute check in Microsoft Office (unproven).** Use local practice files, AutoSave off, not a shared document.
+
+1. **Minute 1.** In Word write five messy lines about a job, one of them `Price: ?`. Say “Make a one-page offer from these notes.” The missing price is spoken and stands under “Still open”, and nowhere is there a price. Edit a heading style: all headings follow.
+2. **Minute 2.** In the notes say “Turn this into five slides.” Open Slide Master view: each kind of page has its layout. Change a theme colour: every page follows. Click a chart and choose **Edit Data**.
+3. **Minute 3.** With the new slides in front say “Make slide 2 punchier,” then “Undo that.” Only slide 2 differs, and the first version is there again. Type a word into a draft, then say “Undo that”: it must leave your file alone.
+4. **Minute 4.** In Excel make one column chart of `Jan 100`, `Feb 200`, `Mar 300`. With just one presentation open, leave room on slide 3. Request the chart there. Decline once; verify nothing landed. Repeat, approve and use **Edit Data** to check all three numbers. The source workbook must be unchanged.
+5. **Minute 5.** Put your own `.potx` beside the notes and ask for slides again. Compare its master and layouts with the original.
 
 ### Pages, searches and shortcuts by name
 
