@@ -188,6 +188,7 @@ class Lab:
         s.js(f"location.href={s.base + dict(slack='/client/T0HARBOR/C0', discord='/channels/8/9', teams='/v2/', whatsapp='/wa/')[app] + '?as=' + app + '&o=' + urllib.parse.quote(json.dumps(o))!r};1"); end = time.time() + 8
         while time.time() < end and not (s.js("document.readyState+(window.S?S.app+(S.open&&S.open.n):'')") or "").startswith("complete" + app): time.sleep(.05)
         s.d.current().read(); s.cards.clear(); s.heard.clear()
+        s.folder = tempfile.TemporaryDirectory(dir=SCRATCH); s.host.data = Path(s.folder.name)          # this page gives its messages the same ids after every start, and one id proves one sending
     def do(s, said, **step):
         s.host.order = said; t = time.perf_counter()
         try: s.r = s.L.serve(dict(do="chat", **step), s.d.current()) or s.m.outcome
