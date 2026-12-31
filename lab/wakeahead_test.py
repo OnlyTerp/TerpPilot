@@ -1,9 +1,9 @@
 """What he says behind his start phrase, or while he holds the key, is read while he is quiet, not after that. The real Wake with stand-in ears; no speech model, no sound.    python lab/wakeahead_test.py"""
 from here import ROOT
-import queue, sys; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+import math, queue, sys; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from types import SimpleNamespace as Fake
 import numpy as np
-import ears, wake
+import ears, wake, words
 
 FRAME, bad = ears.FRAME, []
 VOICE, SOFT, QUIET = .1, .011, .0001        # SOFT: a voice, but far below the loudest moment
@@ -46,6 +46,14 @@ for first, both, quiet in (("send the invoice to...", "send the invoice to Karen
     check(f"{first} {quiet * 32} ms {both}", [t for _, t in pause(first, both, quiet)], [both[0].upper() + both[1:]])
 for first, both in (("what time is it in", "what time is it in Chicago?"), ("what's the weather like in?", "what's the weather like in Miami?"), ("set a timer for s-", "set a timer for six minutes."), ("open the ca-", "open the calendar.")):
     check(f"he pauses after {first}", [t for _, t in pause(first, both, 55)], [both[0].upper() + both[1:]])
+for sound in ("um", "ummm", "UHH", "erm", "ermmm"):
+    first, both = f"Open Notepad, {sound}.", f"Open Notepad, {sound}, and type hello."
+    check(f"{sound} keeps both halves in one request", pause(first, both, 80), [(40 + 80 + wake.DONE, both)])
+    check(f"{sound} gets the usual time and no more", said((VOICE, 20), (QUIET, 130), words=["Hey Terp, " + first])[1],
+          [(20 + math.ceil(words.OPEN_END * ears.RATE / FRAME), first)])
+for whole in ("No.", "Yes.", "Stop, uhh.", "No, ummm.", "What is this for?", "Open Forum.", "Open notes.erm", "Open, ummm, Notepad.",
+              'Type "um".', 'Type "the erm".', "Type “ummm”.", "Say uhh."):
+    check(f"{whole} ends at the normal pause", said((VOICE, 20), (QUIET, 130), words=["Hey Terp, " + whole])[1], [(20 + wake.DONE, whole)])
 for whole in ("What are you waiting for", "Who is she talking to", "Turn it on", "Log me in", "What is this for", "What city is it in?", "What time is the meeting at?", "Zoom in."):
     check(f"{whole} is complete", said((VOICE, 20), (QUIET, 130), words=["Hey Terp, " + whole])[1], [(20 + wake.DONE, whole)])
 for whole in ("Open Notepad.", "What time is it?", "Play some music.", "Stop.", "Pause.", "Next.", "Set a timer for ten minutes.", "Open that too.", "Send it to Karen too.", "Close the other tab too.", "Remember that my car broke."):

@@ -2425,7 +2425,7 @@ class Session:
             return                              # half a second later there are better words: "Open G" was "Open Kubek", and another song played
         with self.lane:
             text = self.without(self.unsaid())
-            if not text or addressed.candidate(self, text) or words.clean(text) == self.tried or self.claim or not reflex.shaped(text) or words.is_stop(text):
+            if not text or addressed.candidate(self, text) or words.clean(text) == self.tried or self.claim or not reflex.shaped(text) or words.is_stop(text) or words.trailing_filler(text):
                 return
             if now - self.wrote < EARLY[1] and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
                 return                          # still being written, and this PC's ears have not heard the same: it can be half of it
@@ -2660,7 +2660,7 @@ class Session:
             if self.place(text)[1] is None or self.host.doing(text):
                 return
             agent_turn = addressed.candidate(self, text)
-            if agent_turn or not reflex.shaped(reflex.gist(text)):
+            if agent_turn or not reflex.shaped(reflex.gist(text)) or words.trailing_filler(text):
                 advice = self.voice.kind == "chatgpt" and words.wants_advice(text)
                 self.owed = now if advice or agent_turn or words.has_order(text) or words.has_change(text) else 0.0
                 if advice and now - self.promised > 20:
@@ -4690,6 +4690,8 @@ class Session:
         if self.host.doing(text):               # it is on its way already: these words are spent
             self.taken, self.kept = len(self.turn), ""
             return None
+        if words.trailing_filler(text) and now - self.wrote < rest_of(text) + words.extra():
+            return None                         # only the voice service heard the hesitation
         silent = self.ear is not None and now - self.ear > 2 and now - self.wrote > .8      # done talking, and nothing happened
         replied = self.spoke > self.wrote and now - self.spoke > .7                         # it answered instead of passing it on
         over = self.closed >= self.wrote > 0 and now - self.closed > 1.2
