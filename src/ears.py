@@ -796,7 +796,7 @@ class Ears:
                     if not text and (loud >= SURE or self.vague and loud >= A_WORD) and self.unheard:
                         tell(self.unheard, began, loud >= SURE)
                     said, sound_of, phrase, loud = text, phrase, [], 0
-                    whose, ended = self.whose if said else None, at - quiet * FRAME / RATE
+                    whose, ended = self.whose if said or not self.whole and loud >= SURE else None, at - quiet * FRAME / RATE
                     if said and self.whole:
                         prior = np.concatenate(sound_of), said, ended
                         self.keep(prior[0], began, ended)
@@ -805,7 +805,7 @@ class Ears:
                         tell(whose.heard, sound_of, said, began, ended, self.level)
                     tell(*(self.heard, said, began, ended) if said else (self.nothing,))
                     self.talking = False                    # only now, so nobody finds him quiet and his words not there yet
-                    if whose:
+                    if whose and said:
                         tell(whose.learn)
                 elif len(phrase) * FRAME > 30 * RATE:       # a steady noise, not a phrase
                     phrase, loud, self.talking = [], 0, False

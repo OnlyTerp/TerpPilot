@@ -121,6 +121,9 @@ import speech
 from speech import AGENT_REPLY
 from speakers import Speakers
 from listening import Listening
+import agenda
+import hisvoice
+import onlyhis
 from whose import Whose
 import terppilot
 import system
@@ -597,6 +600,7 @@ class Session:
     mouth = None                        # this PC's own voice beside the live one, see count.py
     speakers = Speakers()               # what else this PC plays. Knows of nothing until it is started below
     whose = Whose()                     # how he sounds, and who else is heard. It knows of nobody until this PC's ears tell it
+    onlyhis = onlyhis.OnlyHis(None)       # which orders are his. With no voices known to it, all of them
     habit = turns.Habit()               # how long he stops to think within a sentence, today. The next call is with the same person, so it is kept
     delivering = None                   # a local turn between its timer and the job queue
     latest = None                       # the last request that was carried out, and when he had said it
@@ -636,6 +640,7 @@ class Session:
         self.told_front = self.seen_front = ""
         self.alone = parts.now()["voice"]["use"] == "local"      # no voice service: this PC's ears hear everything he says
         self.whose = Whose(self.mixed)
+        self.onlyhis = self.whose.only = onlyhis.OnlyHis(self, hisvoice.Voices(self.data, agenda.locked))
         self.ears = self.new_ears()
         self.lane = door.Lane()   # one decision at a time about whose turn it is with the latest words
         self.offered = None             # the request that Undo on the bar is about
@@ -2454,6 +2459,8 @@ class Session:
     def was_played(self, text):
         """The voice service hears the loudspeaker as well, and writes it down a second later than this PC's ears, which know where each phrase came from. The latest one like it decides,
         and one of the loudspeaker's in the middle of his talk spoils all of it."""
+        if self.onlyhis.theirs(text):
+            return True
         said, ends = words.clean(text), words.quiets(text)
         for at, had, theirs in reversed(list(self.traced) if not self.alone else ()):          # a list: this PC's ears go on writing into it meanwhile
             if time.perf_counter() - at < (4 if ends else 10) and (ends and words.quiets(" ".join(had)) or difflib.SequenceMatcher(None, said, had, autojunk=False).ratio() > .7
@@ -2500,7 +2507,7 @@ class Session:
             if now - self.wrote < EARLY[1] and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
                 return                          # still being written, and this PC's ears have not heard the same: it can be half of it
             self.tried = words.clean(text)
-            if self.played(text):
+            if self.played(text) or self.onlyhis.doubts(text):
                 return
             self.trying = text
             self.asked, self.fired = (self.ear - .3, now), now
@@ -2544,7 +2551,7 @@ class Session:
             b.held = b.held or bool(self.mode or self.active or self.pending or self.trying or self.head or self.claim or self.speaking or self.his_part()) or not (b.busy or self.jobs.empty())
             text = words.tail(text, len(self.turn) - self.taken)
             if b.hears(text) and not b.busy:
-                if self.host.doing(text) or self.routine() or self.played(text):
+                if self.host.doing(text) or self.routine() or self.played(text) or not self.onlyhis.now():
                     b.held = True
                 else:
                     self.jobs.put((self.epoch, "", self.recent[-8:], b.begins()))
@@ -2648,6 +2655,15 @@ class Session:
         self.caught = max(self.caught, ended)
         self.keep_address_echo(text, began)
         self.noted_here(text, now, trace=True, ms=round(1000 * (now - ended)))
+        if self.onlyhis.phrase(text, began, ended):        # its words come from the voice service as well, see was_played
+            return
+        if not self.pending and (say := self.onlyhis.asked(text)):
+            with self.lane:
+                self.handed, self.kept, self.owed, self.piece = words.clean(text), "", 0.0, ("", 0.0)
+                self.spend(text, ended)
+            return self.speak(say)
+        if self.onlyhis.doubts(text, began, ended):
+            return                              # nothing is done from here. Once the voice service passes it on he is asked, see sort_out
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
@@ -3244,8 +3260,8 @@ class Session:
             return self.no_head()
         self.changed_order(text, began)
         text = recall.of(self).opening() or text
-        if not (self.mode or self.pending or words.is_stop(text)) and self.stranger():
-            return self.log("far", text=kept)           # "Can you close the window, please?", said to somebody else over there. A stop counts whoever says it
+        if self.onlyhis.phrase(text, began, ended):        # "Can you close the window, please?", said to somebody else over there
+            return
         if self.slips(text, began):
             with self.lane:
                 had, self.piece = self.piece, (f"{self.piece[0].rstrip(' .,!?')}, {text.strip(' .,!?').lower()},", ended)
@@ -3301,9 +3317,10 @@ class Session:
                 self.log("heard", text=text)
                 return True
             text = rest or text
-        if not self.piece[0] and not self.far() and self.side_question(text):
+        doubted = self.onlyhis.doubts(text, began, ended)      # it goes on with the rest of what he says, and is looked at once more before anything is done, see deliver_turn
+        if not doubted and not self.piece[0] and not self.far() and self.side_question(text):
             return True
-        if not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
+        if not doubted and not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
             self.piece = ("", 0.0)
             return self.no_head()
         earlier, until = self.piece
@@ -3545,9 +3562,9 @@ class Session:
         return bool(SLIPS.fullmatch(" ".join(words.clean(text))) and had and 0 <= began - until < 1.5 and self.alone and len(had.split()) > 4
                     and not (self.going or self.mode or self.pending or self.speaking or self.playing or self.choosing() or self.far() or self.quoting(began)))
 
-    def stranger(self):
-        """Was that somebody else in the room? Softer than he is, and another voice as well: he may step back or speak low, and then it is still his own."""
-        return self.ears.level < self.near / 1.8 and self.whose.another()
+    def choose_orders(self, who):
+        """Whose voice gives orders. With the settings page it is kept there."""
+        onlyhis.choose(who)
 
     def placed(self, text, began):
         """How loud he is, for far(). An order from over there: that is where he is now. On the track of beside.py his loudness is only worked out: learned from that, his normal voice was far away afterwards."""
@@ -3789,6 +3806,11 @@ class Session:
             return self.speak(addressed.opened(self, opening))
         if words.lead_only(text) and not self.quoting(self.onset):
             return head and head.over(None)     # the opening expired without a request
+        if say := self.onlyhis.asked(text):
+            head and head.over(None)
+            return self.speak(say)
+        if self.onlyhis.holds(text, self.onset, ended):
+            return head and head.over(None)
         text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
         self.push(t="heard", text=text, final=True)
         self.log("heard", text=text)
@@ -4680,6 +4702,10 @@ class Session:
         text, self.owed = self.without(data["text"]), 0.0
         if self.played(text):
             self.taken, self.kept = len(self.turn), ""      # done with, or they would be passed on as missed once the video is over
+            return
+        text = self.onlyhis.without_others(text)
+        if self.onlyhis.holds_service(text):
+            self.taken, self.kept = len(self.turn), ""
             return
         self.log("handoff", text=data["text"])
         if text and recall.of(self).had(text):
@@ -5979,6 +6005,7 @@ class Session:
             p["yes"], p["how"], self.answered = bool(yes), how, time.perf_counter()
             if yes and how == "click" and p.get("job"):
                 self.whose.clicked(self.active or "")
+                self.onlyhis.clicked(" ".join(words.clean(self.active or "")))
             if pending := p.pop("guest_hold", None):
                 pending(bool(yes))
             self.log("answer", yes=bool(yes), how=how, asked=p.get("n"), ms=round(1000 * (self.answered - p["shown"])))
@@ -7708,6 +7735,7 @@ class Server:
         self.settings.update(coming="")                        # the language he said yes to, while its speech model is still on the way
         self.offer, new = offer.Offer(self), False
         self.settings.update(startup=False)     # does Windows start it when he signs in, see atlogin.py. Whether it really does, only Windows knows
+        self.settings.update(onlyhis.wants)     # whose voice gives orders, see onlyhis.py
         self.settings.update(phone=False)       # may a phone in his own network that he paired give orders
         try:
             try:
@@ -7744,6 +7772,7 @@ class Server:
         tongue.use(self.settings["language"])
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
+        self.settings["orders"] = onlyhis.choose(self.settings["orders"])
         gaming.live.update(hand=self.settings["hand"])
         access.use(self.settings)
         silent.use(self.settings)
@@ -8060,6 +8089,7 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.asks.update({k: self.settings[k] for k in gaming.asks if k in self.settings})
+        self.settings["orders"] = onlyhis.choose(self.settings["orders"])
         gaming.live.update(hand=self.settings["hand"])
         self.push(t="settings", **self.current_settings())
         if changed:
@@ -8996,6 +9026,7 @@ class Server:
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
             self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking)
             self.session.spoken_wake = self.spoken_wake
+            self.session.choose_orders = lambda who: self.set(orders=who)
             self.session.switches = self.choices
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself

@@ -941,6 +941,8 @@ class Wake:
             return True
         text = rest or text
         said = self.mode == "said" and (began, ended)
+        if said and self.sounded:
+            s.onlyhis.by_phrase(np.concatenate(self.sounded), s.whose.aside(text, began))
         if said and self.sounded:               # he may go on, and then all of it is read again as one
             s.ears.keep(np.concatenate(self.sounded), began, ended)
             if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about
