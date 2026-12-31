@@ -96,6 +96,25 @@ def protected(window):
         for row in getattr(window, "body", ())))
 
 
+def dictated(goal, text):
+    """A cursor insertion, not permission to generate a change. Match the current order, never earlier dialogue or words from the screen."""
+    if not text or re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', text):
+        return False
+    command = re.match(r'(?i)^(?:please |(?:could|can|would) you )?(?:type|write|insert|paste)(?: (?:this|the following)(?: (?:line|text|code))?:|:)?(?: |\r?\n)', goal)
+    if not command:
+        return False
+    rest = goal[command.end():]
+    for suffix in ('', ' here', ' at the cursor'):
+        if suffix and not rest.lower().endswith(suffix):
+            continue
+        value = rest[:len(rest) - len(suffix)]
+        if value == text or len(value) == len(text) + 2 and value[0] + value[-1] in ('""', "''", '“”', '``') and value[1:-1] == text:
+            return True
+    # "Write a print hello line" supplies the string; only the syntax of the print call may come from the planner.
+    line = re.fullmatch(r'(?i)(?:a )?print ([\w .!?,:-]+) line', rest)
+    return bool(line and any(text in (f'print("{s}")', f"print('{s}')") for s in (line[1], line[1].capitalize())))
+
+
 def script_input(window, step):
     """Do not let a generic planner paste or type past the reviewed editor writer."""
     app = (getattr(window, "app", "") or "").casefold()
