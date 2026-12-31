@@ -2191,9 +2191,9 @@ def scroll(p, s):
         t.box(.07 * w, .012 * h, .02 * h, spot(x, z), ink, (0, turn - 90, 0), 0)
     for turn in (45, -45):
         t.box(.16 * w, .014 * h, .028 * h, spot(.25, .69), c['seal'], (0, turn, 0), 0)
-    for x in (-.3, -.2):                      # two mountains
+    for x in (-.31, -.19):                    # two mountains
         for lean in (-1, 1):
-            t.box(.018 * w, .012 * h, .1 * h, spot(x + lean * .025, .7), ink, (0, lean * 28, 0), 0)
+            t.box(.018 * w, .012 * h, .1 * h, spot(x + lean * .05, .7), ink, (0, -lean * 28, 0), 0)
     t.lathe([(.075 * w, -.004 * h), (.075 * w, .014 * h), (.05 * w, .022 * h), (0, .018 * h)], c['seal'], spot(.28, .16), 9, (90, 0, 0))
 
 

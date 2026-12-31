@@ -45,7 +45,7 @@ UNMODELED = re.compile(r'\b(stages?|hay ?bales?|banners?|flags?|ladders?|scarecr
                     r'lighthouses?|ships?|docks?|pier|fish(?:es)?|cats?|dogs?|horses?|dragons?|robots?|golems?|cars?|trucks?|rockets?|clocks?|mirrors?|candles?|vases?|umbrellas?|kites?|sundials?|runes?|moats?|chimneys?|shrines?|generators?|altars?)\b')
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
-MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able|ed)?|sliding lid|pops? up|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open|rotat\w* open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
+MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able|ed)?|sliding lid|lid (?:that |which )?slid(?:es|ing)|pops? up|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open|rotat\w* open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
          ('swing', r'swing(?:s|ing)?|swung|swept|flick(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc(?:s|ing)?|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|spun|rotat\w*(?! open)|twirl\w*|revolv\w*|turns?|turning'),
          ('sway', r'sway\w*|wobbl\w*|tilt(?:s|ing)?(?! (?:open|back|up))|rocks? (?:gently|slowly|back|from|side)|rocking')]
 # Motions and light that no model has. He hears that they are missing.
@@ -383,7 +383,7 @@ def lacking(answer, design, catalog, order):
     for phrase in re.sub(r'(?i)^\W*missing\W*', '', answer.strip().split('\n')[0]).split(',')[:4]:
         phrase = re.sub(r'^(?:and|no|a lack of|missing) ', '', phrase.strip(' .*-()').lower())
         words = re.findall('[a-z]{3,}', re.sub(rf'\b(?:{HUE}|the|and|with|two|set|its|for|that)\b', '', phrase))
-        if not words or len(phrase) > 48 or len(words) > 5 or re.search(r'\b(?:style\w*|poly|export\w*|material|unity|godot|roblox|format|colou?rs?|built|tones?|spacing|apart|slow\w*|gentl\w*|short|smooth\w*)\b', phrase):
+        if not words or len(phrase) > 48 or len(words) > 5 or re.search(r'\b(?:style\w*|poly|export\w*|material|unity|godot|roblox|format|colou?rs?|built|tones?|spacing|apart|slow\w*|gentl\w*|short|smooth\w*|throw\w*|trigger\w*)\b', phrase):
             continue
         if not any(w[:5] in order for w in words) or 'shape' not in phrase and any(w[:5] in facts for w in words):
             continue

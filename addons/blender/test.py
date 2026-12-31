@@ -397,6 +397,10 @@ assert "Not as you said: there are 5 oak trees, not 6." in said or "there are 5 
 state["made"] = []
 said, _ = wish("A village square with a well and a dirt path", dict(items=[dict(model="well")], arrange="square", missing=["a dirt path"]))
 assert "Not in it" not in said
+said, design = wish("Make a pine tree which is around 3.8 metres tall for Roblox", one(model="tree", kind="pine"))
+assert design["items"][0]["size"] == dict(height=3.8)
+said, design = wish("A treasure chest with a lid that slides up", one(model="chest"))
+assert design["items"][0]["action"] == ["open"] and "it opens on its hinge" in said
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
