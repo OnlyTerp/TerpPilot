@@ -1775,7 +1775,24 @@ They are checked here, so end with done and no checks. Answer questions about th
             line += ' {"do":"doc","remove":"its first words"} deletes it.'
         return line
 
+    def pdf_left(self, goal, steps, window):
+        """A named PDF of the edited deck is a second result, not another slide or several file copies."""
+        if not re.search(r"(?i)\bslide\b", goal) or any(s.get("do") == "write" for s in steps):
+            return ""
+        titles = [s["add"] for s in steps if s.get("do") == "doc" and isinstance(s.get("add"), str)]
+        if len(titles) != 1:
+            return ""
+        order = goal.casefold().replace(titles[0].casefold(), " ")
+        if not (len(re.findall(r"\S\.pdf\b", order)) == 1 and re.search(r"\b(?:export|save|pdf copy)\b", order)
+                and not re.search(r"\b(?:if|unless|not|never|don['’]?t|without|instead|or)\b", order)):
+            return ""
+        if self.fits(window) and self.ask(window, lambda app: isinstance(app, (Impress, PowerPoint)), 2, True):
+            return "I added the slide but haven't verified a PDF copy of the updated presentation."
+        return ""
+
     def owes(self, goal, steps, window):
+        if owed := self.pdf_left(goal, steps, window):
+            return owed
         period = report_period(goal)
         if not period or not self.fits(window):
             return ""

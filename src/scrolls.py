@@ -307,6 +307,8 @@ class Pane:
             return []
         if hit := read(None):
             return hit
+        if re.search(r"(?i)\b(?:don['’]?t|do not|without|never|no)\b[^.!?]{0,64}\b(?:scroll(?:ing)?|mov(?:e|ing))\b", goal):
+            return []
         if time.monotonic() >= deadline:
             return []
         parts = [p for p in self.parts(True) if p.goes(False)]
@@ -598,7 +600,7 @@ class Scrolls:
     def __init__(self, host):
         self.host, self.last, self.outcome = host, None, ""         # last: the scroll that "a little more" goes on from
 
-    def missing(self, window, goal, to=None):
+    def missing(self, window, goal):
         """Look only in the window and tab whose visible controls were just read."""
         import ctypes
         deadline = time.monotonic() + 1.05
@@ -606,16 +608,6 @@ class Scrolls:
         me = self.host.terppilot
         if not pid or window.term or me.guest or gaming.closed(h, getattr(window, "url", None)):
             return []
-        if to is not None:
-            # A scroll the planner thought necessary just to read a name. Never substitute
-            # this for his own scroll order, or look for names only the planner mentioned.
-            if (not isinstance(to, str) or not to.strip() or len(to) > 160
-                    or re.search(r"(?i)\b(?:scroll|bring into view|show me|go to)\b", goal)
-                    or not re.search(r"(?i)\b(?:label|wording|text|what (?:it|does .+?) says?|what.s written)\b", goal)):
-                return []
-            target = re.compile(r"(?i)(?<!\w)" + re.escape(to.strip()) + r"(?!\w)")
-            if not target.search(goal):
-                return []
         def check():
             owner = w.DWORD()
             u.GetWindowThreadProcessId(w.HWND(h), ctypes.byref(owner))
@@ -631,13 +623,7 @@ class Scrolls:
             pane = Pane(window, check, steady=False)
             if not pane.page and pages.browser(h):
                 return []
-            if to is None:
-                result = pane.beyond(goal, deadline)
-            else:
-                check()
-                result = [name for name in pane.labels(None) if target.search(name)]
-                if len(result) != 1:
-                    return []
+            result = pane.beyond(goal, deadline)
             check()
             return result
         except (comtypes.COMError, Trouble):

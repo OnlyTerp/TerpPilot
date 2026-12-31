@@ -118,6 +118,9 @@ class Preferences(Outcome):
 CONFIG = re.compile(r"(?i)(?:^|[._-])(?:settings|preferences|config(?:uration)?|options)(?:[._-]|$)")
 STRUCTURED = {".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties"}
 CREDENTIAL = re.compile(r"(?i)pass|pwd|key|secret|token|auth|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|user|account|connection|dsn")
+# Other structured files also contain words like "author", "keyboard" or "user"
+# in ordinary prose. Look for credentials as fields there, not in every value.
+CREDENTIAL_FIELD = re.compile(r"""(?i)(?:pass(?:phrase|w(?:ord|d))?|pwd|key|secret|token|auth|authorization|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|connection|dsn)s?["']?\s*[:=]""")
 PREFERENCE = re.compile(r"(?i)(?:port|theme|mode|language|locale|timezone|time_zone|version|color|colour|font|font_size|size|width|height|enabled|debug|verbose|timeout|interval|retries|level|zoom|autosave|refresh|format|encoding|region|host|server|address|url)")
 
 
@@ -305,7 +308,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         settings = structured and (CONFIG.search(path.stem) or path.suffix.lower() in (".ini", ".cfg", ".conf", ".properties")
                                    or re.search(r"(?i)\b(?:settings|preferences|config(?:uration)?)\b", goal))
         named = reading and named_config(path, goal)
-        if termflow.private(text) or settings and named or structured and (CREDENTIAL.search(text) or "\\u" in text):
+        if (termflow.private(text) or settings and (named or CREDENTIAL.search(text))
+                or structured and (CREDENTIAL_FIELD.search(text) or "\\u" in text)):
             if named and not me.guest:
                 self.host.private()
                 safe = preferences(path, text, goal)

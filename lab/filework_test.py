@@ -89,6 +89,11 @@ class Files(unittest.TestCase):
             with self.assertRaises(Trouble, msg=path):
                 self.do("read", path)
 
+    def test_package_metadata_is_not_a_settings_file(self):
+        self.pilot.goal = "Read package.json"
+        (self.shop / "package.json").write_text('{"author":"June","description":"keyboard shortcuts for users"}', "utf-8")
+        self.assertIn("keyboard shortcuts", self.do("read", "Documents/shop-page/package.json"))
+
     def test_named_preferences_are_read_here_only(self):
         secret = "NeverTwice"
         self.host.private = unittest.mock.Mock()
