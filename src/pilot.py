@@ -3377,8 +3377,13 @@ class TerpPilot:
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
-        if (step["do"] in ("type", "set") or pastes(step, window)) and openfile.script_input(window, step):
-            raise Stop("Use a reviewed change in the open file, not automatic typing.")
+        script = (step["do"] in ("type", "set") or pastes(step, window)) and openfile.script_input(window, step)
+        if script:
+            if isinstance(step.get("text"), Flow):
+                step = dict(step, text=step["text"].whole(self.check))
+            if (step["do"] != "type" or self.guest or openfile.protected(window)
+                    or not openfile.dictated(self.goal, str(step["text"]))):
+                raise Stop("Use a reviewed change in the open file, not automatic typing.")
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
         if step["do"] == "menu" and hasattr(window, "tap"):
@@ -3940,6 +3945,8 @@ class TerpPilot:
                 self.person_working(window)    # verification itself can block while he edits
                 if pair_ready and not pair_ready(step):
                     raise Halt()
+            if do == "type" and (script != openfile.script_input(window, step) or script and openfile.protected(window)):
+                raise Stop("The editor changed before I could type.")
             door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
