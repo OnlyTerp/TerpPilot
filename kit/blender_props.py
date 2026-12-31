@@ -72,6 +72,8 @@ class Palette:
                 at = 4 * ((i // self.CELLS * self.PIXELS + y) * side + i % self.CELLS * self.PIXELS)
                 pixels[at:at + len(rgb)] = rgb
         img.pixels.foreach_set(pixels)
+        # FBX embeds just one packed image per filename, even for generated maps.
+        img.filepath_raw = f'//{img.name}.png'
         img.pack()
         return img
 
