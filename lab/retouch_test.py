@@ -229,6 +229,16 @@ def box():
     p.raw = "something else"; p.sel = [3, 3]
     try: deed.back(); check("changed since: left", False)
     except undo.Left as e: check("changed since: left", (str(e), p.text), ("The text is different since, so I left it.", "something else"))
+    for br in ("\n", "\r\n"):          # his letter comes while the place is marked, and takes its place
+        p = Pretend("Dear Sam,\nwe meet on Tuesday.\n\nBye", br); host, a = bench(p); real = Range.Select
+        def select(r):
+            real(r)
+            if p.sel[0] < p.sel[1]: Range.Select = real; p.over("z"); p.over("q")
+        Range.Select = select
+        try: a.serve(a.quick("replace Tuesday with Thursday", p), p); said = a.outcome
+        except Exception as e: said = str(e)
+        finally: Range.Select = real
+        check(f"{br!r}: he types while it is marked: nothing is gone", (p.text, "You typed just then, so I changed nothing" in said), ("Dear Sam,\nwe meet on Tuesdayzq.\n\nBye", True))
     p = Pretend("one one one"); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome, p.sel)[1:]
     check("the second one", (go("select the word one"), go("the second one"), go("the previous one"), a.quick("the fifth one", p)), (('Selected "one", number 3 of 3.', [8, 11]), ('Selected "one", number 2 of 3.', [4, 7]), ('Selected "one", number 1 of 3.', [0, 3]), None))
     a.last = None; check("and nothing when nothing was selected", a.quick("the second one", p), None)

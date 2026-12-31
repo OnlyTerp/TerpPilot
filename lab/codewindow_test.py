@@ -505,6 +505,10 @@ class Fallback(unittest.TestCase):
                 self.run_order(goal, shown=text)
                 self.assertEqual(reads, looks)
 
+    def test_have_the_hint_say_is_an_order(self):
+        for goal, question in (('Have the hint say Hold the line, because it reads better.', False), ('Have the changes been saved?', True), ('Have you changed the hint?', True), ('What does the hint say?', True)):
+            self.assertEqual(bool(codeintent.asks(goal)), question, goal)
+
     def test_words_against_throwing_changes_away(self):
         for goal, keeps in (("Undo what is not saved here, I don't want any of it.", False), ("Don't reload this file.", True), ('Never drop my unsaved work.', True), ('Throw away what is not saved and reload.', False),
                             ("I don't want to lose my edits, go back to the top.", True), ('Discard my edits unless they are saved.', True)):

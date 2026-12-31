@@ -235,6 +235,11 @@ ASKED = re.compile(r"(?i)\W*(?:(?:hey|ok|okay|so|and|well|um|uh)\W+)*(?:what|why
 MOVES = re.compile(r'(?i)\b(?:go|jump|take|bring|show|scroll|move|navigate|put me|get me)\b')
 
 
+def asks(goal):
+    """Is it a question? "Have the hint say Hold on" is none."""
+    return hisorder.looks(goal) and not re.match(r"(?i)\W*(?:(?:please|ok|okay|so|hey|now|just|and)\W+)*have (?:the|its?|this|that|my|every|each|all)\b[^?]*$", goal)
+
+
 def global_scope(goal, scope):
     """Check the order itself. A quoted literal or a substring of a name is not a quantifier."""
     words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
@@ -266,7 +271,7 @@ def resolve(editor, action, *, edit_only=False, goal=''):
             if ask := question(text, value):
                 return 'ask', ask, 0
             return *editor.mark(value), 0
-        if field and not hisorder.looks(goal) and file.whole and file.language in codevalue.LEX:
+        if field and not asks(goal) and file.whole and file.language in codevalue.LEX:
             if hits := codevalue.find(text, file.language, field):
                 return *editor.number(text, field, value, hits), 0
     # Decide the requested action and extent without letting a comment, string or file name choose either.
@@ -284,7 +289,7 @@ def resolve(editor, action, *, edit_only=False, goal=''):
         return None
     if kind == 'go' and ASKED.match(goal) and not MOVES.search(goal):
         kind = 'answer'                         # "what does line 612 do?" stays where he is
-    if kind in ('one', 'all', 'discard') and hisorder.looks(goal):
+    if kind in ('one', 'all', 'discard') and asks(goal):
         return 'fail', 'I did not change the file for a question.', calls
     if kind == 'discard':
         if (not re.search(r"(?i)\b(?:discard|revert|reload|restore|undo|throw away|go back|bring back|abandon|unsaved|last saved?|haven['’]?t saved|saved (?:version|copy|contents|state|one|file)|on disk)\b", goal)

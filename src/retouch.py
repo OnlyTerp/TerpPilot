@@ -738,11 +738,14 @@ class Place:
             raise Trouble("That text can only be read")
         if p.new.strip():
             self.allowed(dict(do="type", text=p.new.replace("\n", " ")), ask)
-        self.mark(p.a, p.b)
-        self.mark_.held = old
-        if old and self.mark_.linked(self.spot):
-            raise Trouble("There is a link or a picture in it, so I left it")
-        self.ready()
+        try:
+            self.mark(p.a, p.b)
+            self.mark_.held = old
+            if old and self.mark_.linked(self.spot):
+                raise Trouble("There is a link or a picture in it, so I left it")
+            self.ready()
+        except Trouble as e:
+            raise self.mended(st, p.a, p.b) or e
         try:
             self.put(p.new, bool(old))
         finally:                            # perhaps half of it stands there: the way back is kept all the same
@@ -756,6 +759,30 @@ class Place:
             pass
         Place.home = None
         return p.said
+
+    def mended(self, st, a, b):
+        """A letter that he types while a place is marked takes its place. What stood there comes back, and his letters stay behind it. Gives what he has to hear then."""
+        old, head, tail = st.text[a:b], st.text[:a], st.text[b:]
+        if not old or any(st.cut):
+            return None
+        import activity
+        watch, end = getattr(self.host.terppilot, "activity", None), time.monotonic() + 5
+        while watch and time.perf_counter() - watch.mark(self.id())[1] < activity.QUIET and time.monotonic() < end:
+            time.sleep(.05)
+        try:
+            now = self.read().text
+            his = now[a:len(now) - len(tail)]
+            if now != st.text and now.count(old) >= st.text.count(old):
+                return Trouble("The text changed just then, so I left it. Say that again")
+            if now == st.text or not his.strip() or not now.startswith(head) or not now.endswith(tail) or old.startswith(his):
+                return None
+            self.mark(a, a)
+            self.put(old, False)
+            back = undo.until(lambda: squeezed(self.read().text) == squeezed(head + old + his + tail), 1.5)
+        except (Trouble, dictate.NoBox):
+            back = False
+        return Trouble("You typed just then, so I changed nothing. Look whether what you typed stands where you want it" if back
+                       else f"You typed just then, and your letters took the place of {said_so(old, 60)}. Ctrl+Z brings that back")
 
     def put_cursor(self, then, end):
         """The cursor stands behind what is new. Of a long text another piece can have been read by now, so the places are counted from there."""
