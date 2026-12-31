@@ -146,7 +146,7 @@ def check_copy(order, command):
     if command['color'] and not hued(command['color'], text):
         raise RuntimeError('Use the colour he said last, in his own words, or leave it out to keep the one it has.')
     if command['folder'] and not re.search(rf'(?<!\w){re.escape(command["folder"])}(?!\w)', order):
-        raise RuntimeError('Use only the new folder he named.')
+        command['folder'] = ''
 
 
 # When Blender has the selection and the level is open, "park the taxi

@@ -673,7 +673,7 @@ func do_model_change(a: Dictionary) -> Dictionary:
 		u.add_undo_method(n, "remove_child", body)
 		solid = true
 	elif a.change in ["smaller", "bigger"]:
-		var factor := 0.8 if a.change == "smaller" else 1.25
+		var factor: float = a.get("times", 0.8 if a.change == "smaller" else 1.25)
 		var next := n.transform
 		next.basis = next.basis.scaled(Vector3.ONE * factor)
 		next.origin += root.global_basis.inverse() * Vector3(float(a.width) * (factor - 1.0) / 2, 0, 0)
@@ -1026,6 +1026,12 @@ func do_settle(a: Dictionary) -> Dictionary:
 		var top: AABB = _box(under)
 		var mine: AABB = _box(n)
 		n.global_position += Vector3(top.get_center().x - mine.get_center().x, top.end.y - mine.position.y, top.get_center().z - mine.get_center().z)
+	var like := _node(a.like) if a.get("like", "") else null
+	if like is Node3D and n is Node3D and _box(like) != null and _box(n) != null:
+		n.global_rotation = like.global_rotation
+		var there: AABB = _box(like)
+		var mine: AABB = _box(n)
+		n.global_position += Vector3(there.get_center().x - mine.get_center().x, there.position.y - mine.position.y, there.get_center().z - mine.get_center().z)
 	if a.ground and n is Node3D and _box(n) != null:
 		var level := 0.0
 		if near is Node3D and _box(near) != null:

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
@@ -36,6 +37,27 @@ def sheet(path, cols, rows, cell=32, filled=None, gap=3, back=(0, 0, 0, 0)):
 
 def node(path, kind="Node2D", **more):
     return dict(path=path, kind=kind, uid="1", **more)
+
+
+class Ranges(unittest.TestCase):
+    def test_a_later_range_counts_from_the_first_frame(self):
+        for text, want in {"Play the new sheet and skip the blank first pose. Actually, use the old sheet instead, and only the first six frames, because the newer poses look wrong.": range(1, 7),
+                           "Use frames 3 to 8. No, just the first four": range(1, 5), "Skip the first two. Actually only the last 3 frames please": range(6, 9),
+                           "Make it loop with only the first five poses": range(1, 6), "Take the first two, actually the first three frames": range(1, 4)}.items():
+            with self.subTest(text=text):
+                self.assertEqual(gameparts.last_range(text, 8), list(want))
+
+    def test_what_is_no_clear_range_is_left_to_the_planner(self):
+        for text in ("Skip the first two frames", "Use all of it but the first six", "Only the first six, and skip the blank one", "Play the first four and then the last two", "Leave out the last three frames",
+                     "The first ten frames", "Play the first two rows", "Not the first four frames", "Use the first two seconds of the clip", "Walk is the first four frames. Jump is the last three frames.", "Use the first four frames and back again"):
+            with self.subTest(text=text):
+                self.assertIsNone(gameparts.last_range(text, 8))
+
+    def test_a_number_of_frames_is_no_number_of_things(self):
+        for text in ("Forget the second row", "Use only the first six frames", "It has two rows and four across", "Skip the last frame too.", "Make it 3 metres tall", "Don't use the other two, only this one"):
+            self.assertFalse(gameparts.besides(text), text)
+        for text in ("Put two crates in", "Add another one", "One on each side", "Play the ding too.", "Put the ladder in as well"):
+            self.assertTrue(gameparts.besides(text), text)
 
 
 class Case(unittest.TestCase):
@@ -103,7 +125,7 @@ class Names(Case):
     def test_a_model_stands_on_the_floor_by_itself(self):
         look = dict(nodes=[dict(path=".", kind="Node3D"), dict(path="World", kind="Node3D"), dict(path="Hero", kind="CharacterBody3D"), dict(path="Hero/Hand", kind="Node3D")])
         part = Fake(words_=lambda: "Put the barrel from Blender into the level")
-        on = lambda path, scene="res://models/Barrel-1.glb", **s: gameparts.Parts.stands(part, s, scene, path, look)
+        on = lambda path, scene="res://models/Barrel-1.glb", **s: gameparts.Parts.on_floor(part, s, scene, path, look)
         self.assertTrue(on("Barrel") and on("World/Barrel") and on("World/Barrel", beside="Hero"))
         self.assertFalse(on("Hero/Hand/Barrel") or on("Hero/Barrel") or on("Barrel", position=[0, 3, 0]) or on("Barrel", ground=False) or on("Barrel", "res://coin.tscn"))
         part.words_ = lambda: "Hang the lantern from the ceiling in the level"
@@ -143,6 +165,80 @@ class Names(Case):
 
 
 class End(Case):
+    def test_in_blender_the_open_scene_is_known_by_its_own_name_and_things(self):
+        eng, _ = self.parts("")
+        eng.near = lambda w: Fake(engine="godot", ready=lambda: True, ask=lambda *a, **k: dict(root="Stage", nodes=[node("."), node("Floor", "MeshInstance3D"), node("BigBed", "MeshInstance3D")], scene="res://Stage.tscn"))
+        eng.at = lambda w: None
+        self.addCleanup(made.opened, [])
+        for text, want in (("Grab the Crate and drop it into the Stage, reddish brown", True), ("Make the teddy a metre tall next to the big bed", True), ("Make this cube red", False), ("What a stage this is", False)):
+            made.opened([])
+            eng.scan(text, Fake(app="blender.exe"))
+            self.assertEqual(made.crosses(text), want, text)
+        made.opened([])
+        eng.scan("Make the teddy a metre tall next to the big bed", Fake(app="winword.exe"))
+        self.assertFalse(made.crosses("Make the teddy a metre tall next to the big bed"))
+
+    def test_an_order_for_the_game_leaves_the_blender_scene_alone(self):
+        pilot = Fake(guest=False, steps=[1], goal="Put the crate from Blender into my game, reddish brown")
+        for words in ("list the objects", "export a reddish brown copy of Crate as glb"):
+            made.meant(pilot, dict(do="blender", words=words))
+        with self.assertRaisesRegex(Trouble, "a copy goes"):
+            made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))
+        made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))           # he may want both, and the planner has read his words again
+        made.meant(Fake(guest=False, steps=[1], goal="Make this cube red"), dict(do="blender", words="make this red"))
+        for step in (dict(do="blender", more=True), dict(do="blender", words="build a treasure chest that opens"), dict(do="blender", words="make a chest")):      # something new is no change of his scene
+            made.meant(Fake(guest=False, steps=[1], goal="Build a treasure chest for my game in Blender"), step)
+
+    def test_a_script_leaves_nothing_beside_his_files(self):
+        eng, pilot = self.parts("Put the crate from Blender into my game")
+        eng.host.addons["blender"], eng.host.desktop = 1, Fake(windows=lambda: [dict(app_name="blender.exe")])
+        ask = lambda script: made.past_blender(eng.host, ["blender", "--python", "a.py"], script)
+        made.of(pilot).sent = True                                  # the first try was sent to the step for it already
+        for script in ("bpy.ops.export_scene.gltf(filepath='Crate.glb')", "shutil.copy2('props.blend', 'props.blend.bak')", "bpy.ops.render.render(write_still=True)"):
+            self.assertRegex(ask(script), "beside his")
+        self.assertEqual(ask("bpy.ops.export_scene.gltf(filepath='C:/Users/a/TerpPilot Exports/Crate.glb')"), "")
+        self.assertEqual(ask("print(1)"), "")
+        pilot.goal = "Export the crate as a glb into my props folder and put it in the game"
+        self.assertEqual(ask("bpy.ops.export_scene.gltf(filepath='Crate.glb')"), "")
+
+    def test_a_change_in_blender_goes_to_the_game_or_he_hears_of_it(self):
+        eng, pilot = self.parts("Make the teddy bigger in the scene")
+        models = ["models/Teddy-349e25.glb", "models/Barrel_2.glb"]
+        eng.host.addons.update(engine=eng, blender=Fake(real=Fake(touched="Teddy")))
+        pilot.host = eng.host
+        with patch.object(engine, "editors", lambda: [Fake(engine="godot", folder=self.dir)]), patch.object(engine, "files", lambda folder: models):
+            made.begin(pilot, False)
+            made.opened(["Ward", "Teddy"], other=True)                                          # Blender is in front, his game behind it
+            self.addCleanup(made.opened, [])
+            made.heard(pilot, dict(do="blender", words="scale this by 2"), "Scaled the mesh.")
+            self.assertRegex(made.missing(dict(do="done"), pilot, []), "Teddy was changed in Blender only")
+            self.assertEqual(made.missing(dict(do="done"), pilot, []), "")                     # said once
+            self.assertRegex(made.behind(pilot), "^The game still has the old Teddy")
+            made.of(pilot).note("file", "Teddy-aaaaaa.glb", of="Teddy")["used"] = True          # the new one went in
+            self.assertEqual(made.behind(pilot), "")
+            made.begin(pilot, False)
+            eng.host.addons["blender"].real.touched = "Lamp"                                    # the game has none
+            made.heard(pilot, dict(do="blender", words="scale this by 2"), "Scaled the mesh.")
+            self.assertEqual(made.behind(pilot), "")
+            made.begin(pilot, False)
+            made.scripted(pilot, "o = bpy.data.objects['Barrel']\no.scale *= 2\nbpy.ops.wm.save_mainfile()")
+            self.assertRegex(made.behind(pilot), "old Barrel")
+
+    def test_a_new_export_takes_the_place_of_the_older_one(self):
+        eng, pilot = self.parts("Put the teddy into the game again, it is bigger now")
+        made.of(pilot).note("file", "Teddy-aaaaaa.glb", path="x", of="Teddy")
+        old = node("Teddy", "Node3D", scene="res://models/Teddy-349e25.glb")
+        look = dict(nodes=[node(".", "Node3D"), old, node("Crate", "Node3D", scene="res://models/Crate.glb")], root="Ward", chosen=[])
+        request = dict(scene="res://models/Teddy-aaaaaa.glb", count=1)
+        self.assertEqual(eng.older(look, request), old)
+        self.assertIsNone(eng.older(look, dict(request, count=2)))
+        self.assertIsNone(eng.older(dict(look, nodes=look["nodes"] + [dict(old, path="Teddy2")]), request))          # which one?
+        self.assertIsNone(eng.older(dict(look, nodes=[dict(old, script="res://bear.gd")]), request))
+        for words in ("Put another teddy into the game", "Put the teddy into the game too."):
+            eng, pilot = self.parts(words)
+            made.of(pilot).note("file", "Teddy-aaaaaa.glb", path="x", of="Teddy")
+            self.assertIsNone(eng.older(look, request), words)
+
     def test_the_end_is_held_against_the_list(self):
         pilot = Fake(guest=False, steps=[1, 2], goal="Put the crate from Blender into the game")
         done = dict(do="done", say="Done.")

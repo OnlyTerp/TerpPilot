@@ -6485,7 +6485,7 @@ class TerpPilot:
                 extra.pop("proof", None)
             say = with_receipts(status, say, extra)
             if status == "done" and not self.guest:
-                say = taste.answered(goal, say)
+                say = " ".join(filter(None, (taste.answered(goal, say), made.behind(self))))
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 

@@ -19,9 +19,16 @@ import made
 import native
 import pc
 import privacy
+import taste
 import undo
 from pc import Trouble
 
+SOME = r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|sixteen|several|couple|few)"
+PICTURES = r"(?:frames?|poses?|cells?|images?|pictures?|drawings?|steps?|ones)"
+LEAVES = r"(?:skip\w*|leav\w+ (?:out|off)|drop\w*|without|except|minus|cut\w*|remov\w+|not|don['\u2019]t|ignor\w+)"
+# How many frames, rows or metres is no number of things in the scene
+COUNTS = re.compile(rf"(?i)\b(?:first|last|middle|final|opening) (?:a )?{SOME}\b(?: \w+)?|\b(?:second|other) (?:rows?|columns?|half|{PICTURES})\b|\b{SOME} (?:of )?(?:{PICTURES}|rows?|columns?|across|down|by|times|fps|met(?:re|er)s?|percent|seconds?|units?|decibels?)\b|\b{LEAVES}\b[^.,;!?]*(?:[.,;!?]|$)")
+RANGE = re.compile(rf"(?i)\bthe (first|last) ({SOME})(?: {PICTURES})?(?= *(?:[.,;!?]|$|because\b|since\b|so\b|and\b|but\b|for\b|as\b|please\b|now\b|instead\b|in\b|of\b|from\b|on\b|at\b|to\b|look\w*\b))")
 LARGEST = 400_000_000
 ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 FOLDERS = dict(sound=("audio", "sounds", "sound", "sfx"), picture=("art", "sprites", "images", "textures", "graphics"), model=("models", "meshes", "props"))
@@ -69,6 +76,30 @@ func _physics_process(_delta: float) -> void:
 	_stood = stands
 	_known = true
 '''
+
+
+def besides(text):
+    """Does he want the new one next to the first? "Only the first six frames" and "skip that one too" speak of frames."""
+    return BESIDES.search(COUNTS.sub(" ", str(text or "")))
+
+
+def last_range(text, total):
+    """The frames that he named last, as "only the first six" or "the last four". A new range counts from the first frame of the sheet, whatever was to be left out before.
+    Nothing when he says more than that about them in the same breath, or when it is not clear that the later one takes the place of the earlier."""
+    parts = [p for p in re.split(r"(?<=[.!?;])\s+|(?i:,?\s+(?=(?:actually|no wait|scratch that|on second thought)\b))", " ".join(str(text or "").split())) if p]
+    named = [(i, m) for i, p in enumerate(parts) for m in RANGE.finditer(p) if not re.search(rf"(?i)\b(?:but|{LEAVES})(?: \w+)?\s*$", p[:m.start()])]
+    if not named:
+        return None
+    at, m = named[-1]
+    later = " ".join(parts[at:]).replace(m[0], " ", 1)
+    if re.search(rf"(?i)\b(?:{LEAVES}|{PICTURES} (?:{SOME}|one\b)|back(?:wards?)?|revers\w+|then)\b", re.sub(r"(?i)\b(?:do not|don['\u2019]t|not) like\b", " ", later)):
+        return None
+    if len(named) > 1 and not made.MIND.match(parts[at]):
+        return None
+    n = int(m[2]) if m[2].isdigit() else ONES.get(m[2].casefold(), 0)
+    if not 0 < n <= total:
+        return None
+    return list(range(1, n + 1)) if m[1].casefold() == "first" else list(range(total - n + 1, total + 1))
 
 
 def said_numbers(text):
@@ -213,9 +244,9 @@ class Parts:
         return [x for x in (inside and f"Pictures, sounds and models in the project: {names(inside, 40)}.", marked and f"Marked in File Explorer: {names([p.name for p in marked], 20)}.",
                             outside and f"In his folders, by words of his: {names([f'{p.parent.name}/{p.name}' for p in outside], 16)}.") if x] + (["If two fit, take the one his words say. Only if they do not say, ask."] if inside or marked or outside else [])
 
-    def blender(self):
-        """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older."""
-        return ['Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if made.blender_open(self.host) else []
+    def blender(self, one=False):
+        """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older. one: the hand-off of a single model was told already."""
+        return [('For a new colour, a share of its size or several objects instead: ' if one else '') + 'Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if made.blender_open(self.host) else []
 
     @staticmethod
     def near_top(root, most=3000):
@@ -419,7 +450,7 @@ class Parts:
             script = self.event_script(e)
         trigger = f"{on['path'] if on else ''} {event or action}"
         mine = [x for x in self.job() if x["kind"] == "node" and x.get("trigger") and x["name"] in by and (x["trigger"] == trigger or paths and x.get("sounds") == paths)
-                and not BESIDES.search(self.words_())]
+                and not besides(self.words_())]
         under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
         name = say.named(str(s.get("name") or "")) and self.nice(s["name"]) if s.get("name") else self.nice(Path(paths[0]).stem if paths else "Sound")
         olds = [(dict(x), x["name"]) for x in mine]
@@ -474,7 +505,7 @@ class Parts:
         rows, leaf = self.job(), lambda x: str(x).rsplit("/", 1)[-1]
         of = {leaf(x["name"]): x.get("of") for x in rows if x["kind"] == "file" and x.get("of") and not str(x["name"]).startswith("res://")}
         thing = of.get(leaf(scene)) or leaf(scene)
-        if BESIDES.search(self.words_()):
+        if besides(self.words_()):
             return ""
         now = {n["path"] for n in self.look(e)["nodes"]}
         old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and thing in (of.get(x.get("of")), x.get("of"))]
@@ -486,7 +517,43 @@ class Parts:
             rows.remove(x)
         return f" It takes the place of the {thing} that this job had put there before."
 
-    def stands(self, s, scene, path, look):
+    @staticmethod
+    def thing(path):
+        """What a model file was made from, by its name: models/Teddy-349e25_2.glb is Teddy."""
+        return re.sub(r"(?:-[0-9a-f]{6}|_\d+)+$", "", Path(str(path)).stem).casefold()
+
+    def exported(self, names):
+        """Which of these objects of Blender the open game has a copy of, by the names of its models."""
+        import engine
+        every = engine.editors()
+        if len(every) != 1 or every[0].engine != "godot":
+            return []
+        have = {self.thing(f) for f in engine.files(every[0].folder) if f.casefold().endswith((".glb", ".gltf")) and not f.startswith("addons/")}
+        return [n for n in names if n and self.thing(n + ".glb") in have]
+
+    def older(self, look, request):
+        """The node with an earlier export of the same object, if there is just one: he changed it in Blender, and the game gets the new one in its place."""
+        scene, mine = request["scene"], {x["name"] for x in self.job() if x["kind"] == "node"}
+        if request["count"] != 1 or not any(x.get("of") and not x["name"].startswith("res://") and self.thing(x["name"]) == self.thing(scene) for x in self.job() if x["kind"] == "file") or besides(self.words_()):
+            return None
+        old = [n for n in look["nodes"] if n.get("scene") and n["path"] not in mine | {"."} and n["scene"].casefold().endswith((".glb", ".gltf")) and n["scene"] != scene and self.thing(n["scene"]) == self.thing(scene)]
+        return old[0] if len(old) == 1 and not old[0].get("script") and not self.linked(look, old[0]) else None
+
+    def in_place_of(self, e, look, old, path, s):
+        """The new model stands where the older one stood, unless he said another place, and has its name."""
+        if not any(s.get(k) for k in ("position", "beside", "upon")):
+            self.keep(e, e.ask("settle", node=path, size={}, ground=s.get("ground") is True, beside="", position=None, like=old["path"]), "its place")
+        name = self.title(old, look)
+        self.keep(e, e.ask("remove", nodes=[old["path"]]), f"the older {name}")
+        row = self.job().note("node", path)
+        if path.rsplit("/", 1)[-1] != name and "/" not in path and "/" not in old["path"]:
+            d = e.ask("rename", node=path, to=name)
+            self.keep(e, d, f"the name {name}")
+            row["name"] = d["now"]
+            self.it = [d["now"]]
+        return row["name"], f" It took the place of the older {name}."
+
+    def on_floor(self, s, scene, path, look):
         """Does this new model belong on the floor, though nobody said so? Its middle would lie at floor height otherwise, half of it under it. Not what hangs or flies, and not what a figure carries."""
         above = {n["path"]: n.get("kind", "") for n in look["nodes"]}
         carried = any(above.get("/".join(path.split("/")[:n]), "") in CARRIES for n in range(1, path.count("/") + 1))
@@ -526,6 +593,8 @@ class Parts:
 
     @staticmethod
     def model_reply(order):
+        if (remark := taste.said(order)) and remark.what == "size":
+            return "smaller" if remark.way == -1 else "bigger"
         t = " ".join(re.findall(r"\w+", (order or "").casefold()))
         t = re.sub(r"^(?:(?:oh|wait|hang on|huh|ugh|um|whoa|woah|okay|ok|hey|so|dude|man|wow|yo|uh|oops|yeah|nah) )+", "", t)
         if re.fullmatch(r"(?:why|how come) (?:can i|can we|can you|can players|i can|we can) (?:(?:still|just) )?(?:walk|go|run|pass) (?:right |straight )?through (?:it|this|that)", t):
@@ -548,15 +617,15 @@ class Parts:
         change = self.model_reply(self.direct_order())
         if not change or not self.same_model(e, self.window):
             raise Trouble("Ask right after placing the model and leave it selected")
-        row = self.recent_model
+        row, remark = self.recent_model, taste.said(self.direct_order())
+        factor = {"smaller": .8, "bigger": 1.25}.get(change, 1) if not remark or change not in ("smaller", "bigger") else remark.times
         d = self.ask(e, "model_change", node=row["name"], uid=row["uid"], history=row["history"], step=row["step"],
-                     scene=row["scene"], width=row["dimensions"][0], change=change)
+                     scene=row["scene"], width=row["dimensions"][0], change=change, times=factor)
         if not d["changed"]:
             if d["solid"]:
                 return f"{row['name']} already has a solid box. Check the player's collision mask and whether the game has restarted."
             return f"{row['name']} has no collision box. Say solid to stop players walking through it."
         self.keep(e, d, "the model change")
-        factor = {"smaller": .8, "bigger": 1.25, "solid": 1}[change]
         row.update(step=d["step"], solid=d["solid"], at=time.monotonic(), dimensions=[v * factor for v in row["dimensions"]])
         self.model_summary(row)
         if not any(x is row for x in self.job()):

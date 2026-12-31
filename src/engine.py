@@ -638,14 +638,15 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def scan(self, text, window):
         """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
-        if getattr(window, "hasty", False) or len(text.split()) < 8 or not (made.OUTSIDE.search(text) or made.GAME.search(text)):
+        blend = str(getattr(window, "app", "") or "").casefold().startswith("blender")          # there "the teddy next to the bed" can be about the game without a word for it
+        if getattr(window, "hasty", False) or not blend and (len(text.split()) < 8 or not (made.OUTSIDE.search(text) or made.GAME.search(text))):
             return
         try:
             e = self.near(window) if window is not None else None
             look = e.ask("look", .5) if e and e.engine == "godot" and e.ready() else None
         except (Trouble, OSError):
             look = None
-        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None, goal=text)
+        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None, goal=text, top=look["root"] if look else "")
 
     def local(self, e, some):
         """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
@@ -772,8 +773,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                        'Blender resolves a name before the selection, including a rig and its walk. The level step chooses a side and spacing, '
                        'sizes to the player, sets collision unless he wants to walk through it, asks before binding W, and saves. '
                        'Walking THROUGH the model concerns collision, not a tutorial. No blank node or substitute.')
-        elif e.ready() and made.crosses(order):
-            out += self.media(e) + self.blender()
+        if e.ready() and made.crosses(order):
+            out += self.media(e) + self.blender(selected)
         return far + "\n".join(out)
 
     def told(self, s):
@@ -1511,6 +1512,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         order_ = s.get("frames")
         if order_ is not None and (not isinstance(order_, list) or not 1 <= len(order_) <= 1024 or any(type(v) is not int or not 1 <= v <= cols * rows for v in order_)):
             raise Trouble(f"frames is a list of numbers from 1 to {cols * rows}, counted left to right and top to bottom")
+        said = gameparts.last_range(self.direct_order(), cols * rows)
+        if said and path not in self.job().ranges and set(said) != set(order_ or range(first, first + s.get("count", max(1, last - first + 1)))):
+            self.job().ranges.add(path)         # once: he may have meant another sheet
+            raise Trouble(f"What he said last is a range of its own: frames {said[0]} to {said[-1]} of this sheet, whatever was to be left out before. Do it with that. Only if he said it about something else, send the same step again")
         remaining = cols * rows - first + 1
         count, fps, loop = s.get("count", max(1, last - first + 1)), s.get("fps", 10), s.get("loop", True)
         if order_:
@@ -1533,9 +1538,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         old, before = "", {x["name"]: x for x in self.job() if x["kind"] == "node" and x.get("sheet")}
         if not into:                            # he changed his mind about the one this job made: it is changed, and no second one lies on top
             into = next((n for n in look["nodes"] if n["path"] in before and inside(n) and (before[n["path"]]["sheet"] == path or flat(self.title(n, look)) == flat(name))), None)
-            if into and before[into["path"]]["sheet"] == path and not gameparts.BESIDES.search(self.words_()):
+            if into and before[into["path"]]["sheet"] == path and not gameparts.besides(self.words_()):
                 animation = before[into["path"]].get("animation") or animation
-        alone = not gameparts.BESIDES.search(self.words_())
+        alone = not gameparts.besides(self.words_())
         if into and into["path"] in before and alone:
             old = before[into["path"]].get("animation") or ""
         atlas = dict(path=path, columns=cols, rows=rows, first=first, count=count, pingpong=reverse, fps=fps, loop=loop, animation=animation, frames=order_ or [])
@@ -1566,6 +1571,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         plans = [self.plan_add(e, s, look, initial) for s in steps]
         for s, (request, _, _) in zip(steps, plans, strict=True):
             self.spot(s, look, request["scene"] or "")
+        old = self.older(look, plans[0][0]) if len(plans) == 1 and not initial else None
+        if old and not self.host.approve(f"Put the new {self.title(old, look)} in place of the older one in {Path(look['scene']).stem or 'this scene'}", f"{Path(old['scene']).name} goes out of this scene. The file stays in the project."):
+            raise Declined("I left the older one as it is")
         if len(plans) == 1:
             d = e.ask("add", **plans[0][0])
             groups = [d]
@@ -1599,7 +1607,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     self.recent_model = row
             elif len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("upon") or s.get("size")):
                 try:
-                    b = self.settle(e, group["made"][0], {**s, "ground": True} if self.stands(s, request["scene"], group["made"][0], look) else s)
+                    b = self.settle(e, group["made"][0], {**s, "ground": True} if self.on_floor(s, request["scene"], group["made"][0], look) else s)
                 except Trouble as why:
                     if any(s.get(k) for k in ("ground", "beside", "upon", "size", "position")):
                         raise Trouble(f"{group['made'][0]} is in the scene now, but its place is not done: {why}")
@@ -1613,6 +1621,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         note += f" It stands beside {b['near']}."
                     if b.get("upon"):
                         note += f" It stands on top of {b['upon']}."
+            if old:
+                group["made"][0], more = self.in_place_of(e, look, old, group["made"][0], s)
+                self.recent_model, note = None, note + more
             names = listed(p.rsplit("/", 1)[-1] for p in group["made"])
             settings = ", ".join(f"{flat(k)}: {figure(v)}" for k, v in group.get("values", {}).items())
             told.append(f"Added {names}{place}" + (f" ({settings})" if settings else "") + f".{note}")

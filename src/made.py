@@ -8,6 +8,8 @@ It is only a list of facts of this one job, kept in memory. It gives leave for n
 import re
 import time
 
+from pc import Trouble
+
 MOST = 24
 PROVEN = {"engine", "blender"}         # these say what the program itself answered, so nothing has to be looked up in a window and compared
 SAVED = re.compile(r"Saved (?:and reopened )?((?:[\w-]+/)?\w[\w -]*(?:\.\d+)?[\w -]*\.(?:glb|gltf|fbx|obj|png)) in TerpPilot Exports")       # how our own Blender half says it
@@ -25,6 +27,7 @@ def cut(text):
 
 
 COMMON = set("main root floor ground level world scene label button timer table music sound sounds audio node stage camera light sprite player props items menu title text back home start game area body wall door".split()) - {"player"}
+root = ""                           # the name of the open scene itself, also an everyday word such as Stage
 away = False                        # is another program in front, such as Blender or a folder, while his one game editor stands behind it
 asked = ""                          # for which order that was looked up
 scene = set()                       # the names in the scene that is open in his game editor, each as its words. Engine keeps them, and they are only compared with
@@ -34,7 +37,8 @@ def crosses(goal):
     """Does this bring something of his into a game? Such a job is told the steps of the editor in whatever window it stands.
     "Use the bounce sound for when the Hero jumps" names no game, but Hero stands in the scene that is open."""
     goal = str(goal or "")
-    return bool((away or OUTSIDE.search(goal)) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
+    return bool((away or OUTSIDE.search(goal)) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)
+                                                   or away and root and re.search(rf"(?i)\b(?:in|into|inside|on|onto|under|to)(?: (?:the|my|our|this))? {re.escape(root)}\b", goal)))
 
 
 MIND = re.compile(r"(?i)\W*(?:oh |ah |hm+ |um+ |and |but )?(?:actually|no\b|wait|sorry|hold on|scratch that|on second thoughts?|make (?:it|that|the)|let['\u2019]?s make|instead|rather|change (?:it|that))\b")
@@ -47,9 +51,10 @@ def corrects(goal, more):
     return bool(MIND.match(more)) and not words.DEED.search(more) and crosses(goal)
 
 
-def opened(names, other=False, goal=""):
+def opened(names, other=False, goal="", top=""):
     """The scene that is open now, by the names of its nodes. Everyday words among them say nothing. other: he is in another program."""
-    global scene, away, asked
+    global scene, away, asked, root
+    root = " ".join(w for w in cut(top) if not w.isdigit())
     asked = goal
     away = other and bool(names)
     scene = {frozenset(w) for n in names if (w := [x for x in cut(n) if not x.isdigit()]) and not set(w) <= COMMON and len("".join(w)) > 3}
@@ -59,8 +64,15 @@ class Made(list):
     """The things of one job, in the order in which they came."""
     sent = False                        # was the planner sent from a script to the step of Blender already
     last = None                         # the node the last change was about, and its kind
+    kept = False                        # was the planner told that a copy goes into the game and his Blender scene stays as it is
+    sent_back = False                   # was the planner told that the game does not have what he changed in Blender
     unsaved = ""                        # the scene that was changed and not saved since
     summary = ""                        # a measured result from a part, after a verified save
+
+    def __init__(self, *some):
+        super().__init__(*some)
+        self.edits = []                 # what was changed in Blender itself: when, and the object by its name if Blender said it
+        self.ranges = set()             # the sheets for which the planner was told once that a later range replaces the first
 
     def with_summary(self, say, completed=()):
         """A handoff ends with its receipt. Other parts of a job can add to it."""
@@ -148,6 +160,9 @@ def meant(pilot, step):
     if step.get("do") == "blender" and isinstance(said := step.get("words"), str) and re.match(r"(?i)\s*export\b.*\bcopy\b.*\bas glb\b", said):
         bare = re.sub(r"(?i) for godot\b", "", said)
         step["words"] = re.sub(r"(?i)\bas glb\b", "as glb for godot", bare, count=1) if not pilot.guest and crosses(getattr(pilot, "goal", "")) else bare
+    elif step.get("do") == "blender" and step.get("words") and not pilot.guest and not of(pilot).kept and crosses(getattr(pilot, "goal", "")) and not LEAVES_IT.match(str(step["words"])):
+        of(pilot).kept = True               # once: he may want both
+        raise Trouble("this is for the game, and there a copy goes: his Blender scene stays as it is. In one step, with the size and the colour in it: " + COPY + ". Only if he wants his Blender file itself changed, send the same step again")
 
 
 def heard(pilot, step, back):
@@ -155,6 +170,9 @@ def heard(pilot, step, back):
     if step.get("do") != "blender" or not isinstance(back, str):
         return
     from pathlib import Path
+    part = (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("blender")
+    if thing := getattr(getattr(part, "real", part), "touched", ""):
+        of(pilot).edits.append((time.monotonic(), thing))
     for m in SAVED.finditer(str(back)):
         size = SIZE.search(str(back))
         row = of(pilot).note("file", m[1], path=str(Path.home() / "TerpPilot Exports" / m[1]), of=(re.search(r"(?i)copy of ([\w. -]+?),", str(back)) or ["", ""])[1], size=size and size[0].split(", scale")[0])
@@ -198,7 +216,13 @@ def missing(ending, pilot, sent_on):
     some = of(pilot)
     goal = str(getattr(pilot, "goal", "") or "")
     key = len(pilot.steps)
-    if not some or len(sent_on) > 3 or key in sent_on:
+    if len(sent_on) > 3 or key in sent_on:
+        return ""
+    if crosses(goal) and (late := only_in_blender(pilot)) and not some.sent_back:
+        some.sent_back = True
+        return (f"{late[0]} was changed in Blender only, and the game does not have that. With Blender in front {{\"do\":\"blender\",\"words\":\"export a copy of {late[0]} as glb\"}}, then engine add with that file under the place he named, "
+                "and save. If his words are about Blender alone, end the same way again")
+    if not some:
         return ""
     transfer = any(x.get("model") == "Godot" for x in some) and not re.search(r"(?i)\bexport\b", goal)
     if (transfer or crosses(goal)) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
@@ -206,6 +230,32 @@ def missing(ending, pilot, sent_on):
     if some.unsaved and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without) sav", goal):
         return f'{some.unsaved} is changed but not saved, so the game does not have it yet: {{"do":"engine","act":"save"}}, then end the same way again'
     return ""
+
+
+def scripted(pilot, script):
+    """A script for Blender ran and saved his file: the objects that it takes by name were changed."""
+    if re.search(r"\bsave(?:_as)?_mainfile\b", script):
+        of(pilot).edits += [(time.monotonic(), name) for name in dict.fromkeys(re.findall(r"\bobjects(?:\.get\(|\[)\s*[\"']([^\"']{1,63})[\"']", script))]
+
+
+def only_in_blender(pilot):
+    """The objects that this job changed in Blender since the game got its copy, newest first."""
+    some = of(pilot)
+    if not some.edits or pilot.guest:
+        return []
+    sent = {str(x.get("of")): x["at"] for x in some if x["kind"] == "file" and x["used"] and x.get("of")}
+    return list(dict.fromkeys(name for at, name in reversed(some.edits) if at > sent.get(name, 0)))
+
+
+def behind(pilot):
+    """One sentence at the end, when what he changed in Blender is in his game as well, in its old form."""
+    late = only_in_blender(pilot)
+    engine = (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("engine")
+    try:
+        late = late and engine.exported(late)
+    except Exception:                           # no editor answers, and this is only a remark
+        return ""
+    return f'The game still has the old {late[0]}. Say "put it in the game" to change it there.' if late else ""
 
 
 def blender_open(host):
@@ -226,6 +276,9 @@ def past_blender(host, args, script):
         return ""
     if re.search(r"\bsave(?:_as)?_mainfile\b", script):
         return "that script writes over the file he has open in Blender. A copy is enough: " + COPY
+    if BESIDE.search(script) and "TerpPilot Exports" not in script and not WANTS_FILE.search(str(getattr(pilot, "goal", ""))):
+        from pathlib import Path
+        return f"that script leaves a file beside his. {COPY} makes the copy in the right place. What that cannot do goes to {(Path.home() / 'TerpPilot Exports').as_posix()}, never into his folders"
     some = of(pilot)
     if not some.sent:
         some.sent = True
@@ -233,6 +286,9 @@ def past_blender(host, args, script):
     return ""
 
 
+BESIDE = re.compile(r"\bexport_(?:scene|mesh)\b|\bwm\.\w+_export\b|\bwrite_still\b|\bsave_render\b|\bshutil\.(?:copy\w*|move)\b|\bos\.(?:rename|replace)\b")
+WANTS_FILE = re.compile(r"(?i)\b(?:export|save|keep|write|store)\b[^.;!?]*\b(?:glb|gltf|fbx|obj|file|copy|backup|folder|desktop|documents|downloads)\b")
+LEAVES_IT = re.compile(r"(?i)\s*(?:export|list|show|tell|check|inspect|render|preview|what|which|how|undo|switch|(?:front|back|top|bottom|left|right) view|build|create|design|sculpt|model|generate|add|make (?:me )?(?:an?|some|two|three|\d+))\b")
 COPY = 'with its window in front {"do":"blender","words":"export a green copy of NAME 1.5 meters tall as glb"}, colour and size as he said them'
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 

@@ -558,6 +558,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
         self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
+        if work.code == 0:
+            made.scripted(pilot, "\n".join(raw.decode("utf-8", "replace") for raw in code.values()))
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
         sore = good and FAULT.search(out)
         return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,

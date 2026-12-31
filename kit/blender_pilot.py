@@ -1415,7 +1415,8 @@ def voiced(ctx, job):
     if not same:
         group['mark'] = secrets.token_hex(16)
     group.update(op=ops[-1].as_pointer(), scene=ctx.scene.as_pointer(), mode=ctx.mode, file=bpy.data.filepath, whole=job.get('whole'))
-    return dict(say=job['say'], mark='' if same else group['mark'])
+    thing = ctx.view_layer.objects.active
+    return dict(say=job['say'], mark='' if same else group['mark'], object=thing.name if thing else '')
 
 
 def work(job):

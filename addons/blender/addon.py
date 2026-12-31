@@ -40,6 +40,7 @@ class Addon:
         self.by_hand = False
         self.halt = threading.Event()
         self.back = {}
+        self.touched = ''
 
     def quick(self, text, window):
         if (not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe'
@@ -52,6 +53,7 @@ class Addon:
 
     def serve(self, step, window):
         self.back = {}
+        self.touched = ''                   # the object that this step changed, for a game that has a copy of it
         self.halt.clear()
         if self.by_hand:
             raise NoHelper('No Blender helper this session. Use visible controls and check the result.')
@@ -73,6 +75,10 @@ class Addon:
                     raise RuntimeError('Tell me which game the selection is for.')
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
+            named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
+            # A new colour, a share of its size or several objects: the hand-off of one selection has no words for these
+            if named and named['action'] == 'gamecopy' and named.get('name') and (named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order)):
+                command = named
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))
                     or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
@@ -101,6 +107,8 @@ class Addon:
             raise RuntimeError(reply['error'])
         if reply.get('unavailable'):
             return self.host.result("nothing", reply['unavailable'])
+        if command['action'] not in ('select', 'point', 'camera', 'undo'):
+            self.touched = reply.get('object') or ''
         if reply.get('mark'):
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
