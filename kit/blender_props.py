@@ -2227,7 +2227,7 @@ def standing_door(p, s):
     round_ = s.kind == 'arched'
     top = h - post if not round_ else h - w / 2
     for x in (-1, 1):
-        t.box(post, d, top + (0 if round_ else post * .5), (x * (w - post) / 2, 0, 0), c['frame'], edge=lit(c['frame'], .2))
+        t.box(post, d, top + (0 if round_ else post * .5), (x * (w - post) / 2 * (1 if round_ else .98), 0, 0), c['frame'], edge=lit(c['frame'], .2))
     inner = w - 2 * post
     if round_:
         out = [(math.cos(a) * w / 2, top + math.sin(a) * w / 2) for a in (math.pi * i / 12 for i in range(13))]

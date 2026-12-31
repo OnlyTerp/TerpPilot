@@ -119,7 +119,7 @@ with bridge.studio(ctx):
     before = bridge.show(space, made, 1, True)
     assert look.color_type == 'TEXTURE' and .8 < view.view_distance < 3 and abs(view.view_location.z - .27) < .1, (view.view_distance, view.view_location)
 bridge.unshow(space, before)
-assert look.color_type == 'MATERIAL' and all(abs(a - b) < 1e-4 for p, q in zip(was, (view.view_location, view.view_distance, view.view_rotation)) for a, b in zip(p if hasattr(p, '__iter__') else [p], q if hasattr(q, '__iter__') else [q]))
+assert look.color_type == 'MATERIAL' and abs(view.view_distance - was[1]) < 1e-4 and (view.view_location - was[0]).length < 1e-4 and view.view_rotation.rotation_difference(was[2]).angle < 1e-3
 bridge.unshow(space, bridge.show(space, [original], 1, False))
 print('PASS: preview, install, hinge at the back edge, 110 degrees, export, one undo')
 
