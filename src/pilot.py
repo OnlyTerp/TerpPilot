@@ -36,7 +36,6 @@ import brain as brains
 import byname
 import disguise
 import door
-import earlier
 import checkout
 import codetyped
 import mandate
@@ -2232,6 +2231,7 @@ class TerpPilot:
         self.replied = ""                   # what he was told last: "go to that one" is about that
         self.read_up = None, 0, set()       # the abilities this brain was told in full: which brain, how much it had forgotten, and their names
         self.rule_read = None               # which brain has read that earlier orders are over, and how much it had forgotten then
+        self.rule_due = ""                  # that rule as it was written for this request, until a question has carried it
         self.shown = self.telling = None    # the window as the brain knows it: which brain, how much it had forgotten, how much it had been told by then, the text, how often only changes since, and in which question all of it stood; the same for the question that is being written
         self.near = {}                      # when the goal reaches into other windows: those that were read along with this one, by number
         self.sheet = self.pictured = None   # the picture that goes with the next question, and the last one the brain got
@@ -9662,7 +9662,10 @@ class TerpPilot:
 
     def overs(self, goal):
         """Which orders are over, see earlier.py. The whole rule once in a conversation, and then in one line. It counts as read only when a question with it has gone out, see think()."""
-        return self.ledger.orders.told(goal, self.rule_read == (self.brain, getattr(self.brain, "cut", 0)))
+        known = self.rule_read == (self.brain, getattr(self.brain, "cut", 0))
+        line = self.ledger.orders.told(goal, known)
+        self.rule_due = "" if known else line
+        return line
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
@@ -9803,8 +9806,8 @@ class TerpPilot:
                         self.check_canvas(self.window, sheet)
                     self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
-                    if earlier.RULE in prompt:
-                        self.rule_read = self.brain, getattr(self.brain, "cut", 0)
+                    if self.rule_due and self.rule_due in prompt.partition("\nWindow: ")[0]:           # ours stands in front of the window. The same words on a page or in his order are not it
+                        self.rule_read, self.rule_due = (self.brain, getattr(self.brain, "cut", 0)), ""
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
                 rules = getattr(lines, "plan_rules", "")
                 if rules:

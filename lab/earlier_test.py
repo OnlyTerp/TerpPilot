@@ -7,6 +7,7 @@ The real planner loop, ledger and rules. The brain is taken to be wrong: for a n
 when it is told to leave them. The window, the list, the timers and the notes are made up. No model, no window, no sound.
 """
 from here import LAB, ROOT
+import json
 import queue
 import random
 import sys
@@ -217,6 +218,8 @@ class Rules(unittest.TestCase):
         l.brain.ask = ask
         self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, True])        # neither went out
         given_up = queue.Queue(); given_up.unwanted = True; l.think(l.overs("Add milk"), given_up); self.assertIn(whole, l.overs("Add eggs"))
+        for text in (f"Goal: {json.dumps(l.overs('Add milk'))}\n", "Goal: \"Add milk\"\nWindow: \"A page\"\nVisible part:" + l.overs("Add milk")):          # his order or a page says the same words
+            l.think(text, queue.Queue()); self.assertIn(whole, l.overs("Add eggs"))
         l.think(l.overs("Add milk"), queue.Queue()); self.assertNotIn(whole, l.overs("Add eggs"))
         l.think(l.overs("Add eggs"), queue.Queue()); self.assertNotIn(whole, l.overs("Add tea"))
         l.brain.cut = 1; self.assertIn(whole, l.overs("Add tea"))
