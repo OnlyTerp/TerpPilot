@@ -54,6 +54,7 @@ except Exception:
 from live_page import LiveBrowser, launch_isolated_chrome
 import cortex as _cortex
 import cortex_workflow as _workflow
+import hyper_world as _hyper_world
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1038,6 +1039,7 @@ class ReflexAPI:
         auto_escalate_new_buttons: bool = False,
         initial_dom: dict[str, Any] | None = None,
         signal_fn: Any = None,
+        world: _hyper_world.HyperWorld | None = None,
     ) -> None:
         self._b = browser
         self._client = client
@@ -1049,6 +1051,7 @@ class ReflexAPI:
         self._script_low = (script_source or "").lower()
         self._auto_escalate_new_buttons = auto_escalate_new_buttons
         self._signal_fn = signal_fn
+        self.world: _hyper_world.HyperWorld = world if world is not None else _hyper_world.HyperWorld()
         # Anchor baseline to the last DOM the Strategist actually saw so events arriving
         # during Strategist think-time NEVER fall into a Think-Gap Blind Spot!
         self.prev_dom: dict[str, Any] = initial_dom or {}
@@ -1174,6 +1177,77 @@ class ReflexAPI:
             out.append(el)
         return out
 
+    def first(
+        self,
+        dom: dict[str, Any] | None = None,
+        *,
+        text: str | None = None,
+        role: str | None = None,
+        tag: str | None = None,
+        near: str | None = None,
+        enabled_only: bool = True,
+        in_modal: bool | None = None,
+    ) -> dict[str, Any] | None:
+        """Safe first matching element from `find()` — returns None instead of throwing IndexError."""
+        hits = self.find(dom, text=text, role=role, tag=tag, near=near, enabled_only=enabled_only, in_modal=in_modal)
+        return hits[0] if hits else None
+
+    def click_text(
+        self,
+        pattern: str,
+        *,
+        role: str | None = None,
+        near: str | None = None,
+        in_modal: bool | None = None,
+        dom: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Find first enabled element matching regex `pattern` and click it safely without IndexError."""
+        el = self.first(dom, text=pattern, role=role, near=near, in_modal=in_modal, enabled_only=True)
+        if el is None:
+            return {"ok": False, "reason": f"not_found:{pattern}"}
+        return self.click_el(el)
+
+    def on_dom_match(
+        self,
+        pattern: str,
+        action_fn: Any,
+        *,
+        timeout_s: float = 30.0,
+        rearm_fn: Any = None,
+        poll_ms: int = 50,
+    ) -> Any:
+        """Sub-2ms MutationObserver event trap with continuous precondition re-arming."""
+        rx = re.compile(pattern, re.I | re.S)
+        try:
+            self.install_observer()
+        except Exception:
+            pass
+        end = min(self._deadline, time.monotonic() + float(timeout_s))
+        prev = self.prev_dom or self.dom()
+        while time.monotonic() < end:
+            d = self.dom()
+            if rearm_fn is not None:
+                try:
+                    rearm_fn(d)
+                except Exception:
+                    pass
+            diff = self.dom_diff(prev, d)
+            blob = "\n".join(diff["new_lines"] + diff["new_alerts"])
+            if rx.search(blob) or rx.search(d.get("text") or ""):
+                return action_fn(d, diff)
+            rem_slice = min(max(0.05, float(poll_ms) / 1000.0 * 4.0), max(0.05, end - time.monotonic()))
+            ev = self.wait_mutation(timeout_s=rem_slice, pattern=pattern)
+            if ev is not None:
+                d2 = self.dom()
+                if rearm_fn is not None:
+                    try:
+                        rearm_fn(d2)
+                    except Exception:
+                        pass
+                return action_fn(d2, self.dom_diff(prev, d2))
+            prev = d
+        return None
+
     def dom_diff(self, prev_dom: dict[str, Any], cur_dom: dict[str, Any], *, ignore_clocks: bool = True) -> dict[str, Any]:
         """Fast semantic diff between two `api.dom()` snapshots (immune to SPA DOM re-renders/uid churn & clock ticks)."""
         prev_lines = set((prev_dom.get("text") or "").splitlines())
@@ -1264,8 +1338,8 @@ class ReflexAPI:
     def frame(
         self,
         *,
-        clip: tuple[int, int, int, int] | None = None,
-        roi: tuple[int, int, int, int] | None = None,
+        clip: Any = None,
+        roi: Any = None,
         canvas_direct: bool = True,
         lossless: bool | None = None,
     ) -> tuple[np.ndarray, dict[str, Any]]:
@@ -1468,6 +1542,7 @@ def run_reflex_sandbox(
     fast_fn: Any = None,
     initial_dom: dict[str, Any] | None = None,
     prelude_code: str = "",
+    world: _hyper_world.HyperWorld | None = None,
 ) -> dict[str, Any]:
     """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
 
@@ -1486,6 +1561,7 @@ def run_reflex_sandbox(
         fast_fn=fast_fn,
         script_source=code,
         initial_dom=initial_dom,
+        world=world,
     )
     ns: dict[str, Any] = {
         "__builtins__": _make_safe_builtins(api.log),
@@ -1562,6 +1638,8 @@ Available `api` methods:
   - `d = api.dom()` -> `{url, title, vw, vh, text, alerts, elements, canvas, elapsed_s}`
     Every element in `d["elements"]` always has all keys: `{uid, tag, role, name, text, value, disabled, checked, selected, options, x, y, w, h, in_modal, ctx}`
   - `els = api.find(d, text=None, role=None, tag=None, near=None, enabled_only=True, in_modal=None)` (regex match for `text`/`near`)
+  - `el = api.first(d, text=..., ...)` (returns first match or `None` — NEVER crashes with `IndexError`!) / `api.click_text(pattern, role=None, near=None, in_modal=None)`
+  - `api.on_dom_match(pattern, action_fn, timeout_s=30, rearm_fn=None)` -> sub-2ms `MutationObserver` event trap with continuous precondition re-arming!
   - `api.prev_dom` -> the DOM snapshot from right BEFORE you started thinking (initialize `prev = api.prev_dom` at the top of watchers so events that arrived while you were thinking are NEVER missed!)
   - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}` (immune to SPA uid churn & clock ticks!)
   - `api.install_observer()` / `api.drain_events()` / `ev = api.wait_mutation(timeout_s=15, pattern=None)` -> **sub-2ms zero-polling push events** straight from Chrome's native `MutationObserver`!
@@ -1585,6 +1663,15 @@ Available `api` methods:
   - `api.cv.bfs_path(walkable_2d, start_rc, goal_rc)` (<0.02ms native!) / `api.cv.raycast(blocked_2d, x0, y0, dx, dy, step=2.0, bounce_x=(lo, hi))` / `api.cv.raycast_sweep(blocked_2d, x0, y0, angles_rad, step=2.0, bounce_x=(lo, hi))` (360+ bouncing rays in <0.1ms native!)
   - `api.cv.find_template(img, patch)` / `api.cv.find_all_templates(img, patch, thresh=0.78, nms_dist=10)` (<1ms)
   - `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))` -> instant mean pixel delta for verifying HUD/counter/button click registration
+- **HyperCortex Compiled Rust World Engine & 4096-bit VSA Vector Memory (`api.world`, <1.5 ms total!):**
+  - `snap = api.world.step(img)` -> compiles `img` into 4-layer mask (`api.world.layers`: 0=bg, 1=wall, 2=dynamic, 3=salient), Kalman-tracked `snap["moving"]` (`id, x, y, vx, vy, speed, heading_deg, color, rgb, tti_wall_s`), `snap["salient"]`, `snap["grid"]`, and 4096-bit `vsa_novelty` in `<1.2 ms`!
+  - `plan = api.world.plan_safe_path(walkable_2d, start_rc, goal_rc, cur_dir=-1, forbid_reverse=False, min_safe_area=16)` -> clearance-weighted A* + flood-fill dead-end avoidance (`plan["dir"]`, `plan["key"]`, `plan["path"]`, `plan["reachable"]`, `plan["used_escape"]`) in **`0.08 ms`!** (Replaces 120 lines of maze/steering code!)
+  - `shot = api.world.bounce_optics(label_grid, ox, oy, left_wall=..., right_wall=..., top_y=..., proj_radius=..., want_label=..., min_deg=-78, max_deg=78, n_angles=181, max_bounces=2)` -> finite-radius multi-bounce specular raytracer + cluster scorer (`shot["best"]["angle_deg"]`, `hit_x`, `hit_y`, `bounces`, `match_cluster`, `score`) in **`0.7 ms`!**
+  - `drop = api.world.polyomino_drop(board_occ_2d, piece_rotations)` -> Dellacherie/El-Tetris optimal 2D bin-packing drop (`drop["best_rot"]`, `drop["best_col"]`, `lines_cleared`, `holes_after`) in **`0.12 ms`!**
+  - `g = api.world.detect_grid(img, roi=None)` -> autocorrelation tile/grid `(cell_w, cell_h, origin_x, origin_y, cols, rows, confident)` in **`0.8 ms`!**
+  - `dist = api.world.distance_transform(walkable_2d)` -> 2D chamfer wall-clearance map in **`0.12 ms`!**
+  - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)` -> 4096-bit VSA associative episodic memory & live causal `Action -> Delta` kinematics (`api.world.kinematics`)!
+  - **NOTE:** Frame-0 canvas screenshots sent to you include a crisp **Set-of-Motion-Objects (SoMO)** overlay (100 px coordinate ruler ticks, cyan `M#` velocity arrows, amber `S#` target boxes) paired with the exact `HYPERWORLD X-RAY` digest — read exact pixel coords, velocities, and RGBs directly from it!
 - Non-Blocking Dual-Loop Cortex (`deploy_cortex` + `patch_cortex`):
   - For continuous worlds where pausing while you think is fatal, use `deploy_cortex` with `def tick(api, state):` (runs continuously at 10-60 Hz in the background!). Call `api.signal("reason", info)` to wake yourself WITHOUT stopping `tick()`, then respond with `patch_cortex` to atomically hot-patch `state` or hot-swap `tick` with ZERO freeze frames!
 - Fast sub-second semantic oracle (ONLY when dynamic natural-language meaning must be judged on new text/items):
@@ -1867,8 +1954,10 @@ class LiveAgent:
         self.judge_cache: dict[str, str] = {}
         self._claude_main: ClaudeStreamSession | None = None
         self._claude_fast: ClaudeStreamSession | None = None
+        self._claude_spine: ClaudeStreamSession | None = None
         self._claude_canvas: ClaudeStreamSession | None = None
         self._cortex: _cortex.CortexRuntime | None = None
+        self.world: _hyper_world.HyperWorld = _hyper_world.HyperWorld()
 
     def _stop_cortex(self) -> dict[str, Any] | None:
         cx = self._cortex
@@ -1961,29 +2050,42 @@ class LiveAgent:
         )
         motion_info: dict[str, Any] | None = None
         f2_arr: np.ndarray | None = None
-        # Only run 2-frame pixel motion diff when a real interactive canvas is present (0.0s overhead on DOM apps!)
+        # Stage-0 Rust HyperWorld Compile: 3-frame micro-burst (160ms total) + SoMO overlay on interactive canvases
         if motion_probe and has_canvas:
+            t_b0 = time.monotonic()
             if initial_frame is not None:
                 f1, meta1 = initial_frame
             else:
                 f1, meta1 = self.browser.sense_frame(canvas_direct=True)
-            time.sleep(0.11)
+            t_f1 = time.monotonic()
+            time.sleep(0.08)
+            f2_mid, _ = self.browser.sense_frame(canvas_direct=True)
+            t_f2 = time.monotonic()
+            time.sleep(0.08)
             f2_arr, _ = self.browser.sense_frame(canvas_direct=True)
+            t_f3 = time.monotonic()
+            self.world = _hyper_world.HyperWorld(step_px=2)
+            wsnap = self.world.compile_burst([(f1, t_f1), (f2_mid, t_f2), (f2_arr, t_f3)])
             dbs = VisionKit.diff_blobs(f1, f2_arr, thresh=20, min_area=6, downsample=2)
             motion_info = {
                 "frame_shape": list(f2_arr.shape),
                 "frame_meta": meta1,
+                "burst_ms": round((time.monotonic() - t_b0) * 1000.0, 1),
                 "moving_blobs_count": len(dbs),
                 "moving_blobs_top8": dbs[:8],
                 "canvas_palette": VisionKit.dominant_colors(f2_arr, step=4, quant=16, top_k=10),
+                "hyperworld_digest": self.world.digest_text(max_items=8),
+                "hyperworld_grid": wsnap.get("grid"),
             }
         b64 = None
         if motion_probe and has_canvas and f2_arr is not None:
-            im = Image.fromarray(f2_arr)
+            # Send Set-of-Motion-Objects (SoMO) annotated screenshot so VLM reads exact coords/velocities in 1 glance
+            somo_arr = self.world.annotate_frame(f2_arr)
+            im = Image.fromarray(somo_arr)
             if max(im.size) > 800:
                 im.thumbnail((800, 800), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
-            im.save(buf, format="JPEG", quality=68)
+            im.save(buf, format="JPEG", quality=70)
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         elif include_image or has_canvas:
             b64, _ = self.browser.screenshot_b64(max_dim=800 if has_canvas else 900, quality=62)
@@ -2037,6 +2139,12 @@ class LiveAgent:
             effort="low",
             shared_stats=self.client,
         )
+        self._claude_spine = ClaudeStreamSession(
+            model=self.fast_model,
+            system_prompt=STRATEGIST_SYSTEM_PROMPT + CLAUDE_JSON_PROTOCOL_SUFFIX,
+            effort="low",
+            shared_stats=self.client,
+        )
         self.browser.wait_ready(timeout_s=6.0)
         prelude_code = ""
         prelude_plan = ""
@@ -2053,8 +2161,8 @@ class LiveAgent:
                     "Read the task carefully and return ONE JSON object: "
                     '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
                     "RULES FOR `prelude_code`:\n"
-                    "- For real-time canvas/game/simulation tasks: write a COMPLETE, CLEAN, SELF-CALIBRATING (~70-130 lines max, zero bloat) `def solve(api, cfg): ...` NOW while the clock is frozen, so on Turn 1 you NEVER rewrite logic — you only output 3-10 lines calling `solve(api, {...})` with Frame-0 observations and start acting IMMEDIATELY in <4 seconds! MANDATORY inside `solve`: (1) assume the game is ALREADY RUNNING on Frame 0 and act immediately on opening hazards/targets (NEVER waste Turn 1 sleeping to probe/'look', and ignore temporary HUD/banner overlays), (2) cap ANY sprite-arrival zone wait to <=8 seconds AND include a 10-second progress watchdog (`api.escalate('stalled: ...')` with live sprite positions/diagnostic metrics if stuck or no sprite arrives!), (3) for mouse-driven HUD+sprite games, verify HUD button selection & sprite click registration via `api.cv.bbox_diff` and retry immediately on misses!\n"
-                    "- For fast web/trigger/moderation tasks: write a concise 25-45 line `def watch(api, cfg): ...` that CONTINUOUSLY re-arms any required selection/standby inside the poll loop AND fires the trigger button directly inside the reflex in <200ms without escalating, OR leave `prelude_code` empty `\"\"` for multi-page workflow tasks.\n\n"
+                    "- For real-time canvas/game/simulation tasks: write a COMPLETE, CLEAN, SELF-CALIBRATING (~35-85 lines max, ZERO hand-rolled pathfinding/raycasting/tetris-scoring bloat!) `def solve(api, cfg): ...` (or `def tick(api, state): ...` for non-blocking `deploy_cortex`) NOW while the clock is frozen! USE THE COMPILED RUST `api.world` SOLVERS (`api.world.step(img)`, `api.world.plan_safe_path(...)`, `api.world.bounce_optics(...)`, `api.world.polyomino_drop(...)`, `api.world.detect_grid(...)`) so Turn 1 only passes Frame-0 `cfg` in 3-10 lines and starts acting in <2.5s! MANDATORY inside `solve`: (1) assume the game is ALREADY RUNNING on Frame 0 and act immediately on opening hazards/targets (NEVER waste Turn 1 sleeping to probe/'look', and ignore temporary HUD/banner overlays), (2) cap ANY sprite-arrival zone wait to <=8 seconds AND include a 10-second progress watchdog (`api.escalate('stalled: ...')` with live sprite positions/diagnostic metrics if stuck or no sprite arrives!), and (3) for mouse-driven HUD+sprite games, ALWAYS click the HUD button -> verify selection via `api.cv.pixel_hash`/`bbox_diff` -> click moving sprite ahead of motion (`tr.predict(s, 0.08)`) -> verify counter changed within 150ms!\n"
+                    "- For fast web/trigger/moderation tasks: write a concise 25-45 line `def watch(api, cfg): ...` using `api.on_dom_match(...)` / `api.first(...)` / `api.click_text(...)` / `api.fill_verify(...)` that CONTINUOUSLY re-arms any required selection/standby inside the poll loop AND fires the trigger button directly inside the reflex in <200ms without escalating (NEVER index `api.find(...)[0]` unchecked!), OR leave `prelude_code` empty `\"\"` for multi-page workflow tasks.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=95.0,
                 )
@@ -2120,12 +2228,17 @@ class LiveAgent:
             )
         next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
         if motion:
-            next_text += "\n\nINITIAL 2-FRAME MOTION PROBE (0.11s apart):\n" + json.dumps(motion)
+            hw_dig = motion.get("hyperworld_digest") or ""
+            motion_compact = {k: v for k, v in motion.items() if k != "hyperworld_digest"}
+            if hw_dig:
+                next_text += "\n\n" + hw_dig
+            next_text += "\n\nINITIAL HYPERWORLD BURST PROBE:\n" + json.dumps(motion_compact)
         next_img: str | None = b64
 
         summary = ""
         ended_reason = "max_turns"
         fast_fn = self._fast_judge_fn()
+        turn1_spine_handoff = ""
 
         for turn in range(1, self.max_turns + 1):
             if self.stop_event.is_set():
@@ -2172,13 +2285,39 @@ class LiveAgent:
                     if len(stream_results) < 12:
                         stream_q.put(act_obj)
 
+            # Dual-Brain Instantaneous Bootstrap: when Opus pre-flight ALREADY compiled `prelude_code`,
+            # dispatch Turn 1 on the ultra-fast Sonnet 5.6 Spine (~1.5-2.5s!) so real actions start
+            # before moving entities can die or short event windows expire. Turn 2+ hands off cleanly to Opus 5.6!
+            use_fast_spine = bool(turn == 1 and prelude_fns and self._claude_spine is not None)
+            ask_session = self._claude_spine if use_fast_spine else self._claude_main
+            prompt_payload = next_text
+            if use_fast_spine:
+                prompt_payload = (
+                    f"FAST-SPINE TURN 1 LAUNCHER: Pre-flight ALREADY compiled and loaded `prelude_code` in scope:\n"
+                    f"```python\n{prelude_code[:4200]}\n```\n"
+                    f"PLAN:\n{prelude_plan[:1200]}\n\n"
+                    "DO NOT rewrite `prelude_code`! Emit ONLY a tiny 2-12 line `deploy_reflex` (or `deploy_cortex` if `tick` is defined) "
+                    "calling the loaded function with the exact Frame-0/DOM-0 parameters observed below so execution starts in <2 seconds!\n\n"
+                    + next_text
+                )
+            elif turn1_spine_handoff:
+                prompt_payload = turn1_spine_handoff + "\n\n" + next_text
+                turn1_spine_handoff = ""
             try:
-                raw = self._claude_main.ask(
-                    next_text,
+                assert ask_session is not None
+                raw = ask_session.ask(
+                    prompt_payload,
                     image_b64=next_img,
-                    timeout=min(48.0, max(12.0, rem)),
+                    timeout=min(22.0 if use_fast_spine else 48.0, max(12.0, rem)),
                     on_delta=_on_delta if can_stream_act else None,
                 )
+                if use_fast_spine:
+                    turn1_spine_handoff = (
+                        f"[DUAL-BRAIN HANDOFF: Turn 1 was launched instantaneously by Fast-Spine ({self.fast_model}) "
+                        f"using your pre-flight prelude `{prelude_fns}` on the live Frame-0/DOM-0 state below. "
+                        f"Fast-Spine response: {raw[:900]}]"
+                    )
+                    self._trace("fast_spine_turn1", {"model": self.fast_model, "fns": prelude_fns})
             except TimeoutError as exc:
                 if stream_q is not None:
                     stream_q.put(None)
@@ -2270,6 +2409,7 @@ class LiveAgent:
                     fast_fn=fast_fn,
                     initial_dom=last_seen_dom,
                     prelude_code=prelude_code,
+                    world=self.world,
                 )
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
                 want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 3 == 1)
@@ -2315,6 +2455,7 @@ class LiveAgent:
                             script_source=code,
                             initial_dom=last_seen_dom,
                             signal_fn=sig_fn,
+                            world=self.world,
                         ),
                         validate_fn=validate_reflex_ast,
                         builtins_fn=_make_safe_builtins,
@@ -2424,6 +2565,9 @@ class LiveAgent:
                 if self._claude_fast is not None:
                     self._claude_fast.close()
                     self._claude_fast = None
+                if self._claude_spine is not None:
+                    self._claude_spine.close()
+                    self._claude_spine = None
                 self._stop_cortex()
                 if self._claude_canvas is not None:
                     self._claude_canvas.close()

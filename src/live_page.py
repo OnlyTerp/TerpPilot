@@ -882,11 +882,39 @@ class LiveBrowser:
         res = self.eval_js(js, await_promise=True, timeout=float(timeout_s) + 3.0)
         return res if isinstance(res, dict) else None
 
+    @staticmethod
+    def _coerce_rect(rect: Any) -> tuple[float, float, float, float] | None:
+        """Accept `(x, y, w, h)` tuple/list (including numpy scalars) OR dict `{x,y,w|width,h|height}` / `{x0,y0,x1,y1}`."""
+        if rect is None:
+            return None
+        try:
+            if isinstance(rect, dict):
+                if "x0" in rect and "y0" in rect and "x1" in rect and "y1" in rect:
+                    x = float(rect["x0"])
+                    y = float(rect["y0"])
+                    w = float(rect["x1"]) - x
+                    h = float(rect["y1"]) - y
+                else:
+                    x = float(rect.get("x", rect.get("left", 0.0)))
+                    y = float(rect.get("y", rect.get("top", 0.0)))
+                    w = float(rect.get("w", rect.get("width", 0.0)))
+                    h = float(rect.get("h", rect.get("height", 0.0)))
+            else:
+                vals = list(rect)
+                if len(vals) != 4:
+                    return None
+                x, y, w, h = float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3])
+            if not (w > 0.5 and h > 0.5):
+                return None
+            return (max(0.0, x), max(0.0, y), max(1.0, w), max(1.0, h))
+        except Exception:
+            return None
+
     def sense_frame(
         self,
         *,
-        clip: tuple[int, int, int, int] | None = None,
-        roi: tuple[int, int, int, int] | None = None,
+        clip: Any = None,
+        roi: Any = None,
         canvas_direct: bool = True,
         fmt: str = "jpeg",
         quality: int = 85,
@@ -902,9 +930,11 @@ class LiveBrowser:
         250-600 FPS on HUD/sprite/playfield strips!).
         """
         t0 = time.perf_counter()
-        if canvas_direct and clip is None:
+        clip_norm = self._coerce_rect(clip)
+        roi_norm = self._coerce_rect(roi)
+        if canvas_direct and clip_norm is None:
             lossless_js = "true" if lossless is True else ("false" if lossless is False else "null")
-            roi_js = json.dumps([int(v) for v in roi]) if roi is not None else "null"
+            roi_js = json.dumps([int(round(v)) for v in roi_norm]) if roi_norm is not None else "null"
             js = f"""
             (() => {{
               const forceLossless = {lossless_js};
@@ -1016,15 +1046,17 @@ class LiveBrowser:
         params: dict[str, Any] = {"format": fmt}
         if fmt == "jpeg":
             params["quality"] = int(quality)
-        if clip is not None:
-            cx, cy, cw, ch = clip
-            params["clip"] = {"x": cx, "y": cy, "width": cw, "height": ch, "scale": 1}
+        # If canvas_direct fell through to CDP capture and caller supplied `roi` without `clip`, honor it safely.
+        cdp_rect = clip_norm if clip_norm is not None else roi_norm
+        if cdp_rect is not None:
+            cx, cy, cw, ch = cdp_rect
+            params["clip"] = {"x": float(cx), "y": float(cy), "width": float(cw), "height": float(ch), "scale": 1.0}
         res = self.cdp("Page.captureScreenshot", params, timeout=10.0)
         raw = base64.b64decode(res["data"])
         img = Image.open(io.BytesIO(raw)).convert("RGB")
         arr = np.asarray(img, dtype=np.uint8)
-        ox = clip[0] if clip else 0
-        oy = clip[1] if clip else 0
+        ox = float(cdp_rect[0]) if cdp_rect else 0.0
+        oy = float(cdp_rect[1]) if cdp_rect else 0.0
         return arr, {
             "source": "cdp",
             "origin_x": ox,
@@ -1334,6 +1366,8 @@ class LiveBrowser:
             else el.value = {json.dumps(sval)};
             if (el._valueTracker) {{ try {{ el._valueTracker.setValue(prev); }} catch (_) {{}} }}
             el.dispatchEvent(new Event('input', {{bubbles: true}}));
+          }}
+          if (!el.isContentEditable) {{
             el.dispatchEvent(new Event('change', {{bubbles: true}}));
           }}
           return el.isContentEditable ? (el.textContent || '') : String(el.value ?? '');

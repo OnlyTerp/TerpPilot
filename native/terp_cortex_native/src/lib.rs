@@ -7,6 +7,8 @@
 //! - `tp_grid_stats`: native (rows x cols) cell mean RGB + std (<0.04 ms)
 
 use core::slice;
+pub mod world;
+pub use world::*;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
