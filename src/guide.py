@@ -114,6 +114,7 @@ HOW = re.compile(rf"^{SOFT}how (?:do|can|would) (?:i|you) ((?!(?:use|see|check|f
 FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|window|screen)|my (?:pc|computer))(?:the )?\w+(?: \w+)?$")
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|where (?:do|can) i (?:press|click|find|get to)|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
 # "Where's the sort button, I want the highest first": he asks where. What it is for is no order to do it
+GO_ON = re.compile(r"(?:^|[.!?;] )(?:(?:now|next|then),? )?(?:click|press|open|pick|choose|select|type) ", re.I)       # in the last line: something still to do
 HERE = re.compile(r"\b(?:button|toolbar|icon|menu|tab|thing)$")
 WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab|thing)),? (?:i|so|because|cause|to) .+$")
 KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
@@ -132,6 +133,7 @@ WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|
 # Anywhere in what he says: people tell half a story before they ask
 TOLD = re.compile(r"\b(?:how (?:do|can|would|could|should) (?:i|you|we)|how to|how id|where(?: ?s| is| are| do| did| can| would| could)|show me|point (?:at|to|it)|(?:which|what)(?: ?s| is| of)? (?:the |these |those |one )?(?:little |small )?(?:buttons|icons|button|menu|tab|key|thing|box|field)|(?:is|isnt|isn t) there (?:a|an|some|any)\b)")
 PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|type|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|box|field|cell|ctrl|alt|shift|shortcut)\b")
+PATH = re.compile(r"\b(?:[Oo]pen|[Gg]o to|[Cc]lick|[Pp]ick|[Cc]hoose|[Ss]elect|[Pp]ress|[Uu]se) (?:the )?[A-Z]\w+.*(?:\bthen\b|>|\u2192|, (?:go|click|open|pick|choose|select) )")       # "open Project, then Project Settings"
 NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck|hover|point)(?: on| over| at)?(?: the)? (.+)")
 INTO = re.compile(r"\b(?:in|into|to)(?: the| this)? (.+)")
 PRESSES = re.compile(r"(?i)^(?:press|hit) (?:the )?(escape|esc|enter|tab)\b(?! \w+ (?:button|tab|key on))")
@@ -146,7 +148,7 @@ def flat(text):
 
 def in_words(goal, answer):
     """Was "how do I" or "where is" answered with a description of where to press? In front of him it is better to point."""
-    return bool(TOLD.search(flat(goal)) and PLACES.search(str(answer or "")))
+    return bool(TOLD.search(flat(goal)) and (PLACES.search(str(answer or "")) or PATH.search(str(answer or ""))))
 
 
 def meant(s, row, rows):
@@ -241,6 +243,21 @@ class Bell:
     def close(self):
         if self.tid:
             u.PostThreadMessageW(self.tid, 0x12, 0, 0)
+
+
+def lies_over(base, front):
+    """The menu or dialog of this program that is open over its window, if that is a window of its own, as in Godot, and otherwise the window itself. A hint under the mouse lets every click through, and a
+    dialog that he has left open beside his work is not in front."""
+    import popup
+    for h in reversed(popup.family(base)):
+        box = w.RECT()
+        u.GetWindowRect(w.HWND(h), c.byref(box))
+        if box.right - box.left < 40 or box.bottom - box.top < 20:
+            continue
+        x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
+        if h == front or u.GetWindowLongW(w.HWND(h), -20) & 0x08000000 and native.send(h, 0x84, 0, (y & 0xFFFF) << 16 | x & 0xFFFF) != -1:
+            return h
+    return base
 
 
 TEXT_ONLY = "I can't lead you there with a text-only guide. Open a view with named controls or choose a model in Settings that can see pictures."
@@ -496,9 +513,11 @@ class Lesson:
         self.vainly = Counter()                 # how often each control was pressed without the goal coming any nearer
         self.checked = 0                        # the step after which it was looked at in a picture whether the goal is really reached
         self.proving, self.refused = None, set()            # the step whose picture is being looked at before it is shown: (step, row, aside, since). And what a second look has refused
+        self.early = 0                          # the step at which it wanted to end with something still to press
         self.argued = 0                         # the step whose line named another control than its number, and which was asked about again
         self.vain = 0                           # the step about which an answer brought nothing, while another answer had foreseen it
         self.hot = self.noise = self.hidden = False
+        self.base = None                        # the window he works in. The one that is pointed in may be a menu or a dialog of it
         self.sight = self.ear = self.drawn = None       # drawn: the address of the page a pointer is on, if one is showing
         self.looked = self.took = self.stirred = self.left = self.moved = self.dull = 0
         self.here = None                        # how the window was at the last look
@@ -558,7 +577,7 @@ class Lesson:
                         if self.open:
                             self.watch()
                     except Stop:
-                        if not u.IsWindow(w.HWND(self.sight.at["window_id"])):
+                        if not u.IsWindow(w.HWND(self.sight.at["window_id"])) and (self.base == self.sight.at["window_id"] or not u.IsWindow(w.HWND(self.base))):
                             self.move()
         except Exception as e:
             self.host.log("guide", do="broken", why=repr(e)[:300])
@@ -608,8 +627,9 @@ class Lesson:
             cv2.line(page, a, b, (0, 0, 255), 3)
         return base64.b64encode(cv2.imencode(".png", page)[1]).decode()
 
-    def enter(self, hwnd, app=""):
-        """This window is the one to point in from now on."""
+    def enter(self, hwnd, app="", base=None):
+        """This window is the one to point in from now on. base: it is a menu or a dialog of that one."""
+        self.base = base or hwnd
         if self.ear:
             self.ear.close()
         self.sight = Sight(self.host.hands, hwnd, app, getattr(self.host.desktop, "eyes", None))
@@ -645,8 +665,10 @@ class Lesson:
             return
         if self.proving and now - self.proving[3] > PROOF_WAIT:
             self.proof(self.proving[0], {})
-        front = getattr(self.host.desktop, "front", None)
-        if front and front not in (mine, self.video.get("beside")) and u.IsWindow(w.HWND(front)) and u.GetWindow(front, 4) != mine:
+        front, base = getattr(self.host.desktop, "front", None), self.base or mine
+        if (base != mine or self.sight.blind) and u.IsWindow(w.HWND(base)) and (there := lies_over(base, front)) != mine and front in (None, mine, base, there):
+            return self.into(there)
+        if front and front not in (mine, base, self.video.get("beside")) and u.IsWindow(w.HWND(front)) and u.GetWindow(front, 4) != mine:
             return self.elsewhere(front, now)
         if self.hidden:                         # he is back
             self.hidden = False
@@ -897,6 +919,25 @@ class Lesson:
         elif now - self.left > AWAY:
             self.finish("", False)
 
+    def into(self, hwnd):
+        """A menu or a dialog of a program that paints itself came up or closed. It is a window of its own, so its picture is another one, and it goes on in there."""
+        s, p, now = self.step, w.POINT(), time.perf_counter()
+        native.u.GetPhysicalCursorPos(c.byref(p))
+        box = s and s.row and s.row.get("at")
+        his = s and s.hit != "beside" and (s.pressed or s.lent or self.lending is s or box and box[0] - 6 <= p.x <= box[2] + 6 and box[1] - 6 <= p.y <= box[3] + 6)
+        self.wipe()
+        self.hidden, self.proving, self.since = False, None, now
+        self.turn, self.wanted = self.turn + 1, 0           # an answer about the other picture is void. What was foreseen may be in this one
+        self.enter(hwnd, self.sight.app, self.base)
+        self.host.log("guide", do="over it" if hwnd != self.base else "back", n=self.n, his=bool(his))
+        if his:
+            return self.did(s)
+        if s:
+            self.step = None
+            self.ahead.clear()
+            self.what = f"{'A menu or a box came up' if hwnd != self.base else 'The menu or box is closed'}. I was pointing at {self.words(s)}."
+            self.ask(self.what)
+
     def move(self):
         """Go on in the window he is in now."""
         there = self.host.desktop.current()
@@ -946,6 +987,8 @@ class Lesson:
                 return key, None, None
             what = what if at == self.n else self.what
             now = f" I am already pointing at {self.words(s)}." if s and "pointing at" not in what else ""
+            if self.base and self.base != v.at["window_id"]:
+                now += " A menu or a box of the program is open over it, and only that is below."
             told = json.dumps([p.say for p in self.past][-12:], ensure_ascii=False)
             skip = f"\nHe does not want these: {json.dumps(self.skipped, ensure_ascii=False)}" if self.skipped else ""
             rules, mind.briefed = "" if brain and brain is mind.briefed else self.rules + "\n\n", brain
@@ -993,7 +1036,12 @@ class Lesson:
                 eye = self.sight.sight
                 scale = (eye.given.shape[1] * eye.sent, eye.given.shape[0] * eye.sent) if mode == "painted" else (1000, 1000)
                 raw = dict(raw, at=[v * scale[i % 2] for i, v in enumerate(raw["at"])])
-            if mode == "painted" and raw and raw.get("at"):
+            if mode == "image" and raw and raw.get("at") and (len(raw["at"]) != 4 or min(raw["at"][2:]) < 3):         # thousandths and parts of one mixed up: it once pointed at a dot in the title bar
+                if self.argued != self.n:
+                    self.argued = self.n
+                    return self.ask(f"{self.what} The place you gave, {raw['at']}, is none. Give four whole numbers from 0 to 1000: left, top, width, height.", True)
+                raw = dict(raw, at=None, act="do")
+            elif mode == "painted" and raw and raw.get("at"):
                 if not (raw := self.placed(raw)):
                     return
             elif raw is None or (raw.get("at") and mode != "image") or (raw.get("look") and mode != "controls"):
@@ -1056,6 +1104,9 @@ class Lesson:
         if raw.get("stuck"):
             return self.finish(line_of(raw["stuck"]), False)
         if raw.get("end"):
+            if self.early != self.n and GO_ON.search(line_of(raw["end"])):        # "You're on the right tab. Click Add to continue."
+                self.early = self.n
+                return self.ask(f"{self.what} You ended with {json.dumps(line_of(raw['end']), ensure_ascii=False)}, but in that there is still something to press. Give it as the next step. End only once the goal is reached.", self.sight.blind)
             if self.past and not self.past[-1].proved and not self.sight.blind and key[-2] in ("text", "controls") and self.checked != self.n and self.sees():
                 self.checked = self.n           # a list of controls does not tell what is in the cells of a table: it said "the duplicates are gone", and they were all there
                 return self.ask(f"{self.what} Somebody says of it: {json.dumps(line_of(raw['end']), ensure_ascii=False)}. See in the picture whether that is so. If it is not, give the step that is missing.", True)
@@ -1492,8 +1543,8 @@ class Lesson:
             return False
         mine = self.sight.at["window_id"]
         if window is None or window.at["window_id"] != mine:
-            if window and u.GetWindow(window.at["window_id"], 4) == mine:
-                return False                    # a menu or box of the same window
+            if window and (u.GetWindow(window.at["window_id"], 4) == mine or window.at["window_id"] == self.base):
+                return False                    # a menu or box of the same window, or the window of this one
             self.host.say("Go back to the window I was pointing in, then say it again.")        # its numbers mean something else in any other one
             return True
         if s.act == "scroll":
