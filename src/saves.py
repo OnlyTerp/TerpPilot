@@ -11,8 +11,6 @@ import shutil
 import time
 from collections import Counter
 
-import psutil
-
 import chords
 import effects
 import knobs
@@ -134,6 +132,7 @@ def of_title(title, pid):
     name = next((x.strip() for x in re.split(r"\s+[-–—|]\s+", title) if re.fullmatch(r"[^\\/:*?\"<>|]+\.\w{1,10}", x.strip())), None)
     if not name:
         return None
+    import psutil
     try:
         p = psutil.Process(pid)
         there = {os.path.normcase(os.path.join(p.cwd(), a)) for a in p.cmdline()[1:] if os.path.basename(a).casefold() == name.casefold()}
