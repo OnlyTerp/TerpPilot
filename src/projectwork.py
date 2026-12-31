@@ -111,6 +111,10 @@ def files(root, most=FILES, texts=True):
     return out
 
 
+class MissingFile(Trouble):
+    """No match at all, unlike an ambiguous or private match."""
+
+
 def pick(names, said):
     """The one file he or the brain means."""
     said = str(said or "").strip().strip('"').replace("\\", "/").removeprefix("./").casefold()
@@ -126,7 +130,7 @@ def pick(names, said):
             raise Trouble(f"there are several: {', '.join(hits[:8])}. Which one do his words mean")
     if inside := [n for n, x in low if x.startswith(said + "/") or f"/{said}/" in x]:
         raise Trouble(f"{said[:60]} is a folder. In it are: {', '.join(inside[:NAMES])}")
-    raise Trouble(f"there is no file {said[:60]} in the project. It has: {', '.join(names[:NAMES])}" + (" and more" if len(names) > NAMES else ""))
+    raise MissingFile(f"there is no file {said[:60]} in the project. It has: {', '.join(names[:NAMES])}" + (" and more" if len(names) > NAMES else ""))
 
 
 def text_of(root, name):
@@ -204,6 +208,10 @@ def ours(host, window, name, desktop):
         if want in map(plain, folders):
             return "/".join(folders[:[plain(x) for x in folders].index(want) + 1])
     return ""
+
+
+class Restarted(Outcome):
+    final = True
 
 
 class Projectwork:
@@ -493,7 +501,8 @@ class Projectwork:
         if not system or not bases:
             raise Trouble("I do not see in which folder it is. Look for it with sys find, then sys file with how delete")
         said, out = step.get("files") or step.get("file"), []
-        for name in [said] if isinstance(said, str) else said if isinstance(said, list) else ():
+        names = [said] if isinstance(said, str) else said if isinstance(said, list) else ()
+        for name in names:
             name = str(name).strip().strip('"').replace("\\", "/").removeprefix("./").rstrip("/")
             found = why = None
             for base in map(Path, bases):
@@ -505,9 +514,13 @@ class Projectwork:
                 try:
                     found = base / pick(files(base, texts=False), name)
                     break
-                except Trouble as e:
+                except MissingFile as e:
                     why = why or e
             if not found:
+                if (len(names) == 1 and not step.get("folder") and name == names[0] and "/" not in name
+                        and name not in ("", ".", "..") and not privacy.names.hides("", name)):
+                    if result := system.delete_named(step, name):
+                        return result
                 raise why or Trouble("say in files which ones")
             real = found.resolve()
             if any(real == Path(b).resolve() for b in bases) or not any(Path(b).resolve() in real.parents for b in bases) or ".git" in real.parts or playtest.linked(found):
@@ -515,9 +528,7 @@ class Projectwork:
             out.append(str(real))
         if not out:
             raise Trouble("say in files which ones")
-        system.delete_files(step, out)
-        names = [os.path.basename(p) for p in dict.fromkeys(out)]
-        return Outcome("done", f"{' and '.join(names) if len(names) < 3 else f'{len(names)} things'} {'is' if len(names) == 1 else 'are'} in the Recycle Bin.", self.PROOF["delete"])
+        return system.deleted(step, list(dict.fromkeys(out)))
 
     def unstage(self, root, step, window):
         addon, repo = self.borrowed(root)
@@ -572,9 +583,16 @@ class Projectwork:
         if any(f.staged != "." and f.path not in selected for f in s.files):
             # Even with a pathspec Git puts the entire index into the stash.
             import small
-            raise small.Which("Git would include other staged changes too, so I left them alone. Stash everything instead?")
+            raise small.Which("Git would include other staged changes too — stash everything instead?")
         if any(f.staged == "D" and os.path.lexists(os.path.join(repo.top, f.path)) for f in s.files if f.path in selected):
             raise Trouble("A staged deletion still has a copy in the folder. I left it alone")
+        # With a pathspec Git can create a stash and then fail to clean up a staged edit
+        # whose working copy was changed back to HEAD. Don't start that partial operation.
+        both = [f.path for f in s.files if f.path in selected and f.staged != "." and f.here != "."]
+        if both:
+            changed = addon.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", s.head, "--", *both).parts()
+            if set(both) - set(changed):
+                raise Trouble("Staged and unstaged edits cancel each other out. I left them in place")
         message = str(step.get("message") or "")
         if words.tidy(message, 60) != message or any(not words.honest(p) or p.endswith("/") for p in paths):
             raise Trouble("I cannot show all those names clearly enough to ask")
@@ -610,9 +628,11 @@ class Projectwork:
         sha, label, when = entries[n - 1]
         if label.startswith(lent("git", "addon").OURS):
             return addon.pop(repo, step, window)
-        changes = addon.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha + "^1", sha, "--").parts()
+        # --index also restores paths where the two edits cancel out in the working copy.
+        changes = {p for tree in (sha, sha + "^2") for p in addon.look(
+            repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha + "^1", tree, "--").parts()}
         if len(addon.look(repo, "rev-list", "--parents", "-1", sha).text.split()) == 4:
-            changes.extend(addon.look(repo, "ls-tree", "-r", "--name-only", "-z", sha + "^3").parts())
+            changes.update(addon.look(repo, "ls-tree", "-r", "--name-only", "-z", sha + "^3").parts())
         self.saved(changes)
         if not addon.ask(f'Pop "{words.tidy(label, 60)}" from {words.tidy(when, 30)} into {repo.name} on {s.branch or "this commit"}, restoring staged changes too' + tool.code(repo, "stash")):
             raise Declined("It stays in the stash.")
@@ -627,7 +647,9 @@ class Projectwork:
 
     def branch(self, addon, repo, step, window):
         words, tool = lent("git", "names"), lent("git", "tool")
-        if step.get("switch") is True:
+        order = getattr(self.host, "order", "") or ""
+        if (step.get("switch") is True and re.search(r"(?i)\b(?:switch|check ?out|move to|go to|take me to)\b", order)
+                and not re.search(r"(?i)\b(?:not|don['’]?t|without|no|stay|remain|keep me)\b", order)):
             return addon.new(repo, step, window)
         s = addon.ready(repo)
         name = words.branch(addon.named_branch(repo, step, "should I make"))
@@ -683,7 +705,10 @@ class Projectwork:
     # ---- the server in the terminal ----------------------------------------------------------
     def restart(self, root, step, window):
         import frontterm
-        return Outcome("done", frontterm.restart(self.host.terppilot, window), self.PROOF["restart"])
+        order = (getattr(self.host, "order", "") or "").strip().rstrip(".!?")
+        single = re.fullmatch(r"(?i)(?:(?:can|could|would) you )?(?:please )?restart (?:the |my |this )?(?:dev |local )?server(?: please)?", order)
+        receipt = frontterm.restart(self.host.terppilot, window)
+        return (Restarted if single else Outcome)("done", receipt, self.PROOF["restart"])
 
     # ---- what the pilot calls ------------------------------------------------------------------
     def serve(self, step, window):

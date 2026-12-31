@@ -24,6 +24,17 @@ SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
 CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 
+def from_bar(pilot, window):
+    """A typed request or approval can leave our own bar in front. Never bring a background target over another app."""
+    hwnd = window.at['window_id']
+    front = native.u.GetForegroundWindow()
+    if (front and front != hwnd and terminal.owner(front) in pilot.host.s.own and pilot.host.desktop.front == hwnd
+            and terminal.owner(hwnd) == window.at['pid']):
+        pilot.check()
+        if native.u.GetForegroundWindow() == front:
+            pilot.hands.call('bring_to_front', **window.at)
+
+
 def in_front(pilot, hwnd):
     """Is that window in front? When he said yes with the keyboard or in the bar, the bar is it for a moment and then gives the keyboard back. Any other window in front is his doing."""
     if native.u.GetForegroundWindow() == hwnd:
@@ -472,8 +483,9 @@ def executing(bound, shell, folder, line):
         if p.ppid() != shell or p.cwd().casefold() != folder.casefold():
             continue
         argv = p.cmdline()
-        if name == 'node' and len(argv) > 1 and argv[1].replace('\\', '/').rsplit('/', 1)[-1] in ('npm-cli.js', 'npx-cli.js'):
-            if program.casefold() == argv[1][-10:-7] and argv[2:] == args:
+        script = Path(argv[1].replace('\\', '/')).name if name == 'node' and len(argv) > 1 else ''
+        if script in ('npm-cli.js', 'npx-cli.js'):
+            if program.casefold() == script.removesuffix('-cli.js') and argv[2:] == args:
                 return True
         elif terminal.plain(program) == name and argv[1:] == args:
             return True
@@ -516,6 +528,7 @@ def restart(pilot, window):
     if pilot.approve(f'Stop with Ctrl+C, then run "{line}" in {folder}', 'Only run code you trust.') is not True:
         import pc
         raise pc.Declined('It keeps running.')
+    from_bar(pilot, window)
     interrupt(pilot, window, (hwnd, bound), bound, same_command)
     window.read()
     now = session(window)

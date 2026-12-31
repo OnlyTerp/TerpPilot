@@ -107,6 +107,30 @@ class Changed(unittest.TestCase):
                 s.delete_files = missing
                 self.assertRaises(system.Trouble, s.do_file, dict(n=1, how="delete"), None)
 
+    def test_project_miss_needs_one_exact_file_and_no_named_folder(self):
+        import bugmate, projectwork, small
+        _, s = self.find("Delete the budget file", words="budget")
+        s.host.order = s.host.terppilot.goal
+        s.host.addons = dict(system=s)
+        part = projectwork.Projectwork(s.host)
+        part.front = lambda w: str(self.docs / "kit")
+        sent = []
+        s.delete_files = lambda step, paths: sent.extend(paths)
+        with patch.object(bugmate, 'local_folder', return_value=True), patch.object(projectwork.playtest, 'linked', os.path.islink):
+            result = part.serve(dict(do="project", act="delete", files=["budget"]), None)
+            self.assertEqual([Path(p) for p in sent], [self.docs / "budget.csv"])
+            self.assertEqual(result, "budget.csv is in the Recycle Bin.")
+            self.assertTrue(result.final)
+            sent.clear()
+            for text in ("Delete budget in this project", "Delete the notes file", "Delete budget, then open notes"):
+                s.host.order = s.host.terppilot.goal = text
+                self.assertRaises(system.Trouble, part.serve, dict(do="project", act="delete", files=["budget"]), None)
+            s.host.order = s.host.terppilot.goal = "Delete the budget file"
+            many = [(str(self.docs / name), 1, 1) for name in ("budget.csv", "budget.xlsx")]
+            with patch.object(s.files, "find", return_value=(many, 2, [])):
+                self.assertRaises(small.Which, part.serve, dict(do="project", act="delete", files=["budget"]), None)
+            self.assertEqual(sent, [])
+
     def test_the_number_is_the_list(self):
         told, s = self.find("find today's files", when="today")
         self.assertIn("Found 20, the newest 5:", told)

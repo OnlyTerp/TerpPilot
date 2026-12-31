@@ -85,6 +85,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- In VS Code you can stay on the highlighted error in Problems. Try this: "Why is there a red line here?" Then "Repair it." If the file isn't clear, it asks.
+- A server restart shows the stop, command and folder together before you agree. Making a Git branch leaves you where you are unless you ask to switch. Try this: "Stash just my changes to cart.py." If Git would take other staged changes too, it asks first.
+- Deleting a named file tells you as soon as Windows puts it in the Recycle Bin, even if it wasn't in your project. Try this: "Delete the budget file." Then "Undo that."
 - A file can go straight into a folder you name even if it has to be made first. Try this: "Move crew.txt from my desktop to the Winter folder in my documents." Then "Undo that."
 - The board gives way to the keys you chose for calling, typing, dictating or answering. On a web page, "Where am I?" tells you the heading again.
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.

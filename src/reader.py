@@ -588,7 +588,7 @@ class Reader:
         codewindow.Editor(self.host.terppilot, window).go(int(line))
         return f"The cursor is in line {line} of {file.name}."
 
-    def change_code(self, window):
+    def change_code(self, window, problem=None):
         """One change in the open file of VS Code. What to change are his own words and never those of the planner: the step only says that they are about this file."""
         import codewindow
         if not openfile.fits(window):
@@ -596,6 +596,11 @@ class Reader:
         self.UNSEEN = False
         import small
         editor = codewindow.Editor(self.host.terppilot, window.read())
+        selected = openfile.problem(window)
+        if (problem and problem != selected) or (selected and (not selected[0] or selected[0] != editor.path)):
+            raise small.Which("Which file should I repair?")
+        if selected:
+            editor.problem_line = selected[1]
         if not editor.focus_file():
             raise small.Which("Which open file should I edit?")
         status, say, _ = editor.change() or ("ask", "What should I change in this file?", 0)

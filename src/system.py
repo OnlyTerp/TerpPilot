@@ -3973,17 +3973,31 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 finally:
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
 
+    def delete_order(self, name):
+        order = (getattr(self.host, "order", "") or "").strip().rstrip(".!?")
+        target = "|".join(map(re.escape, (name, os.path.splitext(name)[0])))
+        return re.fullmatch(rf'(?i)(?:(?:can|could|would) you )?(?:please )?(?:delete|trash|remove|recycle) (?:the |my )?(?:file )?"?(?:{target})"?(?: file)?(?: please)?', order)
+
+    def delete_named(self, step, name):
+        """A file named without a folder, not in the open project. Never guess between matches or use a partial search."""
+        if not self.delete_order(name):
+            return
+        hits, count, behind = self.files.find(name, names_only=True)
+        if behind or count != len(hits):
+            raise Trouble("I couldn't check all folders. Which folder is the file in?")
+        paths = [p for p, _, _ in hits if name.casefold() in (Path(p).name.casefold(), Path(p).stem.casefold())
+                 and self.delete_order(Path(p).name)]
+        if len(paths) > 1:
+            import small
+            raise small.Which(f"Which {name} file do you mean? I found {len(paths)}.")
+        if paths:
+            return self.deleted(step, paths)
+
     def deleted(self, step, paths):
         """Only after Windows returned the new Recycle Bin receipts. A compound order still needs its other steps."""
         self.delete_files(step, paths)
         names = [os.path.basename(p) for p in paths]
-        result = Outcome
-        if len(names) == 1:
-            name = names[0]
-            order = (getattr(self.host, "order", "") or "").strip().rstrip(".!?")
-            target = "|".join(map(re.escape, (name, os.path.splitext(name)[0])))
-            if re.fullmatch(rf'(?i)(?:(?:can|could|would) you )?(?:please )?(?:delete|trash|remove|recycle) (?:the |my )?(?:file )?"?(?:{target})"?(?: file)?(?: please)?', order):
-                result = Recycled
+        result = Recycled if len(names) == 1 and self.delete_order(names[0]) else Outcome
         said = " and ".join(names) if len(names) < 3 else f"{len(names)} things"
         return result("done", f"{said} {'is' if len(names) == 1 else 'are'} in the Recycle Bin.", "Windows returned new Recycle Bin entries for the missing originals")
 

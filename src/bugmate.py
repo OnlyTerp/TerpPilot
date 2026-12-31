@@ -16,6 +16,7 @@ import bugcause
 import frontterm
 import gaming
 import native
+import openfile
 import pc
 import playtest
 import privacy
@@ -400,6 +401,22 @@ def work(actor, window, text, fixing, start, goal=""):
         actor.person_working(window)
 
     try:
+        # An editor diagnostic has no command to reproduce. Its selected file and line
+        # must still match the open tab; keep any earlier run bound to its own target.
+        if (fixing and not previous and re.fullmatch(rf'{LEAD}(?:fix|repair|correct) {IT}(?: please)?', text)
+                and not getattr(actor, 'guest', None) and (getattr(window, 'app', '') or '').casefold() in openfile.PROGRAMS
+                and (reader := getattr(getattr(actor, 'host', None), 'addons', {}).get('reader'))
+                and not getattr(actor.host, 'by_phone', False) and (problem := openfile.problem(window.read()))):
+            import small
+            try:
+                if actor.said_more() or gaming.closed(hwnd, window.url):
+                    raise Uncertain(CHANGED)
+                say = reader.change_code(window, problem)
+                return dict(result('done', say), calls=1, editor=True)
+            except small.Which as e:
+                return result('ask', str(e))
+            except pc.Trouble as e:
+                return result('fail', str(e))
         try:
             front()
         except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
@@ -528,6 +545,9 @@ class Bugmate:
         got = work(pilot, window, text, act == 'fix', time.perf_counter())
         if not got:
             raise pc.Trouble('I see no error of a program in this window')
+        if got['status'] == 'ask':
+            import small
+            raise small.Which(got['say'])
         if got['status'] == 'declined':
             raise pc.Declined(got['say'])
         if got['status'] == 'fail':
@@ -536,7 +556,7 @@ class Bugmate:
         if got['status'] == 'unproven':
             self.unproven = got['say']
             return Outcome('unsure', got['say'])
-        return Outcome('done', got['say'], self.PROOF[act])
+        return Outcome('done', got['say'], 'read the changed editor buffer back' if got.get('editor') else self.PROOF[act])
 
     def told(self, step):
         return 'Checked and fixed the error' if step.get('act') == 'fix' else 'Read the error'

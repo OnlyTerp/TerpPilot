@@ -91,6 +91,29 @@ def box(window):
     return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
 
 
+def problem(window):
+    """The highlighted diagnostic in VS Code's Problems tree. Its file group, not the error text, supplies the path."""
+    if not fits(window):
+        return
+    path = ""
+    for row in window.body:
+        if row.get("role") == "Group":
+            path = there(row.get("label"))
+        if row.get("focused") and row.get("role") == "TreeItem":
+            if match := re.fullmatch(r"(?:Error|Warning): .+ at line ([1-9]\d{0,6}) and character \d+\..*", row.get("label") or ""):
+                return path, int(match[1])
+
+
+def raw_editor(root, client):
+    """Monaco's one-line input may be outside the visible page, but still in the window's UI Automation tree."""
+    import page
+    fields = root.FindAll(4, client.CreatePropertyCondition(page.KIND, 50004))
+    matches = [el for el in map(fields.GetElement, range(fields.Length))
+               if el.CurrentClassName in ("native-edit-context", "inputarea monaco-mouse-cursor-text")]
+    if len(matches) == 1 and not matches[0].CurrentIsPassword:
+        return dict(el=matches[0], id=None, label=matches[0].CurrentName, role="Edit")
+
+
 def there(label):
     """The path in what a tab tells about its file. Behind it stands what git or a checker says: "C:\\shop\\orders.py \u2022 Modified"."""
     path = label or ""
@@ -200,10 +223,10 @@ def note(window):
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
     if not (file.shown.strip() or file.off and file.text):
         return ""
-    if file.off:
+    if file.off and not (file.whole and file.saved and len(file.text) <= 48000):
         return (f"\n{file.state()} VS Code hides its text from other programs, but it can be read all the same: "
                 '{"do":"page","ask":...} reads all of it, with line numbers. To a place in it: {"do":"openfile","line":120}. Never tell him that you cannot see it.')
-    return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
+    return (f"\n{file.state()} Its box above need not show its text. What he wants decides the step, even when the Problems panel has the cursor:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'

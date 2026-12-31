@@ -230,6 +230,30 @@ class Project(unittest.TestCase):
         self.assertEqual(self.git("branch", "--show-current"), "shipping\n")
         self.assertEqual(before, self.state())
 
+    def test_no_switch_when_the_request_only_creates_a_branch(self):
+        self.host.order = "make a branch named backup but don't switch to it"
+        self.ask("new", branch="backup", switch=True)
+        self.assertEqual(self.git("branch", "--show-current"), "main\n")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "backup"))
+
+    def test_stash_pop_checks_the_index_only_version_for_unsaved_work(self):
+        self.git("add", "src/cart.py")
+        self.put("src/cart.py", CART)
+        self.git("stash", "push", "-q", "-m", "Tax work")
+        self.titles = [(1, 2, "● cart.py - shop - Visual Studio Code")]
+        before = self.state()
+        self.assertRaisesRegex(Trouble, "not saved", self.ask, "pop", message="Tax work")
+        self.assertEqual(before, self.state())
+        self.assertEqual(self.cards, [])
+
+    def test_no_half_stash_when_index_and_working_changes_cancel_out(self):
+        self.git("add", "src/cart.py")
+        self.put("src/cart.py", CART)
+        before = self.state()
+        self.assertRaises(Trouble, self.ask, "stash", files=["cart.py"])
+        self.assertEqual(before, self.state())
+        self.assertEqual(self.cards, [])
+
     def test_unsaved_file_stays_when_switching_or_stashing(self):
         self.git("branch", "winter", "HEAD~1")
         self.titles = [(1, 2, "● README.md - shop - Visual Studio Code")]
@@ -267,6 +291,36 @@ class Project(unittest.TestCase):
             self.assertRaises(RuntimeError, frontterm.restart, pilot, w)
             self.assertEqual(len(self.cards), 1)
 
+    def test_verified_restart_finishes_only_a_single_order(self):
+        receipt = 'Restarted. "npm run dev" is running again.'
+        with patch.object(frontterm, "restart", return_value=receipt):
+            self.host.order = "Restart the server"
+            result = self.ask("restart")
+            self.assertTrue(result.final)
+            self.assertEqual(result.end(), ("done", receipt))
+            self.host.order = "Restart the server then open it"
+            self.assertFalse(self.ask("restart").final)
+
+    def test_restart_may_return_only_from_our_card_to_the_same_terminal(self):
+        now, actions = [3], []
+        w = Fake(at={"window_id": 8, "pid": 70})
+        def bring(tool, **target):
+            actions.append((tool, target))
+            now[0] = target["window_id"]
+        actor = Fake(host=Fake(s=Fake(own={50}), desktop=Fake(front=8)), hands=Fake(call=bring), check=lambda: None)
+        with patch.object(native.u, "GetForegroundWindow", side_effect=lambda: now[0]), \
+                patch.object(terminal, "owner", side_effect=lambda h: {3: 50, 4: 60, 8: 70}[h]):
+            now[0] = 4
+            frontterm.from_bar(actor, w)
+            self.assertEqual(actions, [])
+            now[0] = 3
+            actor.host.desktop.front = 4
+            frontterm.from_bar(actor, w)
+            self.assertEqual(actions, [])
+            actor.host.desktop.front = 8
+            frontterm.from_bar(actor, w)
+            self.assertEqual(actions, [("bring_to_front", w.at)])
+
     def test_last_commit(self):
         self.assertEqual("done", self.ask("undo").status)
         self.assertEqual("Start the shop\n", self.git("log", "--format=%s")); self.assertTrue((self.root / "README.md").exists())
@@ -291,7 +345,10 @@ class Project(unittest.TestCase):
                 raise Declined("no")
             for p in paths:
                 shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-        self.host.addons = dict(system=Fake(delete_files=away))
+        import system
+        part = system.System.__new__(system.System)
+        part.host, part.delete_files = self.host, away
+        self.host.addons = dict(system=part)
 
     def test_a_file_he_names_goes_to_the_bin(self):
         """With and without its ending, from the terminal's own folder first; one question."""

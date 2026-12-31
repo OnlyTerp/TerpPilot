@@ -153,6 +153,9 @@ def fingerprint(text):
 
 
 class Editor:
+    hidden = None       # a single verified editor with screen reader mode off, for an explicit openfile step only
+    problem_line = None
+
     def __init__(self, me, window):
         import page
         self.me, self.window = me, window
@@ -172,7 +175,8 @@ class Editor:
         el = self.root.FindFirst(4, self.focus)
         if (el and not el.CurrentIsPassword and el.CurrentControlType == 50004
                 and el.CurrentClassName in ('native-edit-context', 'inputarea monaco-mouse-cursor-text')
-                and ((el.CurrentName or '') + ',').startswith(os.path.basename(self.path) + ',')):
+                and (self.window.holds_cursor(self.hidden.row) if self.hidden else
+                     ((el.CurrentName or '') + ',').startswith(os.path.basename(self.path) + ','))):
             return el
 
     def focus_file(self):
@@ -185,11 +189,28 @@ class Editor:
             return True
         name = os.path.basename(self.path)
         caption = w.title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
+        if not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+            return False
         row = openfile.box(w)
-        if not row or openfile.its_name(row) != name or not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+        if not row:
+            if not self.problem_line or self.dirty or not (row := openfile.raw_editor(self.root, self.uia)):
+                return False
+            file = openfile.File(name, self.path, '', row)
+            file.off = True
+            self.hidden = openfile.fill(file, self.disk(), False)
+        elif openfile.its_name(row) != name:
+            # With screen reader mode off the field announces instructions instead of the file name.
+            file = openfile.of(w)
+            if (not file or not file.off or file.path != self.path or any(r is not row and w.monaco(r) for r in w.body)):
+                return False
+            self.hidden = file
+        if self.hidden and (not self.hidden.whole or not self.hidden.saved or not self.hidden.text or len(self.hidden.text) > codepatch.MOST):
             return False
         self.me.check()
         self.me.person_working(w)
+        if native.u.GetForegroundWindow() != self.hwnd:
+            import frontterm
+            frontterm.from_bar(self.me, w)
         if native.u.GetForegroundWindow() != self.hwnd or self.file() != self.path or row['el'].CurrentIsPassword:
             return False
         row['el'].SetFocus()
@@ -251,7 +272,7 @@ class Editor:
             self.clip.put(after)
             def selected():
                 self.guard()
-                if self.clip.text() != after:
+                if not self.clip.ours() or self.clip.text() != after:
                     raise pc.Trouble('The clipboard changed. I did not paste.')
             self.key('ctrl+v', selected)
             time.sleep(.08)
@@ -382,11 +403,40 @@ class Editor:
             if text is not None and not text.startswith('version https://git-lfs.github.com/spec/'):
                 return text.removeprefix('\ufeff').replace('\r\n', '\n')
 
+    def change_hidden(self):
+        """No accessible text ranges. Compare the live selection to the clean file before planning and again before the paste."""
+        import playtest
+        file, me = self.hidden, self.me
+        me.host.private()
+        text = self.read_buffer()
+        if text != file.text or text != self.disk():
+            raise pc.Trouble('The open file differs from the saved copy. I left it alone.')
+        edit = codepatch.plan(me.host, me.goal, file.name, text, self.guard, line=self.problem_line or file.line)
+        if not edit or isinstance(edit, str):
+            return ('ask', edit, 1) if edit else None
+        old, new, say = edit
+        if self.problem_line:
+            first = text.count('\n', 0, text.index(old)) + 1
+            if not first <= self.problem_line <= first + old.count('\n'):
+                return 'ask', 'Which line should I repair?', 1
+        after = text.replace(old, new, 1)
+        if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=file.row['id'], value=after), self.window):
+            return 'fail', 'I left the file alone.', 1
+        mandate.steered(me.host, self.path, new)
+        if self.disk() != text:
+            raise pc.Trouble('The saved file changed. I left the editor alone.')
+        if not self.write_buffer(text, after):
+            return 'unproven', 'I could not verify the edit in the editor.', 1
+        self.changed = text, after
+        return 'done', playtest.clean(say), 1
+
     def change(self, *, discard=False):
         """A single reversible paste. Only an approved Git discard writes to disk."""
         import page
         import playtest
         me, window = self.me, self.window
+        if self.hidden and not discard:
+            return self.change_hidden()
         r = window.cursor()
         if not r and self.path and hasattr(window, 'chord') and (el := self.focused()):
             # Same UIA predicate as guard(); an off-screen edit has no Page row ID.
