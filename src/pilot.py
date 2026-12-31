@@ -3706,7 +3706,7 @@ class TerpPilot:
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
             chosen = [e.get("label") for e in window.rows.values() if e.get("selected") and e["role"] in ("ListItem", "DataItem", "TreeItem")]
-            if page and do == "click" and effects.effect(row.get("label")) == "delete":
+            if (page or sentproof.native_mail(window)) and (do == "click" and effects.effect((row or {}).get("label")) == "delete" or do == "key" and not page and re.fullmatch(r"(?i)(?:shift *\+ *)?del(?:ete)?", str(step.get("keys") or "").strip())):
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
             term = getattr(window, "term", None) or native.kind(window.at["window_id"]) == terminal.MINTTY
             was, of, mark, which, before = None, [], {}, None, None if page or painted or term else (as_it_was(window), not has() and contents(window))
@@ -7368,7 +7368,7 @@ class TerpPilot:
                                     return finish(answer["status"], answer["say"])
                             if news := asking.before(self, step, self.window):
                                 self.told.append(news)
-                                ending = dict(do="look")
+                                ending, behind = dict(do="look"), [step]        # neither this one nor what stands after it ran, and it hears that
                                 continue
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
@@ -7451,7 +7451,7 @@ class TerpPilot:
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
                         if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
                             self.told.append(news)
-                            ending = dict(do="look")
+                            ending, behind = dict(do="look"), []
                     elif desktop and step.get("do") not in door.OURS and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         if step["do"] == "undo":
@@ -7537,7 +7537,7 @@ class TerpPilot:
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
                         if news := asking.after(self, step, next_=self.coming()):
                             self.told.append(news)
-                            ending = dict(do="look")
+                            ending, behind = dict(do="look"), []
                     elif step.get("do") == "window" and not step.get("say") and step.get("window") in self.near:      # read already, so the brain goes straight on there
                         self.check()
                         destination = self.near[step["window"]]
