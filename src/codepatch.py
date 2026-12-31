@@ -188,7 +188,7 @@ def function(text, first, last):
                 end = n
             break
     before = next((x for x in rows[end - 1:0:-1] if x.strip()), '') if re.match(r'[)\]}]|end\b', rows[end].strip()) else ''        # a model can take the last line in front of the closing brace for the last one
-    if last.strip('\n').split('\n')[-1].rstrip() not in (rows[end].rstrip(), before.rstrip() or None):
+    if last.strip('\n').split('\n')[-1].strip() not in (rows[end].strip(), before.strip() or None):
         return None
     return start, start + len('\n'.join(rows[:end + 1]))
 
