@@ -439,6 +439,19 @@ class Moments(unittest.TestCase):
                             self.assertNotEqual(status, 'done')
                             self.assertLess(at, start + 60, 'stop took too long')
 
+    def test_an_agent_writes_after_the_last_look(self):
+        """Ours is in the window, its work is on the disk, and he hears of both."""
+        code, real = Code(), codewindow.Editor.exchange
+
+        def exchange(editor, *a):
+            done = real(editor, *a)
+            code.agent()
+            return done
+        with patch.object(codewindow.Editor, 'exchange', exchange):
+            (status, say), _ = code.change()
+        self.assertEqual((status, code.text), ('done', OLD.replace(*LINE, 1)))
+        self.assertIn(codewindow.ALSO, say)
+
     def test_an_agent_wrote_just_before(self):
         """What is read first is its text on disk, while the window still shows the one from before."""
         for later in (.1, .5, .8, 1.5, 9):

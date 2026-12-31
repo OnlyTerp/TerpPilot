@@ -808,6 +808,8 @@ class Editor:
             self.changed = self.known, self.target
             if self.moved:
                 self.more = self.show(self.place()) or self.more
+            if not restore and self.foreign():
+                self.more += ALSO               # it wrote after the last look at the text
         return done
 
     def place(self):
