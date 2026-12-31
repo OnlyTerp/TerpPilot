@@ -21,13 +21,13 @@ import words
 import undo
 from pc import Trouble
 
-Mail = namedtuple("Mail", "id name mail to subject at read answered folder files text mine talk")
+Mail = namedtuple("Mail", "id name mail to subject at read answered folder files text mine talk where", defaults=("",))          # where: the address of its folder, with the account in it
 Person = namedtuple("Person", "name mail")
 
 
 def key(m):
     """Which mail this is, whatever else changes about it: its number, the folder it lies in and whose box that is. One that the index does not have yet goes by all that it says."""
-    return m.id, m.folder, m.to, m.mail.casefold() or m.name, m.subject, "" if m.id else m.text
+    return m.id, m.where or m.folder, m.to, m.mail.casefold() or m.name, m.subject, "" if m.id else m.text
 
 
 MOST, BIG, PATIENCE = 4000, 200 * 2 ** 20, 2.5       # mails that are looked through for words; bytes of a file that is put together in memory; seconds for one look
@@ -40,7 +40,13 @@ PEOPLE = re.compile(r"([^<>()@;,]{0,60}?) ?[(<]?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)[
 plain = lambda text: " ".join(words.clean(str(text or "")))
 
 everybody = lambda who: undo.listed([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
-addressed = lambda who: undo.listed([n if n == m or not m else f"{n} ({m})" if n else m for n, m in who])      # for the card: anybody can call himself Anna Berger, only the address says who gets it
+
+
+def addressed(who):
+    """For the card: (what stands in its question, what stands before the text). Anybody can call himself Anna Berger, only the address says who gets it. Every one of them is named, however many they are."""
+    names = [n if n == m or not m else f"{n} ({m})" if n else m for n, m in who]
+    return (undo.listed(names), "") if len(names) < 4 else (f"{len(names)} people", f"To {', '.join(names)}. ")
+
 
 
 def sender(author):
@@ -252,7 +258,7 @@ class Thunderbird:
                 has = {}
             flag = lambda what: bool(has.get(names.get(what, "")))
             out.append(Mail(str(key or ""), name, mail, str(to or ""), str(subject or ""), dt.datetime.fromtimestamp((date or 0) / 1e6), flag("read"), flag("repliedTo"), str(folder),
-                            [x for x in str(files or "").split("\n") if x.strip()], str(text or ""), mail.casefold() in me, talk))
+                            [x for x in str(files or "").split("\n") if x.strip()], str(text or ""), mail.casefold() in me, talk, str(uri or "")))
         return out
 
     def mails(self, who=""):
