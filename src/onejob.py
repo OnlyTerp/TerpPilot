@@ -162,7 +162,7 @@ HOW = """This is a job of several parts. Do it yourself; hand it to an agent or 
 DOES = {v[:5] for v in VERBS} | {"never", "mind", "wait", "actua", "inste", "forge", "scrat"}      # what is done says nothing about which thing
 
 
-ALOUD = """note: He said this job aloud. In speech there are no capitals, quotes, underscores or dashes: "trip underscore list dot t x t", "trip list.txt" and "triplist.txt" are all trip_list.txt. For a file, a folder or a name in code take the spelling that is there. Words of his that you write down as they are, such as a commit message or a title, begin with a capital letter, and his numbers in them are digits."""
+ALOUD = """note: He said this job aloud. In speech there are no capitals, quotes, underscores or dashes: "trip underscore list dot t x t", "trip list.txt" and "triplist.txt" are all trip_list.txt. For a file, a folder or a name in code take the spelling that is there. A new name that he makes up of everyday words is spelled with them, also when what was heard is no word: "swap underscore dun dot t x t" is swap_done.txt. A person's name takes the spelling that a file or a window has for it. Words of his that you write down as they are, such as a commit message or a title, begin with a capital letter, and his numbers in them are digits."""
 
 
 def sound(name):
@@ -182,9 +182,26 @@ def sounds_same(old, new):
     return next(((at[sound(k)], x) for k, x in now.items() if k not in was and sound(k) in at), ())
 
 
+COMMITS = re.compile(r"(?i)^\s*git\s+commit\b.*?-m\s*([\"'])(?P<says>[^\W\d_][^\"']*)\1")
+
+
+def small_first(step, talk, told):
+    """A commit message in the words he said, with a small letter in front only because speech has none. Said once: the messages of some projects do begin like that."""
+    said = COMMITS.match(str(step.get("command") or ""))
+    says = said and said["says"].strip()
+    if not says or not says[0].islower() or re.match(r"[\w-]+(?:\([^)]*\))?!?:", says) or not re.search(r"\W+".join(map(re.escape, re.findall(r"\w+", says))), " ".join(talk), re.I) or ("commit", says) in told:
+        return ""
+    told.add(("commit", says))
+    return f"he said this message aloud, so its first letter could not be heard: write {says[0].upper() + says[1:]!r}, unless the earlier commits here begin with a small letter. Nothing was committed"
+
+
 def misheard(step, talk, told):
     """He said the job aloud, and this step would write a word as the ears spelled it over the name that is there. Said to the brain once for each pair of names; whoever insists on it gets the usual question."""
-    if ALOUD not in talk or step.get("do") != "file" or not (two := sounds_same(step.get("old"), step.get("new"))) or two in told:
+    if ALOUD not in talk or step.get("do") != "file":
+        return ""
+    if step.get("act") in ("run", "command"):
+        return small_first(step, talk, told)
+    if not (two := sounds_same(step.get("old"), step.get("new"))) or two in told:
         return ""
     told.add(two)
     return (f"he said this job aloud, and {two[0]} and {two[1]} sound the same, so he cannot have meant that one becomes the other. They are one name, and its spelling is {two[0]}. What it should become is another word of his. "

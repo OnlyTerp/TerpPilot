@@ -105,6 +105,7 @@ import parts
 import spare_voice
 import pc
 import rehearsal
+import saidname
 import plain
 import privacy
 import problems
@@ -385,6 +386,7 @@ class Head:
 MORE_COMES = 2.0        # seconds behind words that could not be read in which the rest of the sentence may still come
 FINAL_LISTEN = .7       # only for later speech still in the listener at the point of dispatch
 ECHO = 5            # seconds in which the second listener may still write down what the first one heard
+NO_WAY_BACK = re.compile(r"(?i)\b(?:delet|remov|eras|trash|send|sent|messag|text|e-?mail|writ|repl(?:y|ie)|tell|call|ring|pay|post|publish|overwrit|submit|forward|invit)\w*\b")
 SLIP = 2.0              # seconds in which the right word follows a lone "no"
 SLIPS = re.compile(r"(?:(?:oh|um|uh|wait|sorry) )*(?:no|nope|sorry|i mean)(?: (?:no|sorry|wait|i mean))*")
 # "..., not replaced", "..., not the old one". Not "not now", "not that", "not there": those can be about what is being done
@@ -539,6 +541,11 @@ class PlannerTalk(list):
         """For words that come after the brain has begun: a note when they may have been others."""
         return ""
 
+    @staticmethod
+    def which(goal):
+        """What to ask first, when two names fit an order that cannot be taken back."""
+        return ""
+
 
 def last_reply(session, result, rules):
     if (result["status"] not in ("done", "answer") or result.get("addressed") or agent_readback(result)
@@ -570,6 +577,7 @@ class Session:
     spoken_at = None                        # the window he was in when they began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
     lately, goes_with, waited, faint, slipped = None, "", 0.0, (), None  # see speaks_on, pause_doubt, faintly and slips
+    two, renamed = (), {}           # see named()
     typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
@@ -677,7 +685,7 @@ class Session:
         self.timers.thread.start()          # a due reminder checks screen sharing through the host immediately
         handless and self.host.note(f"{handless} Everything that needs no window works.")
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()],
-                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"), twin=self.twin)      # a yes or a no is heard without any help
+                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"), twin=self.twin, near=self.near_names, named=self.named)      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         if not VOICE_COMPANION:
             threading.Thread(target=self.rehearse, daemon=True).start()
@@ -1011,11 +1019,42 @@ class Session:
     def took_for(self, goal):
         """Was it a doubtful hearing that this came of? Then he hears what it was taken for, also when he could see it."""
         new, _, at = self.took
-        return bool(new) and time.perf_counter() - at < 60 and " ".join(words.clean(new)) in " ".join(words.clean(goal))
+        return bool(new) and time.perf_counter() - at < 60 and " ".join(words.clean(new)) in " ".join(words.clean(goal)) or bool(self.two_names(goal))
 
     def meant(self, text):
         """The voice service's words, with the names in them that this PC's ears made sure of."""
-        return self.names.agree(text) if self.names else text
+        return self.names.settled(self.names.agree(text)) if self.names else text
+
+    def near_names(self, front, labels):
+        """The names in the file or the folder in front, and those that were just spoken of, see saidname.py."""
+        files = getattr(self.host.addons.get("system"), "files", None)
+        with files.lock if files else contextlib.nullcontext():
+            index = dict(files.dirs) if files else {}
+        place = saidname.around(front, index, [t for _, t in self.recent[-8:]], lambda name: privacy.names.hides("", name))
+        return place or saidname.Place(saidname.people(labels))
+
+    def named(self, settled):
+        """A name was put right, or two fit. The same phrase is read more than once."""
+        now = time.perf_counter()
+        for heard, name in settled.changed:
+            if now - self.renamed.get((heard, name), -99) > 6:
+                self.log("repair", why=f"heard {heard!r}, and what is there is {name!r}")
+            self.renamed = {**{k: at for k, at in self.renamed.items() if now - at < 60}, (heard, name): now}
+        for two in settled.doubts:
+            if not any(x[:3] == [*two] and now - x[3] < 60 for x in self.two):
+                self.two.append([*two, now, False])
+
+    def two_names(self, goal):
+        """The names in it that could as well have been another one, and that he was not asked about: [what was heard, the one that was taken, the other, when, was he asked]."""
+        now = time.perf_counter()
+        return [x for x in list(self.two) if now - x[3] < 60 and (x[0] in goal or x[1] in goal) and not x[4]]
+
+    def which(self, goal):
+        """What to ask before a short order that cannot be taken back, when two names fit. Any other goes ahead with the likelier one, and he hears which one that was."""
+        for x in self.two_names(goal) if NO_WAY_BACK.search(goal) and not onejob.several(goal) else ():
+            x[4] = True
+            return f"Do you mean {x[1]} or {x[2]}?"
+        return ""
 
     # ---- the PC, timers, memory -------------------------------------------
     def around(self):
@@ -1460,6 +1499,7 @@ class Session:
         self.slipped = None                                     # a lone "no" behind his own unfinished words, see slips
         self.waited = 0.0                                       # when that began which he said behind a lone "wait", see pause_doubt
         self.goes_with = ""                                        # these words go on with that one, see speaks_on
+        self.two, self.renamed = collections.deque(maxlen=8), {}   # names that could be another one as well, and those that were put right, see named()
         self.voice_app = None                                   # one verified app opening, for the very next spoken request
         self.no_head()
         self.news = []                          # answers of his agents that the voice was given and has not said yet
@@ -6200,7 +6240,7 @@ class Session:
             lines.append(onejob.ALOUD)
         if note := self.doubt(goal):
             lines.append(note)
-        lines.doubt = self.doubt
+        lines.doubt, lines.which = self.doubt, self.which
         return lines
 
     def doubt(self, goal):
@@ -6210,7 +6250,8 @@ class Session:
         if not (said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said))):        # with or without "Hey Terp"
             found = self.faintly(goal) if onejob.several(goal) else []
             return found and (f"note: The ears are not sure of these words of his: {json.dumps(found, ensure_ascii=False)}. A word in them may be another one that sounds like it. Take what fits the rest of what he said, the names of the files and the window. "
-                              "He is told what was heard, so ask about it only if nothing fits.") or ""
+                              "He is told what was heard, so ask about it only if nothing fits.") or "".join(
+                                  f"note: What he said fits two names that are there: {json.dumps(x[1], ensure_ascii=False)} and {json.dumps(x[2], ensure_ascii=False)}. Take the first, unless the rest of his words speaks for the other. If it cannot be undone, ask which one." for x in self.two_names(goal)[:2])
         short = re.search(r"(?i)un(?:do|mute)\b.*", other)[0].rstrip(" .!?")
         done = "muted" if short[:3].lower() == "unm" else "done"
         return (f"note: The ears are not sure of his last words. {json.dumps(other)} sounds the same as {json.dumps(wrote)}. If the talk names something that is not {done} yet and that he can mean, it was {json.dumps(wrote)}: "
@@ -6972,6 +7013,8 @@ class Session:
                     if owner and hasattr(owner, "session_rules"):
                         read_scope = (id(owner), owner.session_rules())
                     r = go()
+                    if r and r["status"] in ("done", "unverified") and (two := self.two_names(goal)):
+                        r = dict(r, say=f"{r['say']} I took {two[-1][1]}, not {two[-1][2]}.".strip())
                     # Keep the deferred part out of add-ons, caller receipts and logs.
                     later = r.pop("on_return", "") if r else ""
                 finally:

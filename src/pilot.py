@@ -88,6 +88,7 @@ import remarks
 import privacy
 import proof
 import reflex
+import saidname
 import saves
 import sent
 import settled
@@ -4853,7 +4854,7 @@ class TerpPilot:
                 raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
         given = isinstance(step, door.Given) and not self.past.busy
-        if given and (why := mandate.left(self, step, extra) or onejob.misheard(step, self.talk, self.homophones)):
+        if given and (why := mandate.left(self, step, extra) or onejob.misheard(step, (*self.talk, self.goal), self.homophones)):
             raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -5666,6 +5667,8 @@ class TerpPilot:
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if onejob.qualified(goal):
                 return None
+            if not (quick or self.shy or self.guest) and (which := getattr(talk, "which", lambda goal: "")(goal)):
+                return dict(status="ask", say=which, steps=[], calls=0)
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import codejob
@@ -8388,7 +8391,7 @@ class TerpPilot:
             unheard = (unheard if forgot else "") + (f"Your answer ended at its {ending['do']}. This stood after it and did not run:\n" + "\n".join(skipped) + "\nGo on from there now, if it still fits what you see. Do not start that plan over.\n" if skipped else "") + (
                       (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" + ((note := getattr(talk, "doubt", lambda goal: "")(goal)) and note + "\n") if more else "") +
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
-                      (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
+                      (brought(told) + "\n" if told else "") + (heard_as + "\n" if told and onejob.ALOUD in talk and (heard_as := saidname.hints(goal, told, self.homophones)) else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
                       (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + made.told(self) + (recovery.remind() if recovery else ""))
         if recovery and recovery.active:

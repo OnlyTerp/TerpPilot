@@ -278,11 +278,12 @@ class Likely(Sounds):
 class Around:
     """Read the screen while he speaks. Only names checked again by hints() may go to a speech service."""
 
-    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: [], *, sharing=lambda: True, twin=lambda text, judge: text):
+    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: [], *, sharing=lambda: True, twin=lambda text, judge: text, near=None, named=lambda settled: None):
         """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for.
         taught: "Your words" from the settings, the only ones of his a speech server is told too. His notes and data/words.txt stay here.
-        twin: tells short commands apart that sound alike, see twins.py."""
-        self.twin = twin
+        twin: tells short commands apart that sound alike, see twins.py.
+        near: the names in the file or the folder in front, see saidname.around. named: is told what they put right."""
+        self.twin, self.near, self.named, self.place = twin, near, named, None
         self.desktop, self.own, self.closed, self.taught, self.sharing = desktop, own, closed, taught, sharing
         self.far, self.open, self.shown = False, False, []      # do the ears send names out of this PC, may those of this window go, and which are they?
         self.at, self.when, self.took, self.likely, self.busy = None, 0.0, 0.0, None, threading.Lock()
@@ -304,9 +305,11 @@ class Around:
             if self.open:
                 self.shown = self.labels(front)
                 self.open = self.allowed(front)     # he may have gone from one page to another while it was read
-            self.likely, self.at = Likely(phrases(self.own())[:MOST // 2] + self.desktop.names(front)), front      # many notes may not push the screen out
+            shown = self.desktop.names(front)
+            self.likely, self.at = Likely(phrases(self.own())[:MOST // 2] + shown), front      # many notes may not push the screen out
+            self.place = self.near(front, shown) if self.near and not self.desktop.shy(front) else None
         except Exception:                               # then he is heard as well as without it
-            self.likely, self.open = None, False
+            self.likely, self.open, self.place = None, False, None
         finally:
             self.when = time.monotonic(); self.took = self.when - start       # a window that takes long to read is not asked at every sentence
             self.busy.release()
@@ -354,12 +357,23 @@ class Around:
         likely = self.likely
         if not likely or self.closed() or self.desktop.front != self.at:
             return text
-        text = likely.mend(text, judge, spare)
+        text = self.settled(likely.mend(text, judge, spare), judge)
         said, now = f" {' '.join(words.clean(text))} ", time.monotonic()
         self.said = (self.said + said)[-300:]
         self.meant = [(at, n) for at, n in self.meant if now - at < 12] + [
             (now, n) for n in likely.names if f" {n.casefold()} " in said and any(judge.rare(w) for w in n.split())]
         return text
+
+    def settled(self, text, judge=None):
+        """The names of the file or the folder in front, as they are written there. Not while he dictates."""
+        place = self.place
+        if not place or not self.sharing() or self.closed() or self.desktop.front != self.at:
+            return text
+        import saidname                         # it needs the sounds from here
+        found = saidname.settle(text, place, judge)
+        if found.changed or found.doubts:
+            self.named(found)
+        return found.text
 
     def agree(self, text):
         """The voice service wrote down the same words without knowing the screen. A name that was made sure of here a moment ago goes in there too."""
