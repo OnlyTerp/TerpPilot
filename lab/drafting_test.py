@@ -111,6 +111,12 @@ def facts():
         check("our own words on a page are in that language too", "Noch offen" in said and "Wer" in said and "Still open" not in said and "Who" not in said and b'lang="de-DE"' in pack.Pack(Path(t) / "a.pptx").parts["ppt/slides/slide2.xml"], said)
         said = " ".join(paperfile.write(dict(kind="offer", name="Angebot", mood="calm", seed=0, lang="de", title="Neue Fliesen", sub="", by="", date="", intro="", open=["Der Abfluss"], blocks=[dict(b="text", head="", text="Alles neu.")]), Path(t) / "a.docx"))
         check("on paper as well", "Noch offen" in said and "Angenommen von" in said and "Accepted" not in said, said)
+    s = deck(); s["pages"][1]["points"].append(["Levels", "$250 to $2,500"])
+    levels = story.Notes(NOTES + "\nlevels 250 name on shirt, 2,500 visit at the company\nquestions to desk@harbor.example\nthe manager wants cloud telephony")
+    got = " ".join(story.unsaid(story.settle(s, "slides"), levels))
+    check("what a number is for, an address and a whole line are missed too", all(x in got for x in ("visit at the company", "desk@harbor", "cloud telephony")), got)
+    flat_ = story.page(dict(page="chart", title="Costs by kind", name="Cost", labels=["A", "B"], values=[5, 7], second=dict(name="Saved", values=[6, 6])))
+    check("one number beside every column is no second row", "second" not in flat_)
     oil = story.Notes(NOTES + "\nis the old cellar tank empty before we begin?")
     check("a question in the notes is not lost", any("cellar tank" in x for x in story.lost(story.settle(deck(), "slides"), oil)) and not story.lost(story.settle(deck(open=["What support costs", "Whether the cellar tank is empty before the work begins"]), "slides"), oil))
     long = [["1970s factory water", "Factory water went straight into the river, fish died and the river was orange some days"], ["Treatment plant in 1988", "A treatment plant was built to clean the water"], ["Old dam removed in 2004", "The old dam was taken out of the river"]]

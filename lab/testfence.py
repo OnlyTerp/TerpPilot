@@ -157,6 +157,8 @@ def install(folder, previous, test):
             if not isinstance(value, int):
                 text = os.fsdecode(value)
                 # Linux' realpath looks at each part of a path. That the tree has a data folder is no secret.
+                if text.startswith((rf'\\.\pipe\python-pipe-{os.getpid()}-', rf'\\.\pipe\pyc-{os.getpid()}-')):          # Python 3.11 looks whether the name for a pair of its own is free
+                    return func(value, *args, **kwargs)
                 if ('..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous)) and normal(text) != data:
                     path(text)
             return func(value, *args, **kwargs)

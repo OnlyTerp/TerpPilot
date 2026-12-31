@@ -215,6 +215,9 @@ class GameModel(Case):
         eng.halt = False
         self.assertEqual(eng.do_place_model(None, {}), "Saved.")
         self.assertEqual((added[0]["kind"], added[0]["beside"]), ("Prop-123.glb", "Tower"))
+        eng.look = lambda e: dict(look, nodes=[node("."), node("Tower"), node("Tower/Tower"), node("Tower/Tower/Tower Door")])         # an imported model has a part of its own name
+        self.assertEqual(eng.do_place_model(None, {}), "Saved.")
+        self.assertEqual(added.pop()["beside"], "Tower")
         eng.look = lambda e: dict(look, nodes=[node("Tower"), node("Dock/Tower")])
         with self.assertRaises(Trouble):
             eng.do_place_model(None, {})

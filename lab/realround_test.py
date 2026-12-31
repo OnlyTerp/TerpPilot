@@ -26,10 +26,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(1, sum(rr.heard(f"{rr.LINES[0]} " * 3)))         # said three times it is still one
 
     def test_it_fits_into_twelve_minutes(self):
-        self.assertEqual(sorted(rr.ORDER), sorted(rr.BY))
+        self.assertEqual(sorted(rr.ORDER + rr.SLIDES), sorted(rr.BY))
         self.assertLessEqual(len(rr.ORDER), 8)
         self.assertLess(rr.ORDER.index("build"), rr.ORDER.index("undo"))
-        self.assertLessEqual(75 + sum(s["most"] for s in rr.STEPS) + 20 + 1.1 * len(rr.STEPS) + rr.SWEEP, rr.MOST)
+        for order, most in ((rr.ORDER, rr.MOST), (rr.SLIDES, rr.MOST_SLIDES)):
+            self.assertLessEqual(75 + sum(rr.BY[x]["most"] for x in order) + 20 + 1.1 * len(order) + rr.SWEEP, most)
+
+    def test_slides(self):
+        good = rr.pages(Path(LAB) / "realround_slides.pptx")         # made by the program's own writer out of NOTES
+        self.assertEqual(3, len(good))
+        self.assertEqual("", rr.fault(good))
+        for n, old, new, says in ((1, "41", "40", "missing"), (1, "$1,480", "$1,840", "missing"), (0, "March 14", "March 14 2027", "not in the notes"), (0, "March 14", "March 14, with support", "settled"), (1, "Would cost 9,300", "New phones cost less than 9,300", "cost less")):
+            with self.subTest(new):
+                self.assertIn(old, good[n][1])
+                self.assertIn(says, rr.fault([(t, x.replace(old, new) if i == n else x) for i, (t, x) in enumerate(good)]))
+        self.assertIn("title", rr.fault([("", good[0][1]), *good[1:]]))
+        self.assertIn("fewer", rr.fault(good[:1]))
 
     def test_text_file(self):
         import xml.dom.minidom as dom

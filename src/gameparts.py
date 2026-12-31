@@ -558,10 +558,10 @@ class Parts:
         place, _ = self.model_place(order)
         if place:
             words = set(made.cut(place))
-            hits = [n["path"] for n in self.look(e)["nodes"] if n["path"] != "." and set(made.cut(n["path"].rsplit("/", 1)[-1])) <= words]
+            hits = self.outermost([n for n in self.look(e)["nodes"] if n["path"] != "." and set(made.cut(n["path"].rsplit("/", 1)[-1])) <= words])
             if len(hits) != 1:
                 raise Trouble("I need one matching neighbour in this level")
-            step["beside"] = hits[0]
+            step["beside"] = hits[0]["path"]
         if re.search(r"(?i)\b(?:kit|trees|pines|oaks)\b", order):
             counts = self.model_counts(order)
             if len(counts) != 1:
