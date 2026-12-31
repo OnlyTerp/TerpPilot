@@ -452,15 +452,19 @@ def document(text):
         # A preposition *inside* the addressed name ("Back to School.txt")
         # must survive, even if another editor is called "School.txt".
         if match := files_kept.NAME.match(tail):
-            name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', match[1])
+            # NAME can stop at the first extension in "notes.txt.md".
+            stop = match.end()
+            if more := re.match(r'(?:\.[\w-]+)+', tail[stop:]):
+                stop += more.end()
+            name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', tail[match.start(1):stop])
             if at[0].startswith(('change ', 'replace ', 'update ')) and re.search(r'\b(?:in|on|into) ', name):
                 continue
             if re.search(r'\b(?:then|and) (?:copy|move|open|save|attach|upload) ', name):
                 continue
-            if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[match.end():]):
+            if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[stop:]):
                 name = f'{where[1]}/{name}'
             group.append(('file', name))
-            end = len(text) - len(tail) + match.end()
+            end = len(text) - len(tail) + stop
         elif m := LABEL.match(tail):
             name = (m['label'] or m['name'] or m['plain']).strip(' .')
             if not name or name in ('this', 'that', 'a', 'an', 'new', 'a new', 'current', 'active', 'same', 'open', 'first', 'next', 'last'):
@@ -495,8 +499,9 @@ def matches_document(want, actual, places):
         return False
     path = Path(actual)
     parent, _, name = want.rpartition('/')
-    return name in (path.name.casefold(), path.stem.casefold()) and (
-        not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
+    if name != path.name.casefold() and (name != path.stem.casefold() or Path(name).suffix):
+        return False
+    return not parent or any(parent == label.casefold() for label in folder_names(path.parent, places))
 
 
 def other_document(system, files, places, name):
@@ -530,8 +535,17 @@ def editor(host, window, step, targets, system, files, places):
     office = getattr(host, 'office', None)
     paper = office and office.fits(window)
     code = openfile.fits(window)
-    if not (code or paper or files_kept.NAME.fullmatch(actual)):
-        return
+    if not (code or paper or (getattr(window, 'app', '') or '').casefold() in ('notepad.exe', 'wordpad.exe')):
+        if not files_kept.NAME.fullmatch(actual):
+            return
+        # A page title can be the subject of a message or the name of an
+        # attachment. The addressed control, not a nearby textbox, receives it.
+        row = window.rows.get(step.get('id')) if step['do'] == 'set' else next(
+            (r for r in window.rows.values() if r.get('focused')), None)
+        if row and row.get('role') == 'Edit':
+            label = (row.get('label') or '').strip().casefold()
+            if label and label != actual.casefold() and not re.search(r'\b(?:editor|document)\b|^text(?: area)?$', label):
+                return
     if kind in ('sheet', 'worksheet') or kind == 'tab' and step['do'] in ('cells', 'gsheet'):
         if paper:
             sheet = office.ask(window, lambda app: (app.title(), app.names()) if hasattr(app, 'sheet') else None, 1.5, True)
@@ -567,7 +581,7 @@ def editor(host, window, step, targets, system, files, places):
     here = words.shown(Path(actual).name) if actual else 'the current document'
     if other_document(system, files, places, want):
         raise small.Which(f'I have {here} in front. Please bring {words.shown(want)} to the front. Which {kind} should I edit?')
-    if files_kept.NAME.fullmatch(want):
+    if files_kept.NAME.match(want):
         raise small.Which(f"I couldn't find {words.shown(want)}. Should I write in {here} or make a new file?")
 
 

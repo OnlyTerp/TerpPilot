@@ -874,6 +874,39 @@ class Arrival(unittest.TestCase):
                         I.Rig(w, [I.into(1, 'Rome')], goal)
                         self.assertEqual(w.rows[1]['value'], 'Rome')
 
+    def test_a_field_in_a_page_with_a_filename_title_is_still_a_field(self):
+        for label, goal in [('Notes', 'Put Rome in Notes'), ('Message', 'Reply to minutes.txt with Rome'),
+                            ('Email body', 'Add Rome to my notes in this email'), ('Subject', 'Reply to plans.txt with Rome')]:
+            notes = self.source / 'notes.txt'
+            notes.write_text('Keep')
+            w = I.Page(I.box('Text', focused=True), I.box(label), title='Daily.txt - Browser')
+            with self.subTest(label=label):
+                I.Rig(w, [I.into(2, 'Rome')], goal, files=[str(notes)])
+                self.assertEqual(w.rows[2]['value'], 'Rome')
+                self.assertEqual(w.rows[1]['value'], '')
+                self.assertEqual(notes.read_text(), 'Keep')
+
+    def test_a_field_in_the_page_is_not_the_focused_editor(self):
+        for label in ('Markdown editor', 'Document content', 'notes.txt'):
+            w = I.Page(I.box('Message'), I.box(label, focused=True), title='notes.txt - Draftpad')
+            with self.subTest(label=label):
+                I.Rig(w, [dict(do='type', text='Paul')], 'In minutes.txt type Paul')
+                self.assertEqual(w.rows[2]['value'], '')
+
+    def test_an_untitled_editor_cannot_receive_a_named_edit(self):
+        w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='*Untitled - Notepad')
+        r = I.Rig(w, [I.into(1, 'Paul')], 'In minutes.txt type Paul')
+        self.assertEqual(w.rows[1]['value'], '')
+        self.assertEqual(r.reply['status'], 'ask')
+
+    def test_a_double_extension_is_not_a_shorter_document(self):
+        for want, actual in [('notes.txt', 'notes.txt.md'), ('notes.txt.md', 'notes.txt'),
+                             ('notes.txt.md', 'notes.txt.md'), ('notes.txt', 'notes.txt')]:
+            w = I.Native(I.box('Text', focused=True), app='notepad.exe', title=actual + ' - Notepad')
+            with self.subTest(want=want, actual=actual):
+                I.Rig(w, [I.into(1, 'Paul')], f'In {want} type Paul')
+                self.assertEqual(w.rows[1]['value'], 'Paul' if want == actual else '')
+
     def test_a_page_without_a_document_is_not_an_editor(self):
         w = I.Page(I.box('Text', focused=True), app='chrome.exe', title='Shipping')
         I.Rig(w, [I.into(1, 'Rome')], 'In directions.txt type Rome')
