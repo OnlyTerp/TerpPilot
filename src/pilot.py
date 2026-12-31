@@ -498,6 +498,17 @@ class Unsure(Stop):
     """An add-on looked and it is not that simple. Nothing was done, so the brain takes it."""
 
 
+def scroll_page(window, where, *row):
+    """A turn that may already have moved the page must not go back to the planner for another try."""
+    from page import Moved, UnverifiedScroll
+    try:
+        window.scroll(where, *row)
+    except UnverifiedScroll as e:
+        raise settled.Unsettled("unverified", str(e)) from None
+    except Moved as e:
+        raise settled.Unsettled("stopped", str(e)) from None
+
+
 ALL = 5000          # so many controls the driver is asked for at most
 TABLE = 1500        # rows in a classic table: with more, the driver gives up after a second and a half and the app hangs for ten. Then only its picture is read
 
@@ -4360,7 +4371,7 @@ class TerpPilot:
                 if step.get("id") and not at:
                     raise Stop(f"there is no control with id {step['id']}")
                 self.check()
-                window.scroll(str(step.get("way") or "down"), at)
+                scroll_page(window, str(step.get("way") or "down"), at)
             elif do == "menu" and row:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
                     self.led, self.offers = True, back
@@ -8229,7 +8240,7 @@ class TerpPilot:
                 self.window = desktop.tab(*hit.value, page, stay=False)
             elif hit.kind == "scroll" and web:
                 try:
-                    page.scroll(hit.value)
+                    scroll_page(page, hit.value)
                 except Stop as e:
                     if str(e) != "this is already the top":
                         raise
