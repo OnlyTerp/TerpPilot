@@ -33,6 +33,7 @@ AFTER = re.compile(rf"""(?ix)\s*[,;:.!?…–]\s*(?:and\ |so\ |but\ )?(?:
 # A pause and then something that a text can say as well: "Relax, it works".
 MAYBE = re.compile(r"(?i)\s*[,;:–]\s*(?:it|we|they|that|this|so|don['’]?t|do not|leave|keep|but|not)\b.*$")
 WHOLE = re.compile(rf"(?i)\W*(?:{PLEASE}|no,? thanks?(?: you)?|yes,? please|ok(?:ay)?|save|(?:check|save|copy|close) and \w+)\W*")
+NOW = re.compile(r"(?i)\W*(?:(?:right |from )?now(?: on)?|instead|then|too|as well|again|today|everywhere|in (?:both|all|there)|for (?:both|all)|both)\W*")          # "the footer says New Town now": his sentence, when the model says so too
 SHORT = re.compile(r"(?i)\W*(?:yes|no|yeah|ok|okay|hi|hello|oh|well|sorry|help(?: me)?|come(?: in)?|wait|stop|quiet)\W*")
 ASKS = re.compile(r"(?i)\W*(?:who|what|where|when|why|how|which|whose|is|are|am|was|were|do|does|did|have|has|can|could|will|would|shall|should|may|might|need|want|ready|really|any|got|sure|still)\b")
 POLITE = re.compile(r"(?i)\b(?:could|can|would|will|should|may|might) (?:it|this|that|these|they|you|we|i|the)\b|\bhow about\b|\bwhat if\b|\b(?:is|are) (?:it|there) possible\b")
@@ -107,7 +108,7 @@ def one(goal, had, text, note):
     if found == [text] and re.search(r'\w', out):           # the model has left something out: was it the end of his sentence?
         paused, words = text[-1:] in ('?', '!', '…') or re.match(r'\s*[,;:.!?…–-]', out), len(re.findall(r'\w+', out))
         polite = GLUED.fullmatch(out) and (SHORT.fullmatch(text) or not paused and ' ' in text.strip())
-        strange = words <= 2 and not re.match(r'\s*[.!?]', out) and not GLUED.fullmatch(out) and not AFTER.fullmatch(out if paused else ',' + out)
+        strange = words <= 2 and not re.match(r'\s*[.!?]', out) and not GLUED.fullmatch(out) and not AFTER.fullmatch(out if paused else ',' + out) and not NOW.fullmatch(out)
         if polite or strange:
             found = [text, text.rstrip('.,') + out]
     asked = POLITE.search(re.split(r'[.!?]\s', goal[:start])[-1])

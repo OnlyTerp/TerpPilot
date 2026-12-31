@@ -50,6 +50,8 @@ class Ends(unittest.TestCase):
         self.one('So um, the hint, could it just say Look around? Perfect.', 'Look around?', 'Look around')
         self.one('The hint should say Are you sure?', 'Are you sure?', 'Are you sure?')
         self.one('Could the hint say Really? Thanks.', 'Really?', 'Really?', 'hint = "Sure?"')
+        self.one('So the hint says New Town Shop now.', 'New Town Shop', 'New Town Shop')
+        self.one('The hint should say Buy it now.', 'Buy it now', 'Buy it now')
         for text in ('See you tomorrow?', 'See you tomorrow'):
             self.one('The hint should say See you tomorrow? Thanks a lot', text, 'See you tomorrow?')
             self.one('Could the hint say See you tomorrow? Thanks a lot', text, 'See you tomorrow')
