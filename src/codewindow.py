@@ -966,9 +966,14 @@ class Editor:
                 self.go(line)
         # Verify the position too. Two numbers can have the same old value.
         length = page.units(literal)
-        column = page.units(text[text.rfind('\n', 0, end) + 1:end]) + 1
+        before = text[text.rfind('\n', 0, end) + 1:end]
+        column = page.units(before) + 1
+        plain = re.fullmatch('[ -~]*', before)              # a tab or an emoji takes more than one column there, how many is his setting. The text itself stands there once
+        status = re.compile(rf'Ln (?:{last}|{last:,}), Col [\d.,]+ \((?:{length}|{length:,}) [^\W\d]+\)')
 
         def selected():
+            if not plain:
+                return any(status.fullmatch(r.get('label') or '') for r in self.window.read().body if r.get('role') != 'Edit')
             return self.at(f'Ln {last}, Col {column} ({length} selected)', f'Ln {last:,}, Col {column:,} ({length} selected)', f'Ln {last:,}, Col {column:,} ({length:,} selected)')
         self.await_selection(selected)
 

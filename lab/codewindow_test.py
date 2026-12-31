@@ -505,6 +505,25 @@ class Fallback(unittest.TestCase):
                 self.run_order(goal, shown=text)
                 self.assertEqual(reads, looks)
 
+    def test_the_end_of_a_marked_line_with_a_tab_or_an_emoji(self):
+        """The status bar counts columns as they are drawn."""
+        for text, literal, shown, right in (('a = 1\n\tb = 2\n', 'b = 2', 'Ln 2, Col 10 (5 selected)', True), ('a = 1\n\tb = 2\n', 'b = 2', 'Ln 1, Col 10 (5 selected)', False),
+                                            ('a = 1\n\tb = 2\n', 'b = 2', 'Ln 2, Col 10', False), ('x = "\U0001f600 ok"\n', 'ok', 'Ln 1, Col 11 (2 selected)', True)):
+            keys, editor = [], object.__new__(codewindow.Editor)
+            editor.loose, editor.inputs, editor.guard, editor.me = False, lambda: 0, lambda: None, Box(check=lambda: None)
+            editor.key, editor.selection, editor.at = lambda key, stay=None: keys.append(key), lambda: literal, lambda *names: None
+            editor.window = Box(read=lambda: Box(body=[dict(role='Button', label=shown)]))
+            start = text.index(literal)
+            with self.subTest(text=text, shown=shown):
+                if right:
+                    editor.select(text, start, start + len(literal))
+                else:
+                    with self.assertRaisesRegex(codewindow.pc.Trouble, 'could not verify the selection'):
+                        editor.select(text, start, start + len(literal))
+
+    def test_a_text_that_does_not_stand_there_is_no_question(self):
+        self.assertIsNone(codeintent.question('a = 1\n', 'b = 2'))
+
     def test_of_two_places_alike_the_other_one_is_never_changed(self):
         block = '  a\n  b\n  c\n  speed = 5\n  d\n  e\n  f\n'
         before = 'A {\n' + block + '}\nB {\n' + block + '}\n'

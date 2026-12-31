@@ -98,7 +98,9 @@ def owns(window, goal, action):
 
 
 def question(text, old):
-    first = text.index(old)
+    first = text.find(old)
+    if first < 0:
+        return None
     second = text.find(old, first + 1)
     if second >= 0:
         a, b = (text.count('\n', 0, at) + 1 for at in (first, second))
