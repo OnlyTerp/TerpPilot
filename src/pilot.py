@@ -2244,6 +2244,7 @@ class TerpPilot:
         self.filled, self.covered, self.agreed, self.looked = {}, set(), set(), {}      # what it put into which box, what of that he has agreed to and where, and the windows of this job as they were at first
         self.memory = None                  # what he told it and what it learned, see memory.py
         self.said_more = bool       # did he go on, or did the other listener hear something else? See run
+        self.unsaid, self.sent_off = lambda: None, False      # unsaid: raises if he has changed the job since he was asked, so that his yes counts for nothing. sent_off: has the step at hand left?
         self.trail, self.goal, self.taken, self.ahead = [], "", None, []         # for it: every control pressed for this request, his words, the way it tried, and how far that got if it did not work
         self.guest = None                   # set while the job is another program's: what that one may do, see outside.py
         self.spoken, self.told = "", []     # his own words for this job; what the add-ons have found out for the brain
@@ -3880,6 +3881,7 @@ class TerpPilot:
                     door.ask(self.host, "draw", "untouch", wait=.5)
             self.waited += time.perf_counter() - t
             check()                             # "don't send it" is a no to this card, and only that one step is left out
+            self.unsaid()
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
             time.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
@@ -4045,6 +4047,8 @@ class TerpPilot:
                     raise Halt()
             if do == "type" and (script != openfile.script_input(window, step) or script and openfile.protected(window)):
                 raise Stop("The editor changed before I could type.")
+            if what:
+                self.unsaid()
             door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save, unwanted)
         except BaseException:
@@ -5091,7 +5095,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != heard[:6000]][-63:] + [(time.time(), heard[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled, small.Which):      # Which: the part needs one word more from him, and nothing was done
+        except (Halt, Unsure, More, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled, small.Which):      # Which: the part needs one word more from him, and nothing was done
             raise
         except No:
             self.bars.heed(doing)
@@ -5149,6 +5153,7 @@ class TerpPilot:
         self.waited += time.perf_counter() - t
         self.check()
         self.bars.heed(doing, unwanted)
+        self.unsaid()
         if not yes:
             raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         if isinstance(what, mandate.Card):
@@ -5410,6 +5415,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
+        late = self.ledger.listens(late, goal)
         self.wait_status, self.talk, self.said_before = "", tuple(talk or ()), unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
@@ -5714,6 +5720,16 @@ class TerpPilot:
         def said_more():
             return bool(pending_words())
         self.said_more = said_more
+
+        def unsaid():
+            """Right after his yes, and right before what it was for: has he said something else since?"""
+            pauses = self.ledger.pauses
+            heard = pending_words()
+            if heard and not (heard.startswith(self.goal) and words.only_adds(heard[len(self.goal):])):
+                correction()
+                raise More(heard)
+            if self.ledger.pauses != pauses:    # "wait ... go on": he is asked anew, by what stands there now
+                raise DirectionChanged()
 
         def more_to_come(step):
             """Before a short command: did he go on? The words stay for the brain, which then starts with all of them."""
@@ -6215,6 +6231,7 @@ class TerpPilot:
                 self.card = {}
             self.waited += time.perf_counter() - asked
             self.check()
+            self.unsaid()
             return yes
 
         def beside():
@@ -7139,6 +7156,7 @@ class TerpPilot:
                         self.drop()             # not even by hand in the same window
                         return unfinished()
                     self.sent_off, agreed = False, self.approval_count
+                    already_acted, self.unsaid = acted, unsaid
                     if step.get("do") == "key" and not shortcut and self.window and (shortcut := Shortcut.read(step, self.window)):
                         step = shortcut.steps.pop()
                     if shortcut:
@@ -7454,7 +7472,7 @@ class TerpPilot:
                             continue
                         if guard:
                             guard.fits(step, row, self.window, self.form)
-                        already_acted, acted, self.goes_on = acted, True, late
+                        acted, self.goes_on = True, late
                         # A console line goes through terminal approval. Git Bash
                         # exposes a picture, with no focused field to reserve.
                         counted_edit = (progress and not game
@@ -7713,10 +7731,6 @@ class TerpPilot:
                                     # A new plan would forget which account owned this box.
                                     return finish("unproven", "The checkbox changed again during approval.")
                                 raise
-                        except More as e:       # as above, only a moment later
-                            misheard, more, acted = (None, e.goal, True) if already_acted else (e.goal, None, False)
-                            fresh, kept = True, self.drop()
-                            continue
                         finally:
                             self.goes_on = None
                         if shortcut and shortcut.steps and len(self.steps) == recorded + 1 and self.steps[-1]["do"] == "key":
@@ -7890,6 +7904,10 @@ class TerpPilot:
                         unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not self.on_paper(goal) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
+                except More as e:               # as above, only a moment later
+                    misheard, more, acted = (None, e.goal, True) if already_acted else (e.goal, None, False)
+                    fresh, kept = True, self.drop()
+                    continue
                 except DragCorrected:
                     kept = self.drop()
                     self.pictured = None
@@ -7980,6 +7998,7 @@ class TerpPilot:
                     elif isinstance(e, Aside):
                         self.stuck = self.stuck or recovery.stuck       # it was not tried again, and he is told how it went the first time
                 finally:
+                    self.unsaid = lambda: None
                     self.lap("steps")
                 if ending and ending.get("do") == "think" and not guard and not trouble:
                     break                       # somebody else thinks about it, so nobody waits for what it still writes behind that. Its thread reads that to the end, and the next question waits for it there

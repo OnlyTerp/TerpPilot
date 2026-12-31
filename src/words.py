@@ -2469,8 +2469,64 @@ DONT = re.compile(r"(?:(?:um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|ju
 LESS = re.compile(rf"^(?:{HEDGE})*(?:never ?mind|forget) (?:about )?(?:the|that|this|my) (?!.*\b(?:stop|cancel|abort)\b)\S+(?: \S+){{0,3}}$")
 
 
+# "Replace the mugs with plates", "no, use plates instead of mugs". It is an order like any other, so only the request before it tells whether it changes that one, see swaps()
+_CUE = r"\W*(?:(?:um|uh|oh|okay|ok|hey|no|nope|nah|wait|sorry|well|actually|please|just|and|but)\W+)*"
+_THING = r"(?:the |a |an |my |some |those |these )?"
+_SWAP = [re.compile(rf"(?i){_CUE}{x}(?:\W+(?:please|thanks|thank you|instead))*\W*") for x in (
+    rf"(?:replace|swap|exchange) {_THING}(?P<old>[^,.;!?]+?) (?:with|for|by) {_THING}(?P<new>[^,.;!?]+?)",
+    rf"(?:(?:use|take|do|get|pick|make it) )?{_THING}(?P<new>[^,.;!?]+?) instead of {_THING}(?P<old>[^,.;!?]+?)")]
+
+
+def uncued(text):
+    """"No, wait, the blue one" without what stands in front of it."""
+    return re.sub(rf"(?i)^{_CUE}", "", text)
+
+
+def swaps(first, second):
+    """What these words exchange in the request before them, as it stands there, and what for: ("mugs", "plates"). Nothing if that request does not have it."""
+    said = " ".join(second.split())
+    if len(said) > 120 or tongue.QUOTATION.search(said):
+        return None
+    m = next((m for rule in _SWAP if (m := rule.fullmatch(said))), None)
+    if not m or len(m["new"].split()) > 5 or m["old"].casefold() in ("it", "that", "this", "them", "one"):
+        return None
+    had = re.findall(rf"(?i)(?<!\w){re.escape(m['old'])}(?!\w)", first)
+    return (had[-1], m["new"]) if had else None
+
+
+_IDLE = re.compile(r"(?:(?:just|please|oh|okay|ok|and|hey|well) )*(?:(?:make it|be) (?:quick|fast|snappy)|hurry(?: up)?|as (?:fast|quick) as you can|take your time|the other (?:day|night|week|month|morning|evening|time)|"
+                   r"(?:the|a|that|this|my) (?:bus|train|tram|truck|pit|rest|full|coffee|gas) stop)(?: (?:please|thanks|thank you|now|man))*")
+_WAITS = re.compile(r"(?:(?:um|uh|oh|okay|ok|hey|no|please|just|actually|sorry|can you|could you) )*(?:(?:wait|pause|hold on|hang on|hold it)(?: (?:it|there|here|now|(?:for )?(?:a|one) (?:second|sec|moment|minute)))?|(?:one|just a|give me a) (?:second|sec|moment|minute))(?: (?:please|wait))*")
+_RESUMES = re.compile(r"(?:(?:um|uh|oh|okay|ok|now|yes|please|you can|let's) )*(?:go on|go ahead|continue|resume|unpause|carry on|keep going|proceed)(?: (?:please|now|then))*")
+_ADDS = re.compile(r"(?:(?:um|uh|oh|okay|ok) )*(?:(?:and|then|also|plus|afterwards|after that) )+")
+
+
+def idle(first, second):
+    """Said while a job runs, and nothing about it: "thanks", "the other day", "the bus stop", "make it quick". If the request before it is not whole yet ("write to Sam that"), or speaks of the same, it can be the rest of it."""
+    said = " ".join(clean(second))
+    return not said or (is_nod(second) or is_um(second) or bool(_IDLE.fullmatch(said))) and settles(first) < 1.8 and not quotes(first) and not about(first) & about(second)
+
+
+def waits(text):
+    """"Wait", "pause", "hang on a second", and nothing else: what runs is to stand still until he says more."""
+    return bool(_WAITS.fullmatch(" ".join(clean(text))))
+
+
+def resumes(text):
+    return bool(_RESUMES.fullmatch(" ".join(clean(text))))
+
+
+def only_adds(text):
+    """"And then mail Tom": one thing more, and nothing about what is being done. Anything in doubt is a change."""
+    said = " ".join(clean(text))
+    m = _ADDS.match(said)
+    return bool(m and has_order(said[m.end():]) and not re.search(r"\b(?:it|that|this|them|those|these|ones?|instead|not|no|don't|dont|without|except|only)\b", said))
+
+
 def goes_on(first, second):
     """He was silent for a second or two in between. Is the second part more of the same request? Not if it stands by itself: another order, a question, an answer, or what a listener says."""
+    if swaps(first, second):
+        return True
     said = " ".join(clean(second))
     dont = "?" not in second and (DONT.match(said) or LESS.match(said))
     kept = dont or len(said.split()) > 2 and re.match(r"(?:(?:but|and|no|wait|actually|please|just) )*(?:don't|dont|not)\b", said)       # "but don't send it": no answer to anything, and the most important half
@@ -2491,7 +2547,7 @@ def corrects(text):
     if DONT.match(said):
         return True
     no = re.match(r"(?:(?:um|uh|oh|okay|ok) )*(?!(?:no|not) (?:problem|worries|idea|way|bad|really|yet)\b)(?:no|nope|nah|not|wait|sorry|actually|i meant?) .", said) or tongue.verdict(text) is False and not tongue.only_answer(text)
-    return bool(no) and (not has_order(text) or bool(re.search(r"\b(?:it|that|them|those|these|ones?)\b", said)))
+    return bool(no) and (not has_order(text) or bool(re.search(r"\b(?:it|that|them|those|these|ones?)\b", said)) or any(rule.fullmatch(" ".join(text.split())) for rule in _SWAP))
 
 
 DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")

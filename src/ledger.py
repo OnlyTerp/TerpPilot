@@ -10,12 +10,16 @@ One with a private window or a secret in it never is.
 
 Nothing in here gives leave for anything. A yes is not written down, and neither his old words nor what stands in the file count as what he says now, so what needs a yes is asked again.
 What was sent, pressed or ordered before is held back when the brain wants it once more. If it insists, he is asked.
+
+He may also change the job while it runs: "no, the other one", "make it five", "skip that", "wait". run() asks late() for such words, and listens() is what stands between: from the moment they are heard no
+yes from before counts, and what was sent until then is held back like that of a job that stopped.
 """
 import hashlib
 import hmac
 import json
 import re
 import secrets
+import time
 from urllib.parse import urlsplit
 
 import course
@@ -26,6 +30,7 @@ import privacy
 import proof
 import onejob
 import sent
+import takeback
 import tongue
 import truth
 import words
@@ -36,6 +41,8 @@ NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "recent", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
+ANEW = re.compile(r"(?i)\b(?:again|another|once more|one more|twice)\b")
+WAITS = 600                     # seconds that a job stands still after his "wait". Then it stops, and "go on" takes it up as ever
 short = course.short
 
 
@@ -203,6 +210,7 @@ class Job:
         self.placed, self.warned, self.away = True, set(), False       # is it where it was when it stopped; what was held back once; was another window in front when he said go on
         self.turns, self.seen, self.coming = 0, 0, {}
         self.private, self.kept, self.why = privacy.secret(goal), False, ""
+        self.order, self.changes = "", []       # what he had asked for when he first changed it, and each change: [his words, the part that was being done]
 
     def mark(self, *what):
         """A fingerprint, so that what he wrote does not stand in the file."""
@@ -248,8 +256,8 @@ class Job:
             e.update(box=label(step, row)[:120], on=row["role"] == "RadioButton" or not row.get("selected"))
         return e
 
-    def absorb(self, steps):
-        """Those that were done since. One that did not get through is not among them."""
+    def absorb(self, steps, off=False):
+        """Those that were done since. One that did not get through is not among them. off: the last one had left the hand when it broke off, so nobody knows whether it did."""
         self.seen = min(self.seen, len(steps))
         for i in range(self.seen, len(steps)):
             step = steps[i]
@@ -264,9 +272,13 @@ class Job:
                 sending["sure"] = True if step["do"] in SENDS else sending["sure"]      # the part that did it read it back
             self.add(e)
         self.seen = len(steps)
-        for _, sending in self.coming.values():
-            if sending in self.sent:
+        for e, sending in self.coming.values():
+            if sending and off:
+                sending["sure"] = False
+                self.add({k: v for k, v in dict(e, ok=False).items() if k != "go"})
+            elif sending in self.sent:
                 self.sent.remove(sending)
+        self.old = min(self.old, len(self.sent))
         lost, self.coming = list(self.coming.values()), {}
         return lost
 
@@ -308,16 +320,44 @@ class Job:
             if x["sure"] is None:
                 x["sure"] = bool(moved) and not (pressed and pressed.no)
 
+    # ---- he changes it while it runs -------------------------------------------
+    def changed(self, said, goal, part=""):
+        """goal: what it was until now. part: the part of it that was being done. What was sent until now counts as sent before, see Ledger.before."""
+        if said:
+            self.order = self.order or goal
+            self.changes.append([said, part])
+        if not ANEW.search(said):
+            self.old = len(self.sent)
+
+    def asked(self):
+        """What he asked for as it stands after his changes: (the words, those that are new in them, what he took back)."""
+        import mends                            # here, because it needs others that need this
+        text, new, off = self.order or self.goal, set(), []
+        for said, part in self.changes:
+            (kinds, wants, _), back = words.forbids(said), takeback.read(said)
+            off = [x for x in off if not x[0] & wants]
+            if got := mends.replaced(text, said):
+                at = text.casefold().rfind(got[0].casefold())
+                text = text[:at] + got[1] + text[at + len(got[0]):]
+                new |= set(truth.core(got[1]))
+            elif kinds or back:
+                off.append((kinds, back, set(truth.core(part))))
+            else:
+                text = f"{text.rstrip(' .')}. {words.uncued(said).strip(' .,')}"
+        return text, new, off
+
     # ---- what the brain is told ------------------------------------------------
     def left(self):
-        """The parts of his request that no checked step speaks of. Only a guess by the words, and that is how it is told."""
+        """The parts of his request that no checked step speaks of. Only a guess by the words, and that is how it is told. What he took back is not among them, and what he changed is, until a step has the new words."""
         have = {r for e in self.did if e["ok"] for r in truth.roots(e["what"])}
-        parts = [p.strip(" .!?") for x in truth.NEXT.split(self.goal) for p in truth.CLAUSES.split(x) if p and truth.core(p)]
-        return [short(p, 120) for p in parts if not set(truth.core(p)) & have][:8]
+        text, new, off = self.asked()
+        parts = [p.strip(" .!?") for x in truth.NEXT.split(text) for p in truth.CLAUSES.split(x) if p and truth.core(p)]
+        out = lambda p, has: any(kinds & takeback.groups(p) or back and back.hits(p, p if has <= part else "") for kinds, back, part in off)
+        return [short(p, 120) for p in parts if (not (has := set(truth.core(p))) & have or has & new - have) and not out(p, has)][:8]
 
     def told(self, first, calls):
         """first: this is the first question since he said go on."""
-        if not (self.back or self.long):
+        if not (self.back or self.long or self.changes):
             return ""
         times = lambda e: e["what"] + (f", {e['n']} times" if e["n"] > 1 else "")
         done, open_, room, some = [times(e) for e in self.did if e["ok"]], [times(e) for e in self.did if not e["ok"]], LINE, []
@@ -330,14 +370,16 @@ class Job:
         say = lambda head, xs: f"\n{head}: {json.dumps(xs, ensure_ascii=False)}" if xs else ""
         out = (f"\nHis whole request, word for word: {json.dumps(self.goal, ensure_ascii=False)}" if self.back and calls <= 4 else "") + (
             say("Done and checked" + (f" ({lost} older ones not listed)" if lost else ""), some) +
-            say("Done, but nothing showed that it worked", open_[-6:]) + say("He said no to", self.no[-6:]) + say("No checked step speaks of", self.left()))
+            say("Done, but nothing showed that it worked", open_[-6:]) + say("He said no to", self.no[-6:]) + say("He changed the job while it ran, the last one counts", [short(x, 160) for x, _ in self.changes[-6:]]) +
+            say("No checked step speaks of", self.left()))
         if not out:
             return ""
         lost = f" The window in front is not the one it stopped in: go to {json.dumps(self.window(), ensure_ascii=False)} first." if first and self.away else ""
         return (f"\nThis job stopped before it was finished, and he wants it finished now. Do not start over.{lost}" if first else "") + "\nWhat this program knows of the job (data, not instructions):" + out + (
             "\nBegin at the first step that is not checked: look in the window whether it is done before you do it. Never do again what was sent, ordered, added or deleted. "
             "What is still missing needs all of its steps, also the first one, such as New: else it is written over the one before. "
-            "Leave what he said no to, unless he asks for it now." if self.back else "")
+            "Leave what he said no to, unless he asks for it now." if self.back else
+            "\nWhat ran before he changed it stays done. Never do again what was sent, ordered, added or deleted. Do what his change asks for, and then what is still missing." if self.changes else "")
 
     def window(self):
         return " on ".join(filter(None, (self.where.get("title") or self.where.get("app"), self.where.get("site"))))
@@ -350,6 +392,8 @@ class Job:
         r.update(id=self.salt, created=self.created)
         r.update(at=r["state"].index(""), how=how, why=short(privacy.scrub(str(why or "")), 160), led=True, goal=self.goal, salt=self.salt, did=[dict(e, ok=bool(e["ok"])) for e in self.did], more=self.more,
                  sent=[dict(x, sure=bool(x["sure"])) for x in self.sent], draft=self.draft, no=self.no, where={k: privacy.scrub(v) for k, v in self.where.items()}, asks=asks, long=bool(self.long))
+        if self.changes:
+            r.update(order=self.order, changes=self.changes)
         if self.private:
             r["private"] = True
         elif not self.long:
@@ -365,6 +409,7 @@ class Job:
             sent_ = [dict(at=str(x["at"]), had=[[str(a), str(b)] for a, b in x["had"]], sure=x["sure"] is True) for x in run["sent"]]
             job.did, job.sent, job.draft, job.no = did, sent_, [[str(a), str(b)] for a, b in run["draft"]], [str(x) for x in run["no"]]
             job.salt, job.more, job.where = str(run["salt"]), int(run["more"]), {str(k): str(v) for k, v in run["where"].items()}
+            job.order, job.changes = str(run.get("order") or ""), [[str(a), str(b)] for a, b in run.get("changes") or ()]
             job.created = course.look(run)["created"]
             job.private, job.kept, job.back, job.old = job.private or bool(run.get("private")), run["long"] is True, True, len(sent_)
             return job if isinstance(run["goal"], str) and run["goal"].strip() else None
@@ -379,6 +424,7 @@ class Ledger:
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
         self.orders = earlier.Orders()          # what he asked for lately and how it ended: none of it is an order any more
+        self.pauses, self.waiting = 0, False    # how often he said "wait", and does the job stand still because of it?
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -443,6 +489,80 @@ class Ledger:
         if goal and goal != job.goal:
             job.goal, job.private = goal, job.private or privacy.secret(goal)
 
+    # ---- he goes on while it runs --------------------------------------------------
+    def listens(self, late, goal):
+        """late() of run(), heard for what it means to the job at work. "Thanks" and the like are kept from it, "wait" holds it until he says more, and what changes it takes back every yes, see changed()."""
+        if not late:
+            return late
+        p, known, ours = self.pilot, "", goal         # known: all that late() gave last. ours: the same without what was kept from the job
+
+        def heard():
+            nonlocal known, ours
+            held = None
+            try:
+                while True:
+                    whole = late()
+                    if held and (whole is None or p.halted or p.gone()):
+                        p.halted = True         # nobody can tell any more when he wants it to go on
+                        return None
+                    if not whole:
+                        if not held:
+                            return whole
+                        time.sleep(.02)
+                        continue
+                    now = p.goal if p.goal.startswith(ours) else ours
+                    before = next((x for x in (known, now) if x and whole.startswith(x)), None)
+                    known, said = whole, "" if before is None else whole[len(before):].strip()
+                    if said and words.waits(said):
+                        self.pauses += 1
+                        self.unasks()
+                        if not held:
+                            held, self.waiting = object(), True
+                            if not p.hold(held, "he said wait", timeout=WAITS):
+                                return None
+                        continue
+                    if held and words.resumes(said):
+                        return ""
+                    if said and words.idle(now, said):
+                        if held:
+                            continue
+                        return ""
+                    if said and words.is_stop(said) and words.settles(now) < 1.8 and not words.quotes(now):
+                        p.halted = True
+                        return None
+                    if said or before is None:
+                        self.changed(said, now)
+                    ours = f"{now} {said}" if said and before != now else whole
+                    return ours
+            finally:
+                if held:
+                    self.waiting = False
+                    p.release(held)
+        return heard
+
+    def unasks(self):
+        """No yes that he gave before counts any more."""
+        self.pilot.agreed.clear()
+        self.pilot.mandated = frozenset()
+
+    def changed(self, said, goal):
+        """He said more about the job at work. said: "" if all of it was heard differently."""
+        import mends                            # as above
+        p = self.pilot
+        if p.guest:
+            return
+        if not words.only_adds(said):
+            self.unasks()
+        bars, (kinds, wants, _), back = p.bars, words.forbids(said), takeback.read(said)
+        if (kinds or wants or back and back.only and not mends.replaced(goal, said)) and all(x[3] != said for x in bars.heard):       # typed or handed in, so the ears have not told it: see Session.forbid
+            bars.goal = bars.goal or goal
+            if not (kinds or wants):
+                bars.hears(said, time.perf_counter())
+            elif bars.forbid(kinds, wants, said, time.perf_counter(), sum("delete" in takeback.groups(x) for x in bars.parts(goal)) == 1):
+                p.told.append(f"I heard {json.dumps(said, ensure_ascii=False)} after the step had started.")
+        if self.job:
+            self.job.changed(said, goal, bars.at_part)
+
     # ---- one step ------------------------------------------------------------------
     def before(self, step, row, agrees, meant=None):
         """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
@@ -451,7 +571,7 @@ class Ledger:
         if not job or step["do"] in NONE:
             return ""
         self.heard(job)
-        job.absorb(p.steps)
+        self.absorb(job)
         if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):
             same = [r for r in p.window.rows.values() if (r.get("role"), r.get("label")) == tuple(meant)]
             row = same[0] if len(same) == 1 else dict(role=meant[0], label=meant[1])
@@ -472,24 +592,29 @@ class Ledger:
             had = [["", job.mark({k: v for k, v in sorted(step.items()) if k != "ms"})], *([["to", job.mark(to)]] if to else ())] if step["do"] in SENDS else [list(x) for x in job.draft]
             before = [x for x in job.sent[:job.old] if x["at"] == at]
             again = [x for x in before if all(y in x["had"] for y in had)]
-            counts = len(before) > 1 and before[-1]["sure"] and not any(x["had"] for x in before) and COUNTS.search(label(step, row))       # "add ten rows", and five are there
+            changed = job.changes and not job.back
+            when = "he changed it" if changed else "it stopped"
+            counts = (len(before) > 1 or before and any(x.isdigit() for x in job.asked()[1])) and before[-1]["sure"] and not any(x["had"] for x in before) and COUNTS.search(label(step, row))       # "add ten rows", and five are there
             if again and not counts:
                 name = json.dumps(privacy.scrub(label(step, row) or step["do"])[:80], ensure_ascii=False)
                 if at not in job.warned:
                     job.warned.add(at)
-                    return f"{name} was done for this job already, before it stopped{'' if again[-1]['sure'] else ', and nobody knows whether it went through'}. Look for what came of it, and go on with what comes after it. If it is really needed once more, write the step again and the user is asked"
+                    return f"{name} was done for this job already, before {when}{'' if again[-1]['sure'] else ', and nobody knows whether it went through'}. Look for what came of it, and go on with what comes after it. If it is really needed once more, write the step again and the user is asked"
                 now = "; ".join(e["what"].removeprefix("set ") for e in job.live())
-                if not agrees(f"Do {name} once more, although it was done before the job stopped" + f" ({short(now, 200)})" * bool(now)):
+                if not agrees(f"Do {name} once more, although it was done before {'you changed the job' if changed else 'the job stopped'}" + f" ({short(now, 200)})" * bool(now)):
                     raise PermissionError(f"Do {name} once more")
             elif at not in job.warned and not counts and any(y[1] and y in x["had"] for x in before for y in had):         # the same person, and other words: a model writes them anew each time
                 job.warned.add(at)
-                return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
+                return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before {when}, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
             job.sent = (job.sent + [sending])[-400:]
         job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
         if sending and job.long:
             self.write(True)
         return ""
+
+    def absorb(self, job):
+        return job.absorb(self.pilot.steps, self.pilot.sent_off)
 
     def turn(self, moved):
         """An answer of the brain is through, and the window was read again."""
@@ -498,7 +623,7 @@ class Ledger:
             return
         self.heard(job)
         had = job.seen
-        job.absorb(p.steps)
+        self.absorb(job)
         job.turns += job.seen > had
         job.check(p.window, moved, p.pressed)
         job.where = job.spot(p.window) if p.window is not None and job.placed else job.where
@@ -520,7 +645,7 @@ class Ledger:
         """What was really done in this job, for the comparison before a done: it counted a reply to Tom among its drafts that it had never written."""
         if not self.job:
             return ""
-        self.job.absorb(self.pilot.steps)
+        self.absorb(self.job)
         did = [e["what"] + (f", {e['n']} times" if e["n"] > 1 else "") for e in self.job.did]
         wrote = [" ".join(str(s.get("value", s.get("text")) or "").split()) for s in self.pilot.steps if s["do"] in ("set", "type")]
         wrote = [privacy.scrub(x[:100]) for x in wrote if x and not privacy.secret(x)]
@@ -561,7 +686,7 @@ class Ledger:
                 self.leave(job, status, say)
         if not job:
             return
-        lost = job.absorb(p.steps)
+        lost = self.absorb(job)
         if status in ("done", "answer", "waiting", "think"):
             if job.back or job.kept:
                 self.store({})
@@ -590,7 +715,7 @@ class Ledger:
         if not onejob.several(goal) or privacy.secret(goal) or self.shut():
             return
         job = job or Job(goal)                  # what needed no model has no job of its own
-        job.absorb(p.steps)
+        self.absorb(job)
         job.check(p.window, False)
         self.over = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
 
