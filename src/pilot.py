@@ -5663,12 +5663,17 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            alone = (live and not (quick or self.shy or begun or went or led or returning or self.steps
+                                   or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window))
+            import newapp                       # it reads all of the sentence, so a "but" in it is no reason to wait. A question of ours that is still open keeps it for changes only
+            if alone and (not self.open or len(goal.split()) > 3 and newapp.about_it(self.host, goal, self.window, talk)) and (direct := newapp.handle(self, goal, start, desktop, correction)):
+                self.roll.stop()
+                return direct
             if onejob.qualified(goal):
                 return None
-            if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
-                              or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
-                import codejob, newapp
-                if direct := codejob.handle(self, goal, start, desktop, correction) or newapp.handle(self, goal, start, desktop, correction):
+            if alone and not self.open:
+                import codejob
+                if direct := codejob.handle(self, goal, start, desktop, correction):
                     self.roll.stop()
                     return direct
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open

@@ -925,7 +925,7 @@ def agent_text(job, body):
     return (f'{body}\n\nWork only in this folder: {job.app.folder}\nWrite the files there yourself ({names}). Do not install anything, do not commit, push, publish or start anything: I run it, look at it in a browser and come back with what I see.\n'
             f'Write the checks into {CHECKS}, two to four of them, the main one first. Each begins with its name in square brackets on a line of its own, then one step per line:\n[add a habit]\n{apptour.STEPS}\n'
             'Each check starts with an empty memory. Texts in a check stand exactly as they do in the page. Leave out what cannot be known beforehand.\n'
-            'End with one short plain sentence: what is there or different now, and what you left out or invented.\n')
+            'End with one short plain sentence for somebody who cannot program: what is there or different now, and what you left out or invented. No file names, nothing about code.\n')
 
 
 def agent_for(job, goal):
@@ -1159,7 +1159,7 @@ def stamp(app):
 
 def heard(text, most=160):
     """One or two sentences that he can listen to: without those about files and code, and never cut inside a word."""
-    rows = [x for x in re.split(r'(?<=[.!?;])\s+', text) if not re.search(r'(?i)\w\.(?:js|html?|css|py|json)\b|\b(?:the plan|your plan|localstorage|javascript|css|svg|viewport|screenshots?|(?:left|right|middle|first|second) (?:image|picture))\b', x)]
+    rows = [x for x in re.split(r'(?<=[.!?;])\s+', text) if not re.search(r'(?i)\w\.(?:js|html?|css|py|json)\b|\b(?:the plan|your plan|localstorage|javascript|css|svg|viewport|screenshots?|variables?|markup|(?:re)?renders?|padding|(?:left|right|middle|first|second) (?:image|picture))\b|--\w|#[0-9a-f]{6}\b', x)]
     out = ''
     for x in rows:
         if out and len(out) + len(x) > most:
@@ -1449,7 +1449,7 @@ def mended(job, app, before, old_checks, goal, wrong, works, rest):
     note_undo(job, app, before, after, old_checks, goal)
     hidden = open_it(job, app)
     remember(job.host, app)
-    done = sentence(job.said) or 'I changed that.'
+    done = sentence(heard(job.said, 260)) or 'I changed that.'
     if wrong and job.cause:
         done = f'{sentence(job.cause)} That is mended.' if works else sentence(job.cause)
     if works is None:
