@@ -52,7 +52,7 @@ for text in ("What time is it?", "Open the browser.", "Turn the volume down.", "
 class Guard(st.Speakers):
     def __init__(self): super().__init__(); self.on = self.required = False
 def session(alone=True, known=True):
-    s = st.session(alone, Guard()); s.whose = Whose(s.mixed); s.onlyhis = s.whose.only = onlyhis.OnlyHis(s, hisvoice.Voices()); s.ears.since = 0.0; s.asks = []
+    s = st.session(alone, Guard()); s.whose = Whose(s.mixed); s.onlyhis = s.whose.only = onlyhis.OnlyHis(s, hisvoice.Voices()); s.ears.since = 0.0; s.asks, s.ringing = [], None
     s.wanted = lambda what, item, *a, **k: s.asks.append((what, item, k)) or s.yes; s.yes = None; s.usual = []; onlyhis.wants["orders"] = "anyone" if "open" in sys.argv else "me"
     if known: [s.onlyhis.voices.learn((by(HE), 2.0)) for _ in range(5)]
     return s
@@ -84,6 +84,10 @@ s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = or
 
 s = session(); says(s, HE, "What time is it?"); orders(s, 1.5); s.turn_here("Delete the last paragraph.", P() - 1, P()); check("a phrase of which nobody said whose it was waits as well", orders(s) == [] and s.told, s.told)
 
+for no in ("Forget it.", "Never mind.", "Stop.", "Cancel that.", "No.", "What time is it?", "Open the browser."):
+    s = session(); says(s, HE, "Delete all my old notes.", like=.38); orders(s, 1); says(s, HE, no); orders(s, 1); says(s, HE, "Hey Terp.", .6); got = orders(s, 1.5); check(f"an order that waited is gone after: {no}", not any("Delete" in x for x in got) and not s.onlyhis.waiting, got)
+s = session(); s.yes = False; says(s, HE, "Delete all my old notes.", like=.38); orders(s, 1); s.yes = None; says(s, HE, "Hey Terp.", .6); got = orders(s, 1.5); check("  and after a no on its card", not any("Delete" in x for x in got), got)
+
 # ---- nobody is known yet
 s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); check("ByVoice's case: she speaks first in his first call. Nothing is done, and one question", orders(s) == [] and s.told == ["I don't know your voice yet. Say Hey Terp, and I do it."], s.told); check("  and she was not learned", not s.onlyhis.voices.known())
 says(s, HE, "Set a timer for ten minutes."); orders(s); says(s, HE, "Hey Terp.", .6, hands=1.0); check("  he says his phrase with his hand on the PC: done, and now he is known", orders(s) == ["Set a timer for ten minutes."] and s.onlyhis.voices.says((by(HE), 2.0)) == "his", s.onlyhis.voices.people)
@@ -93,11 +97,15 @@ s = session(known=False); says(s, HE, "What is the weather tomorrow?"); check("w
 s = session(known=False); s.active = "Tidy the desk"; s.onlyhis.by_phrase(np.zeros(1600), False); check("nothing is learned while this program itself is at work: Windows counts its keys too", not s.onlyhis.voices.known())
 s = session(known=False); SAYS.update(now=(by(HE), 2.0), hands=1.0); s.onlyhis.by_phrase(np.zeros(1600), True); check("nor while this PC plays or talks", not s.onlyhis.voices.known())
 
+s = session(); s.speakers.sounding = P(); says(s, HE, "Is it good?", like=.38); check("a video talks, and it is not surely he: not even a question", orders(s) == [] and not s.told); s.speakers.sounding = P(); says(s, HE, "What time is it?"); check("  his own over the video is answered", orders(s) == ["What time is it?"])
+
 # ---- a stop
 def runs(s):
     s.active = "Write the report"; s.stops, s.holds = [], []; s.stop = lambda *a, **k: s.stops.append(1) or setattr(s, "active", None); s.terppilot.hold = lambda *a, **k: s.holds.append(1) or True; s.terppilot.release = lambda *a: None; s.terppilot.halted = False; return s
 s = runs(session()); says(s, HE, "Stop.", .5); check("his stop ends it at once", s.stops)
-s = runs(session()); says(s, SHE, "Stop.", .5); check("hers holds it, and he is asked", not s.stops and s.holds and s.told == ["Was that you? Say Hey Terp, stop."], (s.stops, s.told)); says(s, SHE, "Stop.", .5); check("  she cannot end it by saying it twice", not s.stops); says(s, HE, "Hey Terp, stop."); check("  he can", s.stops)
+s = runs(session()); says(s, SHE, "Stop.", .5); check("hers holds it, and he is asked", not s.stops and s.holds and s.told == ["Was that you? Say Hey Terp, stop."], (s.stops, s.told)); says(s, HE, "Hey Terp, stop."); check("  with his phrase in front it ends at once", s.stops)
+for text in ("Stop.", "Stop the job.", "Stop it right now."):
+    s = runs(session()); says(s, HE, text, .8, like=.05); first = bool(s.stops); time.sleep(1.2); says(s, HE, text, .8, like=.05); check(f"hoarse, he sounds like somebody else: held, and the second one ends it: {text}", not first and s.holds and s.stops, (first, s.stops))
 s = runs(session()); says(s, HE, "Stop.", .5, like=.45); check("a bare stop is short, and nearly his is enough", s.stops)
 s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(1); says(s, HE, "Stop the job.", .9, like=.38); check("  a second one ends it", s.stops)
 s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No, leave it" to somebody else ends nothing', not s.stops)
@@ -118,6 +126,7 @@ def heard(*parts): s.usual = [(P(), x.tobytes()) for level, long in parts for x 
 hisvoice.place = lambda x: (by(HE if np.sqrt((x ** 2).mean()) > .03 else SHE), 1.5) if len(x) else None
 heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Remind me at seven to call my mother."); check("  the service is faster than this PC can read: hers is known by its sound", orders(s) == [])
 heard((.0005, 2), (.015, 1.5), (.0005, 1), (.05, 1.5), (.0005, .8)); service(s, "Set a timer for ten minutes."); got = orders(s); check("  and his too", got == ["Set a timer for ten minutes."], got)
+s.ears.talking = False; heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Save it as a new file."); check("  this PC could make nothing of what she said, and the service could: not acted on", orders(s) == []); s.ears.talking = True
 heard((.0005, 2), (.05, 1.5), (.0005, .8), (.015, .4)); service(s, "Rename the file to summary."); got = orders(s); check("  also when she begins to talk behind him", got == ["Rename the file to summary."], got); hisvoice.place = real
 
 # ---- somebody else who may

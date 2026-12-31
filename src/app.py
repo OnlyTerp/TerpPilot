@@ -272,6 +272,7 @@ class LiveTask:
                 time.sleep(.005)
         if (self.switched or self.changed > self.through or s.terppilot.live_task is not self
                 or s.epoch != self.epoch or s.terppilot.halted or s.terppilot.gone()):
+            s.log("note", text=f"a step was held back: {'he said something newer' if self.switched or self.changed > self.through else 'its request is over'}")
             self.switched = True
             raise Halt()
 
