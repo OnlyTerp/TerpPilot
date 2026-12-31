@@ -1841,7 +1841,7 @@ class Files:
             for d in list(self.dirs):
                 if os.path.basename(d).casefold() == want and os.path.isdir(d):
                     choices.add(Path(d))
-            if choices and not looking and all(ready.is_set() for ready in getattr(self, "ready", {}).values()):
+            if choices and not looking and not getattr(self, "rest", None) and all(ready.is_set() for ready in getattr(self, "ready", {}).values()):
                 return
             roots = [p for k in ("desktop", "documents", "downloads", "pictures", "projects", "onedrive") for p in self.places.get(k, ())]
             if self.nearby and (extra := self.nearby()):
@@ -1867,7 +1867,13 @@ class Files:
                 elif want.endswith(" " + n.casefold()) and f"{os.path.basename(d)} {n}".casefold() == want:
                     nested.add(Path(d, n))  # "old taxes" can be Old/Taxes, not a different Taxes
 
-        self.bounded(look, end)
+        if self.bounded(look, end):
+            # The reader may still be filling both sets. A first hit on a
+            # slow disk is not evidence that it is the only one.
+            if choices or nested:
+                import small
+                raise small.Which(f"What's the full path to {words.shown(name)}?")
+            raise pc.Unmatched(f"I couldn't finish looking for {name!r}. Where is it?")
         same = sorted(choices or nested)
         if len(same) > 1 and not (looking and want in ("onedrive", "one drive")):
             raise Trouble(f"there are {len(same)} folders called {name!r}: " + " or ".join(map(str, same[:3])) + ". Which one?")

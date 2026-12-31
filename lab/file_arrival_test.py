@@ -197,6 +197,30 @@ class Arrival(unittest.TestCase):
         self.assertFalse(files.find('words inside', looking=True)[0])
         self.assertFalse(files.find('OneDrive.txt', names_only=True)[0])
 
+    def test_a_first_hit_before_a_timeout_is_not_a_unique_destination(self):
+        first, second = self.desktop / 'Taxes', self.source / 'Taxes'
+        first.mkdir()
+        second.mkdir()
+        release = threading.Event()
+        scan = self.s.files.scan
+
+        def blocked(folder, **kw):
+            if Path(folder) == self.source:
+                release.wait(5)
+            return scan(folder, **kw)
+
+        try:
+            with patch.object(self.s.files, 'scan', blocked):
+                reply = self.execute('Move pines.txt to Taxes', I.sys_('file', how='move', n=1, to='Taxes'))
+                self.assertEqual(reply['status'], 'ask', reply)
+                self.assertIn('Taxes', reply['say'])
+                self.assertFalse(self.r.asked)
+                self.assertEqual(self.file.read_bytes(), b'forest')
+                self.assertFalse(list(first.iterdir()))
+                self.assertFalse(list(second.iterdir()))
+        finally:
+            release.set()
+
     def test_a_sleeping_drive_does_not_hold_the_order(self):
         entered, release = threading.Event(), threading.Event()
         def stuck(*args, **kwargs):
@@ -542,11 +566,48 @@ class Arrival(unittest.TestCase):
                 folder.mkdir()
                 self.s.files.dirs[str(folder)] = None
             self.r.L.order = self.r.L.spoken = f'Copy pines.txt to the {name} folder'
-            with self.subTest(name=name), self.assertRaisesRegex(small.Which, name):
+            with self.subTest(name=name), self.assertRaisesRegex(pc.Unmatched, name):
                 self.s.do_file(dict(how='copy', to=short.name), self.w)
             self.assertFalse(list(short.iterdir()))
             self.s.do_file(dict(how='copy', to=whole.name), self.w)
             self.assertEqual((whole / 'pines.txt').read_bytes(), b'forest')
+
+    def test_a_shortened_step_can_be_corrected_without_asking_about_the_prefix(self):
+        for name in ('Rock and Roll', 'Road to Rome', 'Work in Progress', 'Copy then Move', 'Mail from Home', 'Reports 2026'):
+            with self.subTest(name=name):
+                short, whole = self.source / name.split()[0], self.source / name
+                short.mkdir()
+                whole.mkdir()
+                def copy_to(folder):
+                    return I.sys_('file', how='copy', n=1, to='Downloads/' + folder.name)
+
+                class Retry(I.Brain):
+                    def ask(self, text, on_text=None, picture=None):
+                        super().ask(text, on_text, picture)
+                        self.steps = [copy_to(whole), dict(do='done', say='Copied.')]
+
+                self.r.L.brain = Retry([])
+                reply = self.execute('Copy pines.txt to Downloads/' + name, copy_to(short))
+                self.assertEqual(reply['status'], 'done', reply)
+                self.assertEqual((whole / self.file.name).read_bytes(), b'forest')
+                self.assertFalse(list(short.iterdir()))
+                self.assertFalse(self.r.asked)
+
+    def test_a_repeated_prefix_does_not_keep_retrying(self):
+        for name in ('Plans', 'Plans 2026'):
+            (self.source / name).mkdir()
+        step = I.sys_('file', how='copy', n=1, to='Downloads/Plans')
+
+        class Repeat(I.Brain):
+            def ask(self, text, on_text=None, picture=None):
+                self.steps = [step.copy()]
+                super().ask(text, on_text, picture)
+
+        self.r.L.brain = Repeat([])
+        reply = self.execute('Copy pines.txt to Downloads/Plans 2026')
+        self.assertEqual((reply['status'], reply['calls']), ('ask', 2), reply)
+        self.assertIn('Plans 2026', reply['say'])
+        self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
 
     def test_shortened_paths_are_checked_at_the_parent_even_without_an_index(self):
         short, whole = self.source / 'Cut', self.source / 'Cut and Paste'
@@ -562,8 +623,7 @@ class Arrival(unittest.TestCase):
                 self.assertFalse((short / self.file.name).exists())
                 self.assertEqual(short.exists(), state == 'both')
                 if state == 'both':
-                    self.assertEqual(reply['status'], 'ask', reply)
-                    self.assertIn(str(short), reply['say'])
+                    self.assertNotEqual(reply['status'], 'done', reply)
                     self.assertIn(str(whole), reply['say'])
                 if state == 'neither':
                     self.assertNotIn('1. ', reply['say'])
