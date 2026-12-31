@@ -38,7 +38,7 @@ THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|redwoods?|sequoias?
           ('rune', r'rune ?stones?|runestones?|monoliths?|obelisks?'), ('sign', r'sign ?posts?|signs?|(?:notice|bulletin|quest|message|job) ?boards?'), ('cart', r'carts?|wagons?|wheelbarrows?'), ('campfire', r'camp ?fires?|bonfires?'),
           ('mushroom', r'mushrooms?|toadstools?'), ('staff', r'staffs?|staves|wands?'), ('statue', r'statues?'),
           ('gazebo', r'gazebos?|pavilions?|bandstands?'), ('tent', r'tents?'), ('chair', r'chairs?|thrones?|stools?'), ('cauldron', r'cauldrons?|kettles?'), ('book', r'books?|spellbooks?|tomes?|grimoires?'), ('boat', r'boats?|rowboats?|canoes?|dinghys?'),
-          ('scroll', r'(?:treasure )?maps? scrolls?|treasure maps?|scrolls?'), ('cone', r'(?:traffic|road|safety) cones?'), ('block', r'(?:ice|stone) (?:blocks?|cubes?)|blocks? of (?:ice|stone)'), ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
+          ('door', r'(?:front |castle |dungeon |cellar |barn )?doors?'), ('scroll', r'(?:treasure )?maps? scrolls?|treasure maps?|scrolls?'), ('cone', r'(?:traffic|road|safety) cones?'), ('block', r'(?:ice|stone) (?:blocks?|cubes?)|blocks? of (?:ice|stone)'), ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
 THING_ = 'shields?|swords?|weapons?|potions?|crystals?|gems?|barrels?|coins?|orbs?|axes?|spears?|bows?|books?'
 # Things without a model that people ask for around the others. They have to be built, or he hears that they are missing.
 UNMODELED = re.compile(r'\b(stages?|hay ?bales?|banners?|flags?|ladders?|scarecrows?|totems?|turrets?|cannons?|catapults?|swing ?sets?|sandbox(?:es)?|snowm[ae]n|skulls?|gargoyles?|obelisks?|'
@@ -197,7 +197,7 @@ MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasi
 # A kind he named by its own word
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
-KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
+KINDS = dict(door=dict(arched=r'arched|rounded|round(?: top)?'), chest=dict(flat=r'flat (?:lid|top|topped|lidded)', wood=r'(?:domed?|rounded|round|curved|arched) (?:lid|top)'), pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'(?:double|twin|dual|multi) (?:bladed?|headed|sided|edged)'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
@@ -349,8 +349,8 @@ def check(order, design, catalog, again=False):
         told = counted(text, words)
         if model in ('gem', 'key', 'rock', 'tree', 'planter', 'sign', 'orb', 'table', 'pedestal', 'grass', 'barrel', 'arch', 'house', 'crown', 'bow', 'bell', 'book') and told is None:
             continue                          # "press a key", "a gem in the hilt", "palm motif": words with other uses
-        if model == 'stall' and 'awning' in found[0] and 'cart' in have:
-            continue
+        if model == 'stall' and 'awning' in found[0] and 'cart' in have or model == 'door' and have:
+            continue                          # "a cottage with a red door"
         if model in ('gem', 'coin') and have and model not in have:
             continue                          # they sit on something else
         if model not in have and not re.search(rf'\b(?:{owned[model]})\b', fresh):
@@ -392,6 +392,8 @@ def lacking(answer, design, catalog, order):
     for phrase in re.sub(r'(?i)^\W*missing\W*', '', answer.strip().split('\n')[0]).split(',')[:4]:
         phrase = re.sub(r'^(?:and|no|a lack of|missing) ', '', phrase.strip(' .*-()').lower())
         words = re.findall('[a-z]{3,}', re.sub(rf'\b(?:{HUE}|the|and|with|two|set|its|for|that)\b', '', phrase))
+        if design.get('arrange') == 'square' and re.search(r'\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?|streets?)\b', phrase):
+            continue
         if not words or len(phrase) > 48 or len(words) > 5 or re.search(r'\b(?:style\w*|poly|export\w*|material|unity|godot|roblox|format|colou?rs?|built|tones?|spacing|apart|slow\w*|gentl\w*|short|smooth\w*|throw\w*|trigger\w*)\b', phrase):
             continue
         if not any(w[:5] in order for w in words) or 'shape' not in phrase and any(w[:5] in facts for w in words):

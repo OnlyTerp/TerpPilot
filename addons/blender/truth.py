@@ -37,8 +37,9 @@ def claims(order):
         if re.match(r'(?: (?:of|between)[a-z ]*)? ?(?:apart|spacing|gaps?|distance)\b', after) or re.match(r' between (?!\d)', after) or re.search(r'\b(?:spaced|spacing|gaps? of|distance of|every)\b[a-z ]{0,20}$', clause):
             return out.append(dict(base, role='apart'))
         room = re.match(r'(?: wide| square| round| long)?(?: [a-z]+)? (area|radius|circle|clearing|space|patch|plot|field|zone|footprint)\b', after)
-        if room or re.search(r'\b(?:within|spread over|scattered (?:over|across)) (?:an? )?(?:about |around |roughly )?$', clause):
-            return out.append(dict(base, role='area', values=[v * (2 if room and room[1] == 'radius' else 1) for v in values], inside=bool(re.search(r'\b(?:within|inside|in) (?:an? )?[a-z ]{0,12}$', clause))))
+        whole = re.search(r'\b(?:footprint|(?:in )?total|overall|altogether|whole (?:thing|scene|set|group)|everything)\b[a-z ]{0,30}$', clause)
+        if room or whole or re.search(r'\b(?:within|spread over|scattered (?:over|across)) (?:an? )?(?:about |around |roughly )?$', clause):
+            return out.append(dict(base, role='area', values=[v * (2 if room and room[1] == 'radius' else 1) for v in values], inside=bool(whole or re.search(r'\b(?:within|inside|in) (?:an? )?[a-z ]{0,12}$', clause))))
         if re.search(r'\b(?:hovers?|floats?|hovering|floating) at (?:about |around |roughly )?(?:a height of )?$', clause) or sides[0] is None and (re.match(r' (?:above|off|over)\b', after) or re.search(r'\b(?:above|off) the (?:ground|floor)[a-z ]{0,14}$', clause)):
             return out.append(dict(base, role='lift'))
         if sides[0] is None and re.search(MOVING, clause) and (re.search(r'\b(?:up and down|bob\w*|up|by)\b', clause) or not re.search(r'\b(?:hover(?:ing)?|floating) (?:[a-z]+ ){0,4}(?:prop|platform|drone|orb|lantern|disc|crystal|shard|cart)\b[a-z ]*$', clause)):
@@ -63,7 +64,10 @@ def claims(order):
         given = [side(m[2]) or 'width', side(m[4]) or 'depth', 'height'][:len(sizes)]
         for v, s in zip(sizes, given):
             add(m, [v], [s], m.start(), m.end())
-            if out[-1]['role'] == 'size' and s != given[0]:
+            if out[-1]['role'] == 'area' and s != given[0]:      # one area, not two
+                out.pop()
+                out[-1]['values'] = [max(sizes)]
+            elif out[-1]['role'] == 'size' and s != given[0]:
                 out[-1].update({k: q for k, q in out[-len(sizes[:given.index(s) + 1])].items() if k in ('about_what', 'noun', 'whole', 'loose')}, second=True)
         used.append(m.span())
     for m in re.finditer(rf'\b(?:(?:from|between|ranging) )*{number} (to|and|or) {LENGTH}{tail}', text):
@@ -144,7 +148,9 @@ def sizes(order, design, catalog):
         if role == 'apart':
             design['apart'] = values[0]
         elif role == 'area':
-            if design.get('arrange') in ('grove', 'ring', 'row') and not claim['inside'] and .5 <= values[-1] <= 150:
+            if design.get('arrange') == 'square':
+                design['across'] = values[-1]
+            elif design.get('arrange') in ('grove', 'ring', 'row') and not claim['inside'] and .5 <= values[-1] <= 150:
                 design['spread'] = values[-1]
         elif role == 'spread':
             for item in things:
@@ -179,6 +185,11 @@ def sizes(order, design, catalog):
             item.pop('size', None)
         elif wanted.get(id(item)) is not None:
             item.pop('vary', None)
+            kinds = catalog.get(item.get('model'), {}).get('kinds', {})
+            usual = kinds.get(item.get('kind')) or next(iter(kinds.values()), None)
+            grown = [v / usual[('width', 'depth', 'height').index(s)] for s, v in wanted[id(item)].items()] if usual else [1]
+            if len(grown) > 1 and max(grown) > (2.2 if item['model'] == 'tree' else 5) * min(grown):
+                wanted[id(item)] = {}         # nobody wants a tree pressed flat. That it is not so, he is told
             item.pop('size', None)
             if wanted[id(item)]:
                 item['size'], item['exact'] = wanted[id(item)], True
@@ -195,7 +206,7 @@ def sizes(order, design, catalog):
 # What a word for a material looks like
 MATERIALS = dict(wooden='a5713f', timber='a5713f', stone='9a9ca6', marble='e6e4e0', granite='7d808a', clay='c98f63', bamboo='c9b26b', leather='6a4630',
                  **{k: COLORS[k] for k in ('iron', 'steel', 'bronze', 'copper', 'brass', 'silver', 'gold', 'golden')})
-BUILT = dict(clocktower=('walls', 'stone'), chest=('wood',), house=('walls',), sword=('blade',), axe=('blade',), hammer=('blade',), spear=('blade',))
+BUILT = dict(door=('wood',), clocktower=('walls', 'stone'), chest=('wood',), house=('walls',), sword=('blade',), axe=('blade',), hammer=('blade',), spear=('blade',))
 EDGED = r'(?:banded|bound|clad|trimmed|tipped|studded|barred|reinforced|framed|hooped|plated|rimmed)'
 
 
@@ -230,12 +241,12 @@ def made_of(order, design, catalog):
 
 
 # Parts that people name, and which models have them
-HAS = dict(chest='lid lock padlock handle foot feet hinge', crate='lid', barrel='lid', house='roof chimney window door shutter step', well='roof bucket crank rope handle', cart='wheel handle', drone='propeller rotor leg camera eye antenna',
+HAS = dict(door='door handle frame hinge', chest='lid lock padlock handle foot feet hinge', crate='lid', barrel='lid', house='roof chimney window door shutter step', well='roof bucket crank rope handle', cart='wheel handle', drone='propeller rotor leg camera eye antenna',
            windmill='sail door window roof', clocktower='roof door window clock', stall='awning roof', gazebo='roof step rail', sword='handle', axe='handle', hammer='handle spike', spear='handle tassel', scythe='handle', torch='handle', staff='handle',
            lantern='handle roof', chair='leg', table='leg', bench='leg', cauldron='leg handle', anchor='chain rope', boat='oar', crown='spike', trough='foot feet leg', bell='handle', spyglass='lens', key='handle', shield='handle spike', bow='string handle rope',
            statue='carved', pedestal='carved step', rune='carved etched engraved', fountain='step', bridge='rail rope', sign='pole', tent='rope pole', fence='door', cactus='flower', campfire='log', scroll='seal ribbon handle', cone='stripe')
 NAMED = (r'wings?|wheels?|roofs?|awnings?|chimneys?|windows?|doors?|handles?|lids?|padlocks?|locks?|legs?|antennas?|propellers?|cameras?|sails?|ropes?|buckets?|cranks?|flags?|chains?|spikes?|horns?|eyes?|feathers?|tassels?|sheaths?|scabbards?|'
-         r'skulls?|vines?|ivy|cracked|cracks?|jagged|serrated|etched|engraved|engravings?|carvings?|carved|feet|ladders?|balcon(?:y|ies)|porch|shutters?|oars?|lens|dents?|dented|cobwebs?|barnacles?|bullet holes?|stairs?|bows? ?strings?')
+         r'skulls?|vines?|ivy|cracked|cracks?|jagged|serrated|etched|engraved|engravings?|carvings?|carved|feet|ladders?|balcon(?:y|ies)|porch|shutters?|oars?|lens|dents?|dented|cobwebs?|barnacles?|bullet holes?|stairs?|bows? ?strings?|sloped|sloping|hilly|terraced')
 
 
 def parts(order, design, catalog):
@@ -295,7 +306,10 @@ def painted(right, colors, share):
     return sum(part for c, part in colors.items() if hue not in ('dark', 'gray', 'white', 'brown') and family(c) == hue or sum((a - b) ** 2 for a, b in zip(r, bytes.fromhex(c[:6]))) ** .5 < 75) > share
 
 
-def proof(order, design, catalog, made, wide, gap):
+WHO = r'(?:knights?|warriors?|hero(?:es)?|kings?|soldiers?|guards?|m[ae]n|wom[ae]n|person|people|figures?|stone|marble|gods?|goddess(?:es)?|founders?|leaders?|lords?|wizards?|mages?)'
+
+
+def proof(order, design, catalog, made, wide, gap, faces=0):
     """What is not as he said, in his words, from the measurements of what was built.
     made: for each thing item, model, size, blade, travel, lift, degrees, colors. wide: the ground or the whole group. gap: the smallest distance."""
     if not made:
@@ -353,6 +367,12 @@ def proof(order, design, catalog, made, wide, gap):
                             out.append(f'the {name} is {short(got[0])} m {ADJECTIVE[side]}, not {short(values[0])} to {short(values[1])}')
                     elif wrong := next((g for g in got if not near(g, values[0], about)), None):
                         out.append(f'the {name} is {short(wrong)} m {ADJECTIVE[side]}, not {short(values[0])}')
+    if faces and (m := re.search(r'\b(\d[\d,. ]*)(k| thousand)? ?(?:faces|triangles|tris|polygons|polys|vertices|verts)\b', text)):
+        most = float(re.sub(r'\D', '', m[1])) * (1000 if m[2] else 1)
+        if faces > most:
+            out.append(f'it has {faces:,} triangles, not {most:,.0f}. "Make this low poly" halves them')
+    if any(i.get('model') == 'statue' for i in design.get('items', [])) and (m := re.search(r'\bstatue of (?:an? |the |some )?((?:(?!on|with|in|and|at|for)[a-z]+ ){0,2}?(?!on\b|with\b)[a-z]+)\b(?= on\b| with\b| in\b| and\b| for\b|,|\.|\?|$)', text)) and not re.search(rf'\b{WHO}\b', m[1]):
+        out.append(f'the statue is a knight, not a {m[1]}')
     if m := re.search(rf'\b({NUMBER}) ?degrees?\b', text):
         turned = [d for t in made if t['item'] is not None for d in t.get('degrees') or ()]
         if turned and all(abs(d - float(m[1])) > 2 for d in turned):

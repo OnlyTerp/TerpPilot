@@ -79,7 +79,7 @@ def order():
     item = dict(model=model, **(dict(kind=kind) if kind else {}))
     wrong = rng.choice(({}, {}, dict(size=dict(height=rng.uniform(.2, 9))), dict(size=dict(width=rng.uniform(.2, 5), height=rng.uniform(.2, 9))), dict(vary=['height', 1, 2]), dict(size=dict(height=.5))))
     item.update(wrong)
-    form = rng.randrange(15)
+    form = rng.randrange(17)
     an = 'an' if word[0] in 'aeiou' else 'a'
     if form == 0:
         return f'{lead} {an} {word}, {near}{said} {side}{engine}.', dict(items=[item]), [(0, side, metres, near)], [], None
@@ -129,6 +129,12 @@ def order():
     if form == 13:
         a, b, c = sorted(rng.sample(range(3, 14), 3))
         return f'{lead} a trio of oak trees, {a}, {b} and {c} meters tall{engine}.', dict(items=[dict(model='tree', kind='oak', count=3)], arrange='row'), [(0, 'range', (float(a), float(c)), '')], [(0, 3)], None
+    if form == 15:                            # the space for all of them is not the size of one
+        n, room = rng.randint(3, 7), rng.randint(2, 40)
+        return f'{lead} a cluster of {WORDS[n]} birch trees 4 meters tall, keeping the total footprint under {room} by {room} meters{engine}.', dict(items=[dict(model='tree', kind='birch', count=n)], arrange='grove'), [(0, 'tall', 4., '')], [(0, n)], None
+    if form == 16:
+        across = rng.randint(9, 16)
+        return f'{lead} a village square with a windmill, two wells and a market stall, {across} meters across{engine}.', dict(items=[dict(model='windmill'), dict(model='well', count=2), dict(model='stall')], arrange='square'), [], [(1, 2)], across
     if form == 14:
         g, deg = rng.choice(('green', 'red', 'blue')), rng.choice((45, 60, 90, 100, 120))
         return f'{lead} a {g} treasure chest with gold in it, {near}{said if model == "chest" else "0.9 meters"} wide, with a lid that opens {deg} degrees{engine}.', dict(items=[dict(model='chest', action=['open'])]), [(0, 'wide', metres if model == 'chest' else .9, near)], [], None

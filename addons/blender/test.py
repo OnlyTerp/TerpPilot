@@ -229,7 +229,8 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(axe=dict(kinds=dict(single=[.42, .08, .95], double=[.62, .08, 1.05]), colors=["blade", "handle"], options=["jewel"], opens=False, held=True),
+CATALOG = dict(statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
+               axe=dict(kinds=dict(single=[.42, .08, .95], double=[.62, .08, 1.05]), colors=["blade", "handle"], options=["jewel"], opens=False, held=True),
                drone=dict(kinds=dict(quad=[.7, .7, .22]), colors=["body"], options=["rotors"], opens=False, held=False),
                tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
                chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock", "gem"], options=["loot", "front"], opens=True, held=False),
@@ -247,6 +248,10 @@ for phrase in ("a low-poly tree set for my game", "a treasure chest that opens",
     assert addon.quick(phrase, window) and not addon.quick(phrase, other), phrase
 for phrase in ("I need to rename the tree", "I want the sword red", "build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
+    assert not addon.quick(phrase, window), phrase
+for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you maybe build a rusty submarine", "Okay well uhm please create a little garden gnome with a red hat", "I was wondering if you could sculpt an old typewriter", "Make three broken umbrellas"):
+    assert addon.quick(phrase, window), phrase
+for phrase in ("Make a new material", "Create a camera", "Build a render preview", "Make a backup copy", "Make a bit more room", "Create a bevel on this edge", "Design a new texture", "Make a little bigger circle", "I need a break", "I want a coffee"):
     assert not addon.quick(phrase, window), phrase
 seen.clear()
 state = dict(problems=[], catalog=CATALOG, absent=[])
@@ -413,6 +418,21 @@ assert "no bright purple on the drone" in said, "measured on the faces, not in t
 state["made"] = []
 said, design = wish("A village square at dusk with a well", dict(items=[dict(model="well")], arrange="square"))
 assert design["mood"] == "night"
+said, design = wish("Seven slim birch trees, keeping the total footprint under 10 by 10 studs", one(model="tree", kind="oak", count=7))
+assert "size" not in design["items"][0], "the space for all is not the size of one"
+said, design = wish("An oak tree sized 1 by 9 by 2 meters", one(model="tree"))
+assert "size" not in design["items"][0], "no tree is pressed flat"
+said, design = wish("A chest with a flat lid", one(model="chest", kind="wood"))
+assert design["items"][0]["kind"] in ("flat", "wood")
+state["made"] = [dict(item=0, model="statue", size=[1, 1, 3], colors={"9a9ca6": 1})]
+said, _ = wish("A stone statue of a bird on a base for Godot", one(model="statue"))
+assert "the statue is a knight, not a bird" in said, said
+said, _ = wish("A stone statue of a hero on a base for Godot", one(model="statue"))
+assert "Not as you said" not in said, said
+state["made"] = []
+well = dict(items=[dict(model="well")], new=[dict(name="bucket", parts=["box 804020 0 0 0 1 .6 .5"])])
+said, design = wish("A small wooden well with a rope and bucket for Godot", well)
+assert "new" not in design and not host.asked, "the well has a bucket already"
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))

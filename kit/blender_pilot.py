@@ -23,7 +23,7 @@ import bmesh
 import bpy
 from bpy.app.handlers import persistent
 from bpy_extras import view3d_utils
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 import numpy as np
 
 from . import blender_props as props
@@ -1192,6 +1192,36 @@ def source_geometry(obj):
     return obj.as_pointer(), mesh.as_pointer(), obj.matrix_world.copy(), points, indices
 
 
+def viewport(ctx):
+    area = ctx.area if ctx.area and ctx.area.type == 'VIEW_3D' else None
+    return area and area.spaces.active
+
+
+def show(space, objects, unit, empty):
+    """Colors in the Solid view, which shows plain gray otherwise. In an empty scene the view also goes to the new thing.
+    Returns how it was: a view is not part of Blender's undo."""
+    view, look = space.region_3d, space.shading
+    before = dict(color=look.color_type)
+    if look.type == 'SOLID' and look.color_type == 'MATERIAL':
+        look.color_type = 'TEXTURE'
+    if empty:
+        before.update(place=view.view_location.copy(), far=view.view_distance, turn=view.view_rotation.copy(), how=view.view_perspective)
+        low, high = extent([o.matrix_world @ Vector(c) for o in objects if o.type == 'MESH' for c in o.bound_box])
+        view.view_perspective = 'PERSP' if view.view_perspective == 'CAMERA' else view.view_perspective
+        view.view_location = (low + high) / 2
+        view.view_distance = max(.02, (high - low).length * max(1, space.lens / 50) * 1.25)
+        view.view_rotation = Euler((math.radians(68), 0, math.radians(-28))).to_quaternion()
+    return before
+
+
+def unshow(space, before):
+    if space.shading.type == 'SOLID' and space.shading.color_type == 'TEXTURE':
+        space.shading.color_type = before['color']
+    if 'place' in before:
+        view = space.region_3d
+        view.view_location, view.view_distance, view.view_rotation, view.view_perspective = before['place'], before['far'], before['turn'], before['how']
+
+
 def named_source(ctx, wear):
     if not wear:
         return None
@@ -1238,6 +1268,7 @@ def asset(ctx, cmd):
                 ground = [o for o in objects if o.name.startswith('Ground')]
                 low, high = measured(ground or objects, ctx.evaluated_depsgraph_get())
                 wide = max(high.x - low.x, high.y - low.y) * unit
+                faces = sum(triangles(o.data) for o in objects if o.type == 'MESH')
                 say, points = audit(ctx, objects, engine)
                 picture = pictures(stage, points, close=close)
                 spots = [o.location * ctx.scene.unit_settings.scale_length for o in objects if not o.parent and not o.name.startswith('Ground')]
@@ -1245,7 +1276,7 @@ def asset(ctx, cmd):
         except ValueError as exc:
             return dict(problem=str(exc))
         job.update(ready=design, engine=engine, say=say, picture=picture)
-        return dict(say=say, picture=picture, near=near, made=made, wide=wide)
+        return dict(say=say, picture=picture, near=near, made=made, wide=wide, faces=faces)
     if act == 'picture':                      # shown to him, whatever becomes of the draft
         require(job.get('picture'), 'There is no picture yet.')
         path = exports() / f'Preview-{secrets.token_hex(3)}.png'
@@ -1273,7 +1304,13 @@ def asset(ctx, cmd):
             obj.select_set(True)
         context.view_layer.objects.active = added[0]
         return f'Added {len(added)} object{"s" if len(added) > 1 else ""}. {say} {result}'
-    return voiced(ctx, dict(make=place))
+    space = viewport(ctx)
+    empty = not any(o.type == 'MESH' and o.visible_get() for o in ctx.scene.objects)
+    done = voiced(ctx, dict(make=place))
+    if space:
+        before = show(space, ctx.selected_objects, ctx.scene.unit_settings.scale_length, empty and not source)
+        group.setdefault('looked', (space, before))
+    return done
 
 
 class VoiceEdit(bpy.types.Operator):
@@ -1347,8 +1384,11 @@ def dispatch(ctx, job):
         require(together(ctx) and cmd.get('mark', group['mark']) == group['mark'] and bpy.ops.ed.undo.poll(),
                 'I cannot safely undo that group. Check Blender’s Undo History.')
         op = group['op']
+        looked = group.get('looked')
         forget()
         require('FINISHED' in bpy.ops.ed.undo('EXEC_DEFAULT', True), 'Blender could not undo the voice edits.')
+        if looked and viewport(ctx) == looked[0]:
+            unshow(*looked)
         ops = ctx.window_manager.operators
         require(not ops or ops[-1].as_pointer() != op, 'I could not verify that undo. Check Undo History.')
         return dict(say='Undid the last group of Blender edits. Exported files stay.')

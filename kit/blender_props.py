@@ -90,6 +90,7 @@ class Palette:
         def color(code):
             return [x / 255 for x in bytes.fromhex(code[:6])]
         links.new(texture('', color), shader['Base Color'])
+        paint = nodes[-1]
         kinds = {c[6:] for c in self.codes}
         shader['Roughness'].default_value = .8
         if kinds & {'m', 'g'}:
@@ -101,6 +102,7 @@ class Palette:
         if 'e' in kinds:
             links.new(texture(' glow', lambda c: color(c) if c[6:] == 'e' else (0, 0, 0)), shader['Emission Color'])
             shader['Emission Strength'].default_value = 1.1
+        nodes.active = paint                  # the Solid view shows the active one
 
 
 class Piece:
@@ -2218,6 +2220,36 @@ def block(p, s):
                   (0, rng.choice((-1, 1)) * rng.uniform(25, 60) if s.kind == 'ice' else rng.uniform(-8, 8), turn), 0)
 
 
+def standing_door(p, s):
+    """A leaf of planks with iron straps and a handle, in its frame. It turns at the hinge."""
+    c, w, d, h = s.colors, s.w, s.d, s.h
+    t, post = p.piece('Frame'), .1 * w
+    round_ = s.kind == 'arched'
+    top = h - post if not round_ else h - w / 2
+    for x in (-1, 1):
+        t.box(post, d, top + (0 if round_ else post * .5), (x * (w - post) / 2, 0, 0), c['frame'], edge=lit(c['frame'], .2))
+    inner = w - 2 * post
+    if round_:
+        out = [(math.cos(a) * w / 2, top + math.sin(a) * w / 2) for a in (math.pi * i / 12 for i in range(13))]
+        t.plate([*out, *[(x * (1 - 2 * post / w), top + (z - top) * (1 - 2 * post / w)) for x, z in reversed(out)]], d, (0, 0, 0), c['frame'], edge=lit(c['frame'], .2))
+    else:
+        t.box(w, d * 1.08, post, (0, 0, top), c['frame'], edge=lit(c['frame'], .2))
+    leaf = p.piece('Door', (-inner / 2, -d * .1, 0))
+    leaf.motion = ('open', 'Z', -min(s.degrees, 170))
+    count, thick = 5, d * .42
+    for i in range(count):
+        a, b = -inner / 2 + inner * i / count, -inner / 2 + inner * (i + 1) / count
+        far = inner / 2 - .004 * w
+        lift = lambda x: top + math.sqrt(max(0, far ** 2 - min(abs(x), far) ** 2)) if round_ else top - .006 * h
+        leaf.plate([(a + .004 * w, .012 * h), (b - .004 * w, .012 * h), (b - .004 * w, lift(b)), ((a + b) / 2, lift((a + b) / 2)), (a + .004 * w, lift(a))] if round_ else
+                   [(a + .004 * w, .012 * h), (b - .004 * w, .012 * h), (b - .004 * w, lift(b)), (a + .004 * w, lift(a))], thick, (0, -d * .1, 0), p.tone(c['wood']), bevel=.004 * w, edge=lit(c['wood'], .2))
+    for z in (.2 * h, .72 * top):             # straps on both sides hold the planks together
+        leaf.box(inner * .94, thick * 1.25, .045 * h, (-.02 * inner, -d * .1, z), c['trim'], bevel=.004 * w, edge=lit(c['trim'], .3))
+    for y in (-1, 1):
+        leaf.lathe([(.035 * w, 0), (.035 * w, .012 * w), (.016 * w, .02 * w), (.016 * w, .05 * w), (.042 * w, .065 * w), (.03 * w, .1 * w), (0, .105 * w)], c['handle'],
+                   (inner * .38, -d * .1 + y * thick * .5, .46 * h), 9, (-90 * y, 0, 0))
+
+
 def bridge(p, s):
     t, c, w, d, h = p.piece('Bridge'), s.colors, s.w, s.d, s.h
     code, n = c['stone'] if s.kind == 'stone' else c['wood'], 12
@@ -3043,6 +3075,7 @@ MODELS = dict(
     bench=kinds(bench, dict(wood='a8703c', trim='4d5261m'), back=((1.6, .55, .9), {}), plain=((1.5, .42, .48), {}), stone=((1.5, .48, .46), dict(wood='9a9ca6'))),
     table=kinds(table, dict(wood='9b6a3c'), long=((1.8, .85, .78), {}), round=((1, 1, .76), {})),
     pond=kinds(pond, dict(water='3f97c8g', stone='8b919c', leaves='5f9e3d', flowers='f2a7c3'), stones=((3.2, 2.7, .34), {}), frozen=((3.2, 2.7, .34), dict(water='bfe3f3g', frozen=True))),
+    door=kinds(standing_door, dict(wood='9b6236', frame='6b4530', trim='4d5261m', handle='d9a441m'), plank=((1.1, .2, 2.2), {}), arched=((1.2, .22, 2.4), {})),
     scroll=kinds(scroll, dict(paper='e3c98f', seal='b8322f', wood='7b4f34', ink='5f4630'), open=((.5, .09, .62), {}), rolled=((.46, .09, .09), {})),
     cone=kinds(cone, dict(body='ee6a24', stripe='f4f1ea'), traffic=((.38, .38, .55), {})),
     block=kinds(block, dict(stone='9fd8f0g'), ice=((1, 1, 1), {}), stone=((1, 1, 1), dict(stone='9a9ca6'))),
@@ -3081,7 +3114,7 @@ MODELS = dict(
 # What a model can do. open and spin move the piece that is made for it, all else moves the whole prop.
 ACTIONS = ('open', 'spin', 'swing', 'thrust', 'hover', 'sway')
 HELD = ('sword', 'axe', 'hammer', 'spear', 'shield', 'staff', 'torch', 'bow', 'scythe')
-OPENS = ('chest', 'crate', 'barrel', 'book', 'house', 'windmill', 'clocktower', 'fence')
+OPENS = ('door', 'chest', 'crate', 'barrel', 'book', 'house', 'windmill', 'clocktower', 'fence')
 WHOLE = ('house', 'windmill', 'clocktower', 'cart', 'stall')
 SCENERY = ('cobble', 'grass', 'sand', 'snow', 'stone', 'none')
 SWITCHES = dict(tree=('snow', 'twisted'), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow', 'front', 'moss'), fence=('gate',), sword=('jewel', 'blade', 'hooked', 'runes'),

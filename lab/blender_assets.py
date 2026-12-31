@@ -106,6 +106,21 @@ mark = request('install', ticket=token, export=False)['mark']
 count = len(ctx.scene.objects)
 request('undo', mark=mark)
 assert len(bpy.context.scene.objects) == count - 2, 'one word takes the whole asset back'
+# Gray in the Solid view and small in the distance is no result for his eyes
+space = next(q for s in bpy.data.screens for q in s.areas if q.type == 'VIEW_3D').spaces.active
+view, look = space.region_3d, space.shading
+look.type, look.color_type = 'SOLID', 'MATERIAL'
+was = view.view_location.copy(), view.view_distance, view.view_rotation.copy()
+with bridge.studio(ctx):
+    made = bridge.assemble(ctx, CHEST)
+    ctx.view_layer.update()
+    shader = made[0].active_material.node_tree
+    assert shader.nodes.active.type == 'TEX_IMAGE' and shader.nodes.active.outputs['Color'].links[0].to_socket.name == 'Base Color'
+    before = bridge.show(space, made, 1, True)
+    assert look.color_type == 'TEXTURE' and .8 < view.view_distance < 3 and abs(view.view_location.z - .27) < .1, (view.view_distance, view.view_location)
+bridge.unshow(space, before)
+assert look.color_type == 'MATERIAL' and all(abs(a - b) < 1e-4 for p, q in zip(was, (view.view_location, view.view_distance, view.view_rotation)) for a, b in zip(p if hasattr(p, '__iter__') else [p], q if hasattr(q, '__iter__') else [q]))
+bridge.unshow(space, bridge.show(space, [original], 1, False))
 print('PASS: preview, install, hinge at the back edge, 110 degrees, export, one undo')
 
 for bad, reason in [(dict(items=[dict(model='car')]), 'no model'), (dict(items=[dict(model='tree', count=500)]), 'count'),

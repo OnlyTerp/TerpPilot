@@ -4,7 +4,7 @@ import re
 
 from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
-from .truth import claims, made_of, parts, proof, shape, sizes, subject as subject_of
+from .truth import HAS, claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
 FORMATS = r'fbx|glb|gltf|obj'
 OTHERS = r'stl|dae|usd[acz]?|blend|3ds|ply|abc|collada'
@@ -43,7 +43,13 @@ VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|g
 BEFORE = re.compile(rf"(?i)^.{{3,160}}?(?:[,;:.!]| and(?= (?:i )?(?:need|want)\b)) *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
 
 
-OPENING = re.compile(r"(?i)^(?:(?:hey|hi|ok(?:ay)?|so|well|um+|terp\w*)[, ]+|(?:would|will|can|could) you (?:please |kindly )?(?:like to )?|please )+")
+FILLER = re.compile(r"(?i)\b(?:u+h+m*|u+m+|e+r+m*|hm+|mm+)\b[,. ]*")
+OPENING = re.compile(r"(?i)^(?:(?:hey|hi|hello|ok(?:ay)?|so|well|now|right|alright|yeah|yes|like|look|listen|you know|terp\w*)[, ]+|(?:would|will|can|could) you (?:(?:please|kindly|maybe|just|quickly|possibly|perhaps) )*(?:like to )?|"
+                     r"(?:i was wondering if|do you think|any chance|maybe) you (?:can|could) |please )+")
+# A new thing, whatever it is called. What belongs to the work in Blender itself is no thing: a camera, a copy, a bevel
+MAKING = r"(?:make|create|build|model|sculpt|design|craft|forge|whip (?:me )?up|cook up|put together)"
+WORKSHOP = r"(?:materials?|shaders?|textures?|cameras?|lights?|suns?|renders?|previews?|animations?|keyframes?|copy|copies|duplicates?|backups?|versions?|variants?|windows?|views?|viewports?|collections?|layers?|modifiers?|uvs?|maps?|unwraps?|rigs?|armatures?|bones?|selections?|groups?|curves?|empt(?:y|ies)|cubes?|planes?|cones?|cylinders?|" \
+           r"(?:uv|ico) spheres?|spheres?|torus|circles?|grids?|holes?|cuts?|loops?|faces?|edges?|vert(?:ex|ices)|bevels?|insets?|files?|folders?|lists?|plans?|names?|changes?|difference|mess|mistakes?|jokes?|songs?|calls?|pictures?|images?|photos?|screenshots?|poems?|reports?|passes?|start|bit|lot|scripts?|add-?ons?)"
 
 
 CHECK = '''CHECK. A 3D asset was put together for a wish. Compare them.
@@ -58,7 +64,7 @@ def wish(text):
     """His sentence, if it asks for something new to be made here. None leaves it to others."""
     if not text or len(text) > 500:
         return None
-    text = OPENING.sub('', text.strip())
+    text = OPENING.sub('', FILLER.sub('', text.strip()))
     text = text.replace('’', "'")
     if not re.match(rf"(?i)(?:{LEAD.pattern[4:]})?{VERB}\b", text):
         text = BEFORE.sub('', text) + ('' if re.search(r'(?i)\b(?:roblox|godot|unity)\b', BEFORE.sub('', text)) else ' for ' + m[1] if (m := re.search(r'(?i)\b(roblox|godot|unity)\b', text)) else '')
@@ -88,7 +94,9 @@ def wish(text):
     if not re.match(rf"(?:{VERB}|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
         return None
     if not target and not re.search(rf'\b(?:blender|game|mesh|3d|low[ -]poly|asset|props?|scene|village|plaza|square|{THING})\b', t):
-        return None
+        new = re.match(rf"{MAKING} (?:me |us )?(?:an?|some|another|\d+) (?!(?:bit|little|lot|touch) (?:\w+er|more|less|to)\b)([\w' -]+?)(?= (?:with|that|which|for|in|on|at|and|whose|out of|made)\b|[,.;]|$)", numbers(t))
+        if not new or re.search(rf'\b{WORKSHOP}$', new[1]):
+            return None
     if re.match(r"(?:i(?:'d| would)? (?:really |just )?)?\w+ (?:this|that|it|my|selected|the|these|those|to (?!have|get|see))\b", t) and not re.match(r'\w+ (?:this|the) scene\b', t):
         return None
     return dict(engine=target[0] if target else '', wear='', export=export)
@@ -215,7 +223,12 @@ def understood(text, order, catalog, again=False):
     named(order, design)
     trimmed(order, design)
     have = '|'.join(words for model, words in THINGS if model in {i.get('model') for i in things[0]})
-    if have:                                  # the same thing a second time, or something he never spoke of
+    own = ' '.join(HAS.get(i.get('model'), '') for i in things[0]).split()      # the bucket of the well, the wheels of the cart
+    if own and things[1]:
+        design['new'] = things[1][:] = [n for n in things[1] if (re.findall('[a-z]+', str(n.get('name', '')).lower()) or [''])[-1].rstrip('s') not in own]
+        if not design['new']:
+            del design['new']
+    if have and things[1]:                    # the same thing a second time, or something he never spoke of
         design['new'] = [n for n in things[1] if not re.search(rf'\b(?:{have})\b', str(n.get('name', '')).lower())
                          and any(w.rstrip('s') in order.lower() for w in re.findall(r'[a-z]{3,}', str(n.get('name', '')).lower())[-1:])]
         if not design['new']:
@@ -285,7 +298,7 @@ def build(addon, window, order, spec):
                 continue
             drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             spoken_for = any(c['role'] == 'size' and subject_of(c, design) == 'place' for c in claims(order))      # he said how large the place is
-            while str(drafted.get('problem')).startswith('No free place') and not spoken_for and (design.get('across') or 24) < 60:
+            while str(drafted.get('problem')).startswith('No free place') and (design.get('across') or 24) < 60:
                 design['across'] = round((design.get('across') or 22) * 1.25)
                 drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             if drafted.get('problem') and not left and design.get('items') and design.get('new'):
@@ -295,7 +308,7 @@ def build(addon, window, order, spec):
                 raise ValueError(drafted['problem'])
             if 'made' not in drafted:
                 raise RuntimeError('Blender still has the old TerpPilot add-on. ' + addon.setup())
-            wrong = proof(order, design, catalog, drafted['made'], drafted['wide'], drafted['near'])
+            wrong = proof(order, design, catalog, drafted['made'], drafted['wide'], drafted['near'], drafted.get('faces', 0))
             for _ in range(3):                # houses that had to shrink: the place grows, if he did not say how large it is
                 if not wrong or design.get('arrange') != 'square' or spoken_for:
                     break
@@ -304,7 +317,7 @@ def build(addon, window, order, spec):
                 if again.get('problem'):
                     drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
                     break
-                better = proof(order, tried, catalog, again['made'], again['wide'], again['near'])
+                better = proof(order, tried, catalog, again['made'], again['wide'], again['near'], again.get('faces', 0))
                 if len(better) >= len(wrong):
                     drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
                     break
