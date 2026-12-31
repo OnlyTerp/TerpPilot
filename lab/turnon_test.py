@@ -325,6 +325,17 @@ class Request(unittest.TestCase):
         self.enterContext(patch.object(blender_setup, 'ready', return_value=False))
         return self.enterContext(patch.object(blender_setup, 'install'))
 
+    def test_its_words_are_read_also_after_the_add_on_was_on(self):
+        import importlib.machinery
+        folder = str(extras.PLACES[0] / 'blender')
+        gone = [n for n in sys.modules if n.split('.')[0] == '_blender_words']
+        turnon.blender.cache_clear()
+        with patch.dict(sys.modules), patch.dict(sys.path_importer_cache, {folder: importlib.machinery.FileFinder(folder, (extras.Source, ['.py']))}):
+            for n in gone:
+                del sys.modules[n]
+            self.assertEqual(turnon.match('Add a cone', window('blender.exe')), 'blender')
+            self.assertEqual(turnon.match('Can you model a small wooden well', window('blender.exe')), 'blender')
+
     def test_blender_combined_card(self):
         install = self.blender()
         text = 'Move the selected mesh left by 4 units.'
