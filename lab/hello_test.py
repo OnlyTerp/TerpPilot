@@ -337,7 +337,7 @@ def tongues(server, only=()):
         elsewhere = lambda self, *a: None
     tube = page("https://www.youtube.com/", [("Hyperlink", "One", "https://www.youtube.com/watch?v=aaaaaaa"), ("Hyperlink", "Two", "https://www.youtube.com/watch?v=bbbbbbb")])
     tube.tabs = [dict(id=9, label="YouTube", selected=True, role="TabItem")]
-    known = {x for some in hello.IDEAS.values() for x in some} | {x for _, x in hello.ANYWHERE + hello.SURE} | {hello.BROWSER}
+    known = {x for some in hello.IDEAS.values() for x in some} | {x for _, x in hello.ANYWHERE + hello.SURE} | {hello.BROWSER, hello.FIRST, hello.GAME}
     hit = lambda x: (f := reflex.find(x, tube, desktop=Desktop())) and (f.kind, None if reflex.HUNT.match(reflex.plain(x)) else f.value)
     whole = tongue.ALL["de"]["hello"]
     asked = dict(es=("¿Qué puedes hacer?", "Ayuda", "¿Y ahora qué?", "¿Cómo funciona esto?", "Enséñame otra vez la introducción"), de=("Was kannst du?", "Hilfe!", "Was jetzt?", "Wie funktioniert das?", "Führ mich noch mal herum"),
@@ -348,9 +348,9 @@ def tongues(server, only=()):
             tongue.use("en"); w = d.get("hello", {}); at = [0]; h = host(); H = Hello(h); H.begin(lambda: at[0], None); H.closed.set()
             check(f"{c}: has the same as the others", {k: set(v) if isinstance(v, dict) else 0 for k, v in w.items()} == {k: set(v) if isinstance(v, dict) else 0 for k, v in whole.items()} and all(v.count("{}") == whole["lines"][k].count("{}") for k, v in w["lines"].items()))
             check(f"{c}: only things that are offered", set(w["try"]) <= known and {hello.BROWSER, *(x for _, x in hello.SURE)} <= set(w["try"]), set(w["try"]) - known)
-            easy = {x: hit(x) for x in w["try"] if hello.short(x) and x != "take a screenshot"}
+            easy = {x: hit(x) for x in w["try"] if hello.short(x) and x not in ("take a screenshot", hello.FIRST)}
             tongue.use(c)
-            check(f"{c}: every short one does the same as the English one", all(hit(tongue.en(w["try"][x])) == v and v for x, v in easy.items()) and tongue.en(w["try"]["take a screenshot"]) == "take a screenshot",
+            check(f"{c}: every short one does the same as the English one", all(hit(tongue.en(w["try"][x])) == v and v for x, v in easy.items()) and all(tongue.en(w["try"][x]) == x for x in ("take a screenshot", hello.FIRST, hello.GAME)),
                   [(x, w["try"][x], v, hit(tongue.en(w["try"][x]))) for x, v in easy.items() if hit(tongue.en(w["try"][x])) != v])
             check(f"{c}: they fit on the bar", max(map(len, w["try"].values())) <= 42, max(w["try"].values(), key=len))
             check(f"{c}: none of the questions is a command or a stop", not [x for k in ("help", "more", "new", "around", "skip") for x in hello.ways(c, k) if tongue.en(x) != x or tongue.stops(x)], [x for k in ("help", "more", "new", "around", "skip") for x in hello.ways(c, k) if tongue.en(x) != x])
@@ -359,7 +359,7 @@ def tongues(server, only=()):
             check(f"{c}: also by its name", c != "de" or asking(H, "Hey Terp, was kannst du?").get("act") == "ideas"); check(f"{c}: English still works", asking(H, "what can you do"))
             a, b = H.serve(dict(do="hello", act="ideas"), None), H.serve(dict(do="hello", act="more"), None); print("  ", a, "\n  ", b)
             check(f"{c}: the answer is in his language", w["try"]["open YouTube"] in a and a != b and not any(f"\u201c{x}" in a + b for x, own in w["try"].items() if own != x), a)
-            H.clicked(dict(t="open")); check(f"{c}: the welcome and the tip too", w["try"]["open YouTube"] in h.said_[0] and h.said_[0].startswith(w["lines"]["hi"][:8]) and h.pushed[0]["text"] == w["try"]["open YouTube"], h.said_)
+            H.clicked(dict(t="open")); check(f"{c}: the welcome and the tip too", w["try"][hello.FIRST] in h.said_[0] and h.said_[0].startswith(w["lines"]["hi"][:8]) and h.pushed[0]["text"] == w["try"][hello.FIRST], h.said_)
             H.noted(w["try"]["open YouTube"], dict(status="done", steps=[])); check(f"{c}: doing it counts", H.lesson())
             at[0] = 3; check(f"{c}: later 'what now' is no question about it", c not in asked or not asking(H, asked[c][2]))
     finally: tongue.use("en")

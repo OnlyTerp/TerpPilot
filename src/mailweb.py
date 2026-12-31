@@ -1518,7 +1518,9 @@ class Mailweb:
         return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean(sender(m["label"])))]
 
     def marked(self, window):
-        """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open."""
+        """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open. In a mail program its list says only which folder is open."""
+        if program := self.app.of(window):
+            return [clean(f"{m.name or m.mail}: {m.subject}") for m in program.chosen()]
         if not hasattr(window, "tap") or not base(getattr(window, "url", "") or "") or not window.doc:
             return []
         a, google = page.client(), site(window.url)[0] == "google"

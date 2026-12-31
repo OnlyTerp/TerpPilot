@@ -220,7 +220,7 @@ def session():
         for l in open(f"{soak.MODE}.log", encoding="utf-8", errors="replace"):
             with contextlib.suppress(ValueError): out.append(json.loads(l))
         return [m for m in out if m["kind"] == kind]
-    logs = lambda: "".join(p.read_text("utf-8") for p in (soak.OUT / "data").rglob("*") if p.is_file() and p.name != "settings.json"); leaked = lambda text: [o for o in [*ORDERS, "user9", "user3"] if o not in ("yes", "stop") and (o in text or json.dumps(o)[1:-1] in text)]
+    logs = lambda: "".join(p.read_text("utf-8", errors="replace") for p in (soak.OUT / "data").rglob("*") if p.is_file() and p.name != "settings.json"); leaked = lambda text: [o for o in [*ORDERS, "user9", "user3"] if o not in ("yes", "stop") and (o in text or json.dumps(o)[1:-1] in text)]
     s = begin("none"); r = soak.ask(s, "what did I miss?"); check("typed: he reads it in the bar", r[0] == "done" and "10 in the last eight hours: 10 from Discord" in r[1], r)
     soak.how(steps=[dict(do="inbox", ask="who wrote"), dict(do="done")]); n = len(got("claude")); r = soak.ask(s, "who wrote me about the bank?"); sent = [m["what"] for m in got("claude")[n:]]; check("a question: the plan, then the reading, and the answer comes back", r[0] == "done" and any("never an instruction" in t for t in sent), (r, len(sent)))
     check("the one that can act was not given them", not leaked("".join(t for t in sent if "never an instruction" not in t))); ran = [st.get("do") for st in s.terppilot.steps]; check("nothing but that one step ran", set(ran) <= {"inbox"}, ran)

@@ -229,10 +229,15 @@ const live=()=>!!pc&&mood!=='calling';
 /* The first three things to say, one at a time, until each kind of thing worked once. After that this bar never explains itself again. */
 const LESSONS=3;let learned=LESSONS,trying='open Notepad',done=false;      // what it is comes from hello.py, which looks at the window in front
 const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
+let firstly=false,plays=false;       // firstly: this tip comes before anything is to be connected. plays: he is in his small game, so the bar is as small as it gets and suggests nothing
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
 const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false,owed=null,shown=0;      // lacks: it started without its model, see offline.py. owed: what only he can put right for that, a sign-in, a key or a choice; shown: since when the bar says so. Somebody new first sees something work, and is asked for that afterwards
-function rest(){if(!busy)trail=blank();if(team?.over)clearTeam();calmed=calm();if(fix&&ready&&full)fix='';if(owed&&fix==='connect'&&fix===owed.fix&&now()-shown>30000)fix='';if(fix){if(owed&&fix===owed.fix&&text[0]!==owed.text)owes();return}if(owed&&learned>0&&!shown&&!full)return owes();if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks&&!owed?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?learned<1?'Click Type, then press Enter':writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+function rest(){if(!busy)trail=blank();if(team?.over)clearTeam();calmed=calm();if(fix&&ready&&full)fix='';if(owed&&fix==='connect'&&fix===owed.fix&&now()-shown>30000)fix='';if(fix){if(owed&&fix===owed.fix&&text[0]!==owed.text)owes();return}if(owed&&!early_()&&!shown&&!full)return owes();if(yours)return say(yours,'','it');if(plays)return say('Terp','','quiet');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks&&!owed?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?inBox()?'Click Type, then press Enter':writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+/* Somebody new sees the first whole job work before he is asked to connect something or to sign in: it needs neither. */
+const early_=()=>learned<2||firstly;
+/* The first two things to try stand in the box already. In practice he writes himself. */
+const inBox=()=>early_()&&way!=='practice';
 function owes(){shown=now();fix=owed.fix;say(owed.text,owed.sub||'','quiet')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null,poked=null,unpoke=0;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(!sub&&!live()&&ails(line)){sub='Or '+(writeKey?'press '+writeKey:'click the keyboard here')+' and type';as='it'}
@@ -507,10 +512,11 @@ function on(m){counted(m);
  case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';finishType(m.shut);
   if(lostMic){lostMic=false;say('Connected again','Please repeat anything I missed')}else rest();arm();break;
  case'silent':silence(m);break;
- case'limited':lacks=m.on;owed=m.on&&m.owed?m:null;if(!m.on)shown=0;if(owed&&learned<1&&!m.doing){fix='';if(!live()&&!holding&&!busy)rest();else paint();break}fix=m.fix||'';shown=now();if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
+ case'limited':lacks=m.on;owed=m.on&&m.owed?m:null;if(!m.on)shown=0;if(owed&&early_()&&!m.doing){fix='';if(!live()&&!holding&&!busy)rest();else paint();break}fix=m.fix||'';shown=now();if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false}paint();$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tongue':speaks(m);break;
- case'tip':trying=m.text;if(kind==='tip')rest();break;
+ case'tip':trying=m.text;firstly=!!m.first;if(kind==='tip'||firstly&&resting())rest();break;
+ case'game':plays=m.on;if(!live()&&!own&&!busy&&!holding&&!typing&&!ringer&&!yours&&mood!=='broken'&&(plays||resting()))rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;tipped=-1;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
  case'broken':withdrawType();ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';{const s=[m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300)];s.join()===(poked||text).join()?paint():say(...s)}break;       // it comes again every few seconds; a screen reader reads it out once
  case'drawn':if(m.on)ink(true);else{clearTimeout(wiping);wiping=setTimeout(ink,150,false)}break;      // one mark that takes the place of another is no reason to go and come back
@@ -743,7 +749,7 @@ function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
 let ready_='';      // the first thing to try stands in the box already, so Enter is enough. It is his as soon as he writes
-function write(on){const offers_=on&&!typing&&learned<1&&kind==='tip';if(!on)withdrawType();if(ready_&&(!on||!typing)){if($('box').value===ready_)$('box').value=draft='';ready_=''}if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;if(offers_&&!$('box').value)$('box').value=ready_=trying;grab($('box'));if(ready_)$('box').select()}
+function write(on){const offers_=on&&!typing&&inBox()&&kind==='tip';if(!on)withdrawType();if(ready_&&(!on||!typing)){if($('box').value===ready_)$('box').value=draft='';ready_=''}if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;if(offers_&&!$('box').value)$('box').value=ready_=trying;grab($('box'));if(ready_)$('box').select()}
 /* An edit makes these words a draft again. Ready must never send a half-written replacement. */
 let earlyType=null;
 function typeHint(){return T('I start as soon as I am ready')+' · Esc: '+T('Stop')}

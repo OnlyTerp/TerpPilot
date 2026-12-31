@@ -3554,7 +3554,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         job = self.host.terppilot
         goal = getattr(job, "goal", "").strip()
         clause = step.clause.strip() if isinstance(step, FilenameSearch) else ""
-        if not clause or getattr(job, "guest", False) or (self.host.said or "").partition(" user:")[0].strip() != goal:
+        if not clause or getattr(job, "guest", False) or (self.host.said or "").partition(" user:")[0].strip() not in (goal, clause):         # the clause alone while the parts of his request are done one after the other
             raise Trouble("Ask to search your computer for a filename.")
         # The quick runner removes chatter and splits the owner's request.
         # Only its final clause can supply the search, never a substring.
@@ -3921,7 +3921,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 name = self.rename_one(step, paths[0], step.to)
                 return f"Renamed {os.path.basename(paths[0])} to {name}."
             folder = fileproof.destination(self.files, step.to, source)
-            if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.order):
+            # Like a found file, a directly named one may go into a new child
+            # of a usual folder. transfer asks first and keeps the folder for Undo.
+            if not folder.is_dir() and (step.how == "unzip" or not any(folder.parent in roots for roots in self.files.places.values())):
+                raise Trouble("Please choose a local folder of your own.")
+            if tidy.windows_own(folder) or envelope.away(folder, self.host.order):
                 raise Trouble("Please choose a local folder of your own.")
             if set(step.resolve()) != set(paths):
                 raise Trouble("The files changed, so I left them alone.")

@@ -121,6 +121,7 @@ more = { "un" = 1, "o" = 1, "una" = 1, "două" = 2, "unșpe" = 11, "doișpe" = 1
 "filă nouă" = "new tab"
 
 [ro.do]
+"make me a small game" = ["(fă-mi|creează-mi) un joc (mic|simplu)"]
 "change {x} to {words} in this text" = ["(schimbă|schimba|înlocuiește|înlocui|modifică|modifica) {x} (în|cu|la) {words} în acest text"]
 "replace {x} with {words}" = ["(înlocuiește|înlocui|schimbă|schimba) {x} (cu|în) {words}"]
 "press enter" = ["apasă [tasta |pe ]enter"]
@@ -298,6 +299,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Iată jocul tău. Apasă Spațiu sau dă clic ca să joci. Ca să-l schimbi, spune de exemplu „fă stelele mai rapide”."
 "I can't take this back." = "Asta nu o pot anula."
 "Should I save it under another name?" = "Să-l salvez sub alt nume?"
 "Which name should I use?" = "Ce nume să folosesc?"
@@ -817,6 +819,10 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"The page and your words go to {}" = "Pagina și cuvintele tale merg la {}"
+"Nothing leaves this PC" = "Nimic nu pleacă de pe acest PC"
+"Make a small game in a new folder and start it in your browser" = "Să pun un joc mic într-un dosar nou și să-l pornesc în browser"
+"It is ready-made. Nothing leaves this PC." = "Este deja gata făcut. Nimic nu pleacă de pe acest PC."
 "Play {} on W in {}" = "Redă {} cu W în {}"
 "Discard unsaved changes and restore the version on disk" = "Renunțarea la modificările nesalvate și revenirea la versiunea de pe disc"
 "Create {} beside {}" = "Crearea {} lângă {}"
@@ -1532,6 +1538,8 @@ example = "De exemplu: {}. Sau întreabă ce pot face."
 easy = "Ceva ușor pentru început: „{}”."
 
 [ro.hello.try]
+"open Notepad" = "deschide Notepad"
+"make me a small game" = "fă-mi un joc mic"
 "open YouTube" = "deschide YouTube"
 "play the second video" = "pune al doilea clip"
 "search for lofi beats" = "caută pe net lofi"

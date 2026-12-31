@@ -89,7 +89,7 @@ def anywhere():
 
 def chosen():
     """Exercise the three real shortcut loops with in-memory queues and settings."""
-    messages, threads, used, tried, notes = {}, [], {}, [], []
+    messages, threads, used, tried, notes, board = {}, [], {}, [], [], {}         # board: the two keys that he never chose, kept apart from his
     saved = dict(callkey="", typekey="", hold="Ctrl+Alt+D", answer="usual", press="F9", hand=True, phone=False, record=False)
     layout, taken = {}, set()
     def layouts(n, out):
@@ -103,8 +103,13 @@ def chosen():
         return 1
     def register(hwnd, number, mods, code):
         letter = chr(code)
+        if mods & 4 or threading.current_thread() in threads[2:4]:
+            letter = "shift " * (mods & 4 > 0) + letter
+            if letter in taken or letter in used.values() or letter in board.values(): return 0
+            board[threading.get_native_id(), number] = letter
+            return 1
         tried.append(letter)
-        if letter in taken or letter in used.values(): return 0
+        if letter in taken or letter in used.values() or letter in board.values(): return 0
         used[threading.get_native_id(), number] = letter
         return 1
     def peek(*a):
@@ -117,7 +122,8 @@ def chosen():
         for q in messages.values(): q.put((0, 0))
         for thread in threads: thread.join(1)
         assert not any(t.is_alive() for t in threads)
-        messages.clear(); threads.clear(); used.clear(); tried.clear(); notes.clear()
+        messages.clear(); threads.clear(); used.clear(); tried.clear(); notes.clear(); board.clear()
+    both = lambda s: {x: s.keys[x] for x in ("name", "write")}
     def start():
         stop()
         s = app.Server.__new__(app.Server)
@@ -128,7 +134,7 @@ def chosen():
         s.shortcuts(lambda what: None); s.start_hold()
         return s
     win = Fake(GetKeyboardLayoutList=layouts, MapVirtualKeyExW=lambda *a: 38, ToUnicodeEx=writes,
-               RegisterHotKey=register, UnregisterHotKey=lambda h, number: used.pop((threading.get_native_id(), number)),
+               RegisterHotKey=register, UnregisterHotKey=lambda h, number: (board if (threading.get_native_id(), number) in board else used).pop((threading.get_native_id(), number)),
                PeekMessageW=peek, GetMessageW=read, PostThreadMessageW=lambda tid, msg, ticket, _: messages[tid].put((msg, ticket)) or 1)
     with instead(ctypes.windll, user32=win), instead(native, u=win, k=Fake(GetCurrentThreadId=threading.get_native_id)), \
          instead(app.pc, keep=lambda path, text: saved.update(json.loads(text))), instead(app.gaming, wants={}, live={}), instead(app.access, beside=Fake()):
@@ -137,6 +143,7 @@ def chosen():
             s.set(callkey="Q", typekey="E", hold="Ctrl+Alt+A")
             choices = saved.copy()
             check("three explicit choices on a clear layout", set(used.values()) == set("QEA") and not s.current_settings()["keyissues"], used)
+            check("the key of the board gave way to his dictation key", s.keys["agents"] == "Ctrl + Alt + B" and "A" not in board.values(), (s.keys, board))
             taken.update("QEA")
             s = start()
             before = used.copy()
@@ -160,7 +167,7 @@ def chosen():
             s = start()
             shown = s.current_settings()
             check("on restart the second layout protects custom keys and defaults before registration", tried == ["J", "H", "G"] and set(used.values()) == set("JHG"), tried)
-            check("the panel gets active keys and explanations", s.keys == dict(name="Ctrl + Alt + J", write="Ctrl + Alt + H") and shown["activehold"] == "Ctrl+Alt+G" and
+            check("the panel gets active keys and explanations", both(s) == dict(name="Ctrl + Alt + J", write="Ctrl + Alt + H") and shown["activehold"] == "Ctrl+Alt+G" and
                   set(shown["keyissues"]) == {"callkey", "typekey", "hold"} and all("AltGr" in why for why in shown["keyissues"].values()), shown)
             before = used.copy()
             s.set(callkey="L", typekey="K", hold="Alt+Ctrl+D")
@@ -177,7 +184,7 @@ def chosen():
             taken.update("JHG")
             s = start()
             shown = s.current_settings()
-            check("no safe fallback free is explicit for all three", not used and tried == ["J", "H", "G"] and s.keys == dict(name="", write="") and
+            check("no safe fallback free is explicit for all three", not used and tried == ["J", "H", "G"] and both(s) == dict(name="", write="") and
                   shown["activehold"] == "" and all("No shortcut" in shown["keyissues"][k] for k in ("callkey", "typekey", "hold")), shown)
             layout.clear()
             s = start()
@@ -196,9 +203,9 @@ def chosen():
             with instead(win, RegisterHotKey=release_after_attempt):
                 s = start()
             check("the typing fallback leaves a just-freed saved call key alone",
-                  s.keys == dict(name="Ctrl + Alt + L", write="Ctrl + Alt + H") and tried.count("K") == 1, tried)
+                  both(s) == dict(name="Ctrl + Alt + L", write="Ctrl + Alt + H") and tried.count("K") == 1, tried)
             s.set(callkey="K")
-            check("the saved call key works on retry", s.keys == dict(name="Ctrl + Alt + K", write="Ctrl + Alt + H") and set(used.values()) == set("KHD"), used)
+            check("the saved call key works on retry", both(s) == dict(name="Ctrl + Alt + K", write="Ctrl + Alt + H") and set(used.values()) == set("KHD"), used)
         finally:
             stop()
 

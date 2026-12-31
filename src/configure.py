@@ -671,8 +671,13 @@ class Back(Exception):
     """He wants to choose something else than a model of his own after all."""
 
 
+class Later(Exception):
+    """No model runs, and he does not want to wait for one."""
+
+
 def found_at(a):
-    """The address of a server, and its models. While there is none, he hears what is missing, and gets time to do it."""
+    """The address of a server, and its models. While there is none, he hears what is missing, and gets time to do it. Nobody is kept here: with nothing after one more look it starts without a model."""
+    waited = False
     while True:
         shut = ""                               # the address of a server that wants a key, or another one
         if a.address and private_address(a.address):
@@ -723,9 +728,14 @@ def found_at(a):
             stop(text)
         print(f"\n    {text}")
         back = getattr(a, "back", False)            # only where the setup asked who should think
-        said = typed(f"    Then press Enter, and I look again. {'Type a new address or type here to look on this PC instead.' if a.address else 'Is the model on another PC? Type the address of that one.'}{' Type back to choose something else.' if back else ''} Ctrl+C stops: ")
+        if back and waited:
+            print("    Then TerpPilot starts without it: short commands work already. Once your model runs, choose it in the settings, under Planning")
+            raise Later
+        after = "Then press Enter, and I look again. Still nothing? Then TerpPilot starts without a model for now, and you connect it later." if back else "Then press Enter, and I look again."
+        said = typed(f"    {after} {'Type a new address or type here to look on this PC instead.' if a.address else 'Is the model on another PC? Type the address of that one.'}{' Type back to choose something else.' if back else ''} Ctrl+C stops: ")
         if back and said.lower() == "back":
             raise Back
+        waited = not said
         if said.lower() == "here":
             a.address = ""
         elif said and not re.fullmatch(rf"{YES}|{NO[4:]}|\d+", said):         # a yes or a number is no address: he would never get away from it again
@@ -1653,6 +1663,10 @@ def setup(a):
             previous = now if explicit or not now else {k: v for k, v in now.items() if k != "effort"}
             table = dict(was) if same else local(a, previous) if brain == "local" else (picked or api(a, now)) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
             break
+        except Later:
+            named.update(brain="none", model="", address="", key="")
+            verify, chosen = None, None
+            a = argparse.Namespace(**named)
         except Back:
             if first and named["brain"] == "local":           # he had chosen it in the picker, and chooses again here
                 named["brain"], verify, chosen = "", None, None
