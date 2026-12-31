@@ -306,6 +306,14 @@ def before_effect(pilot):
         check()
 
 
+def same(was, look, why, then="nothing was done"):
+    """His yes is for what stood on the card and for nothing else. Right before the act the thing is found again, and it is that very one, or nothing is done and he hears why.
+    was: what the card was made from; look: finds it as it is now. A thing is told by what makes it that one: the number of a mail with its folder, the bytes of a file, the address and sender of a page."""
+    import pc
+    if look() != was:
+        raise pc.Trouble(f"{why}, so {then}")
+
+
 def still_wanted(pilot, since):
     """The very last look before something goes out for good that took a while on its way, such as a mail whose files are uploaded: what he has said since then and is not surely another order holds it."""
     import json

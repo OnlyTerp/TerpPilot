@@ -113,6 +113,17 @@ class Arrival(unittest.TestCase):
         self.assertEqual(self.quick(goal)['status'], 'done')
         self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
 
+    def test_a_place_without_how_is_never_an_open(self):
+        self.r.L.order = self.r.L.spoken = 'Move pines.txt to the desktop'
+        with patch.object(self.s, 'open') as opened:
+            self.s.do_file(dict(to='desktop'), self.w)
+            self.assertEqual((self.dest.read_bytes(), self.file.exists()), (b'forest', False))
+            self.r.L.order = self.r.L.spoken = 'What does pines.txt say'
+            self.s.found = [str(self.dest)]
+            with self.assertRaisesRegex(system.Trouble, 'needs "how"'):
+                self.s.do_file(dict(to='pictures'), self.w)
+        opened.assert_not_called()
+
     def test_changed_destination_is_checked_before_any_transfer(self):
         self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads... actually, put it on the desktop instead.'
         with self.assertRaises(system.Trouble):

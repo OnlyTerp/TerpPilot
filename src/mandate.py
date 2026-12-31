@@ -129,6 +129,8 @@ def can(step, part=None):
     act = act_of(step)
     if do not in TABLE:
         return ("note" if act in WRITES else LOOK) if do in SHIPPED else "any" if isinstance(part, extras.Extra) else None
+    if do == "blender" and step.get("words") == "export selection for game":          # a copy for his open level. The helper itself does it only when he ordered that
+        return "edit"
     if do in ("roblox", "blender") and not act:
         first = (words.clean(str(step.get("words") or "")) or [""])[0]
         return "game" if do == "roblox" and first in ("play", "run", "test", "start") else "export" if do == "blender" and first == "export" else "edit"

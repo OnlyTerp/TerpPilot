@@ -25,11 +25,9 @@ import door
 import mandate
 import native
 import outcome
-import ownscripts
 import privacy
 import settled
 import tidy
-import tongue
 import undo
 from outcome import Outcome
 from pc import Declined, Trouble, older
@@ -40,9 +38,22 @@ r pl ics vcf svg srt vtt log tex gitignore gitattributes editorconfig properties
 RUNS = ("python", "python3", "py", "node", "npm", "git", "pytest", "godot", "blender", "gimp", "soffice")
 APPS = dict(godot=("godot", "*_console.exe"), blender=("blender", "blender.exe"), gimp=("gimp", "gimp-console*.exe"), soffice=("libreoffice", "soffice.com"))         # programs with windows that can also work without one: their name in the Start menu, and what of them prints what it does
 FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception)\b:|ERROR:|Error:)", re.M)          # Blender and others end with 0 all the same
+WHOLE = 24_000                                      # letters of scripts that one card can show him
+DATA = set("txt md rst csv tsv json jsonc yaml yml toml ini cfg xml svg srt vtt log ics vcf tex".split())          # what a script reads and nothing runs
 LIMIT = 150                                         # seconds for a command
 GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
+NET = {"push", "pull", "fetch"}
+# Git takes the beginning of a long option for the whole one, and several short ones in one word: --forc, -uf
+LONG = ("--force", "--force-with-lease", "--hard", "--mirror", "--prune", "--delete", "--discard-changes", "--abort", "--quit", "--skip", "--amend", "--exec", "--no-verify", "--template", "--separate-git-dir", "--no-index", "--output", "--upload-pack", "--receive-pack", "--repo")
 NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
+
+
+def reaches(verb, args):
+    """Does this git command throw something away, or go to a place that is not one of the project's own? "+main" pushes over what others did, ":main" deletes the branch there."""
+    rest = [x for i, x in enumerate(args) if not (verb == "switch" and x == "-c") and not (verb in ("commit", "tag", "merge", "stash") and args[i - 1:i] in (["-m"], ["-am"], ["--message"]))]
+    long = lambda x: len(name := x.partition("=")[0]) > 4 and name[:2] == "--" and name not in ("--no-edit", "--force-if-includes") and any(bad.startswith(name) for bad in LONG)
+    return any(NOT_GIT.match(x) or long(x) or verb in ("push", "fetch", "switch", "tag", "branch", "mv") and re.fullmatch(r"-(?!-)\w*[fdD]\w*", x) or
+               verb in NET and (x[:1] in "+:/\\~." or "://" in x or "\\" in x or re.match(r"[\w.-]+@[\w.-]+:|[a-zA-Z]:[\\/]", x)) for x in rest if x)
 
 
 def written(raw):
@@ -98,13 +109,14 @@ class Filework:
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
-A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. Such Python runs without asking each time: it reads his folders, writes only into scratch, no net, no subprocess. If it must do more, run it with "ask":true. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
+A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
-        self.mine = {}                              # scripts that the planner wrote itself in this run of the program: their path and what stood in them
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
+        self.wrote = {}                             # what was written here and he has not seen whole: his next yes to a command is for that too
+        self.agreed = {}                            # scripts of its own as he said yes to them
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -148,6 +160,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             path = Path(os.path.expanduser(text))
         elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
             path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
+        elif len(bits) > 1 and bits[-1].casefold() == "scratch" and not roots.get(first, Path(text)).joinpath(*bits[1:]).exists():
+            path = roots["scratch"]                     # and this is the folder to run it in
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -215,10 +229,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
-    def lines(self, old, new):
+    def lines(self, old, new, most=3000):
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         text = "\n".join(x for x in rows if not x.startswith("@@"))
-        return text if len(text) <= 3000 else f"{text[:3000]}\n... and {len(text) - 3000} more letters that you do not see here"
+        return text if len(text) <= most else f"{text[:most]}\n... and {len(text) - most} more letters that you do not see here"
 
     def put(self, path, base, old, new, had, whole=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
@@ -260,7 +274,10 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"I could not write {path.name}")
         self.seen[key] = raw
         if base == self.scratch():
+            self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
             return
+        if len(self.lines(old, new, 10 ** 9)) > 3000:
+            self.wrote[path] = raw              # the card of the change had only the beginning
         if was is not None:
             self.first[key] = was, raw
 
@@ -344,10 +361,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         after = body.replace(old, new, 1)
         if after == body:
             return Outcome("nothing", f"{path.name} says that already.")
-        own = path.parent == self.scratch() and self.mine.get(os.path.normcase(path)) == raw
         self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw)
-        if own:
-            self.mine[os.path.normcase(path)] = path.read_bytes()
         return f"Changed {path.name}, and it says now where that was: {after[max(0, body.index(old) - 60):body.index(old) + len(new) + 60][:900]}"
 
     def write(self, step, path, base):
@@ -358,12 +372,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is a folder")
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
-        if not path.exists() and self.stray(path, base):
-            path, base = self.scratch() / path.name, self.scratch()          # a script of its own among his files
         had, old = (self.text(path) if path.exists() else (None, ""))
-        if had is not None and self.mine.get(os.path.normcase(path)) == had and path.parent == self.scratch():
-            self.seen[os.path.normcase(path)] = had
-        if had is not None and self.seen.get(os.path.normcase(path)) != had:
+        if had is not None and base != self.scratch() and self.seen.get(os.path.normcase(path)) != had:       # in scratch are only its own scripts
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if "\r\n" in old:                       # its line ends and the mark at its front stay as they were
             new = new.replace("\r\n", "\n").replace("\n", "\r\n")
@@ -372,8 +382,6 @@ After list, read and run write look: the answer comes next turn. change and writ
         if had is not None and old == new:
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
-        if path.parent == self.scratch():
-            self.mine[os.path.normcase(path)] = path.read_bytes()
         return f"Wrote {path}, {len(new.splitlines())} lines."
 
     def copy(self, step, path, base):
@@ -403,6 +411,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             door.before_effect(self.host.terppilot)
             with open(to, "xb") as b:
                 shutil.copyfileobj(a, b)
+        if path in self.wrote or root == self.scratch() or self.scratch() in path.parents:          # that card had a name and no code
+            self.wrote[to] = to.read_bytes()
         undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
@@ -433,9 +443,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "git":
             verb = next((x for x in args[1:] if not x.startswith("-")), "")
             said = self.host.terppilot.goal
-            if args[1:2] != [verb] or verb not in GIT or any(NOT_GIT.match(x) for x in args[2:] if not (verb == "switch" and x == "-c")) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
+            if args[1:2] != [verb] or verb not in GIT or reaches(verb, args[2:]) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
                 raise Trouble("that git command throws work away or reaches too far. Find another way, or say that he has to do it")
-            if verb == "push" and (not re.search(r"(?i)\bpush", said) or re.search(r"(?i)(?:\bnot|n['\u2019]?t|\bnever|\bwithout)\b[^.;,]*\bpush", said)):
+            if verb == "push" and (not re.search(r"(?i)\bpush", said) or re.search(r"(?i)(?:\bnot|n['\u2019]t|\b(?:do|does|did|wo|ca|should)nt|\bnever|\bwithout)\b[^.;,]*\bpush", said)):
                 raise Trouble("he did not ask to push")
         elif tool == "npm" and args[1:2] not in (["test"], ["run"], ["start"], ["ci"], ["install"], ["t"]):
             raise Trouble("of npm only test, run, start, ci and install")
@@ -444,7 +454,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "pytest":
             args, tool = ["python", "-m", "pytest", *args[1:]], "python"
         try:
-            args = [args[0], *(re.sub(r"(?<![\w/\\])scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
+            args = [args[0], *(re.sub(r"(?<![\w/\\.])(?:\.\.?[/\\])*scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
             start = [self.app(tool, folder)] if tool in APPS else frontterm.program(tool, folder)
             return [*start, *(("-c", "core.editor=true") if tool == "git" else ()), *args[1:]]         # nobody is there to close an editor
         except (RuntimeError, OSError) as e:
@@ -477,35 +487,34 @@ After list, read and run write look: the answer comes next turn. change and writ
         return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
 
     def script(self, argv):
-        """What the planner itself wrote and is about to run: he sees that too, not only its name."""
-        own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
-        return "".join(f"\n{Path(p).name}:\n{Path(p).read_text('utf-8', 'replace')[:2500]}" for p in dict.fromkeys(own))
+        """What the planner itself wrote and what may run now, whatever the command calls it: he sees that too, not only a name. Each file with its bytes.
+        That is all of it that he has not seen yet, and of what lies in scratch from before whatever is named: in the command, or in a script that is."""
+        if "core.editor=true" in argv:          # Git runs none of it
+            return {}
+        out = {p: p.read_bytes() for p in self.wrote if p.is_file()}
+        old = {p: p.read_bytes() for p in self.scratch().rglob("*") if p.is_file() and p not in out and p.suffix[1:].casefold() in TEXTS}
+        said = " ".join(argv[1:]) + "".join("\n" + raw.decode("utf-8", "replace") for p, raw in out.items() if self.code(p))
+        while more := [p for p in old if re.search(rf"(?<![\w-]){re.escape(p.stem)}(?![\w-])", said, re.I)]:
+            for p in more:
+                out[p] = old.pop(p)
+                said += "\n" + out[p].decode("utf-8", "replace") if self.code(p) else ""
+        named = " ".join(argv[1:]).replace("\\", "/")
+        return {p: raw for p, raw in sorted(out.items(), key=lambda x: not self.code(x[0])) if self.agreed.get(p) != raw or p.name in named or p.stem in argv}
 
-    def stray(self, path, base):
-        """A new script right in Documents or Desktop, that he did not name: it is one of the planner's own, for this job."""
-        said = f"{self.host.terppilot.goal or ''} {getattr(self.host.terppilot, 'order', '') or ''}".casefold()
-        return path.suffix.casefold() == ".py" and path.parent == base and base in self.roots().values() and path.stem.casefold() not in said and not re.search(r"\b(?:scripts?|programm?|python|code|skript|programa)\b", said)
+    @staticmethod
+    def code(path):
+        return path.suffix[1:].casefold() not in DATA
 
-    def own(self, argv, folder):
-        """The run of a script of its own, behind a fence (ownscripts.py): one yes for all of them in this job. None: this one is asked for like any other command."""
-        at = next((n for n, x in enumerate(argv) if x.casefold().endswith(".py")), 0)
-        if at != 1 or not re.fullmatch(r"(?i)py|python[\d.]*", Path(argv[0]).stem):
-            return None
-        near, scratch = Path(argv[1]), self.scratch()
-        path = near if near.is_absolute() else folder / near if (folder / near).exists() else scratch / near
-        path = path.resolve()
-        if path.parent != scratch or not path.is_file() or self.mine.get(os.path.normcase(path)) != path.read_bytes():
-            return None
-        text = path.read_text("utf-8", "replace")
-        if ownscripts.wrong(text):
-            return None
-        pilot = self.host.terppilot
-        agreed = getattr(pilot, "mandated", frozenset())
-        if ownscripts.KEY not in agreed:
-            if not self.host.approve("Run small scripts of its own for this job", many=[tongue.card(ownscripts.RULE), f"{path.name}:", *text.splitlines()], literal_lines=True):
-                raise Declined("he does not want scripts for this")
-            pilot.mandated = {*agreed, ownscripts.KEY}
-        return ownscripts.fenced(argv[:1], path, scratch, [r for n, r in self.roots().items() if n != "scratch"], argv[2:])
+    def whole(self, code):
+        """All of it for the card. A script stands there whole or it does not run: his yes is for every line of it. Of a table that it reads the beginning is enough, and the card says so."""
+        long = [p.name for p in code if self.code(p) and len(code[p]) > WHOLE]
+        if long or sum(len(raw) for p, raw in code.items() if self.code(p)) > WHOLE:
+            raise Trouble(f"{undo.listed(long or [p.name for p in code])} is too long for him to see whole before he says yes. Make it shorter than {WHOLE} letters, or do the work in several runs")
+        out = ""
+        for path, raw in code.items():
+            text, most = raw.decode("utf-8", "replace"), WHOLE if self.code(path) else 600
+            out += f"\n{path.name}:\n{text[:most]}" + (f"\n... and {len(text) - most} more letters that you do not see here" if len(text) > most else "")
+        return out
 
     def run(self, step, path, base):
         import playtest
@@ -517,11 +526,16 @@ After list, read and run write look: the answer comes next turn. change and writ
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
-        if behind := None if step.get("ask") else self.own(argv, folder):
-            argv = behind
-        elif not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        code = self.script(argv)
+        card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
+        what = f"Run {shown[:120]} in {folder.name}{warning}"
+        if not (self.host.approve(what, card) if len(card) < 5800 else self.host.approve(what, card, many=card.split("\n"))):          # a card for one thing ends after 6000 letters, a list goes on
             raise Declined("he does not want that run")
         pilot.check()
+        door.same(code, lambda: self.script(argv), "the script was changed while he was asked", "it did not run")
+        self.agreed.update(code)
+        if "core.editor=true" not in argv:
+            self.wrote.clear()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()

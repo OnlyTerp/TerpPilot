@@ -247,7 +247,7 @@ def release_edges():
         (dist / ".env").write_text("excluded")
         (dist / "client.key").write_text("excluded")
         (dist / "game.test.js").write_text("excluded")
-        (dist / "log.txt").write_text(r"C:\Users\Dev\file")
+        (dist / "log.txt").write_text(r"C:\Users\you\file")
         (dist / "config.json").write_text('{"api_key":"mock-only-123456"}')
         (dist / "save.dat").write_text("keep")
         pack = dict(act="pack", folder="dist", name="rocket.zip")

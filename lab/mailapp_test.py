@@ -118,7 +118,7 @@ def bird():
     result = says(bird.find, {"from": "Anna", "words": "Northbound", "when": "2026-02-01"})
     check("mail in another month isn't returned", result.startswith("NO:") and not opened, result)
     keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k)
-    one = Fake(id="1", mail="a@x.example", read=False, subject="A"); app.at = lambda step: (None, None, one); app.focus = lambda tab: None; app.mails = lambda mail: [one]; app.until = lambda test, wait: test()
+    one = Fake(id="1", mail="a@x.example", read=False, subject="A"); app.at = lambda step: (None, None, one); app.focus = lambda tab: None; app.mails = lambda mail: [one]; app.until = lambda test, wait: test(); app.stands = lambda tab, mail: None
     got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
     app.key = lambda x, k: (keys.append(k), setattr(one, "read", not one.read)); one.read = True; got = says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"] and not one.read and "marked" in got, (keys, got))
     c = home / "calendar-data"; c.mkdir(); db = sqlite3.connect(c / "local.sqlite")

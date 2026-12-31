@@ -712,6 +712,7 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Play {} on W in {}" = "Toista {} W-näppäimellä kohtauksessa {}"
 "Discard unsaved changes and restore the version on disk" = "Hylkää tallentamattomat muutokset ja palauta levyllä oleva versio"
 "Create {} beside {}" = "Luo {} kohteen {} viereen"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Vertaa käynnistystä editorissa ja viennin jälkeen väliaikaisessa kopiossa: {}, alusta {}"
@@ -743,8 +744,6 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Accept the change of an agent, which you did not ask for" = "Hyväksyisin agentin muutoksen, mitä et pyytänyt"
 "Stop or take back the work on your program, which you did not ask for" = "Pysäyttäisin tai peruisin ohjelmasi työn, mitä et pyytänyt"
 "Do something that you did not ask for" = "Tekisin jotain, mitä et pyytänyt"
-"Run small scripts of its own for this job" = "Ajaisin pieniä omia skriptejä tätä tehtävää varten"
-"They read your folders and write only into their own. No internet and no other programs. One yes is for all of them in this job." = "Ne lukevat kansioitasi ja kirjoittavat vain omaansa. Ei internetiä eikä muita ohjelmia. Yksi kyllä koskee niitä kaikkia tässä tehtävässä."
 "Copy {} into the project" = "Kopioisin tämän projektiin: {}"
 "{} files from {}" = "{} tiedostoa paikasta {}"
 "{} file from {}" = "{} tiedosto paikasta {}"
@@ -1086,6 +1085,8 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Take a step out of {}" = "Poistaisin yhden vaiheen: {}"
 
 [fi.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Tallenna tämä syöteskripti projektiin ja liitä se vain uuteen malliin:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Tallenna tämä syöteskripti projektiin ja liitä se vain uuteen malliin"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopioi tallennettu kohtaus samoilla ulkoisilla resursseilla ja avaa kopio"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Tämä suorittaa pelisi koodin sinun oikeuksillasi, erillisellä peliprofiililla. Jatka vain, jos luotat tähän projektiin"
 "For repairs, read the named script and Workspace child names locally" = "Korjauksia varten lue mainittu skripti ja Workspacen nimet paikallisesti"

@@ -71,7 +71,6 @@ import onhand
 import onlyasked
 import openfile
 import outcome
-import ownscripts
 import effects
 import envelope
 import extras
@@ -1747,7 +1746,7 @@ def redrawn(window, row, before):
     return now[0] if same and max(abs(a - b) for a, b in zip(new["at"], row["at"])) < 12 else None
 
 
-def numbered_card(order, card, label, chosen, mark, target=None):
+def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
     """A position is not the name of the thing he is about to buy, send or delete."""
     if not order:
         return
@@ -1755,8 +1754,11 @@ def numbered_card(order, card, label, chosen, mark, target=None):
     if effects.effect(label) not in protected and not any(((card or {}).get("does") or "").startswith(effects.DOES[k]) for k in protected):
         return
     import menuing
-    if not re.search(rf"\b(?:{menuing.NTH}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b", reflex.plain(order)):
+    # "I'll look first" and "for the last time" are no places in a list
+    if not re.search(rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b|^\w+ {menuing.NTH}$", reflex.plain(order)):
         return
+    if alone and words.plain(label) and re.fullmatch(rf"(?:\w+ ){{0,2}}(?:press|click|tap|hit|push)(?: on)? (?:the )?(?:{menuing.NTH}(?: (?:one|button|link|option|choice))?|(?:button|{menuing.NUMBERED}) {menuing.COUNT})(?: please)?", reflex.plain(order)):
+        return                                  # he counted the buttons themselves, no other says the same, and the card names this one
     name = target or mark.get("line") or (chosen[0] if len(chosen) == 1 and not mark.get("among") else "")
     if not name or not words.plain(name) or words.plain(name) == words.plain(label) or not card or card.get("broken"):
         raise small.Which("Which item? Say its title so I can show it before you decide.")
@@ -3749,7 +3751,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title)
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
             self.emit("hold", what=what, selected=chosen)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
@@ -5475,7 +5477,7 @@ class TerpPilot:
         self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
-        self.mandated, self.mandate_goal = frozenset(self.mandated) & {ownscripts.KEY} if led else frozenset(), goal if led else ""         # that one is for the job
+        self.mandated, self.mandate_goal = frozenset(), goal if led else ""
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         made.begin(self, bool(joined))
@@ -7890,6 +7892,10 @@ class TerpPilot:
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
+            if (kind == "answer" and not trouble and calls == 1 and self.window and not (self.guest or game or mode or self.steps or acted or self.told)
+                    and (shows := (getattr(self.host, "addons", None) or {}).get("guide")) and shows.in_words(goal, ending.get("say"))):
+                # It read the window and described where to press. The guide points at that instead
+                trouble, kind, fault = "do not tell him in words where to press, point at it: guide with goal for how to do something, with where for where something is. Do not do it yourself: he asked how. Answer again only if this is about no program on his screen", None, False
             if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
@@ -8775,7 +8781,7 @@ class TerpPilot:
                 return None
             if back and self.more_to_come(back):
                 return None
-            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
+            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.within(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
                 pressed = True
                 self.serve(back, page)
                 self.first = self.first or spent()

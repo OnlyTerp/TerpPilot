@@ -165,6 +165,8 @@ class Files(unittest.TestCase):
         self.assertFalse((self.shop / "offer_new.odt").exists())
         self.do("copy", "Documents/shop-page/offer_old.odt", to="shop-page/offer_may.odt")          # the folder it lies in, not one more in that
         self.assertTrue((self.shop / "offer_may.odt").exists())
+        self.assertIn("offer_mai.odt is there now", self.do("copy", "Documents/shop-page/offer_old.odt", to="shop-page/offer_mai.odt"))
+        self.assertTrue((self.shop / "offer_mai.odt").is_file())
         self.assertFalse((self.shop / "shop-page").exists())
         self.do("copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/sent/Anna.odt")
         (self.shop / "sent/Anna.odt").write_bytes(b"changed")
@@ -194,8 +196,13 @@ class Files(unittest.TestCase):
         self.assertEqual((self.cards, self.backs), ([], []))
         self.do("write", "Documents/shop-page/scratch/other.py", text="1\n")
         self.assertTrue((self.f.scratch() / "other.py").exists())
+        self.assertEqual(self.f.where("Documents/scratch")[0], self.f.scratch())           # and it is run where it was put
         self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
+        self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python ../scratch/job.py"))
+        self.f.seen.clear()
+        self.do("write", "scratch/job.py", text="print('made', 3 + 3)\n")
+        self.assertIn("made 6", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
 
     def test_a_program_with_a_window(self):
