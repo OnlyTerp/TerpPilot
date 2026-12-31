@@ -26,6 +26,8 @@ CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 def in_front(pilot, hwnd):
     """Is that window in front? When he said yes with the keyboard or in the bar, the bar is it for a moment and then gives the keyboard back. Any other window in front is his doing."""
+    if native.u.GetForegroundWindow() == hwnd:
+        return True
     own, end = getattr(getattr(getattr(pilot, 'host', None), 's', None), 'own', None) or (), time.monotonic() + 1.5
     while (now := native.u.GetForegroundWindow()) != hwnd:
         if not own or now and terminal.owner(now) not in own or time.monotonic() > end:
