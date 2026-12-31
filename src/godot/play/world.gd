@@ -383,6 +383,14 @@ func contacts():
 						game.sound.play("hurt", 1.3)
 						game.toast("Slippery!")
 						game.tell("spin", x.label)
+				elif x.does == "lap":
+					# Two cars that touch: both lose a moment, nobody loses a heart
+					if not game.boost("slow"):
+						game.boosts.slow = game.clock + .7
+						me.v = (me.at - x.now).normalized() * 260
+						game.shake(4)
+						game.sound.play("bump")
+						game.tell("bump", x.label)
 				elif dangerous(x) and not hidden():
 					if game.hurt(x.label):
 						knock(x.now)

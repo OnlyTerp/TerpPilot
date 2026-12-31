@@ -96,7 +96,10 @@ def read(answer, flat=True):
     if not flat and re.search(r'\bfunc\s+paint\b', str(form.get('code'))):
         raise ValueError('nothing can be drawn in 3D, leave paint() out')
     key = str(form.get('key') or '').upper().strip()
-    return gameplan.name(form.get('name'), 'new rule', 60)[:20].rsplit(' ', 1)[0] if len(str(form.get('name'))) > 20 else gameplan.name(form.get('name'), 'new rule'), key if re.fullmatch(r'[A-Z]', key) else '', gameplan.line(form.get('how'), 110).rsplit('. ', 1)[0].rstrip(' .,:;'), vetted(form.get('code'))
+    called = gameplan.name(form.get('name'), 'new rule', 60)
+    if len(called) > 24:
+        called = re.sub(r'(?i)(?: (?:in|on|at|of|to|for|with|and|or|the|an?|that|when|every))+$', '', called[:24].rsplit(' ', 1)[0])
+    return re.sub(r'(?i)^(?:an?|the) ', '', called), key if re.fullmatch(r'[A-Z]', key) else '', gameplan.line(form.get('how'), 110).rsplit('. ', 1)[0].rstrip(' .,:;'), vetted(form.get('code'))
 
 
 def judge(words, code, effects):

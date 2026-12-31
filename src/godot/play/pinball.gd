@@ -138,5 +138,8 @@ func _draw():
 	draw_rect(Rect2(648, 484, 20, 16), Art.TINT.orange)
 	draw_circle(ball, R + 2, Art.INK)
 	draw_circle(ball, R, Art.paint(ball_tint))
-	draw_circle(ball - Vector2(3, 4), 3, Color.WHITE)
+	# A stripe that turns with the way it rolls: one sees it spin
+	var roll := Vector2.from_angle(ball.x * .09 + ball.y * .05)
+	draw_line(ball - roll * (R - 2), ball + roll * (R - 2), Art.TINT.sky, 3)
+	draw_circle(ball - Vector2(3, 4), 2.5, Color.WHITE)
 	player(46)

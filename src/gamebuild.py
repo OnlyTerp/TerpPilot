@@ -20,6 +20,7 @@ import gamelooks
 import gamenew
 import gameplan
 import gameseen
+import gamesure
 import gamewish
 import letgo
 import pc
@@ -275,10 +276,19 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
         proof = trial(files, plan)
         made.trials += 1
         why = judge(plan, proof)
+        if why == 'Godot stopped':              # it fell over by itself, now and then, without a word about the game: once more with the same one
+            check()
+            proof = trial(files, plan)
+            made.trials += 1
+            why = judge(plan, proof)
         loose = unproven(plan, proof) if not why else []
+        if turn or not any(key[0] == 'thing' and any(t['name'] == key[1] and (t['does'] in ACTS or t['does'] == 'roam' or t.get('shoots')) for t in plan['things']) for key, _ in loose):
+            # Something to keep away from that the player kept away from. It stands there, so it stays: what was not seen of it is told
+            there = {k.split('|')[1] for k in proof.get('cast') or {}}
+            loose = [x for x in loose if not (x[0][0] == 'thing' and any(t['name'] == x[0][1] and t['role'] in ('hazard', 'foe') and t['name'] in there for t in plan['things']))]
         back = [name for key, name in loose if (key, name) in out_before]
         if back:                                # taken out, and his sentence brought it back: the game works, and he hears that this does not
-            made.left += [his_words(plan, name) or gameseen.in_words(name, order) or name for name in back]
+            made.left += [his for name in back if (his := his_words(plan, name) or gameseen.in_words(name, order))]
         if not why and (not loose or back):
             plan['ease'] = ease
             made.plan, made.files, made.proof = plan, files, proof
@@ -289,7 +299,7 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             form['mild'] = True                 # a boss that can be beaten is better than none
         elif why and turn == most - 2:            # one more: the bare frame of this kind, which is known to work
             for t in list(gameplan.rows(form.get('things'))):
-                made.left.append(his_words(plan, str(t.get('name'))) or str(t.get('name')))
+                made.left.append(his_words(plan, str(t.get('name'))) or gameseen.in_words(str(t.get('name')), order))
             form = {k: form[k] for k in ('title', 'kind', 'theme', 'hero', 'goal') if k in form}
             ease = .8
         elif why and turn == 0:
@@ -313,7 +323,7 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
                 form = without(form, ('floor', plan['floors'][-1]), '')
             elif out:
                 form = without(form, ('thing', out['name']), '')
-                made.left.append(his_words(plan, out['name']) or out['name'])
+                made.left.append(his_words(plan, out['name']) or gameseen.in_words(out['name'], order))
             ease = max(.72, ease - .06)
         if not why and turn >= most - 1:
             turn = most - 1
@@ -343,6 +353,10 @@ def wanting(order, plan, ask):
 def invent(made, order, ask, trial, wishes, check=lambda: None):
     """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
     rules = []
+    # A look is no rule: "make it sunny" must not become a sun that shoots
+    looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped)\b', w)]
+    made.left += looks
+    wishes = [w for w in wishes if w not in looks]
     for wish in wishes[:2]:
         wrong, good = '', None
         for _ in range(2):
@@ -378,11 +392,14 @@ def invent(made, order, ask, trial, wishes, check=lambda: None):
     made.left += wishes[2:]
 
 
-def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=lambda: None, compile_=gameplan.compile):
+def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=lambda: None, compile_=gameplan.compile, was=None, full=''):
     """From a filled form to files that were played through. .wanted says what became of everything he named."""
     wanted = list(wanted) or (gameseen.changes(order) if change else gameseen.wants(order, form))            # cut before anything is built
     plain = form.get('plain') is True
-    made = settle(compile_(form, order), order, trial, check, compile_)
+    full = full or order
+    made = settle(compile_(form, full), full, trial, check, compile_)
+    if was:
+        made.plan.misses = [m for m in made.plan.misses if m not in was.misses]        # he heard of these when the game was made
     made.change = change
     gone = [*made.left, *made.plan.misses]
     if wishes:
@@ -397,8 +414,9 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
         made.wanted = wanted
     else:
         built = [wish for wish, *_ in made.new]
-        made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built], change)
-    left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
+        made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built], change,
+                                     [f for f in was.facts[1:] if f not in made.plan.facts] if was else ())
+    left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w and (change or not gamesure.proven(w, made.plan, made.proof))))
     made.left = [w for w in left if not any(w != other and w in other for other in left)]
     return made
 
@@ -581,11 +599,14 @@ def build(owner, editor, step, window):
         if not form:
             raise pc.Trouble('I got no answer from the model, so I built nothing. Try again in a moment.' if silent else 'I could not make out that game, and a different one is no use to you, so I built nothing. Tell me again who you play, what you do there and where it is.')
         order = gameplan.meant(form, order)
-        plan = gameplan.compile(form, order)
-        wishes = wanting(order, plan, ask)
+        full = gameplan.whole_order(before[1], order) if before else order
+        wishes = wanting(order, gameplan.compile(form, full), ask)
         current()
     wanted = gameseen.changes(order) if before else gameseen.wants(order, form)
-    plan = gameplan.compile(form, order)
+    full = gameplan.whole_order(before[1], order) if before else order
+    form['said'] = full
+    was = gameplan.compile(before[1], before[1].get('said') or '') if before else None
+    plan = gameplan.compile(form, full)
     path = root / before[0] if before else None
     known = {}
     if before:
@@ -626,7 +647,7 @@ def build(owner, editor, step, window):
         plan_['folder'] = name
         return plan_
 
-    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, change=bool(before), check=check, compile_=fixed)
+    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, change=bool(before), check=check, compile_=fixed, was=was, full=full)
     files = dict(made.files)
     form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
     files[FORM] = json.dumps(dict(form=form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)

@@ -23,6 +23,7 @@ class Want:
     name: str               # what to call it when he is told
     state: str = OPEN
     proof: str = ''         # the second or the picture that shows it
+    shaky: bool = False     # the reader said yes, and in the same breath that something of it is not there
 
 
 # ---- his sentence, cut -------------------------------------------------------------------------
@@ -107,7 +108,7 @@ def short(words, called=''):
         return words[at:at + len(called)]
     text = LEAD.sub('', words)
     text = DEED.sub('', text) or text
-    return text if len(text.split()) < 7 else ' '.join(text.split()[:7]) + ' ...'
+    return text if len(text.split()) < 7 else TAIL.sub('', ' '.join(text.split()[:9]))
 
 
 # ---- what the running game did ---------------------------------------------------------------
@@ -116,7 +117,7 @@ POWER = dict(heal='one heart more', shield='a shield that takes the next hit', f
              time='eight seconds more on the clock', star='nothing could hurt the hero for six seconds', triple='three shots at once for some seconds', wide='the paddle was wider for some seconds', key='a key')
 TAKE = dict(shower='the hero caught {w}, and it was counted', cards='a pair was found, two times {w}: both cards stayed open', snake='the snake ate {w} and got one longer', cross='the hero got to {w} or picked it up on the way, for points', drop='a full row disappeared', echo='the player repeated the row of lights rightly', stack='a slab landed on the tower, which got one higher',
             quiz='a question was answered rightly', farm='{w} was harvested or sold, for gold', sort='{w} was put where it belongs', fishing='{w} was pulled out of the water', beat='a note was hit in time', flap='the hero flew through a gap or took {w} in it', four='a round was won', paddle='the ball was kept up or a point was won', crates='the hero took {w}')
-SAID = dict(ride='the hero landed on a floating {w} and was carried along by it', unlocked='with {w} the last key was there, and the lock opened', door='the hero went through the door that had been locked until then', start='the level began', beat='the hero beat {w}', hurt='{w} hurt the hero: one heart less', shielded='the shield took the hit of {w}', fire='the hero shot', talk='{w} began to talk', talked='the talk was over', buy='{w} was bought and paid for', post='the hero reached {w}: after a fall he goes on from there', cover='the hero went over {w}, and it was cleared away', row='a whole row was cleared',
+SAID = dict(bump='{w} and the hero bumped into each other, and both lost a moment', ride='the hero landed on a floating {w} and was carried along by it', unlocked='with {w} the last key was there, and the lock opened', door='the hero went through the door that had been locked until then', start='the level began', beat='the hero beat {w}', hurt='{w} hurt the hero: one heart less', shielded='the shield took the hit of {w}', fire='the hero shot', talk='{w} began to talk', talked='the talk was over', buy='{w} was bought and paid for', post='the hero reached {w}: after a fall he goes on from there', cover='the hero went over {w}, and it was cleared away', row='a whole row was cleared',
             gate='the hero drove through {w}, a checkpoint, in the right order, and it was counted', lap='a lap was done, the next one began', spin='{w} made the hero spin and lose speed', jump='the hero jumped', double='the hero jumped a second time in the air', glide='the hero glided slowly down', dash='the hero dashed ahead', wind='the air of {w} carried the hero up', shoot='{w} shot at the hero', swoop='{w} came down from high above, dived at the hero and went up again', away='the hero got away from {w}, who had run after him', chase='{w} saw the hero and ran after him',
             wake='{w} woke up', asleep='{w} fell asleep', roam='{w} turned into a new direction of its own, at random', bounced='{w} ran against a wall and bounced off', struck='{w} was hit and lost some of its health', angry='{w} got angry at half health: faster, with more shots', boss='the boss {w} came', wave='a new wave of enemies came', chore='the job at {w} was done with the key E, and it was counted', sell='the goods were sold at {w} for gold',
             cast='the line was thrown into the water', bite='a fish bit', hook='the fish was hooked', reel='the fish was reeled in', hidden='the hero was in {w}, and no enemy saw him there', shutter='the hero went through a door that opens and shuts by itself', lift='the hero rode on a platform that goes up and down', swing='the hero jumped onto a swing that hangs from two ropes and rode on it to and fro over the gap', slide='the hero rode on a platform that goes from side to side', crumble='a platform crumbled under the hero', ice='the hero slid on ice', spring='a bouncy platform threw the hero high up',
@@ -301,7 +302,7 @@ AGAIN = """
 Somebody looked already and did not find these. He may have overlooked them, or they are really missing. Look again with fresh eyes, fairly in both directions: a thing that stands there under another name or drawn a little differently is there; a thing that nobody can see and no line mentions is not."""
 
 
-def prompt(order, wanted, plan, proof, pictures=True, change=False, second=''):
+def prompt(order, wanted, plan, proof, pictures=True, change=False, second='', before=()):
     lines, talk, names = log(plan, proof)
     taken = proof.get('taken') or {}
     n, text = 0, []
@@ -319,6 +320,7 @@ How to read the log: it is complete, so what it does not mention did not happen.
 ONLY WRITTEN ON THE SCREEN (never a proof: writing does nothing)
 {chr(10).join(f"T{i}. {row}" for i, row in enumerate(talk, 1)) or "nothing"}
 {"The pictures: " + shots if pictures else ""}
+{"WHAT WAS DIFFERENT BEFORE THE CHANGE (it is not like that any more):" + chr(10) + chr(10).join("- " + b for b in before) if before else ""}
 
 What the person {"wanted done" if change else "named"}:
 {chr(10).join(f"{i}. {w.words}" for i, w in enumerate(wanted, 1))}
@@ -329,7 +331,7 @@ For each of these:
 - a number (three lives, five levels) must be right.
 - words of mood or taste (cozy, sleepy, little, gentle, silly) and why or for whom it is wanted need no proof of their own: judge the thing they describe. Colours, light and weather: look at the pictures.
 - "yes" needs the number of the line that shows it, or the letter of a picture if it is only a look. Otherwise "no". There is nothing between the two: look at the lines and at all pictures until you know.{second}
-Answer with JSON only, one entry for each of the {len(wanted)}, in their order: {{"seen":[{{"n":1,"words":"the person's words, copied","line":12,"picture":"","shows":"what that line or picture shows, in a few words","does":true,"verdict":"yes"}}]}} ("does": do the person's words say that it does something?)''', n
+Answer with JSON only, one entry for each of the {len(wanted)}, in their order: {{"seen":[{{"n":1,"words":"the person's words, copied","line":12,"picture":"","shows":"what that line or picture shows, in a few words","does":true,"verdict":"yes","missing":""}}]}} ("missing": only with "no", those of the person's words, copied, that are not true; "does": do the person's words say that it does something?)''', n
 
 
 def verdicts(answer, wanted, many, pictures, lines=()):
@@ -349,8 +351,13 @@ def verdicts(answer, wanted, many, pictures, lines=()):
         shot = re.fullmatch(r'\W*(?:picture )?([A-D])\b.*', str(r.get('picture') or ''))
         shot = shot[1] if shot and pictures else ''
         w.state, w.proof = OPEN, ''
+        w.shaky = bool(re.search(r"(?i)\b(?:no|not|nothing|never|missing|lacks?|without|absent|nowhere)\b|n't\b", str(r.get('shows') or '')))
         if said == 'no':
             w.state, w.proof = NO, gameplan.line(r.get('shows'), 120)
+            # "A hedgehog rolls down a mountain road", and only the road is not there: that is what he hears
+            gone = gameplan.line(r.get('missing'), 80).strip(' .,"')
+            if len(gone) > 3 and re.search(rf'(?<!\w){re.escape(gone.casefold())}(?!\w)', w.words.casefold()):
+                w.name = short(gone)
         elif said == 'yes' and (line or shot and (r.get('does') is not True or plain(w.words))):
             when = re.match(r'([\d.]+) s:', lines[line - 1]) if line and len(lines) >= line else None
             w.state, w.proof = YES, (f'{when[1]} s' if when else f'line {line}' if line else f'picture {shot}') + ': ' + gameplan.line(r.get('shows'), 120)
@@ -388,7 +395,7 @@ def valid(text):
         return False
 
 
-def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), change=False):
+def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), change=False, before=()):
     """Asks the second reader once, and holds its answer against what is known for sure.
     missing: pieces that were taken out or cannot be built. doubted: what a look at the plan alone did not find."""
     left = []
@@ -404,13 +411,16 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
             left.append(w)
     lines = [row for row in log(plan, proof)[0] if not row.isupper()]
     for second in ('', AGAIN):
-        some = [w for w in left if w.state != YES or second and any(same(w.words, d) for d in doubted)]
+        some = [w for w in left if w.state != YES or w.shaky or second and any(same(w.words, d) for d in doubted)]
         if some:
-            text, many = prompt(order, some, plan, proof, bool(picture), change, second)
+            text, many = prompt(order, some, plan, proof, bool(picture), change, second, before)
             try:
                 verdicts(ask(text, picture), some, many, bool(picture), lines)
             except (ValueError, RuntimeError, OSError):
                 pass                        # nobody answers, or nothing that can be read: these stay open
+    for w in left:
+        if w.state != YES and gamesure.proven(w.name, plan, proof):
+            w.name = short(w.words)         # the ball is there, only "spinning" is not: "Not in it: ball" would be wrong
     for w in [w for w in left if w.state == OPEN][1:]:
         w.state, w.proof = NO, 'nobody could find it'          # one doubt is honest, a list of them helps nobody
     return wanted

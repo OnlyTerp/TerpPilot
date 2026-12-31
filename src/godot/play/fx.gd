@@ -54,7 +54,7 @@ func _process(delta):
 func _weather(shift: Vector2):
 	match str(game.options.get("weather", "")):
 		"rain", "storm":
-			draw_rect(Rect2(0, 0, 960, 540), Color(.16, .22, .4, .2))
+			draw_rect(Rect2(0, 0, 960, 540), Color(.12, .16, .34, .46 if game.view != "2d" and game.options.weather == "storm" else .2))
 			for i in 110:
 				var at := Vector2(fposmod(i * 137.5 - time * 90 + shift.x, 1000) - 20, fposmod(i * 71.3 + time * (640 + 40 * (i % 5)), 580) - 20)
 				draw_line(at, at + Vector2(-4, 18), Color(.82, .93, 1, .55), 2)

@@ -132,7 +132,7 @@ LOOKS = {
     'cookie': ('skin', 'c 0 0 .95 1; c -.35 -.3 .17 brown; c .3 -.4 .14 brown; c .1 .15 .17 brown; c -.4 .35 .14 brown; c .5 .3 .15 brown', 'biscuit cracker crumb crumbs donut doughnut waffle pancake'),
     'cake': ('pink', 'r -.85 0 1.7 .85 skin; r -.85 -.25 1.7 .4 1; c -.55 .15 .17 1; c 0 .2 .17 1; c .55 .15 .17 1; r -.06 -.75 .12 .5 white; c 0 -.85 .12 gold', 'cupcake pie dessert muffin'),
     'candy': ('pink', 'p -.5,0 -1,-.45 -1,.45 2; p .5,0 1,-.45 1,.45 2; c 0 0 .6 1; l -.35 .3 .3 -.38 .15 white; l -.05 .5 .5 -.08 .13 white', 'jellybean bean sweet sweets gumdrop gumdrops lollipop chocolate marshmallow'),
-    'pizza': ('gold', 'p -.9,-.6 .9,-.6 0,1 1; r -.95 -.8 1.9 .28 brown; c -.25 -.25 .17 red; c .3 -.2 .16 red; c 0 .3 .16 red', 'burger taco ingredient ingredients cheese'),
+    'pizza': ('gold', 'p -.9,-.6 .9,-.6 0,1 1; r -.95 -.8 1.9 .28 brown; c -.25 -.25 .17 red; c .3 -.2 .16 red; c 0 .3 .16 red', 'slice burger taco ingredient ingredients cheese'),
     'bread': ('orange', 'e 0 .15 .95 .6 1; e 0 .05 .8 .4 3; l -.45 -.15 -.3 .25 .1 2; l -.05 -.2 .1 .25 .1 2; l .35 -.15 .5 .25 .1 2', 'loaf toast bun baguette croissant sandwich'),
     'egg': ('white', 'e 0 .1 .68 .85 1; c -.2 -.1 .13 sky; c .25 .1 .14 pink; c -.05 .45 .12 gold', 'eggs'),
     'honey': ('gold', 'r -.6 -.45 1.2 1.3 1; r -.45 -.72 .9 .3 brown; r -.4 0 .8 .4 white; c 0 .2 .14 1', 'jar jam jars pot'),
@@ -245,9 +245,24 @@ LOOKS = {
     'slug': ('brown', 'p -1.05,.8 -.75,.35 -.2,.1 .35,.05 .55,-.45 .9,-.45 .95,.2 .8,.8 1; e -.1 .62 .75 .16 3; l .62 -.4 .5 -.95 .09 1; l .82 -.4 .95 -.95 .09 1; c .5 -.98 .12 1; c .95 -.98 .12 1; c .5 -.98 .05 ink; c .95 -.98 .05 ink', 'slugs caterpillar worm'),
     'wave': ('blue', 'p -1.05,.95 -1,.1 -.6,-.55 0,-.85 .6,-.75 .95,-.3 .55,-.4 .2,-.2 .2,.2 .55,.55 1.05,.95 1; p -.75,.95 -.55,.15 -.15,-.3 -.1,.35 .2,.95 3; c .62 -.72 .16 white; c .9 -.42 .13 white; c .3 -.84 .14 white', 'waves tsunami surf'),
     'teapot': ('sky', 'l .6 .1 1.05 -.35 .22 1; l -.65 -.15 -1 0 .13 2; l -1 0 -.65 .4 .13 2; e 0 .2 .75 .62 1; e 0 -.38 .42 .14 2; c 0 -.6 .14 gold; e -.25 0 .18 .13 3', 'kettle'),
+    'drop': ('sky', 'p 0,-1 -.5,.1 .5,.1 1; c 0 .32 .56 1; e -.2 .3 .12 .24 white', 'raindrop raindrops droplet tear dew drops'),
+    'broccoli': ('green', 'p -.22,.05 .22,.05 .3,.95 -.3,.95 3; l 0 .3 -.4 0 .16 3; l 0 .3 .4 0 .16 3; c -.48 -.15 .4 1; c .48 -.15 .4 1; c 0 -.45 .48 1; c -.15 -.55 .13 3; c -.55 -.2 .1 3; c .5 -.25 .11 3; c .2 -.3 .1 2', 'cauliflower brussels'),
+    'olive': ('green', 'e 0 .08 .62 .78 1; c 0 -.48 .2 red; e -.26 -.05 .1 .2 white', 'olives pea peas pickle'),
+    'potato': ('brown', 'e 0 .1 .88 .64 1; c -.4 0 .08 2; c .3 .28 .09 2; c .12 -.22 .07 2; c -.1 .4 .06 2; e -.3 -.22 .2 .09 3', 'potatoes meatball nugget dumpling'),
+    'scarf': ('red', 'p .1,-.3 .55,-.35 .75,.8 .28,.9 1; r -.8 -.7 1.6 .5 1; l .2 .62 .72 .52 .1 white; l -.4 -.68 -.4 -.22 .1 white; l 0 -.68 0 -.22 .1 white; l .4 -.68 .4 -.22 .1 white', 'shawl blanket towel ribbon'),
+    'locker': ('sky', 'r -.55 -.98 1.1 1.96 1; r -.42 -.85 .84 1.7 3; l -.25 -.6 .25 -.6 .08 2; l -.25 -.42 .25 -.42 .08 2; c .28 .15 .1 gold', 'lockers fridge refrigerator cabinet cupboard wardrobe'),
+    'ladder': ('brown', 'l -.42 -.98 -.42 .98 .16 1; l .42 -.98 .42 .98 .16 1; l -.42 -.6 .42 -.6 .13 3; l -.42 -.15 .42 -.15 .13 3; l -.42 .3 .42 .3 .13 3; l -.42 .72 .42 .72 .13 3', 'ladders scaffold'),
+    'pencil': ('gold', 'p -.95,.95 -.75,.35 -.35,.75 skin; p -.95,.95 -.88,.74 -.74,.88 ink; p -.75,.35 .45,-.85 .85,-.45 -.35,.75 1; p .45,-.85 .62,-1 1,-.62 .85,-.45 pink', 'pencils pen crayon marker eraser chalk'),
+    'computer': ('grey', 'r -.85 -.85 1.7 1.15 1; r -.7 -.7 1.4 .85 sky; p -.95,.4 .95,.4 1.05,.85 -1.05,.85 2; l -.7 .55 .7 .55 .08 3', 'computers laptop monitor keyboard television tv server'),
+    'gamepad': ('grey', 'e -.5 .25 .5 .55 1; e .5 .25 .5 .55 1; r -.55 -.3 1.1 .7 1; r -.62 0 .36 .12 ink; r -.5 -.12 .12 .36 ink; c .42 -.05 .1 red; c .62 .12 .1 gold; c .4 .25 .1 sky', 'controller controllers joystick console'),
+    'microphone': ('grey', 'r -.13 0 .26 .95 ink; c 0 -.42 .52 1; l -.45 -.42 .45 -.42 .07 2; l -.35 -.68 .35 -.68 .06 2; l -.35 -.16 .35 -.16 .06 2; r -.3 .02 .6 .16 gold', 'mic mics microphones'),
+    'volcano': ('brown', 'p -1,.95 -.32,-.45 .32,-.45 1,.95 1; p -.32,-.45 .32,-.45 .22,.05 .05,-.1 -.05,.25 -.2,-.05 orange; c -.05 -.72 .2 grey; c .2 -.88 .16 grey', 'volcanoes crater'),
+    'icecream': ('pink', 'p -.42,.05 .42,.05 0,1 skin; l -.22 .2 .08 .75 .05 brown; l .22 .2 -.08 .75 .05 brown; c 0 -.3 .5 1; c -.18 -.45 .12 white; c .12 -.82 .13 red', 'icecreams sundae gelato popsicle'),
+    'vacuum': ('sky', 'l .3 .3 .9 -.95 .13 grey; e -.05 .55 .85 .35 1; e -.05 .42 .6 .2 3; c -.05 .42 .12 ink; r -.85 .8 1.6 .14 2', 'hoover roomba'),
 }
 ALIAS = {word: name for name, (_, _, more) in LOOKS.items() for word in [*more.split(), name]}
 ALIAS.update({name: name for name in LOOKS})
+ALIAS.update(rooftop='skyscraper', rooftops='skyscraper', roof='skyscraper', roofs='skyscraper', torpedo='rocket', missile='rocket', laser='bolt', lasers='bolt', plasma='bolt', sprinkle='candy', sprinkles='candy', dune='rock', satellite='ufo', seahorse='fish', backpack='box', santa='elf', web='net', headset='gear')
 
 
 def singular(word):
@@ -267,7 +282,7 @@ def stem(word):
     return word
 
 
-PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'map', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'map', 'ice cream': 'icecream', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):

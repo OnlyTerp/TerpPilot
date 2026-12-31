@@ -36,6 +36,9 @@ def nouns(plan, proof):
             rows.append((plan['goal'], 'goal'))
     if plan['hero'].get('with'):
         rows.append((plan['hero']['with'], 'with the hero'))
+    shot = plan['hero'].get('shot') or {}
+    if 'fire' in (proof.get('seen') or {}) and shot.get('look') and shot['name'] != 'shoot':
+        rows.append((shot, 'what the hero shoots'))
     if plan.get('raft'):
         rows.append((dict(plan['raft'], tint=''), 'to ride on'))
     if plan['ground'].get('figure'):
@@ -59,6 +62,10 @@ def many_of(options):
     return rf'(?:{"|".join(words)}) {by["said"]}'
 
 
+def part_falls(plan, who):
+    return plan['kind'] == 'shower' and plan.parts.get('way') == 'down' or any(t['does'] == 'fall' for t in plan['things'] if t['name'] in who)
+
+
 def rules(plan, proof):
     """[(words, does the game show it, the line that says so)]"""
     seen, course, o, p = proof.get('seen') or {}, proof.get('course') or {}, plan['options'], plan.parts
@@ -67,15 +74,25 @@ def rules(plan, proof):
     said = lambda key: course.get(key) or [0, 0, 0, 0]
     shown = ' '.join(f'{a} {b}' for a, b in (proof.get('shown') or {}).values()).casefold()
     sounds = proof.get('sounds') or {}
+    weather = o.get('weather', '')
     levels, lives = plan['levels'], plan['lives']
     show = r'(?:counter|display|bar|total|number|count|meter|indicator|tracker)?'
-    ground = {'island': 'islands?', 'cloud': 'clouds?', 'leaf': r'lil(?:y|ies)(?: ?pads?)?|lily|pads?|leaf|leaves', 'plank': 'planks?', 'pancake': 'pancakes?', 'moon': 'moon', 'hedge': 'hedges?', 'stone': 'stones?|stony'}.get(plan['ground']['look'], '(?!)')
+    kinds = {'skyscraper': 'roof(?:top)?s?', 'island': 'islands?', 'cloud': 'clouds?', 'leaf': r'lil(?:y|ies)(?: ?pads?)?|lily|pads?|leaf|leaves', 'plank': 'planks?', 'pancake': 'pancakes?', 'moon': 'moon', 'hedge': 'hedges?', 'stone': 'stones?|stony|brick', 'wall': 'stones?|stony|brick', 'wood': 'wooden|wood'}
+    ground = '|'.join(kinds[k] for k in (plan['ground']['look'], plan['ground'].get('figure')) if k in kinds) or '(?!)'
     out = [
         (r'win(?:ning)? (?:message|screen|text)|victory (?:message|screen)|you win(?: message| screen)?|(?:when|if|once) (?:you|i|he|she|it) wins?', did('win'), 'the page "You win!" came up when it was won'),
         (r'(?:game over|lose|losing) (?:screen|message)|game over', did('lost'), 'the page for a lost game came up'),
         (r'(?:main|start|title|settings?|options) (?:menu|screen|page)', did('screen'), 'its pages were opened and closed again'),
         (r'(?:gets?|getting|goes|going|speeds?|speeding)(?: up)?(?: faster| quicker)?(?: and faster)?(?: over time| as (?:you|it|i) goe?s?(?: on)?)?|faster', did('faster'), 'everything got faster on the way'),
         (r'(?:(?:gets?|getting|goes|going|speeds?|speeding)(?: up)?(?: faster| quicker)?|faster) (?:every|each|per|after) (?:' + many_of(o) + r')(?: scored| reached| collected)?', did('faster'), 'everything got faster just then'),
+        (r'(?:in |on |through |during |by )?(?:an? |the )?(?:rain(?:y|ing|s|storm)?|pouring)(?: weather)?', weather in ('rain', 'storm'), 'it rains from grey clouds'),
+        (r'(?:in |on |through |during |by )?(?:an? |the )?(?:thunder ?storms?|storm(?:s|y)?|lightning|thunder)(?: weather)?', weather == 'storm', 'dark clouds, rain and lightning'),
+        (r'(?:in |on |through |during |by )?(?:an? |the )?(?:snow(?:ing|fall|storm)?|blizzards?)(?: weather)?', weather == 'snow', 'snow falls'),
+        (r'(?:in |through |thick |covered in )?(?:the )?(?:fog|mist)(?:gy|y)?(?:[- ]covered)?', bool(o.get('fog')), 'thick fog lies around the hero'),
+        (r'(?:over |across |along |by |on |in )?(?:an? |the )?(?:rivers?|lakes?|ponds?|water|sea|ocean|stream)', plan['theme'] in ('sea', 'lake') and (plan['view'] != '2d' or part in ('trail', 'fishing')), 'water lies all around'),
+        (r'(?:make it |to )?(?:look |looks |looking )?(?:sunny|sunshine|bright)(?: day| weather)?|(?:during |in )?(?:the )?sunshine', weather in ('', None) and plan['theme'] in ('meadow', 'farm', 'garden', 'forest', 'desert', 'sea', 'lake', 'candy') and not o.get('dark'), 'the sun shines from a clear sky'),
+        (r'(?:race )?(?:tracks?|circuit)|rac(?:e|ing)', plan['shape'] == 'track', 'the track was driven round, gate after gate'),
+        (r'(?:tall |big |giant |pine |oak )*trees?|woods', plan['theme'] in ('forest', 'snow', 'meadow') and part == 'trail' or plan['walls']['look'] == 'tree', 'trees stand there'),
         (r'pause (?:menu|button|screen)|pause', did('pause'), 'the game was paused and went on'),
         (r'level select\w*(?: screen| menu)?|(?:choose|pick|select) (?:a |the |any )?levels?', did('chosen'), 'a level was chosen on the page of levels'),
         (rf'(?:the )?levels? {show[:-1]}', levels > 1, f'"Level 1/{levels}" stands at the top'),
@@ -100,7 +117,7 @@ def rules(plan, proof):
         (r'river', part == 'cross' and did('ride'), 'the river with its logs was crossed'),
         (r'paddles?(?: game)?', part == 'paddle', 'the paddle kept the ball up'),
         (r'(?:colou?rful |rainbow |rows of )?bricks?(?: breaks?| wall)?', part == 'paddle' and p.get('style') == 'bricks' and did('beat', 'take', 'bounce'), 'the bricks stood in coloured rows and were broken'),
-        (r'(?:bounc\w+ )?balls?', part in ('paddle', 'pinball') and did('bounce', 'launch', 'bumper') and p.get('ball_look', 'ball') == 'ball', 'the ball flew over the screen'),
+        (r'(?:(?:bounc|spinn|roll)\w+ )?balls?', part in ('paddle', 'pinball') and did('bounce', 'launch', 'bumper') and p.get('ball_look', 'ball') == 'ball', 'the ball flew over the screen'),
         (r'glow\w*(?= ball)', bool(p.get('ball_glows')), 'light goes with the ball'), (r'hoard\w*|(?:grow\w* )?(?:heaps?|piles?|hoards?)(?: that (?:grows?|gets? (?:higher|bigger))(?: over time)?)?', did('pile'), 'the heap got higher and higher'),
         (r'flippers?', part == 'pinball' and did('flip'), 'the flippers hit the ball'), (r'bumpers?(?: that (?:light up|score points|bounce))?', did('bumper'), 'the ball hit the bumpers, they lit up and gave points'),
         (r'launcher|plunger', did('launch'), 'the ball was launched'), (r'drain(?: at the bottom)?', part == 'pinball' and did('hurt', 'lose'), 'a ball was lost between the flippers'),
@@ -109,8 +126,12 @@ def rules(plan, proof):
         (r'(?:fuel|air|oxygen|energy|battery|warmth|power) ?(?:gauge|meter|bar|tank|level)', bool(o.get('gauge')) and said('gauge')[1] < .99 and re.search(r'fuel|air|oxygen|energy|battery|warmth|power', o['gauge']['name'].casefold()) is not None, 'the gauge at the top ran down by itself'),
         (r'(?:mini ?map|radar|map)(?: in (?:the|a) corner)?', bool(o.get('map')), 'the small map is in the corner'),
         (r'double jumps?', did('double'), 'the hero jumped a second time in the air'), (r'dash\w*', did('dash'), 'the hero dashed'), (r'glid\w+', did('glide'), 'the hero glided'), (r'(?:with |uses? |using )?jet ?packs?', did('jet'), 'the jetpack lifted the hero'),
-        (r'jump\w*|leap\w*|hop\w*|bound\w*', did('jump', 'hop', 'hopped', 'double'), 'the hero jumped'),
+        (r'jump\w*|leap\w*|hop\w*|bound\w*|bounc(?:es?|ing)(?= (?:on|across|over|from|between|along|around|through))', did('jump', 'hop', 'hopped', 'double'), 'the hero jumped'),
         (rf'(?:floating )?(?:platforms?|{ground})', part == 'trail' or plan['shape'] == 'islands', 'the platforms float in the air'),
+        (rf'(?:{ground} )?(?:corridors?|hallways?|halls?|passages?|tunnels?|walls?)|mazes?|labyrinth', plan['shape'] in ('maze', 'rooms'), 'the hero found his way between the walls'),
+        (r'rooms?', plan['shape'] == 'rooms' and len(seen.get('room') or ()) > 1, 'the hero went through the rooms'),
+        (r'(?:moving |working )?(?:elevators?|lifts?)', did('lift'), 'the hero rode up and down on it'),
+        (r'(?:that |which )?(?:clicks?|works?|taps?|earns?|makes? (?:money|more))?(?: (?:for (?:you|me)|by (?:itself|themselves)|automatically|on (?:its|their) own))', said('a second')[2] > 0, f'{said("a second")[2]:g} a second come in without a click'),
         (r'(?:moving|sliding|swaying) platforms?', did('slide', 'lift'), 'the hero rode on a moving platform'), (r'(?:crumbling|falling|breaking) platforms?', did('crumble'), 'a platform crumbled under the hero'),
         (r'(?:bouncy|bouncing) (?:platforms?|mushrooms?|pads?)|trampolines?', did('spring'), 'it threw the hero high up'),
         (r'climb\w*', plan['shape'] == 'up' and did('jump'), 'the hero climbed to the top'),
@@ -166,13 +187,14 @@ def proven(words, plan, proof):
     who = [n for n, use in named if use != 'the hero']
     hit = lambda *what: any(w in seen and any(n in seen[w] for n in who) for w in what)
     glows = any(t.get('glows') for t in plan['things'] if t['name'] in who)
-    for pattern, shows, line in ((GETS, hit('take', 'chore'), 'the hero picked it up'), (FLEES, hit('hurt', 'beat', 'chase', 'spin', 'leap') or 'cat' in who and hit('chase'), 'touching it hurts, and the hero has to keep away'),
+    for pattern, shows, line in ((GETS, hit('take', 'chore'), 'the hero picked it up'), (FLEES, hit('hurt', 'beat', 'chase', 'spin', 'leap') or any(t['name'] in who and t['role'] in ('hazard', 'foe', 'boss') for t in plan['things']) or 'cat' in who and hit('chase'), 'touching it hurts, and the hero has to keep away'),
                                  (r'(?:that |which |who )?(?:chas\w*|hunt\w*|follow\w*)(?: (?:the player|the hero|me|you|him|her|it|around|you around|me around))*', hit('chase'), 'it saw the hero and ran after him'),
                                  (r'(?:that )?patrol\w*', any(t['does'] == 'patrol' for t in plan['things'] if t['name'] in who) and hit('hurt', 'beat'), 'it walks up and down'),
                                  (r'reach\w*|get\w* to|find\w*', hit('reach'), 'the hero got there, and the level was done'), (r'(?:that )?(?:shoot|fir)\w*(?: (?:at )?(?:you|me|the player|back))?', hit('shoot'), 'it shot at the hero'),
                                  (r'beat\w*|defeat\w*|fight\w*|blast\w*|shoot\w*|destroy\w*|stomp\w*(?: on)?|kill\w*|smash\w*', hit('beat'), 'it was beaten'), (r'glow\w*|shin(?:y|ing)', glows, 'a halo of light is around it'),
                                  (r'moving|swaying|drifting|sliding|swinging', bool(plan.get('raft')) and plan['raft']['name'] in who and any(w in seen for w in ('slide', 'swing')) or any(c.get('steps', 0) > 2 and max(c.get('wide', 0), c.get('high', 0)) > 40 for key, c in (proof.get('cast') or {}).items() if key.split('|')[1] in who), 'it moves to and fro'),
                                  (r'(?:at|near|to|in) the (?:very )?(?:end|top|finish)(?: of (?:the |each |every )?(?:level|tower|game|climb))?|(?:final|last)', 'goal' in [use for _, use in named], 'it stands at the end of the level'),
+                                 (r'falling|fall(?:s|ing)? (?:down|from (?:the )?(?:sky|above|top))|dropping', part_falls(plan, who), 'it falls from above again and again'),
                                  (r'buy\w*|hir\w*|unlock\w*|upgrades?', hit('buy'), 'it was bought and paid for'), (r'talk\w*(?: to| with)?', hit('talk'), 'the hero talked to it'),
                                  (r'bakes?|baking|makes?|making|earn\w*|tap\w*|click\w*(?: on)?', plan['kind'] == 'clicker' and 'click' in seen, 'each click earned it')):
         if shows:
