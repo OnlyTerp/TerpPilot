@@ -10,7 +10,6 @@ plans for him. What comes back is looked at before it is used, because a shorter
   written()  the model's part of it. plainly.py does what needs none, onward.py is for "even shorter" after a change
   change()   the whole way from the order to the new text in its place, or on the clipboard
 """
-import contextlib
 import difflib
 import os
 import re
@@ -569,8 +568,7 @@ class Marked:
                 return PRIVATE
             if not isinstance(e, dictate.NoBox):
                 self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
-            ended = self.interrupted(new, isinstance(e, dictate.NoBox) and str(e) == dictate.SLOW)
-            return "The writing broke off" if ended == "?" and "\n" in self.held.strip("\n") and self.whole_again() else ended
+            return self.interrupted(new, isinstance(e, dictate.NoBox) and str(e) == dictate.SLOW)
         finally:
             box.rewriting = None         # later undo is a separate request
         if box.password():
@@ -581,18 +579,6 @@ class Marked:
         except Exception as e:                      # a page that is still busy with a long text
             self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return "?"
-
-    def whole_again(self):
-        """Lines of his that were half replaced: his own come back at once, all of them, or it stays for "undo that"."""
-        if not self.edges or not (deed := last(self.s)):
-            return False
-        with contextlib.suppress(Exception):
-            deed.back()
-        with contextlib.suppress(Exception):
-            if undo.until(lambda: entire(self.box.selection()[0].DocumentRange) == self.edges[0] + self.held + self.edges[1], 1):
-                undo.past(self.s.host).drop(deed)
-                return True
-        return False
 
     def sides(self, region):
         """Keep the two sides of this selection separately. The same words can appear
