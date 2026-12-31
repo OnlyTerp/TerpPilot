@@ -141,6 +141,14 @@ class Trees(unittest.TestCase):
                 kids.insert(made.r.randint(0, top), Thing(role, label, "", (10, 50, 90, 60), "new"))
                 self.assertIsNone(webheader.proven(made.form, "text", "send"), (seed, role, label))
 
+    def test_only_a_list_of_mails_may_stand_beside_it(self):
+        form, mails = (300, 100, 700, 600), [row(n, "ListItem", f"Mail {n}", at=(10, 60 * n, 280, 60 * n + 55)) for n in range(9)]
+        inner = row("in", "Text", "Bob Marsh", at=(20, 125, 90, 140))
+        self.assertTrue(webheader.beside(inner, [*mails, inner], form, 300))
+        self.assertFalse(webheader.beside(inner, [*mails[:4], inner], form, 300))          # it ends over the text: that could be those who get it
+        self.assertFalse(webheader.beside(inner, [inner], form, 300))
+        self.assertFalse(webheader.beside(row("x", "ListItem", "Bob Marsh", at=(200, 125, 310, 140)), mails, form, 300))
+
     def test_a_form_without_a_box_proves_nothing(self):
         text, ada = Thing("Edit", "Message Body", at=(0, 90, 9, 99), key="text"), Thing("Text", "Ada Finch <ada@work.example>", at=(0, 9, 9, 19))
         self.assertIsNone(webheader.proven(Thing("Group", kids=[ada, text]), "text", "send"))

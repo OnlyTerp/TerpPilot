@@ -193,6 +193,15 @@ def under(window, r):
         return False
 
 
+def beside(r, rows, form, down):
+    """Does it stand in a list of mails left or right of the form? Such a list has rows of one edge, and goes on lower down than the text of the draft begins. Nobody who gets it stands there."""
+    a = r["at"]
+    if a[2] > form[0] and a[0] < form[2]:
+        return False
+    some = [x["at"] for x in rows if x["role"] in ("ListItem", "DataItem") and (x["at"][2] <= form[0] or x["at"][0] >= form[2]) and x["at"][0] <= a[0] and x["at"][2] >= a[2]]
+    return any(len(same := [x for x in some if x[0] == left]) > 2 and max(x[1] for x in same) >= down for left in {x[0] for x in some})
+
+
 class Header:
     """The part over the text as it is now. who: everybody who gets it, if that is proven; state: all that stands there, to be compared right before Send; box: where that is on the screen."""
     def __init__(self, who, state, box):
@@ -214,7 +223,7 @@ def look(window, editor, send, files=()):
         own, keys = key(editor["el"]), {x.key for x in form.all()} | {*over}
         lines = [x.at for x in form.all() if x.at[3] > x.at[1] and x.at[1] < mine[1]]
         top = min(a[1] for a in lines)
-        near = [r for r in rows if r["id"] != editor["id"] and tuple(r["el"].GetCachedPropertyValue(page.RUNTIME) or ()) not in keys and touches(r["at"]) and r["at"][3] > top - 40 and any(said(r)[1:])]
+        near = [r for r in rows if not beside(r, rows, form.at, mine[1]) and r["id"] != editor["id"] and tuple(r["el"].GetCachedPropertyValue(page.RUNTIME) or ()) not in keys and touches(r["at"]) and r["at"][3] > top - 40 and any(said(r)[1:])]
         near = [r for r in near if len(near) > 12 or not under(window, r)]          # each one takes a moment. With that many he sees the picture
         who = proven(form, own, key(send["el"]), [said(r)[:2] for r in near])
         if who:
