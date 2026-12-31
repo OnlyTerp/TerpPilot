@@ -131,6 +131,12 @@ class Answers(unittest.TestCase):
         for said in ("in the function a rename n to k", "In a rename n to k", "Within a, rename n to k", "In function a call n k instead", "rename n to k in a"):
             self.assertEqual(applied(codepatch.renamed(("def a(n)", "def a(k)", "x"), said, tiny, 1), tiny), tiny.replace("a(n):\n    return n", "a(k):\n    return k"), said)
             self.assertIsInstance(codepatch.renamed(("n + 1", "k + 1", "x"), said, tiny, 5), str, said)
+        part = "amount = sum(items)", "summe = sum(items)", "x"           # he names no place: the function that the cursor is in, or he is asked
+        self.assertEqual(applied(codepatch.renamed(part, "Call amount summe instead", TEXT, 7)), W)
+        for line in (3, 12, None):
+            self.assertEqual(codepatch.renamed(part, "Call amount summe instead", TEXT, line), codepatch.NAMES, line)
+        calls = "def a(n):\n    return n\n\nprint(a(1), a(2))\n"
+        self.assertEqual(applied(codepatch.renamed(("def a(", "def go(", "x"), "Rename a to go", calls, 1), calls), "def go(n):\n    return n\n\nprint(go(1), go(2))\n")
         for said in ("Call total recursively", "Call total again", "Call total asynchronously", "Add a rename button", "Fix the rename function", "Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
             self.assertEqual(codepatch.renamed(half, said, TEXT, 7), half, said)
 

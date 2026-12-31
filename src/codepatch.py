@@ -189,6 +189,13 @@ def renamed(edit, request, text, line=None, bounded=False):
         if not place[0] <= at <= at + len(old.rstrip('\n')) <= place[1]:
             return BOUNDS
         return *everywhere(text, *pair, *place), say
+    if named and len(name.findall(old)) < len(name.findall(text)):          # he named no place, and the edit leaves some of them out
+        if head_of(text, pair[0], None):        # a function has its name everywhere
+            return *everywhere(text, *pair), say
+        place = (head := head_of(text, True, line)) and function(text, head)
+        if not place or not place[0] <= at <= at + len(old.rstrip('\n')) <= place[1]:
+            return NAMES
+        return *everywhere(text, *pair, *place), say
     return old, name.sub(pair[1], old), say
 
 
