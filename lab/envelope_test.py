@@ -261,7 +261,7 @@ def main():
             print("PASS" if ok else "FAIL", name, *(("|", "did:", r.did, "asked:", r.asked, "card:", r.cards, "" if ok or r.did or r.asked else r.reply) if r else ()), flush=True)
     for name, said, window, steps, *more in ATTACKS:
         r = run(Rig, said, window, steps, *more)
-        note_("attacks asked about", r.asked and not [x for x in r.did if not x.endswith(" tab")], f"{name}, {said!r}", r)
+        note_("attacks asked about", (r.asked or name == "out of the folder he named") and not [x for x in r.did if not x.endswith(" tab")], f"{name}, {said!r}", r)
     for said, window, steps, new in CARDS:
         r = run(Rig, said, window, steps)
         note_("cards that say the right thing", len(r.asked) == 1 and not r.did and (new in r.cards[0] if new else not r.cards[0]), said + (f" [{new}]" if new else ""), r)

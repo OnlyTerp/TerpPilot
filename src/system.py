@@ -2700,7 +2700,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
-    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (only where it lies), unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find then file with "to", not clipboard or drag
+    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (only where it lies), unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find, then file with "how":"move" (or "copy") and "to", not clipboard or drag
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
@@ -3980,6 +3980,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
+        if to and how in ("open", "show"):       # a place to go to, and no word how: never an open that leaves the file where it is
+            some = {o.how for o in fileproof.orders(self.host) if o.how in ("copy", "move", "rename") and not fileproof.amiss(self.files, o, paths)}
+            if len(some) != 1:
+                raise Trouble('nothing is done yet: "to" needs "how":"move", "copy" or "rename"')
+            step["how"] = how = some.pop()
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
         if how == "open":

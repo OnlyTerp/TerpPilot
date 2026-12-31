@@ -352,7 +352,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
         had, old = (self.text(path) if path.exists() else (None, ""))
-        if had is not None and self.seen.get(os.path.normcase(path)) != had:
+        if had is not None and base != self.scratch() and self.seen.get(os.path.normcase(path)) != had:       # in scratch are only its own scripts
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if "\r\n" in old:                       # its line ends and the mark at its front stay as they were
             new = new.replace("\r\n", "\n").replace("\n", "\r\n")
@@ -431,7 +431,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "pytest":
             args, tool = ["python", "-m", "pytest", *args[1:]], "python"
         try:
-            args = [args[0], *(re.sub(r"(?<![\w/\\])scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
+            args = [args[0], *(re.sub(r"(?<![\w/\\.])(?:\.\.?[/\\])*scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
             start = [self.app(tool, folder)] if tool in APPS else frontterm.program(tool, folder)
             return [*start, *(("-c", "core.editor=true") if tool == "git" else ()), *args[1:]]         # nobody is there to close an editor
         except (RuntimeError, OSError) as e:

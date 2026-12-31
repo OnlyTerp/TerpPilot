@@ -837,7 +837,7 @@ class Bird(Program):
             raise Trouble("several mails are being written. Ask him which one, or bring it to the front" if some else "no mail is being written in Thunderbird")
         return some[0]
 
-    def begun(self, had, wait=8.0):
+    def begun(self, had, wait=20.0):
         """The window for a mail that has just opened, once it is ready."""
         def ready():
             for x in self.windows():

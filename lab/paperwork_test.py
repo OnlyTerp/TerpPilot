@@ -26,7 +26,7 @@ class Desk(host.Host):
         self.folder = root / 'Downloads'
         self.folder.mkdir()
         self.selected, self.cards, self.failed, self.yes, self.during = [], [], {}, True, None
-        self.me = Box(report='', past=undo.Past(), check=lambda: None)
+        self.me = Box(request=lambda: self.said, report='', past=undo.Past(), check=lambda: None)
         self.s = Box(hush=False)
         self.desktop = Box(only=set())
         self.win = Box(app='explorer.exe', title='Downloads', at=dict(window_id=1))
