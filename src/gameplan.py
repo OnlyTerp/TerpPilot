@@ -501,6 +501,8 @@ def compile(form, order='', seed=0):
     for key, to in (('best_score', 'best'), ('keep_progress', 'keep'), ('combo', 'combo'), ('credits', 'credits'), ('dark', 'dark'), ('health_bar', 'bar'), ('stopwatch', 'watch'), ('speedometer', 'speedo'), ('hint', 'hint'), ('move_limit', 'limit'), ('stars', 'stars')):
         if extras.get(key) and str(extras[key]).casefold() not in ('false', 'no', '0', 'none'):
             options[to] = True
+    if options.get('dark') and not re.search(r'\b(?:dark\w*|flash.?lights?|torch\w*|lanterns?|head.?l(?:ight|amp)s?|spot.?light|pitch|black.?out|shadows?|blind|lights? (?:out|go|fail)\w*|spooky|cave|unlit)\b', low):
+        options.pop('dark')                 # "at night" has stars and a moon. To see nothing is another wish
     if walks and re.search(r'\b(?:flash.?light|torch(?:light)?|pitch.?(?:dark|black)|dark (?:corridors?|caves?|halls?|tunnels?|dungeons?|mazes?|rooms?|forest))\b', low):
         options['dark'] = True
     if re.search(r'\b(?:timer|clock|time)\b[^,.]*\b(?:stops?|counts? up|how (?:long|fast|quick\w*)|records?)\b|\bstop.?watch\b|\bhow (?:long|fast|quick\w*) (?:i|you|it)\b', low) and part not in ('shower', 'snake', 'cross', 'flap', 'clicker'):
@@ -1074,7 +1076,7 @@ def board(plan, frame, form, given, dice, misses, order):
         looks += ['lantern']
     elif part == 'beams':
         maps, plan['ways'] = gamemaps.beams(dice, levels)
-        lamp = next((t for t in things if t['look'] in ('sunflower', 'lantern', 'star', 'moon', 'gem', 'fire')), dict(name='sun', look='sunflower', tint='gold'))
+        lamp = next((t for t in things if t['look'] in ('sunflower', 'lantern', 'star', 'moon', 'gem', 'fire')), dict(name='lighthouse', look='lantern', tint='gold') if re.search(r'\blight ?house|lantern|lamp|laser\b', order.casefold()) else dict(name='sun', look='sunflower', tint='gold'))
         if goal['look'] == 'flag':
             goal.update(name='nest', look='nest', tint='brown')
         answers = [';'.join(f'{spot},{turn}' for spot, turn in way.items()) for way in plan['ways']]

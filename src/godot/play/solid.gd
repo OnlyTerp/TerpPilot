@@ -280,7 +280,7 @@ func _build(place: String):
 		var a: Rect2 = world.area
 		var wet: bool = world.game.afloat()
 		var pier: bool = world.map.get_meta("pier", false)
-		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["kitchen", "school", "castle", "cave", "haunted", "volcano", "city", "neon"] else grass
+		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["space", "kitchen", "school", "castle", "cave", "haunted", "volcano", "city", "neon"] else grass
 		if place in ["sea", "lake"] and not wet and not pier:
 			ground = Color("dcbf7e")
 		elif ground.get_luminance() > .8:
