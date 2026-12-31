@@ -221,7 +221,7 @@ class NoteSources(unittest.TestCase):
         from across import Across
         w = Stage()
         p, d = planner(w, lambda _: [dict(do="ask", say="What else?")])
-        h = p.host = Fake(desktop=d, terppilot=p, owner=lambda do: None)
+        h = p.host = Fake(desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
         h.across = Across(h)
         d.shy = lambda hwnd: kind == "private"
         if kind in ("active", "replaced"):
@@ -470,7 +470,7 @@ class Turns(unittest.TestCase):
                     return [step, dict(do="look")] if step else "look wait\n"
                 w = Stage()
                 p, desktop = planner(w, plan)
-                p.host = Fake(addons={"agents": part}, owner=lambda do: part if do == "agent" else None)
+                p.host = Fake(addons={"agents": part}, quick=lambda *a: None, owner=lambda do: part if do == "agent" else None)
                 result = p.run(SESSIONS, None, pilot.LOCAL_TURNS, desktop)
                 self.assertEqual(result["status"], "waiting", result)
                 self.assertEqual(actions, ["status"] if partial else ["status", "send"])
@@ -520,7 +520,7 @@ class Turns(unittest.TestCase):
                     return "look wait\n"
                 w = Stage()
                 p, desktop = planner(w, plan)
-                p.host = Fake(addons={"agents": part}, owner=lambda do: part if do == "agent" else None)
+                p.host = Fake(addons={"agents": part}, quick=lambda *a: None, owner=lambda do: part if do == "agent" else None)
                 s = Fake(host=p.host, terppilot=p, epoch=1, pending=False, dictation=Fake(on=False), push=lambda **kw: None)
                 s.standing = horizon.Watch(1, SESSIONS, "sessions", s)
                 self.assertTrue(poll(s, ("done", "done")))  # Claude finishes and wakes the watch.
@@ -1517,7 +1517,7 @@ class Turns(unittest.TestCase):
                 d.windows = lambda: [dict(w.at, app_name="Practice.exe", title=w.title, minimized=False)
                                      for w in (source, other)]
                 d.at = lambda info: {7: source, 9: other}[info["window_id"]]
-                p.host = Fake(desktop=d, terppilot=p, owner=lambda do: None)
+                p.host = Fake(desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
                 p.host.across = Across(p.host)
                 p.host.across.more = lambda *a, **kw: ""  # No native table lookup on synthetic windows.
                 with patch.object(pilot, "time", PageClock()):
@@ -3937,7 +3937,7 @@ class Turns(unittest.TestCase):
                 # Exercise the real host step and drag resolution. No warmup,
                 # window queries, screenshots, held keys or native driver.
                 part = object.__new__(strokes.Strokes)
-                part.host = p.host = Fake(addons={"strokes": part}, owner=lambda do: part if do == "drag" else None,
+                part.host = p.host = Fake(addons={"strokes": part}, quick=lambda *a: None, owner=lambda do: part if do == "drag" else None,
                                           terppilot=p, stop=Mock())
                 part.asked, part.unchanged = prepare, lambda window: lambda: False
                 part.rect = lambda window: Fake(left=0, top=0, right=400, bottom=400)
@@ -4851,7 +4851,7 @@ class ChessSidebar(unittest.TestCase):
                 window.did.extend(row["label"] for row in pair)
                 render()
             part = Fake(DO={"drag"}, serve=serve)
-            p.host = Fake(addons={"strokes": part}, owner=lambda do: part if do == "drag" else None)
+            p.host = Fake(addons={"strokes": part}, quick=lambda *a: None, owner=lambda do: part if do == "drag" else None)
         with patch.object(pilot.native.u, "IsWindow", return_value=True):
             result = p.run("Play a full game of chess for me and don't stop after three moves", w, pilot.LOCAL_TURNS, d)
         return result, w.did, ["Square " + x for x in ours], early
@@ -5519,7 +5519,7 @@ class WindowEdits(unittest.TestCase):
                     windows = {1: selected} if start is other else {2: other}
                     beside = lambda *_: ("Window 1 is the editor. Window 2 is the other editor.\n" +
                                          next(iter(windows.values())).describe(), windows)
-                    p.host = Fake(owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                    p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 result = p.run(goal, start, pilot.LOCAL_TURNS, d)
                 allowed = mode in ("literal", "unique")
                 self.assertEqual(other.did, ["Draft Ada"] if mode == "duplicate" else [])
@@ -5570,7 +5570,7 @@ class WindowEdits(unittest.TestCase):
                 p, d = planner(one, plan)
                 d.known = {7: one, 9: two}.get
                 beside = lambda *args: ("Window 1 is Summary. Window 2 is Notes.\n" + two.describe(), windows)
-                p.host = Fake(owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 r = p.run("Append Ada once to Summary and twice to Notes.", one, pilot.LOCAL_TURNS, d)
                 self.assertEqual(one.did, ["Draft Ada"])
                 self.assertEqual(two.did, ["Draft Ada", "Draft Ada Ada"])
@@ -5612,7 +5612,7 @@ class WindowEdits(unittest.TestCase):
                 windows = {1: source, 2: editor}
                 desktop.known = {w.at["window_id"]: w for w in windows.values()}.get
                 beside = lambda *args: ("Window 1 is the transcript. Window 2 is the editor.\n" + editor.describe(), windows)
-                p.host = Fake(owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 with patch.object(horizon, "PATIENCE", 4), patch.object(horizon, "MOST", 7):
                     r = p.run("Append each transcript line to Caption in the editor.", source, pilot.LOCAL_TURNS, desktop)
                 self.assertFalse(source.did)
@@ -6588,7 +6588,7 @@ class ProviderWatches(unittest.TestCase):
         self.omp, self.claude = adapter(self.rows), adapter([self.unrelated])
         self.omp.connection = lambda: link
         self.p, self.desktop = planner(Stage(), lambda _: "look wait\n")
-        host = self.p.host = Fake(addons={}, push=Mock(), owner=lambda do: self.part if do == "agent" else None)
+        host = self.p.host = Fake(addons={}, push=Mock(), quick=lambda *a: None, owner=lambda do: self.part if do == "agent" else None)
         with patch.object(agents.parts, "stays", return_value=True):
             self.part = agents.Agents(host, Hub(dict(omp=self.omp, claude=self.claude)))
         self.addCleanup(self.part.close)
@@ -6999,7 +6999,7 @@ class ManagementRecovery(unittest.TestCase):
         self.part.session_cache = lambda: self.part.known
         self.part.poll_sessions = lambda pending, wait: self.part.look(wait)
         self.p = pilot.TerpPilot(None, None, None)
-        self.p.host = Fake(addons={"agents": self.part}, owner=lambda do: self.part if do == "agent" else None)
+        self.p.host = Fake(addons={"agents": self.part}, quick=lambda *a: None, owner=lambda do: self.part if do == "agent" else None)
         self.s = Fake(host=self.p.host, terppilot=self.p, epoch=1, pending=False, dictation=Fake(on=False),
                       push=lambda **kw: None)
 
@@ -7284,7 +7284,7 @@ class Calls(unittest.TestCase):
                         step.before_drag(*(window.point(row) for row in pair))
                         window.did.extend(row["label"] for row in pair)
                     part = Fake(DO={"drag"}, serve=serve)
-                    s.terppilot.host = Fake(addons={"strokes": part}, owner=lambda do: part if do == "drag" else None)
+                    s.terppilot.host = Fake(addons={"strokes": part}, quick=lambda *a: None, owner=lambda do: part if do == "drag" else None)
                 else:
                     w.stir = steer
                 s.jobs.put((s.epoch, GAME, [("user", GAME)], None))
@@ -8457,7 +8457,7 @@ class Calls(unittest.TestCase):
         partial = False
         x.adapter.list = lambda limit: ThreadList([dict(row) for row in x.rows], limit, partial=partial)
         p, desktop = planner(Stage(), lambda _: "look wait\n")
-        p.host = Fake(addons={"agents": x.part}, owner=lambda do: x.part if do == "agent" else None)
+        p.host = Fake(addons={"agents": x.part}, quick=lambda *a: None, owner=lambda do: x.part if do == "agent" else None)
         s = Fake(host=p.host, epoch=1, terppilot=p, pending=False, dictation=Fake(on=False), push=Mock())
         self.assertEqual(p.run(goal, None, pilot.LOCAL_TURNS, desktop)["calls"], 0)
         s.standing = horizon.Watch(1, goal, "sessions", s)
@@ -8488,7 +8488,7 @@ class Calls(unittest.TestCase):
         x.other.update(state="needs_you")
         x.adapter.list = Mock(wraps=x.adapter.list)
         p, desktop = planner(Stage(), lambda _: "look wait\n")
-        p.host = Fake(addons={"agents": x.part}, owner=lambda do: x.part if do == "agent" else None)
+        p.host = Fake(addons={"agents": x.part}, quick=lambda *a: None, owner=lambda do: x.part if do == "agent" else None)
         result = p.run(goal, None, pilot.LOCAL_TURNS, desktop)
         self.assertEqual(result["status"], "waiting")
         self.assertEqual(result["calls"], 0)
@@ -8516,7 +8516,7 @@ class Calls(unittest.TestCase):
             with self.subTest(reason=reason):
                 x = self.project_agents(goal)
                 p, desktop = planner(Stage(), lambda _: "look wait\n")
-                p.host = Fake(addons={"agents": x.part}, owner=lambda do: x.part if do == "agent" else None)
+                p.host = Fake(addons={"agents": x.part}, quick=lambda *a: None, owner=lambda do: x.part if do == "agent" else None)
                 real = x.adapter.list
                 def changed(limit):
                     if reason == "stop":

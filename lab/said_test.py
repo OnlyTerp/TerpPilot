@@ -245,6 +245,7 @@ PAGES = dict(
     open_news=lambda: Page(button("Reply"), button("Archive"), button("Unsubscribe"), text="Spring sale. Shoe Shop to me: 20 percent off all boots this week.", title="Spring sale - Shoe Shop - Mail - Google Chrome", url="https://mail.example/inbox/9"),
     ticked_mail=lambda: Page(button("Archive"), *(dict(role="CheckBox", label=x, value="", selected=True) for x in ("Shoe Shop, spring sale", "Travel Deals, last seats")), text="2 selected. Shoe Shop, spring sale. Travel Deals, last seats.", title="Inbox - Mail - Google Chrome", url="https://mail.example/inbox"),
     mail=lambda: Page(button("Reply"), button("Send"), box("To", "priya@example.com"), box("Subject", "March"), box("Message body"), *(button(f"Unsubscribe from {x}") for x in ("Shoe Shop", "My Bank", "Travel Deals")), text="Priya: can you send me the March figures? Newsletters: Shoe Shop, My Bank, Travel Deals.", title="Inbox - Mail - Google Chrome", url="https://mail.example/"),
+    bird=lambda: Window(text="Budget review, 3 PM", title="Calendar - Mozilla Thunderbird", url="", app="thunderbird.exe"),
     board=lambda: Page(button("Card: film"), button("Card: invoice"), *(dict(role="List", label=x) for x in ("To do", "Doing", "Done")), text="To do: film, invoice. Doing: nothing. Done: site.", title="Studio - Board - Google Chrome", url="https://board.example/"),
     error=lambda: Page(button("Retry"), link("Docs"), text="Error 0x80070057: the parameter is incorrect. Build failed in login.ts line 12.", title="Build 812 - Google Chrome", url="https://ci.example/812"),
     sheet=lambda: Window(dict(role="DataItem", label="A1", value="Date"), dict(role="DataItem", label="C1", value="Total"), dict(role="DataItem", label="C2", value="48"), text="Date, Name, Total. 3 March, Ada, 48. 1 March, Kim, 120.", title="Orders.ods - LibreOffice Calc", url="", app="soffice.bin"),
@@ -254,6 +255,7 @@ PAGES = dict(
 # ---- the moment a sentence belongs to ---------------------------------------------------
 def deed(s, kind, said): s.terppilot.past.begin(); s.terppilot.past.add(kind, said, back=lambda: None, do="sys")
 def found(s, *names): s.host.system.found = s.host.system.every = [str(soak.OUT / n) for n in names]; s.host.system.fresh = time.time()
+def bird(s): vars(s.host.mailweb.app.bird).update(there=lambda: True, meant=lambda goal: False)       # Thunderbird is here, and nothing is looked up in a mail store that is not
 def routine(s, name, **more): h = s.host.habits; h.state["routines"][name] = dict(dict(steps=["open OBS", "open Discord"]), **more); h.names = {" ".join(words.clean(n)): n for n in h.state["routines"]}
 def shows(s, steps=("open OBS", "start the recording", "open Twitch", "mute Discord")): routine(s, "stream mode", steps=list(steps))
 def ran(s, how="stopped", going=False):
@@ -364,7 +366,7 @@ SCENES = [      # the page, what else is there, and the sentences
     ("shop", None, "Have an agent compare these three laptops while I keep working.|Compare these two tabs."),
     ("watch", None, "What is this video about?|Follow this video with me|Give me the short version of this video.|Jump to where he talks about the price.|Skip ahead 30 seconds|Rewind.|jump to 2:30|start it over|Skip the ad|rewind ten seconds|Skip ahead thirty seconds."), ("social", lambda s: tongue.use("de"), "Weck mich morgen um halb acht."), ("social", lambda s: tongue.use("fr"), "Mets du lait sur la liste de courses"),
     ("social", lambda s: setattr(silent, "on", True), "Talk to me again"), ("watch", hears, "What did he just say?"), ("watch", None, "Put captions on this video."), ("watch", captioned, "Make the captions bigger|Save these captions|Stop the captions"),
-    ("mail", None, "Unsubscribe from all of these except my bank.|unsubscribe from all of these|Reply to this mail with the March figures from the ledger.|Check this before I send it.|Attach the newest screenshot.|What needs an answer today?|Move the 3 o'clock to tomorrow and tell them."),
+    ("mail", None, "Unsubscribe from all of these except my bank.|unsubscribe from all of these|Reply to this mail with the March figures from the ledger.|Check this before I send it.|Attach the newest screenshot.|What needs an answer today?"), ("bird", bird, "Move the 3 o'clock to tomorrow and tell them."),
     ("open_mail", None, "Find the invoice from Lena.|Reply that Thursday works, friendly.|Save the attachment to my invoices folder.|Forward this to Tom, tell him it's his now."), ("open_news", None, "Unsubscribe from this."), ("ticked_mail", None, "Archive all of these"),
     ("mail", lambda s: routine(s, "send the weekly report to ...", order=["who"], taught={}), "Send the weekly report to Priya."),
     ("video", None, "Play the second video.|Pause.|Next song."),
