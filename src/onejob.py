@@ -10,6 +10,7 @@ import re
 import time
 
 import effects
+import made
 import privacy
 import reflex
 import tongue
@@ -29,6 +30,81 @@ ASKS = re.compile(r"(?i)^\W*(?:what|who|when|where|why|how|which|is|are|was|were
 SMALL = set("the a an my your our this that these those it its them they one ones and or but not no yes all any some of in on to from with for at by as is are was were be do does did can could would will should just only first last new old now then also please i you he she we me him her us so if".split())
 
 
+# Look at the unabridged request, not the cleaned-up name that a shortcut
+# would see. A qualification can apply to the first step as well as the last.
+QUALIFIES = re.compile(r"(?i)\b(?:but not|except for|unless|because|only if|(?<!tell me )if (?:it|this|that|there|they|you find|the)\b|"
+                       r"(?:no|wait|actually),\s*(?:the |that |a |an |use |make |i meant )|"
+                       r"at (?:[0-9]{1,2}(?::[0-9]{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight))\b")
+JOINT = re.compile(r"(?i)(?:[.!?;,]\s+|\s+(?:and(?: then)?|then)\s+)(?:then |and )?")
+LINK = re.compile(r"(?i)\b(?:then|and)\b|[,;.!?]\s")
+ORDER = re.compile(r"(?i)(?:" + "|".join(sorted(VERBS)) + r"|unmute|pause|play|scroll|summarize|press|next|previous|go)\b")
+
+
+def qualified(goal):
+    if not QUALIFIES.search(goal):
+        return False
+    text = reflex.LITERAL.sub(" ", goal)
+    if not QUALIFIES.search(text):
+        return False
+    # A time on a reminder belongs there. A condition on an order does not.
+    return not (re.search(r"(?i)\b(?:remind(?:er)?|alarm|wake|timer|schedule|every)\b", text)
+                and not LINK.search(text) and not re.search(r"(?i)\b(?:if|unless|because|but|except)\b", text))
+
+
+def shortcuts(goal, pieces):
+    """Never let one loose match eat a second request. Keep the ordinary
+    splitter's rules for names, quotations, searches and reversed order.
+    A comma can also separate two clear commands; don't invent one where
+    the words may be part of a message, a title or a correction."""
+    if tongue.code != "en":
+        # A translated first command does not license ignoring the rest.
+        # Keep the language's own grammar for conjunctions inside a command.
+        clauses = tongue.turned(tongue.code, goal)
+        if clauses and all(known for _, known in clauses):
+            return pieces
+        if len(clauses) > 1 or tongue.known(tongue.code).join.search(tongue.plain(goal)) or LINK.search(goal):
+            return None
+    if len(pieces) > 1 or not LINK.search(goal):
+        return pieces
+    text = reflex.LITERAL.sub(" ", goal)
+    if not LINK.search(text) or reflex.WHOLE.match(goal) or reflex.summed(goal) or reflex.ambiguous(goal):
+        return pieces
+    for m in JOINT.finditer(text):
+        left, right = text[:m.start()].strip(), text[m.end():].strip()
+        if not left or not right:
+            continue
+        if not (ORDER.match(right) or ASKS.match(right)):
+            if left.casefold() == right.casefold():
+                return None                     # repetition or two orders? Don't consume just one
+            continue
+        if reflex.PAIR.search(text) or reflex.TITLES.search(text) or reflex.ONE_BUTTON.match(text, m.start()):
+            continue
+        if not (ORDER.match(left) or ASKS.match(left) or words.has_order(left) or reflex.shaped(left)):
+            continue
+        # Don't manufacture two independent actions out of a qualification
+        # ("close all the tabs and keep the schedule open"), a follow-up
+        # question or an edit whose target can change under the first step.
+        if (text != goal or reflex.HUNT.match(reflex.plain(left)) or reflex.TAKEN.search(text)
+                or ASKS.match(right) or re.match(r"(?i)(?:keep|leave|edit|fill|mark|remove|fix|save|delete|send|write|reply|publish|commit|push)\b", right)
+                or reflex.FIRST.search(right) or reflex.ALL_LATER.search(right) or LINK.search(right)
+                or reflex.LENS.search(text) and any(re.fullmatch(r"(?i)(?:un)?mute", s) for s in (left, right))
+                or re.match(r"(?i)(?:tell|ask|type|write|send|message|email|reply|dictate|say|remember|note)\b", left)):
+            return None
+        return [left, right]
+    return pieces
+
+
+# Words that can only be about what is going out right now
+ABOUT_IT = re.compile(r"(?i)\b(?:it|its|that|this|them|those|these|not|no|don'?t|wait|hold|stop|leave|actually|instead|rather|later|yet|first|send\w*|sent|mail\w*|e-?mail\w*|message|draft|attach\w*|files?|cc|bcc|recipients?)\b")
+
+
+def surely_new(text, goal):
+    """Is this another order for certain, and nothing about the one at work? For something that goes out and cannot be taken back: any doubt holds it."""
+    said = tongue.en(text)
+    ours = {w for w in words.clean(goal) if len(w) > 2 and w not in SMALL}
+    return bool((words.has_order(said) or reflex.shaped(said)) and not (words.corrects(said) or ABOUT_IT.search(said.replace("\u2019", "'")) or ours & set(words.clean(said))))
+
+
 def parts(goal):
     """The things he wants done, roughly: the clauses that begin with something to do."""
     out = []
@@ -40,7 +116,7 @@ def parts(goal):
 
 
 def several(goal):
-    return len(str(goal or "").split()) >= 12 and len(parts(goal)) >= 2
+    return len(str(goal or "").split()) >= 12 and (len(parts(goal)) >= 2 or made.crosses(goal))
 
 
 # The shortcut grammar intentionally doesn't split "then change". For display only,
@@ -144,7 +220,7 @@ WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|
 def cannot_here(ending, pilot):
     """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or getattr(pilot.inner, "status", "") == "declined" or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
         return ""
     part = (getattr(pilot.host, "addons", None) or {}).get("filework")
     if not part:
@@ -214,6 +290,8 @@ class Last:
 
     def goes_on(self, said):
         """The same job with his new words, in the shape in which ledger.py goes on with one that stopped, or nothing."""
+        if self.status == "stopped":            # he ended it. Only his new words count, and "go on" still brings back all of it
+            return None
         if not belongs(said, self.goal, self.asked, time.monotonic() - self.at) or privacy.secret(said):
             return None
         said = said.strip()

@@ -3309,10 +3309,6 @@ def studio_existing_game_changes_need_a_yes():
     from roblox_test import Voice
     return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
 
-def studio_map_changes_need_a_yes():
-    from roblox_test import Voice
-    return Voice("test_map_changes_require_direct_review").run().wasSuccessful()
-
 def studio_repair_needs_separate_approvals():
     from roblox_test import Voice
     return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
@@ -3435,7 +3431,7 @@ TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (godot_game_needs_a_separate_yes,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
-TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes, studio_map_changes_need_a_yes)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile

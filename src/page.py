@@ -36,6 +36,7 @@ import letgo                                                            # noqa: 
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
+import openfile                                                         # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
 import privacy                                                          # noqa: E402
@@ -43,7 +44,7 @@ import reflex                                                           # noqa: 
 import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
-from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
+from pilot import FIRST, READY_SECONDS, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
@@ -1808,7 +1809,7 @@ class Page(Window):
             for r in body:                      # where it was when he left, and not where it is now
                 r["focused"] = False
         self.unplaced = sum(r["at"] == (0, 0, 0, 0) for r in body)      # Firefox names the parts of a page before it says where they are, and announces neither
-        self.body = tidy(body)
+        self.body = openfile.without(self, tidy(body))
         if spins := [r for r in self.body if r["role"] == "Spinner"]:
             for r in self.body:
                 try:
@@ -1905,7 +1906,7 @@ class Page(Window):
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
-                line += f" = {q(str(r['value']), 300)}"
+                line += " = (a private file: its text stays on this PC)" if r["role"] == "Edit" and openfile.hides(self, r) else f" = {q(str(r['value']), 300)}"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":
@@ -2497,10 +2498,10 @@ class Page(Window):
         """After a press: is the next page still on its way, or does this one say that it is loading something?"""
         return bool(self.left) and not self.quit() and (self.left[0] == self.url and not self.left[1] and self.loading() or overlay.waiting(self.body) > self.left[2])
 
-    def awake(self, r, wait=.8):
+    def awake(self, r, wait=READY_SECONDS):
         """A button often lights up a moment after the text before it is typed."""
         end = time.perf_counter() + wait
-        while time.perf_counter() < end:
+        while time.perf_counter() < end and not self.quit():
             try:
                 if r["el"].CurrentIsEnabled:
                     return True

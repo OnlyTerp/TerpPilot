@@ -63,6 +63,7 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 | **Keys** | "Add a dash button, put it on shift." "Let me jump with W too." "What key is jump on?" |
 | **Collisions** | "What does this collide with?" "Why does he walk right through the enemies?" "Make it hit the enemies too." |
 | **In and out** | "Import the pixel kit folder from my downloads." "Export it for Windows." |
+| **From a sheet, a recording or Blender** | "Cut the fox sheet from my downloads up and let it run on the player, ten frames a second." "Play the boing sound each time the player jumps, a bit quieter." "Put the crate from Blender under Props, one meter tall, on the ground next to the barrel." |
 | **Your coding agent** | "Give this error to Claude and have it fix it." It gets the error, the lines around it and the files that belong to it, after your yes. |
 
 "This" and "it" are what you selected in the scene. Say it wrong and mend it in the same breath: "make the jump velocity minus 450, no wait, minus 500."
@@ -74,6 +75,13 @@ For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, a
 When you change a child of a scene instance, such as a pickup's sound player, the helper turns on **Editable Children** for that instance. Saving the level keeps the change there, not in the original scene. Undo takes back the setting too if the helper turned it on. If several sound files have the same name, give the path from the project folder.
 
 For an older helper, ask to take it out, then approve installation of the new one when prompted. Save the project before restarting.
+
+## From other programs into the game
+
+- **A sprite sheet:** it reads the columns and rows off the picture if the frames have gaps between them, else it asks. Say which frames, how fast, and "back and forth" if you want that.
+- **A sound when something happens:** a button, a jump, touching something, a key of the input map, a timer, a signal of your own script, or the start of the scene. Name several files and it takes one at random each time. For a jump, a touch or a key it puts one small script, `plays_when.gd`, on the sound player.
+- **A model from Blender** needs the [Blender add-on](APPS.md#game-props-in-blender). It exports a copy and leaves your Blender file as it is. A size or a colour has to come from you; without one the model keeps its own.
+- Files are copied into the project, next to others of their kind. The originals stay. In such a job it changes only nodes that you named or that it made itself, and it saves only this scene.
 
 ## Good to know
 

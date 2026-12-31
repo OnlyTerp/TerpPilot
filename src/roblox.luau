@@ -135,6 +135,10 @@ if act == "buffer" or act == "patch" then
     return "TP:OK"
 end
 
+local function spoken(text)
+    return string.lower(text):gsub("[%s_%-]", "")
+end
+
 local function signature()
     local ids = {}
     for _, object in selected do
@@ -211,6 +215,60 @@ elseif act == "multiplayer" then
         tests:ExecuteMultiplayerTestAsync(2, q.token)
     end)
     return "TP:started"
+end
+
+-- What he asked for, of the selection or of one named object. A model has no
+-- colour of its own, so there its parts answer. It changes nothing.
+if act == "values" then
+    local asked = selected
+    if q.name then
+        asked = {}
+        for _, object in game:GetDescendants() do
+            if spoken(object.Name) == spoken(q.name) then table.insert(asked, object) end
+        end
+        if #asked > 1 then return "TP:many" end
+    end
+    if #asked == 0 then return if q.name then "TP:none" else "TP:missing" end
+    local function own(object, key)
+        if key == "Size" and object:IsA("Model") then return object:GetExtentsSize() end
+        if key == "Position" and object:IsA("Model") then return object:GetPivot().Position end
+        return object[key]
+    end
+    local rows = {}
+    for _, key in q.keys:split(",") do
+        local seen, total = {}, 0
+        local function add(object)
+            local ok, value = pcall(own, object, key)
+            if not ok or value == nil then return false end
+            if key == "Size" or key == "Position" or key == "Orientation" then
+                value = ("%.4g,%.4g,%.4g"):format(value.X, value.Y, value.Z)
+            elseif key == "Color" then
+                value = object.BrickColor.Name .. "#" .. value:ToHex()
+            elseif key == "Material" then
+                value = value.Name
+            end
+            if type(value) == "number" then value = ("%.4g"):format(value) end
+            total += 1
+            value = tostring(value)
+            seen[value] = (seen[value] or 0) + 1
+            return true
+        end
+        for _, object in asked do
+            if not add(object) then
+                for _, child in object:GetDescendants() do
+                    if child:IsA("BasePart") then add(child) end
+                end
+            end
+        end
+        if total == 0 then return "TP:property" end
+        local values = {}
+        for value, count in seen do table.insert(values, {value=value, count=count}) end
+        table.sort(values, function(a, b) return a.count > b.count or a.count == b.count and a.value < b.value end)
+        table.insert(rows, {key=key, total=total, values=values})
+    end
+    return "TP:values:" .. game:GetService("HttpService"):JSONEncode({
+        count=#asked, name=asked[1].Name, class=asked[1].ClassName, rows=rows,
+    })
 end
 
 local first = selected[1]
