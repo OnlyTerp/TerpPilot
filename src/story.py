@@ -265,12 +265,12 @@ def line(x, most=400):
 
 
 def summed(rows):
-    """Is the last row the sum of the others, in every column of numbers?"""
+    """Is the last row the sum of the others, to the cent, in every column of numbers?"""
     sums = []
     for col in list(zip(*rows))[1:]:
         if all(re.fullmatch(r"\D{0,4}[\d.,' ]*\d\D{0,6}", c) for c in col):
             n = [value(re.sub(r"[^\d.,]", "", c).strip(".,")) for c in col]
-            sums.append(abs(sum(n[:-1]) - n[-1]) < .02 * max(1, abs(n[-1])))
+            sums.append(abs(sum(n[:-1]) - n[-1]) < .01)
     return len(rows) > 2 and bool(sums) and all(sums)
 
 
