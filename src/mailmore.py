@@ -702,6 +702,7 @@ class More:
         e = program.until(lambda: program.seen(e := program.part(tab, name)) and e, 6)
         if not e:
             raise Trouble("Thunderbird shows no button for that answer over this mail. It may be answered already")
+        program.stands(tab, mail)
         b = e.CurrentBoundingRectangle
         self.terppilot.check()
         knobs.tap(x["window_id"], b.left + min(24, (b.right - b.left) // 3), (b.top + b.bottom) // 2)          # a click told to the window, for it has no other way to press this. Behind the small arrow at its right is "Do not send a response"

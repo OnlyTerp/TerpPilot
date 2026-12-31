@@ -23,6 +23,13 @@ from pc import Trouble
 
 Mail = namedtuple("Mail", "id name mail to subject at read answered folder files text mine talk")
 Person = namedtuple("Person", "name mail")
+
+
+def key(m):
+    """Which mail this is, whatever else changes about it: its number, the folder it lies in and whose box that is. One that the index does not have yet goes by all that it says."""
+    return m.id, m.folder, m.to, m.mail.casefold() or m.name, m.subject, "" if m.id else m.text
+
+
 MOST, BIG, PATIENCE = 4000, 200 * 2 ** 20, 2.5       # mails that are looked through for words; bytes of a file that is put together in memory; seconds for one look
 OUT = re.compile(r"(?i)(?:^|[/.])(?:trash|deleted(?: items| messages)?|bin|junk|spam|bulk mail|drafts?|templates|outbox|unsent messages|papierkorb|gelöscht\w*|entwürfe|papelera|borradores|corbeille|brouillons|cestino|bozze|lixeira|rascunhos|kosz|prullenbak)$")
 MACHINE = re.compile(r"(?i)^(?:[\w.+-]*(?:no|not|do.?not)[._-]?reply[\w.+-]*|(?:[\w+-]+\.)*(?:news\w*|newsletters?|notifications?|updates?|offers?|deals|marketing|mailer[\w-]*|bounces?|alerts?|receipts?|billing|promo\w*|digest)(?:[.+-][\w.+-]*)?)@")
