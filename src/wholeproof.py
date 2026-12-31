@@ -44,7 +44,8 @@ FILLER = set('''a an the this that these those it its i me my mine we us our you
  to of in on at by for from with as if so and or but then than when while where which who what how why there here not no yes yeah oh okay ok hey hi well um uh hmm hm actually wait also just only even still too very really please thanks thank want wants need needs like
  make makes made let lets get gets got go goes going thing things stuff kind sort some any all every each other another one ones more most much many way right now up down out over into about after before because since time bit little lot sure maybe think know
  project code repo app something anything everything nothing eh mm ah tho though anyway somebody people person guys instead same new old again already back it's i'm don't doesn't isn't can't i'd i've that's there's let's'''.split())
-ORDERS = re.compile(r"(?i)^(?:(?:also|please|can|could|you|then|to|i|want|need|we|let|us|just|maybe|and|but|now|only|instead) )*(?:add|make|give|put|build|implement|write|create|change|rename|replace|split|clean|refactor|rewrite|speed|update|upgrade|bump|switch|convert|undo|revert|take|remove|get|drop|finish|commit|sort|turn|stop|prevent|handle|support|use|translate|show|let|move|extract|fix|round|double|halve|cap|raise|lower|set|keep|leave|print|return|greet|sell|buy|pick|skip|hide|count|check|allow|refuse|reject)\b|\b(?:should|must|shall|has to|have to|needs? to|want|instead of)\b")
+ORDER_VERB = r"(?:add|make|give|put|build|implement|write|create|change|rename|replace|split|clean|refactor|rewrite|speed|update|upgrade|bump|switch|convert|undo|revert|take(?! your time)|remove|get|drop|finish|commit|sort|turn|stop|prevent|handle|support|use|translate|show|let(?! me know)|move|extract|fix|round|double|halve|cap|raise|lower|set|keep|leave|print|return|greet|sell|buy|pick|skip|hide|count|check|allow|refuse|reject|export|import|track|save|store|send|delete)\b"
+ORDERS = re.compile(rf"(?i)^(?:(?:also|please|can|could|you|then|to|i|want|need|we|let|us|just|maybe|and|but|now|only|instead) )*{ORDER_VERB}|\b(?:should|must|shall|has to|have to|needs? to|want|instead of)\b")
 QUALIFIER = re.compile(r'(?i)(?:and |but |also )?(?:with|without|plus|including|using)\b')         # never said for nothing
 SPEED = re.compile(r'(?i)\b(?:slow\w*|speed\w*|quick\w*|fast\w*|takes? (?:ages|forever|too long))\b')
 
@@ -211,6 +212,13 @@ class Evidence:
         return self.shown(p['test'], p['test_line'])
 
     # ---- all of them ------------------------------------------------------------------------
+    @staticmethod
+    def wish(says):
+        """Are these words an order or a condition of one? Those are never said for nothing, whoever calls them an aside."""
+        says = re.sub(r'(?i)^\W*(?:(?:and|but|also|then|plus|oh|so|please|can you|could you|would you|maybe|just|then) )+', '', says.strip())
+        return bool(QUALIFIER.match(says) or re.match('(?i)' + ORDER_VERB, says) or re.search(r'(?i)\b(?:should|must|shall|has to|have to|needs? to)\b', says) or re.match(r'(?i)(?:in|on|at|by|for|per|under|over|up to|after|before|every)\b.*\d', ' '.join(tokens(says)))
+                    or re.match(r"(?i)(?:that|which|who|where) (?!(?:feels?|is|are|was|seems?|looks?|annoys?|bothers?|makes?|would|could|gets?|drives?|sounds?|sucks?|way|part|one|thing)\b)\w+", says))
+
     def uncovered(self, spans):
         """The places of his words that no part speaks of."""
         out = []
@@ -220,7 +228,7 @@ class Evidence:
             for says, aside in spans:
                 want = tokens(says)
                 for at in range(len(all_) - len(want) + 1) if want else ():
-                    if all_[at:at + len(want)] == want and not (aside and (n and not self.small(text, says) or QUALIFIER.match(says.strip()))):
+                    if all_[at:at + len(want)] == want and not (aside and (n and not self.small(text, says) or self.wish(says))):
                         marked[at:at + len(want)] = [True] * len(want)
             told = {w.rstrip('s') for w, seen in zip(all_, marked) if seen}
             run = []                            # words side by side that nobody spoke of. One that says something is enough: "with CSV export" is a wish
