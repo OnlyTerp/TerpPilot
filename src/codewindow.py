@@ -153,7 +153,7 @@ OTHER = 'Something came in between while I was writing, and your file is NOT as 
 UNKNOWN = 'Something came in between while I was writing, and I could not look at your file again. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
 SAVED = ' The saved copy on disk is different, so look at it before you save.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
-WITHOUT = ' What you typed meanwhile is not in it, so type that again.'
+WITHOUT = ' What you typed meanwhile is gone, so type that again.'
 
 
 class Broken(Exception):
@@ -368,6 +368,8 @@ class Editor:
                 result = self.finish()
                 if result and his:
                     result = result[0], result[1] + (WITHOUT if undone else AFTER), *result[2:]
+                elif his:
+                    self.me.emit('note', text=(WITHOUT if undone else AFTER).strip())
                 return result
             if how == 'kept':
                 self.me.person_working(self.window)
@@ -400,8 +402,8 @@ class Editor:
     def wiped(self, text):
         """The text from before was never read in the editor. Did what he typed take its place? Else all of it is there."""
         typed = self.inputs() - self.seen
-        got = self.got if len(self.got.strip()) > 3 * typed else ''         # what was copied while he typed: all of it, or the line that he had just begun
-        rows = {x.strip() for x in f'{self.known}\n{got}'.split('\n') if len(x.strip()) > 3}
+        best = self.known if self.known.strip() else self.got if len(self.got.strip()) > 3 * typed else ''        # what was copied meanwhile can also be a line that he had just put there
+        rows = {x.strip() for x in best.split('\n') if len(x.strip()) > 3}
         return typed > 0 and (not any(x.strip() in rows for x in text.split('\n')) if rows else len(text.strip()) <= 3 * typed)
 
     def mend(self, back=False):
