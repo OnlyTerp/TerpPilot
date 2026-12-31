@@ -464,10 +464,29 @@ def listed(things):
 
 
 # ---- taking back --------------------------------------------------------------
+def whose(past, step, jobs):
+    """The question when the newest change is a program's, and he may not even have seen it. Only when it just happened and nothing of his own is near is it clear what "that" is.
+    Gives (the question, whether nothing of his own is there), or nothing."""
+    if "who" in step or step.get("n") == "all" or not jobs or not (theirs := past.names.get(jobs[0][0].job)):
+        return None
+    own = past.within(step.get("what"), "")
+    if not (time.time() - jobs[0][0].at > 60 or own and jobs[0][-1].at - own[0][0].at < 5):
+        return None
+    what = lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
+    return (f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else
+            f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"), not own
+
+
+def asks(me, step):
+    """Does taking this back only ask him, so that no card is needed before that question?"""
+    past = me.past
+    return bool(whose(past, step, past.within(step.get("what"), None)))
+
+
 def take(me, step):
     """Put back his last request, the last few, or all of them. Gives whether everything went back, and what to tell him. Nothing if there is nothing."""
     import reflex
-    request = asked(reflex.plain(getattr(me, "goal", "") or "")) or {}
+    request, only_asks = asked(reflex.plain(getattr(me, "goal", "") or "")) or {}, getattr(step, "only_asks", False)
     if not step.get("what") and request.get("what"):
         step = dict(step, what=request["what"])
     if any(k in request for k in ("show", "last", "keep")):
@@ -490,12 +509,11 @@ def take(me, step):
                       "write": "Created" if r.get("old") is None else "Edited"}.get(r.get("op"))
             items.append(f"{action or d.said.rstrip('.') or d.kind}{' — ' + str(where) if where else ''}")
         return True, "; ".join(items[:8] + ([f"and {len(items)-8} more"] if len(items) > 8 else [])) + "." if items else "Nothing changed."
-    if "who" not in step and n != "all" and jobs and (theirs := past.names.get(jobs[0][0].job)):
-        # The newest is a program's, and he may not even have seen it. Only when it just happened and nothing of his own is near is it clear what "that" is
-        own = past.within(step.get("what"), "")
-        if time.time() - jobs[0][0].at > 60 or own and jobs[0][-1].at - own[0][0].at < 5:
-            past.asked, what = (time.time(), step, theirs, not own), lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
-            return False, f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"
+    if question := whose(past, step, jobs):
+        past.asked = time.time(), step, past.names[jobs[0][0].job], question[1]
+        return False, question[0]
+    if only_asks:                               # what was the newest a moment ago is not any more, and he has said yes to nothing
+        return False, "Something else was changed just now. Should I take that back?"
     if step.get("keep") or step.get("last"):
         deeds = [d for d in jobs[0] if d.kind != "went" and not getattr(d.back, "nothing", False)] if jobs else []
         if not deeds:

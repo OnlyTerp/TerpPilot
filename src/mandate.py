@@ -533,6 +533,9 @@ def asks(me, step, part=None, window=None):
                 continue
         elif what == "undo" and wide and getattr(me, "steps", ()) and not {*one} - {"do", "ms"}:
             continue                            # its own last step of this job, which went wrong
+        elif what == "undo" and one is step and isinstance(step, door.Given) and step.get("do") == "undo" and __import__("undo").asks(me, step):
+            step.only_asks = True               # it is another program's change, and undo.py asks him about that itself
+            continue
         one = named(one, window)
         key = "\n".join(shown(one))
         if key not in me.mandated:              # he said yes to this very step, as the card showed it, in this very request

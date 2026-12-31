@@ -80,7 +80,7 @@ def fake_picker(said, order=None, asked=False, existing="Untitled 1.odt", title=
     box = Box(at=101, kind="save", box=102, ok=103, title="Save As", address=None, type=104)
     p.open = lambda *a: box
     p.showing = lambda b: here
-    p.confirm = lambda b, path, *a: confirmed.append(path)
+    p.confirm = lambda b, path, *a: (confirmed.append(path), Path(path).write_text("saved"))
     return p, box, here, confirmed, existing, title
 
 
@@ -128,7 +128,7 @@ class PickerSaveName(unittest.TestCase):
             patch.object(pickers, "text", lambda h: texts.get(h, "")),
             patch.object(pickers, "owners", lambda h: [box.at, 999]),
             patch.object(native, "title", lambda h: title if h == 999 else "Save As"),
-            patch.object(pickers, "until", lambda f, *a: True),
+            patch.object(pickers, "until", lambda f, *a: f()),
             patch.object(pickers.c, "WinDLL", lambda *a, **k: Box(AssocIsDangerous=lambda _: False)),
         ):
             return p.save(dict(name=name), None), confirmed
