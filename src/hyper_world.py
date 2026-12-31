@@ -1096,3 +1096,316 @@ class HyperWorld:
         self.kinematics[kin_key] = {"rate": rate, "overhead_ms": overhead_ms, "dx": rate * 100.0, "dy": 0.0, "changed": 1.0, "n": float(max_steps)}
         err = float(target) - val
         return {"ok": abs(err) <= float(tol) * 1.6, "val": round(val, 2), "err": round(err, 2), "steps": max_steps, "rate": round(rate, 4), "trace": trace[-6:]}
+
+    def actor_tool_driver(
+        self,
+        api: Any,
+        steps: list[dict[str, Any]],
+        *,
+        bg_frames: int = 5,
+        bg_gap_ms: int = 65,
+        diff_thresh: int = 34,
+        min_area: int = 35,
+        max_area: int = 4000,
+        max_s: float = 75.0,
+        poll_ms: int = 30,
+    ) -> dict[str, Any]:
+        """Universal high-Hz moving-actor + toolbar-tool click driver (zero boilerplate!).
+
+        Each item in `steps` is a declarative rule dict:
+          - `name`: str (step identifier)
+          - `tool`: str key (e.g. "1", "2") OR (tx, ty) canvas click coordinates
+          - `zone`: (x0, y0, x1, y1) canvas rectangle where a moving actor should trigger the tool
+          - `dir`: "left" | "right" | "up" | "down" | "any" (default "any")
+          - `pick`: "leftmost" | "rightmost" | "highest" | "lowest" | "center" (default "any")
+          - `count`: int applications required (default 1)
+          - `lead_s`: float velocity lead-time seconds (default 0.07)
+          - `verify_box`: optional (vx0, vy0, vx1, vy1) HUD counter box to verify tool count changed
+          - `after`: optional str name (or list of names) of prior steps that must finish first
+          - `min_t`: optional float earliest elapsed_s before triggering
+          - `max_tries`: optional int retry cap (default 16)
+          - `y_offset`: optional float pixel offset added to actor cy when clicking (default 0.0)
+          - `pan_key`: optional str key to hold once when this step becomes active (for scrolling levels)
+          - `pan_ms`: optional int hold duration for `pan_key` (default 350)
+        """
+        if not steps:
+            return {"ok": True, "completed": [], "remaining": [], "elapsed_s": 0.0}
+
+        t_start = time.monotonic()
+        end_t = t_start + min(float(max_s), max(1.0, float(api.remaining_s) - 1.5))
+
+        # 1. Compute bounding ROI covering all step zones (with margin) for fast background modeling
+        img0, meta = api.frame()
+        H, W = int(img0.shape[0]), int(img0.shape[1])
+
+        def _clamp_box(b: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+            x0, y0, x1, y1 = [int(round(v)) for v in b]
+            x0 = max(0, min(W - 2, x0))
+            y0 = max(0, min(H - 2, y0))
+            x1 = max(x0 + 2, min(W, x1))
+            y1 = max(y0 + 2, min(H, y1))
+            return (x0, y0, x1, y1)
+
+        norm_steps: list[dict[str, Any]] = []
+        for idx, s in enumerate(steps):
+            ns = dict(s)
+            ns.setdefault("name", f"step_{idx}")
+            ns["zone"] = _clamp_box(tuple(ns["zone"]))
+            if ns.get("verify_box") is not None:
+                ns["verify_box"] = _clamp_box(tuple(ns["verify_box"]))
+            ns["dir"] = str(ns.get("dir") or "any").lower()
+            ns["pick"] = str(ns.get("pick") or "any").lower()
+            ns["count"] = max(1, int(ns.get("count") or 1))
+            ns["done_count"] = 0
+            ns["tries"] = 0
+            ns["max_tries"] = max(3, int(ns.get("max_tries") or 16))
+            ns["lead_s"] = float(ns.get("lead_s") if ns.get("lead_s") is not None else 0.07)
+            ns["min_t"] = float(ns.get("min_t") or 0.0)
+            ns["y_offset"] = float(ns.get("y_offset") or 0.0)
+            ns["panned"] = False
+            aft = ns.get("after")
+            if isinstance(aft, str):
+                ns["after_list"] = [aft] if aft else []
+            elif isinstance(aft, (list, tuple)):
+                ns["after_list"] = [str(a) for a in aft if a]
+            else:
+                ns["after_list"] = []
+            norm_steps.append(ns)
+
+        # Build fast median background over full canvas (~0.32s)
+        frames = [img0]
+        for _ in range(max(1, int(bg_frames) - 1)):
+            if time.monotonic() >= end_t:
+                break
+            api.sleep(bg_gap_ms)
+            fi, meta = api.frame()
+            frames.append(fi)
+        bg = np.median(np.stack(frames, axis=0), axis=0).astype(np.int16)
+
+        selected_tool: Any = None
+
+        def _select_tool(tool: Any) -> None:
+            nonlocal selected_tool
+            if tool is None or tool == selected_tool:
+                return
+            if isinstance(tool, str):
+                api.key(tool, hold_ms=45)
+            elif isinstance(tool, (list, tuple)) and len(tool) >= 2:
+                api.click_canvas(float(tool[0]), float(tool[1]), meta)
+            selected_tool = tool
+            api.sleep(55)
+
+        def _refresh_bg() -> None:
+            nonlocal bg, meta
+            fs = []
+            for _ in range(4):
+                fi, meta = api.frame()
+                fs.append(fi)
+                api.sleep(55)
+            bg = np.median(np.stack(fs, axis=0), axis=0).astype(np.int16)
+
+        # Per-zone lightweight tracker so velocities are accurate even with many actors
+        tracker = api.cv.tracker(max_dist=45.0, ema=0.55, max_missed=3)
+        last_log = 0.0
+        completed_names: set[str] = set()
+
+        # Pre-select first ready step's tool immediately!
+        for ns in norm_steps:
+            if not ns["after_list"] and ns["tool"] is not None:
+                _select_tool(ns["tool"])
+                break
+
+        while time.monotonic() < end_t and len(completed_names) < len(norm_steps):
+            now = time.monotonic()
+            el = now - t_start
+            ready = [
+                ns for ns in norm_steps
+                if ns["name"] not in completed_names
+                and all(a in completed_names for a in ns["after_list"])
+                and el >= ns["min_t"]
+                and ns["tries"] < ns["max_tries"]
+            ]
+            if not ready:
+                # Check if remaining steps are waiting on min_t or impossible
+                pending = [ns for ns in norm_steps if ns["name"] not in completed_names]
+                if all(ns["tries"] >= ns["max_tries"] for ns in pending):
+                    break
+                api.sleep(poll_ms)
+                continue
+
+            # Handle optional camera pan when a newly unlocked step requests it
+            for ns in ready:
+                if ns.get("pan_key") and not ns["panned"]:
+                    ns["panned"] = True
+                    api.key(str(ns["pan_key"]), hold_ms=int(ns.get("pan_ms") or 350))
+                    api.sleep(120)
+                    _refresh_bg()
+                    tracker = api.cv.tracker(max_dist=45.0, ema=0.55, max_missed=3)
+
+            # Union bbox of currently ready zones to minimize diff/blob work (<0.8 ms!)
+            ux0 = min(ns["zone"][0] for ns in ready)
+            uy0 = min(ns["zone"][1] for ns in ready)
+            ux1 = max(ns["zone"][2] for ns in ready)
+            uy1 = max(ns["zone"][3] for ns in ready)
+
+            img, meta = api.frame()
+            crop = img[uy0:uy1, ux0:ux1].astype(np.int16)
+            bg_c = bg[uy0:uy1, ux0:ux1]
+            mask = np.abs(crop - bg_c).max(axis=2) > int(diff_thresh)
+            raw_blobs = api.cv.blobs(mask, min_area=int(min_area), max_area=int(max_area))
+            # Shift blob coords back to full canvas space
+            shifted = [
+                {
+                    "cx": b["cx"] + ux0,
+                    "cy": b["cy"] + uy0,
+                    "x0": b["x0"] + ux0,
+                    "y0": b["y0"] + uy0,
+                    "x1": b["x1"] + ux0,
+                    "y1": b["y1"] + uy0,
+                    "w": b["w"],
+                    "h": b["h"],
+                    "area": b["area"],
+                }
+                for b in raw_blobs
+                if b["h"] >= 10
+            ]
+            tracks = tracker.update(shifted, now_s=now)
+
+            if now - last_log >= 1.5:
+                last_log = now
+                api.log(
+                    f"atd t={el:.1f}s done={sorted(completed_names)} tracks="
+                    f"{[(int(t['cx']), int(t['cy']), int(t['vx']), int(t['vy'])) for t in tracks[:6]]}"
+                )
+
+            acted = False
+            for ns in ready:
+                zx0, zy0, zx1, zy1 = ns["zone"]
+                cands = []
+                for tr in tracks:
+                    cx, cy = float(tr["cx"]), float(tr["cy"])
+                    if not (zx0 <= cx <= zx1 and zy0 <= cy <= zy1):
+                        continue
+                    vx, vy = float(tr.get("vx", 0.0)), float(tr.get("vy", 0.0))
+                    d = ns["dir"]
+                    if d == "right" and vx < 4.0:
+                        continue
+                    if d == "left" and vx > -4.0:
+                        continue
+                    if d == "down" and vy < 4.0:
+                        continue
+                    if d == "up" and vy > -4.0:
+                        continue
+                    cands.append(tr)
+                if not cands:
+                    continue
+
+                pk = ns["pick"]
+                if pk == "leftmost":
+                    chosen = min(cands, key=lambda t: t["cx"])
+                elif pk == "rightmost":
+                    chosen = max(cands, key=lambda t: t["cx"])
+                elif pk == "highest":
+                    chosen = min(cands, key=lambda t: t["cy"])
+                elif pk == "lowest":
+                    chosen = max(cands, key=lambda t: t["cy"])
+                else:
+                    zcx = (zx0 + zx1) * 0.5
+                    chosen = min(cands, key=lambda t: abs(t["cx"] - zcx))
+
+                # Adaptive vertical hitbox sweep on retries (0, -6, +6, -12 px) so thin moving sprites never miss
+                _y_jit = (0.0, -6.0, 6.0, -12.0)[ns["tries"] % 4]
+                px = float(chosen["cx"]) + float(chosen.get("vx", 0.0)) * ns["lead_s"]
+                py = float(chosen["cy"]) + float(chosen.get("vy", 0.0)) * ns["lead_s"] + ns["y_offset"] + _y_jit
+                px = max(2.0, min(W - 3.0, px))
+                py = max(2.0, min(H - 3.0, py))
+
+                _select_tool(ns["tool"])
+                vb = ns.get("verify_box")
+                before_vb = img[vb[1]:vb[3], vb[0]:vb[2]].astype(np.int16) if vb else None
+                api.click_canvas(px, py, meta)
+                ns["tries"] += 1
+                acted = True
+
+                if vb is not None and before_vb is not None:
+                    api.sleep(130)
+                    after_img, meta = api.frame()
+                    after_vb = after_img[vb[1]:vb[3], vb[0]:vb[2]].astype(np.int16)
+                    delta = float(np.abs(after_vb - before_vb).mean())
+                    api.log(f"atd {ns['name']} click=({int(px)},{int(py)}) v=({int(chosen['vx'])},{int(chosen['vy'])}) delta={delta:.1f} try={ns['tries']}")
+                    if delta > 3.5:
+                        ns["done_count"] += 1
+                        if ns["done_count"] >= ns["count"]:
+                            completed_names.add(ns["name"])
+                            # Pre-select next unlocked tool immediately
+                            for nxt in norm_steps:
+                                if nxt["name"] not in completed_names and all(a in completed_names for a in nxt["after_list"]):
+                                    _select_tool(nxt["tool"])
+                                    break
+                else:
+                    api.sleep(110)
+                    ns["done_count"] += 1
+                    api.log(f"atd {ns['name']} click=({int(px)},{int(py)}) try={ns['tries']}")
+                    if ns["done_count"] >= ns["count"]:
+                        completed_names.add(ns["name"])
+                break
+
+            if not acted:
+                api.sleep(poll_ms)
+
+        rem = [ns["name"] for ns in norm_steps if ns["name"] not in completed_names]
+        return {
+            "ok": len(rem) == 0,
+            "completed": [ns["name"] for ns in norm_steps if ns["name"] in completed_names],
+            "remaining": rem,
+            "elapsed_s": round(time.monotonic() - t_start, 2),
+        }
+
+    def probe_action(
+        self,
+        api: Any,
+        action_fn: Any,
+        *,
+        roi: tuple[int, int, int, int] | None = None,
+        settle_ms: int = 85,
+        diff_thresh: int = 24,
+    ) -> dict[str, Any]:
+        """Pure general causal-physics probe: execute ONE action and measure its exact visual effect in ~100ms.
+
+        Lets an agent discover ANY unseen app or game's live dynamics (how far a key moves an entity,
+        whether a rotation key turns CW or CCW, whether a click changed a HUD element, or whether a
+        control is a no-op) from empirical before/after pixel & entity deltas — zero hardcoding.
+        """
+        t0 = time.monotonic()
+        f0, _ = api.frame(roi=roi)
+        s0 = self.step(f0, ts=t0)
+        action_fn()
+        if settle_ms > 0:
+            api.sleep(settle_ms)
+        t1 = time.monotonic()
+        f1, _ = api.frame(roi=roi)
+        s1 = self.step(f1, ts=t1)
+        diff_m = np.abs(f1.astype(np.int16) - f0.astype(np.int16)).max(axis=2) > int(diff_thresh)
+        changed_px = int(diff_m.sum())
+        d_blobs = api.cv.diff_blobs(f0, f1, thresh=int(diff_thresh), min_area=6)[:6]
+        # Compute dominant motion vector across matched tracks
+        m0 = {t["id"]: t for t in s0.get("moving", [])}
+        deltas = []
+        for t in s1.get("moving", []):
+            prev = m0.get(t["id"])
+            if prev is not None:
+                deltas.append({
+                    "id": t["id"],
+                    "dx": round(float(t["x"]) - float(prev["x"]), 1),
+                    "dy": round(float(t["y"]) - float(prev["y"]), 1),
+                    "x": round(float(t["x"]), 1),
+                    "y": round(float(t["y"]), 1),
+                })
+        return {
+            "ok": True,
+            "changed_px": changed_px,
+            "changed_frac": round(changed_px / float(max(1, diff_m.size)), 5),
+            "elapsed_ms": round((t1 - t0) * 1000.0, 1),
+            "diff_blobs": d_blobs,
+            "track_deltas": deltas[:6],
+        }

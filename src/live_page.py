@@ -1003,8 +1003,8 @@ class LiveBrowser:
                   sctx.drawImage(best.c, rx, ry, rw, rh, 0, 0, rw, rh);
                   srcCanvas = scratch;
                 }}
-                const usePng = forceLossless === true || (forceLossless === null && (rw * rh) <= 320000);
-                const dataUrl = usePng ? srcCanvas.toDataURL('image/png') : srcCanvas.toDataURL('image/jpeg', 0.92);
+                const usePng = forceLossless === true || (forceLossless === null && (rw * rh) <= 180000);
+                const dataUrl = usePng ? srcCanvas.toDataURL('image/png') : srcCanvas.toDataURL('image/jpeg', 0.78);
                 const sxFull = best.w / Math.max(1, best.c.width);
                 const syFull = best.h / Math.max(1, best.c.height);
                 return {{

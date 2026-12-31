@@ -143,9 +143,11 @@ class JevSystemOne:
         api_key: str | None = None,
         shared_stats: Any = None,
         timeout_s: float = 6.0,
+        relay_url: str | None = None,
     ) -> None:
         self.model = model
         self.endpoint = endpoint
+        self._relay_url = (relay_url or os.environ.get("TERPPILOT_BRAIN_RELAY") or "").strip().rstrip("/")
         self._api_key = api_key if api_key is not None else find_typesafe_key()
         self.shared_stats = shared_stats
         self.default_timeout_s = float(timeout_s)
@@ -159,7 +161,7 @@ class JevSystemOne:
 
     @property
     def available(self) -> bool:
-        return bool(self._api_key) and (time.monotonic() >= self._circuit_open_until)
+        return bool(self._api_key or self._relay_url) and (time.monotonic() >= self._circuit_open_until)
 
     def close(self) -> None:
         if self._session is not None:
@@ -177,25 +179,33 @@ class JevSystemOne:
         st = self.shared_stats
         if st is not None:
             try:
-                if hasattr(st, "calls"):
-                    st.calls += 1
-                if hasattr(st, "total_input_tokens"):
-                    st.total_input_tokens += inp_tok
-                if hasattr(st, "total_output_tokens"):
-                    st.total_output_tokens += out_tok
-                if hasattr(st, "total_cost_usd"):
-                    st.total_cost_usd += cost
-                usage_file = getattr(st, "usage_file", None)
-                if usage_file is not None:
-                    Path(usage_file).parent.mkdir(parents=True, exist_ok=True)
-                    rec = {
-                        "model": model_used,
-                        "input_tokens": inp_tok,
-                        "output_tokens": out_tok,
-                        "cost_usd": round(cost, 7),
-                    }
-                    with Path(usage_file).open("a", encoding="utf-8") as fh:
-                        fh.write(json.dumps(rec) + "\n")
+                if hasattr(st, "record") and callable(st.record):
+                    st.record(
+                        model=model_used,
+                        input_tokens=inp_tok,
+                        output_tokens=out_tok,
+                        cost_usd=cost,
+                    )
+                else:
+                    if hasattr(st, "calls"):
+                        st.calls += 1
+                    if hasattr(st, "total_input_tokens"):
+                        st.total_input_tokens += inp_tok
+                    if hasattr(st, "total_output_tokens"):
+                        st.total_output_tokens += out_tok
+                    if hasattr(st, "total_cost_usd"):
+                        st.total_cost_usd += cost
+                    usage_file = getattr(st, "usage_file", None)
+                    if usage_file is not None:
+                        Path(usage_file).parent.mkdir(parents=True, exist_ok=True)
+                        rec = {
+                            "model": model_used,
+                            "input_tokens": inp_tok,
+                            "output_tokens": out_tok,
+                            "cost_usd": round(cost, 7),
+                        }
+                        with Path(usage_file).open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps(rec) + "\n")
             except Exception:
                 pass
         return cost
@@ -216,12 +226,21 @@ class JevSystemOne:
         `assets` and injected into `state[state_key]` (converting string `state` into a dict
         `{"context": state, ...}` automatically) with `TypeSafe-Danger-Zone-Images: true`.
         """
-        if not self._api_key:
-            return {"ok": False, "error": "missing_typesafe_api_key", "answers": {}}
         if time.monotonic() < self._circuit_open_until:
             return {"ok": False, "error": "jev_circuit_open", "answers": {}}
         if not questions:
             return {"ok": False, "error": "empty_questions", "answers": {}}
+        if self._relay_url and not self._api_key:
+            return self._ask_via_relay(
+                state,
+                questions,
+                images=images,
+                long_context=long_context,
+                timeout_s=timeout_s,
+                max_dim=max_dim,
+            )
+        if not self._api_key:
+            return {"ok": False, "error": "missing_typesafe_api_key", "answers": {}}
 
         assets: dict[str, dict[str, Any]] = {}
         img_sizes: dict[str, tuple[int, int, float, float]] = {}
@@ -491,4 +510,109 @@ class JevSystemOne:
             "score": sc.get("score"),
             "confidence": sc.get("confidence"),
             "probabilities": sc.get("probabilities") or {},
+        }
+
+    def _ask_via_relay(
+        self,
+        state: Any,
+        questions: dict[str, dict[str, Any]],
+        *,
+        images: dict[str, Any] | None = None,
+        long_context: bool = False,
+        timeout_s: float | None = None,
+        max_dim: int = 960,
+    ) -> dict[str, Any]:
+        imgs_b64: dict[str, str] = {}
+        if images:
+            for k, im_obj in images.items():
+                if isinstance(im_obj, np.ndarray):
+                    im = Image.fromarray(np.asarray(im_obj[:, :, :3], dtype=np.uint8))
+                elif isinstance(im_obj, Image.Image):
+                    im = im_obj.convert("RGB")
+                else:
+                    im = Image.open(im_obj).convert("RGB")
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=85)
+                imgs_b64[str(k)] = base64.b64encode(buf.getvalue()).decode("ascii")
+        payload = {
+            "state": state,
+            "questions": questions,
+            "images_b64": imgs_b64,
+            "long_context": bool(long_context),
+            "timeout_s": float(timeout_s or self.default_timeout_s),
+            "max_dim": int(max_dim),
+        }
+        t0 = time.perf_counter()
+        t_out = float(timeout_s or self.default_timeout_s) + 2.0
+        try:
+            if self._session is not None:
+                resp = self._session.post(f"{self._relay_url}/jev/ask", json=payload, timeout=t_out)
+                data = resp.json()
+            else:
+                req = urllib.request.Request(
+                    f"{self._relay_url}/jev/ask",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=t_out) as r:
+                    data = json.loads(r.read().decode("utf-8"))
+        except Exception as exc:
+            return {"ok": False, "error": f"jev_relay:{exc}", "answers": {}}
+        lat_ms = (time.perf_counter() - t0) * 1000.0
+        self.last_latency_ms = lat_ms
+        if data.get("ok"):
+            ud = data.get("usage_delta") or {}
+            inp_tok = int(ud.get("input_tokens") or 0)
+            out_tok = int(ud.get("output_tokens") or 0)
+            model_used = str(ud.get("model") or data.get("model") or self.model)
+            self._record_usage(model_used, inp_tok, out_tok)
+            data["latency_ms"] = round(lat_ms, 1)
+            # Rehydrate img_sizes tuples cleanly
+            if isinstance(data.get("img_sizes"), dict):
+                data["img_sizes"] = {k: tuple(v) for k, v in data["img_sizes"].items()}
+        return data
+
+    def classify_event(
+        self,
+        state: Any,
+        target_desc: str,
+        *,
+        decoy_desc: str = "a decoy, provisional/unconfirmed update, different actor, rehearsal, or near-miss that does NOT meet the exact trigger",
+        img: Any = None,
+        target_thresh: float = 0.72,
+        timeout_s: float = 5.0,
+    ) -> dict[str, Any]:
+        """Contrastive 3-way event classifier (`target` vs `decoy` vs `unrelated`) in ONE ~65ms call!
+
+        Prevents false escalations on decoys/provisional lines: decoys score high on `decoy` instead
+        of landing in an ambiguous 0.45-0.55 grey zone.
+        """
+        c = self.choice(
+            state,
+            "Classify whether this event satisfies the exact trigger condition, is a decoy/provisional near-miss, or is unrelated.",
+            {
+                "target": str(target_desc),
+                "decoy": str(decoy_desc),
+                "unrelated": "Ordinary background activity unrelated to the trigger condition.",
+            },
+            img=img,
+            timeout_s=timeout_s,
+        )
+        if not c.get("ok"):
+            return {"ok": False, "error": c.get("error"), "is_target": False, "is_decoy": False, "choice": None, "p_target": 0.0}
+        probs = c.get("probabilities") or {}
+        p_t = float(probs.get("target", 0.0))
+        p_d = float(probs.get("decoy", 0.0))
+        ch = c.get("choice")
+        return {
+            "ok": True,
+            "model": c.get("model"),
+            "latency_ms": c.get("latency_ms"),
+            "choice": ch,
+            "is_target": bool(ch == "target" and p_t >= float(target_thresh)),
+            "is_decoy": bool(ch == "decoy" or p_d >= 0.45),
+            "p_target": round(p_t, 4),
+            "p_decoy": round(p_d, 4),
+            "probabilities": probs,
         }
