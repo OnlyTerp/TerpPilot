@@ -126,6 +126,7 @@ def facts():
     notes_ = "hedge 18 m, 720\nterrace 32 sqm 4,960\nraised beds 3 pieces 285 each = 855\nlawn 110 sqm 990\nsoil away 640"
     check("five prices get their sum", total(garden, notes_) == ["Total", "8,165"], total(garden, notes_))
     check("and it says so if a price is still open", total(garden, notes_, ["The price of the lights"]) == ["Total of these prices", "8,165"])
+    check("something taken off makes no sum here", total([["Fence", "1,180"], ["Old wood", "-120"]], "fence 1,180\nold wood -120") is None)
     check("so many pieces at a price each are proven by the count, also as a word", total([["Waiting room", "1,150"], ["Two treatment rooms, 640 each", "1,280"], ["Six doors, 85 each", "510"]], "waiting room 1,150\n2 treatment rooms 640 each = 1,280\ndoors 6 pieces 85 each 510") == ["Total", "2,940"])
     check("water that is off is no discount", total(garden, notes_ + "\nwater off on 2 days, 50 % when we start") == ["Total", "8,165"])
     check("currency and cents stay", total([["A", "$1,200.50"], ["B", "$99.50"]], "a $1,200.50\nb $99.50") == ["Total", "$1,300.00"])
@@ -156,6 +157,13 @@ def facts():
     near = story.false(sums(("Upper", "186,000"), ("Lower", "254,000"), ("Total", "444,000")), pipe)
     check("nor one that is only about right, and its row is no total", "444,000" in str(near) and not sums(("Upper", "186,000"), ("Lower", "250,000"), ("Total", "440,000"))["pages"][1]["total"] and right["pages"][1]["total"], near)
     check("a wrong one does not", "440,000" in str(story.false(sums(("Upper", "186,000"), ("Lower", "250,000"), ("Total", "440,000")), pipe)))
+    for a, b, c, good_ in [("180", "-20", "200", False), ("180", "-20", "160", True), ("186,000", "-254,000", "440,000", False), ("230", "-75", "305", False), ("250.60", "-50.30", "300.90", False), ("250.60", "-50.30", "200.30", True), ("1,000", "-250", "1,250", False),
+                           ("1,000", "\u2212250", "750", True), ("1,000", "(250)", "1,250", False), ("1,000", "(250)", "750", True), ("180", "20", "200.01", False), ("0.10", "0.20", "0.30", True), ("10-15", "20", "35", False), ("$180", "-$20", "$200", False)]:
+        check(f"{a} and {b} make {c}: {good_}", story.summed([["A", a], ["B", b], ["Total", c]]) == good_)
+    minus = story.Notes("fence 1,180\nold wood -120\nmore for the gate 300")
+    cut_ = lambda c: story.settle(deck(open=[], pages=[dict(page="title", title="A fence and what is off", sub=""), dict(page="table", title="Both together", head=["Item", "Price"], rows=[["Fence", "1,180"], ["Old wood", "-120"], ["Total", c]])]), "slides")
+    check("a wrong total with a minus in it does not get past", "1,300" in str(story.false(cut_("1,300"), minus)) and not story.false(cut_("1,060"), minus), (story.false(cut_("1,300"), minus), story.false(cut_("1,060"), minus)))
+    check("a number with a minus proves no other one", minus.strange("Fence 1,180 and wood 120 are 1,300 together") == ["1,300"], minus.strange("Fence 1,180 and wood 120 are 1,300 together"))
     mixed = sums(("Phones", "1,480 a month"), ("Repair", "9,300"), ("Total", "10,780"))
     check("nor one of a rate and a lump sum", "10,780" in str(story.false(mixed, pipe)), story.false(mixed, pipe))
     chart_ = story.settle(deck(pages=[deck()["pages"][0], dict(page="chart", title="More is missing", labels=["Cost", "Missing"], values=[11600, 5300])]), "slides")

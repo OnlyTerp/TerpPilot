@@ -10,6 +10,7 @@ pages. What the notes leave open is collected once, for the end. Without a model
 import collections
 import json
 import re
+from decimal import Decimal
 
 import draftwords
 import facts
@@ -142,7 +143,7 @@ def measured(text):
     out = []
     for m in FIGURE.finditer(str(text)):
         many = amounts(m[0])
-        if not many or re.search(r"\d[.,:/]$", text[max(0, m.start() - 2):m.start()]):
+        if not many or re.search(r"\d[.,:/]$|(?:^|[\s(:$\u20ac\u00a3])[-\u2212\u2013\u2014][$\u20ac\u00a3]?\s?$", text[max(0, m.start() - 4):m.start()]):         # a number with a minus is no plain amount
             continue
         behind, near = text[m.end():], text[max(0, m.start() - 4):m.start()] + " " + text[m.end():m.end() + 9]
         coin = next((name for name, rule in COINS if rule.search(near)), "")
@@ -264,13 +265,24 @@ def line(x, most=400):
     return text
 
 
+def exact(cell):
+    """The one number of a cell with its sign, to the last digit it is written with. None if it is a range, or not plain what it is."""
+    cell = str(cell).strip()
+    found = list(FIGURE.finditer(cell))
+    if len(found) != 1 or re.search(r"\d\s*[-\u2212\u2013\u2014]|[()]", cell) and not re.fullmatch(r"\([^()]*\)", cell):
+        return None
+    m = found[0]
+    number = Decimal(str(value(m[1]))) * (Decimal(str(SCALE[m[2].casefold()])) if m[2] else 1)
+    return -number if cell.startswith("(") or re.search(r"[-\u2212\u2013\u2014]", cell[:m.start()]) else number
+
+
 def summed(rows):
-    """Is the last row the sum of the others, to the cent, in every column of numbers?"""
+    """Is the last row the sum of the others, signs and cents and all, in every column of numbers?"""
     sums = []
     for col in list(zip(*rows))[1:]:
         if all(re.fullmatch(r"\D{0,4}[\d.,' ]*\d\D{0,6}", c) for c in col):
-            n = [value(re.sub(r"[^\d.,]", "", c).strip(".,")) for c in col]
-            sums.append(abs(sum(n[:-1]) - n[-1]) < .01)
+            n = [exact(c) for c in col]
+            sums.append(None not in n and sum(n[:-1]) == n[-1])
     return len(rows) > 2 and bool(sums) and all(sums)
 
 
@@ -474,8 +486,8 @@ def totals(p):
         return set()
     out = set()
     for col in list(zip(*rows))[1:]:
-        figures_ = [measured(c) for c in col]
-        if all(len(f) == 1 for f in figures_) and all(alike(f[0], figures_[0][0]) for f in figures_):
+        figures_ = [measured(re.sub(r"[-\u2212\u2013\u2014()]", " ", c)) for c in col]
+        if None not in map(exact, col) and all(len(f) == 1 for f in figures_) and all(alike(f[0], figures_[0][0]) for f in figures_):
             out |= figures_[-1][0].many
     return out
 
@@ -799,8 +811,10 @@ def added(b, notes, story):
     cells = [re.fullmatch(r"(\D{0,4}?)(\d[\d.,' \u00a0]*?)(\s?\D{0,4})", r[-1].strip()) for r in rows]
     if not all(cells) or len({(m[1], m[3]) for m in cells}) > 1 or (m := cells[0]) and (m[1] + m[3]).strip() and not any(rule.search((m[1] + m[3]).strip()) for _, rule in COINS):
         return None
-    prices = [value(m[2]) for m in cells]
-    sum_ = round(sum(prices), 2)
+    prices = [exact(r[-1]) for r in rows]
+    if None in prices or min(prices) <= 0:      # something taken off is for him to work out
+        return None
+    prices, sum_ = [float(p) for p in prices], float(sum(prices))
     for r, price in zip(rows, prices):          # "3 pieces at 285 each" is 855, "95 each further hour" is no part of a sum
         said = [r[0], *(p for t in notes.text.splitlines() for p in re.split(r"[;/]\s|,\s", t) if any(price in many for _, many in amounts(p)))]
         n = [[*(max(many) for _, many in amounts(t)), *counted(t)] for t in said]
