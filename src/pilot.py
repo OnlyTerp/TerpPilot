@@ -5694,14 +5694,17 @@ class TerpPilot:
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if self.window and openfile.protected(self.window):
                 return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
-            if onejob.qualified(goal) and (re.search(r"(?i)\b(?:if|unless)\b", goal) and not hisorder.looks(goal) or not in_code(goal)):
+            import codejob
+            reasoned = onejob.qualified(goal)
+            if reasoned and (re.search(r"(?i)\b(?:if|unless)\b", goal) and not hisorder.looks(goal) or not (in_code(goal) or not quick and codejob.named(goal))):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
-                import codejob
-                if direct := codejob.handle(self, goal, start, desktop, correction):
+                if direct := codejob.handle(self, goal, start, desktop, correction, edits=reasoned):
                     self.roll.stop()
                     return direct
+            if reasoned and not in_code(goal):
+                return None
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                                               or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import bugmate, frontterm

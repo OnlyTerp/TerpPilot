@@ -89,15 +89,19 @@ code, Git, sending, installing, opening, or work in another program. Return JSON
 '''
 
 
+def named(goal):
+    """The two or three source files that his order names, or nothing."""
+    files = list(dict.fromkeys(selfcode.FILE.findall(goal)))
+    return files if (2 <= len(files) <= 3 and len({f.casefold() for f in files}) == len(files)
+                     and all(Path(f).suffix.casefold() in bugmate.PROJECT_SOURCE and not openfile.private(f) for f in files)) else []
+
+
 def batch(actor, goal):
     """An edit of two or three named files said in words that compound does not know. His sentence alone is judged, and the review card still decides."""
     if not (20 <= len(goal) <= 1500 and goal.isprintable()) or termflow.private(goal):
         return None
-    files = list(dict.fromkeys(selfcode.FILE.findall(goal)))
-    window = actor.window
-    if not (2 <= len(files) <= 3 and len({f.casefold() for f in files}) == len(files)
-            and not re.match(r"""(?i)^(?:(?:please|just) )?(?:do not|don['’]?t|never|["'“])""", goal)
-            and all(Path(f).suffix.casefold() in bugmate.PROJECT_SOURCE and not openfile.private(f) for f in files)
+    files, window = named(goal), actor.window
+    if not (files and not re.match(r"""(?i)^(?:(?:please|just) )?(?:do not|don['’]?t|never|["'“])""", goal)
             and window and (getattr(window, 'app', '') or '').casefold() in codeapps.APPS and getattr(actor.host, 'brain', None)):
         return None
     reply, _ = codepatch.ask(actor.host, ORDER, goal, '', None, actor.check)
@@ -541,8 +545,14 @@ class Job:
             raise Uncertain('I could not verify that the build ran the checked entry point.')
 
 
-def handle(actor, goal, start, desktop, correction):
-    if getattr(actor, 'guest', None) or not (choice := compound(goal) or batch(actor, goal)):
+def handle(actor, goal, start, desktop, correction, *, edits=False):
+    """edits: his order has a reason or a correction in it. Then nothing but a reviewed change of the files he named comes of it here."""
+    if getattr(actor, 'guest', None):
+        return None
+    choice = compound(goal)
+    if not choice or edits and choice[0] != 'batch':
+        choice = batch(actor, goal)
+    if not choice:
         return None
     job = None
 

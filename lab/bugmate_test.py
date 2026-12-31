@@ -860,9 +860,10 @@ class Repair(unittest.TestCase):
         self.w.rows = {}
         texts = {'menu.py': 'def show(x):\n    return x\n\nprint(show(1))\n', 'widget.py': 'from menu import show\n'}
         spoken = ('Rename show to display in menu.py and widget.py, imports as well, and I mean the files, not a demo.',
-                  'So show is a bad name, it needs to be display. Imports too. That is Menu.py and widget.py.')
+                  'So show is a bad name, it needs to be display. Imports too. That is Menu.py and widget.py.',
+                  'Rename show to display in menu.py and widget.py because show means something else, imports too.')
         both = dict(edits=[dict(old='def show(', new='def display('), dict(old='print(show(', new='print(display(')])
-        for goal, kind, first, status in ((spoken[1], dict(kind='edit'), both, 'done'), (spoken[0], dict(kind='edit'), 'talk', 'done'), (spoken[0], dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), (spoken[1], {}, both, None)):
+        for goal, kind, first, status in ((spoken[1], dict(kind='edit'), both, 'done'), (spoken[0], dict(kind='edit'), 'talk', 'done'), (spoken[0], dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), (spoken[1], {}, both, None), (spoken[2], dict(kind='edit'), both, 'done')):
             with self.subTest(kind=kind, first=first):
                 for name, text in texts.items():
                     (self.root / name).write_text(text, newline='\n')
@@ -880,7 +881,7 @@ class Repair(unittest.TestCase):
                         patch('workers.place', side_effect=lambda n: self.root / n):
                     import codejob
                     import time
-                    result = codejob.handle(self.actor, goal, time.perf_counter(), None, lambda: '')
+                    result = codejob.handle(self.actor, goal, time.perf_counter(), None, lambda: '', edits='because' in goal)
                 self.assertNotIn('return x', prompts[0])
                 self.assertEqual(result and result['status'], status, result)
                 now = {name: (self.root / name).read_text() for name in texts}
