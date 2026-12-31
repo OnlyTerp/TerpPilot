@@ -1210,6 +1210,7 @@ blank = "boşluk"
 "If {} does not come up, {} comes back" = "{} açılmazsa {} geri gelir"
 
 [tr.gaps]
+"Look at the picture before you say yes" = "Evet demeden önce resme bak"
 "your whole screen, with everything that comes up on it" = "tüm ekranın, üzerinde beliren her şeyle birlikte"
 "for {}" = "{} boyunca"
 "and keep the last minute" = "ve son dakikayı saklamak"

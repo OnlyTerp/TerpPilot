@@ -1153,6 +1153,7 @@ blank = "buit"
 "If {} does not come up, {} comes back" = "Si {} no arrenca, torna {}"
 
 [ca.gaps]
+"Look at the picture before you say yes" = "Mira la imatge abans de dir que sí"
 "your whole screen, with everything that comes up on it" = "tota la teva pantalla, amb tot el que hi aparegui"
 "for {}" = "durant {}"
 "and keep the last minute" = "i conservar l'últim minut"

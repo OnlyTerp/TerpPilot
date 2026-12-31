@@ -235,16 +235,18 @@ class Delivery:
         old = self.previous.files[:] if self.previous else []
         self.verify(old)
         if page_card:
-            what, subject, unchanged = page_card
+            what, subject, unchanged, note, picture = page_card
             unchanged()
-            to = None
+            to = None if picture else ', '.join(mailstore.addressed([person])[0] for person in who)
         else:
             to = ', '.join(mailstore.addressed([person])[0] for person in who)
             what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
         lines = self.batch.card(to, subject, text)
         if old and self.previous is not self.batch:
-            lines.insert(1 if page_card else 2, 'Replace: ' + ', '.join(f.name for f in old))
-        self.web.ask(what + warning, lines=lines)
+            lines.insert(1 if to is None else 2, 'Replace: ' + ', '.join(f.name for f in old))
+        if to is None:
+            lines.insert(0, note)
+        self.web.ask(what + warning, lines=lines, **(dict(picture=picture) if to is None else {}))
         self.verify(old)
         if page_card:
             unchanged()

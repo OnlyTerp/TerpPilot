@@ -1272,6 +1272,7 @@ blank = "فراغ"
 "If {} does not come up, {} comes back" = "إذا لم يبدأ {}، يعود {}"
 
 [ar.gaps]
+"Look at the picture before you say yes" = "انظر إلى الصورة قبل أن تقول نعم"
 "your whole screen, with everything that comes up on it" = "شاشتك كاملة، مع كل ما يظهر عليها"
 "for {}" = "لمدة {}"
 "and keep the last minute" = "مع الاحتفاظ بالدقيقة الأخيرة"

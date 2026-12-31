@@ -1358,6 +1358,7 @@ blank = "празно място"
 "If {} does not come up, {} comes back" = "Ако {} не тръгне, {} се връща"
 
 [bg.gaps]
+"Look at the picture before you say yes" = "Погледни снимката, преди да кажеш да"
 "your whole screen, with everything that comes up on it" = "целия ти екран, с всичко, което се появи на него"
 "for {}" = "за {}"
 "and keep the last minute" = "и пазене на последната минута"

@@ -1305,6 +1305,7 @@ blank = "חסר"
 "If {} does not come up, {} comes back" = "אם {} לא תעלה, {} תחזור"
 
 [he.gaps]
+"Look at the picture before you say yes" = "כדאי להסתכל בתמונה לפני שאומרים כן"
 "your whole screen, with everything that comes up on it" = "כל המסך שלך, עם כל מה שמופיע בו"
 "for {}" = "במשך {}"
 "and keep the last minute" = "ולשמור את הדקה האחרונה"

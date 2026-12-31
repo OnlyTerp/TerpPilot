@@ -1169,6 +1169,7 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "If {} does not come up, {} comes back" = "Jos {} ei käynnisty, palautetaan {}"
 
 [fi.gaps]
+"Look at the picture before you say yes" = "Katso kuvaa ennen kuin sanot kyllä"
 "your whole screen, with everything that comes up on it" = "koko näyttösi ja kaikki, mitä sille ilmestyy"
 "for {}" = "kesto {}"
 "and keep the last minute" = "ja säilyttäisin viimeisen minuutin"

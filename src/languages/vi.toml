@@ -1159,6 +1159,7 @@ blank = "chỗ trống"
 "If {} does not come up, {} comes back" = "Nếu {} không khởi động được, {} sẽ trở lại"
 
 [vi.gaps]
+"Look at the picture before you say yes" = "Hãy xem ảnh trước khi nói có"
 "your whole screen, with everything that comes up on it" = "toàn bộ màn hình của bạn, với mọi thứ xuất hiện trên đó"
 "for {}" = "trong {}"
 "and keep the last minute" = "và giữ lại phút cuối cùng"

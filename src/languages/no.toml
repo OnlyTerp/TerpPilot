@@ -1152,6 +1152,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "If {} does not come up, {} comes back" = "Hvis {} ikke starter, kommer {} tilbake"
 
 [no.gaps]
+"Look at the picture before you say yes" = "Se på bildet før du sier ja"
 "your whole screen, with everything that comes up on it" = "hele skjermen din, med alt som dukker opp på den"
 "for {}" = "etter {}"
 "and keep the last minute" = "og beholde det siste minuttet"

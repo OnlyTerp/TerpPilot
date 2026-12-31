@@ -313,7 +313,7 @@ class Letters(unittest.TestCase):
                 h = sentproof_test.host(folder)
                 w, m = Page(h, google, False), h.addons["mailweb"]
                 m.wait = lambda w, test, *a: test(w.steady())
-                with patch.object(mailweb.page, "tabs", w.tabs), patch.object(mailweb.page, "address", lambda hwnd: w.url):
+                with patch.object(mailweb.webheader, "picture", lambda *a: "data:image/jpeg;base64,"), patch.object(mailweb.page, "tabs", w.tabs), patch.object(mailweb.page, "address", lambda hwnd: w.url):
                     for n in range(1 + stays):
                         step = sentproof.bind(dict(do="mail", act="send"), f"try-{n}")
                         try:

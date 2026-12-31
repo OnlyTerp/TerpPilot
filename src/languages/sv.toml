@@ -1145,6 +1145,7 @@ blank = "lucka"
 "If {} does not come up, {} comes back" = "Om {} inte startar kommer {} tillbaka"
 
 [sv.gaps]
+"Look at the picture before you say yes" = "Titta på bilden innan du säger ja"
 "your whole screen, with everything that comes up on it" = "hela din skärm, med allt som dyker upp på den"
 "for {}" = "i {}"
 "and keep the last minute" = "och behålla den senaste minuten"

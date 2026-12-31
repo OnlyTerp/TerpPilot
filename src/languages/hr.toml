@@ -1223,6 +1223,7 @@ blank = "praznina"
 "If {} does not come up, {} comes back" = "Ako se {} ne pokrene, vraća se {}"
 
 [hr.gaps]
+"Look at the picture before you say yes" = "Pogledaj sliku prije nego što kažeš da"
 "your whole screen, with everything that comes up on it" = "cijeli tvoj zaslon, sa svime što se na njemu pojavi"
 "for {}" = "u potrazi za izrazom {}"
 "and keep the last minute" = "i zadržati zadnju minutu"

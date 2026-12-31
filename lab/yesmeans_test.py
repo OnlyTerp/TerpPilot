@@ -524,7 +524,6 @@ class Website(Case):
             w = self.part(Page(False))
             w.editor, w.value, w.more = lambda p: rows[-1], lambda p, r: r["value"], Fake(book={})
             names = [n for n, _ in w.draft(Fake(body=rows, title="Re: Salaries", url="", value_of=lambda r: r["value"]))[0]]
-            self.read_all = w.whole
             return names
         ada = "Ada Finch <ada@work.example>"
         for one in ("all-staff", "Everyone", "everybody", "marketing", "hr-team", "Bob", "Sales2027", "Vorstand", "team_berlin", "O'Neill", "R&D"):
@@ -533,16 +532,22 @@ class Website(Case):
         for no in ("To", "Cc", "Bcc", "An", "Cc:", "Bcc recipients"):
             self.assertEqual(who(ada, no), ["Ada Finch"], no)
         self.assertEqual(who(ada, "+3 more"), ["Ada Finch", "+3 more"])
-        self.assertFalse(self.read_all)
         aside = [dict(row(1, "Text", "Bob Marsh"), at=(-400, 60, -20, 80)), row(2, "Text", ada), row(40, "Edit", "Subject", "Salaries"), row(41, "Edit", "Message Body", "x")]
         w = self.part(Page(False))
         w.editor, w.value, w.more = lambda p: aside[-1], lambda p, r: r["value"], Fake(book={})
         self.assertEqual([n for n, _ in w.draft(Fake(body=aside, title="", url="", value_of=lambda r: r["value"]))[0]], ["Ada Finch"])          # the list of mails beside the draft
         who(ada)
-        self.assertTrue(self.read_all)
-        for unclear in ("No messages matched your search.", "Friends of the Harbor e.V."):          # a list of mails or a real group: the card says that it is not sure
-            self.assertEqual(who(ada, unclear), ["Ada Finch"])
-            self.assertFalse(self.read_all)
+        # An answer under the mail itself, as Gmail shows it, each line close on the next: nobody of all that gets it
+        above = ["from:(Rosa) keys", "Inbox 8 unread", "Sent", "Family", "Keys", "Rosa Vega <rosa@vega.example>", "to me", ("Button", "Reply"), "I put your keys under the green pot.", "Or write to bob@stranger.example if the pot is gone again, he has the other ones."]
+        for extra in ((), ("Tom Reed",), ("Tom Reed", "all-staff"), ("+3 more",)):
+            rows = [dict(row(n, *(x if isinstance(x, tuple) else ("Text", x))), at=(0, n * 21, 300, n * 21 + 20)) for n, x in enumerate([*above, "Rosa Vega (rosa@vega.example)", *extra, ("Button", "Cc"), ("Button", "Bcc"), ("Edit", "Message Body", "Thanks!")], 1)]
+            w = self.part(Page(False))
+            w.editor, w.value, w.more = lambda p: rows[-1], lambda p, r: r["value"] or r["label"], Fake(book={})
+            others, _ = w.named(Fake(), rows[:-1], None)
+            self.assertEqual([x for x in others if x not in w.loose], list(extra))
+            w.subject = lambda p: "Keys"
+            got = w.draft(Fake(body=rows, title="Keys", url="", value_of=lambda r: r["value"]))[0]
+            self.assertEqual([x for x in got if x[0] not in w.loose], [("Rosa Vega", "rosa@vega.example"), *((x, "") for x in extra)])          # and not the address in the text of that mail
 
 
 class Sending(Case):

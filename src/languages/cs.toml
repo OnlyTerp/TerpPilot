@@ -1170,6 +1170,7 @@ blank = "mezera"
 "If {} does not come up, {} comes back" = "Pokud se {} nespustí, vrátí se {}"
 
 [cs.gaps]
+"Look at the picture before you say yes" = "Než řekneš ano, podívej se na obrázek"
 "your whole screen, with everything that comes up on it" = "celou tvou obrazovku se vším, co se na ní objeví"
 "for {}" = "a čekat na {}"
 "and keep the last minute" = "a uchovávat poslední minutu"

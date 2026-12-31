@@ -1274,6 +1274,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "If {} does not come up, {} comes back" = "Dacă {} nu pornește, revine {}"
 
 [ro.gaps]
+"Look at the picture before you say yes" = "Uită-te la imagine înainte să spui da"
 "your whole screen, with everything that comes up on it" = "tot ecranul tău, cu tot ce apare pe el"
 "for {}" = "timp de {}"
 "and keep the last minute" = "și păstrarea ultimului minut"

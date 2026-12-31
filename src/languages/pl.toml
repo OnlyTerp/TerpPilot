@@ -1380,6 +1380,7 @@ blank = "luka"
 "If {} does not come up, {} comes back" = "Jeśli {} się nie uruchomi, wróci {}"
 
 [pl.gaps]
+"Look at the picture before you say yes" = "Spójrz na obrazek, zanim powiesz tak"
 "your whole screen, with everything that comes up on it" = "cały twój ekran, ze wszystkim, co się na nim pojawi"
 "for {}" = "czekając na: {}"
 "and keep the last minute" = "i zachowywać ostatnią minutę"

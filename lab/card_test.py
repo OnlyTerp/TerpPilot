@@ -135,6 +135,13 @@ def of(what, label="", rows=(), title="Practice", typed="", around="", dialog=Fa
     row = B(label); return dict(effects.card(what, row, [*rows, row], title, typed, around, dialog, more.pop("do", "click"), label, **more), item=item, who=who)
 own = lambda what, item="", who="", **more: dict(dict(what=what, item=item, who=who) | ({} if who else effects.own(what)), **more)
 mail = lambda to, body, **more: of(f'Send: "{body}"', "Send", [E("To", to), E("Subject", "Lunch"), E("Body", body)], "Inbox - Mail", "Body", **more)
+def header():
+    """What a mail website shows over the text, as a picture for the card."""
+    import base64, io
+    from PIL import ImageDraw
+    im = Image.new("RGB", (1000, 190), "white"); d = ImageDraw.Draw(im)
+    for y, line in enumerate(("To     Ada Finch   Bob Marsh   all-staff   +3 more", "Cc     Tom Reed", "Subject   Budget 2027")): d.text((20, 15 + 58 * y), line, "black", font_size=30)
+    out = io.BytesIO(); im.save(out, "JPEG"); return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
 CARDS = [       # (name, the message to the bar, the headline)
     ("send", mail("ada@practice.test", "Hi Ada, noon at the usual place? I will bring the drawings and the two samples."), "Send to ada@practice.test?"),
     ("send-many", mail("ada@practice.test; ben@practice.test; cy@practice.test; dee@practice.test", "Noon?"), "Send to ada@practice.test and 3 others?"),
@@ -159,6 +166,7 @@ CARDS = [       # (name, the message to the bar, the headline)
     ("pay-trial", of("Start free trial", "Start free trial", title="Trial shop", around="Total due today: $0.00\nThen $89.99 per year"), "Start free trial?"), ("delete-unseen", of("Press shift+delete", do="key", title="Reports", picked=[f"report-{i}.txt" for i in range(40)], count="500 items"), "Delete 500 items?"),
     ("delete-more", of("Press OK: Delete 3 files?", "OK", title="Files", around="Files\nDelete 3 files?\nThe whole library goes as well.", dialog=True), "Delete 3 files?"), ("delete-this-line", dict(of("Delete", "Delete", title="Invoices", item="Invoice 2024-11, Ada Practice, $1,200.00"), line="Invoice 2024-11"), "Delete?"),
     ("block", of("Block Tom", "Block Tom", title="Chat"), "Block Tom?"), ("own-paste", own("Paste the copied text, 2 lines, into the terminal and press enter", "cd build\nrm -rf old", code=True), "Paste the copied text, 2 lines, into the terminal and press enter?"),
+    ("receivers", own("Send your email to everyone in the picture", 'I could not read all receivers. Look at the picture before you say yes. I can read Ada Finch (ada@work.example). "Budget 2027": Here it is.', look=header()), "Send your email to everyone in the picture?"),
     ("unsure", of("Press OK: Are you sure?", "OK", title="Practice"), "Press OK?"), ("guest", of("Delete order", "Delete order", title="Order Desk", who="Codex on the second workstation"), "Codex on the second workstation: Delete order?"),
     ("own-bin", own("Move 37 things to the Recycle Bin", ", ".join(f"holiday-photo-{i:03}.jpeg" for i in range(37))), None), ("own-chat", own(f'Send "{LONG}" to Billing in Codex', "Billing"), "Send this to Billing in Codex?"), ("own-rename", own("Rename 12 files", "\n".join(f"IMG_{i}.jpg becomes holiday-{i}.jpg" for i in range(12))), "Rename 12 files?"),
     ("own-command", own("Let Research run this on your PC, with internet", "npm install --save-dev some-package && node scripts/build.js --output C:" + "/very/long/path" * 6 + " && rm -rf old", code=True), "Let Research run this on your PC, with internet?"),

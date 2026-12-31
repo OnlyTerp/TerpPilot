@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from here import ROOT, SCRATCH
 sys.path.insert(0, ROOT)
-import mailweb, pilot, sentproof, servers, settled, teamchat
+import mailweb, pilot, sentproof, servers, settled, teamchat, webheader
 from teamchat_test import Lines, TALKS
 
 
@@ -170,6 +170,7 @@ class Receipt(unittest.TestCase):
         self.folder = self.enterContext(tempfile.TemporaryDirectory(dir=SCRATCH))
         self.host = host(self.folder)
         self.chat = self.host.addons['teamchat']
+        self.enterContext(patch.object(webheader, 'picture', lambda *a: 'data:image/jpeg;base64,'))       # there is no window to take one of, see webheader_test.py
         self.enterContext(patch.object(teamchat, 'WAIT', .001))
         self.enterContext(patch.object(teamchat.proof.Press, 'GRACE', 0))
 

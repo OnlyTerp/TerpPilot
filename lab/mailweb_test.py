@@ -62,7 +62,7 @@ class Lab:
             url = url.replace(real, s.base + own, 1) if url.startswith(real) else url
         return url
     def approve(s, what, item="", who="", many=(), **_):
-        s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]))); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
+        s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]), getattr(s.L, "picture", ("", ""))[1])); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
     def js(s, code, part=""):
         t = s.lc.Tab(next(x for x in s.lc.pages() if part in x["url"] and x["url"].startswith(s.base))["webSocketDebuggerUrl"])
         try: return t.js(code)
@@ -335,7 +335,26 @@ def long_gmail(T):
 
 
 def page_send(T):
-    return len(T.asked) == 1 and T.asked[0][0] == "Press Send on this page? Check all recipients in the open draft."
+    return len(T.asked) == 1 and shown(T.asked[0])
+
+
+def shown(asked):
+    """The card does not name them: it says so, and has the picture of those lines."""
+    return asked[0] == "Press Send on this page? Check all recipients in the open draft." and "could not read all receivers" in str(asked[1]) and asked[2].startswith("data:image/jpeg")
+
+
+def proof(T):
+    """Outlook's way with the whole draft in one form: the page itself proves who gets it, so the card names them and needs no picture. One more, or another one, while he is asked: nothing goes out."""
+    write = lambda: T.run("write Tom", step(act="write", to="tom@reed.example", subject="Boat", text="Here it is."))
+    T.open("/o/mail/0/inbox?form=1"); write(); T.run("send it", step(act="send")); got = T.S("sent")
+    check("a form of its own: he is named, without a picture", len(got) == 1 and got[0]["to"] == "tom@reed.example" and T.asked[-1][0] == "Send your email to tom@reed.example" and not T.asked[-1][2], (got, T.asked, T.r))
+    put = "const x=document.createElement('span');x.textContent=%r;document.querySelector('.to').after(x);1"
+    for name in ("Bob Marsh", "all-staff", "+3 more"):
+        T.open("/o/mail/0/inbox?form=1"); write(); T.js(put % name, "/mail/"); T.run("send it", step(act="send")); check(f"one thing more in it, {name}: the card says so and shows it", len(T.asked) == 1 and shown(T.asked[0]), (T.asked, T.r))
+    for box in ("/o/mail/0/inbox?form=1", "/o/mail/0/inbox"):
+        for what, code in {"one more": put % "all-staff", "another one": "document.querySelector('.to').innerText='eve@other.example';1", "a name": "document.querySelector('.to').innerText='Tom (tom@reed.example)';1"}.items():
+            T.open(box); write(); T.yes = lambda *_: T.js(code, "/mail/") or True; T.run("send it", step(act="send"))
+            check(f"{what} while he is asked: nothing is sent ({box})", len(T.asked) == 1 and not T.S("sent") and "changed" in str(T.r) + str(T.brain.asked[-1:]), (T.S("sent"), T.asked, T.r))
 
 
 def drafts(T):
@@ -344,7 +363,7 @@ def drafts(T):
         T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks Rosa, I will pick them up on Friday evening.\n\nRobin", **{"from": "Rosa"}))
         T.run("shorter", step(act="redo", text="Thanks, Friday evening!\n\nRobin")); d = T.S("drafts"); check("shorter: only the new text stands in the draft, nothing is sent", len(d) == 1 and d[0]["body"].split() == "Thanks, Friday evening! Robin".split() and not T.S("sent") and T.asked == [], (d, T.r, T.asked))
         T.yes = False; T.run("send it", step(act="send")); check("a no: it is not sent, and the draft stays", not T.S("sent") and len(T.S("drafts")) == 1 and len(T.asked) == 1, T.asked)
-        what, item = T.asked[-1]; check("the card points at the draft and shows its text, without guessing a missing subject", page_send(T) and (last in item[0] or "cannot read the subject" in item[0]) and "Friday evening" in item[0], T.asked)
+        what, item, _ = T.asked[-1]; check("the card points at the draft and shows its text, without guessing a missing subject", page_send(T) and (last in item[0] or "cannot read the subject" in item[0]) and "Friday evening" in item[0], T.asked)
         T.yes = lambda *_: T.js("document.querySelector('[contenteditable][aria-multiline]').innerText+=' And 500 euros.';1", "/mail/") or True; T.run("send it", step(act="send")); check("changed while he is asked: it is not sent", not T.S("sent"), (T.S("sent"), T.r))
         T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks!", **{"from": "Rosa"})); T.run("send it", step(act="send")); got = T.S("sent"); check("a yes: once, to her alone", len(got) == 1 and "rosa@vega.example" in got[0]["to"] and "," not in got[0]["to"] and got[0]["body"].strip() == "Thanks!" and "Sent to the recipients in the open draft" in T.r["say"], (got, T.r))
         for how in ("quiet", "swallow", "stuck"):
@@ -396,7 +415,7 @@ def asks(T):
     """What needs his yes: the list on the card is exactly what happens."""
     lists = ["Nike", "Groupon", "LinkedIn", "Garden Weekly", "Chess Club"]
     for box in ("/g/mail/u/0/#inbox", "/o/mail/0/inbox"):
-        T.open(box); T.run("unsubscribe from the newsletters except my bank and the travel club", step(act="unsubscribe", **{"from": lists})); what, lines = T.asked[0]
+        T.open(box); T.run("unsubscribe from the newsletters except my bank and the travel club", step(act="unsubscribe", **{"from": lists})); what, lines, _ = T.asked[0]
         check("five lists are ended after one yes with all five on it, and the two others go on", sorted(T.S("off")) == sorted(lists) and len(T.asked) == 1 and what == "Unsubscribe from these 5 senders" and len(lines) == 5 and all(n in x for n, x in zip(lists, lines)), (T.S("off"), T.asked)); print(f"     {T.ms / 5:.0f} ms each")
         check("he hears which", all(n in T.r["say"] for n in ("Nike", "Chess Club")), T.r["say"])
         T.open(box); T.yes = False; T.run("unsubscribe from Nike", step(act="unsubscribe", **{"from": "Nike"})); check("no: nothing is ended", T.S("off") == [] and T.r["status"] == "declined", T.r)
@@ -520,11 +539,11 @@ def claude(T):
             T.open(box); T.run(goal)
             try: ok = right()
             except Exception as e: ok, T.r["say"] = False, repr(e)
-            check(f"{site} {goal}", ok and not T.S("sent"), T.r["say"]); print("     ", len(T.r["steps"]), "steps", T.r["calls"], "answers", "first", T.r.get("first_ms"), "questions", [(a, b[:4]) for a, b in T.asked])
+            check(f"{site} {goal}", ok and not T.S("sent"), T.r["say"]); print("     ", len(T.r["steps"]), "steps", T.r["calls"], "answers", "first", T.r.get("first_ms"), "questions", [(a, b[:4]) for a, b, _ in T.asked])
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "proof", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()

@@ -1330,6 +1330,7 @@ blank = "пропуск"
 "If {} does not come up, {} comes back" = "Если {} не запустится, вернётся {}"
 
 [ru.gaps]
+"Look at the picture before you say yes" = "Посмотри на картинку, прежде чем сказать да"
 "your whole screen, with everything that comes up on it" = "весь твой экран со всем, что на нём появится"
 "for {}" = "на {}"
 "and keep the last minute" = "и сохранять последнюю минуту"
