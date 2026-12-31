@@ -379,8 +379,7 @@ class Undone(Case):
     def say(self, words="undo that"):
         self.goal = self.order = words
         self.past.begin()
-        step = undo.asked(words)
-        return undo.take(self, step) if self.past.within(step.get("what"), "" if step.get("n") == "all" else None) else None
+        return undo.take(self, undo.asked(words))
 
     def test_when_it_asks(self):
         """At once it goes back at once. Later, or after a start, only after a card with its name and age. Always into the Recycle Bin."""
