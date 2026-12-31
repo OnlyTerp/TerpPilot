@@ -54,6 +54,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
 - **Changes in the open file of VS Code** reach the file, also when a name or a text changes in every place or lines go out. One "undo that" takes it back. Try this: "Rename total to amount in this file."
+- A new prop goes into Blender by itself, also with the bar lying over it.
 - A file that tells coding agents what to do, such as `AGENTS.md`, is only changed in VS Code after you have seen the new text.
 - In a program, picking something in a tree or a table no longer asks because of its name, such as a part called Stake.
 - In a calendar on a web page it turns to the next week before it says that something is not there. Try this: "When is the dentist next week?"
