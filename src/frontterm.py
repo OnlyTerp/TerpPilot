@@ -451,8 +451,10 @@ def restart(pilot, window):
         raise RuntimeError('No server runs in the terminal in front. Bring its terminal to the front first.')
     window.read()
     bound = session(window)
-    shells = [name for _, _, name in bound if name in SHELLS]
-    if len(shells) != 1 or not any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in bound):
+    # npm starts its script in a shell of its own, below the one he types in
+    alone = {pid for pid, _, name in bound if name in SHELLS}
+    alone = [pid for pid in alone if not alone & {p.pid for p in psutil.Process(pid).parents()}]
+    if len(alone) != 1 or not any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in bound):
         raise RuntimeError('Nothing runs in this terminal that I could start again.')
     term, line = shown(window), running(window)
     if term and lent('pair', 'screens').look(term.lines, window.title, term.at, term.before):

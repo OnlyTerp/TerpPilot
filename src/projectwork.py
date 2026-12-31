@@ -372,10 +372,10 @@ class Projectwork:
                 if not line:
                     return Outcome("done", f"{name} is open in {title}.", self.PROOF["open"])
                 try:
-                    file = openfile.of(front.read())
+                    rows_now = front.read().body
                 except (Trouble, OSError, RuntimeError):
-                    file = None                 # its page is not there yet
-                if file and file.line == line:
+                    rows_now = ()               # its page is not there yet
+                if any((m := openfile.AT.match(r.get("label") or "")) and int(re.sub(r"\D", "", m[1])) == line for r in rows_now if r.get("role") != "Edit"):
                     return Outcome("done", f"{name} is open in {title} at line {line}: {rows[line - 1].strip()[:120]}", self.PROOF["open"])
             time.sleep(.25)
         return Outcome("unsure", f"I handed {name}" + f", line {line}," * bool(line) + f" to {title}, but could not see it there.")
@@ -518,4 +518,4 @@ class Projectwork:
         except Trouble:
             raise
         except (RuntimeError, OSError, UnicodeError) as e:
-            raise Trouble(str(e)[:300] or "that did not work") from e
+            raise Trouble(str(e)[:300].rstrip(".") or "that did not work") from e
