@@ -4,6 +4,8 @@
 
 **How it went:** [the results, task by task](MODELS.md#48-jobs-in-practice-windows).
 
+**Tests that other people keep:** [TerpPilot in Tide and SkyBench](TIDE.md).
+
 ## What counts
 
 - **Only the windows count.** Every practice window writes down what is really in it. The test compares that with what should be there. What the assistant says is kept in the record, and never read for the score.

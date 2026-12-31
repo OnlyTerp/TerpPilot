@@ -1,0 +1,14 @@
+name: terppilot
+version: 0.5.4   # of the application for Windows, which is numbered apart from the one for macOS
+source: https://github.com/OnlyTerp/TerpPilot
+models:
+  codex: gpt-6.2-sol   # what TerpPilot takes by itself on a ChatGPT plan
+  openrouter: anthropic/claude-sonnet-5.6   # the model it plans with by default, by OpenRouter's name
+# A sentence goes to TerpPilot as from another program on the PC, by the way its own command line takes
+# (src/terppilot.py task). That is a switch in its settings, off until a person turns it on. This way is stricter than
+# typing into its bar: such a request has a planner of its own, cannot use timers, sound or memory, and is asked about
+# more often. Its model may see pictures of windows, as by default. It does not look for a newer version of itself.
+# Nothing keeps it from asking before it sends, deletes, buys or installs something.
+settings: {way_in: other_agents, pictures: true, voice: none, automatic_updates: false}
+asks: true
+midway: false   # a sentence that comes while it works on another waits in line
