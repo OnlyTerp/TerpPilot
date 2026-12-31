@@ -11,21 +11,24 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Change your mind mid-sentence.** It begins with what can be taken back while you still talk, and waits before it sends, buys or deletes. Try this: "Move Beta and Alpha to the right." Then, while it moves: "No, leave Beta."
 - **Start a project.** With OMP or Codex connected, a landing page, a small game or a script begins in a folder of its own. You check the folder and the message first, and decide whether to run what your agent wrote. Try this: "Make me a landing page for my taco truck." [How it works](docs/CODING.md#start-a-project)
 - **Your own game, site or program.** Say what is wrong with it. The first time you see what goes to your coding agent and say yes; then it is run again and you hear what changed. Try this: "The jump feels floaty, fix it." Then: "That's worse, go back." [More](docs/CODING.md#run-it-fix-it-run-it-again)
-- **Roblox Studio.** Play, stop, find the line that broke, edit selected parts. Publishing asks first. Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio)
+- **Roblox Studio.** Play, stop, find the line that broke, edit selected parts, or ask what they are like. Publishing asks first. Try this: "Play." Then "Stop the test." Or, with a part selected: "How big is this?" [Connect Studio](docs/CODING.md#roblox-studio)
 - **Build in a new Baseplate.** In Roblox Studio, with its [checker installed](docs/CODING.md#build-in-a-new-baseplate): an obby, a door with a button, a coin, a shop pad, a round clock or a patrol. Try this: "Build a five-jump obby and prove it can be finished." Then "The third jump is too far, fix it."
-- **Godot.** Run the game, hear why it crashed, add nodes, change values and export. It asks once before it puts a small helper into your project. Try this: "Why does he walk right through the enemies?" [More](docs/GODOT.md)
-- **Blender game props.** Edit the open mesh, check it and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, make it low-poly."
+- **Godot.** Open scripts and scenes, run the game and hear why it crashed, with nothing to install. To add nodes and change values it offers a small helper once per project, and you can say no. Try this: "Open the player script." [More](docs/GODOT.md)
+- **Blender game props.** Add a mesh, change the view, edit the open mesh and export FBX or GLB. The first time it offers to put a [small helper](docs/APPS.md#game-props-in-blender) into Blender, and you can say no. Try this: "Add a UV sphere." Then "Make it low-poly."
 - **Game files in Explorer.** Sprite sheets, texture sizes, cut-outs and sound loops from the files you select. You see the list first, and the originals stay. Try this: "Turn these into a sprite sheet." (with animation frames selected)
 - **Working in code.** With the coding add-ons on, it works in VS Code, Cursor, Windsurf and Antigravity, and finds names in Luau, Lua and Godot files too. Try this: "Where is this used?" or "Show me what the agent changed."
 - **Fewer questions in the terminal.** Safe reads, the tests of the project in front and your words to the coding agent in front just go. Only ask for tests in a project you trust. Try this: "Which branch am I on?" Then "Run the tests." [What still asks](docs/CODING.md#what-asks-first)
-- **A number in VS Code.** In a JSON, Python, Lua, C# or INI file it can often change a named number at once. It reads the change back, asks when two values match and leaves saving to you. Try this: "Set the player speed to 12." Then "No, make that 15." and "Save it."
+- **A line in the terminal.** A single line that only reads is answered without typing it into the shell, also when you dictate it, such as `git status -sb`. Try this: "Which branch am I on?"
+- **Long files in VS Code.** Ask about any line of the open file, change something far below, or go there. A private file, such as `.env`, does not go to your AI. Try this: "What does this function return?"
+- **A number in VS Code.** In a JSON, Python, Lua, C# or INI file it can often change a named number at once. It reads the change back, asks when two values match and leaves saving to you. Try this: "Set the player speed to 12."
+- **Small edits in VS Code, Godot and Roblox Studio.** It changes just that part of the open file, also without a coding agent. Try this: "Add a parameter called scale to this function." In Godot that takes the small helper, in Studio its connection. In VS Code, "Throw away my changes in this file" asks first.
 - **Think aloud to your coding agent.** Talk for a minute and change your mind. TerpPilot puts it in order, and you see it before it goes. Try this: "Tell Claude the checkout button is broken on phones, no wait, I think it's the cart, and don't touch the styling."
 - **Check on your coding agents.** Hear who is working and who waits for you, and answer one of them. Try this: "What is everyone doing?" or "Who needs me?"
 - **Point at your preview.** In a [connected browser](docs/CODING.md#point-at-your-preview), point at something on the site you are building and say what should change. Try this: "Make this button bigger."
 - **Ship on your own.** With the add-ons `hub` and `git` on: why a build failed, what a pull request really does, release notes as a draft, commit messages you read first. Try this: "Why is the build red?" or "Review this PR."
 - **Spreadsheets by voice.** Totals by month, who owes the most, overdue invoices, clean names, charts, a summary or five slides. Select a table with its headings. Try this: "Total these by month."
 - **Paperwork in File Explorer.** Put selected invoice PDFs into a table, fill a PDF form from another PDF, rename or join PDFs. You check the plan before anything happens. Try this: "Put these invoices in this sheet."
-- **Mail in Thunderbird and Outlook on this PC.** Find, answer, shorten, archive, save what is attached. Before it sends, you see who gets it and what it says. Classic Outlook was not tried with a real one yet. Try this: "What needs an answer today?"
+- **Mail in Thunderbird and Outlook on this PC.** Find, answer, archive, save what is attached. Before it sends, you see who gets it and what it says. Its window has to be in front. Classic Outlook was not tried with a real one yet. Try this: "What needs an answer today?"
 - **Slack, Discord and Teams.** Hear what you missed, and it stays unread. Before a message goes out you see who gets it and where. Set the app to English; not yet tried with real accounts. Try this: "What did I miss in design?" Then "Answer in the thread: the lighter one."
 - **Notes of a call.** It writes a call down on your PC, only when you say so, and the bar shows it. Then ask what was decided and who promised what. Tell the others that you take notes. Try this: "Take notes on this call." [More](docs/APPS.md#calls-and-meetings)
 - **Show a window in your call.** It asks first, with the name of the window. Try this: "Share this window." Then "Stop sharing."
@@ -38,41 +41,60 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Charts and prices.** Change a TradingView chart by voice, open coin pages by name, and be told once when a price on the screen crosses a level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart)
 - **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
 - **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
+- **Show a picture.** A photo you ask to see is opened, not only marked in its folder. Try this: "Show me the newest screenshot."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
 
 ### Fixed
 
+- **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
+- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. The same holds for cells in a Google sheet. In a text box, if writing breaks off, TerpPilot tells you. Ctrl+Z may bring your text back, sometimes only after several presses. Please check it. Try this in Writer: "Sort this list alphabetically."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
-- After your no to a step, nothing that depended on it is done either, and nothing is sent, published or deleted on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
+- **Changes in the open file of VS Code** reach the file, also when a name or a text changes in every place or lines go out. One "undo that" takes it back. Try this: "Rename total to amount in this file."
+- The small helper for Blender goes in by itself, also with the bar lying over the Blender window.
+- Files that you name go into a zip alone, not all of their folder. Try this: "Zip the contract and the invoice in Downloads."
+- A file that tells coding agents what to do, such as `AGENTS.md`, is only changed in VS Code after you have seen the new text.
+- In a program, picking something in a tree or a table no longer asks because of its name, such as a part called Stake.
+- In a calendar on a web page it turns to the next week before it says that something is not there. Try this: "When is the dentist next week?"
+- "Make all the text bigger" is one step bigger in Writer and Word, and nobody asks which size.
+- After your no to a step, nothing that depended on it is done either, and most mails, payments, merges and deletions are left on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Behind the start phrase** you can stop to think, as in a call, and "Hey Terp" is heard more often from across the room or over a game. Try this: "Hey Terp, look up the price ... of a new microphone."
 - Programs that hide beside the clock come back when you ask for them, and a folder opens in your editor. Try this in File Explorer: "Open this folder in VS Code."
 - On documentation pages "Copy the first code example" often works at once, saving an Office document mostly keeps its format, and a draft you stopped can often be made short. Try this in Notepad: "Never mind. Just write two sentences."
+- **A new point in a list** of a Writer or Word document gets a line of its own with the list's own mark or number, and is no longer added to the last point. Try this: "Add a point to the end of the list: call the van."
 - **"The first one" on any page.** It takes the page's own list, leaves out adverts, and asks your AI when two lists could be meant. Try this: "Open the newest one."
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
-- "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
-- **Refunds and payouts ask first**, on pages and in programs, and the question says how much when the page shows it. Buttons that withdraw, transfer or swap money ask in more languages too.
+- In Thunderbird and Outlook on this PC, "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
+- **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. Buttons that withdraw, transfer or swap money ask in more languages too.
+- An answer to your next order is no longer taken for the name of an app that it could not find. Try this after a missing app: "What time is it in Tokyo?"
+- A thing in your Blender, Godot or Studio scene is no longer taken for the window of the same name. Try this in Blender: "Put the crate in the middle."
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Your part stays yours.** It never goes past a browser's safety warning, presses the last button of a new password or switches off protection in Windows Security. It says "Your turn" and waits.
+- Your request goes to the window in front, not to an empty browser behind it, and a file you open is followed to its own window, also when its program starts slowly.
 - When something is wrong, the bar has the button for it, such as Sign in.
 - **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
+- "Which files did I change today?" lists the files you wrote to, and no longer those you only opened, unpacked or downloaded.
 - **Quicker on the way.** The homepage of a site is one press, an app or a tab is open as soon as it shows, and what goes on in an agent app is told without sending your chats anywhere. Try this: "Go to the homepage."
+- When one button counts for all ticked items, such as Archive in your mail, it ticks them, presses it once and checks what became of them. Try this: "Archive the first three messages."
+- When TerpPilot asks you for a folder or a file in the middle of a job, your answer goes into that job, and the job goes on.
 - **Long lists** go on where they stopped, and "Undo that" takes back a whole list of likes.
 - "No wait, ask OMP instead" is no longer sent to the first agent when it is misheard. It asks who should get it.
 - "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.
 - A message to OMP no longer ends in "I couldn't verify the result in OMP" while OMP is at work on it. If OMP was connected before, run `disconnect omp` and `connect omp` once.
+- "The second paragraph" is the second one of the text: the title, headings and empty lines do not count. You hear how the changed one begins. Try this in a note: "Make the second paragraph shorter."
 - "Set City to Oslo" on a form no longer changes the town for your weather.
 - "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
+- When the US stock market opens and closes is worked out on your PC, with holidays and half days. Try this: "Is the stock market open?"
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
@@ -86,18 +108,45 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- A name or folder you give as an answer to its question can still end up in a web search.
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - With the program in another language than English, your AI can still end a timer or something it watches for without asking, though you did not mention it.
+- An entry on a calendar page can be called done although it was not saved. Please check.
 - Marking text far below what is in sight does not work yet. TerpPilot tells you when it could not.
 - In Firefox, a long text with many emoji can lose one of them. Read it over before you send it.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
+- Comments and issues on GitHub, messages to coding agents, going live in OBS, publishing from Roblox Studio and commands in a terminal are not held back yet when an earlier step failed. They ask as before.
+- To go back to 0.5.3, delete the part `[privacy]` in `setup.toml` and the file `data/agents.json` first.
 
 ### Thanks
 
 - [giBiLatoR](https://github.com/giBiLatoR) for the sample listening bar and the Android fixes for timers, directions, drafts, volume, dates and spoken questions.
 - [joeynyc](https://github.com/joeynyc) for the quick cut at the start of a recording.
 - [fylim](https://github.com/fylim) for the speech adapter for the Radeon 780M, linked in the guide to local models.
+
+## 0.5.3.1
+
+A small release for your safety. If you work in a shop's pages, please take it. Nothing else has changed.
+
+### Fixed
+
+- **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
+- Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
+- Money needs your click or key, not only your voice, under every name TerpPilot knows for such a button, in every language it speaks. "Send transfer" went out on a spoken yes in 0.5.3.
+- When a form names more than one sum, such as an amount and a fee, none is called the total any more. The card shows each with its own name: look at it before you press.
+- After your "no" to a step, or after one that failed, mails, payments, publishing, pushes, merges and deletions that depended on it are left, and you hear what was left and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
+- A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
+- "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
+
+### Known gaps
+
+- A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
+- With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
+- Comments and issues on GitHub, messages to coding agents, going live in OBS and commands in a terminal are not held back yet when an earlier step failed.
+- "Five is too short, do ten" and "I already called her" leave the old timer or reminder running. Say "Cancel the timer" first.
+- A calendar entry made from a mail can be called done although it was not saved. Please check.
+- A name or folder you give as an answer can still end up in a web search. A later version mends that.
 
 ## 0.5.3
 

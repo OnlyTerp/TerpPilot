@@ -121,6 +121,7 @@ from whose import Whose
 import terppilot
 import system
 import tongue
+import tradinghours
 import turns
 import twins
 import undo
@@ -495,7 +496,7 @@ PreviousReply = collections.namedtuple("PreviousReply", "at rules text document 
 
 class PlannerTalk(list):
     """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
-    reply = None
+    reply = at = None                       # at: before which line it was said, if the voice wrote it down as well
 
     @staticmethod
     def doubt(goal):
@@ -5411,8 +5412,13 @@ class Session:
         to, press = f" for {card['to']}" if card.get("to") else "", re.fullmatch(r'(?s)Press ([^"]+?): ([^"].*)', what)
         ready = re.fullmatch(r'(?s)(.+?): "(.*)"', what)
         place = words.shown(words.site(getattr(getattr(self.terppilot, "window", None), "title", "")))[:60]
-        if card.get("back"):                # money for a customer: how much comes first
-            return f"It says: {card['back']}. Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?"
+        name = (ready[1] if ready else press[1] if press else what).removeprefix("Press ")
+        if effects.refunds(name):           # money for a customer: neither what stands in the boxes nor what was typed last is surely his sum
+            return tongue.say(f"Should I press {name}?") + " " + tongue.say(effects.LOOK)
+        if card.get("sums"):                # his own payment, with more than one sum: the fee is not to be taken for the amount
+            return tongue.say(effects.SUMS) + " " + tongue.say(Session.question(self, effects.unsaid(what, card), item, dict(card, sums=False), full))
+        if ready and (not card or card.get("broken")) and effects.settles(name) == "pay":          # nobody has looked which form the typed text belongs to
+            return f"Should I press {name}?"
         if ready:
             return f"It's all typed in and ready{to}{' on ' + place if place else ''}. It says: \"{ready[2]}\" Should I press {ready[1].removeprefix('Press ')}?"
         says = press[2] if press else card.get("says", "")[:6000 if full else 200] or card.get("cost") and f"the total is {card['cost']}"
@@ -5534,9 +5540,11 @@ class Session:
             by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
-        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
+        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if p["switch"] and not self.active:
+            p["card"]["offer"] = True           # nobody asked for it, so the key to write puts it away
         if p["switch"] and lent and lent["press"]:
             p["card"].update(physical=True, press=True)
         elif effects.physical(what, card):
@@ -5920,6 +5928,7 @@ class Session:
             if not text or restricted and who != "user":
                 continue
             if who == "assistant" and previous and text[:360] == previous.text:
+                lines.at = len(lines)
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
         if note := self.doubt(goal):
@@ -6301,7 +6310,7 @@ class Session:
 
     def mend(self, e):
         """The planner broke off in the middle of a request. Gives one that can go on with it, or nothing if that would not help."""
-        old, end, failed = self.terppilot.brain, time.monotonic() + LATE, 0
+        old, end, failed, cuts = self.terppilot.brain, time.monotonic() + LATE, 0, busy.cuts(e)
         if isinstance(old, offline.Absent):
             return old.limited.follow(lambda: self.terppilot.halted)
         e = self.spare.gave_up("brain", e, old)
@@ -6318,6 +6327,7 @@ class Session:
                 if was and was[1] and not undo.same_page(window, was):
                     raise brains.Down("It is back, but that window shows another page by now, so I stopped. Ask me again if you still want it.")
                 if isinstance(old, brains.Web) and not old.gone():
+                    old.cuts = cuts
                     return old                  # it forgets a question that was not answered, and the rest it still knows
             stands = None                       # his plan is used up, and he may have another brain
             if not isinstance(e, line.Away) and not brains.lost(old, e):
@@ -6577,8 +6587,11 @@ class Session:
                         if self.terppilot.halted or self.terppilot.gone():
                             return dict(status="stopped", say="", steps=[], calls=0)
                         if goal == original or turnon.match(goal, page) == name:
-                            if not turnon.before(self, name, page, epoch):
-                                return dict(status="stopped", say="", steps=[], calls=0)
+                            try:
+                                if not turnon.before(self, name, page, epoch):
+                                    return dict(status="stopped", say="", steps=[], calls=0)
+                            except pc.Trouble as e:
+                                return dict(status="fail", say=str(e), steps=[], calls=0)
                             if name in self.host.addons:
                                 goal = turnon.command(goal)
                     address = None
@@ -7209,7 +7222,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note(), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + tradinghours.facts(question), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()
@@ -7464,16 +7477,25 @@ class Server:
             at = native.w.HWND(hwnd)
             return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
 
+        def pile():
+            native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
+            return every
+
+        def seen():
+            """What he sees in front when something without a keyboard, such as the driver's pointer, lies over it: the top one of his windows. Not the last one he was known to work in,
+            which can be a browser behind it. What stays on top of all, as a small video does, says nothing."""
+            mine = getattr(desk, "allowed", lambda pid: True)
+            return next((h for h in pile() if fits(h) and not went.bare(h) and not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x88 and native.title(h) and mine(window_owner(h))), None) or getattr(desk, "front", None)
+
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            here = front if not front or went.bare(front) or fits(front) else seen()
             self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
-        native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
-        return next((hwnd for hwnd in every if fits(hwnd) and not went.bare(hwnd)), None)
+        return next((hwnd for hwnd in every or pile() if fits(hwnd) and not went.bare(hwnd)), None)
 
     def goes_back(self):
         """That window, for the bar to lie down right above it. Windows lets no program put its own window directly behind one that runs as administrator, and those have
@@ -8017,6 +8039,9 @@ class Server:
                 threading.Thread(target=s.unwanted, args=(d.get("n"),), daemon=True).start()
             elif d["t"] == "skip":              # one that waits, on the bar
                 s.line.clicked(d)
+            elif d["t"] == "later":             # he wants to write, and an offer stood in the way
+                if (p := s.pending) and p.get("switch") and p["card"].get("of") == d.get("of"):
+                    s.answer(False, "later", p)
             elif d["t"] == "rung":              # Okay or Snooze on the bar
                 run(None, s.quieted, when.SNOOZE if d.get("later") is True else 0)
             else:

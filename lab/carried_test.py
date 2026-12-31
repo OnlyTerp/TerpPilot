@@ -158,7 +158,7 @@ def chrome():
         ("The page changed, so I stopped typing. 37 letters are in the box.", "The page changed, so I stopped typing. 1 letter is in the box.", "The page changed, so I stopped typing. I had not typed anything yet.",
          "The page changed, so I stopped typing. About 2,200 letters had been typed, and the box is gone.", "The page changed, so I stopped typing. 37 letters had been typed, and the box is gone."))
     def write(text, many): raise page.Left("You went to another tab", "x" * 3104, "x" * 3104)
-    L = types.SimpleNamespace(check=lambda: None); W = types.SimpleNamespace(value_of=lambda r: "", lines=lambda r: True, write=write)
+    L = types.SimpleNamespace(check=lambda: None, listy=lambda *a: False); W = types.SimpleNamespace(value_of=lambda r: "", lines=lambda r: True, write=write)
     try: got = pilot.TerpPilot.on_page(L, dict(do="type", text="x"), W, dict(role="Edit", is_password=False))
     except pilot.small.Left as e: got = str(e)
     check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")

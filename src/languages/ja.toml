@@ -320,6 +320,7 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "leave the call" = ["(通話|会議|ミーティング)から(退出|退出して|抜けて)"]
 
 [ja.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "書き込みを途中で止めたため、文章が元の状態と異なります。Ctrl+Z で元に戻せるかもしれません。何度か押す必要がある場合もあります。文章を確認してください。"
 "Should I save it under another name?" = "別の名前で保存しますか？"
 "Which name should I use?" = "どの名前を使いますか？"
 "Where should I save it instead?" = "代わりにどこへ保存しますか？"
@@ -370,6 +371,8 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "Should I type \"{}\" in {}?" = "「{}」を {} に入力します。実行してもいいですか？"
 "It says: {} Should I press {}?" = "画面にはこう書かれています: {} このあと「{}」を押します。実行してもいいですか？"
 "Should I press {}?" = "「{}」を押します。実行してもいいですか？"
+"The amount is on the page: look at it first." = "金額はページに出ています。先に確認してください。"
+"Look at the sums on the card." = "カードの金額を確認してください。"
 "Should I open {}?" = "「{}」を開きます。実行してもいいですか？"
 "This is not in your request: {}." = "これは頼まれた内容に入っていません: {}。"
 "{}. Should I?" = "{}。実行してもいいですか？"
@@ -707,6 +710,8 @@ blank = "空欄"
 "Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
+"Do something that you did not ask for" = "頼まれていないことをする"
+"Mark as unread: {}" = "未読にする: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" を {} のカレンダーに追加します"
 "Move the event \"{}\"" = "予定 \"{}\" の時間を変更します"
 "Move the event \"{}\" and tell {}" = "予定 \"{}\" の時間を変更し、{} に知らせます"

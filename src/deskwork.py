@@ -4,7 +4,7 @@ import re
 import time
 import urllib.parse
 
-
+import codepatch
 import codevalue
 
 # Word order is free for the arguments ("from this page ... to my clipboard"
@@ -83,7 +83,11 @@ def intent(app, goal):
         if ('terminal' in terms and terms <= TERMINAL and 'panel' not in terms
                 and terms & {'close', 'shut', 'kill', 'terminate', 'exit', 'end', 'dismiss', 'quit', 'stop'}):
             return 'terminal'
-        return codevalue.request(goal)
+        if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
+                        r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
+                        r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
+            return 'discard'
+        return 'edit' if codepatch.requested(text, goal) else codevalue.request(goal)
     if (terms <= CLOSE and terms & {'close', 'shut'} and
             terms & {'it', 'this', 'that', 'document', 'doc', 'file', 'spreadsheet', 'workbook', 'window'}):
         return 'office close'

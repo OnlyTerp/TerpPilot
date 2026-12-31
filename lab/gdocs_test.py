@@ -37,7 +37,8 @@ SHEETS = {"budget": {1: dict(title="Budget", tab="March", raw=cells(BUDGET), hig
           "view": {1: dict(title="View", tab="View", raw=cells(BUDGET), high=60, wide=8, view=1)}, "deaf": {1: dict(title="Deaf", tab="Deaf", raw=cells(BUDGET), high=60, wide=8, deaf=1)},
           "shut": {1: dict(title="Shut", tab="Shut", raw=cells(BUDGET), high=60, wide=8, nocopy=1)}, "locked": {1: dict(title="Locked", tab="Locked", raw=cells(BUDGET), high=60, wide=8, locked="B7")}}
 LINES = ["Meeting notes", "We met on Monday.", "The deposit is 3,150 dollars."] + [f"Point {i} of the long part, which nobody can see without scrolling." for i in range(120)] + ["The very last sentence names Zanzibar."]
-DOCS = {"notes": dict(title="Notes", lines=LINES, delay=1200), "read": dict(title="Read", lines=LINES, view=1), "mute": dict(title="Mute", lines=LINES, deaf=1), "away": dict(title="Away", lines=["One line."], away=1), "blank": dict(title="Blank", lines=[""])}
+DOCS = {"notes": dict(title="Notes", lines=LINES, delay=1200), "read": dict(title="Read", lines=LINES, view=1), "mute": dict(title="Mute", lines=LINES, deaf=1), "away": dict(title="Away", lines=["One line."], away=1), "blank": dict(title="Blank", lines=[""]),
+        "list": dict(title="List", lines=["To do", "Check the passports", "Water the plants"], li=[1, 99]), "middle": dict(title="Middle", lines=["To do", "Check the passports", "Water the plants", "The train goes at 8."], li=[1, 3]), "ended": dict(title="Ended", lines=["To do", "Check the passports"], li=[1, 2])}       # li: which lines Google draws as points
 
 
 def copy_of(s, gid):
@@ -68,7 +69,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
             file = SHEETS[part[3]]
             if any(s.get("nocopy") for s in file.values()): return self.give("<title>Sorry</title><p>You cannot do that with this file.")
             return self.give("<body><script>const all=" + json.dumps({g: copy_of(s, g) for g, s in file.items()}).replace("</", "<\\/") + ";const go=()=>document.body.innerHTML=all[(/gid=(\\d+)/.exec(location.hash)||[])[1]]||Object.values(all)[0];document.body.innerHTML=Object.values(all)[0];setTimeout(go,150)</script>")
-        if part[-1] == "mobilebasic": d = DOCS[part[3]]; return self.give(f"<title>{d['title']}</title><h1>{d['title']}</h1>" + "".join(f"<p>{escape(x) or '<br>'}</p>" for x in d["lines"]))
+        if part[-1] == "mobilebasic": d = DOCS[part[3]]; return self.give(f"<title>{d['title']}</title><h1>{d['title']}</h1>" + "".join(f"<ul><li>{escape(x)}</li></ul>" if d.get("li") and d["li"][0] <= i < d["li"][1] else f"<p>{escape(x) or '<br>'}</p>" for i, x in enumerate(d["lines"])))
         if path == "/orders": return self.give("<title>Orders</title><h1>Orders</h1><table border=1><tr><th>Order<th>Total</tr>" + "".join(f"<tr><td>{o}<td>{t}</tr>" for o, t in ORDERS) + "</table>")
         if path == "/chat": return self.give("<title>Chat</title><h1>Chat</h1><p>A page where every letter does something.</p><textarea autofocus></textarea><script>window.S={keys:0};addEventListener('keydown',()=>S.keys++,true);addEventListener('input',()=>S.keys++,true)</script>")
         self.give((Path(__file__).parent / "gdocs.html").read_text("utf-8")) if part[-1] == "edit" else self.send_error(404)
@@ -97,7 +98,7 @@ def document_copies():
         first = got(side)
         return first or got(side)
 
-    g.aside = aside
+    g.aside, g.drawn = aside, lambda doc: []
     find = lambda: g.serve(dict(do="gdoc", find="Saved"), w)
     with patch.object(gdocs.gecko, "raised", lambda *_: nullcontext()), patch.object(gdocs, "whole", lambda doc: seen.append(doc) or doc):
         returned = copy + "?usp=sharing&tab=t.1#heading=abc"
@@ -504,6 +505,10 @@ def documents(R):
     check("count from a fresh copy, also when it is empty", "0 words" in R.step(do="gdoc", count="words"))
     R.go("/document/d/mute/edit"); (ok, ms) = timed(lambda: refuses("does not have it yet", lambda: R.step(do="gdoc", add="Nobody took this"))); check(f"typing that does not arrive is not called done ({ms} ms)", ok and lines() == LINES)
     R.go("/document/d/away/edit"); R.step(do="gdoc", add="Second line."); check("the cursor was nowhere: it is put into the text first", lines() == ["One line.", "Second line."], lines())
+    R.host.terppilot.goal = "add a point to the end of the list"
+    R.go("/document/d/list/edit"); said = R.step(do="gdoc", add="- Book the room", at="end"); check("a new point behind the last one, without a second mark, and seen to be a point", lines() == ["To do", "Check the passports", "Water the plants", "Book the room"] and said == "Added it to the end of the list.", (said, lines()))
+    R.go("/document/d/middle/edit"); check("a list in the middle of a document: nothing is written behind the last line", refuses("not at the end of the document", lambda: R.step(do="gdoc", add="Book the room", at="end")) and len(lines()) == 4, lines())
+    R.go("/document/d/ended/edit"); check("the words are there, but as no point of the list: not called done", refuses("not as a point of the list", lambda: R.step(do="gdoc", add="Book the room", at="end")), lines()); R.host.terppilot.goal = ""
     R.go("/document/d/blank/edit"); R.step(do="gdoc", add="Hello there."); check("an empty document gets no empty line first", lines() == ["Hello there."], lines()); R.undo(); check("and is empty again after undo", lines() == [""], lines())
     R.go("/document/d/away/edit"); was = lines(); R.js(f"({JUMP})('keys', 'Rename')"); no = refuses("", lambda: R.step(do="gdoc", add="Zebra crossing", at="end")); time.sleep(.3); now = lines()
     check("he clicks into the title while a document is written: nothing is typed there", no and R.js("other.value") == "Away" and R.js("got.length") == 0 and now[:len(was)] == was and len("".join(now)) <= len("".join(was)) + 1, (R.js("JSON.stringify([other.value, got])"), now))

@@ -528,6 +528,30 @@ def hover_checks():
             check("must not press after a takeover", False)
 
 
+def painted():
+    """A name that a program only paints is not double-clicked, for nobody knows what that opens. A scene in Godot's own list is."""
+    from types import SimpleNamespace as Fake
+    from unittest.mock import patch
+    import native, pc, sent, strokes
+    real = [(m, n, getattr(m, n)) for m, n in ((native, "kind"), (sent, "veiled"), (strokes, "picture"))]
+    import injection_test as rig                # puts made-up answers in their place, and the desktop part after this one looks at real windows
+    for m, n, was in real: setattr(m, n, was)
+    for app in ("Godot_v4.8-stable_win64.exe", "example.exe"):
+        for role in ("Text", "Button"):
+            for text in ("main.tscn", "old level.scn", "x.exe", "Installer.msi", "task.py", "tool.lnk", "tscn", "Run x.tscn.exe", "Delete", "Delete x.tscn", "Buy", "project.godot"):
+                row = dict(seen=True, web=True, el=None, role=role, label=text, plain=False, look=0, box=(0, 40, 200, 70), read=1, guess="")
+                window = rig.Native(row, app=app, title="Project", url=""); window.look = window.read
+                planner = rig.TerpPilot(None, None, None); planner.order = planner.goal = planner.spoken = "Open the main scene"; planner.window = window
+                hand, cards = object.__new__(strokes.Strokes), []
+                hand.host, hand.careful = Fake(terppilot=planner, approve=lambda what, *a: cards.append(what) or False), None
+                hand.pen, hand.unchanged = lambda window: Fake(press=lambda *a, **k: window.did.append(text)), lambda *a: lambda: False
+                with patch.object(strokes, "kind", lambda hwnd: "Engine"), patch.object(strokes, "popups", lambda hwnd: []), patch.object(strokes.knobs, "under", lambda hwnd, *p: hwnd):
+                    try: hand.poke(window, "double", 1, {}); why = ""
+                    except pc.Trouble as e: why = str(e)
+                want = 2 if app.startswith("Godot") and text in ("main.tscn", "old level.scn") else 0
+                check(f"{app[:7]}, painted as {role}: {text!r} gets {want} presses", len(window.did) == want, (window.did, cards, why))
+
+
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
     import numpy as np
@@ -949,7 +973,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules(), sliders(), longlist(), farhands(), escapes()
+    if "rules" in part: rules(), painted(), sliders(), longlist(), farhands(), escapes()
     if "desktop" in part: desktop()
     if "drawings" in part and os.environ.get("TERPPILOT_BROWSER") == "firefox": print("SKIP the drawings and the clipboard: on a station of its own Firefox shows no window. Chrome does that part")
     elif "drawings" in part and apart(): bad.append("drawings")

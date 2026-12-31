@@ -248,6 +248,17 @@ def stand_in():
                 soon(.15, done); got.append((s.look(), new.exists(), s.how, s.why))
             check("saved under another name: the new file counts, not the old one", [g[:3] for g in got] == [("yes", True, "the file")] * 2, got)
 
+        def proves(check, title="Sheet - Calc", box="", writes=False):       # what the planner gives as its proof. A sheet is painted: what stands in it is read only later
+            W.clear(); W[1] = dict(title=title); w = types.SimpleNamespace(at=dict(window_id=1, pid=0), rows={}, title="", text="", labels=(), url="", read=lambda: None); saves.written = lambda h: None
+            s = saves.Save("ctrl+s", proof.Press(dict(do="key", keys="ctrl+s"), "ctrl+s", w), w)
+            if box: W[1]["enabled"] = False; W[2] = dict(title=box, home=1); s.look(wait=.05)
+            if writes: Path(title.split(" - ")[0]).write_text("950, 1250")
+            return s.shown([check])
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "budget.txt"; file.write_text("900")
+            check("nothing in the window shows that it is saved while the file is still the old one", not proves("950", title=f"{file} - Calc") and proves("950", title=f"{file} - Calc", writes=True))
+            check("nor does what is behind a question that waits", not proves("950", box="Keep current format?") and proves("950"))
+
         def cancelled(title, text):             # he closes "Save as" without an answer, and then this is the title and the text of the window
             W.clear(); W[1] = dict(title="*Untitled - Pad"); s = saving(1, dict(do="key", keys="ctrl+s"), "ctrl+s", ("Text", "Ln 1"), text="my text"); W.update({1: dict(title="*Untitled - Pad", enabled=False), 2: dict(title="Save as", home=1)}); s.look()
             def on(): del W[2]; W[1] = dict(title=title); saves.written = lambda h: text

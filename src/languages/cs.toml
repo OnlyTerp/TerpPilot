@@ -302,6 +302,7 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "leave the call" = ["opusť hovor", "opusť schůzku", "ukonči schůzku"]
 
 [cs.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Psaní se přerušilo a text už není jako dřív. Ctrl+Z ho možná obnoví. Někdy je třeba stisknout klávesy několikrát. Zkontroluj prosím text."
 "Should I save it under another name?" = "Mám to uložit pod jiným jménem?"
 "Which name should I use?" = "Jaké jméno mám použít?"
 "Where should I save it instead?" = "Kam to mám místo toho uložit?"
@@ -352,6 +353,8 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "Should I type \"{}\" in {}?" = "Chci napsat \"{}\" v okně {}. Mám to udělat?"
 "It says: {} Should I press {}?" = "Stojí tam: {} Chci stisknout {}. Mám to udělat?"
 "Should I press {}?" = "Chci stisknout {}. Mám to udělat?"
+"The amount is on the page: look at it first." = "Částka je na stránce: nejdřív se na ni podívej."
+"Look at the sums on the card." = "Podívej se na částky na kartě."
 "Should I open {}?" = "Chci otevřít {}. Mám to udělat?"
 "This is not in your request: {}." = "Tohle v tvém zadání není: {}."
 "{}. Should I?" = "{}. Mám to udělat?"
@@ -689,6 +692,8 @@ blank = "mezera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
+"Do something that you did not ask for" = "Udělat něco, o co jsi nežádal"
+"Mark as unread: {}" = "Označit jako nepřečtené: {}"
 "Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
 "Move the event \"{}\"" = "Přesunout událost \"{}\""
 "Move the event \"{}\" and tell {}" = "Přesunout událost \"{}\" a dát vědět, komu: {}"

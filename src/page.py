@@ -22,6 +22,9 @@ from collections import Counter, deque
 from urllib.parse import urlsplit
 
 sys.coinit_flags = 0        # one shared COM apartment, so any thread may use what another one found
+import wrappers                                                         # noqa: E402
+
+U = wrappers.ready()["UIAutomationClient"]      # before anything else here loads comtypes
 import comtypes                                                         # noqa: E402
 import comtypes.client                                                  # noqa: E402
 
@@ -34,6 +37,7 @@ import letgo                                                            # noqa: 
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
+import openfile                                                         # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
 import privacy                                                          # noqa: E402
@@ -43,10 +47,6 @@ import words                                                            # noqa: 
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
-
-comtypes.client.GetModule("UIAutomationCore.dll")
-comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
-from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
 
@@ -1806,7 +1806,7 @@ class Page(Window):
             for r in body:                      # where it was when he left, and not where it is now
                 r["focused"] = False
         self.unplaced = sum(r["at"] == (0, 0, 0, 0) for r in body)      # Firefox names the parts of a page before it says where they are, and announces neither
-        self.body = tidy(body)
+        self.body = openfile.without(self, tidy(body))
         if spins := [r for r in self.body if r["role"] == "Spinner"]:
             for r in self.body:
                 try:
@@ -1903,7 +1903,7 @@ class Page(Window):
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
-                line += f" = {q(str(r['value']), 300)}"
+                line += " = (a private file: its text stays on this PC)" if r["role"] == "Edit" and openfile.hides(self, r) else f" = {q(str(r['value']), 300)}"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":
@@ -3637,6 +3637,51 @@ class Page(Window):
 
     @from_here
     @carried
+    def drawn(self, box, here=False):
+        """The points of the lists that this editor draws itself, as their words. In a box of letters there are none. here: only the one with the cursor in it, or nothing when it is in none."""
+        a = client()
+        try:
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            if not here:
+                return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
+            its = text.GetSelection()
+            e = its.Length and its.GetElement(0).GetEnclosingElement()
+            for _ in range(20):
+                if not e or a.CompareElements(e, box["el"]):
+                    break
+                if e.CurrentControlType == 50007:
+                    return says(e)
+                e = a.RawViewWalker.GetParentElement(e)
+        except (comtypes.COMError, ValueError, AttributeError):
+            pass
+        return None if here else []
+
+    def ready_for_point(self, box, there, to_end):
+        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
+        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
+        if to_end:
+            if not self.aim(box):
+                raise Stop("the text did not take the cursor, so nothing was typed")
+            self.chord("ctrl+end")
+            time.sleep(.15)
+        now = self.drawn(box, here=True)
+        if now and to_end:                          # some begin a new point with shift+enter, too
+            stood = self.all_of(box)
+            self.chord("shift+enter")
+            time.sleep(.15)
+            if self.drawn(box, here=True) == "":
+                return
+            self.key("backspace")
+            time.sleep(.1)
+            if self.all_of(box).rstrip() != stood.rstrip():
+                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
+        if now is None:
+            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
+        if now:
+            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
+            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
@@ -4071,6 +4116,8 @@ class Page(Window):
     @carried
     def set(self, r, value):
         """Type into a box the way a person would, so the page notices. Replaces what was there."""
+        if openfile.fits(self) and self.monaco(r):
+            raise Stop(openfile.EDIT)           # nobody marks all of a file here to write over it: one letter of his in that moment would take the place of all of it
         if r["id"] in self.options:
             return self.choose(r, value)
         try:
@@ -4089,8 +4136,6 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
-            return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):
             r = self.renewed(r)
@@ -4144,78 +4189,6 @@ class Page(Window):
             return self.put(r, value)
         if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")
-
-    def set_code(self, r, value):
-        """Replace a workbench buffer, not the input method's projection of it.
-        Simulated key-by-key typing in code adds indentation and closing braces."""
-        import borrow
-        el = r["el"]
-
-        def suggestion():
-            # A completion row can keep accessibility focus after the click.
-            # Dismiss only a suggestion belonging to this exact editor.
-            a = client()
-            parent = a.RawViewWalker.GetParentElement
-            owner, item = parent(parent(el)), self.has_it()
-            seen = False
-            for _ in range(8):
-                if not item:
-                    break
-                if a.CompareElements(item, owner):
-                    return seen
-                if "suggest-widget" in (item.CurrentClassName or "").split():
-                    seen = True
-                item = parent(item)
-            return False
-
-        def guard(dismiss=False):
-            if self.quit() and not self.had_stop():
-                raise Stop("he said stop")
-            if (not (suggestion() if dismiss else self.holds_cursor(r)) or el.CurrentIsPassword or self.named(r) != r["label"]
-                    or self.touched and self.touched() != self.touched_was):
-                raise Astray("the editor changed before I could finish")
-
-        def still_selected():
-            selection = pattern.GetSelection()
-            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == selected
-
-        def replace():
-            guard()
-            if (not still_selected() or self.value_of(r) != r["value"]
-                    or value and (not clip.ours() or clip.text() != value)):
-                raise Stop("the clipboard or the editor changed before I could paste")
-
-        self.aim(r)
-        if not self.holds_cursor(r) and suggestion():
-            self.chord("escape", stay=lambda: guard(dismiss=True))
-        end = time.perf_counter() + .6
-        while not self.holds_cursor(r) and time.perf_counter() < end:
-            time.sleep(.02)
-        with borrow.Clip(self) as clip:
-            self.chord("ctrl+a", stay=guard)
-            selected = clip.copied(lambda: self.chord("ctrl+c", stay=guard), wait=1)
-            if clip.owed or selected is None or clean(selected.replace("\r\n", "\n")) != r["value"]:
-                raise Stop("I could not verify the whole file in the editor, so I left it alone")
-            selected = selected.replace("\r\n", "\n")
-            # Electron can answer Copy before its accessibility tree shows Select All.
-            pattern = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            end = time.perf_counter() + .5
-            while not still_selected():
-                guard()
-                if time.perf_counter() >= end:
-                    raise Stop("I could not verify the selection in the editor")
-                time.sleep(.02)
-            if value:
-                clip.put(value)
-            self.chord("ctrl+v" if value else "backspace", stay=replace)
-            end = time.perf_counter() + 1.2
-            want = value.replace("\r\n", "\n")
-            while time.perf_counter() < end:
-                time.sleep(.03)
-                now = el.GetCurrentPropertyValue(VALUE) or ""
-                if now == want or want.endswith("\n") and now == want + "\n":
-                    return
-            raise Stop("I could not verify the new text in the editor")
 
     def anew(self, r, value):
         """Give a box its whole text at once. That needs no cursor."""

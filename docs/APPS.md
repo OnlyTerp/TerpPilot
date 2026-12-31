@@ -30,10 +30,13 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 ### Game props in Blender
 
-On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
+On Windows, keep just one Blender window open and ask for an edit, for example “Add a cone.” Say yes to install the bundled helper and continue your request. Keep Blender in front and let go of the mouse and keyboard while it installs. It works offline and doesn't reopen your file. Say no to leave it out.
+
+For manual setup, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too.
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
 
+- "Add a UV sphere." Adds one mesh at the 3D cursor. Other shapes: cube, cone, cylinder, plane, ico sphere and torus. "Switch to front view." With one 3D viewport, choose front, back, top, bottom, left or right without moving the camera. If you installed the earlier helper, install the new file from disk again.
 - Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
 - "Move this up two meters." "Scale it on Z by three." "Rotate it ninety degrees around Y." Moves and rotations use world axes (up is +Z, right +X, forward +Y); scale uses the object's axes. Without a unit, distances are in Blender units.
 - "Extrude the top face up half a meter." For a different face, select it in Edit Mode and say "Extrude this face by point two." In Edit Mode, "Bevel those edges by two centimeters" changes the selected edges. In Object Mode, "Bevel this with three segments" and "Mirror it across X" add modifiers.
@@ -116,9 +119,9 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 - **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. The text goes to your brain, and of a very long one only a part.
 - **Your calendar.** "Put dentist on my calendar Thursday at 3." It asks with the exact day and time, then saves the entry in Google Calendar or Outlook in your browser. "Undo that" cannot take it out again.
 - **Team chat.** In Slack, Discord and Microsoft Teams it tells you what is unread without opening it where the app allows that, and otherwise marks it as unread again. In Teams the other person can still see that you opened a private chat. It sends one message for one yes, to the person, channel or thread on the card, and sends nothing if the page shows another place by then. It never writes over a message you have begun. The app has to be set to English. Tried on copies of the three pages, not yet with real accounts.
-- **Your mail.** "What needs an answer today?" "Find the invoice from Lena." "Reply that Thursday works, friendly." "Shorter." "Send it." In Thunderbird, and in Gmail or Outlook in your browser. A draft sounds like your own mails, and "send it" asks with the name, the subject and the text first. With two people of one name it asks which. It answers one person unless you say "all".
-- **What comes with a mail.** "Save the attachment to my invoices folder." "Forward this to Tom, tell him it's his now." "Unsubscribe from this." "Archive all of these" takes the mails you chose.
-- **Move a meeting.** "Move the 3 o'clock to tomorrow and tell them." It asks with both times and the names of those who hear of it, in Thunderbird, Google Calendar and Outlook in your browser. It leaves alone what repeats and what somebody else called.
+- **Your mail.** "What needs an answer today?" "Find the invoice from Lena." "Reply that Thursday works, friendly." "Send it." In Thunderbird. "Send it" asks with the name, the subject and the text first. In Gmail or Outlook in your browser it finds a mail and writes the answer; "send it" presses the page's own button, which asks first. With two people of one name it asks which. It answers one person unless you say "all".
+- **What comes with a mail, in Thunderbird.** "Save the attachment to my invoices folder." "Forward this to Tom, tell him it's his now." "Archive all of these" takes the mails you chose.
+- **Move a meeting.** "Move the 3 o'clock to tomorrow and tell them." It asks with both times and the names of those who hear of it, in Thunderbird. It leaves alone what repeats and what somebody else called.
 - **Clear out your mail.** Ask it to delete the mails of one sender, with Gmail or Outlook in front, in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
 - **Put in your signature.** Ask it to sign a PDF form with a picture of your signature. Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
 
@@ -135,7 +138,7 @@ Zoom, Teams, Meet, Discord and Slack. No bot joins your call.
 | "What did we decide?" "Any open questions?" "What did she say about the budget?" | decisions, questions nobody answered, or the words themselves |
 | "Recap the call." "What did I miss, I was away for five minutes?" | all of it, or only the last minutes |
 | "Put my tasks on my to-do list." "No, just the invoice thing." | your own tasks in your list, with the day |
-| "Draft the follow-up email." | a draft in Gmail or Outlook if one is open in your browser, else in your mail program. It is never sent, and To stays empty |
+| "Draft the follow-up email." | your mail program is asked for a new mail with the notes in it. It is never sent, and To stays empty |
 | "Remind me of that before the next call." | ten minutes before the next entry in [your calendar](#long-pages-mail-and-papers), or, if it does not know your calendar, the moment your next call opens |
 | "That was Maya." "That was Maya, not Kate." | the right name for that voice, from the start of the notes |
 | "Off the record." "Back on the record." "Stop taking notes." "Delete the notes from that call." | it stops writing, goes on, ends, or deletes after your yes |

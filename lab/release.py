@@ -19,7 +19,7 @@ sys.path.insert(0, str(TOP / "src" if (TOP / "src").is_dir() else TOP))
 import signed
 
 REPO = "https://github.com/OnlyTerp/TerpPilot"
-NUMBER = r"\d+\.\d+\.\d+"
+NUMBER = r"\d+\.\d+\.\d+(?:\.\d+)?"          # a fourth one for a small release in between: every copy from 0.5.0 on, and get.ps1, take 0.5.3.1 as newer than 0.5.3 and older than 0.5.4
 KEY = Path.home() / ".terppilot-release/key.pem"          # outside of every copy of the project
 HYPE = r"(?i)\b(leverag\w*|seamless\w*|blazing\w*|revolution\w*|supercharg\w*|game.chang\w*|cutting.edge|effortless\w*|unleash\w*|robust\w*|world.class)\b"
 MEASURED = r"\b\d+ of \d+\b|\b\d+(?:\.\d+)? ?(?:%|percent|ms|milliseconds?|x\b|times (?:faster|quicker))"
@@ -36,7 +36,7 @@ def notes_of(text):
 def problems(version, text):
     """Why these notes cannot go out. It has to be something that a person who only wants to use it reads with profit."""
     bad, parts = [], notes_of(text)
-    if not re.fullmatch(NUMBER, version): bad.append(f"VERSION says {version!r}. It has to be three numbers, such as 0.2.0")
+    if not re.fullmatch(NUMBER, version): bad.append(f"VERSION says {version!r}. It has to be three numbers, such as 0.2.0, or four for a small one in between, such as 0.2.0.1")
     if not parts or parts[0][0] != version: bad.append(f"VERSION says {version}, and the top of CHANGELOG.md is about {parts[0][0] if parts else 'nothing'}")
     numbers = [tuple(map(int, v.split("."))) for v, _ in parts if re.fullmatch(NUMBER, v)]
     if len(numbers) != len(parts) or numbers != sorted(set(numbers), reverse=True): bad.append("the headings of CHANGELOG.md have to be versions, each one once, the newest at the top")

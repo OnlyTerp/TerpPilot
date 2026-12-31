@@ -1,9 +1,11 @@
 """No approval for an overwrite, new destination, or a draft that isn't ours."""
+import json
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import codepatch
 import deskwork
 
 
@@ -53,6 +55,58 @@ class Desk(unittest.TestCase):
                 ('notepad.exe', 'Read back the first two sentences', None),
                 ('notepad.exe', 'Write two sentences and add them below mine', None)]:
             self.assertEqual(deskwork.intent(app, text), result, text)
+
+    def test_one_buffer(self):
+        for text in ('Rename this function to subtotal', 'Could you add a parameter called scale?',
+                     'In this file, change the text from Ready to Waiting',
+                     'Add a check here for an empty list', 'Replace "Ready" with "Waiting"', 'Change "yes" to "no"',
+                     'Make this method return zero for an empty cart'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'edit', text)
+            self.assertIsNone(deskwork.intent('browser', text))
+        for text in ('Rename the file to subtotal.py', 'Rename this function across the project',
+                     'Add a parameter and update all callers', 'Have Codex change this text',
+                     'Change the text in the other file', 'Add a check to every module',
+                     'Rename this function then run the tests', "Don't add a parameter",
+                     'How do I change this text?', 'Change the font size here',
+                     'Add a reminder to rename this function', 'Change this text and send it',
+                     'Rename this function and update the tests', 'Rename the function in lib.py and entry.py',
+                     'Add a message to Discord', 'Change the text color here', 'Set a timer here'):
+            self.assertIsNone(deskwork.intent('code.exe', text), text)
+
+    def test_discard_is_this_file_only(self):
+        for text in ('Throw away my changes in this file', 'Please discard the changes to this file.',
+                     'Revert my unsaved changes in the open file'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'discard', text)
+            self.assertIsNone(deskwork.intent('browser', text))
+        for text in ('Never discard my changes in this file', 'Discard all changes in the project',
+                     'Throw away my changes in this file and push', 'Discard changes to server.py',
+                     'How do I revert changes in this file?', 'Undo the rename'):
+            self.assertIsNone(deskwork.intent('code.exe', text), text)
+
+    def test_patch_needs_an_exact_unique_anchor(self):
+        text = 'def cost(n):\n    return n * 7\n\nprint(cost(1))\n'
+        def proposal(old, new):
+            return codepatch.proposal(text, json.dumps(dict(old=old, new=new, say='Renamed cost.')))
+        self.assertIsNone(proposal('def cost(x):', 'def subtotal(x):'))
+        self.assertIsNone(proposal('def cost', 'def cost'))
+        self.assertIsNone(proposal('', 'def subtotal'))
+        self.assertIsNone(proposal('def cost', 'def subtotal\0'))
+        self.assertIsNone(codepatch.proposal(text, '{"old":"def cost","new":"def subtotal"'))
+        self.assertIsNone(codepatch.proposal(text, '{"lines":["def cost(n):","def nowhere():"]}'))
+        self.assertEqual(codepatch.proposal(text, '{"lines":["def cost(n):","print(cost(1))"]}'), 'Do you mean line 1 or line 4?')
+        old, new, _ = proposal('return n * 7', 'return n * 8')
+        self.assertEqual((old, new), ('7', '8'))
+        self.assertEqual(codepatch.proposal(text, json.dumps(dict(old='def cost', new='def total',
+                         say='Renamed cost. It is now saved.')))[2], 'Renamed cost.')
+        self.assertTrue(proposal('cost', 'subtotal').endswith('?'))
+        old, new, _ = proposal('def cost', 'def subtotal')
+        self.assertEqual(text.replace(old, new, 1), 'def subtotal(n):\n    return n * 7\n\nprint(cost(1))\n')
+        # A model can give the whole buffer back for an insertion. The
+        # unrelated call must not be selected, even for an identical paste.
+        target = text.replace('cost(n)', 'cost(n, scale=1)')
+        old, new, _ = proposal(text, target)
+        self.assertNotIn('print', old)
+        self.assertEqual(text.replace(old, new, 1), target)
 
     def test_restart(self):
         for s in ('Never mind. Just write two sentences.', 'Instead, shorten it to 2 sentences.', 'Make that three sentences instead'):

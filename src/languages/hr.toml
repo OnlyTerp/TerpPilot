@@ -355,6 +355,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanje je prekinuto i tekst više nije kao prije. Ctrl+Z možda će ga vratiti. Ponekad treba pritisnuti tipke nekoliko puta. Provjeri tekst, molim te."
 "Should I save it under another name?" = "Da to spremim pod drugim imenom?"
 "Which name should I use?" = "Koje ime da upotrijebim?"
 "Where should I save it instead?" = "Gdje da to umjesto toga spremim?"
@@ -405,6 +406,8 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "Should I type \"{}\" in {}?" = "Upisat ću „{}“, i to ovdje: {}. Smijem li?"
 "It says: {} Should I press {}?" = "Piše: {} Pritisnut ću {}. Smijem li?"
 "Should I press {}?" = "Pritisnut ću {}. Smijem li?"
+"The amount is on the page: look at it first." = "Iznos je na stranici: prvo ga pogledaj."
+"Look at the sums on the card." = "Pogledaj iznose na kartici."
 "Should I open {}?" = "Otvorit ću {}. Smijem li?"
 "This is not in your request: {}." = "Ovoga nema u tvom zahtjevu: {}."
 "{}. Should I?" = "{}. Smijem li?"
@@ -742,6 +745,8 @@ blank = "praznina"
 "Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
 
 [hr.cards]
+"Do something that you did not ask for" = "Učiniti nešto što nisi tražio"
+"Mark as unread: {}" = "Označi kao nepročitano: {}"
 "Add \"{}\" to your calendar in {}" = "Dodati \"{}\" u tvoj kalendar u {}"
 "Move the event \"{}\"" = "Premjestiti događaj \"{}\""
 "Move the event \"{}\" and tell {}" = "Premjestiti događaj \"{}\" i to javiti, prima: {}"

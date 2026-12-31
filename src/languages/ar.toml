@@ -404,6 +404,7 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "leave the call" = ["(غادر|اخرج من|اترك) (المكالمة|الاجتماع)"]
 
 [ar.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "توقفت أثناء الكتابة، ولم يعد النص كما كان. قد يعيده الضغط على Ctrl+Z، وقد تحتاج إلى الضغط عدة مرات. يُرجى التحقق من النص."
 "Should I save it under another name?" = "هل أحفظه باسم آخر؟"
 "Which name should I use?" = "أي اسم أستخدم؟"
 "Where should I save it instead?" = "أين أحفظه بدلًا من ذلك؟"
@@ -454,6 +455,8 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "Should I type \"{}\" in {}?" = "سأكتب \"{}\" في {}. هل أنفذ ذلك؟"
 "It says: {} Should I press {}?" = "مكتوب هناك: {} سأضغط على {}. هل أنفذ ذلك؟"
 "Should I press {}?" = "سأضغط على {}. هل أنفذ ذلك؟"
+"The amount is on the page: look at it first." = "المبلغ موجود في الصفحة: انظر إليه أولًا."
+"Look at the sums on the card." = "انظر إلى المبالغ في البطاقة."
 "Should I open {}?" = "سأفتح {}. هل أنفذ ذلك؟"
 "This is not in your request: {}." = "هذا ليس ضمن طلبك: {}."
 "{}. Should I?" = "{}. هل أنفذ ذلك؟"
@@ -791,6 +794,8 @@ blank = "فراغ"
 "Let the AI read even short requests while you speak, including words you take back?" = "هل تسمح للذكاء الاصطناعي بقراءة الطلبات القصيرة أيضًا أثناء حديثك، بما فيها الكلمات التي تتراجع عنها؟"
 
 [ar.cards]
+"Do something that you did not ask for" = "القيام بشيء لم تطلبه"
+"Mark as unread: {}" = "وضع علامة غير مقروء: {}"
 "Add \"{}\" to your calendar in {}" = "إضافة \"{}\" إلى تقويمك في {}"
 "Move the event \"{}\"" = "نقل الموعد \"{}\""
 "Move the event \"{}\" and tell {}" = "نقل الموعد \"{}\" وإبلاغ {}"

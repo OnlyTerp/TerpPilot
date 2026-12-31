@@ -309,6 +309,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Írás közben leálltam, és a szöveg már nem olyan, mint korábban. A Ctrl+Z talán visszaállítja. Néha többször is meg kell nyomni. Kérlek, ellenőrizd a szöveget."
 "Should I save it under another name?" = "Elmentsem más néven?"
 "Which name should I use?" = "Milyen nevet használjak?"
 "Where should I save it instead?" = "Hova mentsem helyette?"
@@ -359,6 +360,8 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "Should I type \"{}\" in {}?" = "Ezt írnám be: \"{}\", ide: {}. Megtegyem?"
 "It says: {} Should I press {}?" = "Ez áll ott: {} Ezt nyomnám meg: {}. Megtegyem?"
 "Should I press {}?" = "Ezt nyomnám meg: {}. Megtegyem?"
+"The amount is on the page: look at it first." = "Az összeg az oldalon van: előbb nézd meg."
+"Look at the sums on the card." = "Nézd meg az összegeket a kártyán."
 "Should I open {}?" = "Ezt nyitnám meg: {}. Megtegyem?"
 "This is not in your request: {}." = "Ez nem szerepel a kérésedben: {}."
 "{}. Should I?" = "{}. Megtegyem?"
@@ -743,6 +746,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Do something that you did not ask for" = "Olyasmit tenni, amit nem kértél"
+"Mark as unread: {}" = "Megjelölés olvasatlanként: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" felvétele a naptáradba itt: {}"
 "Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
 "Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"

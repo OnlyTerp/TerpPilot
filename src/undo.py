@@ -25,6 +25,7 @@ import native
 import pc
 import saves
 import small
+import tongue
 import words
 
 FRONT, END = r"^(?:(?:okay|ok|no|wait|stop|actually|ugh|shit|oh|and|now|please|yo|terp) )*", r"(?: (?:please|bro|man|again|now))*$"
@@ -48,7 +49,7 @@ LOUDNESS, MEDIA = {"volume", "louder", "quieter", "mute", "unmute"}, {"play": "p
 FRAMES = {"minimize", "maximize", "restore", "move", "full screen"}
 # After these nothing is different, so they are not what he means. None: whatever the step says.
 QUIET = {"sys": {"find", "clipboard", "read", "pc", "power", "undo"}, "media": {"info", "stop", "undo"}, "obs": {"status"}, "agent": {"read", "status", "go", "which", "show", "watch", "drop", "waiting", "more", "yet"}, "work": {"open", "status"}, "habit": {"run", "once", "list", "timers"}, "pick": {"download"}, "web": {"find"}, "privacy": {"have", "where", "list"}, "hello": None, "narrate": None,
-         "drag": {"pan", "zoom", "hover", "undo", "redo", "double", "right"}, "pc": {"reload", "keep scrolling", "stop scrolling"}, "guide": None, "follow": None, "listen": None, "cells": None, "doc": None, "gsheet": None, "gdoc": None, "peek": None, "fill": None, "count": None, "space": None, "undo": None, "fix": None, "timer": None, "weather": None, "list": None, "remember": None, "forget": None, "recall": None, "page": None, "check": None, "papers": None, "tools": None, "tool": None, "teach": None, "rest": None, "agenda": None, "tweak": None, "skill": None, "pin": {"list", "there"}, "program": {"updates", "stop"}}
+         "drag": {"pan", "zoom", "hover", "undo", "redo", "double", "right"}, "pc": {"reload", "keep scrolling", "stop scrolling"}, "guide": None, "follow": None, "listen": None, "cells": None, "doc": None, "openfile": None, "gsheet": None, "gdoc": None, "peek": None, "fill": None, "count": None, "space": None, "undo": None, "fix": None, "timer": None, "weather": None, "list": None, "remember": None, "forget": None, "recall": None, "page": None, "check": None, "papers": None, "tools": None, "tool": None, "teach": None, "rest": None, "agenda": None, "tweak": None, "skill": None, "pin": {"list", "there"}, "program": {"updates", "stop"}}
 QUIET["drag"] |= {"middle", "pick", "let go"}
 LOOSE = {"files", "files window", "window", "sound", "setting", "clipboard", "timer", "note", "list", "habit", "addon"}      # what goes back by itself, whatever was pressed after it
 QUIET["results"] = {"", "best", "list", "compare", "count"}        # without "open" it only reads
@@ -62,7 +63,7 @@ QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, 
 QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET["before"] = {"which", "whom", "usual"}   # questions alone do not change preferences
-QUIET["roblox"] = {"find", "script", "focus", "error", "prove", "undo"}   # looking around doesn't bury a place edit
+QUIET["roblox"] = {"find", "inspect", "values", "script", "focus", "error", "prove", "undo"}   # looking around doesn't bury a place edit
 QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat.py say themselves what they did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
@@ -80,7 +81,7 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "listed", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
+    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "openfile", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "listed", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
     final=("barsize", "patience", "agent", "before", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
@@ -1087,6 +1088,60 @@ def wrote(me, window, row, id, was, ours, way="set"):
         deed.draft = ours if hasattr(ours, "text") else str(ours)
         deed.topic = getattr(me, "goal", "")
     return deed
+
+
+class Whole:
+    """The writing of a text of several lines broke off. Nothing is written back: whichever way that is done, what he types in that very moment can be gone. So he hears whether the text is still as it was."""
+    LEFT = "I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it."
+
+    def __init__(self, me, step, window):
+        row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
+        self.old, self.begun = None, False
+        if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
+            return
+        from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
+        if SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(row.get("label") or ""):
+            return                              # what stands in a terminal is no text of his
+        old = full(window, row)
+        if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
+            self.me, self.window, self.row, self.id, self.old, self.count, self.url = me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
+
+    def begins(self):
+        """Right before the first letter of ours goes in. Until then, whatever changes in that box is his doing."""
+        self.begun = True
+
+    def now(self):
+        try:
+            row = find(self.window, self.row, self.id, self.url)[1]
+            return row and full(self.window, row)
+        except Exception:                       # the window went away
+            return None
+
+    def back(self):
+        """What he hears about it, or nothing when it is all as it was."""
+        if self.old is None:
+            return ""
+        deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
+        same = not self.begun
+        if self.begun:
+            with letgo.finish():
+                if deed and deed.settle:
+                    deed.settle()
+                last, still, end = self.now(), 0, time.monotonic() + 1
+                while still < 5 and time.monotonic() < end:         # a page tells of what was typed only after a while, and until then the old text seems to stand there
+                    letgo.pause(.1)
+                    now = self.now()
+                    last, still = now, still + 1 if now == last else 0
+                if last is None:                # the window or the box is gone, and with it what stood there
+                    return ""
+                same = lines_of(last) == lines_of(self.old)
+        if same and deed:
+            self.me.past.drop(deed)
+        return "" if same else tongue.say(self.LEFT)
+
+
+def lines_of(text):
+    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
 
 
 def swap(window, row, part, instead, want, gap, left):

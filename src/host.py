@@ -48,6 +48,7 @@ ADDONS = dict(roblox="Roblox", **ADDONS)       # in Studio, play is a test, not 
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
 KEEPS = {"workers", "agents", "programs", "captions", "meetings", "callnotes"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
+LIVES = {"mailweb": "mailapp"}           # where a part is that does not live in the file of its name. The pages are mailweb.py, and mailapp.py puts the mail programs of this PC before it
 ADDONS["playit"] = "Playit"                     # before the music: what he sees comes first
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
 ADDONS["react"] = "React"
@@ -456,7 +457,7 @@ class Host:
             self.failed.pop(name, None)
             door.put_by(self, "told", set).discard(name)
             try:
-                part = door.build(name, lambda: getattr(importlib.import_module(name), ADDONS[name])(self))
+                part = door.build(name, lambda: getattr(importlib.import_module(LIVES.get(name, name)), ADDONS[name])(self))
                 bad = door.misfits(part, False)
                 if must := [x for x in bad if x[0] in door.MUST]:
                     raise TypeError(" ".join(must[0]))

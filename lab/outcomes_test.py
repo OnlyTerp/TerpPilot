@@ -59,6 +59,10 @@ def failed_holds_it():
         turns = [[step, gone], [gone, dict(do="done", say="All done.")], [dict(do="done", say="All done.")]]
         reply, ran = turned(said, turns, {step["do"]: broken, gone["do"]: "Done."})
         check(f"{said!r}: the first did not work, so the second is left, and he hears both", len(ran) == 1 and reply["status"] == "fail" and "disk is full" in reply["say"].lower() and f"did not {left}" in reply["say"], (ran, reply))
+    for label in ("Refund customer", "Issue refund", "Transfer funds", "Withdraw", "Betrag erstatten"):
+        page = Page(dict(label=label))
+        rig = Rig(page, [], "export the game and press the button", brain=scripted([[dict(do="engine", act="export"), dict(do="click", id=1)], [dict(do="click", id=1)], [dict(do="done", say="ok")]]), parts=dict(engine=Fake(DO={"engine"}, serve=lambda s, w: (_ for _ in ()).throw(RuntimeError("the disk is full")), outcome="", unproven="")))
+        check(f"{label!r} is not even offered on top of a step that failed", not rig.asked and not page.did and "did not pay" in str(rig.reply["say"]), (rig.asked, page.did, rig.reply))
     # The same once more, or another way, and it worked.
     tries = iter([RuntimeError("the disk is busy"), "Exported."])
     reply, ran = turned("export the scene and mail it to Sam", [[dict(do="engine", act="export"), SEND], [dict(do="engine", act="export", to="D:/"), SEND, dict(do="done", say="Sent.")]], dict(engine=lambda s, ask: next(tries), mail="Sent."))
@@ -69,11 +73,17 @@ def failed_holds_it():
     check("he wants it told when it fails", ran == ["build run", "mail send"] and reply["status"] == "done", (ran, reply))
 
 
+def scripted(turns):
+    """A brain with more than one answer."""
+    from injection_test import Brain
+    brain = Brain([])
+    brain.ask = lambda text, on_text=None, picture=None: on_text("".join(json.dumps(x) + "\n" for x in (turns.pop(0) if turns else [dict(do="done", say="All done.")])))
+    return brain
+
+
 def turned(said, turns, parts):
     """The same, with more than one answer of the brain."""
-    from injection_test import Brain
-    ran, brain = [], Brain([])
-    brain.ask = lambda text, on_text=None, picture=None: on_text("".join(json.dumps(x) + "\n" for x in (turns.pop(0) if turns else [dict(do="done", say="All done.")])))
+    ran, brain = [], scripted(turns)
 
     def part(do, act):
         def serve(step, window):

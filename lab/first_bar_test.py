@@ -43,9 +43,20 @@ def others(chrome):
     b.js("write(false);1"); b.say(t="toggle"); b.p.wait_for_timeout(300); check("  who wanted to talk does", "No microphone found" in b.js("$('told').innerText"), b.js("$('told').innerText"))
 
 
+def offered(chrome):
+    """A question that nobody asked for never stands between him and the box: what he writes then would go into the window in front."""
+    card = dict(t="hold", of="o1", what="Editor: \u201cGo to line 42\u201d. Switch it on?", item="", who="", offer=True)
+    b = new(chrome, card=None); b.say(**card); b.p.wait_for_timeout(150); check("an offer stands there, with one question mark", b.js("holding") and b.js("text[0]").endswith("on?") and "??" not in b.js("text[0]"), b.js("text[0]"))
+    b.say(t="write"); b.p.wait_for_timeout(200); check("the key to write puts it away and opens the box", b.js("!holding&&typing&&document.activeElement===$('box')") and sent(b, t="later", of="o1") and not sent(b, t="answer"), b.js("OUT"))
+    b.say(t="held", yes=False); b.p.keyboard.type("speed to 17"); check("  what he writes stands in it", b.js("$('box').value") == "speed to 17", b.js("$('box').value"))
+    b.say(**dict(card, of="o2")); b.p.wait_for_timeout(150); b.p.keyboard.type(", limit 40"); check("one that comes while he writes does not take the box from him", b.js("$('box').value") == "speed to 17, limit 40" and not b.js("holding") and sent(b, t="later", of="o2"), b.js("OUT"))
+    b = new(chrome, card=None); b.say(t="hold", of="q", what="Delete a.txt", item="", who=""); b.p.wait_for_timeout(150); b.say(t="write"); b.p.wait_for_timeout(200)
+    check("a question about his own request stays, and the key only takes him to it", b.js("holding&&!typing") and not sent(b, t="later"), b.js("OUT")); check("no error on the page", not b.wrong, b.wrong)
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = p.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), headless=True)
-        for do in begins, afterwards, others: do(chrome)
+        for do in begins, afterwards, others, offered: do(chrome)
         chrome.close()
     print(f"{mic.good} of {mic.good + mic.bad}"); sys.exit(bool(mic.bad))

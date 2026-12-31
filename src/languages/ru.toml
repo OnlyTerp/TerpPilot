@@ -461,6 +461,7 @@ snooze = ["(отложи|отложите|отложить) [будильник|
 "leave the call" = ["(покинь|выйди из) (звонок|звонка|встречу|встречи)"]
 
 [ru.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Ввод прерван, и текст уже не такой, как был. Возможно, Ctrl+Z вернёт его в прежний вид. Иногда нужно нажать несколько раз. Пожалуйста, проверьте текст."
 "Should I save it under another name?" = "Сохранить под другим именем?"
 "Which name should I use?" = "Какое имя использовать?"
 "Where should I save it instead?" = "Куда сохранить вместо этого?"
@@ -511,6 +512,8 @@ snooze = ["(отложи|отложите|отложить) [будильник|
 "Should I type \"{}\" in {}?" = "Хочу напечатать «{}» в {}. Сделать это?"
 "It says: {} Should I press {}?" = "Там написано: {} Хочу нажать {}. Сделать это?"
 "Should I press {}?" = "Хочу нажать {}. Сделать это?"
+"The amount is on the page: look at it first." = "Сумма есть на странице: сначала посмотри на неё."
+"Look at the sums on the card." = "Посмотри на суммы на карточке."
 "Should I open {}?" = "Хочу открыть {}. Сделать это?"
 "This is not in your request: {}." = "Этого нет в твоей просьбе: {}."
 "{}. Should I?" = "{}. Сделать это?"
@@ -848,6 +851,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Разрешить ИИ читать и короткие просьбы, пока ты говоришь, вместе со словами, которые ты берёшь назад?"
 
 [ru.cards]
+"Do something that you did not ask for" = "Сделать то, о чём ты не просил"
+"Mark as unread: {}" = "Отметить как непрочитанное: {}"
 "Add \"{}\" to your calendar in {}" = "Добавить \"{}\" в твой календарь в {}"
 "Move the event \"{}\"" = "Перенести событие \"{}\""
 "Move the event \"{}\" and tell {}" = "Перенести событие \"{}\" и сообщить, кому: {}"

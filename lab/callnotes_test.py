@@ -169,7 +169,7 @@ def program():
     print("\n".join(f"     {x['v']} {x['at'] - c.take.at:.1f} {x['text']}" for x in c.take.look()[0])) if "lines" in sys.argv else None
     r = go("put my tasks on my to-do list"); check("his tasks, on his list, with the day", len(s.host.lists.items("to-do")) == 1 and "book the room" in s.host.lists.items("to-do")[0] and "Thursday" in s.host.lists.items("to-do")[0], s.host.lists.items("to-do"))
     s.host.brain = lambda *a: 1 / 0; r = go("recap the call"); check("a recap is worked out here: no model is asked", "Decided" in r["say"] and "Ben: send the invoice" in r["say"] and not r["model"], r["say"]); del s.host.brain
-    r = go("draft the follow-up email"); url = opened[-1] if opened else ""; check("the mail is a draft: opened, with nobody in To, and nothing pressed", url.startswith("mailto:?subject=") and "invoice" in url and "not sent" in r["say"], (url[:120], r["say"]))
+    r = go("draft the follow-up email"); url = opened[-1] if opened else ""; check("the mail is a draft: opened, with nobody in To, and nothing pressed", url.startswith("mailto:?subject=") and "invoice" in url and r["say"].startswith("I asked your mail program for a new mail with your notes. If nothing opened, the notes are still in the file ") and "draft" not in r["say"] and "sent" not in r["say"], (url[:120], r["say"]))
     sent = []
     class Mind:
         def ask(self, text, over="", **k): sent.append(over + text); return dict(text=json.dumps(dict(short="", tasks=[dict(who="Ben", what="Send the invoice to Marlow", due="Friday", lines=[0, 1]), dict(who="Ben", what="Buy 30 chairs", due="", lines=[0])], decisions=[dict(what="Keep the old sign over the door", lines=[3, 4])], open=[])))

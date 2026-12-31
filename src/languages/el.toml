@@ -333,6 +333,7 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "leave the call" = ["(φύγε|βγες) από (την κλήση|τη συνάντηση)"]
 
 [el.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Σταμάτησα ενώ έγραφα και το κείμενο δεν είναι πια όπως πριν. Το Ctrl+Z ίσως το επαναφέρει. Μερικές φορές χρειάζεται να το πατήσεις αρκετές φορές. Έλεγξε το κείμενο, σε παρακαλώ."
 "Should I save it under another name?" = "Να το αποθηκεύσω με άλλο όνομα;"
 "Which name should I use?" = "Ποιο όνομα να χρησιμοποιήσω;"
 "Where should I save it instead?" = "Πού να το αποθηκεύσω αντ' αυτού;"
@@ -383,6 +384,8 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "Should I type \"{}\" in {}?" = "Θα γράψω \"{}\" εδώ: {}. Να το κάνω;"
 "It says: {} Should I press {}?" = "Λέει: {} Θα πατήσω {}. Να το κάνω;"
 "Should I press {}?" = "Θα πατήσω {}. Να το κάνω;"
+"The amount is on the page: look at it first." = "Το ποσό είναι στη σελίδα: κοίταξέ το πρώτα."
+"Look at the sums on the card." = "Κοίταξε τα ποσά στην κάρτα."
 "Should I open {}?" = "Θα ανοίξω {}. Να το κάνω;"
 "This is not in your request: {}." = "Αυτό δεν το ζήτησες: {}."
 "{}. Should I?" = "{}. Να το κάνω;"
@@ -720,6 +723,8 @@ blank = "κενό"
 "Let the AI read even short requests while you speak, including words you take back?" = "Να διαβάζει η τεχνητή νοημοσύνη και τα σύντομα αιτήματα όσο μιλάς, μαζί με τα λόγια που παίρνεις πίσω;"
 
 [el.cards]
+"Do something that you did not ask for" = "Να κάνω κάτι που δεν ζήτησες"
+"Mark as unread: {}" = "Σήμανση ως μη αναγνωσμένο: {}"
 "Add \"{}\" to your calendar in {}" = "Προσθήκη \"{}\" στο ημερολόγιό σου στο {}"
 "Move the event \"{}\"" = "Μετακίνηση του συμβάντος \"{}\""
 "Move the event \"{}\" and tell {}" = "Μετακίνηση του συμβάντος \"{}\" και ενημέρωση, για: {}"

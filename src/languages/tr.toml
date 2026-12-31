@@ -342,6 +342,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Yazarken durdum ve metin artık eskisi gibi değil. Ctrl+Z metni eski hâline getirebilir. Bazen birkaç kez basmak gerekebilir. Lütfen metni kontrol et."
 "Should I save it under another name?" = "Başka bir adla kaydedeyim mi?"
 "Which name should I use?" = "Hangi adı kullanayım?"
 "Where should I save it instead?" = "Bunun yerine nereye kaydedeyim?"
@@ -392,6 +393,8 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "Should I type \"{}\" in {}?" = "\"{}\" metnini {} içine yazacağım. Yapayım mı?"
 "It says: {} Should I press {}?" = "Şöyle yazıyor: {} Basacağım düğme: {}. Yapayım mı?"
 "Should I press {}?" = "{} düğmesine basacağım. Yapayım mı?"
+"The amount is on the page: look at it first." = "Tutar sayfada: önce ona bak."
+"Look at the sums on the card." = "Karttaki tutarlara bak."
 "Should I open {}?" = "Şunu açacağım: {}. Yapayım mı?"
 "This is not in your request: {}." = "Bu, istediklerin arasında yok: {}."
 "{}. Should I?" = "{}. Yapayım mı?"
@@ -729,6 +732,8 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
+"Do something that you did not ask for" = "İstemediğin bir şeyi yapmak"
+"Mark as unread: {}" = "Okunmadı olarak işaretle: {}"
 "Add \"{}\" to your calendar in {}" = "Takvimine eklemek: \"{}\", uygulama: {}"
 "Move the event \"{}\"" = "\"{}\" etkinliğinin saatini değiştirmek"
 "Move the event \"{}\" and tell {}" = "\"{}\" etkinliğinin saatini değiştirmek ve haber vermek, alıcı: {}"

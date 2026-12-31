@@ -98,6 +98,7 @@ def pointer(to):
 
 if not WINDOWS:
     sys.meta_path.append(Finder())
+    sys.modules.setdefault("wrappers", Nothing("wrappers"))  # no Windows accessibility interfaces to generate
     import _ctypes
     if not hasattr(_ctypes, "COMError"):
         _ctypes.COMError = type("COMError", (Exception,), {})

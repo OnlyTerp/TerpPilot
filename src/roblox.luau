@@ -4,6 +4,40 @@ local history = game:GetService("ChangeHistoryService")
 local selected = selection:Get()
 local act = q.act
 
+if act == "buffer" or act == "patch" then
+    local script = game:GetService("StudioService").ActiveScript
+    local doc = script and game:GetService("ScriptEditorService"):FindScriptDocument(script)
+    if not doc or not script:IsDescendantOf(game) then return "TP:editor" end
+    local text = doc:GetText()
+    if #text > 48000 then return "TP:invalid" end
+    local line = doc:GetSelection()
+    local name, id, mark = script:GetFullName(), doc:GetDebugId(32), doc:GetSelectedText()
+    if act == "buffer" then
+        return "TP:" .. game:GetService("HttpService"):JSONEncode({
+            file = name, document = id, text = text, line = line, selection = mark,
+        })
+    end
+    local before = q.before
+    if id ~= before.document or name ~= before.file or text ~= before.text
+        or line ~= before.line or mark ~= before.selection then return "TP:moved" end
+    local first, last = text:find(q.old, 1, true)
+    if not first or text:find(q.old, first + 1, true) then return "TP:invalid" end
+    -- ScriptDocument uses one-based UTF-8 byte columns and an exclusive end.
+    local function position(offset)
+        local prefix = text:sub(1, offset - 1)
+        local _, lines = prefix:gsub("\n", "")
+        return lines + 1, offset - (prefix:match("^.*()\n") or 0)
+    end
+    local row, col = position(first)
+    local endRow, endCol = position(last + 1)
+    if not doc:EditTextAsync(q.new, row, col, endRow, endCol) then return "TP:moved" end
+    return "TP:OK"
+end
+
+local function spoken(text)
+    return string.lower(text):gsub("[%s_%-]", "")
+end
+
 local function signature()
     local ids = {}
     for _, object in selected do
@@ -29,9 +63,6 @@ end
 local function search()
     -- A reported error must match the whole path, including case. Spoken names
     -- may split camel case or omit punctuation; two matches are never a choice.
-    local function spoken(text)
-        return string.lower(text):gsub("[%s_%-]", "")
-    end
     local needle = spoken(q.name)
     local found
     for _, object in game:GetDescendants() do
@@ -77,8 +108,69 @@ elseif act == "find" or act == "script" or act == "error" or act == "excerpt" th
     return search()
 end
 
+-- What he asked for, of the selection or of one named object. A model has no
+-- colour of its own, so there its parts answer. It changes nothing.
+if act == "values" then
+    local asked = selected
+    if q.name then
+        asked = {}
+        for _, object in game:GetDescendants() do
+            if spoken(object.Name) == spoken(q.name) then table.insert(asked, object) end
+        end
+        if #asked > 1 then return "TP:many" end
+    end
+    if #asked == 0 then return if q.name then "TP:none" else "TP:missing" end
+    local function own(object, key)
+        if key == "Size" and object:IsA("Model") then return object:GetExtentsSize() end
+        if key == "Position" and object:IsA("Model") then return object:GetPivot().Position end
+        return object[key]
+    end
+    local rows = {}
+    for _, key in q.keys:split(",") do
+        local seen, total = {}, 0
+        local function add(object)
+            local ok, value = pcall(own, object, key)
+            if not ok or value == nil then return false end
+            if key == "Size" or key == "Position" or key == "Orientation" then
+                value = ("%.4g,%.4g,%.4g"):format(value.X, value.Y, value.Z)
+            elseif key == "Color" then
+                value = object.BrickColor.Name .. "#" .. value:ToHex()
+            elseif key == "Material" then
+                value = value.Name
+            end
+            if type(value) == "number" then value = ("%.4g"):format(value) end
+            total += 1
+            value = tostring(value)
+            seen[value] = (seen[value] or 0) + 1
+            return true
+        end
+        for _, object in asked do
+            if not add(object) then
+                for _, child in object:GetDescendants() do
+                    if child:IsA("BasePart") then add(child) end
+                end
+            end
+        end
+        if total == 0 then return "TP:property" end
+        local values = {}
+        for value, count in seen do table.insert(values, {value=value, count=count}) end
+        table.sort(values, function(a, b) return a.count > b.count or a.count == b.count and a.value < b.value end)
+        table.insert(rows, {key=key, total=total, values=values})
+    end
+    return "TP:values:" .. game:GetService("HttpService"):JSONEncode({
+        count=#asked, name=asked[1].Name, class=asked[1].ClassName, rows=rows,
+    })
+end
+
 local first = selected[1]
-if act == "focus" then
+local switches = {Anchored=true, CanCollide=true, CanTouch=true, CanQuery=true, CastShadow=true, Massless=true}
+if act == "inspect" then
+    if #selected ~= 1 or not first:IsA("BasePart") then return "TP:invalid" end
+    local values = {"Material " .. first.Material.Name, "Color #" .. first.Color:ToHex(),
+        ("Transparency %.4g"):format(first.Transparency), ("Reflectance %.4g"):format(first.Reflectance)}
+    for key in switches do table.insert(values, key .. " " .. tostring(first[key])) end
+    return "TP:properties:" .. table.concat(values, ", ")
+elseif act == "focus" then
     if #selected ~= 1 or not first:IsDescendantOf(workspace) then return "TP:missing" end
     local frame, size
     if first:IsA("Model") then
@@ -129,12 +221,32 @@ else
             if math.min(size.X, size.Y, size.Z) < 0.001 or math.max(size.X, size.Y, size.Z) > 2048 then
                 return "TP:invalid"
             end
-            updates[object] = size
+            updates[object] = {Size=size}
         elseif act == "property" then
-            if q.key ~= "CanCollide" and q.key ~= "Transparency" then return "TP:invalid" end
-            if object[q.key] ~= q.value then updates[object] = q.value end
+            local desired = q.properties or {[q.key]=q.value}
+            local values = {}
+            for key, raw in desired do
+                local value = raw
+                if key == "Transparency" and raw == "half" then
+                    value = object.Transparency / 2
+                elseif key == "Material" then
+                    value = Enum.Material[raw]
+                elseif key == "Color" then
+                    value = Color3.fromHex(raw)
+                elseif key == "Transparency" or key == "Reflectance" then
+                    if type(raw) ~= "number" or raw < 0 or raw > 1 then return "TP:invalid" end
+                elseif not switches[key] or type(raw) ~= "boolean" then
+                    return "TP:invalid"
+                end
+                if value == nil then return "TP:invalid" end
+                if object[key] ~= value then values[key] = value end
+            end
+            if desired.CanQuery == false and (desired.CanCollide == true or desired.CanCollide == nil and object.CanCollide) then
+                return "TP:collision"
+            end
+            if next(values) then updates[object] = values end
         elseif act == "anchor" or act == "unanchor" then
-            if object.Anchored ~= (act == "anchor") then updates[object] = act == "anchor" end
+            if object.Anchored ~= (act == "anchor") then updates[object] = {Anchored=act == "anchor"} end
         else
             return "TP:invalid"
         end
@@ -169,13 +281,20 @@ local ok = pcall(function()
         first.Name = q.name
         assert(first.Name == q.name)
     else
-        local key = if act == "scale" then "Size" else q.key or "Anchored"
-        for object, value in updates do
-            object[key] = value
-            if key == "Transparency" then
-                assert(math.abs(object[key] - value) < 0.00001)
-            else
-                assert(object[key] == value)
+        for object, values in updates do
+            -- CanQuery can be turned off only after collisions are off.
+            if values.CanCollide == false then object.CanCollide = false end
+            for key, value in values do
+                if key ~= "CanCollide" or value then object[key] = value end
+            end
+        end
+        for object, values in updates do
+            for key, value in values do
+                if key == "Transparency" or key == "Reflectance" then
+                    assert(math.abs(object[key] - value) < 0.00001)
+                else
+                    assert(object[key] == value)
+                end
             end
         end
     end

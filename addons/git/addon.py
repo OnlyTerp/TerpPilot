@@ -23,6 +23,11 @@ BUSY = dict(MERGE_HEAD="a merge", CHERRY_PICK_HEAD="a cherry-pick", REVERT_HEAD=
 STALE = "It changed while I asked, so I did nothing. Say it again and I look anew"
 
 
+class NotMine(RuntimeError):
+    """Refused before anything was touched. No failed command, so what he wants in his own terminal is not held back by it."""
+    untouched = True
+
+
 @dataclass
 class File:
     path: str
@@ -873,7 +878,7 @@ class Addon:
 
     def never(self, what):
         what = str(what or "").casefold()
-        raise RuntimeError(next((says for key, says in NEVER.items() if key and key in what), NEVER[""]))
+        raise NotMine(next((says for key, says in NEVER.items() if key and key in what), NEVER[""]))
 
     # ---- what TerpPilot calls ---------------------------------------------------------
     def serve(self, step, window):
@@ -885,7 +890,7 @@ class Addon:
         if act in ("projects", "add"):
             return getattr(self, act)(step)
         if act not in LOOKS | {"commit", "new", "switch", "stash", "pop", "undo", "discard", "fetch", "pull", "push", "merge"}:
-            raise RuntimeError(f"I cannot do {tidy(act, 30)} with Git")
+            raise NotMine(f"I cannot do {tidy(act, 30)} with Git")
         repo = self.repo(step, window, act in LOOKS)
         return getattr(self, act)(repo, step, window)
 
@@ -946,5 +951,6 @@ SAID = [(re.compile(rule), need, act) for rule, need, act in (          # need: 
     (r"stash (?:my|the|these|all my|all) changes", False, "stash"), (r"stash (?:this|it|everything)", True, "stash"),
     (r"pop (?:the|my) stash|(?:bring|get|put) back (?:the|my) stash(?:ed changes)?|(?:bring|get|put) (?:the|my) stash(?:ed changes)? back", False, "pop"),
     (r"undo (?:my|the) last commit", False, "undo"),
-    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"), (r"(?:(?:switch|change)(?: over| back)? to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch", True, "switch"),
+    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"),
+    (r"(?:(?:switch(?: me)?|change)(?: over| back)? to|go back to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch(?: in (?:git|this repo(?:sitory)?))?", True, "switch"),
     (r"(?:switch|go|check ?out)(?: over| back)?(?: to)? (?P<branch>main|master|develop)", True, "switch"))]

@@ -512,6 +512,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanie zostało przerwane i tekst nie jest już taki jak wcześniej. Ctrl+Z może go przywrócić. Czasem trzeba nacisnąć te klawisze kilka razy. Sprawdź proszę tekst."
 "Should I save it under another name?" = "Zapisać to pod inną nazwą?"
 "Which name should I use?" = "Jakiej nazwy użyć?"
 "Where should I save it instead?" = "Gdzie zapisać to zamiast tego?"
@@ -562,6 +563,8 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "Should I type \"{}\" in {}?" = "Chcę wpisać \"{}\", miejsce: {}. Czy mam to zrobić?"
 "It says: {} Should I press {}?" = "Jest tam napisane: {} Chcę nacisnąć: {}. Czy mam to zrobić?"
 "Should I press {}?" = "Chcę nacisnąć: {}. Czy mam to zrobić?"
+"The amount is on the page: look at it first." = "Kwota jest na stronie: najpierw na nią spójrz."
+"Look at the sums on the card." = "Spójrz na kwoty na karcie."
 "Should I open {}?" = "Chcę otworzyć: {}. Czy mam to zrobić?"
 "This is not in your request: {}." = "Tego nie ma w twoim poleceniu: {}."
 "{}. Should I?" = "{}. Czy mam to zrobić?"
@@ -899,6 +902,8 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"Do something that you did not ask for" = "Zrobić coś, o co nie prosiłeś"
+"Mark as unread: {}" = "Oznacz jako nieprzeczytane: {}"
 "Add \"{}\" to your calendar in {}" = "Dodać \"{}\" do twojego kalendarza w {}"
 "Move the event \"{}\"" = "Przenieść wydarzenie \"{}\""
 "Move the event \"{}\" and tell {}" = "Przenieść wydarzenie \"{}\" i powiadomić, kogo: {}"

@@ -284,6 +284,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "leave the call" = ["forlad (opkaldet|mødet|samtalen)"]
 
 [da.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppede midt i skrivningen, og teksten er ikke som før. Ctrl+Z kan måske gendanne den. Nogle gange skal du trykke flere gange. Tjek venligst teksten."
 "Should I save it under another name?" = "Skal jeg gemme det under et andet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruge?"
 "Where should I save it instead?" = "Hvor skal jeg gemme det i stedet?"
@@ -334,6 +335,8 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "Should I type \"{}\" in {}?" = "Jeg er klar til at skrive \"{}\" i {}. Skal jeg gøre det?"
 "It says: {} Should I press {}?" = "Der står: {} Jeg er klar til at trykke på {}. Skal jeg gøre det?"
 "Should I press {}?" = "Jeg er klar til at trykke på {}. Skal jeg gøre det?"
+"The amount is on the page: look at it first." = "Beløbet står på siden: Se på det først."
+"Look at the sums on the card." = "Se på beløbene på kortet."
 "Should I open {}?" = "Jeg er klar til at åbne {}. Skal jeg gøre det?"
 "This is not in your request: {}." = "Det her har du ikke bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gøre det?"
@@ -671,6 +674,8 @@ blank = "tomt felt"
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
+"Do something that you did not ask for" = "Gøre noget, du ikke har bedt om"
+"Mark as unread: {}" = "Markér som ulæst: {}"
 "Add \"{}\" to your calendar in {}" = "Tilføje \"{}\" til din kalender i {}"
 "Move the event \"{}\"" = "Flytte begivenheden \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte begivenheden \"{}\" og give besked til {}"
