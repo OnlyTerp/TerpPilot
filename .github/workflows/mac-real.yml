@@ -6,7 +6,7 @@ concurrency:
   group: mac-real
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write       # only for the branch on which the questions to the model go out, see relay.py
 jobs:
   real:
     runs-on: macos-26
@@ -25,9 +25,12 @@ jobs:
           restore-keys: mac-real-
       - run: mkdir -p "$RUNNER_TEMP/real" && swiftc -O Support/real/desk.swift -o "$RUNNER_TEMP/real/desk"
       - run: ./build.sh --install
-      - name: What is allowed here
-        timeout-minutes: 12
-        run: python3 Support/real/probe.py
+      - run: brew install --cask visual-studio-code || true
+      - name: Requests in real programs
+        timeout-minutes: 26
+        env:
+          WIRE_TOKEN: ${{ github.token }}
+        run: python3 Support/real/real_test.py $(cat Support/real/only.txt)
       - uses: actions/upload-artifact@v5
         if: always()
         with:
