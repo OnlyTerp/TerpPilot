@@ -76,6 +76,7 @@ words = ["nolla", "yksi", "kaksi", "kolme", "neljä", "viisi", "kuusi", "seitsem
 more = { "yks" = 1, "kaks" = 2, "viis" = 5, "kuus" = 6, "seittemän" = 7, "kaheksan" = 8, "yheksän" = 9, "kakskyt" = 20, "kolkyt" = 30, "kolmekyt" = 30, "nelkyt" = 40, "neljäkyt" = 40, "viiskyt" = 50, "kuuskyt" = 60, "seitkyt" = 70, "kaheksankyt" = 80, "yheksänkyt" = 90, "kaksikymmentäviisi" = 25, "kahdenkymmenenviiden" = 25, "yhden" = 1, "yhteen" = 1, "yhdeltä" = 1, "yhdeksi" = 1, "kahden" = 2, "kahteen" = 2, "kahdelta" = 2, "kahdeksi" = 2, "kolmen" = 3, "kolmeen" = 3, "kolmelta" = 3, "kolmeksi" = 3, "neljän" = 4, "neljään" = 4, "neljältä" = 4, "neljäksi" = 4, "viiden" = 5, "viiteen" = 5, "viideltä" = 5, "viideksi" = 5, "kuuden" = 6, "kuuteen" = 6, "kuudelta" = 6, "kuudeksi" = 6, "seitsemään" = 7, "seitsemältä" = 7, "seitsemäksi" = 7, "kahdeksaan" = 8, "kahdeksalta" = 8, "kahdeksaksi" = 8, "yhdeksään" = 9, "yhdeksältä" = 9, "yhdeksäksi" = 9, "kymmeneen" = 10, "kymmeneltä" = 10, "kymmeneksi" = 10, "yhdentoista" = 11, "yhteentoista" = 11, "yhdeltätoista" = 11, "yhdeksitoista" = 11, "kahdentoista" = 12, "kahteentoista" = 12, "kahdeltatoista" = 12, "kahdeksitoista" = 12, "kolmentoista" = 13, "kolmeentoista" = 13, "neljäntoista" = 14, "neljääntoista" = 14, "viidentoista" = 15, "viiteentoista" = 15, "kuudentoista" = 16, "kuuteentoista" = 16, "seitsemääntoista" = 17, "kahdeksaantoista" = 18, "yhdeksääntoista" = 19, "kahdenkymmenen" = 20, "kahteenkymmeneen" = 20, "kolmekymmentä" = 30, "kolmenkymmenen" = 30, "kolmeenkymmeneen" = 30, "neljäkymmentä" = 40, "neljänkymmenen" = 40, "neljäänkymmeneen" = 40, "viisikymmentä" = 50, "viidenkymmenen" = 50, "viiteenkymmeneen" = 50, "kuusikymmentä" = 60, "kuudenkymmenen" = 60, "kuuteenkymmeneen" = 60, "seitsemänkymmentä" = 70, "seitsemänkymmenen" = 70, "seitsemäänkymmeneen" = 70, "kahdeksankymmentä" = 80, "kahdeksankymmenen" = 80, "kahdeksaankymmeneen" = 80, "yhdeksänkymmentä" = 90, "yhdeksänkymmenen" = 90, "yhdeksäänkymmeneen" = 90, "sata" = 100, "sadan" = 100, "sataan" = 100 }
 
 [fi.do]
+"make me a small game" = ["(tee|luo) [minulle ]pieni peli", "(tee|luo) [minulle ]yksinkertainen peli"]
 "change {x} to {words} in this text" = ["(muuta|vaihda|korvaa) {x} (tilalle|muotoon|tekstiksi) {words} tässä tekstissä"]
 "replace {x} with {words}" = ["(korvaa|vaihda|muuta) {x} (tilalle|tekstillä|tekstiksi) {words}"]
 "press enter" = ["paina (enteriä|enter näppäintä|enter)"]
@@ -253,6 +254,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tässä on pelisi. Pelaa painamalla välilyöntiä tai napsauttamalla. Muuta sitä sanomalla vaikka ”tee tähdistä nopeampia”."
 "I can't take this back." = "Tätä en voi perua."
 "Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
 "Which name should I use?" = "Mitä nimeä käytän?"
@@ -712,6 +714,10 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"The page and your words go to {}" = "Sivu ja sanasi menevät palveluun {}"
+"Nothing leaves this PC" = "Mitään ei lähde tältä koneelta"
+"Make a small game in a new folder and start it in your browser" = "Laittaa pieni peli uuteen kansioon ja käynnistää se selaimessa"
+"It is ready-made. Nothing leaves this PC." = "Se on valmis. Mitään ei lähde tältä koneelta."
 "Play {} on W in {}" = "Toista {} W-näppäimellä kohtauksessa {}"
 "Discard unsaved changes and restore the version on disk" = "Hylkää tallentamattomat muutokset ja palauta levyllä oleva versio"
 "Create {} beside {}" = "Luo {} kohteen {} viereen"
@@ -1424,6 +1430,8 @@ example = "Esimerkiksi: {}. Tai kysy, mitä osaan."
 easy = "Jotain helppoa aluksi: “{}”."
 
 [fi.hello.try]
+"open Notepad" = "avaa Notepad"
+"make me a small game" = "tee minulle pieni peli"
 "open YouTube" = "avaa YouTube"
 "play the second video" = "toista toinen video"
 "search for lofi beats" = "etsi netistä lofi"

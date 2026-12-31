@@ -192,6 +192,7 @@ words = ["शून्य", "एक", "दो", "तीन", "चार", "प�
 more = { "ज़ीरो" = 0, "जीरो" = 0, "पांच" = 5, "छः" = 6, "छे" = 6, "पन्द्रह" = 15, "सतरह" = 17, "इक्कीस" = 21, "बाईस" = 22, "तेईस" = 23, "चौबीस" = 24, "पच्चीस" = 25, "तीस" = 30, "पैंतीस" = 35, "चालीस" = 40, "पैंतालीस" = 45, "पचास" = 50, "पचपन" = 55, "साठ" = 60, "सत्तर" = 70, "पचहत्तर" = 75, "अस्सी" = 80, "नब्बे" = 90, "सौ" = 100 }
 
 [hi.do]
+"make me a small game" = ["मेरे लिए [एक ](छोटा|आसान) गेम (बनाओ|बना दो)", "[एक ]छोटा गेम बनाओ"]
 "change {x} to {words} in this text" = ["इस टेक्स्ट में {x} को {words} में (बदलो|बदल दो|बदलें|बदलिए|बदल)"]
 "replace {x} with {words}" = ["{x} को {words} से (बदलो|बदल दो|बदलें|बदलिए|बदल|रिप्लेस करो|रिप्लेस करें)"]
 "press enter" = ["(एंटर|एंटर बटन) (दबाओ|दबाएं|दबाइए|दबा दो)"]
@@ -370,6 +371,7 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "leave the call" = ["कॉल छोड़ो", "कॉल छोड़ दो", "कॉल छोड़ें", "कॉल से निकलो", "मीटिंग छोड़ो", "मीटिंग छोड़ दो", "मीटिंग छोड़ें", "मीटिंग से निकलो", "मीटिंग काटो", "मीटिंग काट दो"]
 
 [hi.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "यह रहा आपका गेम। खेलने के लिए स्पेस दबाएँ या क्लिक करें। बदलने के लिए कहें, जैसे “तारों को तेज़ करो”।"
 "I can't take this back." = "इसे मैं वापस नहीं ले सकता।"
 "Should I save it under another name?" = "क्या इसे किसी और नाम से सेव करूँ?"
 "Which name should I use?" = "कौन सा नाम इस्तेमाल करूँ?"
@@ -777,6 +779,10 @@ blank = "खाली जगह"
 "I could not see whether the step before that worked" = "पता नहीं चला कि पिछला कदम सफल हुआ या नहीं"
 
 [hi.cards]
+"The page and your words go to {}" = "पेज और आपके शब्द {} को जाते हैं"
+"Nothing leaves this PC" = "इस पीसी से कुछ बाहर नहीं जाता"
+"Make a small game in a new folder and start it in your browser" = "एक छोटा गेम नए फ़ोल्डर में रखना और उसे ब्राउज़र में शुरू करना"
+"It is ready-made. Nothing leaves this PC." = "यह पहले से तैयार है। इस पीसी से कुछ बाहर नहीं जाता।"
 "Play {} on W in {}" = "W दबाने पर {} चलाएँ, दृश्य: {}"
 "Discard unsaved changes and restore the version on disk" = "बिना सहेजे बदलाव हटाना और डिस्क वाला संस्करण वापस लाना"
 "Create {} beside {}" = "{} को {} के पास बनाना"
@@ -1485,6 +1491,8 @@ example = "जैसे: {}। या पूछिए मैं क्या क
 easy = "शुरुआत के लिए कुछ आसान: “{}”।"
 
 [hi.hello.try]
+"open Notepad" = "Notepad खोलो"
+"make me a small game" = "मेरे लिए एक छोटा गेम बनाओ"
 "open YouTube" = "यूट्यूब खोलो"
 "play the second video" = "दूसरा वीडियो चलाओ"
 "search for lofi beats" = "lofi सर्च करो"

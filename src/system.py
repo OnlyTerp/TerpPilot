@@ -3554,7 +3554,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         job = self.host.terppilot
         goal = getattr(job, "goal", "").strip()
         clause = step.clause.strip() if isinstance(step, FilenameSearch) else ""
-        if not clause or getattr(job, "guest", False) or (self.host.said or "").partition(" user:")[0].strip() != goal:
+        if not clause or getattr(job, "guest", False) or (self.host.said or "").partition(" user:")[0].strip() not in (goal, clause):         # the clause alone while the parts of his request are done one after the other
             raise Trouble("Ask to search your computer for a filename.")
         # The quick runner removes chatter and splits the owner's request.
         # Only its final clause can supply the search, never a substring.
