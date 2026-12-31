@@ -3889,6 +3889,8 @@ class TerpPilot:
                 if at is not None:
                     raise Changed(why, dict(step, id=at))
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
+            if do == "click" and page and not painted and window.rows[step["id"]].get("enabled") is False:
+                raise Stop("it was switched off again while waiting for approval, so nothing was pressed")
             if gate:                            # the same thing stands there, looked up above by its line. From here on it may not change any more
                 gate.begin(window, step)
             self.agreed |= {(place(window), x) for x in told.get("names", ())}
@@ -5905,7 +5907,7 @@ class TerpPilot:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
             if not (quick or self.guest or armed) and self.host and any(yes for _, yes in door.each(          # both in one go: each wait for another thread is felt before the first act
-                    self.host, "whole", own=lambda a: (goal, self.window) if a is self.host.addons.get("teamchat") else (goal,), enough=bool, also=lambda name, _: name in ("playit", "teamchat"))):
+                    self.host, "whole", own=lambda a: (goal, self.window) if a is self.host.addons.get("teamchat") else (goal,), enough=bool, also=lambda name, _: name in ("playit", "teamchat", "react"))):
                 return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
             if (offered and answering and not (armed or self.shy or already or self.session_scope or scope.omitted)
                     and reflex.SWITCH_YES.fullmatch(goal) and hasattr(self.window, "tap")):

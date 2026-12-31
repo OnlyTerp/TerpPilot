@@ -492,6 +492,13 @@ def standing():
     finally: react.pages.depth, react.QUIET, react.EACH = was
 
 
+def unlocked(part):
+    """On a PC that is not locked, wherever this runs: what a lock ends is in long_waits()."""
+    import native
+    from unittest.mock import patch
+    with patch.object(native, "locked", lambda: False): part()
+
+
 def board():
     import react
     G = lambda *r: tuple(map(tuple, r)); Z = (0, 0, 0, 0)
@@ -896,5 +903,5 @@ def number_game_manners():
 
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
+    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); unlocked(standing); board(); number_game_manners()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))
