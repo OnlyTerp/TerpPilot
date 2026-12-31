@@ -150,7 +150,6 @@ def facts():
         bad_ = deck(); bad_["pages"][1].update(number=number, label=label, points=[["Price", "$1,480 a month for 36 months"], ["Repair", "$9,300 up front"]])
         bad_ = story.settle(bad_, "slides")
         check(f"{number} {label}: no number out of a rate, a time and a lump sum", number.strip("$") in " ".join(story.false(bad_, n).get("page 2", [])), story.false(bad_, n))
-    pipe = story.Notes("part 1 upper street 420 m, 186,000, spring\npart 2 lower street 610 m, 254,000, year after\nphones 1,480 a month, repair 9,300")
     def drawn(rows, text, **more):
         """What a table of the writer looks like in the end, with the row that the program adds."""
         n_ = story.Notes(text)
@@ -171,10 +170,10 @@ def facts():
     check("a number of his is no sum because it is called total", drawn([("Staff all year", "4"), ("Total staff", "12")], "12 people work here, 4 all year")[0] == ["Total staff", "12"])
     check("without a wish no table gets a sum", drawn([("Upper", "180"), ("Lower", "20")], "upper 180\nlower 20")[0] == ["Lower", "20"])
     pipe = story.Notes("part 1 upper street 420 m, 186,000, spring\npart 2 lower street 610 m, 254,000, year after")
-    s = story.settle(deck(open=[], pages=[dict(page="title", title="The pipe comes in two parts", sub=""), dict(page="table", title="The two parts cost 440,000 together", sum=True, head=["Part", "Length", "Cost", "When"], rows=[["Upper", "420 m", "186,000", "Spring"], ["Lower", "610 m", "254,000", "Year after"]])]), "slides")
-    check("a title may say the sum that the program works out", not story.false(s, pipe) and len(story.pruned(s, pipe)["pages"]) == 2 and story.closed(json.loads(json.dumps(s)), pipe)["pages"][1]["rows"][-1] == ["Total", "1,030 m", "440,000", ""], (story.false(s, pipe), story.closed(json.loads(json.dumps(s)), pipe)["pages"][1]))
-    s["pages"][1]["title"] = "The two parts cost 450,000 together"
-    check("and no other one", "450,000" in str(story.false(s, pipe)))
+    two = story.settle(deck(open=[], pages=[dict(page="title", title="The pipe comes in two parts", sub=""), dict(page="table", title="The two parts cost 440,000 together", sum=True, head=["Part", "Length", "Cost", "When"], rows=[["Upper", "420 m", "186,000", "Spring"], ["Lower", "610 m", "254,000", "Year after"]])]), "slides")
+    check("a title may say the sum that the program works out", not story.false(two, pipe) and len(story.pruned(two, pipe)["pages"]) == 2 and story.closed(json.loads(json.dumps(two)), pipe)["pages"][1]["rows"][-1] == ["Total", "", "440,000", ""], (story.false(two, pipe), story.closed(json.loads(json.dumps(two)), pipe)["pages"][1]))
+    two["pages"][1]["title"] = "The two parts cost 450,000 together"
+    check("and no other one", "450,000" in str(story.false(two, pipe)))
     minus = story.Notes("fence 1,180\nold wood -120\nmore for the gate 300")
     check("a number with a minus proves no other one", minus.strange("Fence 1,180 and wood 120 are 1,300 together") == ["1,300"], minus.strange("Fence 1,180 and wood 120 are 1,300 together"))
     chart_ = story.settle(deck(pages=[deck()["pages"][0], dict(page="chart", title="More is missing", labels=["Cost", "Missing"], values=[11600, 5300])]), "slides")

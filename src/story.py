@@ -291,6 +291,8 @@ def exact(cell):
     if len(found) != 1 or re.search(r"\d\s*[-\u2212\u2013\u2014]|[()]", cell) and not re.fullmatch(r"\([^()]*\)", cell):
         return None
     m = found[0]
+    if m[2] and m[2].casefold() == "m" and not any(rule.search(cell) for _, rule in COINS):          # 420 m: metres or millions
+        return None
     number = Decimal(str(value(m[1]))) * (Decimal(str(SCALE[m[2].casefold()])) if m[2] else 1)
     return -number if cell.startswith("(") or re.search(r"[-\u2212\u2013\u2014]", cell[:m.start()]) else number
 
@@ -828,7 +830,7 @@ def column_sums(p, notes, last=False):
     """{column: its sum}, added up here from numbers that stand in the notes with the same sign, to the last digit. A column is left out as soon as one cell is not surely
     an amount of the same kind: a range, a price by the hour, one of two options, a share, a year, another currency. last: only the last column, that of the prices."""
     rows, head = [r for r in p.get("rows") or [] if any(r)], p.get("head") or []
-    if len(rows) < 2 or p.get("total") or p.get("added"):
+    if len(rows) < 2 or p.get("total") or p.get("added") or any(DERIVED.fullmatch(r[0].strip()) for r in rows):
         return {}
     out, lines_ = {}, notes.text.splitlines()
     for c in [len(rows[0]) - 1] if last else range(1, len(rows[0])):
