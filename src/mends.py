@@ -152,6 +152,8 @@ def fits(m, before, said):
 
 def fit(m, before, said, *, bare=False):
     """(old, new, how well): 3 the same kind, 2 an agent for an app, 1 perhaps"""
+    if got := words.swaps(before, said):        # he names both himself
+        return *got, 3
     best = None
     for kind, new, what in parse(m, said, bare=bare):
         if kind != "name":

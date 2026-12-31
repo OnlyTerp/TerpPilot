@@ -2913,6 +2913,8 @@ class Session:
             # Some services repeat the entire task before the follow-up.
             # Strip it only to recognize a direction, never to authorize an action.
             tail = line.removeprefix(active + " ") if active else line
+            if self.holds_on(text):
+                return False                    # "pause" is about the job that runs here, not about the music
             if tongue.QUOTATION.match(text.strip()):
                 return False
             if tongue.QUOTATION.search(text):
@@ -3009,7 +3011,7 @@ class Session:
             head = self.going
             if head and (words.lead_only(text) or words.SHUT_IT.fullmatch(text)) and not self.quoting(began):
                 return False                    # neither an unfinished request nor a close belongs to the previous job
-            if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not words.corrects(text) or self.far() or not words.goes_on(f"{head.text} {head.added}", text):
+            if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not self.about_job(head, text) or self.far() or not words.goes_on(f"{head.text} {head.added}", text):
                 return False
             if reflex.shaped(reflex.gist(text)) and not (words.clean(text)[0] in words.SMALL or words.JOINING.match(text)) and not rest_of(f"{head.text} {head.added}"):
                 return False                    # "louder": that is a command, and needs no model
@@ -3657,7 +3659,7 @@ class Session:
             return self.piece[0] or self.delivering or self.talks_on()       # delivering: what he added is on its way from one to the other
         if self.wake and self.wake.mode == "said" and self.wake.hears_now()[0]:       # also when a step that can be taken back is done already: what he adds or corrects belongs to this request
             return True
-        if self.alone and self.piece[0] and (self.onset - head.ended < within() or words.corrects(self.piece[0])) or not head.begun and now < head.hold:
+        if self.alone and self.piece[0] and (self.onset - head.ended < within() or self.about_job(head, self.piece[0])) or not head.begun and now < head.hold:
             return True
         blind = not self.alone and getattr(self.ears, "model", self) is None      # then only the window says whether somebody talks, and the words come from the voice service
         since = self.ears.since if self.ears.talking else self.heard_from if blind and self.ear is None else 0.0
@@ -3795,7 +3797,7 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
-            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or self.holds_on(text) or (self.onset - on.ended < within() or self.about_job(on, text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
@@ -6410,6 +6412,8 @@ class Session:
         if submitted != self.epoch:
             return
         self.after_the_last(turn)
+        if not (spoken or self.pending) and self.typed_job and words.swaps(self.typed_job.text, text) and self.changes_it(text):
+            return
         if self.takes_back(text, self.overtaken(self.pending, text)):
             return
         if not spoken and self.changes_it(text):
@@ -6423,6 +6427,14 @@ class Session:
         request.asks = text, still
         return request
 
+    def holds_on(self, text):
+        """"Wait", and later "go on", while a job runs: it stands still in between, see Ledger.listens."""
+        return words.waits(text) or words.resumes(text) and self.terppilot.ledger.waiting
+
+    def about_job(self, on, text):
+        """Do these words change the job that runs, however long ago he asked for it?"""
+        return words.corrects(text) or bool(words.swaps(on.text, text)) or self.holds_on(text)
+
     def changes_one(self, on, text):
         """Is this about one part of the job that runs, and no end of it and no new order?"""
         return bool(on and self.active and not self.pending and onejob.several(on.text)
@@ -6432,7 +6444,7 @@ class Session:
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
         with self.lane:
             on = self.typed_job
-            if not on or not self.active or self.mode or self.terppilot.halted or not (onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
+            if not on or not self.active or self.mode or self.terppilot.halted or not (self.holds_on(text) or words.swaps(on.text, text) or onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
                 return False
             self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
