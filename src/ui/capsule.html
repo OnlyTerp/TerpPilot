@@ -196,7 +196,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
    <div id="row">
     <div id="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.6" y="1.9" width="4.8" height="8.6" rx="2.4"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v2.4"/><path d="M2.6 2.6l12.8 12.8"/></svg>
      <svg id="ends" width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></div>
-    <div id="words"><div id="line"></div><div id="sub"></div></div>
+    <div id="words"><div id="line" dir="auto"></div><div id="sub" dir="auto"></div></div>
     <form id="type" data-still hidden><textarea id="box" rows="1" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="Tell Terp what to do" aria-label="Tell Terp what to do"></textarea></form>
     <button id="micSettings" hidden></button>
     <span id="time"></span>
@@ -328,7 +328,7 @@ function paint(){
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  /* Keep every numbered destination readable while he decides, even after the small chip expires. */
- const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||yours&&text[0]===yours||(over||(mine||!live()||(answer?.choice||answer?.unspoken)&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
+ const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||ill()==='input'||yours&&text[0]===yours||(over||(mine||!live()||(answer?.choice||answer?.unspoken)&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
@@ -828,7 +828,8 @@ var typed_=false;      // he clicked a button that said Type, not one that said 
 async function call(still=false){if(pc||opening||own||!ready)return;const attempt=++dialed,typed_=window.typed_;
  if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}wished=deaf&&!typed_;if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
-  if(waiting){waiting=false;hush(false)}else{const s=await mike();if(attempt!==dialed)return s.getTracks().forEach(t=>t.stop());mic=s;near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
+  if(waiting&&!liveInput(mic))unwait(false);
+  if(waiting){waiting=false;hush(false)}else{const s=await mike(()=>attempt===dialed);if(attempt!==dialed)return s.getTracks().forEach(t=>t.stop());mic=s;near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
   if(how==='local'){stays();send({t:'offer',of:dialed,sdp:'here'});return}
   pc=new RTCPeerConnection();const me=pc;pc.addTrack(mic.getAudioTracks()[0],mic);voiced();
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
@@ -857,8 +858,9 @@ function voiced(){const s=pc&&pc.getSenders&&pc.getSenders()[0];if(s&&mic)s.repl
 /* Waiting for his start phrase (wake.py): the microphone goes to this PC's own ears alone, and a call or a dictation takes over the one that is open. */
 let phrase='',waiting=false,arming=false,armEpoch=0,catching=false,quietly=false;      // quietly: he had muted it when the PC was locked
 async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;const attempt=armEpoch;
- try{const s=await mike();if(attempt!==armEpoch||quiet||!ready||!phrase||mic||pc||own||opening){if(mic!==s)s.getTracks().forEach(t=>t.stop())}else{mic=s;try{if(quietly)hush(true);near=tap(s)}catch(e){if(mic===s)shut();throw e}quietly=false;waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
- catch(e){if(attempt===armEpoch&&!quiet&&!mic&&resting())happened(deafWhy(e),'quiet')}finally{arming=false;if(attempt!==armEpoch)arm()}}
+ const current=()=>attempt===armEpoch&&!quiet&&ready&&phrase&&!mic&&!pc&&!own&&!opening;
+ try{const s=await mike(current);if(!current()){if(mic!==s)s.getTracks().forEach(t=>t.stop())}else{mic=s;try{if(quietly)hush(true);near=tap(s)}catch(e){if(mic===s)shut();throw e}quietly=false;waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
+ catch(e){if(current()&&resting())happened(deafWhy(e),'quiet')}finally{arming=false;if(attempt!==armEpoch)arm()}}
 function unwait(on){armEpoch++;if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;muteLooks();shut();if(resting())rest()}}
 /* The call key, held: he is heard for as long as it is down. A tap starts and ends a call as always. */
 let keyed=false,talking=false,was=false;
@@ -872,8 +874,9 @@ function take(on,m){
  own=on;if(!on){shut();retire();setTimeout(arm);return true}
  const attempt=++dictationTurn,current=()=>own&&attempt===dictationTurn&&!pc;
  const failed=(e,s)=>{if(!current())return;if(s&&mic===s)shut();send({t:'dictate',do:'drop',why:deafWhy(e)})};
+ if(waiting&&!liveInput(mic))unwait(false);
  if(waiting){waiting=false;try{hush(false);sound().catch(none);ear=meter(mic);return true}catch(e){failed(e,mic);return false}}
- if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike();
+ if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike(current);
   if(!current()||mic){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   mic=s;ear=meter(mic);near=tap(mic)}catch(e){failed(e,s);return}
   known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
@@ -889,32 +892,44 @@ function early(){if(mood==='broken')return need();const [line]=text,on=!soon;soo
 /* The microphone he picked in Settings, or the one Windows uses. When that second one is unplugged, or he plugs in another one, the call goes on with the one that is there now.
    One that he picked is waited for. Only its opaque id is kept, and it never leaves this PC. */
 const inputId=()=>localStorage.terpInput||'';
-const mike=async(raw,id=inputId())=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();
- if(id&&!test){
-  const devices=await navigator.mediaDevices.enumerateDevices();shut();
-  if(!devices.some(d=>d.kind==='audioinput'&&d.deviceId===id))throw Error(LOST)
+const mike=async(current=()=>true,raw=false)=>{
+ // A different choice supersedes either result of an open request. A cancelled call never retries.
+ for(;;){
+  if(quiet)throw Error('Silent is on');
+  if(!current())throw Error();
+  const id=inputId();
+  try{
+   if(id&&!test){
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    if(quiet||!current()||id!==inputId())continue;
+    if(!devices.some(d=>d.kind==='audioinput'&&d.deviceId===id))throw Error(LOST)
+   }
+   const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{...id&&{deviceId:{exact:id}},echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));
+   if(!quiet&&current()&&id===inputId()){s.input=id;return s}
+   if(s!==mic)s.getTracks().forEach(t=>t.stop())
+  }catch(e){if(id===inputId()||raw)throw e}
  }
- const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{...id&&{deviceId:{exact:id}},echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();
- // He picked another one while this one was opening.
- if(!raw&&id!==inputId()){s.getTracks().forEach(t=>t.stop());return mike()}
- s.input=id;return s};
+};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
 function silence(m){const was=resting();quiet=m.on;if(quiet){armEpoch++;sounded=false;if(ready)fix='';replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const id=inputId()||'default',d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId===id);return d?d.label+d.groupId:''};
 let using='',plugs,tried=0,absent=false,shy=false;    // absent: a call goes on without the microphone he picked. shy: he was muted when the call dropped, so the microphone does not open by itself
 const known=async()=>{const m=mic;if(!m)return;hear();m.getAudioTracks()[0].onended=changed;const name=await chosen();if(m===mic)using=name};
-/* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
+/* A Bluetooth headset can take seconds to begin. Keep a working input during retries only while it is still selected. */
 const picked=s=>(s.input||'')===inputId();        // is this stream the one that Settings names now?
-async function same(s){if(s.getAudioTracks()[0].readyState==='ended'||!picked(s))return false;const name=await chosen();return name===using&&(!!name||!inputId())}
+const liveInput=s=>picked(s)&&s.getAudioTracks()[0].readyState!=='ended';
+async function same(s){if(!liveInput(s))return false;const name=await chosen();return name===using&&(!!name||!inputId())}
 /* What was missing is there again, or he picked another one: the bar need not say it any more */
 async function inputBack(){if(ill()==='input'&&!pc&&(!inputId()||await chosen())&&ill()==='input'&&!pc)rest()}
-function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic){if(ill()==='input')await inputBack().catch(none);return arm()}if(quiet)return;
- if(opening){if(!picked(mic))changed();return}       // picked while the call is still connecting
- const before=mic,me=pc,held=own,idle=waiting,stale=()=>mic!==before||me!==pc||opening||quiet||held!==own||idle!==waiting;
+function changed(e){
+ if(mic&&!liveInput(mic)){smoothly();mic.getTracks().forEach(t=>t.stop())}
+ if(e)tried=0;clearTimeout(plugs);const ticket=plugs=setTimeout(async()=>{if(!mic){if(ill()==='input')await inputBack().catch(none);return arm()}if(quiet)return;
+ if(opening){changed();return}       // even the selected track can end while a call is connecting
+ const before=mic,me=pc,held=own,idle=waiting,stale=()=>ticket!==plugs||mic!==before||me!==pc||opening||quiet||held!==own||idle!==waiting;
  let s,next;
  try{if(await same(before)||stale())return;
-  s=await mike();if(stale()){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
+  s=await mike(()=>!stale());if(stale()){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   s.getAudioTracks()[0].enabled=!muted&&!A.shut;
   // Keep the working input until its replacement can actually forward samples.
   next=tap(s);const level=waiting?null:meter(s),old=near;
@@ -958,11 +973,12 @@ function hushed(){round++;line=Promise.resolve();fade();if(held)fooled=0;play=nu
    as it is, and beside it what is played here: beside.py finds him in that. The same microphone, also when he picked it himself, and no second question. It opens and closes with the call, and between them nothing is sent. */
 let rough=null,heldAt=0,ratio=0;
 function smoothly(){const r=rough;rough=null;if(r&&r.s){r.s.getTracks().forEach(t=>t.stop());if(r.c)r.c.close().catch(none)}}
-function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)return;const mine=rough={},of=mic;
- mike(true,of.input).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
+function roughly(){if(rough||test&&!pretend.rough||!mic||!liveInput(mic)||!out||!pc||!pc.here)return;
+ const mine=rough={},of=mic,current=()=>rough===mine&&mic===of&&liveInput(of)&&out;
+ mike(current,true).then(s=>{if(!current())return s.getTracks().forEach(t=>t.stop());
   mine.s=s;const c=mine.c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),last=[];let till=0;hear();
   c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);
-  return capture(c,m,2,b=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
+  return capture(c,m,2,b=>{if(!current())return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
    let sum=0;for(let i=0;i<512;i++)sum+=b[i]*b[i];sum/=32767*32767;
    const t=now(),v=ear?ear.level():0;if(play)till=t+4500;else if(t>till&&v>.05&&v<1&&sum>5e-5){const g=v/5/Math.sqrt(sum/512);ratio=ratio?ratio*.95+g*.05:g}        // how much louder the browser makes him
    last.push(b.buffer);if(last.length>40)last.shift();if(t<till&&ws&&ws.readyState===1){if(last.length>1)send({t:'rough',ratio});last.splice(0).forEach(b=>ws.send(b))}})}).catch(()=>{if(mine.s)mine.s.getTracks().forEach(t=>t.stop());if(mine.c)mine.c.close().catch(none);if(rough===mine)mine.none=true})}       // without it everything is as it was
@@ -1093,7 +1109,7 @@ async function capture(c,source,channels,got){
  source.connect(n);await c.resume()
 }
 function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{
- capture(c,c.createMediaStreamSource(stream),1,b=>{if(c!==near||mic!==stream||ws?.readyState!==1)return;
+ capture(c,c.createMediaStreamSource(stream),1,b=>{if(c!==near||mic!==stream||!liveInput(stream)||ws?.readyState!==1)return;
   ws.send(b.buffer);if(c.wakeCheck!=null)wakeChecked(c,stream)
  }).catch(()=>{if(c===near)fail('Microphone stopped. Please say that again.')});return c
  }catch(e){c.close().catch(none);throw e}}

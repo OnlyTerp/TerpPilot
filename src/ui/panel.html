@@ -374,7 +374,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  const some=(key,label,list,say)=>{const s=keyed(el('select'),'limit '+key),now=set[key]??list[0];for(const n of [...new Set([...list,now])].sort((a,b)=>(a||1e9)-(b||1e9))){const o=el('option','',say(n));o.value=n;o.selected=n===now;s.append(o)}s.setAttribute('aria-label',label);s.onchange=()=>{set[key]=+s.value;send({t:'set',[key]:+s.value})};return el('label','limit',label,s)},mins=n=>n+(n===1?' minute':' minutes');
  const skip=el('textarea','own');skip.id='skip';skip.value=set.skip||'';skip.placeholder='WhatsApp\nPhone Link';skip.spellcheck=false;skip.setAttribute('aria-label','Programs whose notifications are never read');skip.onchange=()=>{set.skip=skip.value;send({t:'set',skip:skip.value})};
  if(P.wrong)out.append(P.wrong);
- group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{set.silent=on;if(on){stopSample();stopMic()}send({t:'set',silent:on});draw()})),
+ group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{micSource=null;set.silent=on;stopMic();if(on)stopSample();send({t:'set',silent:on});draw()})),
   also(set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')),'sound playback headset device'),
   also(set_('Audio input','Choose the microphone for TerpPilot only. If it disconnects, no other one takes its place until you choose one.','',null,microphones(),el('p','no')),'mic microphone recording headset device'));
  group('What it runs on',P.brain,P.thinker,P.voice,P.ears,
@@ -905,8 +905,9 @@ async function sample(m){
  }catch{a.onerror()}
 }
 /* The same for the microphone. Listing never opens one. Only Test mic does, the chosen one and for three seconds, and what it hears is measured here and dropped. */
-let micTrial=null,micProblem='',micNote='',micBad=false,micListing=0;
-const inputId=()=>localStorage.terpInput||'',hushed=()=>set.silent!==false;       // until the program has said that Silent is off, it counts as on
+let micTrial=null,micProblem='',micNote='',micBad=false,micListing=0,micSource=null;
+// The switch changes locally before the program answers. Only this connection's settings can allow a test.
+const inputId=()=>localStorage.terpInput||'',hushed=()=>ws?.readyState!==1||micSource!==ws||set.silent!==false;
 function microphones(){
  const s=keyed(el('select','input'),'audio input'),test=keyed(btn('Test mic',b=>{if(b.hasAttribute('aria-disabled'))return;micTrial?stopMic():testMic()}),'test input');
  s.setAttribute('aria-label','Audio input');if(!micTrial)test.setAttribute('aria-disabled','true');      // as with the speakers; one that runs can be stopped at any time
@@ -940,16 +941,20 @@ function stopMic(note='',bad=false){
 }
 async function testMic(){
  stopMic();if(hushed())return;
+ if(document.hidden||page!=='settings')return;
  const id=inputId(),me=micTrial={level:0};micNote='Opening the microphone';showMic();
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id}}:true});
   if(micTrial!==me)return stream.getTracks().forEach(t=>t.stop());        // stopped while Windows was still opening it
-  me.stream=stream;stream.getAudioTracks()[0].onended=()=>{if(micTrial===me)stopMic('The microphone was disconnected.',true)};
+  me.stream=stream;
+  if(hushed()||document.hidden||page!=='settings'||id!==inputId())return stopMic();
+  stream.getAudioTracks()[0].onended=()=>{if(micTrial===me)stopMic('The microphone was disconnected.',true)};
   // It plays nothing, so it opens no speakers.
   const c=me.sound=new AudioContext({sinkId:{type:'none'}}),meter=c.createAnalyser(),b=new Float32Array(meter.fftSize=1024),end=performance.now()+3000;let most=0;
-  c.createMediaStreamSource(stream).connect(meter);c.resume().catch(()=>{});
+  c.createMediaStreamSource(stream).connect(meter);c.resume().catch(()=>{if(micTrial===me)stopMic('Could not start the microphone test.',true)});
   micNote='Say something';showMic();
   me.timer=setInterval(()=>{
+   if(hushed()||id!==inputId())return stopMic();
    if(performance.now()>=end)return most>=3?stopMic('Your microphone works.'):stopMic('Little or no sound came through. Look for a mute switch, or choose another input.',true);
    meter.getFloatTimeDomainData(b);let sum=0;for(const x of b)sum+=x*x;
    me.level=Math.round(100*Math.min(1,5*Math.sqrt(sum/b.length)));most=Math.max(most,me.level);showMic()
@@ -959,10 +964,15 @@ async function testMic(){
    e.name==='NotFoundError'||e.name==='OverconstrainedError'?'Reconnect the microphone or choose another input.':'Could not open the microphone. Check Windows sound settings.',true)
  }
 }
-function refreshMicrophones(){stopMic();const s=document.querySelector('select.input');if(s)listMicrophones(s)}
+function refreshMicrophones(e){
+ if(micTrial&&e?.type==='devicechange')stopMic('Audio devices changed. Check Audio input and try again.',true);
+ else stopMic();
+ const s=document.querySelector('select.input');if(s)listMicrophones(s)
+}
 navigator.mediaDevices?.addEventListener('devicechange',refreshMicrophones);
 addEventListener('storage',e=>{if(e.key==='terpInput'||e.key===null)refreshMicrophones()});
 addEventListener('visibilitychange',()=>{if(document.hidden)stopMic()});
+addEventListener('pagehide',()=>stopMic());
 function label(d){const n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(n)-day(d))/864e5);return k===0?'Today':k===1?'Yesterday':form(d,'day')}
 /* The last run of a routine: what is done, where it stopped and why. A button is there only when Python says that it can be done now. */
 const ISTATE={done:'Done',failed:'Failed',skipped:'Skipped',now:'Now',todo:'To do'};
@@ -1118,7 +1128,9 @@ function on(m){
   else releaseState(manual?'Up to date':'','',false,!manual&&!m.requested);
   break}
  case'history':rows=m.rows;asks=m.asks||[];preview=m.preview;clearTimeout(previewTimer);if(preview)previewTimer=setTimeout(()=>{preview=null;if(page==='history')draw()},preview.until*1000-Date.now());if(page==='history')draw();break;
+ case'silent':if(m.on){micSource=null;set.silent=true;stopMic();stopSample();showSettings()}break;
  case'settings':{
+  if('silent' in m)micSource=m.silent===false&&ws?.readyState===1?ws:null;
   if(m.version){$('installed').textContent=m.version==='unknown'?'Version unknown':'v'+m.version;$('versions').hidden=false}
   noticeSetting(m.news);
   const access=set.agents;set={...set,...m};if(set.silent){stopSample();stopMic()}if(page==='agents'&&linkView&&set.agents!==access)draw();const z=sized();if(z!==grown){grown=z;window.shell?.grow?.(z)}}
@@ -1152,7 +1164,7 @@ function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=$
  ws.onclose=()=>{if(source!==ws)return;
   checking(false);releaseState('Not connected. Try again.');
   if(linkView){resetLink();if(page==='agents')draw()}
-  stopMic();forgetTrial();if($('sentence')){$('sentence').value='';$('spelling').textContent=''}
+  micSource=null;refreshMicrophones();forgetTrial();if($('sentence')){$('sentence').value='';$('spelling').textContent=''}
   busy_.clear();if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
 </script></body></html>

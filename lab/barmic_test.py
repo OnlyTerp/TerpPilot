@@ -139,11 +139,11 @@ def microphones(chrome):
     context.route("**/*", serve)
     context.add_init_script(FAKE + """
     window.BAD=[];document.addEventListener('securitypolicyviolation',e=>BAD.push(e.violatedDirective));
-    window.list=['default','communications','desk','twin','usb',''];window.USUAL='desk';window.OPENED=[];window.GATE=null;
+    window.list=['default','communications','desk','twin','usb',''];window.USUAL='desk';window.OPENED=[];window.REQUESTS=[];window.GATE=null;
     const named={usb:'Headset'},real=id=>id==='default'?USUAL:id;
     navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audiooutput',deviceId:'speaker',label:'Speaker',groupId:'s'},...list.map(deviceId=>({kind:'audioinput',deviceId,label:named[real(deviceId)]||'Desk',groupId:real(deviceId)}))];
     navigator.mediaDevices.getUserMedia=async({audio})=>{
-      const id=audio.deviceId?.exact||'';if(GATE)await GATE;
+      const id=audio.deviceId?.exact||'';REQUESTS.push(id);if(GATE)await GATE;
       if(WRONG)throw new DOMException('no',WRONG);
       if(id&&!list.includes(id))throw Object.assign(new Error('gone'),{name:'OverconstrainedError'});
       if(!id&&!list.includes(USUAL))throw new DOMException('no','NotFoundError');
@@ -163,11 +163,19 @@ def microphones(chrome):
     shown = lambda want: wait(panel, f"document.querySelector('select.input')?.options.length>1&&document.querySelector('select.input').value==={want!r}&&!document.querySelector('[data-k=\"test input\"]').hasAttribute('aria-disabled')")
 
     # ---- Settings: what is listed, and what is kept
-    shown(""); check("before the page knows whether Silent is on there is no test", test.is_disabled()); panel.evaluate("testMic()"); check("  not even by a stray click", panel.evaluate("OPENED.length===0&&!micTrial")); panel.evaluate("on({t:'settings',silent:false})"); shown("")
+    shown(""); check("before the page knows whether Silent is on there is no test", test.is_disabled()); panel.evaluate("testMic()"); check("  not even by a stray click", panel.evaluate("!REQUESTS.length&&!micTrial"))
+    toggle = panel.get_by_role("switch", name="Silent", exact=True)
+    panel.evaluate("ws=new WebSocket();on({t:'settings',silent:false});ws.readyState=3;testMic()")
+    check("a disconnected panel cannot test", panel.evaluate("!REQUESTS.length&&!micTrial"))
+    panel.evaluate("ws=new WebSocket();on({t:'settings',size:100});testMic()")
+    check("the new connection needs its own Silent state", panel.evaluate("!REQUESTS.length&&!micTrial"))
+    panel.evaluate("on({t:'settings',silent:false})"); toggle.click(); toggle.click(); panel.evaluate("testMic()")
+    check("local toggles cannot authorize the mic", panel.evaluate("!REQUESTS.length&&!micTrial"))
+    panel.evaluate("on({t:'settings',silent:false})"); shown("")
     check("microphones: only named ones and the Windows default, once each", pick.evaluate("s=>[...s.options].map(o=>o.value+'='+o.text)") == ["=Windows default", "desk=Desk", "twin=Desk (2)", "usb=Headset"], pick.evaluate("s=>[...s.options].map(o=>o.value+'='+o.text)"))
     check("  and listing them opens none", panel.evaluate("OPENED.length") == 0 and bar.evaluate("OPENED.length") == 0)
     pick.focus(); panel.keyboard.press("Tab"); check("Tab goes from the microphone to Test mic", panel.evaluate("document.activeElement.textContent") == "Test mic")
-    pick.select_option("usb"); panel.reload(); panel.evaluate("on({t:'settings',silent:false})"); check("the chosen microphone is still there after a restart of the page", shown("usb") and panel.evaluate("localStorage.terpInput") == "usb" and panel.evaluate("OPENED.length") == 0)
+    pick.select_option("usb"); panel.reload(); panel.evaluate("ws=new WebSocket();on({t:'settings',silent:false})"); check("the chosen microphone is still there after a restart of the page", shown("usb") and panel.evaluate("localStorage.terpInput") == "usb" and panel.evaluate("OPENED.length") == 0)
     # ---- Test mic
     test.focus(); panel.keyboard.press("Enter"); wait(panel, "micTrial?.level>0"); level = panel.get_by_role("meter", name="Microphone level")
     check("Test mic opens the chosen one and nothing else", panel.evaluate("OPENED.map(x=>x.audio)") == [dict(deviceId=dict(exact="usb"))], panel.evaluate("OPENED.map(x=>x.audio)"))
@@ -181,10 +189,19 @@ def microphones(chrome):
     for name, stop in (("Silent", "on({t:'settings',silent:true})"), ("another microphone", "(s=>{s.value='desk';s.onchange()})(document.querySelector('select.input'))"), ("a microphone that comes or goes", "plug(list)"), ("leaving Settings", "go('history')")):
         test.click(); wait(panel, "micTrial?.timer"); was = panel.evaluate("openNow().length"); panel.evaluate(stop + ";1"); check(f"{name} ends the test at once", was == 1 and panel.evaluate("openNow().length===0&&!micTrial"))
         if name == "Silent": shown("usb"); check("  and with Silent there is no test", test.is_disabled()); panel.evaluate("on({t:'settings',silent:false})")
+        if name == "a microphone that comes or goes": check("a device change explains why the test stopped", "Audio devices changed" in note.inner_text())
         if name == "leaving Settings": panel.evaluate("go('settings')")
         shown("usb" if name == "Silent" else "desk")
     panel.evaluate("window.GATE=new Promise(r=>window.release=r);1"); test.click(); test.click(); panel.evaluate("release();GATE=null;1"); panel.wait_for_timeout(100)
     check("stopped while Windows is still opening it: it does not stay open", panel.evaluate("openNow().length===0&&!micTrial"))
+    test.click(); wait(panel, "micTrial?.timer"); n = panel.evaluate("REQUESTS.length")
+    panel.evaluate("on({t:'silent',on:true});testMic()")
+    check("Silent closes and blocks the test before settings arrive", panel.evaluate("!micTrial&&!openNow().length") and panel.evaluate("REQUESTS.length") == n)
+    panel.evaluate("on({t:'settings',silent:false})"); shown("desk")
+    panel.evaluate("window.GATE=new Promise(r=>window.release=r);1"); test.click()
+    panel.evaluate("ws.readyState=3;release();GATE=null;1")
+    check("disconnect during opening releases the late track", wait(panel, "!micTrial&&!openNow().length"))
+    panel.evaluate("ws=new WebSocket();on({t:'settings',silent:false})"); shown("desk")
     panel.evaluate("window.WRONG='NotReadableError';1"); test.click(); wait(panel, "!micTrial"); check("another program holds it: the page says so", "Another program" in note.inner_text()); panel.evaluate("window.WRONG='';1")
     pick.select_option(""); shown(""); test.click(); wait(panel, "micTrial?.timer"); check("Windows default is tested without a device", panel.evaluate("OPENED.at(-1).audio") is True); test.click()
     # ---- how it fits
@@ -210,16 +227,34 @@ def microphones(chrome):
     bar.evaluate("plug(['default','twin','usb']);1"); panel.evaluate("plug(['default','twin','usb']);1"); lost = "Saved microphone is unavailable. Check Audio input in Settings."
     check("unplugged: the bar says so", wait(bar, f"text[0]==={lost!r}"), bar.evaluate("text")); bar.wait_for_timeout(1500)
     check("  and no other microphone is opened for it", bar.evaluate("OPENED.length") == n and bar.evaluate("openNow().length") == 0 and bar.evaluate("pc===call_"), bar.evaluate("openNow()"))
+    for f in (Path(ROOT) / "languages.toml", *sorted((Path(ROOT) / "languages").glob("*.toml"))):
+        for code, words in tomllib.loads(f.read_text("utf-8")).items():
+            if not isinstance(words, dict) or "bar" not in words: continue
+            warning = words["bar"][lost]; say(t="tongue", lines={lost: warning})
+            whole = wait(bar, "[$('line'),...$('line').children].every(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)", 1000)
+            check(f"{code}: the live call shows the whole microphone warning", whole and "".join(bar.evaluate("$('line').innerText").split()) == "".join(warning.split()))
+    say(t="tongue", lines={})
     bar.evaluate("say('');1"); check("  it says so again when something else had stood there", wait(bar, f"text[0]==={lost!r}"), bar.evaluate("text"))
     shown("desk"); check("Settings shows that it is missing, and offers no test", pick.evaluate("s=>s.selectedOptions[0].text") == "Saved microphone (unavailable)" and note.inner_text() == "Reconnect the microphone or choose another input." and test.is_disabled())
     bar.evaluate("plug(['default','desk','twin','usb']);1"); panel.evaluate("plug(['default','desk','twin','usb']);1")
     check("plugged in again: the call goes on with that one by itself", wait(bar, "openNow().join()==='desk,desk'&&rough?.c") and bar.evaluate("pc===call_&&text[0]") == "Listening", bar.evaluate("[openNow(),text]")); shown("desk"); check("  and it can be tested again", test.is_enabled() and note.is_hidden())
     # ---- picked, and it does not open
-    bar.evaluate("window.WRONG='NotReadableError';1"); pick.select_option("usb"); check("the one picked now does not open: the one before does not go on listening", wait(bar, "openNow().length===0"), bar.evaluate("openNow()"))
-    bar.evaluate("window.WRONG='';1"); check("  and it is tried again until it does", wait(bar, "openNow().join()==='usb,usb'", 9000), bar.evaluate("openNow()"))
+    bar.evaluate("window.GATE=new Promise(r=>window.release=r);1"); pick.select_option("usb")
+    check("both streams stop before the replacement opens", wait(bar, "REQUESTS.at(-1)==='usb'&&!openNow().length"), bar.evaluate("openNow()"))
+    bar.evaluate("window.WRONG='NotReadableError';release();GATE=null;1")
+    check("the new input failed and the previous one stays closed", wait(bar, "tried>0&&!openNow().length"))
+    bar.evaluate("window.WRONG='';roughly();1")
+    check("a reply cannot reopen the previous mic", bar.evaluate("!rough"))
+    check("a retry uses only the new mic", wait(bar, "openNow().join()==='usb,usb'", 9000), bar.evaluate("openNow()"))
     # ---- picked while the call is still opening
-    bar.evaluate("hang();window.GATE=new Promise(r=>window.release=r);call();1"); wait(bar, "opening"); bar.wait_for_timeout(50); pick.select_option("twin"); wait(bar, "inputId()==='twin'"); bar.evaluate("release();GATE=null;1")
+    bar.evaluate("hang();REQUESTS.length=0;window.GATE=new Promise(r=>window.release=r);call();1"); wait(bar, "REQUESTS.length"); pick.select_option("twin"); wait(bar, "inputId()==='twin'"); bar.evaluate("release();GATE=null;1")
     check("picked while the microphone opens: the last choice counts", wait(bar, "openNow().join()==='twin,twin'"), bar.evaluate("openNow()"))
+    bar.evaluate("hang();REQUESTS.length=0;window.GATE=new Promise((r,no)=>window.rejectMic=()=>no(new DOMException('gone','NotFoundError')));call();1")
+    wait(bar, "REQUESTS.length"); pick.select_option("desk"); wait(bar, "inputId()==='desk'"); bar.evaluate("rejectMic();GATE=null;1")
+    check("a stale rejection retries the choice made while opening", wait(bar, "openNow().join()==='desk,desk'") and bar.evaluate("REQUESTS.join()") == "twin,desk,desk", bar.evaluate("REQUESTS"))
+    bar.evaluate("hang();REQUESTS.length=0;window.GATE=new Promise(r=>window.release=r);window.pendingCall=call();1")
+    wait(bar, "REQUESTS.length"); pick.select_option("twin"); wait(bar, "inputId()==='twin'"); bar.evaluate("hang();release();GATE=null;pendingCall")
+    check("hanging up prevents retries after a selection change", bar.evaluate("REQUESTS.join()==='desk'&&!openNow().length&&!pc"))
     # ---- no call, dictation and the start phrase
     bar.evaluate("hang();plug(['default','desk','usb']);1"); n = bar.evaluate("OPENED.length"); say(t="toggle")
     check("a call without the saved microphone does not begin on another one", wait(bar, f"text[0]==={lost!r}&&!opening") and bar.evaluate("OPENED.length") == n and bar.evaluate("!pc&&!mic"), bar.evaluate("text"))
