@@ -560,6 +560,7 @@ class Mailweb:
         self.more = mailmore.More(self)     # four things more, each with its switch
         self.enclosed = None               # only an attachment list verified on the open draft
         self.post = None, [], []            # of this job: which one it is, who got a mail, and [who, why] of those that did not go out
+        self.told = []                      # and those of them that he heard of
 
     terppilot = property(lambda self: self.host.terppilot)
 
@@ -675,7 +676,7 @@ class Mailweb:
         past = getattr(self.terppilot, "past", None)
         job = past and (past.link or past.job)
         if self.post[0] != job:
-            self.post = job, [], []
+            self.post, self.told = (job, [], []), []
         return self.post[1:]
 
     def gone(self, who, text=""):
@@ -693,9 +694,13 @@ class Mailweb:
         """The same person, each as (name, address), where one may be only what the step called him."""
         return bool(p[1] and p[1].casefold() == q[1].casefold()) if p[1] and q[1] else any(n and mailstore.fits(n, mailstore.Person(*x)) for n, x in ((q[0], p), (p[0], q)))
 
-    def ending(self, say):
-        """What he is told at the end of a job, with whose mail did not go out and whose nobody knows about."""
-        for who, why, sure in self.mailbag()[1]:
+    def ending(self, say, asks=False):
+        """What he is told at the end of a job, with whose mail did not go out and whose nobody knows about. asks: it is a question in between, and there he hears each of them once."""
+        for item in self.mailbag()[1]:
+            who, why, sure = item
+            if asks and item in self.told and why not in say:
+                continue
+            self.told.append(item)
             name = mailstore.everybody([(n or m, m or n) for n, m in who])
             line = f"The mail to {name} did not go out: {why.rstrip('.')}." if sure else sentproof.PRESSED.replace("Send,", f"Send for the mail to {name},")
             say = say.replace(why, line) if why in say else f"{say} {line}".strip()

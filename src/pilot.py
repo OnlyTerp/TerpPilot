@@ -6507,7 +6507,7 @@ class TerpPilot:
             if self.report and not (later or game and game.followup.pending) and status in ("done", "unproven", "stopped", "declined"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
-            if status != "stopped" and not self.guest and (whole := door.ask(self.host, "mailweb", "ending", say or "", other="", broke="", right=door.text)) and whole != (say or ""):
+            if status != "stopped" and not self.guest and (whole := door.ask(self.host, "mailweb", "ending", say or "", status == "ask", other="", broke="", right=door.text)) and whole != (say or ""):
                 status, say = "unproven" if status == "done" else status, whole
                 extra.pop("proof", None)
             if status in ("done", "answer") and (missing := sentproof.unsupported(say, self.window, self.delivery, goal)):

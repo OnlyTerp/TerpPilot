@@ -316,6 +316,17 @@ class Message(unittest.TestCase):
                 self.assertEqual(bool(bird.asks(dict(window_id=1))), asks)
 
 
+    def test_a_new_mail_comes_up_in_front(self):
+        """One that opens behind another program stays empty for whoever reads it."""
+        bird, came = mailapp.Bird.__new__(mailapp.Bird), []
+        bird.host = Fake(desktop=Fake(front_of=came.append))
+        bird.windows = lambda: [dict(window_id=1), dict(window_id=2)]
+        for front, up in ((9, [dict(window_id=1)]), (2, [])):
+            with self.subTest(front=front), patch.object(native.u, "GetForegroundWindow", lambda: front):
+                came.clear()
+                bird.upfront()
+                self.assertEqual(came, up)
+
     def test_what_a_message_says(self):
         """Only Thunderbird's own word that no server took the mail means that it did not go out."""
         for text, refused in (
@@ -371,6 +382,8 @@ class Several(ledger_test.Lab):
         self.assertIn("ole@x.example did not go out: The file chooser did not open.", web.ending(""))
         web.gone([a])
         self.assertIn("did not go out", web.ending(""))
+        self.assertEqual(web.ending("Which one?", True), "Which one?")          # a question in between does not say it over and over
+        self.assertIn("did not go out", web.ending("Done."))
         web.mailbag()[1][:] = [([("Ole Dahl", "")], "x", False)]
         self.assertIn("for the mail to Ole Dahl, but I can't see whether it went out. Look in Sent", web.ending(""))
         self.assertNotIn("did not go out", web.ending(""))
