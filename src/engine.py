@@ -510,7 +510,7 @@ Never make a blank script for that, and never set a value he did not ask for.
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
-{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"save"} only to save scene edits: his game has a change only when it is saved, so save at the end.
+{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"save"} only when asked to save scene edits. Leave other scene edits unsaved. Input map changes save themselves.
 {"do":"engine","act":"export","to":"web","test":true} release build: windows, linux, mac or web; one step per target; test only to try starting it, no run or save steps. {"do":"engine","act":"export","diagnose":true} by itself compares editor vs exported startup on this OS without changing the original.
 Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified, and without expect: this window shows no text to check."""
 
@@ -631,10 +631,27 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         try:
             for s in some:
                 if not self.fits(e, s, look, new):
+                    if len(some) == 1 and s["act"] == "key" and s.get("keys"):
+                        return self.digit_edit(e, s, t, look)
                     return None
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
+
+    def digit_edit(self, e, step, text, look):
+        """A digit can also name a key. With no matching action, require an explicit numeric field."""
+        m = say.SET.fullmatch(text)
+        if not m or m["of"] != step["name"] or (n := say.number(m["to"])) is None or step["keys"] != [dict(key=str(n))]:
+            return None
+        edit = dict(act="set", of=m["of"], to=n)
+        try:
+            changes, _ = self.plan_changes(e, [edit], look)
+        except Trouble:
+            return None
+        if len(changes) == 1:
+            change = next(iter(changes.values()))
+            if type(change["expect"]) in (int, float) and (" " + flat(m["of"])).endswith(" " + flat(change["property"])):
+                return dict(do="engine", **edit)
 
     def scan(self, text, window):
         """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
@@ -2393,6 +2410,23 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not a:
             raise Trouble("I need a name for the action")
         events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
+        # Godot calls both Shift keys "Shift". Only his own order can narrow a binding to one side.
+        order = getattr(self.host, "order", "")
+        sides = re.findall(r"\b(left|right)[ -](shift|ctrl|control|alt)\b", order.casefold())
+        if sides:
+            if len(sides) != 1 or len(events) + len(off) != 1:
+                raise Trouble("Name one left or right modifier key at a time")
+            side, key = sides[0]
+            keys = events or off
+            event = keys[0]
+            expected = "Ctrl" if key in ("control", "ctrl") else key.title()
+            if not look.get("key_location"):
+                raise Trouble("This Godot helper cannot distinguish the left and right keys")
+            if str(event.get("key", "")).casefold() not in (expected.lower(), key, f"{side} {key}"):
+                raise Trouble(f"The requested key is {side} {expected}")
+            keys[0] = dict(event, key=expected, location=1 if side == "left" else 2)
+        elif any(k.get("location") for k in itertools.chain(events, off)):
+            raise Trouble("Say which side of the keyboard to use")
         d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")))
         if not d["saved"]:
             raise Trouble("Godot could not write the project settings")

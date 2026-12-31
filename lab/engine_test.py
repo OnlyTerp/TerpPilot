@@ -29,6 +29,7 @@ P = lambda name, now, kind, **k: dict(dict(name=name, now=now, type=kind, hint=0
 class Godot:
     """The helper's side. It keeps values and names, and every change is one step that can be taken back."""
     PID = 4242
+    key_location = True
 
     def __init__(self):
         self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); (self.box / f"{self.PID}.here").write_text("{}"); self.over = False
@@ -55,7 +56,7 @@ class Godot:
             x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off", "where") if k in n})
             if "collision_layer" in n["v"]: x.update(layer=n["v"]["collision_layer"]["now"], mask=n["v"]["collision_mask"]["now"])
             nodes.append(x)
-        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
+        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, key_location=self.key_location, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
     def on_kinds(self, d): return dict(kinds="Node Node2D Node3D Timer Button Label Camera2D Camera3D Sprite2D Sprite3D Area2D CollisionShape2D CollisionShape3D CharacterBody2D AudioStreamPlayer PointLight2D ProgressBar".split(), own={})
     def on_properties(self, d): return dict(of={p: list(self.nodes[p]["v"].values()) for p in d["nodes"] if p in self.nodes})
     def on_set(self, d):
@@ -103,7 +104,7 @@ class Godot:
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
-        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [x["key"] + " - Physical" for x in d["events"]]
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [("", "Left ", "Right ")[x.get("location", 0)] + x["key"] + " - Physical" for x in d["events"]]
         return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
@@ -314,6 +315,28 @@ check("to his agent: the error, the lines and the right files", ask("Give this e
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
 before = dict(god.actions)
+for text in ("Set the timer to eight.", "Set SpawnTimer to six.", "Set Enemy's collision mask to three?", "Should I set Enemy's collision mask to three?"):
+    host.asked = text
+    check("no implicit property or question becomes an edit: " + text, E.quick(text, front) is None)
+_, answer = ask("Set Enemy's collision mask to three.", chosen=["Player"])
+check("a small Inspector number isn't a keyboard binding", val("Enemy", "collision_mask") == 3 and val("Player", "collision_mask") == 1 and god.actions == before, answer)
+if val("Enemy", "collision_mask") != 1:
+    back()
+_, answer = ask("Set jump to four.")
+check("an existing action still takes a number key", god.actions == {**before, "jump": ["Space - Physical", "4 - Physical"]}, answer)
+if god.actions != before:
+    back()
+host.order = "Add right control to jump."
+for god.key_location in (False, True):
+    past.begin()
+    answer = tried(E.serve, step=dict(do="engine", act="key", name="jump", keys=[dict(key="Ctrl")]), window=front)
+    if god.key_location:
+        check("one side of the keyboard, not both", god.actions == {**before, "jump": ["Space - Physical", "Right Ctrl - Physical"]} and "Right Ctrl" in str(answer), answer)
+    else:
+        check("an older helper cannot bind the opposite side too", isinstance(answer, pc.Trouble) and god.actions == before, answer)
+    if god.actions != before:
+        back()
+host.order = ""
 _, answer = ask("Add K as a binding for the existing jump action in the input map.")
 check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
 if god.actions != before:

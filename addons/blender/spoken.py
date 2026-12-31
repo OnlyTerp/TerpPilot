@@ -7,6 +7,12 @@ NUMBERS.update({w: str(i * 10) for i, w in enumerate('twenty thirty forty fifty 
 NUMBER = re.compile(r'\b(' + '|'.join(NUMBERS) + r')\b')
 N = r'-?(?:\d{1,5}(?:\.\d{1,5})?|\.\d{1,5})'
 UNIT = r'(?:mm|cm|m|units?|(?:centi|milli)?met(?:er|re)s?)'
+DIGIT = '|'.join(ONES[1:10])
+TENS = '|'.join(w for w in NUMBERS if w not in ONES)
+PAIR = rf"(?:{'|'.join(ONES[10:])}|(?:{TENS})(?:[ -](?:{DIGIT}))?)"
+HUNDREDS = re.compile(rf'\b({DIGIT}) (?:hundred(?: (?:and )?({PAIR}|{DIGIT}))?(?= {UNIT}\b)|({PAIR})(?= (?:mm|cm|(?:centi|milli)met(?:er|re)s?)\b))')
+MOVE = r'(?:move|slide|nudge|shift|lift|raise|lower)'
+WAY = r'(?:up|down|left|right|forward|back)'
 THING = r'(?:(?:this|that)(?: one| object| mesh)?|it|the (?:selection|selected (?:object|mesh)|object|mesh))'
 NAME = r'[\w][\w. -]{0,60}'
 AXIS = r'(?:on |along |around |about |across )?(?:the )?([xyz])(?: axis)?'
@@ -17,8 +23,10 @@ NO_NAME = re.compile(r'(?i)(?:an?|some\w*|any\w*|my|your|me|us|another|more)\b.*
 LEAD = re.compile(r'(?i)^(?:(?:please|can you|could you|in blender|blender|no)[, :]+)+')
 
 
-def numbers(t):
+def numbers(t, moving=False):
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
+    if moving:
+        t = HUNDREDS.sub(hundreds, t)
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
@@ -38,16 +46,31 @@ def distance(amount, unit):
     return dict(value=float(amount) / divisor, metric=not unit.startswith('unit'))
 
 
+def hundreds(m):
+    # Short form only for small units: "two thirty cm", not "two thirty meters".
+    rest = m[2] or m[3] or ''
+    return str(int(NUMBERS[m[1]]) * 100 + sum(int(NUMBERS[w]) for w in rest.replace('-', ' ').split()))
+
+
 def transform(t):
-    t = re.sub(rf'^(move|slide|nudge|scale|rotate|turn|spin) {THING} ', r'\1 ', t)
-    if m := re.fullmatch(rf'(?:move|slide|nudge) (?:(up|down|left|right|forward|back)|{AXIS}) (?:by )?({N}) ?({UNIT})?', t):
-        axis, sign = DIRECTIONS[m[1]] if m[1] else (m[2].upper(), 1)
-        return dict(action='move', axis=axis, **distance(sign * float(m[3]), m[4]))
-    if m := re.fullmatch(rf'(?:move|slide|nudge) (?:by )?({N}) ?({UNIT})? (?:{AXIS}|(up|down|left|right|forward|back))', t):
-        axis, sign = DIRECTIONS[m[4]] if m[4] else (m[3].upper(), 1)
-        return dict(action='move', axis=axis, **distance(sign * float(m[1]), m[2]))
-    if m := re.fullmatch(rf'(rotate|turn|spin|scale) (?:{AXIS} )?(?:by )?({N})(?: ?(degrees?|°|turns?|times|x|%|percent))?(?: {AXIS})?', t):
-        if m[2] and m[5]:
+    if m := re.fullmatch(rf"(halve|double|triple) (?:the (?:size|scale) of {THING}|{THING}(?:'s (?:size|scale))?|its (?:size|scale))", t):
+        return dict(action='scale', axis='', value={'halve': .5, 'double': 2, 'triple': 3}[m[1]])
+    t = re.sub(rf'^({MOVE}|scale|rotate|turn|spin|tilt) {THING} ', r'\1 ', t)
+    if m := re.fullmatch(rf'({MOVE}) (?:(?:(?:to the )?({WAY})|{AXIS}) )?(?:by )?({N}) ?({UNIT})?(?: (?:to the )?({WAY}))?(?: {AXIS})?', t):
+        verb, first, start, amount, unit, last, end = m.groups()
+        way, axis = first or last, (start or end or '').upper()
+        implied = 'up' if verb in ('lift', 'raise') else 'down' if verb == 'lower' else ''
+        if first and last or start and end or implied and (way and way != implied or amount.startswith('-')):
+            return None
+        if way or implied:
+            expected, sign = DIRECTIONS[way or implied]
+            if axis and axis != expected:
+                return None
+            axis, amount = expected, sign * float(amount)
+        if axis:
+            return dict(action='move', axis=axis, **distance(amount, unit))
+    if m := re.fullmatch(rf'(rotate|turn|spin|tilt|scale) (?:{AXIS} )?(?:by )?({N})(?: ?(degrees?|°|turns?|times|x|%|percent))?(?: {AXIS})?', t):
+        if m[2] and m[5] or m[1] == 'tilt' and not (m[2] or m[5]):
             return None
         axis, value = (m[2] or m[5] or '').upper(), float(m[3])
         if m[1] == 'scale':
@@ -57,9 +80,9 @@ def transform(t):
             return dict(action='rotate', axis=axis or 'Z', value=value * 360 if m[4] in ('turn', 'turns') else value)
     if m := re.fullmatch(rf'make {THING} ({N}) ?(?:percent|%) (bigger|larger|smaller)', t):
         return dict(action='scale', axis='', value=1 + float(m[1]) / (-100 if m[2] == 'smaller' else 100))
-    if re.fullmatch(rf'(?:double {THING}|make {THING} twice as (?:big|large))', t):
+    if re.fullmatch(rf'make {THING} twice as (?:big|large)', t):
         return dict(action='scale', axis='', value=2)
-    if m := re.fullmatch(rf'make {THING} (0.5|0.25|double|twice) (?:the |its )?size', t):
+    if m := re.fullmatch(rf'(?:make {THING}|scale to) (0\.5|0\.25|double|twice) (?:the |its )?size', t):
         return dict(action='scale', axis='', value=2 if m[1] in ('double', 'twice') else float(m[1]))
 
 
@@ -143,7 +166,8 @@ WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
 def transfer(order):
     """Only a hand-off of something already there; 'make a tree' is a different job."""
     t = order.casefold().replace('’', "'")
-    if re.search(r"^an? |\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
+    # A group around a new landmark is a design. Keep placements along an existing path.
+    if re.search(r"^an? |^(?:some|\d+) .+? (?:around|beside|near|along|next to) an? |\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
         return ''
     thing = OBJECT.search(t)
     if not (thing or re.search(r'\b(?:this|it|that|these|selected|selection|model)\b', t)):
@@ -250,7 +274,7 @@ def parse(text):
         return None
     if re.fullmatch(r"(?:what(?:'s| is) wrong with (?:this|that|the) (?:mesh|object|model)|check (?:this|the) (?:mesh|normals|scale)|(?:how many|are there too many) (?:tris|triangles))(?: for (?:roblox|godot|unity))?", t):
         return dict(action='inspect')
-    if m := re.fullmatch(r'(?:add|create) (?:a |an )?(cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?', t):
+    if m := re.fullmatch(r'(?:add|create|insert|drop in) (?:a |an )?(cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: primitive)?(?: at the 3d cursor| (?:in|into|to) (?:this|the|the current) scene)?', t):
         return dict(action='add', shape=m[1])
     if m := re.fullmatch(r'(?:(?:switch to|show|go to) (?:the )?)?(front|back|top|bottom|left|right) view', t):
         return dict(action='view', side=m[1])
@@ -280,7 +304,7 @@ def parse(text):
             return dict(action='material', color=m[2], finish=m[1] or m[3] or '')
     if (m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?((?:matte|metallic|metal|glossy) )?([a-z]+(?:[ -][a-z]+){{0,3}})', t)) and (rgb := shade(m[2])) and set(re.findall('[a-z]+', m[2])) & set(SHADES):
         return dict(action='material', color=m[2], finish=(m[1] or '').strip(), rgb=rgb)
-    t = numbers(t)
+    t = numbers(t, moving=re.match(rf'{MOVE} ', t))
     if m := re.fullmatch(rf'extrude (?:(?:the )?(top) face(?: up)?|(?:this|that|the selected) face|{THING})(?: by)? ({N}) ?({UNIT})?', t):
         return dict(action='extrude', top=bool(m[1]), **distance(m[2], m[3])) if float(m[2]) else None
     if m := re.fullmatch(rf'bevel(?: ({THING}|(?:this|that|the selected) edge|(?:these|those|the selected) edges))?(?: (?:by )?({N}) ?({UNIT})?)?(?: (?:with )?(\d+) segments?)?', t):
