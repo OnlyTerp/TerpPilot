@@ -304,7 +304,7 @@ class NativeProof(unittest.TestCase):
 
 
 class Fallback(unittest.TestCase):
-    def run_order(self, goal, *, focused=True, disk=None, shown=None, line=1, answer='{}', intent='{"kind":"one","target":"change"}', reads=None, approve=None, write=None):
+    def run_order(self, goal, *, focused=True, disk=None, shown=None, line=1, answer='{}', intent='{"kind":"one","target":"change"}', reads=None, approve=None, write=None, then=None):
         planned = []
         def ask(text, on_text=None, picture=None):
             planned.append(text)
@@ -344,6 +344,8 @@ class Fallback(unittest.TestCase):
         with patch.object(codewindow, 'Editor', return_value=editor), patch.object(openfile, 'of', return_value=file), patch.object(openfile, 'note', return_value=''), \
                 patch('gaming.closed', return_value=False), patch('handover.above', return_value=False):
             result = me.run(goal, window, 1, Box(describe=lambda w: '', current=lambda: window), [])
+            if then:
+                result = result, me.run(then, window, 1, Box(describe=lambda w: '', current=lambda: window), [])
         return planned, result
 
     def test_scope_is_decided_from_the_request_and_file_before_a_paste(self):
@@ -484,6 +486,15 @@ class Fallback(unittest.TestCase):
                 me.code_question, me.past.job = asked, 7
                 self.assertIsNone(codeintent.reply(me, editor.window, said))         # he went on to something else
             self.assertEqual(len(writes), 1)
+
+    def test_the_whole_way_of_a_question_and_its_answer(self):
+        text = 'hint = "Old words"\nname = "Old words"\n'
+        for then, right in (('without', 'Come in'), ('Come in please.', 'Come in please'), ('The second one', 'Come in please')):
+            writes = []
+            _, (asked, done) = self.run_order('The hint here should say Come in please', shown=text, intent='{"kind":"one","target":"the hint"}', answer='{"old":"hint = \\"Old words\\"","new":"hint = \\"Come in\\""}',
+                                              approve=lambda *a: True, write=lambda a, b: writes.append(b) is None, then=then)
+            self.assertEqual((asked['status'], asked['say']), ('ask', 'Should it say “Come in”, or “Come in please”?'))
+            self.assertEqual((done['status'], writes), ('done', [text.replace('Old words', right, 1)]), then)
 
     def test_a_request_that_shares_words_with_the_file_gets_a_second_look(self):
         text = 'EVERY_MINUTES = 20\nKEEP_DAYS = 7\n'
