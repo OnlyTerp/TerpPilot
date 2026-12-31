@@ -96,7 +96,7 @@ class Gate(unittest.TestCase):
         game = "Put the crate from Blender into my game"
         save, copy = door.Given(do="engine", act="save"), door.Given(do="blender", words="export a dark green copy of Crate 1.5 meters tall as glb")
         def me(order, clean=True, unsaved="Main.tscn"):
-            pilot = Fake(order=order, goal=order, guest=False, steps=[])
+            pilot = Fake(order=order, goal=order, guest=False, steps=[], host=Fake(addons=dict(engine=Fake(only_ours=lambda: True))))
             made.of(pilot).clean, made.of(pilot).unsaved = clean, unsaved
             return pilot
         self.assertIsNone(mandate.asks(me(game), save))

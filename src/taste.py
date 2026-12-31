@@ -67,7 +67,7 @@ def step(before, text, window):
     if not t or not before or window is None:
         return None
     app = str(getattr(window, "app", "") or "").casefold()
-    if app.startswith(("godot", "blender", "explorer")) and before.do == "engine" and before.node:          # he may still have the program in front that it came from
+    if app.startswith(("godot", "blender")) and before.do == "engine" and before.node:          # he may still have the program in front that it came from
         if t.what == "size":
             return dict(do="engine", act="size", of=before.node, times=t.times, stands=True)
         if t.what == "loudness" and before.kind.startswith("AudioStreamPlayer"):

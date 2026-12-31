@@ -70,7 +70,8 @@ class Addon:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
-            if words == "export selection for game" or re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)', words):          # whom it is about stands in his words
+            tail = re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)(?:,(.*))?', words)
+            if words == "export selection for game" or tail and (re.search(r'(?i)\b(?:keep\w*|same|own)\b', tail[1] or '') or not re.search(rf'(?i)\b(?:{COLOR})\b', tail[1] or '')):          # whom it is about and how big stands in his words
                 target = transfer(order)
                 if not target:
                     raise RuntimeError('His words name no selection for a game. For one object "list the objects", then "export a copy of NAME 1.5 meters tall as glb".')

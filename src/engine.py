@@ -936,7 +936,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         """How "undo that" takes this one back: only while it is still the last thing done there."""
         if "history" not in d:
             return
-
+        self.job().step = d["step"]
         folder = str(getattr(e, "folder", "Godot"))
         receipt = dict(op="godot", pid=e.pid, folder=folder, history=d["history"], step=d["step"]) if getattr(e, "pid", None) else None
         undo.note(self.host, "other", what, lambda: self.reverse(e, d, what), group="scene", place=folder, independent=True, receipt=receipt)
@@ -1538,9 +1538,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         old, before = "", {x["name"]: x for x in self.job() if x["kind"] == "node" and x.get("sheet")}
         if not into:                            # he changed his mind about the one this job made: it is changed, and no second one lies on top
             into = next((n for n in look["nodes"] if n["path"] in before and inside(n) and (before[n["path"]]["sheet"] == path or flat(self.title(n, look)) == flat(name))), None)
-            if into and before[into["path"]]["sheet"] == path and not gameparts.besides(self.words_()):
+            if into and before[into["path"]]["sheet"] == path and self.again(before[into["path"]]):
                 animation = before[into["path"]].get("animation") or animation
-        alone = not gameparts.besides(self.words_())
+        alone = not gameparts.besides(self.words_()) and (not into or into["path"] not in before or self.again(before[into["path"]]))
         if into and into["path"] in before and alone:
             old = before[into["path"]].get("animation") or ""
         atlas = dict(path=path, columns=cols, rows=rows, first=first, count=count, pingpong=reverse, fps=fps, loop=loop, animation=animation, frames=order_ or [])
@@ -1571,7 +1571,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         plans = [self.plan_add(e, s, look, initial) for s in steps]
         for s, (request, _, _) in zip(steps, plans, strict=True):
             self.spot(s, look, request["scene"] or "")
-        old = self.older(look, plans[0][0]) if len(plans) == 1 and not initial else None
+        self.fresh_enough(plans[0][0] if len(plans) == 1 else {})
+        old = self.older(e, look, plans[0][0]) if len(plans) == 1 and not initial else None
         if old and not self.host.approve(f"Put the new {self.title(old, look)} in place of the older one in {Path(look['scene']).stem or 'this scene'}", f"{Path(old['scene']).name} goes out of this scene. The file stays in the project."):
             raise Declined("I left the older one as it is")
         if len(plans) == 1:
@@ -1610,6 +1611,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     b = self.settle(e, group["made"][0], {**s, "ground": True} if self.on_floor(s, request["scene"], group["made"][0], look) else s)
                 except Trouble as why:
                     if any(s.get(k) for k in ("ground", "beside", "upon", "size", "position")):
+                        self.job().note("node", group["made"][0], half=True)
                         raise Trouble(f"{group['made'][0]} is in the scene now, but its place is not done: {why}")
                     b = {}                      # an older helper cannot measure, and nothing about its place was asked
                 self.keep(e, b, "its place")
@@ -2010,7 +2012,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("Godot did not confirm saving the current scene")
         self.job().unsaved = ""
         now = self.look(e)
-        self.stored = (getattr(e, "pid", None), now["scene"], now.get("step")) if not all_scenes and now.get("scene") == saved.get("scene") else None
+        self.stored = (getattr(e, "pid", None), now["scene"], now.get("step"), now.get("top")) if not all_scenes and now.get("scene") == saved.get("scene") else None
         names = saved.get("saved", {}) if all_scenes else {saved["scene"]: saved.get("sha", "")}
         if not names or set(names) - set(old) or all_scenes and set(opened) != set(old):
             undo.note(self.host, "other", "I can't put every scene saved by Godot back on disk.")

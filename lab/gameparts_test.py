@@ -193,11 +193,17 @@ class End(Case):
         pilot = Fake(guest=False, steps=[1], goal="Put the crate from Blender into my game, reddish brown")
         for words in ("list the objects", "export a reddish brown copy of Crate as glb"):
             made.meant(pilot, dict(do="blender", words=words))
-        with self.assertRaisesRegex(Trouble, "gets a copy"):
-            made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))
-        made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))           # he may want both, and the planner has read his words again
+        for _ in range(3):
+            with self.assertRaisesRegex(Trouble, "gets a copy"):
+                made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))
+        self.addCleanup(made.opened, [])
+        made.opened(["Ward", "Teddy"], other=True)                                              # only a name of the open scene speaks for the game: he may mean Blender after all
+        pilot = Fake(guest=False, steps=[1], goal="Make the teddy twice as big")
+        with self.assertRaises(Trouble):
+            made.meant(pilot, dict(do="blender", words="scale this by 2"))
+        made.meant(pilot, dict(do="blender", words="scale this by 2"))
         made.meant(Fake(guest=False, steps=[1], goal="Make this cube red"), dict(do="blender", words="make this red"))
-        for goal in ("In Blender, make the crate twice as big for my game", "Make the crate in my game's Blender file bigger, just in the Blender file", "Now make it bigger, only in Blender, the game can wait"):
+        for goal in ("In Blender, make the crate twice as big for my game", "Make the crate in my game's Blender file bigger, just in the Blender file", "Now make it bigger, only in Blender, the game can wait", "Make the crate red in Blender and put it into my game"):
             made.meant(Fake(guest=False, steps=[1], goal=goal), dict(do="blender", words="scale this by 2"))
         with self.assertRaises(Trouble):                                                    # where it was made is not where it is changed
             made.meant(Fake(guest=False, steps=[1], goal="The crate I made in Blender is too big for my game, shrink it"), dict(do="blender", words="scale this by 0.5"))
@@ -260,6 +266,52 @@ class End(Case):
         self.assertEqual([x["name"] for x in made.of(pilot)], ["Lion.glb"])
         self.assertEqual([x["path"] for x in made.of(pilot).file("lion")], [str(out / "Lion.glb")])          # so the next step finds it by its name
 
+    def test_two_in_one_order_are_two_and_a_change_of_mind_is_one(self):
+        def second(order, more="", name="barrel", half=False):
+            eng, pilot = self.parts(order)
+            job = eng.job()
+            job.note("node", "A", of=f"{name}.glb", half=half)
+            pilot.goal = (order + " " + more).strip()
+            eng.host.goal = pilot.goal
+            made.of(pilot).note("node", "B", of=f"{name}.glb")
+            gone = []
+            eng.look = lambda e: dict(nodes=[node("A"), node("B")])
+            eng.instead_of(Fake(ask=lambda what, nodes: gone.extend(nodes) or {}), f"res://models/{name}.glb", "B")
+            return gone
+        for order in ("Put barrel.glb next to the house and barrel.glb next to the well", "Put a barrel by the door and a barrel by the window", "Put a barrel by the gate, then another at the pond", "Put barrels by the door and the window",
+                      "Put a barrel in each corner"):
+            self.assertEqual(second(order), [], order)
+        self.assertEqual(second("Put a barrel by the door", "Also put one by the window"), [])
+        self.assertEqual(second("Put a barrel by the door and a barrel by the window", "Actually, make the music quieter"), [])
+        self.assertEqual(second("Put the barrel by the door", "Actually, make it two metres tall"), ["A"])
+        self.assertEqual(second("Put the barrel by the door"), ["A"])                           # the planner's second try
+        self.assertEqual(second("Put a barrel by the door and a barrel by the window", half=True), ["A"])          # that one had failed
+
+    def test_nothing_of_his_is_saved_along(self):
+        eng, pilot = self.parts("Put the teddy from Blender into my game scene")
+        pilot.order, pilot.host = pilot.goal, eng.host
+        eng.host.addons["engine"] = eng
+        now = dict(scene="res://Ward.tscn", step=1, top="")
+        save = dict(do="engine", act="save")
+        with patch.object(engine, "editors", lambda: [Fake(engine="godot", pid=7, ready=lambda: True, ask=lambda *a: now)]):
+            def ours(step=2):
+                eng.changed(Fake(pid=7), dict(now))
+                now.update(step=step, top="Add Teddy (TerpPilot)")
+                eng.job().step = step
+            ours()
+            self.assertTrue(made.saves(pilot, save))
+            for order in ("leave the saving to me", "I'll save it myself", "I want to look at it before anything is saved", "just to try it, then take it out again", "not saved yet please", "ask me before you save", "without saving"):
+                pilot.goal = f"{pilot.order}, {order}"
+                self.assertFalse(made.saves(pilot, save), order)
+            pilot.goal = pilot.order
+            now.update(step=3, top="Move Wall")                                                # he did something himself
+            self.assertFalse(made.saves(pilot, save))
+            ours(4)                                                                             # and a later change of ours does not hide it
+            self.assertFalse(made.saves(pilot, save))
+            pilot.made, now["step"], now["top"], eng.stored = None, 5, "Move Wall", (7, "res://Ward.tscn", 5, "Add Teddy (TerpPilot)")
+            ours(6)                                                                             # the same number as at our last save, but he took one back and made another
+            self.assertFalse(made.saves(pilot, save))
+
     def test_a_new_export_takes_the_place_of_the_older_one(self):
         for name in ("Teddy-349e25.glb", "models/Teddy-65300566.glb", "Teddy-349e25_2.glb", "res://a/teddy.glb"):          # as both ways out of Blender name it
             self.assertEqual(gameparts.Parts.thing(name), "teddy")
@@ -269,14 +321,20 @@ class End(Case):
         old = node("Teddy", "Node3D", scene="res://models/Teddy-349e25.glb")
         look = dict(nodes=[node(".", "Node3D"), old, node("Crate", "Node3D", scene="res://models/Crate.glb")], root="Ward", chosen=[])
         request = dict(scene="res://models/Teddy-aaaaaa.glb", count=1)
-        self.assertEqual(eng.older(look, request), old)
-        self.assertIsNone(eng.older(look, dict(request, count=2)))
-        self.assertIsNone(eng.older(dict(look, nodes=look["nodes"] + [dict(old, path="Teddy2")]), request))          # which one?
-        self.assertIsNone(eng.older(dict(look, nodes=[dict(old, script="res://bear.gd")]), request))
+        inside = dict(his=[], groups=0)
+        eng.near, helper = None, Fake(ask=lambda what, **k: dict(inside))
+        self.assertEqual(eng.older(helper, look, request), old)
+        inside.update(his=["HitBox", "Growl"])
+        with self.assertRaisesRegex(Trouble, "HitBox, Growl"):                               # his own nodes would go with it
+            eng.older(helper, look, request)
+        inside.update(his=[])
+        self.assertIsNone(eng.older(helper, look, dict(request, count=2)))
+        self.assertIsNone(eng.older(helper, dict(look, nodes=look["nodes"] + [dict(old, path="Teddy2")]), request))          # which one?
+        self.assertIsNone(eng.older(helper, dict(look, nodes=[dict(old, script="res://bear.gd")]), request))
         for words in ("Put another teddy into the game", "Put the teddy into the game too."):
             eng, pilot = self.parts(words)
             made.of(pilot).note("file", "Teddy-aaaaaa.glb", path="x", of="Teddy")
-            self.assertIsNone(eng.older(look, request), words)
+            self.assertIsNone(eng.older(helper, look, request), words)
 
     def test_the_end_is_held_against_the_list(self):
         pilot = Fake(guest=False, steps=[1, 2], goal="Put the crate from Blender into the game")

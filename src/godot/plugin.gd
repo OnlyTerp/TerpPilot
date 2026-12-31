@@ -248,7 +248,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
-	return {scene = root.scene_file_path if root else "", step = _step(root) if root else 0, opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
+	return {scene = root.scene_file_path if root else "", step = _step(root) if root else 0, top = _top(root) if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
 		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
@@ -315,6 +315,24 @@ func _after(n: Object) -> Dictionary:
 func _step(root: Node) -> int:
 	var r = get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(root))
 	return r.get_version() if r else 1
+
+
+## The name of the last change. Ours all end the same way, so a number that he brought back by undoing one and doing another is told apart.
+func _top(root: Node) -> String:
+	var r = get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(root))
+	return str(r.get_current_action_name()) if r else ""
+
+
+## What he put under this node in this scene himself. What came with an imported model belongs to that model.
+func do_inside(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node)
+	var his := []
+	if n:
+		for x in n.find_children("*", "", true, false):
+			if x.owner == root and not str(n.get_path_to(x)) in ["Solid", "Solid/Bounds"]:
+				his.append(str(x.name))
+	return {his = his, groups = n.get_groups().filter(func(g): return not str(g).begins_with("_")).size() if n else 0}
 
 
 func _with(a: Dictionary, b: Dictionary) -> Dictionary:          # Godot 4.2 has no merged()

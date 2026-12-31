@@ -449,8 +449,7 @@ class Parts:
                 raise Trouble("On a key, a jump or a touch by one body I can start a sound of an AudioStreamPlayer. For an animation or a player in space change the script of the body: file read, then file change")
             script = self.event_script(e)
         trigger = f"{on['path'] if on else ''} {event or action}"
-        mine = [x for x in self.job() if x["kind"] == "node" and x.get("trigger") and x["name"] in by and (x["trigger"] == trigger or paths and x.get("sounds") == paths)
-                and not besides(self.words_())]
+        mine = [x for x in self.job() if x["kind"] == "node" and x.get("trigger") and x["name"] in by and (x["trigger"] == trigger or paths and x.get("sounds") == paths) and self.again(x)]
         under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
         name = say.named(str(s.get("name") or "")) and self.nice(s["name"]) if s.get("name") else self.nice(Path(paths[0]).stem if paths else "Sound")
         olds = [(dict(x), x["name"]) for x in mine]
@@ -505,10 +504,8 @@ class Parts:
         rows, leaf = self.job(), lambda x: str(x).rsplit("/", 1)[-1]
         of = {leaf(x["name"]): x.get("of") for x in rows if x["kind"] == "file" and x.get("of") and not str(x["name"]).startswith("res://")}
         thing = of.get(leaf(scene)) or leaf(scene)
-        if besides(self.words_()):
-            return ""
         now = {n["path"] for n in self.look(e)["nodes"]}
-        old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and thing in (of.get(x.get("of")), x.get("of"))]
+        old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and thing in (of.get(x.get("of")), x.get("of")) and self.again(x, retry=True)]
         if not old:
             return ""
         d = self.take_out(e, [x["name"] for x in old])
@@ -537,13 +534,18 @@ class Parts:
         have = {self.thing(f) for f in engine.files(every[0].folder) if f.casefold().endswith((".glb", ".gltf")) and not f.startswith("addons/")}
         return [n for n in names if n and self.thing(n + ".glb") in have]
 
-    def older(self, look, request):
+    def older(self, e, look, request):
         """The node with an earlier export of the same object, if there is just one: he changed it in Blender, and the game gets the new one in its place."""
         scene, mine = request["scene"], {x["name"] for x in self.job() if x["kind"] == "node"}
         if request["count"] != 1 or not any(x.get("of") and not x["name"].startswith("res://") and self.thing(x["name"]) == self.thing(scene) for x in self.job() if x["kind"] == "file") or besides(self.words_()):
             return None
         old = [n for n in look["nodes"] if n.get("scene") and n["path"] not in mine | {"."} and n["scene"].casefold().endswith((".glb", ".gltf")) and n["scene"] != scene and self.thing(n["scene"]) == self.thing(scene)]
-        return old[0] if len(old) == 1 and not old[0].get("script") and not self.linked(look, old[0]) else None
+        if len(old) != 1 or old[0].get("script") or self.linked(look, old[0]):
+            return None
+        his = e.ask("inside", node=old[0]["path"])
+        if his.get("his") or his.get("groups"):          # what he put into it would go with it
+            raise Trouble(f"an older {self.title(old[0], look)} stands there with things of his in it: {', '.join(his['his'][:4]) or 'its groups'}. Nothing was added. Ask him whether that one goes, or whether both stay")
+        return old[0]
 
     def in_place_of(self, e, look, old, path, s):
         """The new model stands where the older one stood, unless he said another place, and has its name."""
@@ -570,7 +572,7 @@ class Parts:
         now = {n["path"] for n in self.look(e)["nodes"]}
         said = ""
         for path, row in before.items():
-            if row["sheet"] != sheet or path == self.it[0] or path not in now:
+            if row["sheet"] != sheet or path == self.it[0] or path not in now or not self.again(row):
                 continue
             self.keep(e, self.take_out(e, [path]) if row.get("own") else e.ask("unframe", node=path), "the first animation")
             self.job().remove(row)
@@ -651,7 +653,7 @@ class Parts:
         if not places:
             return "", False
         if len(places) > 1 or not re.match(r"(?i)(next to|beside|near|close to) ", places[0][0]):
-            raise Trouble("Name one thing to stand the model next to")
+            raise Trouble('Here a model only stands beside one thing. For under a node or on top of one: engine add with "to" or "upon" and that node, "ground":true')
         return places[0][0], False
 
     def do_place_model(self, e, s):
@@ -682,6 +684,9 @@ class Parts:
         self.do_add(e, step)
         if self.halt or order != self.direct_order():
             raise Trouble("The request changed before saving the level")
+        if made.holds(order) and not re.search(r"(?i)\bsave (?:it|that|the (?:scene|level|game))\b", order):
+            self.job().unsaved = ""             # nobody reminds the planner of it
+            return f"{row['of']} is in the open scene now. It is not saved: he decides that."
         return self.do_save(e, {})
 
     @staticmethod
@@ -699,6 +704,8 @@ class Parts:
                 or any(type(x) is not bool for x in (solid, kit)) or not isinstance(walk, str)):
             raise Trouble("Use the exact GLB just exported from Blender")
         order = self.direct_order() or ""
+        if not (solid or walk or kit) and (s.get("upon") or s.get("to") not in (None, "", ".", look["root"])):
+            return {}                           # under or on top of a node he named: placed as any other model
         place, along = self.model_place(order)
         if not re.search(r"(?i)\b(?:into|bring|add|place|drop|put|park|stick|pop|plop|plant|throw|toss|import|level|project|scene|map|in my game|w)\b", order) and not place:
             raise Trouble("Exporting a file does not put it in a scene. Ask to place it in the level")
@@ -779,10 +786,48 @@ class Parts:
         text = re.sub(r"\ban? (?:metre|meter)", "1 meter", re.sub(r"\bhalf an? ", "0.5 ", re.sub(r"(\d+) and a half", lambda m: m[1] + ".5", re.sub(r"(\d+) point (\d+)", r"\1.\2", text))))
         return [float(m[1]) / (100 if m[2].startswith("c") else 1) for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?) ?-?(cm|centimet(?:er|re)s?|m|met(?:er|re)s?|units?)\b", text)]
 
+    @staticmethod
+    def is_ours(look):
+        """Is the last change in this scene one of TerpPilot's? He may have changed something himself in between."""
+        return str(look.get("top") or "").endswith("(TerpPilot)")
+
+    def only_ours(self):
+        """Is the open scene as this job left it, with nothing of his in it that is not stored?"""
+        import engine
+        every = engine.editors()
+        try:
+            look = every[0].ask("look", 1) if len(every) == 1 and every[0].engine == "godot" and every[0].ready() else {}
+        except (Trouble, OSError):
+            return False
+        job = self.job()
+        return bool(look and job.clean and job.step == look.get("step") and self.is_ours(look) and str(look.get("scene") or "").rsplit("/", 1)[-1] == job.unsaved)
+
+    def again(self, row, retry=False):
+        """Does a step take the place of this one of the same job? When he said something about it since. Two in one order are two.
+        retry: without a new word of his it can also be the planner's second try, if his order leads to one of them only."""
+        order, more = self.direct_order() or self.words_(), made.since(self.host.terppilot, row)
+        if not more:
+            name = self.thing(str(row.get("of") or row["name"]))
+            return bool(row.get("half")) or retry and not (besides(order) or re.search(r"(?i)\b(?:each|every)\b", order) or len(made.PLACE.findall(order)) > 1
+                                                           or len(re.findall(rf"(?i)\b{re.escape(name)}\b", order)) > 1 or re.search(rf"(?i)\b{re.escape(name)}e?s\b", order))
+        if besides(more):
+            return False
+        names = set(made.cut(" ".join(str(row.get(k) or "") for k in ("name", "of", "sheet", "plays", "trigger"))))
+        return bool(re.search(r"(?i)\b(?:it|that|this|them|one|instead|rather)\b", more) or {w for w in names if len(w) > 2 and not w.isdigit()} & made.spoken_of(more))
+
+    def fresh_enough(self, request):
+        """He spoke of the size or the colour after this copy came out of Blender: then it is the wrong one. Said once."""
+        leaf = str(request.get("scene") or "").rsplit("/", 1)[-1]
+        row = next((x for x in self.job() if x["kind"] == "file" and x["name"].rsplit("/", 1)[-1] == leaf and x.get("of") and not x["name"].startswith("res://")), None)
+        more = made.since(self.host.terppilot, row) if row and not row.get("told") else ""
+        if re.search(r"(?i)\b(?:sizes?|met(?:re|er)s?|cm|tall|wide|high|big\w*|small\w*|large\w*|colou?r\w*|half|double|twice|percent|red|green|blue|yellow|orange|white|black|purple|pink|brown|gr[ae]y|silver|gold)\b", more):
+            row["told"] = True
+            raise Trouble(f"he spoke again after {leaf} came out of Blender: \"{more[-90:]}\". If that is about its size or colour, export it again. Else send the same step")
+
     def changed(self, e, look):
         """The scene differs from its file now. look: from before that. One that nobody had changed since it was opened, or since this program saved it, holds nothing of his that is not stored."""
         if not self.job().unsaved:
-            self.job().clean = bool(look.get("scene")) and (look.get("step") == 1 or (getattr(e, "pid", None), look["scene"], look.get("step")) == self.stored)
-        elif self.job().unsaved != str(look.get("scene") or "").rsplit("/", 1)[-1]:
+            self.job().clean = bool(look.get("scene")) and (look.get("step") == 1 or self.is_ours(look) and (getattr(e, "pid", None), look["scene"], look.get("step"), look.get("top")) == self.stored)
+        elif self.job().unsaved != str(look.get("scene") or "").rsplit("/", 1)[-1] or not self.is_ours(look):
             self.job().clean = False
         self.job().unsaved = str(look.get("scene") or "the open scene").rsplit("/", 1)[-1]

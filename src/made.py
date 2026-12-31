@@ -66,12 +66,14 @@ class Made(list):
     sent = False                        # was the planner sent from a script to the step of Blender already
     last = None                         # the node the last change was about, and its kind
     kept = False                        # was the planner told that a copy goes into the game and his Blender scene stays as it is
+    step = 0                            # where the history of the scene stood after the last change of this job
     sent_back = False                   # was the planner told that the game does not have what he changed in Blender
     unsaved = ""                        # the scene that was changed and not saved since
     summary = ""                        # a measured result from a part, after a verified save
 
     def __init__(self, *some):
         super().__init__(*some)
+        self.said = 0                   # how much he had said when a thing was made, in letters of his order: see since()
         self.edits = []                 # what was changed in Blender itself: when, and the object by its name if Blender said it
         self.ranges = set()             # the sheets for which the planner was told once that a later range replaces the first
 
@@ -88,7 +90,7 @@ class Made(list):
         return (self.summary + " " + (say or "")).strip()
 
     def note(self, kind, name, **facts):
-        facts = {k: v for k, v in facts.items() if v not in (None, "")}
+        facts = {k: v for k, v in facts.items() if v not in (None, "")} | dict(said=self.said)
         old = next((x for x in self if (x["kind"], x["name"]) == (kind, name)), None)
         if old:
             old.update(facts)
@@ -116,7 +118,13 @@ def of(pilot):
     """The list of the job that runs. A job that goes on after a question keeps its own."""
     if not isinstance(getattr(pilot, "made", None), Made):
         pilot.made = Made()
+    pilot.made.said = len(str(getattr(pilot, "goal", "") or ""))
     return pilot.made
+
+
+def since(pilot, row):
+    """What he added to his order after this was made. A later step takes the place of an earlier one only for that: "a barrel by the door and a barrel by the window" are two."""
+    return str(getattr(pilot, "goal", "") or "")[row.get("said", 0):].strip()
 
 
 class Before:
@@ -166,8 +174,8 @@ def meant(pilot, step):
         bare = re.sub(r"(?i) for godot\b", "", said)
         step["words"] = re.sub(r"(?i)\bas glb\b", "as glb for godot", bare, count=1) if not pilot.guest and crosses(getattr(pilot, "goal", "")) else bare
     elif step.get("do") == "blender" and step.get("words") and not pilot.guest and not of(pilot).kept and crosses(goal := str(getattr(pilot, "goal", "") or "")) and not HIS_FILE.search(goal) and not LEAVES_IT.match(str(step["words"])):
-        of(pilot).kept = True               # once: he may want both
-        raise Trouble("the game gets a copy, his Blender scene stays: " + COPY + ". Does he want his Blender file changed, send it again")
+        of(pilot).kept = not GAME.search(goal)          # only a name of the open scene says that it is about the game: then he may mean Blender after all, and the second try goes through
+        raise Trouble("the game gets a copy, his Blender scene stays: " + COPY + (". If he means his Blender file, send it again" if of(pilot).kept else ""))
 
 
 def heard(pilot, step, back):
@@ -236,7 +244,7 @@ def missing(ending, pilot, sent_on):
     transfer = any(x.get("model") == "Godot" for x in some) and not re.search(r"(?i)\bexport\b", goal)
     if (transfer or crosses(goal)) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
         return f"{', '.join(left)} was made for the game and is in no scene yet. Bring it in with engine add, scene true, under the node he named. If he did not want that, end the same way again"
-    if some.unsaved and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without) sav", goal):
+    if some.unsaved and not (holds(goal) and not re.search(r"(?i)\b(?:and|then) save (?:it|that|the (?:scene|level|game)|everything)\b", goal)):
         return f'{some.unsaved} is changed but not saved, so the game does not have it yet: {{"do":"engine","act":"save"}}, then end the same way again'
     return ""
 
@@ -261,11 +269,19 @@ def only_in_blender(pilot):
     return list(dict.fromkeys(name for at, name in reversed(some.edits) if at > sent.get(name, 0)))
 
 
+HOLDS = re.compile(r"(?i)\b(?:un)?sav\w*|\bstor(?:e|ed|ing)\b|\b(?:ask|check with|tell|show|wait for) me\b|\bbefore (?:you|anything|it)\b|\bfirst look|\blook at (?:it|that) (?:first|before)\b|\bpreview\b|\b(?:just|only) (?:to )?(?:try|test|see|look)\b|\btry (?:it )?out\b|\btempor\w+|\bfor (?:a moment|now)\b|\b(?:take|put) (?:it|that|them|this) (?:back|out|away)\b|\bundo\b|\bspeicher\w*|\bguard\w*|\benregistr\w*|\bsalv\w*")
+
+
+def holds(goal):
+    """Does he say anything himself about saving, or that it is only a try? Then nothing is saved on the strength of the job."""
+    return bool(HOLDS.search(str(goal or "")))
+
+
 def saves(pilot, step):
     """Is saving part of what he ordered? He wants something of his in the game, this job put it into the open scene, and nothing unsaved of his own goes along with it."""
-    some = of(pilot)
+    some, engine = of(pilot), (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("engine")
     return bool(step.get("do") == "engine" and not step.get("all_scenes") and some.unsaved and some.clean and not pilot.guest and crosses(getattr(pilot, "order", ""))
-                and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without|never) sav", str(getattr(pilot, "goal", ""))))
+                and not holds(getattr(pilot, "goal", "")) and hasattr(engine, "only_ours") and engine.only_ours())
 
 
 def behind(pilot):
@@ -311,7 +327,7 @@ BESIDE = re.compile(r"\bexport_(?:scene|mesh)\b|\bwm\.\w+_export\b|\bwrite_still
 WANTS_FILE = re.compile(r"(?i)\b(?:export|save|keep|write|store)\b[^.;!?]*\b(?:glb|gltf|fbx|obj|file|copy|backup|folder|desktop|documents|downloads)\b")
 LEAVES_IT = re.compile(r"(?i)\s*(?:export|list|show|tell|check|inspect|render|preview|what|which|how|undo|switch|(?:front|back|top|bottom|left|right) view|build|create|design|sculpt|model|generate|add|make (?:me )?(?:an?|some|two|three|\d+))\b")
 COPY = '{"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size or colour as he said'
-HIS_FILE = re.compile(r"(?i)^\W*(?:(?:and|now|ok(?:ay)?|please|hey|so|then)\W+)*in (?:my |the )?blender\b|\b(?:just|only) in (?:my |the )?blender\b|\b(?:change|edit|keep|save)\b[^.;!?]*\bblender (?:file|scene)\b")          # "In Blender, make the teddy bigger"
+HIS_FILE = re.compile(r"(?i)^\W*(?:(?:and|now|ok(?:ay)?|please|hey|so|then)\W+)*in (?:my |the )?blender\b|\b(?:just|only) in (?:my |the )?blender\b|\b(?:change|edit|keep|save)\b[^.;!?]*\bblender (?:file|scene)\b|\b(?:make|scale|resize|shrink|paint|colou?r|rotate|turn|rename|bevel) (?!sure)(?:(?!\b(?:made|built|modell?ed|drew|have)\b)[^.;!?])*\bin (?:my |the )?blender\b")          # "In Blender, make the teddy bigger"
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 
 
