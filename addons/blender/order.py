@@ -319,7 +319,7 @@ def subject(order, design, catalog, again):
     every = [(end, model, word) for _, end, model, word in said(text)]
     if not every and not design.get('new') and design.get('arrange') != 'square' and not again:
         raise ValueError(f"No model is called what he asked for. If {', '.join(map(str, models))} really is that thing, give the same answer again. Otherwise build it under new.")
-    phrase = re.search(r"\b(?:make|create|build|model|sculpt|design|craft|generate|need|needs|want|like|love|produce|have|get|give me|forge)\b (?:me |us )?(.*?)(?:,| with\b| that\b| which\b| in\b| for\b| on\b| whose\b| having\b| and\b| made\b|;|$)", text)
+    phrase = re.search(r"\b(?:make|create|build|model|sculpt|design|craft|generate|need|needs|want|like|love|produce|have|get|give me|forge)\b (?:me |us )?(.*?)(?:,| with\b| that\b| which\b| in\b| for\b| on\b| whose\b| having\b| and\b| made\b| lying\b| standing\b| resting\b|;|$)", text)
     if phrase and (heads := [(end, model, word) for end, model, word in every if phrase.start(1) < end <= phrase.end(1)]):
         _, model, word = max(heads)
         # A compound name can describe a different object, not a stock model plus an accessory.

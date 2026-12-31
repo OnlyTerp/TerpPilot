@@ -629,6 +629,8 @@ state["catalog"] = dict(CATALOG, chair=dict(kinds=dict(wood=[.5, .4, 1]), colors
 said, design = wish("Make a rocking chair with curved runners", special, "OK")
 assert "rocking chair" in said and design["new"][0]["name"] == "rocking chair"
 state["catalog"] = CATALOG
+said, design = wish("Make a glove lying palm-up", dict(new=[dict(name="glove", parts=["palm:box 445522 0 0 .02 .11 .18 .04"])]), "OK")
+assert "glove" in said and not design.get("items"), "a word in the pose isn't another subject"
 brush = dict(new=[dict(name="paint brush", parts=["shaft:beam 866134 0 0 .1 0 0 .6 .04 .02", "collar:ring 555555 0 0 .1 .08 .08 .02 rx=90", "bristles:box aabbcc 0 0 .05 .06 .03 .14 30 0 0 0"])])
 said, design = wish("Make a pair of paint brushes", brush, "OK")
 shaft, collar, bristles = design["new"][0]["parts"]
