@@ -510,6 +510,8 @@ class Editor:
             def check():
                 self.me.check()
                 self.me.person_working(self.window)
+                if shows() == value and value != said:
+                    return                      # the next digit. Before Enter it is also looked up what has the cursor
                 el = self.root.FindFirst(4, self.focus)
                 if shows() != value or not el or el.CurrentControlType not in (50004, 50007):
                     raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
@@ -525,14 +527,13 @@ class Editor:
             return got
         self.key('ctrl+g', opens)
         box = until(self.box)
-        said = ':'
+        said, now = f':{line}', ':'
         for sign in str(line):
-            self.window.chord(sign, stay=holds(said))
-            said += sign
-            until(lambda: shows() == said)
+            self.window.chord(sign, stay=holds(now))
+            now += sign
+            until(lambda: shows() == now)
         self.window.chord('enter', stay=holds(said))
         until(lambda: self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1') and not self.box())
-        self.guard()
         self.loose = had
 
     def back_to(self, line):
