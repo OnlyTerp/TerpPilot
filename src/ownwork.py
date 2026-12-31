@@ -1,6 +1,7 @@
 """What a job made for itself, and what it made for him.
 
-A script that finds the first note, a table in between: that lies in TerpPilot's own scratch folder and is gone when the job is over, also after a stop, a failure or a new start of the program.
+A script that finds the first note lies in TerpPilot's own scratch folder and is gone when the job is over, also after a stop, a failure or a new start of the program.
+Only what TerpPilot wrote there itself: what a script or a command made, moved or copied there stays, because it can be his only copy of something.
 In his folders nothing is ever taken away by itself: what a command left there is named at the end, and it goes to the Recycle Bin only after his yes.
 
 A list of what was made, each with its path, its time and the hash of what is in it. Only what stands in this list and is still exactly as it was made is ever taken away, into the Recycle Bin. Where there is none, it stays.
@@ -60,7 +61,9 @@ def files(folder, skip=()):
 
 class Made:
     def __init__(self, folder):
-        self.book, self.rows = Path(folder) / "made.json", []
+        """folder: the scratch folder as it is called, not where a link would lead."""
+        self.door = Path(folder)
+        self.book, self.rows = self.door / "made.json", []
         try:
             rows = json.loads(self.book.read_text("utf-8"))
             self.rows = [dict(path=str(r["path"]), stamp=list(r["stamp"]), job=str(r["job"]), mine=r["mine"] is True) for r in rows]
@@ -79,7 +82,7 @@ class Made:
                 self.book.unlink(missing_ok=True)
 
     def note(self, path, job, mine):
-        """After it was made or changed by this job. mine: it is only a tool or a step in between."""
+        """After it was made or changed by this job. mine: TerpPilot itself wrote it into the scratch folder."""
         path, now = str(path), stamp(path)
         self.rows = [r for r in self.rows if r["path"] != path]
         if now:
@@ -87,10 +90,12 @@ class Made:
         self.save()
 
     def inside(self, path):
-        """Does it really lie in the scratch folder, also when a folder on the way is a link?"""
+        """Does it really lie in the scratch folder? Nothing is reached through a link or a junction, neither a folder on the way nor the scratch folder itself."""
+        flat = lambda x: os.path.normcase(os.path.abspath(x))
         try:
-            return self.book.parent.resolve() in Path(path).resolve().parents
-        except (OSError, RuntimeError):
+            home = os.path.join(os.path.realpath(self.door.parent), self.door.name)
+            return flat(os.path.realpath(self.door)) == flat(home) and flat(os.path.realpath(path)) == flat(path) and Path(flat(home)) in Path(flat(path)).parents
+        except (OSError, ValueError):
             return False
 
     def row(self, path):
