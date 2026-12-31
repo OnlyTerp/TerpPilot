@@ -178,8 +178,8 @@ def high(look, paras, levels, wide, k=1):
 
 
 def fit(look, paras, levels, at, name="text", least=16):
-    """The levels in the largest size that fits, from the one asked for down to three quarters of it."""
-    for k in (1, .94, .88, .82, .76, .7):
+    """The levels in the largest size that fits, from the one asked for down to the least."""
+    for k in (1, .94, .88, .82, .76, .7, .64, .58):
         sized = tuple(v._replace(size=max(min(least, v.size), round(v.size * k)), before=round(v.before * k)) for v in levels)
         if high(look, paras, sized, at.w) <= at.h:
             return sized
@@ -202,7 +202,7 @@ def pairs(points):
 
 def even(look, items, wide, levels, high_all, least):
     """The same letters in every column or row, so the size comes from the fullest of them."""
-    for k in (1, .94, .88, .82, .76, .7):
+    for k in (1, .94, .88, .82, .76, .7, .64, .58):
         sized = tuple(v._replace(size=max(min(least, v.size), round(v.size * k))) for v in levels)
         if all(high(look, [(t, n) for t, n in zip(pair, (0, 1)) if t], sized, wide) <= high_all for pair in items):
             return sized
@@ -213,10 +213,15 @@ def even(look, items, wide, levels, high_all, least):
 def stack(look, points, a, big=28, small=24):
     """Up to four points under each other, with a line between them, spread over the height."""
     points, out = pairs(points), []
-    room = a.h / len(points)
-    pad = min(.32, room * .16)
-    sized = even(look, points, a.w, (Level(big if any(d for _, d in points) else big + 2, "ink", "head"), Level(small, "muted", before=4)), room - 2 * pad, 18)
-    tall = [high(look, [(t, n) for t, n in zip(p, (0, 1)) if t], sized, a.w) for p in points]
+    pad = min(.32, a.h / len(points) * .16)
+    levels = Level(big if any(d for _, d in points) else big + 2, "ink", "head"), Level(small, "muted", before=4)
+    for k in (1, .94, .88, .82, .76, .7, .64, .58):             # a long point may take the room that a short one leaves
+        sized = tuple(v._replace(size=max(16, round(v.size * k))) for v in levels)
+        tall = [high(look, [(t, n) for t, n in zip(p, (0, 1)) if t], sized, a.w) for p in points]
+        if sum(tall) + 2 * pad * len(points) <= a.h:
+            break
+    else:
+        raise Tight({0: f"too many words for the room: {max(points, key=lambda p: len(' '.join(p)))[0][:60]!r}"})
     gap = min(.55, (a.h - sum(tall)) / len(points) / 2)
     y = a.y
     for i, (pair, h) in enumerate(zip(points, tall)):
@@ -352,7 +357,7 @@ def compare(look, p, a, by):
     better = {"left": 0, "right": 1}.get(p.get("better"))
     levels = Level(32, "ink", "head"), Level(26, "ink", before=14, bullet=True)
     inner = Area(0, 0, wide - .8, a.h - .75)
-    sized = min((fit(look, t, levels, inner, "comparison", 20) for t in texts), key=lambda v: v[1].size)
+    sized = min((fit(look, t, levels, inner, "comparison", 18) for t in texts), key=lambda v: v[1].size)
     tall = min(a.h, max(high(look, t, sized, inner.w) for t in texts) + 1.15)
     tall = max(tall, min(a.h, 4.2))
     for i, t in enumerate(texts):

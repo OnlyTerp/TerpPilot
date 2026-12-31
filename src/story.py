@@ -523,7 +523,10 @@ def lost(story, notes):
     out = []
     for row in notes.text.splitlines():
         m = re.match(r"\W*([^:]{2,40}):?\s*(.*)", row.strip())
-        if m and BLANK.search(m[2] or row) and not any(len(w) > 3 and w in shown for w in re.findall(r"[^\W\d_]+", m[1].casefold())):
+        words = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", row.casefold())}
+        if row.rstrip().endswith("?") and not KEPT.search(row) and words and len(words & {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", shown)}) < .34 * len(words):
+            out.append(line(row, 120))          # a question that he wrote down
+        elif m and BLANK.search(m[2] or row) and not any(len(w) > 3 and w in shown for w in re.findall(r"[^\W\d_]+", m[1].casefold())):
             out.append(m[1].strip())
     return out
 

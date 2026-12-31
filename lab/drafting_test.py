@@ -111,6 +111,11 @@ def facts():
         check("our own words on a page are in that language too", "Noch offen" in said and "Wer" in said and "Still open" not in said and "Who" not in said and b'lang="de-DE"' in pack.Pack(Path(t) / "a.pptx").parts["ppt/slides/slide2.xml"], said)
         said = " ".join(paperfile.write(dict(kind="offer", name="Angebot", mood="calm", seed=0, lang="de", title="Neue Fliesen", sub="", by="", date="", intro="", open=["Der Abfluss"], blocks=[dict(b="text", head="", text="Alles neu.")]), Path(t) / "a.docx"))
         check("on paper as well", "Noch offen" in said and "Angenommen von" in said and "Accepted" not in said, said)
+    oil = story.Notes(NOTES + "\nis the old cellar tank empty before we begin?")
+    check("a question in the notes is not lost", any("cellar tank" in x for x in story.lost(story.settle(deck(), "slides"), oil)) and not story.lost(story.settle(deck(open=["What support costs", "Whether the cellar tank is empty before the work begins"]), "slides"), oil))
+    long = [["1970s factory water", "Factory water went straight into the river, fish died and the river was orange some days"], ["Treatment plant in 1988", "A treatment plant was built to clean the water"], ["Old dam removed in 2004", "The old dam was taken out of the river"]]
+    sizes = [min(v.size for t in deckfile.points(deckfile.Look(m, 0), dict(title="Factory water harmed the river until a treatment plant was built", points=long), None, "").things for v in t.levels) for m in story.MOODS]
+    check("a long point takes the room that its neighbours leave", min(sizes) >= 18, sizes)
     wide = deck(); wide["pages"].insert(1, dict(page="number", title="Overtime on ward 41 cost 52,000 last year", number="52,000", label="overtime last year"))
     b = Brain(wide, deck(), deck())
     check("the number of slides he said comes before one more fact", len(story.written(lambda q: b.ask(q)["final"], cost, "slides", "3 slides", 3)["pages"]) == 3)

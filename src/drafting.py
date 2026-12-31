@@ -226,6 +226,8 @@ class Desk:
     def founded(self, made):
         """The words once more against the notes, by somebody who did not write them."""
         notes = tale.Notes(made.notes, made.wish)
+        if left := tale.unsaid(opened(made.story), notes) if not self.only else ():
+            made = self.mend(made, "Some of his facts are nowhere in it. Give each of these lines its place, with all its numbers and dates, and change nothing else, unless he does not want it told:\n- " + "\n- ".join(left[:8]))
         bad = tale.doubted(self.doubt, opened(made.story), notes)
         for turn in range(3):
             self.loose = tale.claimed(self.doubt, opened(made.story), notes)
