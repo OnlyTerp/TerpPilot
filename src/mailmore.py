@@ -364,7 +364,7 @@ class More:
             out += (f'\nHe wants {what}, and here that can be done: {key} in the reply, write or forward step, with everything else as always. '
                     f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it. It reads back who gets it by itself: after it {{"do":"done"}} without expect.')
         try:
-            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
+            if program and self.on("invites") and ANSWERS_ONE.search(goal) and (self.web.app.of(window) or mailapp.SPEAKS.search(goal)) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
                 there = self.clash(program, got)
                 out += (f"\nThe open mail invites him: {self.when(got)}. In his calendar at that time: {agenda.listed(there) if there else 'nothing else'}. "
                         '{"do":"mail","act":"invite","answer":"accept"} answers it (accept, decline or maybe) after his yes, and tells the one who invited him. Another time is a reply as always.')

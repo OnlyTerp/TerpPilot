@@ -8767,7 +8767,7 @@ class TerpPilot:
                 return None
             if back and self.more_to_come(back):
                 return None
-            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
+            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.within(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
                 pressed = True
                 self.serve(back, page)
                 self.first = self.first or spent()

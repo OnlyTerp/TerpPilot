@@ -489,6 +489,9 @@ def sent_mail(sent, label):
 
 
 NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
+# A list or a colleague by one word, "all-staff". The words that a page puts there itself are nobody
+ALONE = re.compile(r"(?i)(?!(?:to|cc|bcc|an|für|von|from|de|da|para|à|a|cci|cco|ccn|subject|betreff|objet|asunto|assunto|oggetto|onderwerp|recipients?|empfänger|external|extern\w*|remove|draft|saved|send|sent|reply|forward|more|details|expand|collapse|close|"
+                   r"undo|edit|search|inbox|now|today|new|attach\w*|encrypt\w*|confidential|sensitivity|suggest\w*|options?|and|show|hide|unknown|loading|compose|message|email|mail)\W*$)[^\W\d_][\w.&'’+/-]{1,60}")
 _NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
 BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
 
@@ -961,14 +964,14 @@ class Mailweb:
                 about = text
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
-                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip()) or ALONE.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
         near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
         for r, text in head:
             if mailstore.PEOPLE.search(text):
                 near = True
-            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;")) or ALONE.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
                 who.append((text.strip(" ,;"), ""))
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(getattr(window, "all_of", window.value_of)(box) or "").strip()

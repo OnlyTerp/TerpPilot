@@ -37,9 +37,22 @@ r pl ics vcf svg srt vtt log tex gitignore gitattributes editorconfig properties
 RUNS = ("python", "python3", "py", "node", "npm", "git", "pytest", "godot", "blender", "gimp", "soffice")
 APPS = dict(godot=("godot", "*_console.exe"), blender=("blender", "blender.exe"), gimp=("gimp", "gimp-console*.exe"), soffice=("libreoffice", "soffice.com"))         # programs with windows that can also work without one: their name in the Start menu, and what of them prints what it does
 FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception)\b:|ERROR:|Error:)", re.M)          # Blender and others end with 0 all the same
+WHOLE = 24_000                                      # letters of scripts that one card can show him
+DATA = set("txt md rst csv tsv json jsonc yaml yml toml ini cfg xml svg srt vtt log ics vcf tex".split())          # what a script reads and nothing runs
 LIMIT = 150                                         # seconds for a command
 GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
+NET = {"push", "pull", "fetch"}
+# Git takes the beginning of a long option for the whole one, and several short ones in one word: --forc, -uf
+LONG = ("--force", "--force-with-lease", "--hard", "--mirror", "--prune", "--delete", "--discard-changes", "--abort", "--quit", "--skip", "--amend", "--exec", "--no-verify", "--template", "--separate-git-dir", "--no-index", "--output", "--upload-pack", "--receive-pack", "--repo")
 NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
+
+
+def reaches(verb, args):
+    """Does this git command throw something away, or go to a place that is not one of the project's own? "+main" pushes over what others did, ":main" deletes the branch there."""
+    rest = [x for i, x in enumerate(args) if not (verb == "switch" and x == "-c") and not (verb in ("commit", "tag", "merge", "stash") and args[i - 1:i] in (["-m"], ["-am"], ["--message"]))]
+    long = lambda x: len(name := x.partition("=")[0]) > 4 and name[:2] == "--" and name not in ("--no-edit", "--force-if-includes") and any(bad.startswith(name) for bad in LONG)
+    return any(NOT_GIT.match(x) or long(x) or verb in ("push", "fetch", "switch", "tag", "branch", "mv") and re.fullmatch(r"-(?!-)\w*[fdD]\w*", x) or
+               verb in NET and (x[:1] in "+:/\\~." or "://" in x or "\\" in x or re.match(r"[\w.-]+@[\w.-]+:|[a-zA-Z]:[\\/]", x)) for x in rest if x)
 
 
 def written(raw):
@@ -101,7 +114,8 @@ After list, read and run write look: the answer comes next turn. change and writ
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
-        self.wrote = {}                             # scripts of its own in scratch that he has not said yes to
+        self.wrote = {}                             # what was written here and he has not seen whole: his next yes to a command is for that too
+        self.agreed = {}                            # scripts of its own as he said yes to them
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -212,10 +226,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
-    def lines(self, old, new):
+    def lines(self, old, new, most=3000):
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         text = "\n".join(x for x in rows if not x.startswith("@@"))
-        return text if len(text) <= 3000 else f"{text[:3000]}\n... and {len(text) - 3000} more letters that you do not see here"
+        return text if len(text) <= most else f"{text[:most]}\n... and {len(text) - most} more letters that you do not see here"
 
     def put(self, path, base, old, new, had, whole=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
@@ -259,6 +273,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         if base == self.scratch():
             self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
             return
+        if len(self.lines(old, new, 10 ** 9)) > 3000:
+            self.wrote[path] = raw              # the card of the change had only the beginning
         if was is not None:
             self.first[key] = was, raw
 
@@ -392,6 +408,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             door.before_effect(self.host.terppilot)
             with open(to, "xb") as b:
                 shutil.copyfileobj(a, b)
+        if path in self.wrote or root == self.scratch() or self.scratch() in path.parents:          # that card had a name and no code
+            self.wrote[to] = to.read_bytes()
         undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
@@ -422,9 +440,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "git":
             verb = next((x for x in args[1:] if not x.startswith("-")), "")
             said = self.host.terppilot.goal
-            if args[1:2] != [verb] or verb not in GIT or any(NOT_GIT.match(x) for x in args[2:] if not (verb == "switch" and x == "-c")) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
+            if args[1:2] != [verb] or verb not in GIT or reaches(verb, args[2:]) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
                 raise Trouble("that git command throws work away or reaches too far. Find another way, or say that he has to do it")
-            if verb == "push" and (not re.search(r"(?i)\bpush", said) or re.search(r"(?i)(?:\bnot|n['\u2019]?t|\bnever|\bwithout)\b[^.;,]*\bpush", said)):
+            if verb == "push" and (not re.search(r"(?i)\bpush", said) or re.search(r"(?i)(?:\bnot|n['\u2019]t|\b(?:do|does|did|wo|ca|should)nt|\bnever|\bwithout)\b[^.;,]*\bpush", said)):
                 raise Trouble("he did not ask to push")
         elif tool == "npm" and args[1:2] not in (["test"], ["run"], ["start"], ["ci"], ["install"], ["t"]):
             raise Trouble("of npm only test, run, start, ci and install")
@@ -466,14 +484,34 @@ After list, read and run write look: the answer comes next turn. change and writ
         return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
 
     def script(self, argv):
-        """What the planner itself wrote and what may run now, whatever the command calls it: he sees that too, not only a name. Each file with its bytes."""
-        own = [Path(p) for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
-        return {p: p.read_bytes() for p in dict.fromkeys([*own, *self.wrote]) if p.is_file()}
+        """What the planner itself wrote and what may run now, whatever the command calls it: he sees that too, not only a name. Each file with its bytes.
+        That is all of it that he has not seen yet, and of what lies in scratch from before whatever is named: in the command, or in a script that is."""
+        if "core.editor=true" in argv:          # Git runs none of it
+            return {}
+        out = {p: p.read_bytes() for p in self.wrote if p.is_file()}
+        old = {p: p.read_bytes() for p in self.scratch().rglob("*") if p.is_file() and p not in out and p.suffix[1:].casefold() in TEXTS}
+        said = " ".join(argv[1:]) + "".join("\n" + raw.decode("utf-8", "replace") for p, raw in out.items() if self.code(p))
+        while more := [p for p in old if re.search(rf"(?<![\w-]){re.escape(p.stem)}(?![\w-])", said, re.I)]:
+            for p in more:
+                out[p] = old.pop(p)
+                said += "\n" + out[p].decode("utf-8", "replace") if self.code(p) else ""
+        named = " ".join(argv[1:]).replace("\\", "/")
+        return {p: raw for p, raw in sorted(out.items(), key=lambda x: not self.code(x[0])) if self.agreed.get(p) != raw or p.name in named or p.stem in argv}
 
     @staticmethod
-    def told(path, raw):
-        text = raw.decode("utf-8", "replace")
-        return f"\n{path.name}:\n{text[:6000]}" + (f"\n... and {len(text) - 6000} more letters that you do not see here" if len(text) > 6000 else "")
+    def code(path):
+        return path.suffix[1:].casefold() not in DATA
+
+    def whole(self, code):
+        """All of it for the card. A script stands there whole or it does not run: his yes is for every line of it. Of a table that it reads the beginning is enough, and the card says so."""
+        long = [p.name for p in code if self.code(p) and len(code[p]) > WHOLE]
+        if long or sum(len(raw) for p, raw in code.items() if self.code(p)) > WHOLE:
+            raise Trouble(f"{undo.listed(long or [p.name for p in code])} is too long for him to see whole before he says yes. Make it shorter than {WHOLE} letters, or do the work in several runs")
+        out = ""
+        for path, raw in code.items():
+            text, most = raw.decode("utf-8", "replace"), WHOLE if self.code(path) else 600
+            out += f"\n{path.name}:\n{text[:most]}" + (f"\n... and {len(text) - most} more letters that you do not see here" if len(text) > most else "")
+        return out
 
     def run(self, step, path, base):
         import playtest
@@ -486,13 +524,15 @@ After list, read and run write look: the answer comes next turn. change and writ
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
-        seen = "".join(self.told(*x) for x in code.items())
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{seen}"):
+        card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
+        what = f"Run {shown[:120]} in {folder.name}{warning}"
+        if not (self.host.approve(what, card) if len(card) < 5800 else self.host.approve(what, card, many=card.split("\n"))):          # a card for one thing ends after 6000 letters, a list goes on
             raise Declined("he does not want that run")
         pilot.check()
-        if self.script(argv) != code:
-            raise Trouble("the script was changed while he was asked, so it did not run")
-        self.wrote.clear()
+        door.same(code, lambda: self.script(argv), "the script was changed while he was asked", "it did not run")
+        self.agreed.update(code)
+        if "core.editor=true" not in argv:
+            self.wrote.clear()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()
