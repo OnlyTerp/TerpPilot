@@ -1150,6 +1150,22 @@ func _same(x: Variant, y: Variant) -> bool:
 	return typeof(x) == typeof(y) and x == y
 
 
+# End checks are in scene units or degrees. Keep stale-edit preconditions separate.
+func _kept(key: String, actual: Variant, wanted: Variant) -> bool:
+	if key not in ["position", "rotation"]:
+		return _same(actual, wanted)
+	if wanted is Array:
+		if not actual is Array or actual.size() != wanted.size():
+			return false
+		for i in wanted.size():
+			if not _kept(key, actual[i], wanted[i]):
+				return false
+		return true
+	if not (actual is int or actual is float) or not (wanted is int or wanted is float):
+		return false
+	return absf(float(actual) - float(wanted)) <= (deg_to_rad(0.01) if key == "rotation" else 0.001)
+
+
 func _editable(n: Node, key: String) -> int:
 	for p in n.get_property_list():
 		if p.name == key and p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
@@ -1185,6 +1201,8 @@ func do_change(a: Dictionary) -> Dictionary:
 		var to = _as(kind, edit.to, was)
 		if to == null or (edit.property in ["material", "material_override"] and not to is Material):
 			return {wrong = "%s takes something else than that" % edit.property}
+		if edit.property in ["position", "rotation"] and not _kept(edit.property, _told(to), edit.to):
+			return {wrong = "Godot cannot store that transform accurately"}
 		pending.append({node = n, property = edit.property, was = was, to = to})
 	var u := get_undo_redo()
 	u.create_action("Set %s (TerpPilot)" % (pending[0].property if pending.size() == 1 else "Inspector values"), UndoRedo.MERGE_DISABLE, root)
@@ -1198,7 +1216,7 @@ func do_change(a: Dictionary) -> Dictionary:
 	var results := []
 	for edit in pending:
 		var now = edit.node.get(edit.property)
-		if not _same(_told(now), _told(edit.to)):
+		if not _kept(edit.property, _told(now), _told(edit.to)):
 			u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 			return {wrong = "Godot did not keep %s; I took the edit back" % edit.property}
 		edit.node.notify_property_list_changed()
@@ -1374,7 +1392,7 @@ func do_save_checked(a: Dictionary) -> Dictionary:
 					return {wrong = "Godot could not check the saved defaults"}
 			if _stored(live.get_state(), edit.node, edit.property) == null:
 				continue
-		if not _same(stored, edit.to):
+		if not _kept(edit.property, stored, edit.to):
 			return {wrong = "%s on %s did not match on disk" % [edit.property, edit.node]}
 	return {scene = a.scene, verified = true}
 
@@ -1448,6 +1466,8 @@ func _event_name(e: InputEvent) -> String:
 func do_action(a: Dictionary) -> Dictionary:
 	var place: String = "input/" + a.name
 	var was = ProjectSettings.get_setting(place) if ProjectSettings.has_setting(place) else null
+	if a.get("unbound", false) and (not was or not was.events.is_empty()):
+		return {wrong = "That action is missing or already has a binding"}
 	var events := _events(a.events)
 	var off := _events(a.get("off", []))
 	if events.size() != a.events.size() or off.size() != a.get("off", []).size():

@@ -2,7 +2,7 @@
 
     python lab/engine_test.py
 """
-import io, json, os, random, re, sys, tempfile, threading, time, zipfile
+import io, json, math, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
@@ -203,6 +203,18 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=fol
             check("a script failure is not a release" if content else "a recent but untouched export is not a release",
                   isinstance(result, pc.Trouble) and (not content or "expected an expression" in str(result)), result)
 # ---- values
+for text, field, expected in (
+    ("Enemy y plus nine pixels.", "position", [420, 289]),
+    ("Enemy x minus four.", "position", [416, 280]),
+    ("Spin the Enemy around by one eighty degrees clockwise.", "rotation", math.pi),
+):
+    count = len(god.steps)
+    _, answer = ask(text)
+    check("one explicit transform: " + text, val("Enemy", field) == expected and len(god.steps) == count + 1, answer)
+    if len(god.steps) > count:
+        back()
+for text in ("Enemy y plus nine pixels?", "Should I spin Enemy around 45 degrees?", "Enemy z plus nine.", "Maybe enemy y plus 9."):
+    check("no inferred transform: " + text, E.quick(text, front) is None)
 before = len(god.steps)
 _, answer = ask("Double Player's speed and move it left by 5.")
 check("mixed Inspector and movement share an undo", val("Player", "speed") == 440 and val("Player", "position") == [95, 280] and len(god.steps) == before + 1, answer)
@@ -317,6 +329,19 @@ sent = []; host.addons = dict(playtest=Fake(fix=lambda words, folder, facts, fil
 check("to his agent: the error, the lines and the right files", ask("Give this error to Claude and have it fix it.")[1] == "Sent." and any("flip_h" in f for f in sent[0][2]) and any(f.endswith("enemy.gd") for f in sent[0][3]) and any(f.endswith("enemy.tscn") for f in sent[0][3]) and sent[0][1] == str(ROOT), sent)
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
+god.actions["zoom_in"] = []
+for text, key in (("Could u swap zoom in over to the V key for me.", "V"), ("I want zoom in to be space bar.", "Space")):
+    host.order = text
+    _, answer = ask(text)
+    check("an explicit key for an empty action: " + text, god.actions["zoom_in"] == [key + " - Physical"], answer)
+    god.actions["zoom_in"] = []
+for text in ("I want zoom in to be G?", "I want zoom to be B.", "Do not swap zoom in over to E.",
+             "I want zoom in to be R and then run.", "I want zoom in to be R unless occupied.",
+             "I want jump to be F.", "I want zoom in to be R or T."):
+    host.order = host.asked = text
+    check("not an explicit unbound action: " + text, E.quick(text, front) is None)
+god.actions.pop("zoom_in")
+host.order = ""
 before = dict(god.actions)
 for text in ("Set the timer to eight.", "Set SpawnTimer to six.", "Set Enemy's collision mask to three?", "Should I set Enemy's collision mask to three?"):
     host.asked = text
@@ -362,12 +387,37 @@ god.actions = dict(before)
 def refused_change(what, order, step, method, reply):
     past.begin()
     host.order = host.asked = order
-    unexpected = dict(had=True, before=[], now=["A (Physical)"], saved=True) if method == "on_action" else dict(was=1, now=step["to"])
+    unexpected = dict(had=True, before=[], now=["A (Physical)"], saved=True) if method == "on_action" else dict(was=1, now=step.get("to"))
     with patch.object(god, method, return_value=reply or unexpected) as write:
         result = tried(E.serve, step=dict(do="engine", **step), window=front)
     check(what + ": " + order, isinstance(result, pc.Trouble) and write.call_count == int(reply is not None), result)
 
 
+god.actions["sprint"] = []
+refused_change("reject another saved key", "I want sprint to be K.",
+               dict(act="key", name="sprint", keys=[dict(key="K")], existing=True, unbound=True),
+               "on_action", dict(had=True, before=[], now=["J (Physical)"], saved=True))
+god.actions.pop("sprint")
+for field, value, near, far in (
+    ("rotation", 180, math.pi - math.radians(.009), math.pi - math.radians(.011)),
+    ("position", [500, 200], [500.0009, 200], [500, 200.0011]),
+):
+    step = dict(act="set", of=field, on="Player", to=value)
+    host.order = host.asked = ""
+    with patch.object(god, "on_set", return_value=dict(was=val("Player", field), now=near)):
+        result = tried(do, **step)
+        check("allow normal transform precision: " + field, not isinstance(result, pc.Trouble), result)
+    refused_change("reject out-of-tolerance " + field, "", step, "on_set", dict(was=val("Player", field), now=far))
+refused_change("reject swapped target for a relative angle", "Rotate Enemy by ninety degrees.",
+               dict(act="set", of="rotation", on="Player", plus=math.pi / 2), "on_set", None)
+refused_change("reject different sense of turn", "Rotate Player by ninety degrees clockwise.",
+               dict(act="set", of="rotation", on="Player", plus=-math.pi / 2), "on_set", None)
+host.order = host.asked = "Turn Player around by one eighty degrees clockwise."
+with patch.object(god, "on_set", wraps=god.on_set) as write:
+    answer = tried(do, act="set", on="Player", of="rotation", plus=3.14159)
+    check("exact spoken angle instead of approximate planner radians", val("Player", "rotation") == math.pi, answer)
+    if write.called:
+        back()
 for side, opposite in (("left", "Right"), ("right", "Left")):
     for modifier in ("Ctrl", "Shift", "Alt"):
         step = dict(act="key", name="jump", keys=[dict(key=modifier)])
