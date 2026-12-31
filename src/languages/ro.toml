@@ -878,6 +878,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Check the change by running this project code. Only run code you trust" = "Verific modificarea rulând acest cod al proiectului. Rulează doar cod în care ai încredere"
 "Share this source and the failure with your brain for a proposed edit" = "Trimit acest cod și eroarea creierului tău ca să propună o modificare"
 "Share this source with your brain for a proposed edit" = "Trimit acest cod creierului tău ca să propună o modificare"
+"Share these files with your brain for a proposed edit" = "Trimit aceste fișiere creierului tău ca să propună o modificare"
 "Share this source and {} with your brain for a proposed edit" = "Trimit acest cod și {} creierului tău ca să propună o modificare"
 "Share this source, {} and the failure with your brain for a proposed edit" = "Trimit acest cod, {} și eroarea creierului tău ca să propună o modificare"
 "Change the unsaved editor buffer" = "Modific textul nesalvat din editor"

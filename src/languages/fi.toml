@@ -773,6 +773,7 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Check the change by running this project code. Only run code you trust" = "Tarkista muutos ajamalla tämä projektin koodi. Aja vain koodia, johon luotat"
 "Share this source and the failure with your brain for a proposed edit" = "Jaa tämä koodi ja virhe aivoillesi, jotta ne ehdottavat muutosta"
 "Share this source with your brain for a proposed edit" = "Jaa tämä koodi aivoillesi, jotta ne ehdottavat muutosta"
+"Share these files with your brain for a proposed edit" = "Jaa nämä tiedostot aivoillesi, jotta ne ehdottavat muutosta"
 "Share this source and {} with your brain for a proposed edit" = "Jaa tämä koodi ja {} aivoillesi, jotta ne ehdottavat muutosta"
 "Share this source, {} and the failure with your brain for a proposed edit" = "Jaa tämä koodi, {} ja virhe aivoillesi, jotta ne ehdottavat muutosta"
 "Change the unsaved editor buffer" = "Muuta editorin tallentamatonta tekstiä"

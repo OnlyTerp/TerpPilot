@@ -338,7 +338,7 @@ def resolve(editor, action, *, edit_only=False, goal='', store=False):
         plan = dict(old=pair[1], new=pair[2])
     else:
         if not action and selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', ''):
-            if me.host.approve('Share this source with your brain for a proposed edit?', editor.path) is not True:
+            if me.host.approve('Share this source with your brain for a proposed edit', editor.path) is not True:
                 return 'declined', 'I left the source alone.', calls
         numbered = '\n'.join(f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1))
         if len(numbered) > codepatch.MOST:

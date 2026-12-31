@@ -208,7 +208,7 @@ class Orders:
                 rows = []                       # what the last one was about, with what he has just named: "the same for April"
             for n, r in enumerate(rows):
                 his, last = r["his"], n == len(rows) - 1
-                if p & own and r["goal"].casefold() == " ".join(goal.split()).casefold():
+                if (p & own or not (BACK.search(goal) or BEGINS.match(goal))) and r["goal"].casefold() == " ".join(goal.split()).casefold():
                     continue                    # the same order once more, word for word: "delete the one about the bike" in another mailbox
                 again = much and p and not p <= own and any(at == where and len(p & q) >= .8 * len(p) for where, q in r["tried"])
                 if leans and (last or far and (his & own or not own) or len(his & own) > 1) and (repeats or p & own or not again or r["status"] not in OVER):

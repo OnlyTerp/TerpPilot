@@ -756,6 +756,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Check the change by running this project code. Only run code you trust" = "Kontroller endringen ved å kjøre denne prosjektkoden. Kjør bare kode du stoler på"
 "Share this source and the failure with your brain for a proposed edit" = "Del denne koden og feilen med hjernen din, så den foreslår en endring"
 "Share this source with your brain for a proposed edit" = "Del denne koden med hjernen din, så den foreslår en endring"
+"Share these files with your brain for a proposed edit" = "Del disse filene med hjernen din, så den foreslår en endring"
 "Share this source and {} with your brain for a proposed edit" = "Del denne koden og {} med hjernen din, så den foreslår en endring"
 "Share this source, {} and the failure with your brain for a proposed edit" = "Del denne koden, {} og feilen med hjernen din, så den foreslår en endring"
 "Change the unsaved editor buffer" = "Endre teksten i editoren som ikke er lagret"

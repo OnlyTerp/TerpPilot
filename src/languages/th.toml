@@ -835,6 +835,7 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Check the change by running this project code. Only run code you trust" = "ตรวจการเปลี่ยนแปลงโดยรันโค้ดของโปรเจกต์นี้. รันเฉพาะโค้ดที่คุณเชื่อถือ"
 "Share this source and the failure with your brain for a proposed edit" = "ส่งโค้ดนี้และข้อผิดพลาดให้สมองของคุณเสนอการแก้ไข"
 "Share this source with your brain for a proposed edit" = "ส่งโค้ดนี้ให้สมองของคุณเสนอการแก้ไข"
+"Share these files with your brain for a proposed edit" = "ส่งไฟล์เหล่านี้ให้สมองของคุณเสนอการแก้ไข"
 "Share this source and {} with your brain for a proposed edit" = "ส่งโค้ดนี้และ {} ให้สมองของคุณเสนอการแก้ไข"
 "Share this source, {} and the failure with your brain for a proposed edit" = "ส่งโค้ดนี้ {} และข้อผิดพลาดให้สมองของคุณเสนอการแก้ไข"
 "Change the unsaved editor buffer" = "เปลี่ยนข้อความที่ยังไม่ได้บันทึกในโปรแกรมแก้ไข"

@@ -229,6 +229,7 @@ class Desktop:
     def has(s, n): return n in ("discord", "calculator", "obs", "chrome", "spotify")
     def running(s, n): return next((w for w in s.windows() if n in w["title"].casefold()), None)
     def titled(s, n): return None
+    def shy(s, h): return False
     def elsewhere(s, pick, here=None): return None
     def names(s, f): return []
     def close(s): pass
