@@ -195,7 +195,7 @@ def begin(pilot, goes_on, goal="", window=None):
 
 
 def media_sources(step):
-    """Explicit model and sound inputs of a pending editor step. Read-only lookup needs no guessed names."""
+    """Explicit media inputs of a pending editor step. Read-only lookup needs no guessed names."""
     sources = []
     for item in step["steps"] if step.get("act") == "each" else [step]:
         act = item.get("act")
@@ -205,6 +205,8 @@ def media_sources(step):
                 play = [play]
             if len(play) <= 32:
                 sources.extend((name, "sound") for name in play)
+        elif act == "animate" and item.get("file"):
+            sources.append((item["file"], "picture"))
         elif act == "set" and item.get("of") == "stream" and str(item.get("to")).casefold().endswith((".wav", ".ogg", ".mp3")):
             sources.append((item["to"], "sound"))
         elif act == "add" and item.get("scene") and str(item.get("kind")).lower().endswith((".gltf", ".glb")):

@@ -104,6 +104,24 @@ class Imports(Case):
                 self.eng.do_when(self.editor, step)
             self.assertEqual(list(self.editor.folder.iterdir()), [])
 
+    def test_invalid_sheet_plan_leaves_nothing_in_the_project(self):
+        source = sheet(self.dir / "sparrow.png", 4, 2)
+        for bad in (dict(count=9), dict(into="Speaker"), dict(fps=-1)):
+            with self.subTest(bad=bad), self.assertRaises(Trouble):
+                self.eng.do_animate(self.editor, dict(file=source.name, **bad))
+            self.assertEqual(list(self.editor.folder.iterdir()), [])
+        self.assertNotIn("scan", self.calls)
+
+    def test_a_failed_sheet_scan_reports_the_surviving_copy(self):
+        source = sheet(self.dir / "sparrow.png", 4, 2)
+        self.scan_failed = True
+        with self.assertRaisesRegex(Trouble, "could not read"):
+            self.eng.do_animate(self.editor, dict(file=source.name, first=3, count=6))
+        reply = dict(status="fail", say="Could not import.")
+        self.eng.job().disclose(reply)
+        self.assertIn("art/sparrow.png", reply["say"])
+        self.assertEqual((self.editor.folder / "art/sparrow.png").read_bytes(), source.read_bytes())
+
     def test_a_trial_model_or_an_invalid_place_does_not_import(self):
         add = dict(act="add", scene=True, kind="bird.glb")
         self.assertTrue(self.eng.fits(self.editor, add, self.look))
@@ -165,7 +183,6 @@ class Sheets(Case):
         eng, _ = self.parts("Loop the crab sheet without its first two poses.")
         look = dict(scene="res://Beach.tscn", nodes=[node(".")], step=1)
         e = Fake(folder=self.dir, ready=lambda: True, ask=lambda act, **kw: dict(made=["Crab"]))
-        eng.bring = lambda *args: "res://crab.png"
         eng.ask = lambda e, act: look
         eng.do_animate(e, dict(file="crab.png", first=3))
         saved = eng.do_save(e, {})
@@ -180,15 +197,14 @@ class Sheets(Case):
 
     def test_a_guessed_grid_is_not_taken_and_his_own_is(self):
         sheet(self.dir / "crab.png", 6, 2)
-        e = Fake(folder=self.dir)
         guess = dict(columns=12, rows=1)
-        got = self.parts("Cut up the crab sheet and let it walk in the game")[0].cells(e, "res://crab.png", guess)
+        got = self.parts("Cut up the crab sheet and let it walk in the game")[0].cells(self.dir / "crab.png", guess)
         self.assertEqual(got[:3], (6, 2, 12))
-        got = self.parts("Cut up the crab sheet, twelve across and one row, and let it walk in the game")[0].cells(e, "res://crab.png", guess)
+        got = self.parts("Cut up the crab sheet, twelve across and one row, and let it walk in the game")[0].cells(self.dir / "crab.png", guess)
         self.assertEqual(got[:2], (12, 1))
         sheet(self.dir / "solid.png", 6, 2, gap=0)
         with self.assertRaises(Trouble):
-            self.parts("Cut up the crab picture and let it walk in the game")[0].cells(e, "res://solid.png", guess)
+            self.parts("Cut up the crab picture and let it walk in the game")[0].cells(self.dir / "solid.png", guess)
 
 
 class Names(Case):
@@ -693,6 +709,25 @@ class Copies(unittest.TestCase):
         spoken.check_copy("the teapot into the scene, about a third of a metre tall", spoken.parse("export a copy of Teapot a third of a metre tall as glb"))
         late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
         self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
+
+    def test_a_fraction_off_the_height_is_not_a_fraction_of_the_original(self):
+        for change, target in (("a third shorter", 2), ("a quarter taller", 3.75), ("half as tall", 1.5)):
+            comparison = "as" if " as " in change else "than"
+            order = f"Put the vase from Blender in my level, three metres tall. Actually make it {change} {comparison} that."
+            with self.subTest(change=change):
+                self.assertAlmostEqual(spoken.selection_copy(order, "export selection for godot")["value"], target)
+                cmd = spoken.parse(f"export a copy of Vase {target} meters tall as glb")
+                spoken.check_copy(order, cmd)
+                for size in ("3 meters tall", "1 meter tall", "0.333 times its size"):
+                    with self.assertRaises(RuntimeError):
+                        spoken.check_copy(order, spoken.parse(f"export a copy of Vase {size} as glb"))
+
+    def test_a_size_correction_needs_one_clear_reference(self):
+        cmd = spoken.parse("export a copy of Vase 1 metre tall as glb")
+        for extra in ("Actually don't make it a third shorter than that.", "Make the pot a third shorter than that.",
+                      "Make it a third shorter than the table.", "Put it by a 2 metre shelf. Make it a third shorter than that."):
+            with self.subTest(extra=extra), self.assertRaises(RuntimeError):
+                spoken.check_copy("Put the vase in the game, 150 cm tall. " + extra, cmd)
 
     def test_only_his_size_and_his_last_colour(self):
         order = "Put the sea rock into the game, tan, no, dark slate, and 90 centimeters wide"

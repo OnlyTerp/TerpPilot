@@ -139,6 +139,23 @@ def measured(order, name, axis, listing):
     return [float(x) for n, *size in rows if n in (whole or near) and n.casefold() != name.casefold() for x in size[at]]
 
 
+def revised_height(text):
+    """A fraction off a height he just gave applies to that height, not to the original model."""
+    if ' that' not in text:
+        return
+    change = re.search(r'(?:^|[.,;!] +)(?:actually[, ]+|no[, ]+)?make (?:it|that) '
+                       r'(?:(?:a (?:bit|little) )?(?:smaller|bigger|larger)[, ]+)?(?:like |about |roughly )?'
+                       r'(0\.5|0\.25|(?:a|1) third) (shorter than|taller than|as tall as) that[. !]*(?:for godot)?$', text)
+    if not change:
+        return
+    sizes = list(re.finditer(rf'(?<![\w.-])({N}) ?({UNIT})\b(?: (tall|high)\b)?', text[:change.start()]))
+    if len(sizes) != 1 or not sizes[0][3] or sizes[0][2].startswith('unit'):
+        raise RuntimeError('What height should the copy have in metres?')
+    height = distance(sizes[0][1], sizes[0][2])['value']
+    part = 1 / 3 if change[1].endswith('third') else float(change[1])
+    return height * {'shorter than': 1 - part, 'taller than': 1 + part, 'as tall as': part}[change[2]]
+
+
 def check_copy(order, command, known=()):
     """Only the user's own dimensions, material and destination, never a planner path. known: sizes Blender measured of what he compares it with."""
     text = numbers(order.lower())
@@ -146,7 +163,10 @@ def check_copy(order, command, known=()):
     if not FOR_GAME.search(text):
         raise RuntimeError('He did not ask for a file for a game. Do the edit he asked for.')
     like = any(abs(command.get('value') - x) <= .02 * x for x in known)
-    if command.get('value') and not (like and not re.search(rf'(?<![\w.-]){N} ?-?{UNIT} (?:tall|high|wide|big|large|long|deep)\b', text)):
+    if (height := revised_height(text)) is not None:
+        if command.get('axis', 'height') != 'height' or command.get('times') or not .001 <= height <= 10000 or abs(command['value'] - height) > .02 * height:
+            raise RuntimeError(f'Use the revised height, {height:g} metres tall, not a share of the original.')
+    elif command.get('value') and not (like and not re.search(rf'(?<![\w.-]){N} ?-?{UNIT} (?:tall|high|wide|big|large|long|deep)\b', text)):
         sizes = [distance(m[1], m[2])['value'] for m in re.finditer(rf'(?<![\w.-])({N}) ?-?({UNIT})\b', text)]
         if not any(abs(command['value'] - x) <= .02 * x for x in sizes):
             raise RuntimeError('He gave no such size. Use the size he said, leave it out to keep the size it has, or ask him how big it should be.')
@@ -259,6 +279,8 @@ def selection_copy(order, words):
         value = float(last[1]) * .28 if last[2].startswith('stud') else distance(last[1], last[2])['value']
         prefix = re.search(r'\b(length|width|height|depth)(?: of| to| at| is|:)?\s*$', t[:last.start()])
         axis = WAYS.get(last[3], ('longest' if prefix[1] == 'length' else prefix[1]) if prefix else 'height')
+        if (height := revised_height(t)) is not None:
+            value = height
         if not .001 <= value <= 10000:
             raise RuntimeError('Give a positive size in metres or studs.')
     clips = re.findall(r'(?i)\b(?:walk(?:ing)?|run(?:ning)?|idle)[_-][\w-]+', order)

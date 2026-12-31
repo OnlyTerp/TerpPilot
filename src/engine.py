@@ -1564,8 +1564,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         filename = str(s.get("file") or "")
         if Path(filename).suffix and not filename.casefold().endswith((".png", ".webp")):
             raise Trouble("Which PNG sheet?")
-        path = self.bring(e, filename, "picture")
-        cols, rows, last, note = self.cells(e, path, s)
+        copies = {}
+        path = self.prepare(e, filename, "picture", copies)
+        source = copies[path][0] if path in copies else e.folder / path.removeprefix("res://")
+        cols, rows, last, note = self.cells(source, s)
         first, reverse = s.get("first", 1), s.get("pingpong", False)
         if type(first) is not int or not 1 <= first <= cols * rows or not isinstance(reverse, bool):
             raise Trouble("I need the first frame on this sheet, counting from one")
@@ -1613,10 +1615,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if into:
             if not into["kind"].startswith("AnimatedSprite"):
                 raise Trouble(f"{self.title(into, look)} is a {into['kind']}, not an AnimatedSprite2D. Leave into out, and a new one is made")
-            self.only_his(look, [into])
-            d = e.ask("animate", into=into["path"], uid=into.get("uid", ""), atlas=atlas, instead=old, start=alone or into.get("frames") == 0)
+            where = dict(into=into["path"], uid=into.get("uid", ""), instead=old, start=alone or into.get("frames") == 0)
         else:
-            d = e.ask("animate", under=parent["path"], uid=parent.get("uid", ""), name=name, atlas=atlas)
+            where = dict(under=parent["path"], uid=parent.get("uid", ""), name=name)
+        self.copy_in(e, copies)
+        d = e.ask("animate", atlas=atlas, **where)
         self.it = d["made"]
         self.keep(e, d, "the animated sprite")
         self.changed(e, look)

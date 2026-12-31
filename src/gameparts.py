@@ -192,12 +192,6 @@ class Parts:
                 out += [Path(p) for p in carry.shows(x["window_id"], "", selection=True)[1]]
         return out
 
-    def bring(self, e, name, sort):
-        copies = {}
-        inside = self.prepare(e, name, sort, copies)
-        self.copy_in(e, copies)
-        return inside
-
     def prepare(self, e, name, sort, copies):
         """Resolve a project path without changing the project. Plans, including trial plans, can still fail or be superseded."""
         import engine
@@ -242,7 +236,7 @@ class Parts:
     def do_check_media(self, e, s):
         """An internal read step, before committing to a file while speech can still be arriving."""
         if not getattr(s, "sources", None):
-            raise Trouble("Use when, set stream or add with a file name")
+            raise Trouble("Use animate, when, set stream or add with a file name")
         copies = {}
         checked = [self.prepare(e, name, sort, copies) for name, sort in s.sources]
         return "Checked the files for " + e.folder.name + ": " + ", ".join(Path(x).name for x in checked) + ". Nothing imported yet."
@@ -347,7 +341,7 @@ class Parts:
                 f.write('[remap]\nimporter="scene"\ntype="PackedScene"\n\n[params]\ngltf/naming_version=2\ngltf/embedded_image_handling=3\n')
         try:
             with open(to, "xb") as f:
-                if sort in ("sound", "model"):
+                if sort in ("sound", "model", "picture"):
                     self.job().copies[to] = inside
                 f.write(raw)
         except OSError:
@@ -398,11 +392,11 @@ class Parts:
                 raise Trouble(f"{why}, so it stays as it is. Change what he named, or something this job made; add a new node if there is none for it")
 
     # ---- a sheet ---------------------------------------------------------------------
-    def cells(self, e, path, s):
+    def cells(self, source, s):
         """(columns, rows, last frame with something on it, a remark). His own numbers count, else the picture, never a guess."""
         cols, rows = s.get("columns"), s.get("rows")
         try:
-            seen = grid(e.folder / path.removeprefix("res://"))
+            seen = grid(source)
         except (OSError, ValueError):
             seen = None
         numbers, order = said_numbers(self.words_()), self.words_()
@@ -893,7 +887,7 @@ class Parts:
         out = [x for x in self.job() if x["kind"] == "file" and x.get("of") and not x["name"].startswith("res://")]
         row = next((x for x in out if x["name"].rsplit("/", 1)[-1].casefold() == leaf), None)
         more = made.since(self.host.terppilot, row) if row and not row.get("told") else ""
-        if re.search(r"(?i)\b(?:sizes?|met(?:re|er)s?|cm|tall|wide|high|big\w*|small\w*|large\w*|colou?r\w*|half|double|twice|percent|red|green|blue|yellow|orange|white|black|purple|pink|brown|gr[ae]y|silver|gold)\b", more):
+        if re.search(r"(?i)\b(?:sizes?|met(?:re|er)s?|cm|tall(?:er)?|shorter|wide|high|big\w*|small\w*|large\w*|colou?r\w*|half|double|twice|percent|red|green|blue|yellow|orange|white|black|purple|pink|brown|gr[ae]y|silver|gold)\b", more):
             row["told"] = len({x["of"] for x in out}) > 1
             raise Trouble(f'export it again: he said "{more[:40]}..." after this copy was made. {{"do":"blender","words":"export a copy of {row["of"][:30]} as glb"}}, with the size and colour that hold now')
 
