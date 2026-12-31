@@ -37,6 +37,12 @@ class Words(unittest.TestCase):
         for x in ("open Spotify", "Find the notes about the roof", "turn on dark mode", "Open the March report and print it", "what is the weather in Rome tomorrow and is it going to rain there in the evening as well"):
             self.assertFalse(onejob.several(x), x)
 
+    def test_a_text_file_that_he_names_as_one(self):
+        for x in ("In the parts csv the code of the chain is wrong, it should be 0042", "beans go to bed 4 in plants.csv", "set the volume in settings.json to 40"):
+            self.assertTrue(onejob.names_text(x), x)
+        for x in ("open plants.csv", "save this table as a csv", "export the orders to csv", "find the json of the robot", "turn on dark mode", "send Anna the plants.csv"):
+            self.assertFalse(onejob.names_text(x), x)
+
     def test_what_belongs_to_it(self):
         asked = "Which folder is demo in?"
         for x in ("it's on my desktop", "the second one", "Desktop, demo", "keep the size as it is"):
@@ -128,7 +134,7 @@ class Goes(ledger_test.Lab):
         class Sys:
             UNSEEN = True
             def serve(self, step, window):
-                self.found = [r"C:\Users\dev\Desktop\game\audio"]
+                self.found = [r"C:\Users\you\Desktop\game\audio"]
                 return "Found it: audio, today, in game."
         for goal, there in ((BUILD, True), ("find the audio folder", False)):
             w, part = Form(fields=FIELDS, button="Build"), Sys()
@@ -137,7 +143,9 @@ class Goes(ledger_test.Lab):
             p.host.owner = lambda do: part if do == "sys" else real(do)
             self.say(p, goal, w)
             self.assertIn("Found it: audio", p.brain.prompts[1])
-            self.assertEqual("C:/Users/dev/Desktop/game/audio" in p.brain.prompts[1], there)
+            self.assertEqual("C:/Users/you/Desktop/game/audio" in p.brain.prompts[1], there)
+        for goal, name, there in (("change the hall in mia.ics to 3", "mia.ics", True), ("open mia.ics", "mia.ics", False), ("where is mia.ics", "mia.ics", False), ("make the harbor picture brighter", "harbor.png", False)):
+            self.assertEqual(onejob.text_work(goal, ["C:/Users/you/Documents/" + name]), there, goal)
 
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
@@ -211,6 +219,99 @@ class Gives(ledger_test.Lab):
         self.assertEqual((r["status"], len(prompts)), ("ask", 2))
         r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    # what lies in his folders, what he asks for, how it wants to end, and what it has to be shown before it may
+    LIES = {"Documents/Flats/deposits.ods": "x", "Documents/Flats/deposit_rules.txt": "Owed = Deposit minus Returned", "Documents/Choir/singers.ods": "x", "Documents/Choir/fee_letter.odt": "x", "Documents/Projects/pond_world/project.godot": "x",
+            "Documents/Projects/pond_world/levels/pond_04.tscn": "x", "Documents/Calendars/coach_mia.ics": "x", "Documents/Calendars/coach_tom.ics": "x", "Pictures/lighthouse.png": "x", "Downloads/hello.txt": "x", "Documents/Taxes/passwords.txt": "x"}
+    LOOKS = (
+        ("fill in the Owed column in my deposits sheet, the deposit rules text says how", "fail", "I can't find a deposits sheet open, and no window is in front. Open the spreadsheet and ask me again.", "deposits.ods"),
+        ("write a fee letter for each of the singers from the singers sheet and mail it to them", "fail", "This is your Thunderbird inbox, which can't fill in the singers sheet or the letter.", "singers.ods"),
+        ("in pond 4 move the frog to the left and then save the level", "ask", "Which program has pond 4 open? I can't see a level editor on screen yet.", "pond_04.tscn"),
+        ("move the frog in pond 4 to the left", "ask", "What's the app called?", "pond_04.tscn"),
+        ("Two coaches clash on the ninth, sort that out in the calendar files, then write me a short list of both trainings for that day", "ask", "Which of the two trainings should move?", "coach_mia.ics"),
+        ("in pond 4 move the frog to the left and then save the level", "fail", "This window is a mail inbox, and it has no level editor or frog to move.", "pond_04.tscn"),
+        ("which of the deposits in my sheet are late", "answer", "I can't see the deposits in this window. Open the sheet and I'll take a look.", "deposits.ods"),
+        ("Tag the last commit of the pond world as v1.0", "fail", "This window is an email inbox, so I can't tag a commit here.", "pond_world"),
+        ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
+        ("Put page numbers into the fee letter", "ask", "I don't see a fee letter open. Which document do you mean, and is it open anywhere?", "fee_letter.odt"),
+        ("Crop the lighthouse photo to a square and save it", "think", "", "lighthouse.png"),
+        ("The deposits have the wrong total, it should be 312, fix it", "fail", "I can't fix the deposits: the only thing I can see is an invoice from the water company in this window.", "deposits.ods"),
+        ("How many of the singers sing alto?", "ask", "I can't see any singers in this window. Which message did you mean?", "singers.ods"),
+        ("What does the fee letter say about late fees?", "think", "", "fee_letter.odt"),
+        ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
+    )
+
+    def looks(self, goal, *plans, lies=None):
+        import system
+        home = ledger_test.HOME / "folders"
+        for name, text in (self.LIES if lies is None else lies).items():
+            at = home / name
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.write_text(text)
+        class Sys(system.System):
+            def __init__(self, host):
+                self.host, self.every, self.fresh = host, [], 0
+                self.files = system.Files({x.name.casefold(): [x] for x in home.iterdir()}, wait=0, used="nowhere")
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+        with patch.object(system.Files, "watch", lambda *a: None):
+            p.host.addons["system"] = Sys(p.host)
+            r = self.say(p, goal, w)
+        p.host.addons["system"].files.halt = True
+        return r, p.brain.prompts
+
+    def test_it_looks_itself_before_it_gives_up(self):
+        for goal, do, say, name in self.LOOKS:
+            end = [dict(do=do, say=say)]
+            r, prompts = self.looks(goal, end)                                  # it insists: it is asked once more and no third time
+            self.assertEqual(len(prompts), 2, goal)
+            self.assertIn("you had not looked for it, so I did", prompts[1], goal)
+            self.assertIn(name, prompts[1], goal)
+            self.assertNotIn("passwords", prompts[1])
+            self.assertEqual(r["status"], do)
+            if do in ("fail", "ask"):
+                self.assertIn("I looked in your folders and saw ", r["say"], goal)
+            self.assertIn(say, r["say"])
+        r, prompts = self.looks("Fill in the Owed column in my deposits sheet, the deposit rules text says how, then save it", [dict(do="think", needs="window")], [dict(do="fail", say="Enough.")])
+        self.assertIn("deposits.ods", prompts[1])                               # nothing to think about in the window in front
+        for goal, needs in (("compare the two flats on this page and tell me which one is cheaper for a family of four", "window"), ("Fill in the Owed column in my deposits sheet from what the web says, then save it there", "web")):
+            self.assertEqual(len(self.looks(goal, [dict(do="think", needs=needs)])[1]), 1, goal)
+
+    def test_no_look_for_what_no_folder_can_tell(self):
+        for goal, do, say in (("send the deposits sheet to Anna", "ask", "Which Anna do you mean?"), ("send the deposits sheet to Anna", "fail", "I can't see her e-mail address."), ("open my deposits", "fail", "Sign in first, then ask me again."),
+                              ("make the picture brighter", "fail", "This window can't do that."), ("turn on dark mode", "fail", "This app has no dark mode."), ("which of these rows is marked", "fail", "This window cannot tell that."),
+                              ("set the Region to Frankfurt", "ask", "Frankfurt am Main or Frankfurt an der Oder?"), ("say hello to Tom in the chat", "fail", "This is Notepad, so it can't chat.")):
+            self.assertEqual(len(self.looks(goal, [dict(do=do, say=say)])[1]), 1, say)
+
+    def test_looking_is_not_doing(self):
+        """"I searched for the folder. Once you tell me where it is, I'll add the line", and that was "done"."""
+        find = dict(do="sys", act="find", words="demo")
+        end = [dict(do="done", say="I searched your PC for it. Once you tell me where it is, I'll add the line.")]
+        r, prompts, _ = self.ends([find, *end], end, goal="add a line to the readme of demo", served=("sys",))
+        self.assertIn("only looked for or read", prompts[1])
+        self.assertEqual((r["status"], len(prompts)), ("fail", 2))
+        p = ledger_test.Fake(steps=[find], goal="find the demo folder")
+        for goal, say, it in (("find the demo folder", "Found it.", False), ("add up the hours in the demo list and tell me the sum", "It is 12.", False), ("set the count to 6 in demo.csv", "It is 6 already.", False), ("rename the demo", "Done.", True)):
+            p.goal = goal
+            self.assertEqual(onejob.only_looked(p, say), it, goal)
+        p.steps, p.goal = [find, dict(do="file", act="change")], "rename the demo"
+        self.assertFalse(onejob.only_looked(p, "Done."))
+
+    def test_a_file_step_saves(self):
+        """It had put the row into the file, was told that nothing speaks of "save it" and then that the row is nowhere, and ended without a word of the work."""
+        import filework
+        def ends(goal, say="I added the row and saved it."):
+            w, there = Form(fields=FIELDS, button="Build"), []
+            p = self.start(w, lambda text, p: [dict(do="file", act="change", path="Documents/list.csv", old="a", new="a;b"), dict(do="look")] if not p.steps else [dict(do="done", expect=[dict(shows="a;b")], say=say)])
+            part = p.host.addons["filework"] = filework.Filework(p.host)
+            part.shows = lambda steps, text: there.append(text) or text == "a;b"
+            p.host.owner = lambda do: self if do == "file" else None
+            p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
+            return self.say(p, goal, w), p.brain.prompts
+        r, prompts = ends("Add a row for Tom at the end of the choir members list and save it")
+        self.assertEqual((r["status"], len(prompts)), ("done", 2), prompts[-1][:300])
+        r, prompts = ends("Add a row for Tom at the end of the choir members list and save it under the name singers", say="Added.")
+        self.assertIn("save it under the name singers", prompts[2])                     # another name is another thing to do
 
     def test_open_it_yourself_is_no_answer(self):
         """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""

@@ -129,7 +129,7 @@ def permanent(what, card):
 
 def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
-    if re.fullmatch(rf"{FRONT}what (?:did you|have you) (?:just )?(?:change|changed|do|done)(?: in (?:that|the last) job)?{END}", text):
+    if re.fullmatch(rf"{FRONT}what (?:did you|have you) (?:just )?(?:(?:change|changed)(?: in (?:that|the last) job)?|(?:do|done) in (?:that|the last) job){END}", text):          # "what did you just do" is narrate.py's: the steps, and what came of them
         return dict(do="undo", show=True)
     if re.fullmatch(rf"{FRONT}(?:undo|take back) (?:only |just )?(?:the )?last (?:part|step only|change only){END}|{FRONT}undo (?:only|just) (?:the )?last (?:step|change){END}", text):
         return dict(do="undo", last=True)
@@ -212,6 +212,7 @@ class Past:
             who = row.pop("who")
             d = Deed(**row, do=None, settle=None, waits=bool, part=None, back=None)
             d.independent = bool(d.receipt and d.receipt["op"] in ("godot", "studio", "office"))
+            d.earlier = True                    # from before this start: nothing of it goes back without a card that says so
             if who:
                 self.names[d.job] = who
             if d.receipt:
@@ -242,7 +243,7 @@ class Past:
             with self.lock:
                 earlier = [d for d in self.done if getattr(d, "link", "") == link and d.job not in self.names and d.job != self.job]
                 for d in earlier:
-                    d.job = self.job
+                    d.job, d.earlier = self.job, False        # he went on with it himself
                     self.save(d)
 
     def begin(self, going=None, who=""):
@@ -281,6 +282,10 @@ class Past:
     def recent(d, now, later=None, files=False):
         """A long request stays together while consecutive steps are less than ten minutes apart."""
         return now - d.at < (DAY if files and d.kind == "files" else AGE) or later is not None and later.at - d.at < AGE
+
+    def old(self, deeds, now, named=False):
+        """Is this request no longer what "undo that" can only mean: from before this start, or its last step ten minutes ago? named: he said what for, "undo the rename", and that one is good for the day."""
+        return any(getattr(d, "earlier", False) for d in deeds) or not named and now - max(d.at for d in deeds) >= AGE
 
     def alive(self, d, now, later=None, files=False):
         return now - d.at < DAY if self.store else self.recent(d, now, later, files)
@@ -353,6 +358,11 @@ class Past:
             if (getattr(d, "batch", False) if what == "batch" else d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
+
+    def within(self, what=None, who=None):
+        """Those that his words can reach. A bare "undo that" goes past what was long ago and cannot go back anyway, or what he has just said no to: then it is about his own work in the window in front."""
+        now = time.time()
+        return [d for d in self.jobs(what, who) if what or not self.old(d, now) or any(x.back and x.kind != "went" and not getattr(x, "left", False) for x in d)]
 
     def preview(self):
         """For History. Start with the newest request before leaving anything out: jobs() would ask agents and skip expired steps."""
@@ -431,6 +441,20 @@ def note(host, kind, said, back=None, **more):
     return past(host).add(kind, said, back, **more) if past(host) else None
 
 
+def deed(d):
+    """What was done, for a card: "the new file Speech.docx in Documents"."""
+    r = getattr(d, "receipt", None) or {}
+    if r.get("op") == "write":
+        path = Path(r["path"])
+        return f"{'the new file' if r['old'] is None else 'the changes to'} {path.name} in {path.parent.name or path.parent}"
+    return d.said.rstrip(".") or d.kind
+
+
+def since(seconds):
+    n, unit = (round(seconds / 60), "minute") if seconds < 5400 else (round(seconds / 3600), "hour")
+    return f"{n} {unit}{'s' * (n != 1)} ago" if n else "just before I was started again"
+
+
 def listed(things):
     things = list(dict.fromkeys(things))
     return ", ".join(things[:-1]) + " and " * (len(things) > 1) + things[-1] if len(things) < 4 else f"{len(things)} things"
@@ -447,7 +471,7 @@ def take(me, step):
         step = request
     past, n = me.past, step.get("n") or 1
     who = step["who"] if "who" in step else "" if n == "all" else None      # "everything" is his own: a program's work goes back only when he means it
-    jobs = past.jobs(step.get("what"), who)
+    jobs = past.jobs(step.get("what"), who) if step.get("show") else past.within(step.get("what"), who)
     if past.problem:
         return False, "I couldn't read or save the local undo history reliably. I left everything alone."
     if step.get("show"):
@@ -465,7 +489,7 @@ def take(me, step):
         return True, "; ".join(items[:8] + ([f"and {len(items)-8} more"] if len(items) > 8 else [])) + "." if items else "Nothing changed."
     if "who" not in step and n != "all" and jobs and (theirs := past.names.get(jobs[0][0].job)):
         # The newest is a program's, and he may not even have seen it. Only when it just happened and nothing of his own is near is it clear what "that" is
-        own = past.jobs(step.get("what"), "")
+        own = past.within(step.get("what"), "")
         if time.time() - jobs[0][0].at > 60 or own and jobs[0][-1].at - own[0][0].at < 5:
             past.asked, what = (time.time(), step, theirs, not own), lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
             return False, f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"
@@ -485,8 +509,19 @@ def take(me, step):
                 return True, f"Kept the {word}. Nothing else to take back."
             jobs = [other]
         n = 1
+    n = 1000 if n == "all" else max(1, int(n))
+    now = time.time()
+    if some := [d for d in jobs[:n] if past.old(d, now, step.get("what"))]:
+        lines = [f"{listed([deed(x) for x in d if x.back and x.kind != 'went'] or [d[0].said or d[0].kind])}, {since(now - max(x.at for x in d))}" for d in some]
+        what = "Take back what I did earlier" if len(some) == len(jobs[:n]) else "Take back what I did earlier too"
+        if not me.approve(what, "\n".join(lines)):
+            for x in sum(some, []):
+                x.left = True
+            jobs = [d for d in jobs[:n] if d not in some]
+            if not jobs:
+                return False, "I left that as it is. Say undo that once more, and it is about the window in front."
     past.conflicted = False
-    result = restore(me, jobs, 1000 if n == "all" else max(1, int(n)))
+    result = restore(me, jobs, n)
     if result and step.get("keep"):
         return result[0], f"Kept the {step['keep']}. " + result[1]
     return result
@@ -552,9 +587,10 @@ def restore(me, jobs, n):
             try:
                 back = d.back()
                 bad += [] if isinstance(back, str) else back or []          # a step that gave its words has put it back: any other end of it is raised
-                good.append(d.said)
+                r = getattr(d, "receipt", None) or {}
+                good.append(f"{os.path.basename(r['path'])} is in the Recycle Bin." if r.get("op") == "write" and r["old"] is None else d.said)
                 if getattr(d, "saved", None):
-                    bad.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
+                    good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")          # that is how it is, and no fault
             except Halt:
                 raise
             except Gone as e:
@@ -1254,6 +1290,88 @@ def wrote(me, window, row, id, was, ours, way="set"):
     return deed
 
 
+class Whole:
+    """A text of several lines is changed as a whole or not at all. If its writing breaks off, what stood there is put back at once and looked at, so that half of a list in the new order and half in the old one never stays."""
+
+    def __init__(self, me, step, window):
+        row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
+        self.old = None
+        if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
+            return
+        from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
+        if SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(row.get("label") or ""):
+            return                              # what stands in a terminal is no text of his
+        old = full(window, row)
+        if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
+            self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
+
+    def now(self):
+        try:
+            row = find(self.window, self.row, self.id, self.url)[1]
+            return row and full(self.window, row)
+        except Exception:                       # the window went away
+            return None
+
+    def back(self):
+        """What he hears about it, or nothing when nothing was written."""
+        if self.old is None:
+            return ""
+        deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
+        same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
+        drop = lambda: deed and self.me.past.drop(deed)
+        me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
+        with letgo.finish():
+            if same():
+                drop()
+                return ""
+            if self.now() is None:              # the window or the box is gone, and with it what stood there
+                return ""
+            if deed and deed.settle:
+                deed.settle()
+            if self.his(self.now()):
+                return half                     # he wrote there meanwhile, and that is not for us to take away
+            me.past.busy, me.halted = True, False
+            try:
+                for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
+                    with contextlib.suppress(Exception):
+                        way and way()
+                    if until(same, 1.5):
+                        drop()
+                        return "His text is back as it was"
+            finally:
+                me.past.busy = False
+                if stopped:                     # and a stop of his meanwhile counts as well
+                    me.halted = True
+        return half
+
+    def his(self, now):
+        """Are there words in it that are neither of the old text nor of the new one? The last of ours can be cut short."""
+        ours = {w.casefold() for w in re.findall(r"\w+", f"{self.old} {self.new()}")}
+        return [w for w in re.findall(r"\w+", now or "") if w.casefold() not in ours and not any(x.startswith(w.casefold()) for x in ours)]
+
+    def new(self):
+        value = self.step.get("value")
+        return str(getattr(value, "text", value) or "")
+
+    def quietly(self):
+        """All of it at once and without a key. Not in an editor, which would lose its looks."""
+        at, row = find(self.window, self.row, self.id, self.url)
+        if not hasattr(self.window, "tap"):
+            self.me.put(dict(do="set", id=at), self.window, self.old)
+        elif not row.get("plain"):
+            self.window.put(row, self.old)
+
+    def typed(self):
+        if not hasattr(self.window, "tap"):
+            return
+        row = find(self.window, self.row, self.id, self.url)[1]
+        swap(self.window, row, None, self.old, self.old, False, "")
+
+
+def lines_of(text):
+    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
 def swap(window, row, part, instead, want, gap, left):
     """In a box of a page: mark my part of the text, or all of it, and type over it what was there before. The rest keeps its looks."""
     import page
@@ -1508,9 +1626,15 @@ def unwrite(host, receipt):
         if not host.approve(receipt["ask"], str(path)):
             raise PermissionError(path.name)
         same()
+    if old is None:                             # a new file goes where he can get it back from, or it stays
+        import system
+        try:
+            system.bin_takes([str(path)])
+        except pc.Trouble as e:
+            raise Left(f"{str(e).rstrip('.')}.") from e
     try:
         if old is None:
-            path.unlink()
+            system.recycle(str(path))
         else:
             register.replace(path, old, same)
     except (PermissionError, pc.Trouble) as e:  # Windows, and not he: a program has it open. It can still go back later

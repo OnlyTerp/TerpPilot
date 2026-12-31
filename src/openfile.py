@@ -96,28 +96,38 @@ def there(label):
     return path if os.path.isabs(path) and not path.startswith(("\\\\", "//")) else ""
 
 
-def tab(root, el=None):
+def tab(root, el, client, title):
     """(the path in the tab that is open, is it marked as not saved), or two times nothing. el: the box of the code; with the editor split there is an open tab in every part."""
     import page
-    a = page.client()
-    kind = a.CreatePropertyCondition(page.KIND, 50019)
+    kind = client.CreatePropertyCondition(page.KIND, 50019)
 
     def opened(top):
         found = top.FindAll(4, kind)
         return [t for t in map(found.GetElement, range(found.Length)) if {"tab", "active", "selected"} <= set((t.CurrentClassName or "").split())]
     tabs = opened(root)
+    def identify(tab):
+        label = tab.FindFirst(4, client.CreatePropertyCondition(page.KIND, 50026))
+        return there(label and label.CurrentName), "dirty" in (tab.CurrentClassName or "").split()
+
     if len(tabs) > 1 and el:
-        for _ in range(40):
-            el = a.RawViewWalker.GetParentElement(el)
-            if not el:
-                break
-            if "editor-group-container" in (el.CurrentClassName or "").split():
-                tabs = opened(el)
-                break
-    if len(tabs) != 1:
-        return "", None
-    label = tabs[0].FindFirst(4, a.CreatePropertyCondition(page.KIND, 50026))
-    return there(label and label.CurrentName), "dirty" in (tabs[0].CurrentClassName or "").split()
+        if el.CurrentIsPassword or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'):
+            return "", None
+        name = (el.CurrentName or '').partition(',')[0]
+        caption = title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
+        if not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+            return "", None
+        walker = getattr(client, 'RawViewWalker', None)
+        if walker:
+            for _ in range(40):
+                el = walker.GetParentElement(el)
+                if not el:
+                    break
+                if "editor-group-container" in (el.CurrentClassName or "").split():
+                    tabs = opened(el)
+                    break
+        matches = [item for item in map(identify, tabs) if os.path.basename(item[0]) == name]
+        return matches[0] if len(matches) == 1 else ("", None)
+    return identify(tabs[0]) if len(tabs) == 1 else ("", None)
 
 
 def on_disk(path):
@@ -139,7 +149,8 @@ def of(window):
     try:
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
-        path, dirty = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])
+        client = page.client()
+        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title or "")
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)

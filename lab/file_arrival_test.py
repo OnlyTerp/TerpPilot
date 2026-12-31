@@ -112,6 +112,29 @@ class Arrival(unittest.TestCase):
         self.assertEqual(self.quick(goal)['status'], 'done')
         self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
 
+    def test_a_folder_in_another_one_is_found_by_both_names(self):
+        for goal, how, there in (('Put a copy of pines.txt into the Guests folder on my desktop', 'copy', True), ('Move pines.txt from my downloads to the Winter folder on my desktop', 'move', False)):
+            folder = self.desktop / goal.split(' folder')[0].split()[-1]
+            if there:
+                folder.mkdir()
+            reply = self.execute(goal, dict(do='sys', act='file', n=1, how=how, to=f'Desktop/{folder.name}'), dict(do='done', say='It is there.'))
+            self.assertEqual(reply['status'], 'done', reply)
+            self.assertEqual((folder / 'pines.txt').read_bytes(), b'forest')
+        for said, to in (('Move crew.txt to the Salt and Pepper folder in my documents', 'documents/Salt and Pepper'), ('Copy crew.txt to the Winter folder', 'Winter'), ('Copy a.txt to a new folder called Old Letters in my documents', 'documents/Old Letters')):
+            self.assertEqual(fileproof.request(said).to, to)
+        self.assertEqual(fileproof.request('Rename a.txt in the Winter folder in my documents to b.txt').to, 'b.txt')
+
+    def test_a_place_without_how_is_never_an_open(self):
+        self.r.L.order = self.r.L.spoken = 'Move pines.txt to the desktop'
+        with patch.object(self.s, 'open') as opened:
+            self.s.do_file(dict(to='desktop'), self.w)
+            self.assertEqual((self.dest.read_bytes(), self.file.exists()), (b'forest', False))
+            self.r.L.order = self.r.L.spoken = 'What does pines.txt say'
+            self.s.found = [str(self.dest)]
+            with self.assertRaisesRegex(system.Trouble, 'needs "how"'):
+                self.s.do_file(dict(to='pictures'), self.w)
+        opened.assert_not_called()
+
     def test_changed_destination_is_checked_before_any_transfer(self):
         self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads... actually, put it on the desktop instead.'
         with self.assertRaises(system.Trouble):
@@ -580,6 +603,32 @@ class SeveralParts(unittest.TestCase):
     def test_one_order_stays_one(self):
         for said in ("Move a.txt and b.txt to my desktop", "Copy notes.txt to Salt and Pepper", 'Move a.txt to "Copy and move it"', "Find a.pdf in downloads and move it to my desktop", "Move a.pdf to my desktop, no wait, to my documents"):
             self.assertEqual(len(fileproof.said(type("Host", (), dict(order=said)))), 1, said)
+
+    def test_what_he_adds_about_another_part_is_no_part_of_the_folder(self):
+        order = "Put Rome into the City box, then move report.pdf from my downloads to my desktop"
+        for more in ("Actually, make the City Paris", "Leave the Phone empty", "Not Rome, Paris in the City box", "Wait, the City is Paris"):
+            self.assertTrue(self.tried(f"{order} {more}", "move", "report.pdf", "Desktop"), more)
+            self.assertFalse(self.tried(f"{order} {more}", "move", "report.pdf", "Pictures"), more)
+        self.assertFalse(self.tried(order + " Actually, move it to my pictures", "move", "report.pdf", "Desktop"))
+        for more in ("No, leave it there", "Wait, don't"):          # that can be about the file: it is not set aside as something else
+            self.assertNotIn(more, fileproof.said(type("Host", (), dict(order=f"{order} {more}"))), more)
+
+    def test_a_file_that_this_job_moved_is_still_the_one_he_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            places = {x: [Path(folder, x)] for x in ("desktop", "downloads", "pictures")}
+            for x in places.values():
+                x[0].mkdir()
+            old, new = places["downloads"][0] / "report.pdf", places["desktop"][0] / "report.pdf"
+            new.write_bytes(b"%PDF")
+            me = Fake(file_results={}, file_trail={})
+            files, host = Fake(places=places), Fake(order="Move report.pdf from my downloads to my pictures", terppilot=me)
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [new])
+            fileproof.record(host, "move", (p for p in [new]), [old])
+            fileproof.check_source(host, files, "move", [new])
+            (places["pictures"][0] / "report.pdf").write_bytes(b"another")
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [places["pictures"][0] / "report.pdf"])
 
     def test_the_box_is_no_folder(self):
         said = "Move a.pdf to my desktop and put Rome in the City box"

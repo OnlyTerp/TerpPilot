@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import secrets
 import struct
 import tempfile
@@ -13,6 +14,27 @@ from mathutils import Matrix, Vector
 
 
 STUD = .28                     # metres; Studio Importer's Scale Unit = Studs
+
+# Starting dimensions in a human-scale world. Use the actual object name,
+# never a size or identity supplied by a planning step. Unknowns keep units.
+PROPS = {
+    'taxi': ('longest', 4.6), 'car': ('longest', 4.5), 'truck': ('longest', 5.5),
+    'tree': ('height', 3.6), 'chair': ('height', .95), 'sofa': ('width', 2.1),
+    'bed': ('longest', 2.1), 'bench': ('width', 1.6), 'table': ('height', .78),
+    'crate': ('height', 1), 'barrel': ('height', .9), 'rock': ('height', 1.2),
+    'house': ('height', 5), 'wall': ('height', 2.6), 'fence': ('height', 1.2),
+}
+OTHER = {'sword': ('longest', 1.1), 'axe': ('longest', 1), 'lantern': ('height', .4)}
+ALIASES = dict(cab='taxi', armchair='chair', couch='sofa', pine='tree', oak='tree', boulder='rock', wizard='mage')
+
+
+def kind(name):
+    words = re.findall('[a-z]+', re.sub('([a-z])([A-Z])', r'\1 \2', name).casefold())
+    for word in reversed(words):
+        key = ALIASES.get(word.rstrip('s'), word.rstrip('s'))
+        if key in PROPS or key in OTHER or key in ('mage', 'barbarian', 'knight', 'hero', 'character'):
+            return key
+    return ''
 
 
 def transform(cmd, low, high, unit):
@@ -40,6 +62,8 @@ def motion(rig, clip):
     hits = [a for n, a in actions.items() if n.casefold() == clip.casefold()]
     if not hits and clip.casefold() == 'walk':
         hits = [a for n, a in actions.items() if n.casefold().startswith('walk')]
+        if data and data.action in hits:
+            return [data.action]                    # the walk being previewed in Blender
     if len(hits) != 1:
         raise ValueError(f'No unique {clip} on this rig. Name the exact action.')
     return hits
@@ -67,7 +91,7 @@ def package(path, names, clips, limit, rig_name):
         triangles = sum(doc['accessors'][p['indices']]['count'] // 3 for p in mesh['primitives'])
         if not 0 < triangles <= limit:
             raise ValueError(f"{n['name']} has {triangles:,} triangles. Each mesh needs 1 to {limit:,}.")
-    if len(doc.get('materials', [])) > 1 or len(doc.get('images', [])) > 1:
+    if len(doc.get('materials', [])) > 1 or not doc.get('materials') and doc.get('images'):          # its colour, its surface and its glow are one sheet
         raise ValueError('This model needs one shared material sheet. Combine the base colors first.')
     if clips:
         anims = doc.get('animations', [])
@@ -91,13 +115,63 @@ def package(path, names, clips, limit, rig_name):
         path.write_text(json.dumps(doc, separators=(',', ':')), encoding='utf-8')
 
 
+def named_model(ctx, expected, exact):
+    """One visible model, not whichever mesh happens to be selected. Never change the selection."""
+    groups = {}
+    for obj in ctx.visible_objects:
+        if obj.type != 'MESH' or obj.hide_render:
+            continue
+        root = obj.find_armature() or obj
+        # A taxi's wheels are part of the taxi, not four other taxis.
+        while (root.type == 'MESH' and root.parent and root.parent.type == 'MESH'
+               and not root.parent.hide_render and root.parent.visible_get()
+               and kind(root.name) and kind(root.name) == kind(root.parent.name)):
+            root = root.parent
+        groups.setdefault(root, []).append(obj)
+
+    numbered = re.search(r'\.\d+$', expected)
+
+    def flat(name):
+        if not numbered:
+            name = re.sub(r'\.\d+$', '', name)
+        return re.sub(r'[\W_]+', '', name.casefold())
+
+    wanted, category = flat(expected), kind(expected)
+    matches, similar = [], []
+    for root, meshes in groups.items():
+        rig = root.type == 'ARMATURE'
+        label = os.path.commonprefix([o.name for o in meshes]).rstrip(' _-.') if rig else root.name
+        if wanted in (flat(root.name), flat(label)):
+            matches.append((root, meshes))
+        elif not exact and not numbered and (category and category == kind(label) or rig and expected == 'character'):
+            similar.append((root, meshes))
+    hits = matches or similar
+    if len(hits) != 1:
+        if not hits:
+            return [], f'There is no visible model called {expected} in this Blender scene.'
+        choices = ', '.join(root.name for root, _ in hits[:6])
+        return [], f'Which {expected} do you mean: {choices}?'
+    root, meshes = hits[0]
+    if root.type == 'MESH' and meshes[0] != root:
+        meshes.remove(root)
+        meshes.insert(0, root)
+    return meshes, ''
+
+
 def export(ctx, cmd, helper):
     require = helper.require
-    helper.exact(cmd, 'action target axis value kit atlas clip forward expected', 'Selected model')
+    helper.exact(cmd, 'action target axis value kit atlas clip forward expected exact_name', 'Selected model')
     require(cmd['target'] in ('roblox', 'godot') and cmd['axis'] in ('height', 'width', 'depth', 'longest')
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
-    sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
+    expected = cmd.get('expected', '')
+    require(isinstance(expected, str) and len(expected) <= 64 and type(cmd.get('exact_name', False)) is bool, 'Give a short object name.')
+    if expected and not cmd['kit']:
+        sources, why = named_model(ctx, expected, cmd.get('exact_name', False))
+        if why:
+            return dict(unavailable=why)
+    else:
+        sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
     if cmd['target'] == 'godot' and ctx.mode == 'OBJECT' and any(o.animation_data and o.animation_data.action for o in sources) and not any(o.find_armature() for o in sources):
         # A lid or a door that moves by itself: its hinge and its motion are only right in the file as it stands.
         require(not (cmd['value'] or cmd['kit'] or cmd['atlas'] or cmd['clip']), 'This model has parts that move. Set its size in Blender first, then export it as it stands.')
@@ -118,9 +192,15 @@ def export(ctx, cmd, helper):
     if rig:
         title = os.path.commonprefix([o.name for o in sources]).rstrip(' _-.') or rig.name
         title = ''.join(c if c.isalnum() or c in '_-' else '-' for c in title)[:40]
-    if expected := cmd.get('expected'):
-        require(title.casefold() == expected.replace(' ', '-').casefold() and (rig or len(sources) == 1),
-                'Select only the named model in Blender first. I did not change the selection.')
+    model = kind(title)
+    if expected and cmd['kit']:
+        require(model and kind(expected) == model and all(kind(o.name) == model for o in sources),
+                'Select only the named kit pieces in Blender first. I did not change the selection.')
+    human = rig and (model in ('mage', 'barbarian', 'knight', 'hero', 'character') or cmd['clip'].casefold() == 'walk')
+    default = ('height', 1.8) if human else PROPS.get(model) or OTHER.get(model)
+    auto = not cmd['value'] and default
+    if auto:
+        cmd = dict(cmd, axis=default[0], value=default[1])
     folder = helper.exports()
     with tempfile.TemporaryDirectory(dir=folder) as temp, helper.studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
@@ -199,6 +279,10 @@ def export(ctx, cmd, helper):
         os.link(path, final)
     w, d, h = (high - low) * (STUD if roblox else 1)
     note = f'Copy of {title}, {h:.4g} metres tall, {w:.4g} wide, {d:.4g} deep. Y up, -Z forward, bottom centre. '
+    if auto:
+        note += 'Sized for a 1.8 metre player. '
+    if not rig and model in PROPS:
+        note += 'Static prop. '
     if clips:
         note += 'Rig with ' + ', '.join(a.name for a in clips) + '. '
     if roblox:

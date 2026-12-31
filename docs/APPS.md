@@ -44,17 +44,17 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 
 | | |
 |---|---|
-| Nature | trees (oak, pine, birch, palm, willow, cypress, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
+| Nature | trees (oak, pine, birch, palm, willow, cypress, redwood, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
 | To hold | swords, daggers, katanas, rapiers, axes, spears, hammers, shields, scythes, maces, crossbows, staffs, bows, torches |
-| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books |
+| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books, scrolls |
 | Places | cottages, town houses, chapels, towers, windmills, clock towers, wells, fountains, market stalls, gazebos, tents, bridges, arches, statues, rune stones |
-| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses |
+| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses, traffic cones, ice and stone blocks |
 
 Swords and hammers can carry runes, stone chests moss and gems. Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself. Ask for a forest, a desert, snow or night, and all colors go that way.
 
 What the library does not have, your AI puts together from simple solids. That is marked "new, look at it". One yes from you lets your AI look at pictures of it, and it is only added when that look is good. This needs a model that sees pictures. The library does not.
 
-If something you named is still missing, the answer says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
+Sizes, counts, distances and angles that you say are measured on the finished models. If one does not fit, the answer says "Not as you said". If something you named is still missing, it says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
 
 Each request ends with a picture from four sides, with the size in it, in **TerpPilot Exports**, or with a sentence on why there is none. It is one step: "undo that" takes all of it back. Say FBX, GLB (or glTF) or OBJ to get a file at once. Godot gets a GLB otherwise, Roblox and Unity an FBX. Every file is opened again and compared before you hear that it is saved. Lids turn at their hinge and weapons at their grip. OBJ files carry no motion, and Roblox does not import these motions either: there you turn the part yourself. A single mesh stays under 20,000 triangles for Roblox, 40,000 for Godot and 60,000 for Unity. GLB, FBX and OBJ files were opened in Godot 4.5; look at scale and motion in Unity and Roblox yourself.
 
@@ -67,7 +67,8 @@ For "Make this sword look worn", select a static mesh named Sword first. It make
 - "Give it a blue metal material" assigns a new material to every face. "Make it low-poly" flat shades the mesh and adds an adjustable Decimate modifier targeting half the triangles.
 - "Fix the origin and scale for Unity" moves the pivot to the bottom and applies scale without moving the geometry. Use a static, single-user prop without parents, children, shape keys or modifiers. "Rename this to Supply Crate." "UV unwrap this" makes a new map with Smart UV Project.
 - "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
-- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export the selection for Unity" saves an FBX. "Export this for Godot" saves a GLB. "Export this for Roblox" saves one glTF file in studs. In Studio choose Studs and leave Merge Meshes off. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- With your [Godot level open](GODOT.md), try “Put the taxi beside the house.” A name picks the visible model in Blender even if another object is selected. If there are two, say the full name, for example “Taxi.001”. “This” uses your selection. Face models towards Blender’s -Y and use one shared texture sheet.
 - "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
 
 ### Work on a table

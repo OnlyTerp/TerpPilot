@@ -4264,7 +4264,7 @@ class Session:
         if self.changes_one(self.typed_job or self.going, text):
             return None                         # "Wait, the swap is Tuesday" takes back one thing of a job, and the rest of it stays wanted
         doing = self.active or self.his_part() or (self.going.text if self.going else "")
-        named = words.named_stop(text)
+        named = None if doing and words.forbids(text)[0] else words.named_stop(text)         # "don't send it" while it works holds that step (see forbid), and the job goes on with his words
         if named and self.off[0] > began:
             return named[1]                    # the second listener must not stop the next job
         if named and (self.pending or self.cancellation(text, doing) is None):
@@ -4998,7 +4998,8 @@ class Session:
         live = getattr(self.terppilot, "live_task", None)
         if (not isinstance(live, LiveTask) or began <= live.through or not self.active or self.mode
                 or self.pending and not self.pending.get("job") or self.far()
-                or not self.pending and self.quoting(began) or words.quotes(text)):
+                or not self.pending and self.quoting(began) or words.quotes(text)
+                or words.forbids(text)[2]):     # "don't delete it" and nothing else: bars.py holds just such steps, and every other one goes on
             return
         if (words.is_stop(text) or recall.takes_back(text) or mends.points(text)
                 or self.unsays(text) or mends.bare(self.active, text)):
@@ -5702,9 +5703,10 @@ class Session:
             p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
         if not lent and p["final"] and undo.permanent(what, card):
-            warning = tongue.say("I can't take this back.")
-            p["question"] = question = f"{warning} {question}"
-            by = "\n".join(filter(None, (warning, by)))
+            warning, lead = tongue.say("I can't take this back."), tongue.say(f"{who} wants something.") + " " if who else ""        # whose question it is comes first
+            lead = lead if question.startswith(lead) else ""
+            p["question"] = question = f"{lead}{warning} {question[len(lead):]}"
+            by = "\n".join(filter(None, (by, warning) if who else (warning, by)))
         if p["job"] and (warning := getattr(self.terppilot, "run_warning", "")):
             warning = tongue.say(warning)
             p["question"] = question = f"{warning} {question}"
@@ -5717,6 +5719,8 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if p["switch"] and not self.active:
+            p["card"]["offer"] = True           # nobody asked for it, so the key to write puts it away
         if p["switch"] and lent and lent["press"]:
             p["card"].update(physical=True, press=True)
         elif effects.physical(what, card):
@@ -8302,6 +8306,9 @@ class Server:
                 threading.Thread(target=s.unwanted, args=(d.get("n"),), daemon=True).start()
             elif d["t"] == "skip":              # one that waits, on the bar
                 s.line.clicked(d)
+            elif d["t"] == "later":             # he wants to write, and an offer stood in the way
+                if (p := s.pending) and p.get("switch") and p["card"].get("of") == d.get("of"):
+                    s.answer(False, "later", p)
             elif d["t"] == "rung":              # Okay or Snooze on the bar
                 run(None, s.quieted, when.SNOOZE if d.get("later") is True else 0)
             else:

@@ -2333,6 +2333,7 @@ class Turns(unittest.TestCase):
         w.fox, w.apart, w.mixed = True, lambda: True, lambda row: False
         w.exact = w.all_of = w.value_of
         w.waits = lambda row, text: False
+        w.monaco = lambda row: False
         w.lines = lambda row: rig.page.Page.lines(w, row)
         p = horizon.Progress(w)
         step = dict(do="set", id=1, value="Ada", add=True)

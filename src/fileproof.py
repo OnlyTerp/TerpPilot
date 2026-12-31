@@ -18,6 +18,8 @@ FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
 DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
+INNER = r'(?:(?!\b(?:to|into|onto|in|inside|on|from)\b)[^"\\/])+?'
+WITHIN = re.compile(rf'(?i)(?:the |my |a |an )?(?:new )?(?:({INNER}) folder|folder (?:called |named )?("[^"]+"|{INNER})) (?:in|inside|on|under) (?:my |the )?({USUAL})(?: folder)?')
 JOINS = re.compile(r'(?i)\s*[,;]\s*(?:(?:and|then) )*|\s+(?:and then|and|then)\s+')
 FILES = re.compile(rf'(?i){START}(?:also )?(?:copy|move|shift|put a copy|rename|paste|unzip|unpack|extract|download|save)\b')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
@@ -60,7 +62,15 @@ def request(raw):
     return literal(raw)
 
 
+def path_of(text):
+    """'the Guests folder in my documents' is documents/Guests."""
+    m = WITHIN.fullmatch(text)
+    return text if not m or words.has_order(m[1] or m[2]) else f"{m[3]}/{(m[1] or m[2]).strip(chr(34))}"
+
+
 def literal(raw):
+    if (m := re.fullmatch(rf'(?i)(.+? (?:to|into|onto|in|on)) ({WITHIN.pattern[4:]})', raw)) and not re.match(rf'(?i){START}rename\b', raw):
+        raw = f'{m[1]} my {path_of(m[2])}'
     if m := FIND.fullmatch(raw):
         return Order('move' if m[3].casefold() == 'move it' else 'copy', m[1], m[4].strip(' "'), m[2])
     if m := SELECTED.fullmatch(raw):
@@ -126,12 +136,28 @@ def said(host):
     first, *later = LATER.split(raw)
     some = pieces(first) if later else ()
     for more in later:
-        some = some and corrected(some, more)
+        new = some and corrected(some, more)
+        if some and not new and not DOUBT.search(more):
+            new = [*some, more]                 # "Actually, make the City Paris": about another part of his request, and no word of the folder
+        some = new
     return some or pieces(raw)
 
 
 # What he adds while the job runs stands behind it with only a blank between: "... to my desktop Actually, move it to my pictures"
-LATER = re.compile(r'(?<=[\w"])[.!]?\s+(?=(?:Actually|No|Wait|Sorry|Hold on|I mean)\b[,.]? )')
+# Behind a folder or a file name any new sentence can stand: "... to my desktop Leave the Phone empty"
+class Later:
+    known = re.compile(r'(?<=[\w"])[.!]?\s+(?=(?:Actually|No|Wait|Sorry|Hold on|I mean)\b[,.]? )')
+    fresh = re.compile(rf'(?:\b(?i:{USUAL})|\.\w{{1,5}})"?(?P<gap>[.!]?\s+)(?=(?!(?:To|Into|Onto|On|In|From|As|And|Then|Folder|Slash)\b)[A-Z][\w\'\u2019]*,?(?: \S+){{2,}})')
+
+    def split(self, raw):
+        gaps = sorted({m.span() for m in self.known.finditer(raw)} | {m.span('gap') for m in self.fresh.finditer(raw) if not raw[:m.start('gap')].count('"') % 2})
+        ends = [0, *(b for _, b in gaps)]
+        return [raw[a:b] for a, b in zip(ends, [*(a for a, _ in gaps), len(raw)])]
+
+
+LATER = Later()
+# Such words can be about the file, so what he added is not set aside
+DOUBT = re.compile(rf"(?i)\b(?:it|its|that|this|them|these|those|there|ones?|others?|files?|folders?|{USUAL}|cop(?:y|ies|ied)|mov(?:e|ed|ing)|renam\w+|past(?:e|ed)|unzip|unpack|extract|downloads?|sav(?:e|ed)|instead|stop|cancel|never ?mind|forget|undo|hold|first|later|yet)\b|\b(?:don['\u2019]?t|do not|no|wait)\W*$")
 
 
 def corrected(some, more):
@@ -215,9 +241,11 @@ def check_source(host, files, how, paths):
         if any(not request(p) and re.search(VERBS[how], p) for p in said(host)):
             return                              # "... and then make a copy of the other one": his words order it, though not in a form that is read here
         raise Trouble('That is not the file operation you asked for.')
-    wrong = [amiss(files, o, paths) for o in same]
+    paths = [str(p) for p in paths]
+    first = came_from(host, paths)              # what this job moved or renamed itself is still the file he named, wherever it lies now
+    wrong = [amiss(files, o, paths) and (first == paths or amiss(files, o, first)) for o in same]
     if all(wrong):
-        raise Trouble(wrong[0])
+        raise Trouble(amiss(files, same[0], paths))
 
 
 VERBS = dict(copy=r'(?i)\bcop(?:y|ies)\b', move=r'(?i)\bmov(?:e|ing)\b', rename=r'(?i)\brenam(?:e|ing)\b', unzip=r'(?i)\b(?:unzip|unpack|extract)\b')
@@ -234,7 +262,7 @@ def amiss(files, order, paths):
         if any(root not in Path(p).resolve().parents for p in paths):
             return 'That is not in the folder you asked me to search.'
     if source:
-        folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', source[0]))
+        folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', path_of(source[0])))
         if any(Path(p).parent != folder for p in paths):
             return 'That is not the source folder you named.'
     if name := order.filename():
@@ -243,6 +271,18 @@ def amiss(files, order, paths):
         if chosen not in (asked, {name.casefold()}):
             return 'That is not the file you named.'
     return ''
+
+
+def came_from(host, paths):
+    """Where these files lay before this job moved or renamed them. A path that has another file by now counts as it is."""
+    trail, out = getattr(getattr(host, 'terppilot', None), 'file_trail', {}), []
+    for p in map(str, paths):
+        try:
+            old, ident = trail.get(os.path.normcase(p)) or (p, None)
+            out.append(old if ident and stamp(p)[:2] == ident else p)
+        except OSError:
+            out.append(p)
+    return out
 
 
 def stamp(path):
@@ -255,6 +295,12 @@ def record(host, how, paths, gone=(), *, members=None):
     me = getattr(host, 'terppilot', None)
     if getattr(me, 'file_results', None) is not None:
         try:
+            paths, gone, trail = list(paths), list(gone), getattr(me, 'file_trail', {})
+            if how in ('move', 'rename') and len(gone) == len(paths):
+                for new, old in zip(paths, map(str, gone)):
+                    had, ident = trail.pop(os.path.normcase(old), (old, None))
+                    now = stamp(new)[:2]
+                    trail[os.path.normcase(str(new))] = had if ident == now else old, now
             me.file_results[how] = [(p, stamp(p)) for p in paths], tuple(gone), members
         except OSError:
             raise Trouble('I could not verify the file in the requested location.')

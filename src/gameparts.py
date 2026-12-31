@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import wave
 from pathlib import Path
 
@@ -249,21 +250,36 @@ class Parts:
         folder = max(beside, key=beside.get) if beside else next((tops[n] for n in (*FOLDERS.get(sort, ()), "assets") if n in tops), FOLDERS.get(sort, ("assets",))[0])
         to = e.folder / folder / path.name
         n = 2
-        while to.exists():
+        model = any(x.get("model") == "Godot" for x in self.job().file(path.name))
+        while to.exists() or model and Path(str(to) + ".import").exists():
             to, n = to.with_name(f"{path.stem}_{n}{path.suffix}"), n + 1
         if self.halt:
             raise Trouble("you stopped me, and I took nothing in")
         fresh = not to.parent.exists()
         to.parent.mkdir(parents=True, exist_ok=True)
-        with open(to, "xb") as f:
-            f.write(raw)
-        undo.made(self.host, to.parent if fresh else to, f"{to.name} in the project")
+        # Godot 4.5's default GLB importer extracts a PNG while importing
+        # the scene, starting a second "reimport" progress task inside the
+        # first. Keep the sheet embedded (HANDLE_BINARY_EMBED_AS_UNCOMPRESSED).
+        # Only for a fresh file we made, never change an existing import.
+        card = Path(str(to) + ".import")
+        if model:
+            with card.open("x", encoding="utf-8", newline="\n") as f:
+                f.write('[remap]\nimporter="scene"\ntype="PackedScene"\n\n[params]\ngltf/naming_version=2\ngltf/embedded_image_handling=3\n')
+        try:
+            with open(to, "xb") as f:
+                f.write(raw)
+        except OSError:
+            if model:
+                card.unlink(missing_ok=True)
+            raise
         inside = "res://" + to.relative_to(e.folder).as_posix()
-        if not e.ask("scan", 30, wait_for=inside, any=True).get("imported"):
-            raise Trouble(f"{to.name} is in the project now, but Godot could not read it")
+        try:
+            if not e.ask("scan", 30, wait_for=inside, any=True).get("imported"):
+                raise Trouble(f"{to.name} is in the project now, but Godot could not read it")
+        finally:
+            undo.made(self.host, to.parent if fresh else [to, card] if model else to, f"{to.name} in the project")
         # A selected model still needs to be placed. Only the confirmed add
         # consumes it, not the import scan.
-        model = any(x.get("model") for x in self.job().file(path.name))
         self.job().note("file", inside, path=str(to), of=path.name)
         if not model:
             self.job().used(path)
@@ -468,6 +484,102 @@ class Parts:
         return f" It takes the place of the {thing} that this job had put there before."
 
     # ---- a model in its place -----------------------------------------------------------
+    recent_model = None             # a reference to the last selected row, not another history
+
+    @staticmethod
+    def model_summary(row):
+        x, y, z = row["dimensions"]
+        row["size"] = f"{y:.3g} m tall, {x:.3g} m wide, {z:.3g} m deep"
+        row["does"] = ("solid" if row["solid"] else "not solid") + (f", {row['plays']} on W" if row.get("plays") else "")
+
+    @staticmethod
+    def model_reply(order):
+        t = " ".join(re.findall(r"\w+", (order or "").casefold()))
+        t = re.sub(r"^(?:(?:oh|wait|hang on|huh|ugh|um|whoa|woah|okay|ok|hey|so|dude|man|wow|yo|uh|oops|yeah|nah) )+", "", t)
+        if re.fullmatch(r"(?:why|how come) (?:can i|can we|can you|can players|i can|we can) (?:(?:still|just) )?(?:walk|go|run|pass) (?:right |straight )?through (?:it|this|that)", t):
+            return "why"
+        t = re.sub(r"^(?:(?:nope|actually|please|can you|could you|a bit|a little|make (?:it|that|this)|that s|thats|it s|its|this is|that|this|it|way|still|just|much|far|looks|is|a tad|kinda|really|seriously|like|so) )+", "", t)
+        t = re.sub(r" (?:please|than that|now|though|thanks|man|dude)$", "", t)
+        if t in ("smaller", "too big", "too large", "too tall", "huge", "massive", "shrink", "shrink it", "shrink that", "shrink it down"):
+            return "smaller"
+        if t in ("bigger", "larger", "grow", "enlarge", "too small", "too little", "too tiny", "tiny", "too short"):
+            return "bigger"
+        if t in ("solid", "block me", "stop me walking through it", "fix that collision"):
+            return "solid"
+
+    def same_model(self, e, window):
+        row = self.recent_model
+        return (row and e and e.engine == "godot" and e.ready() and row["editor"] == (e.pid, str(e.folder))
+                and time.monotonic() - row["at"] < 120 and window and (window.app or "").casefold().startswith(("godot", "blender.exe")))
+
+    def do_adjust_model(self, e, s):
+        change = self.model_reply(self.direct_order())
+        if not change or not self.same_model(e, self.window):
+            raise Trouble("Ask right after placing the model and leave it selected")
+        row = self.recent_model
+        d = self.ask(e, "model_change", node=row["name"], uid=row["uid"], history=row["history"], step=row["step"],
+                     scene=row["scene"], width=row["dimensions"][0], change=change)
+        if not d["changed"]:
+            if d["solid"]:
+                return f"{row['name']} already has a solid box. Check the player's collision mask and whether the game has restarted."
+            return f"{row['name']} has no collision box. Say solid to stop players walking through it."
+        self.keep(e, d, "the model change")
+        factor = {"smaller": .8, "bigger": 1.25, "solid": 1}[change]
+        row.update(step=d["step"], solid=d["solid"], at=time.monotonic(), dimensions=[v * factor for v in row["dimensions"]])
+        self.model_summary(row)
+        if not any(x is row for x in self.job()):
+            self.job().append(row)
+        self.changed(e, row)
+        return self.do_save(e, {})
+
+    @staticmethod
+    def model_place(order):
+        """Only a spoken landmark, not some other named thing he protected."""
+        along = re.search(r"(?i)\b(?:along|down|lining|line|either side of|both sides of|by|beside|next to) (?:my |the |this |that )?(path|road|trail|walkway)\b", order)
+        if along:
+            return along[1], True
+        text = re.sub(r"(?i)\b(?:by|right by|close by|alongside)\b(?! (?:pressing|hitting|tapping|holding)\b)", "beside", order)
+        places = list(made.PLACE.finditer(text))
+        if not places:
+            return "", False
+        if len(places) > 1 or not re.match(r"(?i)(next to|beside|near|close to) ", places[0][0]):
+            raise Trouble("Name one thing to stand the model next to")
+        return places[0][0], False
+
+    def do_place_model(self, e, s):
+        """A verified selection needs no planner-supplied file, clip, count or scale."""
+        files = [x for x in self.job() if x.get("model") == "Godot" and not x["used"]]
+        if len(files) != 1 or set(s) - {"do", "act", "came"}:
+            raise Trouble("Export one Blender selection first and use place_model without arguments")
+        row, order = files[0], self.direct_order() or ""
+        if not row.get("of") or re.search(r"(?i)\b(?:do not|don['’]?t|never|without) (?:save|saving|import|add|place|put)|\b(?:file|export) only\b", order):
+            raise Trouble("Ask to put the selection into the level and save it")
+        step = dict(kind=row["name"], scene=True, name=row["of"], ground=True)
+        place, _ = self.model_place(order)
+        if place:
+            words = set(made.cut(place))
+            hits = self.outermost([n for n in self.look(e)["nodes"] if n["path"] != "." and set(made.cut(n["path"].rsplit("/", 1)[-1])) <= words])
+            if len(hits) != 1:
+                raise Trouble("I need one matching neighbour in this level")
+            step["beside"] = hits[0]["path"]
+        if re.search(r"(?i)\b(?:kit|trees|pines|oaks)\b", order):
+            counts = self.model_counts(order)
+            if len(counts) != 1:
+                raise Trouble("How many pieces do you want?")
+            step.update(kit=True, count=counts.pop())
+        if re.search(r"(?i)\bw\b", order):
+            step["walk"] = row.get("plays", "")
+        if re.search(r"(?i)\b(?:solid|collisions?|colliders?|(?:walk|pass|go) through|block\w*)\b", order):
+            step["solid"] = True
+        self.do_add(e, step)
+        if self.halt or order != self.direct_order():
+            raise Trouble("The request changed before saving the level")
+        return self.do_save(e, {})
+
+    @staticmethod
+    def model_counts(order):
+        return said_numbers(re.sub(r"(?i)\b(?:one|1) kit\b|\beach one\b|\b\d+(?:\.\d+)?\s*(?:met(?:re|er)s?|cm|m|studs?)\b", "", order))
+
     def model_options(self, e, s, look):
         """Bind optional game behaviour to the actual export and to his request, before copying anything."""
         solid, walk, kit = s.get("solid", False), s.get("walk", ""), s.get("kit", False)
@@ -479,42 +591,53 @@ class Parts:
                 or any(type(x) is not bool for x in (solid, kit)) or not isinstance(walk, str)):
             raise Trouble("Use the exact GLB just exported from Blender")
         order = self.direct_order() or ""
-        if not re.search(r"(?i)\b(?:into|bring|add|place|drop|put|import|level|project|scene)\b", order):
+        place, along = self.model_place(order)
+        if not re.search(r"(?i)\b(?:into|bring|add|place|drop|put|park|stick|pop|plop|plant|throw|toss|import|level|project|scene|map|in my game|w)\b", order) and not place:
             raise Trouble("Exporting a file does not put it in a scene. Ask to place it in the level")
         if s.get("size") or s.get("position") or s.get("to") not in (None, "", ".", look["root"]):
             raise Trouble("Use the exported size, on the ground at the scene root")
         collision = re.search(r"(?i)\b(?:solid|collisions?|colliders?|(?:walk|pass|go) through|block\w*)\b", order)
-        negative = re.search(r"(?i)\b(?:without|no|not|non|never|don['’]?t)[ -](?:(?:any|make it|add|enable) )?(?:solid|collisi\w*|collider)|\b(?:can|able to) walk through\b", order)
-        if solid != bool(collision and not negative):
+        negative = re.search(r"(?i)\b(?:without|no|not|non|never|don['’]?t)[ -](?:(?:any|make it|add|enable) )?(?:solid|collisi\w*|collider)|"
+                             r"\b(?:can|able to|want to|let (?:me|us|people|players)) (?:still |just )?(?:walk|pass|go) (?:right |straight )?through\b|"
+                             r"\b(?:walk|pass)[- ]through (?:prop|decoration)|\bjust (?:for )?(?:decoration|scenery|looks)\b", order)
+        if negative:
+            solid = False
+        elif (collision and not solid or solid and not collision) and not files[0].get("prop"):
             raise Trouble("Use solid only for a model he wants to block the player")
-        if kit != bool(re.search(r"(?i)\bkit\b", order)):
+        else:
+            solid = solid or files[0].get("prop", False)
+        trees = re.search(r"(?i)\b(?:trees|pines|oaks)\b", order) and s.get("count", 1) != 1
+        if trees:
+            kit = True
+        if kit != bool(trees or re.search(r"(?i)\bkit\b", order)):
             raise Trouble("A kit needs the number of pieces to place")
         if bool(walk) != bool(re.search(r"(?i)\bW\b", order)):
             raise Trouble("Name one clip to play on W")
         if kit:
-            counts = re.sub(r"(?i)\b(?:one|1) kit\b|\beach one\b|\b\d+(?:\.\d+)?\s*(?:met(?:re|er)s?|cm|m|studs?)\b", "", order)
             if (type(s.get("count")) is not int or not 1 <= s["count"] <= 128
-                    or said_numbers(counts) != {s["count"]} or solid or walk):
+                    or self.model_counts(order) != {s["count"]} or walk):
                 raise Trouble("Give the number of static kit pieces to place")
         if not kit and s.get("count", 1) != 1:
             raise Trouble("Place one model, or give a kit and a count")
         beside = self.which(s["beside"], look)["path"] if s.get("beside") else ""
-        places = list(made.PLACE.finditer(order))
-        if bool(beside) != bool(places) or (beside and not set(made.cut(beside.rsplit("/", 1)[-1])) <= set(made.cut(places[-1][0]))):
+        if bool(beside) != bool(place) or (beside and not set(made.cut(beside.rsplit("/", 1)[-1])) <= set(made.cut(place))):
             raise Trouble("Give the neighbour he named for this model")
         source = self.ask(e, "model_setup")["source"]   # also checks the open 3D scene before copying
         if walk:
             clips = files[0].get("plays", "").split(", ")
+            if walk.casefold() in ("walk", "walking") and len(clips) == 1 and clips[0].lower().startswith("walk"):
+                walk = clips[0]
             named = re.search(rf"(?i)(?<!\w){re.escape(walk)}(?!\w)", order)
-            unique_walk = len(clips) == 1 and walk.lower().startswith("walk") and re.search(r"(?i)\bwalk(?:ing)?\b", order)
+            unique_walk = len(clips) == 1 and walk.lower().startswith("walk") and re.search(r"(?i)\bwalk(?:s|ing)?\b", order)
             if (walk not in clips or not re.fullmatch(r"[\w-]{1,64}", walk) or not (named or unique_walk)
                     or re.search(r"(?i)\b(?:never|do not|don't|without|not) (?:play|bind|use|on|when|while)", order)):
                 raise Trouble("Name one clip to play on W")
-            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model:\n" + source) is not True:
+            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model" + ":\n" + source) is not True:
                 raise pc.Declined("I left the game alone")
             if order != self.direct_order() or self.halt:
                 raise Trouble("The request changed before import")
-        return dict(model=dict(solid=solid, kit=kit, walk=walk, beside=beside, control=source if walk else ""))
+        return dict(model=dict(solid=solid, kit=kit, walk=walk, beside=beside, along=bool(along and kit),
+                               auto=files[0].get("auto", False), control=source if walk else ""))
 
     def settle(self, e, path, s):
         """Size, ground, neighbour. Gives what it measures afterwards."""
