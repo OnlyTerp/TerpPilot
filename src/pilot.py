@@ -8890,12 +8890,16 @@ class TerpPilot:
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
                 self.told, had, asked, changed = [], len(self.steps), self.waited, self.past.count
+                before = self.doubt, self.pressed
                 try:
                     result = self.serve(extra, page)
                 except small.Which as e:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
+                    if isinstance(e.__cause__ or e.__context__, pc.PutBack):       # itself, and not some part of it: what it opened to look is closed again
+                        del self.steps[had:]
+                        self.doubt, self.pressed = before
                     if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not getattr(e, "untouched", False) or self.waited > asked and not pc.goes_on(e)
                             or self.past.count != changed or self.told or not unmatched(e, extra)):
                         raise
@@ -9572,7 +9576,7 @@ class TerpPilot:
                     if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
                         continue
                     window = desktop.known(h) if raised else desktop.front_of(x)
-                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                    if not window or native.u.GetForegroundWindow() != h or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"] or not opening.fits(h, x["pid"], x["app_name"], native.title(h)):
                         if desktop.front == h:
                             desktop.front = None
                         continue

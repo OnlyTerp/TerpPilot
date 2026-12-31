@@ -640,6 +640,40 @@ WHILE = {"bit", "bits", "moment", "moments", "while", "second", "seconds", "sec"
          "everything", "everybody", "everyone", "us", "them", "time", "being", "soon", "quick", "forever", "ages", "weekend", "weekdays"}
 
 
+RETIME = re.compile(r"(?P<verb>make|change|reset|adjust|move|set|switch) (?:"
+                    r"(?:(?P<article>the|that|this|my) )?(?:(?P<name>[\w']+(?: [\w']+){0,5}?) )?"
+                    r"(?P<kind>timer|alarm|reminder)(?: (?:called|named|for) (?P<label>[\w']+(?: [\w']+){0,5}?)(?= (?:to|for|at) ))?"
+                    r"|(?P<it>it|that|this)(?: one)?) (?:(?P<prep>to|for|at|in) )?(?P<time>.+)")
+
+
+def correction(text):
+    """Replace an existing time, never 'another timer', a relative adjustment, or a quoted instruction."""
+    if "?" in text or tongue.code != "en":
+        return None
+    said = " ".join(words.clean(text)).removeprefix("please ").removesuffix(" please").removesuffix(" instead")
+    lead = re.match(r"^(?:no wait|no|actually|i meant|i mean|instead) ", said)
+    if lead:
+        said = said[lead.end():]
+    m = RETIME.fullmatch(said)
+    if m:
+        kind, name, value = m["kind"], m["name"] or m["label"] or "", m["time"]
+        if m["name"] and m["label"] or set(name.split()) & {"a", "an", "another", "new", "second", "extra", "more", "other", "not", "and", "or"}:
+            return None
+        if m["verb"] == "set" and not (m["article"] in ("that", "this") or m["it"] or m["prep"] == "to" and m["article"]):
+            return None
+    elif lead:
+        kind, name, value = None, "", said
+    else:
+        return None
+    if re.fullmatch(reflex.SPANS, value):
+        seconds = reflex.seconds(value)
+        if seconds and 1 <= seconds <= 30 * 86400:
+            return dict(kind=kind, name=name, seconds=round(seconds))
+    if kind in ("alarm", "reminder") and (got := read(value)) and set(got) == {"time"}:
+        if at := meant(got, kind == "alarm", False, dt.datetime.now()):
+            return dict(kind=kind, name=name, at=at["at"])
+
+
 def change(said):
     """said: his words, clean. Gives {act: more, less, pause or on; seconds; name; every}, or nothing. Pausing needs the word timer: "pause" and "pause the video" are for what plays.
     more and less without it are for one that has just this name, and it is the caller who knows whether there is any."""
