@@ -619,6 +619,8 @@ class LiveBrowser:
         self._cmd_id = 0
         self._target_id: str | None = None
         self._held_keys: set[str] = set()
+        self._saw_canvas_direct: bool = False
+        self._last_canvas_shape: tuple[int, int] | None = None
         self.started_at = time.monotonic()
         self.actions: list[ActionRecord] = []
         self._connect()
@@ -1027,8 +1029,12 @@ class LiveBrowser:
                     raw = base64.b64decode(res["dataUrl"].split(",", 1)[1])
                     img = Image.open(io.BytesIO(raw)).convert("RGB")
                     arr = np.asarray(img, dtype=np.uint8)
+                    if roi is None:
+                        self._saw_canvas_direct = True
+                        self._last_canvas_shape = (int(arr.shape[0]), int(arr.shape[1]))
                     return arr, {
                         "source": "canvas_roi" if roi is not None else "canvas",
+                        "canvas_lost": False,
                         "origin_x": float(res["x"]),
                         "origin_y": float(res["y"]),
                         "css_w": float(res["w"]),
@@ -1057,8 +1063,11 @@ class LiveBrowser:
         arr = np.asarray(img, dtype=np.uint8)
         ox = float(cdp_rect[0]) if cdp_rect else 0.0
         oy = float(cdp_rect[1]) if cdp_rect else 0.0
+        canvas_lost = bool(canvas_direct and clip_norm is None and roi_norm is None and self._saw_canvas_direct)
         return arr, {
             "source": "cdp",
+            "canvas_lost": canvas_lost,
+            "prev_canvas_shape": list(self._last_canvas_shape) if self._last_canvas_shape else None,
             "origin_x": ox,
             "origin_y": oy,
             "css_w": arr.shape[1],
@@ -1329,6 +1338,10 @@ class LiveBrowser:
         if not isinstance(res, dict) or not res.get("ok"):
             self._record("fill_el", {"uid": uid, "reason": (res or {}).get("reason")}, ok=False)
             return res if isinstance(res, dict) else {"ok": False, "reason": "eval_failed"}
+        # If target is a clickable inline-editable cell/button (not a native INPUT/TEXTAREA/contenteditable),
+        # delegate seamlessly to edit_inline_cell() so click-to-edit spreadsheet/ticket cells commit cleanly!
+        if res.get("tag") not in ("INPUT", "TEXTAREA") and not res.get("ce"):
+            return self.edit_inline_cell(uid, text, commit_key="Enter" if submit else "Enter")
         # Click + re-focus + select-all via real CDP input so React/Vue/Svelte controlled inputs always fire native events
         self.click(res["x"], res["y"])
         _find_uid_helper = (
@@ -1378,6 +1391,89 @@ class LiveBrowser:
             self.key("Enter")
         self._record("fill_el", {"uid": uid, "len": len(sval), "submit": submit})
         return {"ok": True, "uid": uid, "value": final_val}
+
+    def edit_inline_cell(self, uid: str, value: str, *, commit_key: str = "Enter") -> dict[str, Any]:
+        """Edit an inline click-to-edit or double-click-to-edit cell/button (spawns a temporary <input>).
+
+        Clicks the cell, finds the newly focused/spawned editable control across iframes/shadow roots
+        (retrying with double-click if needed), replaces its value cleanly via CDP + React _valueTracker,
+        commits via `commit_key` (default Enter) + blur, and verifies the rendered text/value updated.
+        """
+        sval = str(value)
+        c_res = self.click_el(uid)
+        if not c_res.get("ok"):
+            return {"ok": False, "uid": uid, "reason": c_res.get("reason") or "click_failed"}
+        cx, cy = float(c_res["x"]), float(c_res["y"])
+        time.sleep(0.06)
+
+        find_active_js = """
+        (() => {
+          const deepActive = (doc) => {
+            let a = doc && doc.activeElement;
+            while (a) {
+              if (a.tagName === 'IFRAME') {
+                try { if (a.contentDocument && a.contentDocument.activeElement) { a = a.contentDocument.activeElement; continue; } } catch (_) { break; }
+              }
+              if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+              break;
+            }
+            return a;
+          };
+          const isEditable = (el) => !!el && (
+            (el.tagName === 'INPUT' && !['hidden','checkbox','radio','button','submit'].includes((el.type||'').toLowerCase())) ||
+            el.tagName === 'TEXTAREA' || !!el.isContentEditable
+          );
+          const a = deepActive(document);
+          if (isEditable(a)) return {found: true, tag: a.tagName, value: a.isContentEditable ? (a.textContent||'') : String(a.value ?? '')};
+          return {found: false, tag: a ? a.tagName : ''};
+        })()
+        """
+        st = self.eval_js(find_active_js)
+        if not (isinstance(st, dict) and st.get("found")):
+            # Try double-click at cell center for double-click-to-edit grids
+            self.click(cx, cy, count=2)
+            time.sleep(0.08)
+            st = self.eval_js(find_active_js)
+
+        if isinstance(st, dict) and st.get("found"):
+            self.cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+            self.cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2})
+            self.key("Backspace", hold_ms=15)
+            if sval:
+                self.cdp("Input.insertText", {"text": sval})
+            # Ensure React/Vue controlled inline input sees exact value before Enter commit
+            set_active_js = f"""
+            (() => {{
+              let a = document.activeElement;
+              while (a) {{
+                if (a.tagName === 'IFRAME') {{ try {{ if (a.contentDocument && a.contentDocument.activeElement) {{ a = a.contentDocument.activeElement; continue; }} }} catch (_) {{ break; }} }}
+                if (a.shadowRoot && a.shadowRoot.activeElement) {{ a = a.shadowRoot.activeElement; continue; }}
+                break;
+              }}
+              if (!a) return '';
+              const win = (a.ownerDocument && a.ownerDocument.defaultView) || window;
+              const cur = a.isContentEditable ? (a.textContent || '') : String(a.value ?? '');
+              if (cur !== {json.dumps(sval)} && !a.isContentEditable && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) {{
+                const prev = cur;
+                const proto = a.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+                const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+                if (setter) setter.call(a, {json.dumps(sval)});
+                else a.value = {json.dumps(sval)};
+                if (a._valueTracker) {{ try {{ a._valueTracker.setValue(prev); }} catch (_) {{}} }}
+                a.dispatchEvent(new Event('input', {{bubbles: true}}));
+              }}
+              a.dispatchEvent(new Event('change', {{bubbles: true}}));
+              return a.isContentEditable ? (a.textContent || '') : String(a.value ?? '');
+            }})()
+            """
+            typed = str(self.eval_js(set_active_js) or "")
+            if commit_key:
+                self.key(commit_key, hold_ms=25)
+                time.sleep(0.06)
+            self._record("edit_inline_cell", {"uid": uid, "value": sval, "typed": typed})
+            return {"ok": True, "uid": uid, "value": sval, "typed": typed, "committed": True}
+        self._record("edit_inline_cell", {"uid": uid, "value": sval, "reason": "no_inline_editor"}, ok=False)
+        return {"ok": False, "uid": uid, "reason": "no_inline_editor"}
 
     def fill_verify(self, uid: str, text: str, *, blur: bool = True, submit: bool = False) -> dict[str, Any]:
         """Fill input `uid`, optionally blur to trigger React/masked-input commit, and verify final DOM value."""

@@ -31,6 +31,8 @@ from typing import Any
 
 import numpy as np
 
+import physics_dream as _physics_dream
+
 
 VSA_WORDS = 64
 DIR_NAMES = ("Up", "Right", "Down", "Left")
@@ -637,6 +639,8 @@ class HyperWorld:
 
         self.memory = VectorMemory(capacity=2048)
         self.kinematics: dict[str, dict[str, float]] = {}
+        self.dream = _physics_dream.DreamEngine(max_history=360)
+        self.last_surprise: dict[str, Any] = {"surprised": False, "max_err_px": 0.0, "mean_err_px": 0.0}
 
     def _estimate_tti_wall(self, x: float, y: float, vx: float, vy: float, layers: np.ndarray, st: int) -> float | None:
         spd = math.hypot(vx, vy)
@@ -796,6 +800,13 @@ class HyperWorld:
         self.last_frame_hv = fhv
         self.last_scene_hv = shv
 
+        # Feed PhysicsDream trajectory/law learner + prediction-vs-reality surprise monitor (<0.2 ms)
+        try:
+            self.dream.observe(ents_list, width=float(w), height=float(h), ts=t_now)
+            self.last_surprise = self.dream.check_surprise(ents_list)
+        except Exception:
+            pass
+
         return self.snapshot()
 
     def compile_burst(self, frames: list[tuple[np.ndarray, float]]) -> dict[str, Any]:
@@ -863,6 +874,11 @@ class HyperWorld:
                 f"{k}(dx={v['dx']:.1f},dy={v['dy']:.1f},changed={v['changed']:.0f})"
                 for k, v in list(self.kinematics.items())[:8]
             ))
+        dream_lines = self.dream.digest_lines(max_items=6)
+        if dream_lines:
+            lines.append("  DISCOVERED PHYSICS LAWS (PhysicsDream):")
+            for dl in dream_lines:
+                lines.append("    " + dl)
         return "\n".join(lines)
 
     def record_transition(

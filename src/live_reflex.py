@@ -264,12 +264,22 @@ class VisionKit:
 
     @staticmethod
     def diff_mask(img1: np.ndarray, img2: np.ndarray, thresh: int = 22) -> np.ndarray:
-        """Boolean (H, W) mask of pixels whose max channel delta exceeds `thresh`."""
-        a = np.asarray(img1, dtype=np.int16)
-        b = np.asarray(img2, dtype=np.int16)
-        if a.shape != b.shape:
-            raise ValueError(f"Frame shapes differ: {a.shape} vs {b.shape}")
-        return np.max(np.abs(a - b), axis=2) >= int(thresh)
+        """Boolean (H, W) mask of pixels whose max channel delta exceeds `thresh` (shape-mismatch safe)."""
+        a = np.asarray(img1)
+        b = np.asarray(img2)
+        if a.ndim != 3 or b.ndim != 3:
+            raise ValueError(f"Expected 3D RGB frames, got {a.shape} vs {b.shape}")
+        if a.shape[:2] != b.shape[:2]:
+            th, tw = int(a.shape[0]), int(a.shape[1])
+            if cv2 is not None:
+                b = cv2.resize(b[:, :, :3].astype(np.uint8), (tw, th), interpolation=cv2.INTER_NEAREST)
+            else:
+                ys = np.linspace(0, max(0, b.shape[0] - 1), th).astype(np.int32)
+                xs = np.linspace(0, max(0, b.shape[1] - 1), tw).astype(np.int32)
+                b = b[np.ix_(ys, xs)]
+        a16 = np.asarray(a[:, :, :3], dtype=np.int16)
+        b16 = np.asarray(b[:, :, :3], dtype=np.int16)
+        return np.max(np.abs(a16 - b16), axis=2) >= int(thresh)
 
     @staticmethod
     def blobs(
@@ -1498,9 +1508,23 @@ class ReflexAPI:
         roi: Any = None,
         canvas_direct: bool = True,
         lossless: bool | None = None,
+        allow_canvas_loss: bool = False,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         self._check()
-        return self._b.sense_frame(clip=clip, roi=roi, canvas_direct=canvas_direct, lossless=lossless)
+        arr, meta = self._b.sense_frame(clip=clip, roi=roi, canvas_direct=canvas_direct, lossless=lossless)
+        if meta.get("canvas_lost") and not allow_canvas_loss:
+            try:
+                if self._b.sense_dom().get("page_ended"):
+                    raise _ReflexExit("page_ended", "canvas_lost_page_ended")
+            except _ReflexExit:
+                raise
+            except Exception:
+                pass
+            raise _ReflexExit(
+                "escalate",
+                f"canvas_lost: expected {meta.get('prev_canvas_shape')}, got {list(arr.shape[:2])}",
+            )
+        return arr, meta
 
     def canvas_box(self) -> dict[str, Any] | None:
         return self.dom().get("canvas")
@@ -1558,6 +1582,13 @@ class ReflexAPI:
         self.actions_taken += 1
         return self._b.fill_el(uid, str(value), submit=submit)
 
+    def edit_inline_cell(self, el_or_uid: dict[str, Any] | str, value: str, *, commit_key: str = "Enter") -> dict[str, Any]:
+        """Click/double-click an inline-editable cell or button, type `value` into the spawned editor, and commit."""
+        self._check()
+        uid = el_or_uid["uid"] if isinstance(el_or_uid, dict) else str(el_or_uid)
+        self.actions_taken += 2
+        return self._b.edit_inline_cell(uid, str(value), commit_key=commit_key)
+
     def fill_verify(self, el_or_uid: dict[str, Any] | str, value: str, *, blur: bool = True, submit: bool = False) -> dict[str, Any]:
         """Fill input, commit via blur/change, and verify the live DOM value in one atomic call."""
         self._check()
@@ -1593,14 +1624,20 @@ class ReflexAPI:
     def key(self, name: str, hold_ms: int = 45) -> dict[str, Any]:
         self._check()
         self.actions_taken += 1
-        return self._b.key(name, hold_ms=hold_ms)
+        self.world.dream.press_key(name)
+        try:
+            return self._b.key(name, hold_ms=hold_ms)
+        finally:
+            self.world.dream.release_key(name)
 
     def key_down(self, name: str) -> dict[str, Any]:
         self._check()
         self.actions_taken += 1
+        self.world.dream.press_key(name)
         return self._b.key_down(name)
 
     def key_up(self, name: str) -> dict[str, Any]:
+        self.world.dream.release_key(name)
         return self._b.key_up(name)
 
     def key_hold(self, name: str, hold_ms: int) -> dict[str, Any]:
@@ -1610,7 +1647,32 @@ class ReflexAPI:
         self._check()
         ks = list(keys)[:60]
         self.actions_taken += len(ks)
-        return self._b.keys_burst(ks, hold_ms=hold_ms, gap_ms=gap_ms)
+        if ks:
+            self.world.dream.press_key(ks[-1])
+        try:
+            return self._b.keys_burst(ks, hold_ms=hold_ms, gap_ms=gap_ms)
+        finally:
+            self.world.dream.clear_keys()
+
+    def dream(
+        self,
+        key_seq: Any = None,
+        *,
+        entity_id: int | None = None,
+        pos: tuple[float, float] | np.ndarray | None = None,
+        vel: tuple[float, float] | np.ndarray | None = None,
+        steps: int = 30,
+        dt: float | None = None,
+    ) -> np.ndarray:
+        """Counterfactual mental rollout under PhysicsDream's learned laws (<5 ms for 100+ futures)."""
+        return self.world.dream.rollout(
+            entity_id=entity_id, pos=pos, vel=vel, key_seq=key_seq, steps=steps, dt=dt
+        )
+
+    def dream_surprise(self, *, err_thresh_px: float = 34.0) -> dict[str, Any]:
+        """Return latest PhysicsDream prediction-vs-reality error; escalate when `surprised` is True."""
+        ents = [tr.to_dict() for tr in self.world._tracks.values()]
+        return self.world.dream.check_surprise(ents, err_thresh_px=err_thresh_px)
 
     def mouse_move(self, x: float, y: float) -> dict[str, Any]:
         self._check()
@@ -1776,6 +1838,7 @@ def run_reflex_sandbox(
         "statistics": statistics,
         "json": json,
         "Image": Image,
+        "VisionKit": VisionKit,
     }
     t0 = time.monotonic()
     status = "returned"
@@ -1847,7 +1910,7 @@ Available `api` methods:
   - `api.install_observer()` / `api.drain_events()` / `ev = api.wait_mutation(timeout_s=15, pattern=None)` -> **sub-2ms zero-polling push events** straight from Chrome's native `MutationObserver`!
   - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` -> blocks until any new text line, alert, or control appears
   - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=60)`
-  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.fill_verify(el_or_uid, value, blur=True)` / `api.close_modals()` (verified modal dismissal!) / `api.choose(trigger_el_or_uid, option_regex)` (universal scrollable custom dropdown!) / `api.fill_form({label_regex: value})` (declarative multi-field verified form filler!) / `api.peek_views([tab_patterns], return_to=...)` (safe read-only multi-tab X-ray!) / `api.select_el(el_or_uid, option)`
+  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.edit_inline_cell(el_or_uid, value, commit_key="Enter")` (click/double-click inline-editable cell/button -> type into spawned input -> Enter!) / `api.fill_verify(el_or_uid, value, blur=True)` / `api.close_modals()` (verified modal dismissal!) / `api.choose(trigger_el_or_uid, option_regex)` (universal scrollable custom dropdown!) / `api.fill_form({label_regex: value})` (declarative multi-field verified form filler!) / `api.peek_views([tab_patterns], return_to=...)` (safe read-only multi-tab X-ray!) / `api.select_el(el_or_uid, option)`
   - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
   - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
 - Real-time canvas / visual sensing & control (30-500 FPS, OpenCV-accelerated `api.cv`):
@@ -1877,6 +1940,7 @@ Available `api` methods:
   - `g = api.world.detect_grid(img, roi=None)` -> autocorrelation tile/grid `(cell_w, cell_h, origin_x, origin_y, cols, rows, confident)` in **`0.8 ms`!**
   - `dist = api.world.distance_transform(walkable_2d)` -> 2D chamfer wall-clearance map in **`0.12 ms`!**
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)` -> 4096-bit VSA associative episodic memory & live causal `Action -> Delta` kinematics (`api.world.kinematics`)!
+  - `api.dream(key_seq, entity_id=..., pos=..., vel=..., steps=30)` / `api.dream_surprise(err_thresh_px=34.0)` -> **PhysicsDream** online physics-law discovery (drag, gravity/pull, key control, bounce/wrap/restitution) + vectorized counterfactual future rollouts (~5 ms) + prediction-error surprise detector (wake System 2 the instant reality diverges from your learned model instead of burning 150 blind actions!).
   - **NOTE:** Frame-0 canvas screenshots sent to you include a crisp **Set-of-Motion-Objects (SoMO)** overlay (100 px coordinate ruler ticks, cyan `M#` velocity arrows, amber `S#` target boxes) paired with the exact `HYPERWORLD X-RAY` digest — read exact pixel coords, velocities, and RGBs directly from it!
 - **TypeSafe Jev 1.16 System-One Neural Cortex (`api.jev`, `~65 ms` warm, `$0.00002`/call, parallel batching!):**
   - **ALWAYS prefer `api.jev` over `api.judge` or blind RGB guesses!** Jev 1.16 runs in **65 milliseconds** (15 Hz!) and evaluates many atomic questions in ONE parallel call over the same state/image:
@@ -1910,7 +1974,7 @@ Available `api` methods:
    - **CONTINUOUS PRECONDITION GUARD + LINE-1 SELF-TEST (CRITICAL!):** Inside ANY arm-and-trigger watcher, BEFORE entering your polling loop (at `t=0.0s`), **SELF-TEST BOTH your arm/ready predicate AND your trigger button lookup ONCE on the live DOM**: click your arm control, sleep 120ms, verify `is_ready(d) == True` AND `trigger_btn(d) is not None`! If either is still `False`/`None`, `api.log(d["text"][:500])` and `api.escalate("self_test_failed")` IMMEDIATELY at `t=0.3s` (never wait 15s for the event only to discover a broken regex at the finish line!). Keep re-arming CONTINUOUSLY on every poll tick whenever standby/selection drifts. Once the trigger arrives, press the trigger button RIGHT INSIDE THE REFLEX in <150ms — NEVER escalate on a decoy (use `api.jev.classify_event`) and NEVER escalate after the trigger arrives! Match multi-line headers across newlines (`re.S`).
 2. **Live Web / Event-Driven Tasks:**
    - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
-   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event` / `api.wait_mutation`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Always inspect ALL joined `diff["new_lines"]` blocks (multi-line cards, held/pending/review items, banners, alerts, notifications often appear with NO inline buttons!). Whenever ANY new un-buttoned block or alert could match the goal, judge it with `api.judge(...)` or call `api.escalate(...)` IMMEDIATELY so you can open the moderation/review panel and act before the deadline!
+   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event` / `api.wait_mutation`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Live streams often surface actionable items in TWO places: published stream rows (inline Delete/Remove buttons) AND held/pending/review queues (separate Approve/Deny or Accept/Reject buttons, or multi-line cards/alerts with no inline button). ALWAYS judge BOTH published rows AND held/pending queue items with `api.jev.classify_event(...)` and click the corresponding action (`Deny`/`Reject`/`Delete`) directly inside the reflex — or escalate immediately if a review drawer must be opened!
    - Always verify that any modal, help overlay, or dialog actually closed before typing commands or clicking underlying controls.
    - Before submitting a new order, booking, or request with a target total/quantity or a "leave no pending/working X" rule, ALWAYS check existing/pending/open tabs or queues FIRST (use `api.peek_views`) so you account for or cancel pre-existing items.
    - **CLOSE MODALS & ACT INSIDE THE WATCHER:** After any read-only peek/settings inspection, ALWAYS call `api.close_modals()` and verify you are back on the primary view (`assert expected_text in d["text"]`) BEFORE entering any `while` loop or exiting the reflex! Never wait inside a watcher while a modal is still blocking the view. When a live trigger fires with a tight countdown/deadline, perform the recovery/submit action **RIGHT INSIDE THE WATCHER REFLEX** (<0.5s!) instead of spending 3 extra LLM turns clicking back through menus!
@@ -2380,6 +2444,29 @@ class LiveAgent:
         prelude_fns: list[str] = []
         initial_dom: dict[str, Any] = {}
         first_canvas_frame: tuple[np.ndarray, dict[str, Any]] | None = None
+        calibrate_smoke_ok = False
+
+        def _dry_run_calibrate(ptree_obj: ast.Module, fns_list: list[str]) -> bool:
+            if "calibrate" not in fns_list:
+                return False
+            try:
+                _dry_ns: dict[str, Any] = {
+                    "__builtins__": _make_safe_builtins(),
+                    "np": np, "math": math, "re": re, "time": time,
+                    "collections": collections, "heapq": heapq,
+                    "itertools": itertools, "functools": functools,
+                    "statistics": statistics, "json": json,
+                    "Image": Image, "VisionKit": VisionKit,
+                }
+                exec(compile(ptree_obj, "<terppilot-prelude-dry>", "exec"), _dry_ns, _dry_ns)
+                _cal_fn = _dry_ns.get("calibrate")
+                if not callable(_cal_fn):
+                    return False
+                _cal_res = _cal_fn(np.zeros((480, 640, 3), dtype=np.uint8))
+                return (_cal_res is None) or isinstance(_cal_res, dict)
+            except Exception as _dry_exc:
+                self._trace("preflight_calibrate_dryrun_fail", {"error": str(_dry_exc)[:180]})
+                return False
 
         if is_tide:
             # Tide protocol: GET /sheet does NOT start the episode clock (POST /look {} starts it!).
@@ -2400,8 +2487,8 @@ class LiveAgent:
                     "Read the task carefully and return ONE JSON object: "
                     '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
                     "RULES FOR `prelude_code` (100% GENERAL ENGINEERING CRAFT):\n"
-                    "- For ANY real-time visual/canvas/simulation task, write a clean parameterized **`def solve(api, cfg):`** (NOT `auto_run` when Frame-0 geometry/layout must be seen first!) so Fast-Spine Motor Cortex inspects Frame 0 SoMO and calls `solve(api, cfg)` with exact observed playfield/pivot/target coords in **2.5 seconds**! Use `def auto_run(api):` ONLY when zero Frame-0 layout choices are needed and everything self-calibrates reliably from live pixels.\n"
-                    "- Build cleanly on our compiled Rust + Jev primitives (`api.world.step`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
+                    "- For ANY real-time visual/canvas/simulation task, write **`def calibrate(frame): -> dict`** (reads live Frame-0 geometry/colors/grid via `np` / `VisionKit` in <5ms, returns a `cfg` dict or `None` if unsure) right next to **`def solve(api, cfg):`**! When both `calibrate` and `solve` are defined and pass our Pre-Start synthetic smoke test, HyperCortex launches `solve(api, calibrate(frame0))` at **t=0.2s with ZERO blocking LLM call** (eliminating 10-15s of dead air)! If `calibrate(frame0)` returns `None`, Fast-Spine Motor Cortex binds `cfg` from Frame-0 SoMO immediately. Inside `solve(api, cfg)`, verify expected effects after your first 1-2 actions (or check `api.dream_surprise()`) and call `api.debug_frame(...)` + `api.escalate(...)` immediately if reality diverges instead of running blindly.\n"
+                    "- Build cleanly on our compiled Rust + PhysicsDream + Jev primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
                     "- Universal CV/control hygiene: (a) empirically calibrate unknown action effects (rotation CW/CCW, turn rate, HUD delta) via 1 quick `api.world.probe_action` or 2-angle pixelwise-max background subtraction behind moving pointers; (b) separate bright solid objects from dim translucent shadows/ghost previews; (c) in continuous-motion grid steering, observe live heading before sending the first turn, use 1-2 cell latency lookahead, and avoid double-turn self-collisions; (d) in multi-target raycasting, prioritize guaranteed clearing clusters and high anchors over dumping unmatched shots onto the lowest center; (e) in live event watchers, self-test arm/trigger selectors at t=0.2s and use `api.jev.classify_event` so decoys NEVER escalate; (f) call `api.debug_frame(...)` before escalating on visual stalls so you see what your parser detected!\n"
                     "- For multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"`.\n\n"
                     f"ENVIRONMENT:\n{sheet_summary}\n\nTASK:\n{task_prompt}",
@@ -2414,7 +2501,8 @@ class LiveAgent:
                     ptree = validate_reflex_ast(cand, require_run=False)
                     prelude_code = cand
                     prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
-                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "tide": True})
+                    calibrate_smoke_ok = _dry_run_calibrate(ptree, prelude_fns)
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok, "tide": True})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
                         (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
@@ -2443,8 +2531,8 @@ class LiveAgent:
                     "Read the task carefully and return ONE JSON object: "
                     '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
                     "RULES FOR `prelude_code` (100% GENERAL ENGINEERING CRAFT):\n"
-                    "- For ANY real-time visual/canvas/simulation task, write a clean parameterized **`def solve(api, cfg):`** (NOT `auto_run` when Frame-0 geometry/layout must be seen first!) so Fast-Spine Motor Cortex inspects Frame 0 SoMO and calls `solve(api, cfg)` with exact observed playfield/pivot/target coords in **2.5 seconds**! Use `def auto_run(api):` ONLY when zero Frame-0 layout choices are needed and everything self-calibrates reliably from live pixels.\n"
-                    "- Build cleanly on our compiled Rust + Jev primitives (`api.world.step`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
+                    "- For ANY real-time visual/canvas/simulation task, write **`def calibrate(frame): -> dict`** (reads live Frame-0 geometry/colors/grid via `np` / `VisionKit` in <5ms, returns a `cfg` dict or `None` if unsure) right next to **`def solve(api, cfg):`**! When both `calibrate` and `solve` are defined and pass our Pre-Start synthetic smoke test, HyperCortex launches `solve(api, calibrate(frame0))` at **t=0.2s with ZERO blocking LLM call** (eliminating 10-15s of dead air)! If `calibrate(frame0)` returns `None`, Fast-Spine Motor Cortex binds `cfg` from Frame-0 SoMO immediately. Inside `solve(api, cfg)`, verify expected effects after your first 1-2 actions (or check `api.dream_surprise()`) and call `api.debug_frame(...)` + `api.escalate(...)` immediately if reality diverges instead of running blindly.\n"
+                    "- Build cleanly on our compiled Rust + PhysicsDream + Jev primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
                     "- Universal CV/control hygiene: (a) empirically calibrate unknown action effects (rotation CW/CCW, turn rate, HUD delta) via 1 quick `api.world.probe_action` or 2-angle pixelwise-max background subtraction behind moving pointers; (b) separate bright solid objects from dim translucent shadows/ghost previews; (c) in continuous-motion grid steering, observe live heading before sending the first turn, use 1-2 cell latency lookahead, and avoid double-turn self-collisions; (d) in multi-target raycasting, prioritize guaranteed clearing clusters and high anchors over dumping unmatched shots onto the lowest center; (e) in live event watchers, self-test arm/trigger selectors at t=0.2s and use `api.jev.classify_event` so decoys NEVER escalate; (f) call `api.debug_frame(...)` before escalating on visual stalls so you see what your parser detected! (g) On web actions like Cancel/Delete/Submit, verify positive state/counter text and NEVER index `api.find(...)[0]` unchecked.\n"
                     "- For complex multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
@@ -2457,7 +2545,8 @@ class LiveAgent:
                     ptree = validate_reflex_ast(cand, require_run=False)
                     prelude_code = cand
                     prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
-                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns})
+                    calibrate_smoke_ok = _dry_run_calibrate(ptree, prelude_fns)
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
                         (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
@@ -2502,20 +2591,40 @@ class LiveAgent:
         turn1_spine_handoff = ""
         tier0_note = ""
 
-        # TIER-0 ZERO-MS LAUNCH: if Opus pre-flight synthesized a self-calibrating `def auto_run(api):`,
-        # execute it IMMEDIATELY at t≈0.06s (0ms LLM wait!) before fast entities crash or short cues expire!
-        if "auto_run" in prelude_fns and not self.stop_event.is_set():
+        # TIER-0 ZERO-MS LAUNCH: if Opus pre-flight synthesized `auto_run(api)` OR a smoke-tested
+        # self-calibrating `calibrate(frame) -> cfg` + `solve(api, cfg)` pair, launch IMMEDIATELY at
+        # t≈0.15s with ZERO blocking LLM call between Start and the first real action!
+        tier0_mode = ""
+        if "auto_run" in prelude_fns:
+            tier0_mode = "auto_run"
+        elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None:
+            tier0_mode = "calibrate_solve"
+
+        if tier0_mode and not self.stop_event.is_set():
             self.world = _hyper_world.HyperWorld(step_px=2)
             if first_canvas_frame is not None:
                 try:
                     self.world.step(first_canvas_frame[0], ts=time.monotonic(), detect_grid_now=True)
                 except Exception:
                     pass
-            self._trace("episode_start", {"url": self.browser.sense_dom().get("url"), "tier0_auto_run": True})
-            self._trace("tier0_auto_run_start", {"fns": prelude_fns})
+            tier0_entry = (
+                "def run(api):\n    return auto_run(api)\n"
+                if tier0_mode == "auto_run"
+                else (
+                    "def run(api):\n"
+                    "    img, meta = api.frame(canvas_direct=True)\n"
+                    "    cfg = calibrate(img)\n"
+                    "    if not isinstance(cfg, dict):\n"
+                    "        api.escalate('calibrate_unsure')\n"
+                    "    api.log(f'zero_llm_calibrate_ok: {cfg}')\n"
+                    "    return solve(api, cfg)\n"
+                )
+            )
+            self._trace("episode_start", {"url": self.browser.sense_dom().get("url"), "tier0_mode": tier0_mode})
+            self._trace("tier0_auto_run_start", {"fns": prelude_fns, "mode": tier0_mode})
             rem_t0 = max(2.0, min(180.0, deadline - time.monotonic() - 4.0))
             r0 = run_reflex_sandbox(
-                "def run(api):\n    return auto_run(api)\n",
+                tier0_entry,
                 self.browser,
                 self.client,
                 self.fast_model,
@@ -2531,18 +2640,21 @@ class LiveAgent:
             self._trace("tier0_auto_run_end", {**{k: v for k, v in r0.items() if k != "logs"}, "log_tail": r0["logs"][-8:]})
             chk_d = self.browser.sense_dom()
             if r0["status"] == "page_ended" or chk_d.get("page_ended"):
-                return "page_ended", str(r0.get("reason") or "completed by Tier-0 auto_run")
+                return "page_ended", str(r0.get("reason") or f"completed by Tier-0 {tier0_mode}")
             if r0["status"] == "done":
-                # Verify via Opus on Turn 1 ONLY if page did not already mark ended; if visibly passed, finish fast
                 tier0_note = (
-                    f"\nTIER-0 ZERO-MS `auto_run(api)` ALREADY RAN AND REPORTED DONE: {json.dumps(r0)}\n"
+                    f"\nTIER-0 ZERO-MS `{tier0_mode}` ALREADY RAN AND REPORTED DONE: {json.dumps(r0)}\n"
                     "Verify on the live state below whether every goal requirement is satisfied; if yes, call `finish` immediately!\n"
                 )
+            elif r0.get("reason") == "calibrate_unsure" and r0.get("actions_taken", 0) == 0:
+                # Calibrate cleanly deferred to Frame-0 VLM — keep normal fast-spine Turn 1 active!
+                tier0_note = ""
             else:
                 tier0_note = (
-                    f"\nTIER-0 ZERO-MS `auto_run(api)` RAN FIRST (t=0.06s) AND HANDED OFF: {json.dumps(r0)}\n"
+                    f"\nTIER-0 ZERO-MS `{tier0_mode}` RAN FIRST (t=0.15s) AND HANDED OFF: {json.dumps(r0)}\n"
                     "Inspect the live state & SoMO screenshot below, fix whatever caused the handoff, and complete the task!\n"
                 )
+
 
         dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=None if tier0_note else first_canvas_frame)
         last_seen_dom = dom
@@ -2663,7 +2775,7 @@ class LiveAgent:
                 raw = ask_session.ask(
                     prompt_payload,
                     image_b64=next_img,
-                    timeout=min(22.0 if use_fast_spine else 48.0, max(12.0, rem)),
+                    timeout=min(32.0 if use_fast_spine else 52.0, max(14.0, rem)),
                     on_delta=_on_delta if can_stream_act else None,
                 )
                 if use_fast_spine:
@@ -2702,13 +2814,19 @@ class LiveAgent:
                     stream_q.put(None)
                 if stream_worker is not None:
                     stream_worker.join(timeout=2.0)
-                self._trace("strategist_timeout", {"turn": turn, "error": str(exc)})
-                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=False)
+                self._trace("strategist_timeout", {"turn": turn, "fast_spine": use_fast_spine, "error": str(exc)})
+                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=bool(is_visual_canvas or next_img))
                 last_seen_dom = d
                 if d.get("page_ended"):
                     ended_reason = "page_ended"
                     break
-                next_text = f"Previous turn timed out; respond concisely NOW. CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
+                # Keep pre-flight prelude hint intact so fallback turn launches immediately without rewriting code!
+                _p_hint = (
+                    f"Preloaded prelude functions `{prelude_fns}` are STILL in scope — emit ONLY a 3-10 line `deploy_reflex` calling `solve(api, cfg)` NOW!\n"
+                    if prelude_fns
+                    else ""
+                )
+                next_text = f"Previous turn timed out; respond concisely NOW.\n{_p_hint}CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
                 next_img = img_b64
                 continue
             finally:
