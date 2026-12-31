@@ -9,16 +9,19 @@ enum FrontCommand {
     enum App: String {
         case terminal = "Terminal", code = "Visual Studio Code", godot = "Godot"
         case xcode = "Xcode", blender = "Blender", pages = "Pages", keynote = "Keynote"
-        func matches(_ bundle: String) -> Bool {
+        var bundleID: String {
             switch self {
-            case .terminal: return bundle == "com.apple.Terminal"
-            case .code: return ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"].contains(bundle)
-            case .godot: return bundle == "org.godotengine.godot"
-            case .xcode: return bundle == "com.apple.dt.Xcode"
-            case .blender: return bundle == "org.blenderfoundation.blender"
-            case .pages: return bundle == "com.apple.iWork.Pages"
-            case .keynote: return bundle == "com.apple.iWork.Keynote"
+            case .terminal: return "com.apple.Terminal"
+            case .code: return "com.microsoft.VSCode"
+            case .godot: return "org.godotengine.godot"
+            case .xcode: return "com.apple.dt.Xcode"
+            case .blender: return "org.blenderfoundation.blender"
+            case .pages: return "com.apple.iWork.Pages"
+            case .keynote: return "com.apple.iWork.Keynote"
             }
+        }
+        func matches(_ bundle: String) -> Bool {
+            bundle == bundleID || self == .code && bundle == "com.microsoft.VSCodeInsiders"
         }
     }
 
@@ -169,6 +172,34 @@ enum FrontCommand {
             }
         }
         return nil
+    }
+
+    // The planner may describe a known operation as a menu path, shortcut,
+    // or generic PC command. Use the same full AX read and one-shot proof as
+    // the local route. Never turn an unknown menu into a guessed shortcut.
+    private static let compound = Rule(#"\b(?:and|then|after|before|if|unless|until|twice|again|repeat|another window|other window)\b"#)
+    static func proposed(_ step: Step, for goal: String, on screen: Screen) -> FrontCommand? {
+        guard !screen.isBrowser, ["menu", "pc", "key"].contains(step.act),
+              !goal.contains(where: { "\"“”‘`".contains($0) }) else { return nil }
+        let words = Words.joined(Reflexes.revised(goal) ?? goal)
+        guard !negative.has(words), !compound.has(words) else { return nil }
+        let nouns = Set(words.split(separator: " "))
+        if App.terminal.matches(screen.bundle), nouns.contains("tab"), addsTerminalTab(step) {
+            return .menu(.terminal, "Shell", "New Tab")
+        }
+        guard step.act == "menu" else { return nil }
+        let path = step.strings("path")
+        switch screen.bundle {
+        case App.xcode.bundleID where path == ["Product", "Build"] && nouns.contains("build"):
+            return .menu(.xcode, "Product", "Build")
+        case App.blender.bundleID where path == ["Render", "Render Image"] && nouns.contains("render") && !nouns.contains("animation"):
+            return .menu(.blender, "Render", "Render Image")
+        case App.pages.bundleID where path == ["Edit", "Find", "Find…"] && nouns.contains("find"):
+            return .menu(.pages, "Edit", "Find")
+        case App.keynote.bundleID where path == ["Play", "Play Slideshow"] && !nouns.isDisjoint(with: ["slideshow", "presentation"]):
+            return .menu(.keynote, "Play", "Play Slideshow")
+        default: return nil
+        }
     }
 
     var item: String {

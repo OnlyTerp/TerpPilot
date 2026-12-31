@@ -3633,6 +3633,12 @@ public final class Pilot: @unchecked Sendable {
                     brain.stop()
                     return finish(.unproven, "I already tried opening a Terminal tab. I didn't try again.")
                 }
+                if ran.isEmpty, already.isEmpty, requests.count <= 1, version != nil,
+                   previous == nil, !guest, fix == nil, after == nil, Self.followTarget == nil,
+                   destination == nil, let s = screen, let command = FrontCommand.proposed(step, for: goal, on: s) {
+                    brain.stop()
+                    return await foreground(command)
+                }
                 let priorSteps = ran.count
                 let matchesBrowser = completedBrowsers < destinations.count && destination?.matches(step, screen) == true
                 let requiredTab = completedBrowsers < destinations.count ? destination?.requiredTab : nil

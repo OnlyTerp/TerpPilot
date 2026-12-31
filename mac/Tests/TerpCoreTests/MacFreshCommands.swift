@@ -8,6 +8,21 @@ import Testing
         #expect(who == ["claude"] && task.contains("tides") && !task.contains("databases"))
     }
 
+    @Test func aGenericTabPlanStillVerifiesTheTerminalWindow() async {
+        let s = Fake([Row(id: 1, kind: .tab, label: "shell", selected: true)])
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"; s.menus = [["Shell", "New Tab"]]
+        s.onReadAll = {
+            if $0.did == ["menu Shell/New Tab"], $0.rows.count == 1 {
+                $0.rows[0].selected = false
+                $0.rows.append(Row(id: 2, kind: .tab, label: "shell", selected: true))
+            }
+        }
+        let (p, brain) = pilot(Desk(s), [#"{"do":"pc","act":"new tab"}"#])
+        let result = await p.run("Could you throw another tab into that Terminal window?", direct: true)
+        #expect(brain.asked.count == 1 && result?.status == .done)
+        #expect(s.did == ["menu Shell/New Tab"] && s.rows.last?.selected == true)
+    }
+
     @Test func onlyBuildNotRunOrArchive() async {
         for consent in [false, true] {
             let s = Fake([])
