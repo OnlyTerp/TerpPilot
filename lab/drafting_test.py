@@ -98,9 +98,9 @@ def facts():
     s = story.settle(deck(pages=[deck()["pages"][0], versus]), "slides")
     check("what is the same on both sides is not compared", s["pages"][1]["left"]["points"] == ["$1,480 a month"] and s["pages"][1]["right"]["points"] == ["$9,300 up front"], s["pages"][1])
     judge = Brain('{"headlines":[{"n":1,"lines":[4],"true":true},{"n":2,"lines":[],"true":false,"why":"nobody says it wins"},{"n":9,"true":false}],"same":[{"page":2,"words":"$1,480 a month"},{"page":2,"words":"not there"}]}')
-    got = story.claimed(lambda q: judge.ask(q)["final"], s, n)
+    got = story.claimed(lambda q: judge.ask(q)["final"], s, n).said
     check("a headline that says more than the notes is named, and a point that is no difference", len(got) == 2 and got[0].startswith("page 2: the title") and "compares nothing" in got[1], got)
-    check("an answer that is no answer accuses nobody", story.claimed(lambda q: "Fine.", s, n) == [])
+    check("an answer that is no answer accuses nobody", story.claimed(lambda q: "Fine.", s, n) == story.Reading([], [], []))
     school = story.Notes("Schulumbau Info Elternabend 4. März, Frau Brinkmann\nUmbau vom 22. Juni bis Ende Oktober\nTurnhalle zu, Sport im Verein nebenan\nKosten 3,2 Mio, Stadt zahlt alles\nnoch offen: wo parken die Lehrer")
     check("the language of the notes", (school.lang, n.lang, story.Notes(NOTES, "slides in German please").lang) == ("de", "en", "de"))
     check("a German noun is no invented name, a person and a month are", not school.strange("Der Umbau beginnt am 22. Juni und die Eltern erfahren den Zeitplan") and school.strange("Am 22. Mai spricht Frau Lehmann mit der Stadt") == ["22. Mai", "Lehmann"], school.strange("Am 22. Mai spricht Frau Lehmann mit der Stadt"))
@@ -117,6 +117,38 @@ def facts():
     check("what a number is for, an address and a whole line are missed too", all(x in got for x in ("visit at the company", "desk@harbor", "cloud telephony")), got)
     flat_ = story.page(dict(page="chart", title="Costs by kind", name="Cost", labels=["A", "B"], values=[5, 7], second=dict(name="Saved", values=[6, 6])))
     check("one number beside every column is no second row", "second" not in flat_)
+    def total(rows, text, still=()):
+        s = story.settle(dict(name="Offer", title="A new garden", open=list(still), blocks=[dict(b="table", title="Costs", head=["Item", "Price"], rows=rows)]), "offer")
+        s = story.closed(s, story.Notes(text)); got = s["blocks"][0]["rows"][-1] if s["blocks"][0].get("added") else None
+        check("  and nothing of it is left for the writer", not s["blocks"][0].get("added") or story.opened(s)["blocks"][0]["rows"] == rows)
+        return got
+    garden = [["Hedge", "720"], ["Terrace", "4,960"], ["Raised beds, 3 at 285 each", "855"], ["Lawn", "990"], ["Soil", "640"]]
+    notes_ = "hedge 18 m, 720\nterrace 32 sqm 4,960\nraised beds 3 pieces 285 each = 855\nlawn 110 sqm 990\nsoil away 640"
+    check("five prices get their sum", total(garden, notes_) == ["Total", "8,165"], total(garden, notes_))
+    check("and it says so if a price is still open", total(garden, notes_, ["The price of the lights"]) == ["Total of these prices", "8,165"])
+    check("currency and cents stay", total([["A", "$1,200.50"], ["B", "$99.50"]], "a $1,200.50\nb $99.50") == ["Total", "$1,300.00"])
+    for rows, text, why in [([["Copper", "1,480"], ["Zinc", "890"]], "gutters copper 1,480 or zinc 890, he must choose", "one or the other"), ([["First hour", "890"], ["Each further hour", "95"]], "first hour 890, each further 95", "by the hour"),
+                            ([["Once a week", "65"], ["Every 2 weeks", "80"]], "once a week 65, every 2 weeks 80", "how often"), ([["Work", "$500"], ["Stone", "€300"]], "work $500\nstone €300", "two currencies"),
+                            ([["Work", "500"], ["Stone", "300"]], "work 500\nstone 300\nall together 750", "a sum of his own"), ([["Work", "500"], ["Total", "500"]], "work 500", "a total already")]:
+        check(f"no sum: {why}", total(rows, text) is None)
+    rent = story.Notes("rent now 3,100 a month, he wants 3,900 from may\noffer: 3,400 now, 3,700 from 2028\nseason cost 11,600: parts 5,200, travel 4,900, fees 1,500\nhave 6,300 so far")
+    s = story.settle(deck(open=[], pages=[dict(page="title", title="We offer 3,400 a month", sub=""), dict(page="table", title="The rent in two offers", head=["Item", "Landlord's wish", "Our offer"], rows=[["Rent now", "3,100 a month", "3,400"], ["Later", "3,900", "3,700"]]),
+                                    dict(page="number", title="Parts cost the most", number="11,600", label="for the season", points=[["Parts", "5,200"], ["Travel and fees", "4,900 and 1,500"]]), dict(page="next", title="We ask for a yes", steps=[["Sign the contract", "All members", "next season"]])]), "slides")
+    asked = Brain('{"headlines":[],"statements":[{"n":1,"why":"that is the rent today","true":false},{"n":5,"why":"nobody said who","true":false}],"needed":[1]}')
+    got = story.claimed(lambda q: asked.ask(q)["final"], s, rent)
+    check("a table is read as sentences", "1. Rent now, Landlord\u2019s wish: 3,100 a month" in asked.heard[0] and "5. Sign the contract, who: All members" in asked.heard[0], asked.heard[0][-1500:])
+    check("the reader names the cell, the step and the missed line", got.cells == [("page 2", 0, 1), ("page 4", 0, 1)] and got.needed == ["have 6,300 so far"], got)
+    s, put = story.corrected(s, rent, got)
+    check("a table with a wrong cell becomes his own lines", s["pages"][1]["page"] == "points" and s["pages"][1]["points"] == ["Rent now 3,100 a month, he wants 3,900 from may", ["Offer", "3,400 now, 3,700 from 2028"]], s["pages"][1])
+    check("a wrong name beside a step goes", s["pages"][3]["steps"] == [["Sign the contract", "", "next season"]])
+    check("what the first headline needs stands beside its neighbours", put == ["have 6,300 so far"] and s["pages"][2]["points"][-1] == "Have 6,300 so far", s["pages"][2])
+    thin = dict(kind="slides", count=3, open=[], pages=[dict(page="title", title="T", sub=""), dict(page="number", title="We came third", number="3rd", label="of 28", points=[]), dict(page="points", title="Six study engineering", points=[]), dict(page="points", title="We need the rest", points=["By January 31"])])
+    check("three asked for is three", len(story.fewer(json.loads(json.dumps(thin)))["pages"]) == 3 and "Six study engineering" in json.dumps(story.fewer(json.loads(json.dumps(thin)))))
+    s = story.closed(dict(story.settle(deck(pages=deck()["pages"][:2] + [dict(page="table", title="North costs most", head=["Clinic", "Price"], rows=[["North", "41"], ["South", "36"]])]), "slides"), count=3), n)
+    check("an open point needs no slide of its own", len(s["pages"]) == 3 and s["pages"][-1]["open"] == ["What support costs"])
+    with tempfile.TemporaryDirectory() as t:
+        said = deckfile.write(s, Path(t) / "a.pptx")
+        check("it stands at the foot of a table", any("Still open: what support costs" in w for w in said[-1]), said[-1])
     oil = story.Notes(NOTES + "\nis the old cellar tank empty before we begin?")
     check("a question in the notes is not lost", any("cellar tank" in x for x in story.lost(story.settle(deck(), "slides"), oil)) and not story.lost(story.settle(deck(open=["What support costs", "Whether the cellar tank is empty before the work begins"]), "slides"), oil))
     long = [["1970s factory water", "Factory water went straight into the river, fish died and the river was orange some days"], ["Treatment plant in 1988", "A treatment plant was built to clean the water"], ["Old dam removed in 2004", "The old dam was taken out of the river"]]
@@ -126,9 +158,9 @@ def facts():
     b = Brain(wide, deck(), deck())
     check("the number of slides he said comes before one more fact", len(story.written(lambda q: b.ask(q)["final"], cost, "slides", "3 slides", 3)["pages"]) == 3)
     s = deck(); s["pages"][1:] = [dict(page="points", title="The work is ready by May 22", points=[["May 22", "Delivery date for the work"]])]
-    s = story.closed(story.settle(s, "slides"))
+    s = story.closed(story.settle(s, "slides"), n)
     check("a statement is not said twice, and one open point stands under it, not on a slide of its own", len(s["pages"]) == 2 and s["pages"][1]["points"] == [] and s["pages"][1]["open"] == ["What support costs"], s["pages"])
-    s = story.closed(story.settle(deck(pages=[deck()["pages"][0], dict(page="number", title="The work is ready by May 22", number="$31,500", label="price", points=[])]), "slides"))
+    s = story.closed(story.settle(deck(pages=[deck()["pages"][0], dict(page="number", title="The work is ready by May 22", number="$31,500", label="price", points=[])]), "slides"), n)
     check("a big number has room for the open point too", len(s["pages"]) == 2 and s["pages"][1]["open"] == ["What support costs"])
     check("an explanation that repeats its heading goes", story.two([["An assistant since 2024", "Since 2024"], ["Price", "$80"]], 4) == ["An assistant since 2024", ["Price", "$80"]])
     check("a fact of its own stays under the statement", story.settle(deck(pages=[deck()["pages"][0], dict(page="points", title="The work is ready by May 22", points=[["Price", "$31,500"]])]), "slides")["pages"][1]["points"] == [["Price", "$31,500"]])
@@ -160,8 +192,8 @@ def writing():
     check("a writer who never answers makes no file", said(lambda: story.written(lambda q: b.ask(q)["final"], n, "slides")).startswith("NO:"))
     thin = story.Notes("Client: Birch Art\nPrice: $80\nTerms: TBD")
     check("two facts carry two pages, not five", thin.carry() == 2 and "At most 2 pages" in story.rules("slides", thin, 5, (), False, False), thin.carry())
-    s = story.closed(story.settle(deck(), "slides"))
-    check("open points stand once, beside the next steps", s["pages"][-1]["open"] == ["What support costs"] and len(s["pages"]) == 3 and drafting.opened(s)["pages"][-1].get("open") is None)
+    s = story.closed(story.settle(deck(), "slides"), n)
+    check("open points stand once, beside the next steps", s["pages"][-1]["open"] == ["What support costs"] and len(s["pages"]) == 3 and story.opened(s)["pages"][-1].get("open") is None)
     worse = deck(); worse["pages"][0]["title"] = "New phones at Harbor Point Dental by April 1"
     old = story.settle(deck(), "slides")
     b = Brain(worse)
@@ -319,7 +351,13 @@ def whole():
         got = order("turn this into five slides")
         check("five asked for, three made, and he is told, with what is open", "Made 3 slides" in got and "asked for 5" in got and "What support costs" in got and len(files()) == 1, got)
         check("the one who judges the pages never hears the plan", not any("Harbor" in q for q in minds["fast"].heard if "art director" in q) and any("art director" in q for q in minds["fast"].heard))
+        check("eight questions at most", len(minds["read"].heard) + len(minds["fast"].heard) <= 8, (len(minds["read"].heard), len(minds["fast"].heard)))
         check("the notes stay as they were", source.Content.Text == NOTES.replace("\n", "\r") + "\r" and not host.asked)
+        keep = shown[-1]
+        minds["read"], minds["fast"] = Brain(*[deck(name=f"Phones {i}") for i in range(30)]), Brain('{"headlines":[{"n":1,"true":false,"why":"no"}],"unfounded":[{"words":"New phones at Harbor","why":"x"}]}', '{"headlines":[{"n":1,"true":false,"why":"no"}],"unfounded":[{"words":"New phones at Harbor","why":"x"}]}', '{"pages":[{"page":1,"grade":2,"fault":"thin","change":"join"}]}', '{"headlines":[{"n":1,"true":false,"why":"no"}]}')
+        got = order("turn this into five slides")
+        check("also when everything is found wrong, and then he hears it", 5 <= len(minds["read"].heard) + len(minds["fast"].heard) <= 8 and "Look at page 1" in got, (len(minds["read"].heard), len(minds["fast"].heard), got))
+        undo.take(host.terppilot, {}); shown.append(keep)
         # the draft is in front now
         first = shown[-1]
         front[0] = office.PowerPoint(stand.bag(HWND=5, Presentation=first, Application=None))

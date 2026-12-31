@@ -306,11 +306,17 @@ def beside(look, words, items, name):
 
 
 def left_open(look, p):
-    return [f"{look.words['open']}: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
+    return [[look.words["open"], x[0].lower() + x[1:] if x[1:2].islower() else x] for x in p.get("open") or []]
+
+
+def carries(look, p):
+    """Has this page a place of its own for what is open? Otherwise it gets a line at the foot."""
+    many = len(p.get("points") or []) + len(p.get("open") or [])
+    return p["page"] == "next" or look.own and (p["page"] == "points" and many < 6 or p["page"] == "number" and many < 5)
 
 
 def points(look, p, a, by):
-    items = p.get("points") or left_open(look, p)
+    items = (p.get("points") or []) + (left_open(look, p) if carries(look, p) else [])
     if look.own and len(items) <= 1:
         x = [title(look, (LEFT, 1.3, 10.6, 3.4), p["title"], 48, "ink", "b", 34)]
         lead = [(": ".join(filter(None, pairs(items)[0])) if items else "", 0)]
@@ -327,7 +333,7 @@ def points(look, p, a, by):
 
 
 def number(look, p, a, by):
-    more = p.get("points") or left_open(look, p)
+    more = (p.get("points") or []) + (left_open(look, p) if carries(look, p) else [])
     if look.own:
         half = 6.0 if more else 7.2
         sizes = [text(look, (LEFT, 1.55, half - LEFT - .45, 2.6), [(p["number"], 0)], Level(s, "on", "head"), anchor="b", name="Number", least=s) for s in (150, 130, 112, 96, 84, 72, 60, 48) if width(p["number"], look.head, s) <= 72 * (half - LEFT - .5) and s * look.tall("head") * .94 <= 72 * 2.6][:1]
@@ -933,7 +939,11 @@ def write(story, path, look=None, template=None, logo=None):
                 opening(deck, page, by)
                 done.append([page["title"]] + [w for w in (page.get("sub"), by) if w])
             else:
-                sheet = PAGES[page["page"]](deck.look, page, deck.room, by)
+                foot = bool(page.get("open")) and not carries(deck.look, page)
+                sheet = PAGES[page["page"]](deck.look, page, deck.room._replace(h=deck.room.h - .85) if foot else deck.room, by)
+                if foot:
+                    said = "; ".join(x for _, x in left_open(deck.look, page))
+                    sheet = sheet._replace(name=sheet.name + ", open", things=[*sheet.things, text(deck.look, (deck.room.x, deck.room.y + deck.room.h - .7, deck.room.w, .7), [(f"{deck.look.words['open']}: {said}", 0)], Level(22, "accent"), anchor="b", name="Still open")])
                 deck.add(sheet, page)
                 done.append(words(sheet))
         except Tight as e:

@@ -1,7 +1,7 @@
 """A new document or presentation out of the table or the notes in front, and changes to it afterwards.
 
 The words come from story.py, the pages from deckfile.py and paperfile.py, the user's own look from brand.py. Every draft is opened by his own program, out of
-sight, and rendered there. pageproof.py measures that rendering, critic.py looks at it, and what is wrong goes back to the words, three times at most.
+sight, and rendered there. pageproof.py measures that rendering, critic.py looks at it, and what is wrong goes back to the words, eight questions to the model at most.
 Only then does he see it. The file in front is read and never written. A changed draft is a new file, and undo brings the one before back.
 """
 import collections
@@ -29,7 +29,7 @@ from pc import Trouble
 
 KINDS = {"slides"} | tale.PAPER | {"summary"}
 CALLED = {"offer": "an offer", "slides": "a slide deck", "letter": "a letter", "report": "a report", "minutes": "the minutes of a meeting", "checklist": "a checklist", "summary": "a summary"}
-ROUNDS = 3
+QUESTIONS = 8                   # to the model for one draft, all together
 Source = collections.namedtuple("Source", "text folder front size table libre")
 Made = collections.namedtuple("Made", "path story notes wish brand size single folder")
 MOOD = [(re.compile(p), mood) for p, mood in ((r"\b(?:serious|formal|professional|sober|less (?:playful|fun|colou?rful))\b", "serious"), (r"\b(?:playful|fun|funny|colou?rful)\b", "playful"), (r"\b(?:warm\w*|personal|friendl\w+)\b", "warm"), (r"\b(?:bold\w*|dark)\b", "bold"), (r"\bcalm\w*\b", "calm"))]
@@ -125,11 +125,21 @@ def tabled(story, n):
     return dict(story, pages=[new if i == n else q for i, q in enumerate(story["pages"], 1)])
 
 
+class Spent(Exception):
+    """The questions for this draft are used up. What is still wrong is put right by the program, or said."""
+
+
 class Desk:
     """One order for a draft, from the notes to the open file. part: the Office part, which knows the window and the model."""
 
     def __init__(self, part, window, asked):
-        self.part, self.window, self.asked = part, window, asked
+        self.part, self.window, self.asked, self.left = part, window, asked, QUESTIONS
+
+    def spend(self):
+        self.still()
+        if not self.left:
+            raise Spent
+        self.left -= 1
 
     def still(self):
         if office.stopped(self.asked):
@@ -137,12 +147,12 @@ class Desk:
         self.part.host.terppilot.check()
 
     def ask(self, question):
-        self.still()
+        self.spend()
         return self.part.host.brain("read").ask(question)["final"]
 
     def see(self, question, picture):
         """A conversation of its own, so that it cannot know what was planned."""
-        self.still()
+        self.spend()
         got = self.part.host.brain("fast").ask(question, None, picture, prepare=lambda real: (question, picture) if getattr(real, "sees", False) else None)
         return got["final"] if got else ""
 
@@ -177,7 +187,7 @@ class Desk:
     def laid(self, made, path, tries=2):
         """The file, with words that fit. (made, PDF)"""
         slides = made.story["kind"] == "slides"
-        for turn in range(tries + 2):
+        for turn in range(tries + 3):
             self.still()
             try:
                 return made, self.proof(made, path, put(made, path), False)[0] if slides else self.paper(made, path)
@@ -189,7 +199,7 @@ class Desk:
                 if n and turn and made.story["pages"][n - 1]["page"] == "chart":        # what no fewer words can mend
                     made = made._replace(story=tabled(made.story, n))
                     continue
-            if turn < tries and self.model:
+            if turn < tries and self.model and self.left > 2:
                 made = self.mend(made, said)
             elif pages and slides:
                 made = made._replace(story=halved(made.story, pages))
@@ -214,76 +224,82 @@ class Desk:
         return raw
 
     model = True
-    loose = ()                  # headlines that still say more than the notes
+    reading = tale.Reading()    # what the reader with only the notes found the last time
     only = None                 # the one page that he wants changed
-    rounds = ROUNDS             # looks at the pages. None if he asked only for other colours or for speaker notes: then no word of his changes
+    look = True                 # not if he asked only for other colours or for speaker notes: then no word of his changes
+    put = ()                    # lines of his that went in as he wrote them
 
     def doubt(self, question):
         """The model once more, but in a conversation that did not write the text."""
-        self.still()
+        self.spend()
         return self.part.host.brain("fast").ask(question)["final"]
 
     def founded(self, made):
-        """The words once more against the notes, by somebody who did not write them."""
+        """The words once more against the notes, by somebody who did not write them, and what is wrong or missing mended at once."""
         notes = tale.Notes(made.notes, made.wish)
-        if left := tale.unsaid(opened(made.story), notes) if not self.only else ():
-            made = self.mend(made, "Some of his facts are nowhere in it. Give each of these lines its place, with all its numbers and dates, and change nothing else, unless he does not want it told:\n- " + "\n- ".join(left[:8]))
-        bad = tale.doubted(self.doubt, opened(made.story), notes)
-        for turn in range(3):
-            self.loose = tale.claimed(self.doubt, opened(made.story), notes)
-            if turn == 2 or not (bad or self.loose):
-                break
-            new = self.mend(made, "A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad + self.loose))
-            if new.story == made.story:
-                break
-            made, bad = new, []
-        return made
+        story = tale.opened(made.story)
+        self.reading = tale.claimed(self.doubt, story, notes)
+        bad = [*tale.doubted(self.doubt, story, notes), *self.reading.said]
+        said = []
+        if left := tale.unsaid(story, notes) if not self.only else ():
+            left = sorted(left, key=lambda t: t not in self.reading.needed)          # what the first headline needs comes first
+            said.append("Something of these lines of his notes is nowhere in it. Give each its place, with all its numbers and dates, unless he does not want it told:\n- " + "\n- ".join(left[:8]))
+        if bad:
+            said.append("A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad))
+        return self.mend(made, "\n\n".join(said)) if said else made
 
-    def mend(self, made, said, shorter=False):
-        return made._replace(story=tale.closed(tale.mended(self.ask, opened(made.story), tale.Notes(made.notes, made.wish), said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, self.only)))
+    def mend(self, made, said, shorter=False, tries=1):
+        """The same draft if there is no question left, or if the new words are not better founded."""
+        notes = tale.Notes(made.notes, made.wish)
+        story = tale.opened(made.story)
+        try:
+            new = tale.mended(self.ask, story, notes, said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, self.only, tries)
+        except Spent:
+            return made
+        return made if new == story else made._replace(story=tale.closed(new, notes))
 
     def finished(self, made, path):
-        """Looked at and mended, three rounds at most. The best of them stays. (made, what is still not right)"""
-        if not self.model or not self.rounds:
+        """Read against the notes, looked at, mended, and read again, with the few questions there are. (made, what is still not right)"""
+        if not self.model or not self.look:
             return self.laid(made, path)[0], ""
-        made, raw = self.laid(self.founded(made), path)
-        best = kept = None
-        for turn in range(self.rounds):
-            try:
-                grades = critic.judged(self.see, critic.drawn(raw), CALLED[made.story["kind"]])
-            except (ImportError, OSError, RuntimeError) as e:
-                self.part.host.log("note", text=f"the pages were not looked at: {e!r}"[:200])
-                return made, self.look_at([])
-            if not grades:                          # a model without eyes
-                return made, self.look_at([])
-            worth = critic.worth(grades)
-            better = best is None or worth > best[0]
-            if better:
-                best, kept = (worth, made, grades, turn), path.read_bytes()
-            said = critic.complaint(grades)
-            if not said or not better or turn == self.rounds - 1:
-                break
+        notes, weak = tale.Notes(made.notes, made.wish), []
+        first = made
+        made = self.founded(made)
+        made = made._replace(story=tale.fewer(made.story)) if not self.only else made
+        made, raw = self.laid(made, path)
+        read, grades = made.story if made.story == first.story else None, {}           # the words that the reader knows
+        try:
+            pictures = critic.sheets(critic.drawn(raw))
+            if len(pictures) < self.left:
+                grades = critic.judged(self.see, pictures, CALLED[made.story["kind"]])
+        except (ImportError, OSError, RuntimeError) as e:
+            self.part.host.log("note", text=f"the pages were not looked at: {e!r}"[:200])
+        weak = [str(n) for n, (grade, _, _) in grades.items() if grade < 3]
+        if (said := critic.complaint(grades)) and self.left > 1:
             new = self.mend(made, said)
-            if new.story == made.story:
-                break
+            if new.story != made.story:
+                try:
+                    new, _ = self.laid(new._replace(story=tale.fewer(new.story)) if not self.only else new, path, 0)
+                    made, weak = new, []
+                except Trouble:
+                    self.still()
+        if made.story != read and self.left:            # what was written since has not been compared with the notes
+            self.reading = tale.claimed(self.doubt, tale.opened(made.story), notes)
+        done, self.put = tale.corrected(tale.opened(made.story), notes, self.reading)
+        if done != tale.opened(made.story):
             try:
-                made, raw = self.laid(new, path, 1)
+                return self.laid(made._replace(story=tale.closed(done, notes)), path, 0)[0], self.look_at(weak)
             except Trouble:
                 self.still()
-                break
-        made = best[1]
-        if best[3] and (new := self.founded(made)).story != made.story:         # what was written after the look at the pages has not been compared with the notes yet
-            made, _ = self.laid(new, path, 1)
-        else:
-            path.write_bytes(kept)
-        weak = [str(n) for n, (grade, _, _) in best[2].items() if grade < 3]
-        return made, self.look_at(weak)
+                self.put = ()
+        return self.laid(made, path, 0)[0], self.look_at(weak)
 
     def look_at(self, weak):
         """What he should read again himself: weak pages, and headlines that may say more than his notes."""
-        weak = sorted({*weak, *(m[1] for x in self.loose if (m := re.match(r"page (\d+):", x)))}, key=int)
-        over = ["The title may say more than your notes."] if any(x.startswith("the top:") for x in self.loose) else []
-        return " ".join([f"Look at page {' and '.join(weak)} before you send it."] * bool(weak) + over)
+        said = [x for x in self.reading.said if "read as a sentence" not in x]           # those are lines of his notes now
+        weak = sorted({*weak, *(m[1] for x in said if (m := re.match(r"page (\d+):", x)))}, key=int)
+        over = ["The title may say more than your notes."] if any(x.startswith("the top:") for x in said) else []
+        return " ".join([f"Look at page {' and '.join(weak)} before you send it."] * bool(weak) + over + [f"In your own words: {'; '.join(self.put)}."] * bool(self.put))
 
     def open(self, path, slides):
         """In front of him, in his own program. Gives how it goes away again, and how it comes back."""
@@ -334,17 +350,6 @@ class Desk:
         return made, note, back
 
 
-def opened(story):
-    """As the writer wrote it: the open points are his list again, and not yet on the last page."""
-    s = json.loads(json.dumps(story))
-    if s["kind"] == "slides":
-        last = s["pages"][-1]
-        last.pop("open", None)
-        if last["page"] == "next" and not last.get("steps"):
-            s["pages"].pop()
-    return s
-
-
 def absent(left):
     return f"Not in it: {'; '.join(left[:6])}{f'; and {len(left) - 6} more' if len(left) > 6 else ''}."
 
@@ -359,7 +364,10 @@ def report(made, count, note):
     if kind == "slides" and count and n > count:
         out.append(f"You asked for {count}. Say 'less text' for a shorter one.")
     if s["open"]:
-        out.append(f"Still open: {'; '.join(s['open'])}.")
+        out.append(f"Still open: {'; '.join(s['open'])}".rstrip(".") + "." * (not s["open"][-1].endswith("?")))
+    for b in s.get("blocks", ()):
+        if b.get("added"):
+            out.append(f"{b['rows'][-1][0]} {b['rows'][-1][-1]}, added up from your notes.")
     if left := tale.unsaid(s, tale.Notes(made.notes, made.wish)):
         out.append(absent(left))
     return " ".join([*out, note, f"Saved {Path(made.path).name} in TerpPilot Drafts."]).replace("  ", " ")
@@ -381,7 +389,7 @@ def create(part, window, what, goal, count, asked, model):
                          "The notes are a table from his spreadsheet, with sums that a program worked out. Say what stands out in it: the largest, the change over time, the odd one. Show it as charts and tables.\n" if source.table else "")
     else:
         s = tale.plain(notes, what, count)
-    s = tale.closed(dict(s, seed=zlib.crc32(s["name"].encode()) % 97, count=count, pictures=pictures, say=say, lang=notes.lang))
+    s = tale.closed(dict(s, seed=zlib.crc32(s["name"].encode()) % 97, count=count, pictures=pictures, say=say, lang=notes.lang), notes)
     made, note, back = desk.deliver(Made("", s, source.text, goal, look, source.size, single, source.folder))
     return ("" if model else "Without your model these are your own words, laid out. ") + report(made, count, note), back
 
@@ -414,17 +422,17 @@ def change(part, window, goal, slide, asked, model):
             raise Trouble(f"there are only {len(s['pages'])} slides" if s["kind"] == "slides" else "that is not a presentation")
     desk.only = slide
     if colours(goal):
-        desk.rounds = 0
+        desk.look = False
         new = made._replace(brand=his(desk, made.folder, s["kind"] == "slides", goal))
     else:
         if not model:
             raise Trouble("that needs your model, and it cannot be reached now")
         speak = "notes" in wish
-        desk.rounds = 0 if speak else ROUNDS
+        desk.look = not speak
         new = made._replace(wish=made.wish + "\n" + goal, story=dict(s, say=s.get("say") or speak))
         said = f"He has seen it and says: {json.dumps(goal, ensure_ascii=False)}." + (f" Change page {slide} only." if slide else "")
         said += ' Add "say" to every page: what he says to it in 1 to 3 short spoken sentences, without repeating the page. Change nothing else.' if speak else "".join(" " + how for p, how in HOW if p.search(wish))
-        new = desk.mend(new, said, bool(HOW[0][0].search(wish)))
+        new = desk.mend(new, said, bool(HOW[0][0].search(wish)), 2)
         mood = next((m for p, m in MOOD if p.search(wish)), None)
         if whole and mood and not speak:
             new = new._replace(story=dict(new.story, mood=mood))

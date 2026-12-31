@@ -66,9 +66,9 @@ def sheets(pictures):
 
 
 def judged(see, pictures, what):
-    """see(question, picture) asks a model that knows nothing about the draft. {page: (grade, fault, change)}"""
+    """pictures: from sheets(), one question for each. see(question, picture) asks a model that knows nothing about the draft. {page: (grade, fault, change)}"""
     out = {}
-    for numbers, picture in sheets(pictures):
+    for numbers, picture in pictures:
         answer = see(EYES % dict(what=what), picture)
         found = re.search(r"\{.*\}", answer, re.S)
         try:
