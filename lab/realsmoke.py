@@ -333,7 +333,14 @@ class World:
             if not hasattr(window, "monaco"): return True          # v0.5.3 knows no such box
             self.boxes = [(r.get("label"), bool(r.get("focused")), window.monaco(r)) for r in window.body if r.get("role") == "Edit"]
             return any(x[2] for x in self.boxes)
-        if not self.until(code, 20): raise RuntimeError(f"the code in VS Code cannot be read here: {self.boxes}")
+        if not self.until(code, 20):
+            import page
+            w = self.app.desktop.current(); c = page.client(); root, found = c.ElementFromHandle(w.at["window_id"]), []
+            for name in ("native-edit-context", "inputarea monaco-mouse-cursor-text"):
+                some = root.FindAll(4, c.CreatePropertyCondition(30012, name))
+                for e in map(some.GetElement, range(some.Length)): b = e.CurrentBoundingRectangle; found.append((name, e.CurrentControlType, e.CurrentName, e.CurrentIsOffscreen, e.CurrentIsEnabled, e.CurrentHasKeyboardFocus, (b.left, b.top, b.right, b.bottom)))
+            f = c.GetFocusedElement()
+            raise RuntimeError(f"the code in VS Code cannot be read here: {self.boxes} {type(w).__name__} {found} focus {f.CurrentControlType, f.CurrentClassName, f.CurrentName}")
     def edited(self, rel, old):
         if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
         self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
@@ -440,7 +447,7 @@ class Run:
         self.now, self.name = None, out / f"{part}.json"
 
     def tell(self, a, result, status="", say="", more="", took=0.0):
-        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
+        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:1500], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
         print(f"{'ok  ' if self.rows[-1]['good'] else '--  ' if self.rows[-1]['good'] is None else 'FAIL'} {a['name']:26} {result:11} {took:5.1f} s  {status or '-':9} {str(say)[:110]}{'  | ' + str(more)[:300] if more else ''}", flush=True)
         self.name.write_text(json.dumps(dict(part=self.part, seconds=round(time.time() - self.t0), rows=self.rows), indent=1, ensure_ascii=False), "utf-8")
 
