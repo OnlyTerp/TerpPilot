@@ -211,6 +211,8 @@ def formed(order, ask):
 def whole_order(form, order):
     """His first sentence and every change since. Much is read off his words, and a change alone would lose what he said at the start."""
     said = line(form.get('said'), 1500)
+    if form.pop('swapped', None):
+        return said
     if re.search(r"(?i)\b(?:remove|get rid|without|no more|take (?:out|away)|drop|delete|turn off|no|instead|replace|swap|change|make the)\b", order):
         # What he does not want any more must not come back out of the first sentence
         gone = {gamelooks.stem(w)[:6] for w in re.findall(r'[a-z]{3,}', order.casefold())} - {gamelooks.stem(w)[:6] for w in [*FILLER, 'levels', 'level', 'remove', 'faster', 'slower']}
@@ -597,6 +599,7 @@ def compile(form, order='', seed=0):
     plan.new = [w for w, by in asked if w and re.match(r'\W*(?:new|nothing|none|not )', by.casefold() + ' ')]
     plan.misses, plan.form, plan.kind_name = misses, form, kind
     form['kind'], form['title'], form['theme'] = kind, title, theme
+    form['set'] = {**settings, 'levels': levels}
     finer(plan, plan.said)
     plan.facts = tell(plan)
     return plan
@@ -1473,6 +1476,8 @@ def tell(plan):
                 out.append(f'{some(n, t["name"])} on the track to avoid: driving into one makes the car spin and slows it down')
             elif role in ('foe', 'hazard'):
                 text = f'{some(n, t["name"])} that {SAYS[t["does"]]}, ' + ('bumping into one costs time' if t['does'] == 'lap' else 'hurt and have to be dodged') + (' or jumped over' if jumps_ else '') + (f' and shoot every {t["shoots"]:g} seconds' if t['shoots'] else '')
+                if t.get('pace', 1) > 1.1 or t.get('pace', 1) < .9:
+                    text += f'; {"faster" if t["pace"] > 1 else "slower"} than usual ({t["pace"]:g} times)'
                 out.append(text + dict(stomp='; jump on them to beat them', shot='; shoot them', both='; jump on them or shoot them', none='')[t['beaten']])
             elif role == 'boss':
                 out.append(f'a boss at the end of the last level: {t["name"]}, {t["health"]} hits, shoots, gets angry at half health; ' + dict(stomp='jump on it', shot='shoot it', both='jump on it or shoot it', none='')[t['beaten']])

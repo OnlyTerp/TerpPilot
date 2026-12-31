@@ -13,9 +13,11 @@ With a project open in Godot 4, say what you want to play. Try:
 - “Make a puzzle game where a penguin slides across the ice and collects fish.”
 - “Make a top-down farm game where I feed chickens, water crops and sell eggs at a market stall.”
 
-It shows what you named and what kind of game it becomes, and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Then it opens the scene in your editor and starts it. You hear which folder it is in.
+It shows what you named and what kind of game it becomes, and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Then it opens the scene in your editor and starts it. You hear which folder it is in. Look at something else meanwhile if you like, only keep the project open.
 
-Then change it: “Make the jumps higher.” “Make the hero a penguin instead.” “One more level.” “Add a boss at the end.” “Make it night.” “Five lives.” Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
+You may change your mind in the middle: “Make a platformer with a fox, no wait, a cat, that collects fish.” Only the cat counts.
+
+Then change it, also while the game runs in front: “Make it faster.” “More enemies.” “Make the fox a cat.” “Add a second level.” “Add a boss at the end.” “Make it night and give me five lives.” The changed game comes up in place of the one you play. Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
 
 **What it can make**
 
@@ -27,7 +29,7 @@ Then change it: “Make the jumps higher.” “Make the hero a penguin instead.
 
 Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors, a shop, things to do like feeding or mining, a minimap, a hint key, a fuel gauge, rain or snow, day and night, a stopwatch, a high score list, a hat for the hero, a tide or lava that rises, fog that thins as you walk, a ghost of your best time, a pet that comes along, slimes that wander at random, a dungeon with twelve rooms, or a town that grows while you click. Every game has a title screen, settings, pause, sounds and music.
 
-**It tells you what became of everything you named.** “You can play Pirate Cat: parrot, ship masts, coins. Not in it: the grappling hook.” It says “ready” only when each thing you named was seen in the test, doing what you said. A name or a line of text on the screen does not count. What it could not see there it calls “not sure”. For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
+**It tells you what became of everything you named.** “You can play Pirate Cat: parrot, ship masts, coins. Not in it: the grappling hook.” It says “ready” only when each thing you named was seen in the test, doing what you said. A name or a line of text on the screen does not count. If one thing could not be settled, it says “not sure”. If it cannot make out your wish at all, it builds nothing and asks for it again, instead of making some other game. For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
 
 **Good to know**
 

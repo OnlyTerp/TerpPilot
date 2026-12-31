@@ -129,7 +129,7 @@ LOOKS = {
     'acorn': ('brown', 'e 0 .3 .55 .65 skin; p -.75,-.1 -.55,-.5 .55,-.5 .75,-.1 1; l 0 -.5 .08 -.9 .14 1', 'nut nuts walnut seed seeds chestnut pinecone hazelnut'),
     'pumpkin': ('orange', 'e -.5 .15 .45 .65 1; e .5 .15 .45 .65 1; e 0 .15 .45 .72 3; l 0 -.5 .12 -.92 .18 green', 'melon watermelon squash'),
     'mushroom': ('red', 'r -.28 0 .56 .9 skin; p -.95,.1 -.75,-.5 -.25,-.85 .25,-.85 .75,-.5 .95,.1 1; c -.35 -.35 .17 white; c .3 -.45 .19 white; c .05 -.1 .12 white', 'toadstool shroom'),
-    'cookie': ('skin', 'c 0 0 .95 1; c -.35 -.3 .17 brown; c .3 -.4 .14 brown; c .1 .15 .17 brown; c -.4 .35 .14 brown; c .5 .3 .15 brown', 'biscuit cracker crumb crumbs donut doughnut waffle pancake'),
+    'cookie': ('skin', 'c 0 0 .95 1; c -.35 -.3 .17 brown; c .3 -.4 .14 brown; c .1 .15 .17 brown; c -.4 .35 .14 brown; c .5 .3 .15 brown', 'biscuit cracker crumb crumbs waffle pancake'),
     'cake': ('pink', 'r -.85 0 1.7 .85 skin; r -.85 -.25 1.7 .4 1; c -.55 .15 .17 1; c 0 .2 .17 1; c .55 .15 .17 1; r -.06 -.75 .12 .5 white; c 0 -.85 .12 gold', 'cupcake pie dessert muffin'),
     'candy': ('pink', 'p -.5,0 -1,-.45 -1,.45 2; p .5,0 1,-.45 1,.45 2; c 0 0 .6 1; l -.35 .3 .3 -.38 .15 white; l -.05 .5 .5 -.08 .13 white', 'jellybean bean sweet sweets gumdrop gumdrops lollipop chocolate marshmallow'),
     'pizza': ('gold', 'p -.9,-.6 .9,-.6 0,1 1; r -.95 -.8 1.9 .28 brown; c -.25 -.25 .17 red; c .3 -.2 .16 red; c 0 .3 .16 red', 'slice burger taco ingredient ingredients cheese'),
@@ -258,6 +258,7 @@ LOOKS = {
     'microphone': ('grey', 'r -.13 0 .26 .95 ink; c 0 -.42 .52 1; l -.45 -.42 .45 -.42 .07 2; l -.35 -.68 .35 -.68 .06 2; l -.35 -.16 .35 -.16 .06 2; r -.3 .02 .6 .16 gold', 'mic mics microphones'),
     'volcano': ('brown', 'p -1,.95 -.32,-.45 .32,-.45 1,.95 1; p -.32,-.45 .32,-.45 .22,.05 .05,-.1 -.05,.25 -.2,-.05 orange; c -.05 -.72 .2 grey; c .2 -.88 .16 grey', 'volcanoes crater'),
     'icecream': ('pink', 'p -.42,.05 .42,.05 0,1 skin; l -.22 .2 .08 .75 .05 brown; l .22 .2 -.08 .75 .05 brown; c 0 -.3 .5 1; c -.18 -.45 .12 white; c .12 -.82 .13 red', 'icecreams sundae gelato popsicle'),
+    'donut': ('pink', 'c 0 .05 .9 skin; c 0 0 .82 1; c 0 0 .3 ink; l -.5 -.3 -.35 -.45 .09 white; l .35 -.55 .5 -.4 .09 gold; l .6 .1 .6 .3 .09 sky; l -.6 .2 -.45 .35 .09 gold; l 0 .55 .2 .5 .09 white; l -.05 -.6 .12 -.65 .09 sky', 'donuts doughnut doughnuts bagel'),
     'vacuum': ('sky', 'l .3 .3 .9 -.95 .13 grey; e -.05 .55 .85 .35 1; e -.05 .42 .6 .2 3; c -.05 .42 .12 ink; r -.85 .8 1.6 .14 2', 'hoover roomba'),
 }
 ALIAS = {word: name for name, (_, _, more) in LOOKS.items() for word in [*more.split(), name]}

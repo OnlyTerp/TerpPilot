@@ -141,7 +141,7 @@ def adjust_one(form, text):
         return by('hero_speed', 1.25 if 'faster' in m[0] else .8)
     if m := re.fullmatch(rf'(?:make )?(?:the |all )?(?:enem(?:y|ies)|monsters?|bad guys) (?:move |walk |go )?{more}(faster|slower)', words):
         return by('enemy_speed', 1.35 if m[1] == 'faster' else .7)
-    if m := re.fullmatch(rf'(?:(?:make )?(?:the |all (?:the )?)?(?P<a>\w+(?: \w+)?) (?:are |is |move |go )?(?:too )?(?P<b>faster|slower|fast|slow)|(?P<c>slow|speed) (?:the |all (?:the )?)?(?P<d>\w+(?: \w+)?) (?:down|up)|(?P<c2>slow|speed) (?:down|up) (?:the )?(?P<d2>\w+(?: \w+)?))', words):
+    if m := re.fullmatch(rf'(?:(?:make )?(?:the |all (?:the )?)?(?P<a>\w+(?: \w+)??) (?:are |is |move |go )?(?:too )?(?P<b>faster|slower|fast|slow)|(?P<c>slow|speed) (?:the |all (?:the )?)?(?P<d>\w+(?: \w+)?) (?:down|up)|(?P<c2>slow|speed) (?:down|up) (?:the )?(?P<d2>\w+(?: \w+)?))', words):
         # One sort of them: "the bats are too fast", "slow the hedgehogs down"
         who, how = m['a'] or m['d'] or m['d2'], m['b'] or m['c'] or m['c2']
         part = .7 if how in ('slower', 'slow') and m['b'] != 'slow' or m['b'] == 'fast' else 1.35
@@ -169,8 +169,12 @@ def adjust_one(form, text):
         if not rows and m[1] in ('hero', 'player', 'character', 'main character'):
             rows = [gameplan.table(new.get('hero'))]
         linked = re.search(rf'\b(?:an?|into|to|with|for|be)(?: (?:an?|the|some))? {re.escape(called)}$', words)
-        if figure and linked and len(rows) == 1 and figure == gamelooks.known(called.split()[-1]) and called.split()[0] not in ('more', 'less', 'bigger', 'smaller', 'faster', 'slower', 'big', 'small'):
+        if figure and linked and len(rows) == 1 and figure != gamelooks.look(rows[0].get('look'), rows[0].get('name'))[0] and figure == gamelooks.known(called.split()[-1]) and called.split()[0] not in ('more', 'less', 'bigger', 'smaller', 'faster', 'slower', 'big', 'small'):
+            was = str(rows[0].get('name', ''))
             rows[0].update(name=gamelooks.singular(called) if ' ' not in called else called, look=figure)
+            # In his first sentence it is called by its new name from now on, or that sentence would bring the old one back
+            new['said'] = re.sub(rf'(?i)\b{re.escape(gamelooks.singular(was.casefold().split()[-1]) if was else "hero")}s?\b', called, str(new.get('said') or ''))
+            new['swapped'] = True
             rows[0].pop('color', None)
             if tint := gamelooks.color(called.split()[0], ''):
                 rows[0]['color'] = tint

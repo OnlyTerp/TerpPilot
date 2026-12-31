@@ -418,8 +418,10 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
             made.left += wishes
     check()
     if plain:                               # every word of it was understood here, and each piece was seen in the test
+        # A change that left the game as it was is none
+        moved = not was or made.plan.facts != was.facts or made.plan['title'] != was['title']
         for w in wanted:
-            w.state = gameseen.NO if any(gameseen.same(w.words, g) for g in gone) else gameseen.YES
+            w.state = gameseen.NO if not moved or any(gameseen.same(w.words, g) for g in gone) else gameseen.YES
         made.wanted = wanted
     else:
         built = [wish for wish, *_ in made.new]
@@ -612,7 +614,7 @@ def build(owner, editor, step, window):
         wishes = wanting(order, gameplan.compile(form, full), ask)
         current()
     wanted = gameseen.changes(order) if before else gameseen.wants(order, form)
-    full = gameplan.whole_order(before[1], order) if before else order
+    full = gameplan.whole_order(form if form.get('plain') else before[1], order) if before else order
     form['said'] = full
     was = gameplan.compile(before[1], before[1].get('said') or '') if before else None
     plan = gameplan.compile(form, full)
