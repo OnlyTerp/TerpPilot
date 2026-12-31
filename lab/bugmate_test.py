@@ -67,7 +67,7 @@ class Repair(unittest.TestCase):
         return False
 
     def ask(self, text):
-        return self.actor.run(text, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: []))
+        return self.actor.run(text, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: [], describe=lambda w: ''))
 
     def run_script(self, answers, runner):
         cards = iter(answers)
