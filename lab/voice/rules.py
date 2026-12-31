@@ -346,7 +346,7 @@ def a_folder_without_being_told_so():
     """The planner left out the kind, so only files were looked through, and "there is no harbor folder". A file that only mentions it is no better, and one that is called that is."""
     import system
     def opens(files, how=""):
-        def find(words_, kind, where, when, deep=False, looking=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
+        def find(words_, kind, where, when, deep=False, *, looking=False, until=None): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
         f = Fake(places={}, find=find); s, opened = system.System.__new__(system.System), []; s.files, s.open, s.host = f, opened.append, Fake(said="open harbor"); s.do_find(dict(words="harbor", open=True), None); return opened
     file = [("C:\\path\\harbor.txt", 9, time.time())]; return opens([]) == opens(file, "by what is in it") == ["C:\\path\\HARBOR"] and opens(file) == ["C:\\path\\harbor.txt"]
 def open_the_picture_is_not_the_pdf():

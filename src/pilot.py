@@ -6935,6 +6935,10 @@ class TerpPilot:
                             self.drop()
                             return last_look()
                         if why := recovery.held(step, self):
+                            # An identical step is held here, before the file
+                            # guard can see that its one correction was ignored.
+                            if step.get("do") == "sys" and step.get("act") == "file" and (retry := self.file_results.get("folder_retry")):
+                                raise small.Which(retry[1])
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")

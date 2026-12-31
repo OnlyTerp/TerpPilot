@@ -536,7 +536,7 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
                 if destination(files, amended[0].to) != folder:
                     raise Unmatched('That is not the corrected destination.')
                 return True
-        return check_target(text, Path(folder), files, spans, chosen, output)
+        return check_target(text, Path(folder), files, spans, chosen, output, getattr(job, 'file_results', None))
 
 
 def disk_matches(files, path, matches, *, source=False, roots=False, local=False):
@@ -595,7 +595,7 @@ def begins(rest, name):
     return bool(name) and rest.startswith(name) and not re.match(r'[\w/-]|\.\w', rest[len(name):])
 
 
-def check_target(text, folder, files, spans, chosen, output):
+def check_target(text, folder, files, spans, chosen, output, results):
     """A real directory can itself be a prefix of another real directory."""
     import small
     places = getattr(files, 'places', {})
@@ -642,9 +642,18 @@ def check_target(text, folder, files, spans, chosen, output):
                 longer = disk_matches(files, folder, lambda name: len(name) > len(leaf) and begins(here, name),
                                       roots=match in places, local='/' in match)
                 if longer:
-                    if folder.exists():
-                        raise small.Which('Which folder? ' + choices([folder, *longer]) + '?')
-                    raise Unmatched('Use the whole folder name: ' + choices(longer))
+                    # A prefix is not a second choice. Give the planner the
+                    # complete name to retry, without redirecting its step.
+                    length = max(len(d.name.casefold()) for d in longer)
+                    whole = [d for d in longer if len(d.name.casefold()) == length]
+                    if len(whole) > 1:
+                        raise small.Which('Which folder? ' + choices(whole) + '?')
+                    name = words.shown(str(whole[0]))
+                    if results is not None:
+                        if (retry := results.get('folder_retry')) and retry[0] == text:
+                            raise small.Which(retry[1])
+                        results['folder_retry'] = text, f'Did you mean the folder {name}?'
+                    raise Unmatched('Use the whole folder name: ' + name)
                 if JOINS.match(suffix) and not folder.exists():
                     raise small.Which('What is the full name of the folder to create?')
             if not parent and match not in places and '/' not in match:
@@ -774,6 +783,7 @@ def record(host, how, paths, gone=(), *, members=None, sizes=None):
             for (new, now), old in zip(files, map(str, gone)):
                 had, ident = trail.pop(os.path.normcase(old), (old, None))
                 trail[os.path.normcase(str(new))] = had if ident == now[:2] else old, now[:2]
+        me.file_results.pop('folder_retry', None)
         me.file_results[how] = files, tuple(gone), members
         # A later step may legitimately move or rename a previous arrival.
         # Every other destination must still be there at the end of the order.
