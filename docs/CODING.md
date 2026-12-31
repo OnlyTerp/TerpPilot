@@ -50,6 +50,16 @@ For a phone layout, put the preview at phone width first. The comparison uses th
 
 This needs no add-on. With a JSON, Python, Lua, C# or INI file in front in VS Code, say "Set the player speed to 12." Then "No, make that 15." and "Save it." It finds the number by its name, reads the change back and asks when two fit. Nothing is saved until you say so.
 
+## Ask about your project
+
+This needs no add-on, only Git for what is about Git. Have the project in front in VS Code, a relative of it, or a terminal. A coding agent may be running in that terminal.
+
+- **Looking needs no yes:** "What did I change since the last commit?", "Who touched cart.py last?", "Which commit added the dark mode?", "Where is the TODO in the list file?", "Open the server file at the port."
+- **Taking back asks once**, with the files or the commit in the question: "Undo my uncommitted changes", "Throw out what I did to the styles file", "Unstage it", "Undo the last commit but keep the changes". What is thrown out goes into Git's stash first, and "undo that" brings it back. New files stay. A commit that is already pushed is left alone.
+- **"Restart the dev server"** ends what runs in the terminal in front and starts the same line again, after one yes.
+
+It never forces a push, never resets hard and deletes no files. For fetching, pushing and merging there is the add-on `git`, or your terminal.
+
 ## The add-ons
 
 Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by voice](GODOT.md).
@@ -217,6 +227,7 @@ The loop above hands your words, the picture and the error to the coding agent y
 Finding, explaining and reviewing go by fixed rules on this PC. Only two of the twelve ask a model by themselves. But:
 
 - **Your brain** plans what the add-ons do not understand by themselves, and gets the text of the window in front with it, as always. That can be your code or your terminal. What an add-on answered, such as a name, a file or a line of an error, is part of the talk that goes along with your next requests. So are the names of your saved snippets.
+- So does what it looked up in the project in front: lines of your files, and what Git says about changes and commits, with the names of who made them. Private files such as `.env` are left out, and what looks like a key.
 - **Your voice** gets what is said aloud. With the ChatGPT voice that is OpenAI.
 - **Your model** also gets the change when `git` writes the message of a commit for you, and from `hub` the lines of a pull request that you want reviewed, the end of a log that no rule understands, and the list of commits for release notes. What looks like a key is taken out before.
 - **Your own site** is asked for its first page when you want to know whether it is up.
