@@ -291,7 +291,9 @@ def understood(text, order, catalog, again=False, labels=None):
             del design['new']
     there = {i.get('model') for i in things[0]}
     for item in things[0]:
-        if item.get('on') not in (None, 'all', *there):
+        beside = re.search(r'\b(?:next to|beside|besides|near|around|behind|in front of|left of|right of|close to)\b', plain(order))
+        upon = re.search(r'\b(?:on(?! the (?:left|right|side))|onto|upon|atop|above|over|in(?:side|to)? (?:it|the|a|an)|floating|hover\w*)\b', plain(order))
+        if item.get('on') not in (None, 'all', *there) or item.get('on') and beside and not upon:
             del item['on']
     subject(order, design, catalog, again)
     check(order, design, catalog, again, labels)

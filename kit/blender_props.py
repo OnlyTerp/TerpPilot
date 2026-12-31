@@ -3203,6 +3203,21 @@ def fit(prop, given):
         stretch(prop, [v / have[i] if v else even if len(given) == 1 else 1 for i, v in enumerate(want)])
 
 
+def dips(p):
+    """True if the moving part is lowest and does not carry the rest: a mill wheel beside its house hangs into the water,
+    the wheels of a cart hold it up."""
+    if len(p.pieces) < 2:
+        return False
+    body, moving = ([v.co for v in q.bm.verts] for q in p.pieces[:2])
+    base, low = min(v.z for v in body), min(v.z for v in moving)
+    tall = max(v.z for v in body) - base
+    if low >= base or base - low > .5 * tall:
+        return False
+    feet = [v for v in moving if v.z < low + .25 * (base - low)]
+    middle = [(min(v[i] for v in body) + max(v[i] for v in body)) / 2 for i in (0, 1)]
+    return not all(min(v[i] for v in feet) <= middle[i] <= max(v[i] for v in feet) for i in (0, 1))
+
+
 def assembled(new, palette):
     """Something no model covers, put together from plain solids. rows: shape, color, moving, middle x y, bottom z, size, turn."""
     if 'base' in new:
@@ -3253,12 +3268,12 @@ def assembled(new, palette):
         for v in made:
             v.co = move @ v.co
     snug(p, new.get('join', False))
-    low, _ = span(p)
+    low = min(v.co.z for v in main.bm.verts) if dips(p) else span(p)[0].z
     for piece in p.pieces:                    # down to the ground, all together
         for v in piece.bm.verts:
-            v.co.z -= low.z
+            v.co.z -= low
     for piece in p.pieces[1:]:
-        piece.pivot.z -= low.z
+        piece.pivot.z -= low
     fit(p, new.get('size', {}))
     return p
 

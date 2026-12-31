@@ -963,7 +963,7 @@ def pictures(scene, points, side=400, views=4, close=(), quick=False):
     mesh.from_pydata([(-far, -far, 0), (far, -far, 0), (far, far, 0), (-far, far, 0)], [], [(0, 1, 2, 3)])
     paint(mesh, 'c2c4cb')
     floor = bpy.data.objects.new('Floor', mesh)
-    ground = min(lo.z, 0)
+    ground = min(lo.z, 0) if not any(o.parent for o in scene.objects) else min(0, *(c.z for c in corners([o for o in scene.objects if not o.parent], ctx.evaluated_depsgraph_get())))
     floor.location = (center.x, center.y, ground - .001 * span)
     scene.collection.objects.link(floor)
     for direction, energy, soft in (((-.7, -1, 1.5), 3.1, .06), ((1, -.3, .6), .5, .6)):

@@ -239,6 +239,12 @@ with bridge.studio(ctx) as scene:
     refused(lambda: bridge.assemble(ctx, apart), 'touch nothing')
     row = [p for p in bridge.props.compose(dict(items=[dict(model='tree', kind='pine', count=4)], arrange='row', apart=6), bridge.props.Palette())]
     assert all(abs(b[1] - a[1] - 6) < .01 for a, b in zip(row, row[1:])), [p[1] for p in row]
+mill = dict(name='watermill', motion=['spin', 'X', 360, 1.3, 0, .6], parts=[['box', '8b919c', False, 0, 0, 0, 2.2, 2, .2], ['box', 'c98f63', False, 0, 0, .15, 2, 1.8, 2], ['cylinder', '7b4f34', True, 1.3, 0, -.3, .8, 1.8, 1.8]])
+wagon = dict(name='wagon', motion=['spin', 'X', 360, 0, 0, .3], parts=[['box', '7b4f34', False, 0, 0, .3, 1, 2, .5]] + [['box', '2b2a36', True, x, y, 0, .2, .6, .6] for x in (-.5, .5) for y in (-.7, .7)])
+with bridge.studio(ctx):
+    for thing, lowest in ((mill, 'body'), (wagon, 'wheels')):
+        body, wheels = (min(v.co.z for v in piece.bm.verts) for piece in bridge.props.assembled(thing, bridge.props.Palette()).pieces)
+        assert abs(body if lowest == 'body' else wheels) < 1e-4 and (wheels < -.2 if lowest == 'body' else body > .2), (thing['name'], body, wheels)
 print('PASS: loose, inward, doubled, unconnected and too heavy things are found')
 
 
