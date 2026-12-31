@@ -25,6 +25,7 @@ CHOICES = ("me", "added", "anyone")
 wants = dict(orders="me")                       # who may give orders: he, he and the voices he let in, or whoever is heard
 HANDS = 6                                       # seconds since he touched keyboard or mouse: he sits here
 WAITS = 20                                      # seconds in which an order that was not surely his can still be let through
+HOLDS = 30                                      # a job is held on the word of another voice once in so many seconds, unless it is a plain stop
 NAGS = 60                                       # he is asked aloud once in so many seconds. In between a line in the bar says it
 PAUSE = 20                                      # frames of quiet, .64 s, between two things that were said
 LATELY = 15                                     # seconds in which the voice service still sends the words of a phrase
@@ -64,7 +65,13 @@ def one_voice(phrase, behind):
     return not (a and b) or hisvoice.alike(a[0], *b) >= .15
 
 
+HALTS = re.compile(r"^(?:(?:oh|um|uh|hey|okay|ok|please) )*(?:wait|hold on|hang on|no|nope|not|don't|do not|never|leave|careful|actually)\b|\binstead\b")
 FORGETS = re.compile(r"\b(?:never ?mind|forget (?:it|that|about it)|cancel|leave it|don't|do not|not now|scrap that|skip it)\b")
+
+
+def brakes(text):
+    """Would these words hold a job that runs, forbid a step of it or put it right?"""
+    return bool(words.forbids(text)[0] or words.stop_doubt(text) or words.says_no(text) or words.corrects(text) or words.leaves_out(text) or HALTS.search(" ".join(words.clean(text))))
 
 
 class Moment:
@@ -75,6 +82,7 @@ class Moment:
 
 
 class OnlyHis:
+    braked = -99.0                              # when a job was held last on the word of another voice
     read_until = -99.0                          # until then the three sentences may still come from the voice service
 
     def __init__(self, session, voices=None):
@@ -182,6 +190,8 @@ class OnlyHis:
             return self.stops(text, began, ended, m.who)
         if words.is_stop(text):
             return False                        # with nothing at work a stop only makes it quiet
+        if doing and brakes(text):              # "Wait, don't save it", "not to Ben!": hoarse or over a video he may sound like anybody. To hold or forbid on somebody else's word does little harm, and to miss his does
+            return m.who == "other" and self.held_back(text, began, ended)
         if m.who == "unsure" and began - getattr(s.speakers, "sounding", -1e9) < 2 and self.voices.firm():
             s.log("other voice", plays=True)
             self.note(hiswords.CLOUDED)         # a video or a game talks, and he is known well by now: so it was that
@@ -213,6 +223,19 @@ class OnlyHis:
         s.speak(f"Was that you? Say {self.named()}, stop.")
         if s._stop_doubt:
             s._stop_doubt["asked"] = time.perf_counter()
+        return True
+
+    def held_back(self, text, began, ended):
+        """Words in another voice that would hold the job or take something out of it. What they forbid stays forbidden, the rest is asked for, and in a room full of talk not all the time."""
+        s = self.s
+        s.forbid(text, began)
+        if time.monotonic() - self.braked > HOLDS and s.doubt_stop(text, began, ended):
+            self.braked = time.monotonic()
+            s.voice.hush()
+            s.log("other voice", held=True)
+            s.speak(f"Was that you? Say {self.named()}, and say it again.")
+            if s._stop_doubt:
+                s._stop_doubt["asked"] = time.perf_counter()
         return True
 
     def lets_go(self):

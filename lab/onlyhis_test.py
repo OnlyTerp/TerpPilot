@@ -110,6 +110,13 @@ s = runs(session()); says(s, HE, "Stop.", .5, like=.45); check("a bare stop is s
 s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(1); says(s, HE, "Stop the job.", .9, like=.38); check("  a second one ends it", s.stops)
 s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No, leave it" to somebody else ends nothing', not s.stops)
 
+def job():
+    s = runs(session()); s.active = "Open the budget and change the rent to 1200, then save it and send the budget to Ben"; s.forbidden = []; s.forbid = lambda text, *a, **k: s.forbidden.append(text) if words.forbids(text)[0] else None; return s
+for text in ("Wait, don't save it.", "Leave the save out.", "Wait.", "No.", "No, not that one.", "Not to Ben!", "No, that's the wrong file."):
+    s = job(); s.speakers.sounding = P(); says(s, HE, text, like=.05); check(f"in a voice taken for another one the job is held or the step forbidden: {text}", s.holds and (s.forbidden or not words.forbids(text)[0]), (s.holds, s.forbidden))
+    s = job(); says(s, HE, text, like=.38); a = bool(s.holds), bool(s.forbidden), orders(s, 1.5); s = job(); s.speakers.sounding = P(); says(s, HE, text, like=.38); b = bool(s.holds), bool(s.forbidden), orders(s, 1.5); check("  not surely his, over a video: the same as without one", a == b, (a, b))
+s = job(); says(s, SHE, "Set a timer for ten minutes."); check("  an order of somebody else holds nothing", not s.holds and orders(s) == [])
+
 # ---- louder, softer
 s = session(); s.near = .06; says(s, HE, "Set a timer for ten minutes.", like=.2, level=.2); check("he shouts, and nobody sounds like himself then: asked, not dropped", s.told == [] and orders(s) == [] and len(s.told) == 1, s.told)
 
