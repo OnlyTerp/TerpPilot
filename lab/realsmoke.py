@@ -146,7 +146,7 @@ POND = {"Documents/pond_world/project.godot": 'config_version=5\n\n[application]
         "Documents/pond_world/levels/pond_01.tscn": '[gd_scene format=3]\n\n[node name="Pond01" type="Node2D"]\n\n[node name="Frog" type="Sprite2D" parent="."]\nposition = Vector2(40, 60)\n',
         "Documents/pond_world/levels/pond_04.tscn": '[gd_scene format=3]\n\n[node name="Pond04" type="Node2D"]\n\n[node name="Heron" type="Sprite2D" parent="."]\nposition = Vector2(10, 20)\n',
         "Documents/pond_world/frog.gd": "extends Sprite2D\n\nvar speed = 120\n"}
-act("game", "open a scene", "Open pond_04 from my pond world in Godot", [[find("pond_04", "documents"), LOOK], [file("open", **{"with": "Godot"}), LOOK], done("pond_04 is open in Godot.")], lambda w: w.window(r"pond_04\.tscn.*Godot", None, 60), put(POND), "Godot")
+act("game", "open a scene", "Open pond_04 from my pond world in Godot", [[find("pond_04", "documents"), LOOK], [file("open", **{"with": "Godot"}), LOOK], done("pond_04 is open in Godot.")], lambda w: w.window(r"pond_04\.tscn.*Godot", None, 60), lambda w: w.imported(POND), "Godot")
 act("game", "open another scene", "Open the pond_01 scene", [[dict(do="engine", act="open", name="pond_01"), LOOK], done("pond_01 is open.")], lambda w: w.window(r"pond_01\.tscn.*Godot", None, 20), lambda w: w.godot(POND), "Godot")
 act("game", "a number in a script", "Set the speed in the frog script of my pond world to 200", [[dict(do="file", act="read", path="Documents/pond_world/frog.gd"), LOOK], [dict(do="file", act="change", path="Documents/pond_world/frog.gd", old="var speed = 120", new="var speed = 200"), LOOK], done("The speed is 200 now.")],
     lambda w: "var speed = 200" in w.text("Documents/pond_world/frog.gd"), lambda w: w.godot(POND), "Godot", ["~Documents/pond_world/frog.gd"])
@@ -327,6 +327,10 @@ class World:
     def edited(self, rel, old):
         if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
         self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
+    def imported(self, files):
+        """A project that was open in Godot before. The first look at a new one can end the editor on a machine without a graphics card."""
+        for k, v in files.items(): self.put(k, v)
+        subprocess.run([PROGRAMS["Godot"](), "--headless", "--path", str(HOME / "Documents/pond_world"), "--import"], capture_output=True, creationflags=HIDE, timeout=60)
     def godot(self, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
         root, new = HOME / "Documents/pond_world", not getattr(self, "searched", False)
@@ -476,9 +480,9 @@ class Run:
         """Which windows came and went, and which was in front, with the time: for whoever asks later why something was not found."""
         was = None
         while True:
-            time.sleep(.1); front = ctypes.windll.user32.GetForegroundWindow()
-            if (now := (front, [x[0] for x in (rows := self.w.windows())], [x[2] for x in rows])) != was:
-                was = now; self.said.write(f"{time.time() - self.t0:6.1f} s  " + " | ".join(f"{'>> ' if h == front else ''}{title[:60]} ({exe} {pid})" for h, pid, title, exe in rows) + "\n")
+            time.sleep(.1); front, rows = ctypes.windll.user32.GetForegroundWindow(), self.w.windows()
+            if (front, rows) != was:
+                was = front, rows; self.said.write(f"{time.time() - self.t0:6.1f} s  " + " | ".join(f"{'>> ' if h == front else ''}{title[:60]} ({exe} {pid})" for h, pid, title, exe in rows) + "\n")
 
     def picture(self, name):
         with contextlib.suppress(Exception):
@@ -492,7 +496,10 @@ class Run:
         self.asked = []; w.used_before()
         if any(a["needs"] not in gone for a in todo): self.open()
         import win32com.client          # after the program: it sets up COM its own way
-        win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1); w.had = {x[0] for x in w.windows()}
+        win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1)
+        for _, pid, _, exe in w.windows():
+            if exe.casefold() == "systempropertiesperformance.exe": subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=HIDE)          # GitHub's machines open that one by themselves, and it comes to the front
+        w.had = {x[0] for x in w.windows()}
         for a in todo:
             if a["needs"] in gone: self.tell(a, "left out", more=f"{a['needs']} is not on this PC"); continue
             self.now, t = a, time.time()
