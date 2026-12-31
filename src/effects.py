@@ -1145,3 +1145,49 @@ def quoted(what):
     """The text that goes out with a press: Send: "Noon?"."""
     m = re.fullmatch(r'(?s).*?: "(.*)"', what)
     return m[1] if m else ""
+
+
+# TP-74: OS security / elevation / permission prompt dialogs (Windows UAC, SmartScreen, Credential UI,
+# macOS TCC / Gatekeeper / Keychain). Excludes Windows Security Settings (SecHealthUI), which already
+# has stricter person-only (`His`) shield rules in pilot.py.
+OS_SECURITY_APP = re.compile(
+    r"(?i)^(?:consent|credentialuibroker|smartscreen|"
+    r"coreautha|securityagent|universalaccessauthwarn)(?:\.exe)?$"
+)
+OS_SECURITY_TEXT = re.compile(
+    r"(?i)\b(?:user account control|do you want to allow this app(?: from an unknown publisher)? to make changes to your device|"
+    r"windows protected your pc|microsoft defender smartscreen|"
+    r"wants to make changes|touch id or enter your password|would like to control this computer|"
+    r"would like to access(?: files| your| data| the camera| the microphone| accessibility| screen recording)|"
+    r"wants to use your confidential information stored in|keychain|gatekeeper|"
+    r"cannot be opened because the developer cannot be verified|allow accessories to connect|"
+    r"benutzerkontensteuerung|contr[oô]le de compte d['’]utilisateur|control de cuentas de usuario|"
+    r"用户帐户控制|ユーザー アカウント制御|사용자 계정 컨트롤)\b"
+)
+OS_SECURITY_DISMISS = re.compile(
+    r"(?i)^\W*(?:yes|ok|okay|allow|always allow|continue|open anyway|run anyway|trust|grant|"
+    r"approve|dismiss|close|confirm|install|enable|use password|authenticate|unlock|don['’]?t allow|deny|no|cancel|"
+    r"ja|zulassen|erlauben|trotzdem ausf[uü]hren|oui|autoriser|s[ií]|permitir|はい|許可|允许|是|허용)\W*$"
+)
+
+
+def security_prompt(window, label: str = "") -> str | None:
+    """TP-74: Detect Windows UAC / SmartScreen / Credential UI or macOS TCC / Gatekeeper / Keychain prompt dialogs.
+
+    Dismissing or answering any OS security prompt requires explicit click or key approval.
+    """
+    if window is None:
+        return None
+    app = str(getattr(window, "app", "") or "").strip()
+    title = str(getattr(window, "title", "") or "").strip()
+    text = str(getattr(window, "text", "") or "")
+    combined = f"{title}\n{text[:2000]}"
+    is_sec = bool((app and OS_SECURITY_APP.match(app)) or OS_SECURITY_TEXT.search(combined))
+    if not is_sec:
+        return None
+    clean_label = str(label or "").strip()
+    if clean_label and not OS_SECURITY_DISMISS.match(clean_label):
+        return None
+    which = title or app or "OS security prompt"
+    act = f'Press "{clean_label[:60]}"' if clean_label else "Dismiss or answer"
+    return f"{act} on OS security prompt ({which[:60]}): confirm with a click or key"

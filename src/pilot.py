@@ -36,7 +36,9 @@ import byname
 import disguise
 import door
 import checkout
+import clickguard
 import codetyped
+import fieldguard
 import mandate
 import course
 import chords
@@ -1945,6 +1947,7 @@ class TerpPilot:
         self.halted, self.busy, self.window = False, threading.Lock(), None
         self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
+        self.click_guard = clickguard.ClickGuard()
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
         self.posed = None                   # the lines of the last question that went to the brain
@@ -2195,6 +2198,12 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if do in ("point", "drag", "draw") and not page and knobs.windows_security(window):       # in a picture nobody can tell whether a switch goes on or off
             raise His("other", effects.SENSITIVE_WHY["shield"])
+        # TP-74: OS security prompt dialogs (Windows UAC/SmartScreen, macOS TCC/Keychain/Gatekeeper) always ask
+        # (placed after person-only sensitive/shield guards so His blocks are never weakened into asks).
+        if do in ("click", "point", "key") and not page:
+            sec_label = called(row) if row else str(step.get("target") or step.get("keys") or "")
+            if what := effects.security_prompt(window, sec_label):
+                return what
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
             if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
@@ -2224,6 +2233,8 @@ class TerpPilot:
             at = window.rows.get(step.get("id")) or (window.read().cursor() if page and do != "set" else None)      # without an id it goes where the cursor is
             if do != "key" and secret(at, window):
                 raise His()
+            if do in ("set", "type") and (why := fieldguard.sensitive_fill_risk(at, window, spoken=self.order or self.spoken)):
+                return why
             box = words.plain((at or {}).get("label"))
             if runs(window, at):
                 if why := terminal.refused(step, window):
@@ -3516,6 +3527,14 @@ class TerpPilot:
             (seen, had), now = self.box_then, cursor(window)
             if seen == (window.at["window_id"], len(self.steps)) and had and now and had[0] != now[0] and (had[1:] != now[1:] or not now[2]):
                 raise Stop("nothing was typed, because the cursor is not where it was when you looked" + (f". It is in {now[2][:80]!r} now" if now[2] else ""))
+            # TP-89: field-level typing guard — refuse if focus moved into a field of a different sensitive category.
+            if do == "type":
+                actual_box = row if (page and row) else next((r for r in window.rows.values() if r.get("focused") and r.get("role") in fieldguard.EDITABLE_ROLES), None)
+                approved_box = window.rows.get(given.get("id")) if given.get("id") is not None else (dict(role="Edit", label=had[2]) if had and len(had) > 2 else None)
+                if why := fieldguard.mismatch(approved_box, actual_box):
+                    raise Stop(why)
+        if do in ("click", "point") and (held_why := self.click_guard.check(window, step, row)):
+            raise Hint(held_why)
         if keeps and window.old and not page and do != "click" and step.get("id") is None:       # a click has read it already, and by a number nothing may move now
             window.read()
         if self.goes_on and not what:           # getting this ready took a moment, and he may have gone on in it
@@ -3798,6 +3817,8 @@ class TerpPilot:
             self.typed = self.typed if row["role"] == "Edit" else None
         elif do == "click" and not (self.typed and row["role"] in ("Edit", "Text")):
             self.typed = self.typed if page else None
+        if do in ("click", "point") and r.get("ok"):
+            self.click_guard.record(window, step, row)
         if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))

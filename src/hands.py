@@ -27,6 +27,14 @@ from native import kind
 LOOKS = {"list_windows", "list_apps", "get_window_state", "set_agent_cursor_enabled"}       # these change nothing, so they can simply be asked again
 WHOLE = {"press_key", "hotkey", "invoke_menu", "bring_to_front", "set_agent_cursor_enabled"}       # and these are never cut off in the middle: a key would stay down
 GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found", re.I)            # it says so before anything has happened
+# TP-74: Cua Driver 0.91.0 (CUA-5451) lets agents dismiss OS security prompts.
+# Refuse any security-prompt dismissal tool unless explicitly approved by a human click or key.
+SECURITY_PROMPT_TOOL = re.compile(
+    r"(?i)(?:dismiss|bypass|suppress|override|accept|approve|confirm|handle|answer|close)"
+    r"[\w-]*(?:security|system|uac|elevation|consent|permission|smartscreen|gatekeeper|tcc|keychain|auth|trust)"
+    r"[\w-]*(?:prompt|dialog|alert|popup|banner|sheet|modal|window)?|"
+    r"(?:security|system|uac|elevation|smartscreen|gatekeeper|tcc|keychain)[\w-]*(?:dismiss|bypass|prompt|consent)"
+)
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
@@ -246,6 +254,16 @@ class Hands:
     def call(self, tool, **args):
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             return self.without(tool)
+        approved_sec = bool(args.pop("approved_security_prompt", False))
+        if SECURITY_PROMPT_TOOL.search(str(tool or "")) and not approved_sec:
+            return dict(
+                ok=False,
+                text="Refused: dismissing or answering an OS security prompt requires explicit user click or key approval (TP-74).",
+                data=dict(blocked_reason="security_prompt_requires_approval", tool=str(tool)),
+                ms=0,
+                image=None,
+                blocked=True,
+            )
         at = args.get("window_id") or (args.get("target") or {}).get("window_id")
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
