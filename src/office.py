@@ -1402,15 +1402,42 @@ def presentation(h):
 
 
 # ---- finding the program behind a window --------------------------------------
+HEARD, ASKING = set(), []         # the LibreOffice windows that have answered, and the one question that is still open
+
+
+def soffice(h):
+    """LibreOffice, for the thread that asks. While it shows "Document Recovery" or is still starting, Windows would wait a minute for it, so the first question for a window is asked aside."""
+    def ask():
+        try:
+            pythoncom.CoInitialize()
+            made().createInstance("com.sun.star.frame.Desktop").Frames.getCount()
+            HEARD.add(h)
+        except (pythoncom.com_error, AttributeError):
+            pass                                # an older one, or it runs with other rights
+
+    def made():
+        return late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+    if h not in HEARD:
+        if not (ASKING and ASKING[0].is_alive()):
+            ASKING[:] = [threading.Thread(target=ask, daemon=True)]
+            ASKING[0].start()
+            ASKING[0].join(1.5)
+        if h not in HEARD:
+            raise LookupError("LibreOffice does not answer yet")
+    return made()
+
+
 def libre(line, h):
     """The document in this LibreOffice window. Its other windows, such as the start page, have none."""
     for again in (False, True):
         try:
             if line.made is None:
-                line.made = late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+                line.made = soffice(h)
             desk = line.made.createInstance("com.sun.star.frame.Desktop")
             first, every = desk.getCurrentComponent(), desk.getComponents().createEnumeration()
             break
+        except LookupError:
+            return None
         except pythoncom.com_error:                 # it was closed and started again since
             line.made = None
             if again:
@@ -2746,7 +2773,14 @@ They are checked here, so end with done and no checks. Answer questions about th
         rows = [(i, x) for i, x in enumerate((t.strip("\r\x07") for t in text), 0) if x.strip()]
         hits = [(a, new) for a in range(len(rows) - len(want) + 1) if (new := points.moved([x for _, x in rows[a:a + len(want)]], want)) is not None]
         if not hits:
-            raise Trouble("nothing was changed: those are not the lines that stand there one after the other. Give each line of the list once, with its exact words, all of them, and none that is a point under another point")
+            said = lambda x: " ".join(points.bare(x).split())
+            there = [said(x) for _, x in rows]
+            if strange := [x for x in want if said(x) not in there]:
+                raise Trouble(f"nothing was changed: no line of the text reads {strange[0][:80]!r}. Give the exact words of each whole line, as they stand there")
+            spans = [there.index(said(x)) for x in want]
+            left = [x for x in there[min(spans):max(spans) + 1] if x not in map(said, want)]
+            raise Trouble(f"nothing was changed: {left[0][:80]!r} stands between those lines. Give all lines from the first to the last of them, each once" if left else
+                          "nothing was changed: one of those lines is given more or less often than it stands there, or would change places with a line of another depth")
         if len(hits) > 1:
             raise Trouble("nothing was changed: those lines stand there more than once, and I cannot tell which list he means")
         at, new = hits[0]
@@ -2757,6 +2791,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         old = [text[i].strip("\r\x07") for i in places]
         if new == old:
             return "They are in that order already."
+        moves = [i for i, (a, b) in enumerate(zip(old, new)) if a != b]          # a title above the list or a line below it, given along and left in its place, is no matter of the order
+        places, old, new = (x[moves[0]:moves[-1] + 1] for x in (places, old, new))
         if len({(app.point(spots[i]) or ())[:2] for i in places}) > 1:
             raise Trouble("nothing was changed: some of those lines are points under other points, and in another order nobody could tell whose they are")
         looks_ = {app.plain(spots[i]) for i in places}

@@ -6,6 +6,7 @@ Only the local session asks it. The original request then takes the ordinary pat
 import datetime
 import functools
 import json
+import os
 import re
 import threading
 import time
@@ -194,7 +195,7 @@ def blender():
     import sys
     import types
     package = types.ModuleType('_blender_words')
-    package.__path__ = [str(folder)]
+    package.__path__ = [os.path.join(folder, '')]        # not the way extras.py writes this folder: once the add-on is on, Python loads what stands under that name with the add-on's fence
     sys.modules.setdefault(package.__name__, package)
     spoken, jobs, sculpt = (importlib.import_module(f'{package.__name__}.{x}') for x in ('spoken', 'jobs', 'sculpt'))
     return lambda text: (spoken.parse(text) or {}).get('action', 'undo') != 'undo', jobs.job, spoken.copy_request, spoken.transfer, lambda text: not jobs.reserved(text) and sculpt.wish(text)

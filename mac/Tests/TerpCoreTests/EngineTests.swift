@@ -1259,7 +1259,8 @@ extension Pilot.Outcome: @retroactive Equatable { public static func == (a: Self
     @Test func drawnButtons() { #expect(click(Row(id: 1, kind: .text, label: "Delete")) != nil); #expect(click(Row(id: 1, kind: .text, label: "How to delete a file in five steps")) == nil) }
     @Test func aLinkThatLeadsNowhere() {
         #expect(click(Row(id: 1, kind: .link, label: "Send", url: "javascript:void(0)")) != nil)
-        #expect(click(Row(id: 1, kind: .link, label: "Send", url: "https://example.com/how")) == nil)
+        #expect(click(Row(id: 1, kind: .link, label: "Send", url: "https://example.com/how")) != nil)
+        #expect(click(Row(id: 1, kind: .link, label: "How to send mail", url: "https://example.com/how")) == nil)
     }
     @Test func whatOkMeans() {
         #expect(click(Row(id: 1, kind: .button, label: "OK"), ["Delete 3 files? This cannot be undone."])?.contains("Delete 3 files") == true)

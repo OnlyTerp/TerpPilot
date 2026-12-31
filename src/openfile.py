@@ -153,7 +153,7 @@ def of(window):
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
         client = page.client()
-        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title)
+        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title or "")
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name, head = its_name(row), re.split(r"\s[-\u2013\u2014]\s", (window.title or "").lstrip(DOT + "* "))[0]
