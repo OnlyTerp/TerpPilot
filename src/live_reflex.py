@@ -2223,6 +2223,7 @@ class LiveAgent:
         rehearse: bool = False,
         rehearse_worlds: int = 1,
         rehearse_rounds: int = 2,
+        rehearse_seeds: int = 4,
         rehearse_budget_s: float = 52.0,
         lessons_file: Path | str | None = None,
         theories_file: Path | str | None = None,
@@ -2239,6 +2240,7 @@ class LiveAgent:
         self.rehearse = bool(rehearse)
         self.rehearse_worlds = max(1, int(rehearse_worlds))
         self.rehearse_rounds = max(1, int(rehearse_rounds))
+        self.rehearse_seeds = max(1, int(rehearse_seeds))
         self.rehearse_budget_s = max(20.0, float(rehearse_budget_s))
         self.lessons_file = Path(lessons_file) if lessons_file else None
         self.theories_file = Path(theories_file) if theories_file else None
@@ -2638,7 +2640,7 @@ class LiveAgent:
                 def _bg_build_worlds() -> None:
                     def _make_world_asker(_wi: int) -> Any:
                         def _ask(prompt_w: str) -> str:
-                            rem_w = max(12.0, min(36.0, pf_budget_deadline - time.monotonic() - 8.0))
+                            rem_w = max(12.0, min(110.0, pf_budget_deadline - time.monotonic() - 10.0))
                             s_w = ClaudeStreamSession(
                                 model=self.fast_model,
                                 system_prompt="Return ONLY one valid JSON object.",
@@ -2659,8 +2661,8 @@ class LiveAgent:
                             validate_ast_fn=validate_reflex_ast,
                             safe_builtins_fn=_make_safe_builtins,
                             n_worlds=self.rehearse_worlds,
-                            max_attempts=1,
-                            deadline=pf_budget_deadline - 8.0,
+                            max_attempts=2 if self.rehearse_budget_s >= 120.0 else 1,
+                            deadline=pf_budget_deadline - 10.0,
                         )
                         bg_world_box["envs"] = envs
                         bg_world_box["errs"] = errs
@@ -2671,7 +2673,7 @@ class LiveAgent:
                 bg_world_thread.start()
 
             try:
-                pf_to = min(40.0, max(18.0, self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
+                pf_to = min(110.0, max(18.0, self.rehearse_budget_s * 0.45 if self.rehearse_budget_s >= 120.0 else self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
                 pf_raw = self._claude_main.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
@@ -2706,6 +2708,7 @@ class LiveAgent:
                                 safe_builtins_fn=_make_safe_builtins,
                                 vision_kit=VisionKit,
                                 n_worlds=self.rehearse_worlds,
+                                seeds_per_world=self.rehearse_seeds,
                                 max_rounds=self.rehearse_rounds,
                                 pre_built_envs=bg_world_box["envs"],
                                 pre_built_errors=bg_world_box["errs"],
@@ -3471,6 +3474,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehearse", action="store_true", help="Run cross-model synthetic self-play rehearsal before Start on visual/canvas tasks.")
     parser.add_argument("--rehearse-worlds", type=int, default=1, help="Independent practice worlds for pre-Start rehearsal (empirical default: 1 teacher).")
     parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
+    parser.add_argument("--rehearse-seeds", type=int, default=4, help="Practice seeds per world during pre-Start rehearsal.")
     parser.add_argument("--rehearse-budget", type=float, default=52.0, help="Hard wall-clock budget (s) for parallel Pre-Flight + Rehearsal before Start.")
     parser.add_argument("--lessons-file", type=str, default="", help="Optional JSONL store of transfer-verified general lessons.")
     parser.add_argument("--theories-file", type=str, default="", help="Optional JSONL store of transfer-verified executable ShadowParliament theories.")
@@ -3528,6 +3532,7 @@ def main(argv: list[str] | None = None) -> int:
         rehearse=args.rehearse,
         rehearse_worlds=args.rehearse_worlds,
         rehearse_rounds=args.rehearse_rounds,
+        rehearse_seeds=args.rehearse_seeds,
         rehearse_budget_s=args.rehearse_budget,
         lessons_file=Path(args.lessons_file) if args.lessons_file else None,
         theories_file=Path(args.theories_file) if args.theories_file else None,
