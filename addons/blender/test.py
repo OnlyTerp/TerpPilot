@@ -387,6 +387,8 @@ def wish(text, *replies):
         asked.append(question)
         pictures.append(picture)
         got = next(left)
+        if isinstance(got, TimeoutError):
+            raise got
         return dict(text=got if isinstance(got, str) else json.dumps(got))
     host.brain = lambda *args: SimpleNamespace(ask=answer)
     step = addon.quick(text, window)
@@ -606,6 +608,15 @@ assert "plain" in said.lower() and said.status == "unsure" and len(design["new"]
 state["problems"] = ["the trim floats"]
 said, design = wish("Model an anvil", ANVIL, "OK")
 assert "plainer" in said and len(design["new"][0]["parts"]) == 2 and seen[-1]["action"] == "install"
+state["problems"] = ["the trim floats"]
+foot = dict(verdict="FIX", fault="there is no foot", fix=[dict(add="foot:box 111111 0 0 .05 .8 .6 .1")])
+widen = dict(verdict="FIX", best="after", fault="the foot is too narrow", fix=[dict(part="foot", size=[1, .6, .1])])
+said, design = wish("Model an anvil", ANVIL, foot, widen, dict(verdict="OK", best="after"))
+assert design["new"][0]["parts"][2][6] == 1 and "narrow" not in said, "a replacement on the plain model keeps its own name"
+said, _ = wish("Model an anvil", ANVIL, horn, TimeoutError())
+assert "horn points up" in said and seen[-2].get("best") and seen[-1]["action"] == "install", "a lost comparison cannot throw away the reviewed model"
+said, design = wish("Model an anvil", dict(new=[dict(name="anvil", parts=["body:box 555555 0 0 .3 .6 .4 .6"])]), dict(verdict="REJECT", fault="the horn is missing"))
+assert "plain" in said and "horn is missing" in said and seen[-1]["action"] == "install"
 said, design = wish("Model an anvil", dict(new=[dict(name="anvil", parts=["horn:tip 555555 0 0 .5 -.5 0 .5 .2"])]), "OK")
 tip = design["new"][0]["parts"][0]
 assert tip[0] == "cone" and tip[3:] == [-.25, 0, .25, .2, .2, .5, 0, 90, 180], tip

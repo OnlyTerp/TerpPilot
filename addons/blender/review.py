@@ -80,7 +80,9 @@ def revise(design, labels, edits):
             name, row = solid(edit['add'])
             if not name or name in known or row in thing['parts']:
                 return None
-            ids[thing['name']][0].append(name)
+            j = len(thing['parts'])
+            ids[thing['name']][0][j:] = [name]   # the plain version may have dropped rear details
+            known[name] = (0, j)
             thing['parts'].append(row)
             continue
         if not isinstance(edit.get('part'), str) or edit['part'] not in known:
@@ -151,7 +153,12 @@ def review(brain, order, design, labels, drafted, draft, deadline):
     """Return the winning design, its measurements, caveat, and whether to restore the previous draft."""
     previous = ''
     for attempt in range(3):
-        reply = brain.ask(question(order, design, labels, previous), picture=drafted['picture'])['text'].strip()
+        try:
+            reply = brain.ask(question(order, design, labels, previous), picture=drafted['picture'])['text'].strip()
+        except (TimeoutError, ConnectionError):
+            if previous:
+                return best, measured, previous, True
+            return design, drafted, 'I could not check the picture', False
         status, fault, edits, earlier = verdict(reply)
         if previous and (earlier or not status):
             return best, measured, previous, True
@@ -160,7 +167,7 @@ def review(brain, order, design, labels, drafted, draft, deadline):
         if status == 'REJECT':
             plain = plainer(design, labels)
             if plain == design:
-                return design, drafted, fault or 'this is only the plain shape', False
+                return design, drafted, 'this is only the plain shape' + ('; ' + fault if fault else ''), False
             result = draft(plain)
             if not result.get('problem'):
                 return plain, result, 'this is a plainer model, not the full design', False
