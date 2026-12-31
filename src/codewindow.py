@@ -37,18 +37,13 @@ def opened(me, window, *, refreshed=False):
             window.read()
         if not codeapps.workbench(app, getattr(window, 'url', '')):
             raise pc.Trouble('I need a local editor window, not a preview, chat or browser.')
-        if hasattr(window, 'chord') and unhinted(me, window):
-            window.read()
         return Editor(me, window)
     from codecontrol import active
     return active(me, window)
 
 
-def unhinted(me, window):
+def unhinted(me, window, client, root, focus):
     """While he types, a list of words and snippets can hang at the cursor. The keyboard counts as in that list then, and enter would take one of them: escape puts only the list away."""
-    import page
-    client = page.client()
-    root, focus = client.ElementFromHandle(window.at['window_id']), client.CreatePropertyCondition(page.FOCUS, True)
     el = root.FindFirst(4, focus)
     if not el or el.CurrentClassName in openfile.BOXES:
         return False
@@ -198,6 +193,8 @@ class Editor:
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
+        if hasattr(window, 'chord') and unhinted(me, window, a, self.root, self.focus):
+            window.read()
         until = time.monotonic() + BACK
         while not self.root.FindFirst(4, self.focus) and time.monotonic() < until:
             me.check()                          # in front, and the cursor follows a moment later
