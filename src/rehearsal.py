@@ -51,6 +51,7 @@ STRICT REQUIREMENTS:
   * Frame resolution between 320x240 and 800x600 (H, W, 3) uint8 RGB
   * Background theme (alternate dark, navy, light gray, off-white per seed) and playfield/HUD margins
   * Object RGB colors, sizes, outlines, speeds (0.7x-1.6x), and decorative HUD text/bars
+  * Input handling across seeds: test BOTH rising-edge single-tick taps (`key` with short hold) AND held-key polling (`key_down`/`key_up` or `hold_ms >= 50`) so solvers work under either listener style
   * Exact win (`won`) and terminal (`done`) rules matching the task text
 - `PracticeEnv` MUST implement:
   * `def reset(self, seed: int) -> np.ndarray:` returns initial `(H, W, 3)` uint8 RGB array
@@ -76,7 +77,7 @@ YOUR CURRENT `prelude_code`:
 {prelude_code}
 ```
 
-REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; the real live screen will have DIFFERENT colors, HUD layout, resolution, speeds, or key bindings than practice — prefer causal `api.world.ground_reality(api)` over hardcoded RGB/key assumptions, and escalate with `api.debug_frame(...)` within 2s if live controls/targets fail to verify!):
+REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions and escalate with `api.debug_frame(...)` early if reality diverges!):
 {failure_report}
 
 Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; must define `calibrate(frame)` and `solve(api, cfg)`):
