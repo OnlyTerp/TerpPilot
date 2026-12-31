@@ -137,7 +137,8 @@ import Testing
         final class Taker: Services { func serve(_ step: Step, _ screen: Screen?) throws -> String { "The command worked." }; func facts() -> String { "" } }
         let end = #"{"do":"done","expect":[{"shows":"made.txt"}],"say":"Made it."}"#, own = Taker(), (p, brain) = pilot(Desk(Fake(form)), [#"{"do":"run","command":"touch made.txt"}"# + "\n" + end, end], own)
         p.approve = { _ in true }
-        let o = await withExtendedLifetime(own) { await p.run("Run touch made.txt") }
+        let o = await p.run("Run touch made.txt")
+        withExtendedLifetime(own) {}          // the pilot holds its services only weakly
         #expect(o?.status == .done, "\(o?.say ?? "")"); #expect(brain.asked.count == 2)
     }
     @Test(arguments: ["which git branch am I on right now?", "What's the current branch?", "tell me what branch we're on"]) func theBranch(_ t: String) { if case .read(.branch)? = Project.job(t) {} else { Issue.record("\(t)") } }
@@ -202,6 +203,7 @@ import Testing
         let s = Fake([Row(id: 1, kind: .area, label: "text")]), own = Marker(s)
         let (p, _) = pilot(Desk(s), [#"{"do":"select","text":"Lena"}"# + "\n" + #"{"do":"replace","text":"Mira"}"# + "\n" + #"{"do":"done","say":"Changed it."}"#], own)
         #expect(await p.run("It should be the other name, Mira")?.status == .done); #expect(s.selection == "Mira")
+        withExtendedLifetime(own) {}
     }
 
     /// File, New brought a second window. The brain went on being shown the first one.
