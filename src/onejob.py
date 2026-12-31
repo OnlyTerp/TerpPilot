@@ -444,6 +444,9 @@ def called(said, files):
     return []
 
 
+KEPT_IN = re.compile(r"(?i)\b(?:still (?:include|keep|goes|belongs?)|stays?|remains?)\b")
+
+
 class Checklist:
     def __init__(self, goal):
         self.wants = dict.fromkeys(tasks(goal), 0)
@@ -486,10 +489,12 @@ class Checklist:
         files = {m[0].casefold(): x for x in self.wants if (m := FILE.search(x))}
         if files:
             # A correction to a filter or a column changes a result, not a new task called "remove".
-            names = {x.casefold() for x in FILE.findall(said)}
+            # "but still include it in limits.json" changes nothing there: what stands in it is held against his words like the ones he did not name.
+            parts = re.split(r"[.,;!?]\s+|\s+but\s+", said)
+            names = {m[0].casefold() for x in parts if not KEPT_IN.search(x) for m in FILE.finditer(x)}
+            self.withdrawn -= {m[0].casefold() for m in FILE.finditer(said)}           # wanted again, in another way
             writes = {x for x in self.wants if x.startswith("write ")}
             for name in names:
-                self.withdrawn.discard(name)            # wanted again, in another way
                 if name in files and (files[name] in writes or re.search(r"(?i)\b(?:enable|disable|edit|update|change|replace|add|remove|set)\b", said)):
                     self.wants["write " + files[name].split(" ", 1)[1]] = after
             for x in writes:

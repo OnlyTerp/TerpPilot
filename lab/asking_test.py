@@ -230,7 +230,8 @@ class There(unittest.TestCase):
     def test_names_in_an_order(self):
         for goal, names in {
                 "save it as Q3 budget.xlsx": ["Q3 budget.xlsx"], "export notes.txt to notes.pdf": ["notes.pdf"], "convert talk.pptx to talk.pdf": ["talk.pdf"],
-                "save report.odt and close it": ["report.odt"], "save this": [], "open a.txt": [], "don't save b.txt": []}.items():
+                "save report.odt and close it": ["report.odt"], "save this": [], "open a.txt": [],
+                "Build de.json from the list. The save label should read Speichern. The cancel label in de.json is Zurueck": ["cancel label in de.json"], "save it as Dr. Smith.docx": ["Dr. Smith.docx"], "don't save b.txt": []}.items():
             self.assertEqual(files_kept.named(goal), names, goal)
 
     def test_only_the_file_he_wants_kept_is_owed(self):

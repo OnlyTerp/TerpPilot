@@ -34,7 +34,8 @@ def named(goal):
     if m[0].casefold() in ("convert", "export") and len(names) > 1 and re.search(r"(?i)\b(?:to|as|into)\b", rest):
         names = names[1:]
     for name in names:
-        # he says a sentence and not a path, so words of it can stand before the name
+        # he says a sentence and not a path, so words of it can stand before the name, and the end of the sentence before
+        name = re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-Z])", name)[-1]
         parts = re.split(r"(?i)\b(?:as|called|named|to|into|under(?: the name)?)\s+(?=\S)", name)
         name = parts[-1] if len(parts) > 1 else SMALL.sub("", name)
         if name and name not in out:

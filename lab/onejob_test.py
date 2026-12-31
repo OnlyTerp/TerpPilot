@@ -327,6 +327,23 @@ class Goes(ledger_test.Lab):
                     self.assertEqual(len(p.brain.prompts) - had, 2)
                     self.assertIn("I changed nothing", r["say"])
 
+    def test_a_file_that_a_correction_names_only_to_keep_it(self):
+        """"But still include it in limits.json" wants no other limits.json: it ended with "I couldn't verify: write limits.json"."""
+        goal = "In Documents/Press, write limits.json with every route and write tiers.ini with the premium routes."
+        for change, status in ("Actually, remove the search route from tiers.ini, but still include it in limits.json.", "done"), ("Actually, remove the search route from tiers.ini and from limits.json.", "unproven"):
+            with self.subTest(change=change):
+                def plan(text, p):
+                    if not (folder / "limits.json").exists():
+                        return [dict(do="file", act="write", path="Documents/Press/limits.json", text="search, orders"), dict(do="file", act="write", path="Documents/Press/tiers.ini", text="search, orders"), dict(do="look")]
+                    if "remove the search" in text and (folder / "tiers.ini").read_text() == "search, orders":
+                        return [dict(do="file", act="change", path="Documents/Press/tiers.ini", old="search, orders", new="orders"), dict(do="look")]
+                    return [dict(do="done", say="Done.")]
+                w = Form(fields=FIELDS)
+                p, folder = self.project(w, plan, "still-" + status)
+                self.assertEqual(self.say(p, goal, w)["status"], "done")
+                r = self.say(p, change, w)
+                self.assertEqual((r["status"], (folder / "tiers.ini").read_text()), (status, "orders"), r)
+
     def test_every_end_takes_its_tools_away(self):
         goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
         for end in ("done", "fail", "stopped", "ask"):
