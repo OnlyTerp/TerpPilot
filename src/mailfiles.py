@@ -303,9 +303,9 @@ class Batch:
                         elif said.start() and now[said.start()-1] in '/\\':
                             found = [p for p in found if exact(now, str(p)) or exact(now, p.as_posix())]
                         elif re.match(r'(?i)\s+(?:from|in) ', now[said.end():]):
-                            found = [p for p in found if re.match(r'(?i)\s+(?:from|in) (?:the )?' + re.escape(p.parent.name) + r'\b', now[said.end():])]
+                            found = [p for p in found if re.match(r'(?i)\s+(?:from|in) (?:the |my )?' + re.escape(p.parent.name) + r'\b', now[said.end():])]
                         elif len(found) > 1 and re.search(r'(?i)\b(?:from|in) ', now):
-                            found = [p for p in found if re.search(r'(?i)\b(?:from|in) (?:the )?' + re.escape(p.parent.name) + r'\b', now)]
+                            found = [p for p in found if re.search(r'(?i)\b(?:from|in) (?:the |my )?' + re.escape(p.parent.name) + r'\b', now)]
                         if path.is_absolute() and path not in found:
                             raise Trouble('The file path does not match what you asked for.')
             if len(found) != 1:

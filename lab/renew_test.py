@@ -855,7 +855,7 @@ def session():
     a.go = lambda: None; got = []
     def ask(text, answer=None):
         pushed.clear(); t = threading.Thread(target=lambda: got.append(s.errand(text, 90)), daemon=True); t.start()
-        if answer is not None: until(lambda: s.pending, 20); card = next((m for m in pushed if m["t"] == "hold"), {}); s.answer(answer, "click"); t.join(90); return card, got[-1]
+        if answer is not None: until(lambda: s.pending and any(m["t"] == "hold" for m in pushed), 20); card = next((m for m in pushed if m["t"] == "hold"), {}); s.answer(answer, "click"); t.join(90); return card, got[-1]
         t.join(90); return {}, got[-1]
     card, r = ask("is there a new version?"); check("asked in the app: answered at once, without the planner", "0.3.1 is out" in r["say"], r)
     card, r = ask("what's new?"); check("  what is new as well", "Counting out loud" in r["say"], r)

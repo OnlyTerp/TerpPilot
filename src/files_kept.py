@@ -8,7 +8,6 @@ import time
 from xml.etree import ElementTree
 import zipfile
 
-import psutil
 
 ZIPS = "docx docm dotx xlsx xlsm xltx pptx pptm odt ods odp odg ott epub".split()
 TEXTS = "txt md csv tsv json html htm xml yaml yml toml ini cfg log py js ts jsx tsx css lua luau gd cs cpp c h rs go java kt rb php sql sh ps1 bat tex rtf srt svg fods fodt".split()
@@ -58,6 +57,7 @@ def usual():
 
 def beside(pid):
     """The folders that a program was told of when it was started."""
+    import psutil
     out = []
     try:
         p = psutil.Process(pid)

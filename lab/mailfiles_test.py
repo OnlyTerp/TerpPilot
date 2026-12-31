@@ -332,7 +332,10 @@ class MailFiles(unittest.TestCase):
         with self.assertRaises(Trouble):
             self.order('Send report.pdf from Sales', [str(self.report)])
         self.assertFalse(self.page.events)
-        self.order('Send report.pdf from Sales', ['report.pdf'])
+        with self.assertRaises(Trouble):
+            self.order('Send report.pdf from my Work', ['report.pdf'])
+        self.assertFalse(self.page.events)
+        self.order('Send report.pdf from my Sales', ['report.pdf'])
         self.assertIn(str(other), self.h.cards[0])
         self.assertEqual(self.page.files, [('report.pdf', b'newer')])
 
