@@ -38,8 +38,8 @@ def afterwards(chrome):
 def playing(chrome):
     """The small game is open: what to try next is a change of it, before anything is to be connected. While he plays the bar is small and says nothing."""
     b = new(chrome, learned=1); b.say(t="job", text="make me a small game").say(t="learned", n=2).say(t="result", status="answer", text="Here is your game. Press Space or click to play.", ms=300)
-    b.say(t="tip", text="make the stars faster", first=True); b.p.wait_for_timeout(200); tall = b.js("$('cap').offsetHeight"); check("the answer stands there first", "Here is your game" in b.seen()[0], b.seen())
-    b.say(t="game", on=True); b.p.wait_for_timeout(700); check("he plays: it is small at once, by itself", b.seen()[0] == "Terp" and b.js("$('cap').offsetHeight") < tall and b.js("$('cap').offsetHeight") <= 60, (b.seen(), tall, b.js("$('cap').offsetHeight")))
+    b.say(t="tip", text="make the stars faster", first=True); b.p.wait_for_timeout(200); wide = b.js("$('cap').offsetWidth"); check("the answer stands there first", "Here is your game" in b.seen()[0], b.seen())
+    b.say(t="game", on=True); b.p.wait_for_timeout(700); check("he plays: it is small at once, by itself", b.seen()[0] == "Terp" and b.js("$('cap').offsetWidth") < wide and b.js("$('cap').offsetHeight") <= 60, (b.seen(), wide, b.js("$('cap').offsetWidth")))
     check("  and the keyboard stays in the game", not b.js("document.activeElement===$('box')||typing"), b.js("document.activeElement.id"))
     b.say(t="tip", text="make the stars faster", first=True); b.later(9); check("  no suggestion comes in between", b.seen()[0] == "Terp", b.seen())
     b.say(t="game", on=False); b.p.wait_for_timeout(300); check("he stops: now it says what to try, and does not ask to be connected", b.seen() == ["Try \u201cmake the stars faster\u201d", "Click Type, then press Enter", "Type"], b.seen())

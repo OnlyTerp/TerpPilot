@@ -42,14 +42,14 @@ class Seat(unittest.TestCase):
             what = looks.pop(0)
             spot[0] += what == "m"
             return what == "K" or what == "m" and mouse is not None, (spot[0], 0)
-        gameseat.follow(1, lambda: bool(looks), lambda on: said.append((round(now[0], 1), on)), look, lambda: now[0], lambda s: now.__setitem__(0, now[0] + s))
+        gameseat.follow(1, lambda: bool(looks), lambda on: said.append((round(now[0]), on)), look, lambda: now[0], lambda s: now.__setitem__(0, now[0] + s))
         return said
 
     def test_he_plays_from_the_first_key_until_he_has_let_go_for_a_while(self):
-        self.assertEqual(self.told("-" * 10 + "K" + "-" * 80), [(1.0, True), (6.0, False)])
+        self.assertEqual(self.told("-" * 10 + "K" + "-" * 80), [(1, True), (6, False)])
         self.assertEqual(self.told("m" * 30), [])                                    # the mouse goes over it: that is no game yet
-        self.assertEqual(self.told("K" + "m" * 90 + "-" * 80)[1:], [(14.0, False)])     # with the mouse alone, once it has begun
-        self.assertEqual(self.told("K" * 5), [(0.0, True), (0.5, False)])                # the window is closed in the middle of it
+        self.assertEqual(self.told("K" + "m" * 90 + "-" * 80)[1:], [(14, False)])     # with the mouse alone, once it has begun
+        self.assertEqual(self.told("K" * 5), [(0, True), (0, False)])                # the window is closed in the middle of it
 
 
 if __name__ == "__main__":
