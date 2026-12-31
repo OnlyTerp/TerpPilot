@@ -117,8 +117,8 @@ class OnlyHis:
     def over(self):
         """The call has ended."""
         with self.lock:
-            self.moments.clear()
             self.lets_go()
+            self.moments.clear()
             self.called = self.reading = None
             self.sounded, self.used_sound, self.woke = 0.0, 0.0, ""
             self.answered = -99.0
@@ -364,8 +364,13 @@ class OnlyHis:
         """The order that waited is over."""
         with self.lock:
             held, self.waiting, self.standalone = self.waiting, None, None
+            if held and not self.s.alone:
+                # Keep the whole service wording too: it may span several microphone phrases, or none.
+                retired = Moment(held.began, held.at, held.text, None, "unsure")
+                retired.spent = retired.consumed = True
+                self.moments.append(retired)
         if held:
-            held[2].set()
+            held.gone.set()
 
     def stopped(self):
         """Evidence from before the cut cannot authorise a late transcript or answer."""
@@ -649,6 +654,12 @@ class OnlyHis:
         cut = s.speech_cut
         some = [m for _, m in self.service(text)]
         if cut != s.speech_cut or any(m.consumed for m in some):
+            return True
+        # A repeated transcript after a handoff or a stop must not turn into another card.
+        # A new recording of the very same words is a new request, even immediately afterwards.
+        heard = max((m.ended for m in some if m.text or m.got), default=0)
+        said, now = words.clean(text), time.perf_counter()
+        if any(m.spent and m.ended >= heard and now - m.ended < LATELY and words.clean(m.text) == said for m in list(self.moments)):
             return True
         if len(some) == 1 and self.reply(text, some[0]):
             return True
