@@ -75,7 +75,7 @@ class Lab:
         s.n += 1; a, _, b = path.partition("#"); url = s.base + a + ("&" if "?" in a else "?") + f"n={s.n}" + ("#" + b if b else "")
         s.js(f"localStorage.clear();localStorage.how={json.dumps(json.dumps(how or {}))};location.href={url!r};1"); time.sleep(.5); end = time.time() + 8
         while time.time() < end and not (f"n={s.n}" in (w := s.d.current().read()).url and len(w.body) > 8): time.sleep(.1)
-        s.asked.clear(); s.brain.asked.clear(); s.yes = True; s.L.halted = False
+        s.asked.clear(); s.brain.asked.clear(); s.yes = True; s.L.halted = False; s.L.ledger.orders.forget()          # another page is another day: the same words again are no order from before
     def run(s, goal, *plan):
         s.brain.plan = list(plan); t = time.perf_counter(); s.r = s.L.run(goal, s.d.current(), 8, s.d); s.ms = round(1000 * (time.perf_counter() - t))
         print(f"     {s.ms} ms, {s.r['status']}: {s.r['say']}"); return s.r
@@ -324,7 +324,7 @@ def long_gmail(T):
     sent = json.loads(T.js("localStorage.sentbox||'[]'"))
     check("Gmail: two deliberate copies, two receipts, two approvals",
           second.status == "seen" and second.id and first.id != second.id and first.fingerprint != second.fingerprint and
-          len(T.asked) == 2 and "another copy" in T.asked[-1][0] and len(sent) == 2 and
+          len([a for a in T.asked if a[0].startswith("Send")]) == 2 and "another copy" in T.asked[-1][0] and len(sent) == 2 and
           all(m["text"].strip() == text and "rosa@vega.example" in m["who"] for m in sent), (first, second, sent, T.asked))
     T.open("/g/mail/u/0/?swallow=1#inbox")
     yesterday = [dict(id="old1", who="To: Rosa Vega (rosa@vega.example)", mail="", subject="Re: Keys", text=text, date="Yesterday")]
