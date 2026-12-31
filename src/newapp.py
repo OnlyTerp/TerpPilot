@@ -1,6 +1,6 @@
 """From a wish to an app that runs: "make me a habit tracker", then "bigger buttons", "no, the old colour" and "why does it not work".
 
-One plan, one card, then it is written, started on this PC, used in a browser of its own at desktop and phone size, mended where that found something, and opened for him.
+One plan, one card, then it is written, started on this PC, used in a browser of its own at desktop, tablet and phone size, mended where that found something, and opened for him.
 Who writes: his coding agent when one is on this PC, else his brain. Either way the files, the checks, the look and the words at the end are this program's.
 
   where          a folder of its own in Projects, with Git from the first step. What he asked for and how it is checked lie in .terppilot
@@ -35,7 +35,7 @@ import words
 from brain import Down
 from pc import Trouble
 
-OWN, ABOUT, CHECKS, TEMPLATE, HELP = '.terppilot', '.terppilot/app.json', '.terppilot/checks.txt', 'app.py', 'pcfiles.py'
+OWN, ABOUT, CHECKS, TEMPLATE, HELP = '.terppilot', '.terppilot/app.json', '.terppilot/test-checks.txt', 'app.py', 'pcfiles.py'
 FRESH, SOON = 1800, 150                 # seconds: how long "it" is still that app; after how many no further look is worth his wait
 KINDS = {'.html', '.css', '.js', '.svg', '.json', '.csv', '.md', '.txt', '.py'}
 MOST = 200_000                          # characters of one file
@@ -461,13 +461,13 @@ def python_slips(text):
 
 
 # ---- the plan --------------------------------------------------------------------------------------------------
-STACKS = dict(plain="'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif", bookish="'Sitka Text', 'Iowan Old Style', Georgia, serif", technical="Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif",
-              soft="Candara, 'Gill Sans', Optima, 'Segoe UI', sans-serif", typewriter="'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace", poster="Rockwell, 'Roboto Slab', Cambria, Georgia, serif")
+STACKS = dict(plain="'Segoe UI Variable Text', 'Segoe UI', Lato, system-ui, sans-serif", bookish="'Sitka Text', Georgia, 'DejaVu Serif', serif", technical="Bahnschrift, 'Segoe UI', 'DejaVu Sans', sans-serif",
+              soft="Candara, 'Gill Sans', 'Segoe UI', Lato, sans-serif", typewriter="'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace", poster="Rockwell, Cambria, 'DejaVu Serif', serif")
 PLAN = '''You plan ONE small app that is about to be built for him on his own PC. His wish is below. Answer with JSON only, no other text:
 {"name": "what he would call it, two or three words, no 'Pro' or 'Hub'",
  "kind": "page" or "local",
  "idea": "the one idea that makes this app itself and no template: what is biggest on the screen and what he does with it, concrete, one sentence",
- "layout": "how the page is laid out at 1280 and at 390 pixels, one sentence. Not a row of equal cards, not a hero with a slogan over three columns. When it presents a place, a person or a thing, its name stands very large and one simple drawing of the subject itself fills a real part of the first screen",
+ "layout": "one sentence: how the main action fits at 360, 768 and 1280px. No equal cards or slogans. For a place, person or thing, show its name large beside one drawing of the subject itself",
  "type": "one of plain, bookish, technical, soft, typewriter, poster",
  "paper": "#rrggbb of the background", "ink": "#rrggbb of the text", "accent": "#rrggbb of the one strong colour, taken from the subject itself; never violet, indigo or a neon, and not the cream paper with a rust, terracotta or brown accent that everybody gets",
  "must": ["each single thing he asked for, short, so that it can be checked", "..."],
@@ -540,22 +540,23 @@ RULES = '''How it is built:
 - Plain index.html, style.css and app.js (a classic <script src="app.js"> at the end of the body). No modules, no fetch of files, no libraries, no fonts, pictures or addresses from the internet, no keys or passwords in the code. It has to work without a network.
 - <html lang>, <title>, <meta name="viewport" content="width=device-width, initial-scale=1">.
 - What he puts in is kept in localStorage under one key of this app, saved at every change and read inside try/catch. Data that cannot be read must never stop the page.
-- Real <button>, <input>, <select> and <label> elements. Every field has a visible label, every button says what it does. Enter in a field does what its button does. Everything can be done with the keyboard, with a visible :focus-visible.
+- Native buttons, fields and visible labels. Enter submits. Keyboard and :focus-visible throughout. Native range with accent-color only: never style the thumb or track.
+- Inherit the full planned font stack on controls too. For pieces use actual symbols (chess ♔–♟ in "Segoe UI Symbol","DejaVu Sans",sans-serif) or SVG, never initials.
 - What he types goes into the page with textContent, never innerHTML.
 - Never alert, confirm or prompt: errors stand next to the field, in words that say what to do. What he deletes can be brought back with an "Undo" for some seconds.
 - Short and clear code: all files together under 700 lines. No comments that tell the obvious.
 - Finished: every control you show works. No "coming soon", no dead links, no lorem ipsum, no TODO.
 How it looks. It must not look machine-made:
 - The first screen is the thing itself, ready to use: a quiz shows its first question, a game its field, a list its entries. Never a start page with only a title and a button.
-- One clear idea, taken from what this app is about. One thing on the screen is the biggest; the rest is quiet. Sizes differ boldly, spacing has a rhythm, edges line up.
+- Give the main action scale. Align edges and keep everything else quiet.
 - Only the colours of the plan as CSS variables, plus tints of them. No gradients at all, no violet, no glass, no glow, no shadows on everything.
 - No text in all capitals and no text-transform: uppercase, no wide letter-spacing. No emoji anywhere, also not as icons: use words, or a small inline SVG drawing with a purpose.
 - No row of three equal cards, no cards in cards, no badges, no slogan, no "Welcome to", no footer about how it was made. Prefer lists, tables, one large drawing or sheet, hairlines.
-- A drawing is one inline SVG of a few plain, flat shapes that anybody recognizes, in the colours of the plan, large enough to matter. Leave it out where it only decorates.
+- Draw recognizable, flat inline SVG only where useful.
 - Real, specific content from the start: names, amounts and dates that could be true. Dates are worked out from today in the code. Never "Item 1" or "John Doe".
 - Empty states say what to do first and offer the control for it.
 - Text at 16px or more, small text never under 13px, contrast at least 4.5 to 1 also on buttons, in pale rows and for hints. Numbers in columns with font-variant-numeric: tabular-nums.
-- At 390 pixels nothing scrolls sideways, everything is in one column in a sensible order, and what can be pressed is at least 44px high. At 1280 the width is used on purpose, not a narrow strip in the middle of nothing: the main thing is large, and what belongs to it stands beside it.
+- At 360, 768 and 1280px nothing clips or scrolls sideways. Border-box, min-width:0, wrap controls, scale canvases and grids (minmax(0,1fr)). Stack table cells with labels on phones, 44px targets. At desktop size use the width.
 - [hidden] { display: none !important } stands in the style sheet if you use the hidden attribute.
 '''
 LOCAL = '''This app works with files of his PC or is a bot. For that a server is there already: app.py (not yours, do not write it) shows the page files and answers POST /api/NAME with the function api_NAME(data) of tool.py: it gets the JSON object
@@ -619,6 +620,10 @@ def edited(text, old, new):
     return '\n'.join([*rows[:at[0]], *(more + x if x.strip() else x for x in new.strip('\n').split('\n')), *rows[at[0] + len(want):]])
 
 
+def script(checks):
+    return ''.join(f'[{n}]\n{t}\n\n' for n, t in checks.items())
+
+
 def checks_of(text):
     """[(name, steps, lines)] of the checks file. A line that is no step ends the check before it."""
     out = []
@@ -645,6 +650,7 @@ class Job:
         self.files, self.checks, self.said, self.left, self.cause, self.seen, self.sees = {}, {}, '', '', '', None, True
         self.idle = False         # the agent answered and had written nothing
         self.was = self.then = None             # the controls and the looks before a change
+        self.original, self.previous, self.first = {}, {}, None
         self.loop = getattr(actor.host, 'addons', {}).get('playtest')
 
     # ---- his side ----
@@ -769,21 +775,28 @@ class Job:
         folder = self.app.folder
         before = listed(folder)
         write(folder, {n: t for n, t in self.files.items() if before.get(n) != t})
-        write(folder, {CHECKS: ''.join(f'[{n}]\n{t}\n\n' for n, t in self.checks.items())})
+        write(folder, {CHECKS: script(self.checks)})
         return self.versions.save(title)
 
     # ---- the look ----
-    def look(self, crawl=True):
-        """Uses the app as it lies in the folder. An app with a server is used as a copy, so that no check touches what he has in it."""
+    def look(self, crawl=True, *, prior=None):
+        """Uses the app as it lies in the folder. A local tool, or a replay of new checks on the earlier version, runs on a copy."""
         folder, scratch = self.app.folder, None
-        checks = checks_of(''.join(f'[{n}]\n{t}\n\n' for n, t in self.checks.items()))
+        checks = checks_of(script(self.checks if prior is None else prior))
         try:
-            if self.kind == 'local':
+            if self.kind == 'local' or prior is not None:
                 scratch = tempfile.mkdtemp(prefix='TerpPilot-try-')
                 folder = Path(scratch) / 'app'
-                shutil.copytree(self.app.folder, folder, ignore=shutil.ignore_patterns('.git', 'data', 'sample', '__pycache__'))
-                write(folder, {TEMPLATE: SERVER % self.app.about['port']})
-            preview = projectrun.Preview(started(folder, self.kind))
+                if prior is None:
+                    shutil.copytree(self.app.folder, folder, ignore=shutil.ignore_patterns('.git', 'data', 'sample', '__pycache__'))
+                else:
+                    write(folder, self.original)
+                    table = self.app.folder / 'data.js'
+                    if table.is_file() and projectrun.local(table):
+                        shutil.copyfile(table, folder / 'data.js')
+                if self.kind == 'local':
+                    write(folder, {TEMPLATE: SERVER % self.app.about['port'], HELP: HELPERS})
+            preview = projectrun.Preview(started(folder, self.kind), alone=True)
             try:
                 preview.start(self.stopped)
                 got = apptour.tour(preview, checks, self.stopped, crawl=crawl and self.kind == 'page')
@@ -794,7 +807,8 @@ class Job:
         finally:
             scratch and shutil.rmtree(scratch, ignore_errors=True)
         self.actor.check()
-        self.seen = got
+        if prior is None:
+            self.seen = got
         return got
 
     def late(self):
@@ -1038,6 +1052,60 @@ def eyes(job, change='', before=None):
     return [' '.join(str(x).split())[:300] for x in got if str(x).strip()][:3] if isinstance(got, list) else []
 
 
+def proven(job):
+    """Check each part against the files that ran and the browser's observations, never the writer's verdict."""
+    import wholeproof
+    tour = job.seen
+    if not tour or not tour.good or not tour.ran or tour.checks.keys() != job.checks.keys():
+        return 'I could not see the page and run all its checks.'
+    before, after = job.original, job.files
+    if before and (not job.first or before == after):
+        return 'I could not see the change on the page.'
+    if job.first and job.first.good and tour.traits == job.first.traits and tour.words == job.first.words:
+        # A change such as keeping a note after a reload need not show on the first screen.
+        # Only count it if a check actually distinguishes the two versions.
+        changed = {k: v for k, v in job.checks.items() if v != job.previous.get(k)}
+        prior = changed and job.look(crawl=False, prior=changed)
+        if not prior or prior.broken or not any(prior.checks.values()):
+            return 'I could not see the change on the page.'
+    was = {**before, CHECKS: script(job.previous)}
+    now = {**after, CHECKS: script(job.checks)}
+    names = {n: 'new' if n not in was else 'gone' if n not in now else 'changed' for n in was.keys() | now.keys() if was.get(n) != now.get(n)}
+    evidence = wholeproof.Evidence(job.app.folder, wholeproof.his(job.goal, job.added), names, was.get, now.get, before=job.first, after=tour, tested=True, told=job.said)
+    facts = [f'=== In the browser, at 1280, 768 and 360 pixels. The checks in {CHECKS} all passed. ===',
+             tour.words, json.dumps(tour.traits, ensure_ascii=False), f'=== {CHECKS} ===', now[CHECKS]]
+    if job.first:
+        facts.extend(['=== Before ===', job.first.words, json.dumps(job.first.traits, ensure_ascii=False), past_text(job.app)])
+    facts.extend(['=== Changes, + is new ===', difference(was, now, 0)[:24000]])
+    pictures = [tour.pictures['desktop'], tour.pictures['phone']]
+    if job.first and job.first.pictures.get('desktop'):
+        pictures.insert(0, job.first.pictures['desktop'])
+        facts.append('The leftmost picture is before the change. The other two are now.')
+    elif tour.pictures.get('used'):
+        pictures.append(tour.pictures['used'])
+        facts.append('The rightmost picture is after the first check.')
+    picture = apptour.sheet(pictures) if job.sees else None
+
+    def look(act, given, body):
+        # Only the public app files already in this job. Never follow a path or run a pattern supplied by the page.
+        if act == 'read':
+            return now.get(body.strip(), 'No such file')[:40000]
+        return '\n'.join(f'{n}: {line}' for n, text in now.items() for line in text.splitlines() if body.strip().casefold() in line.casefold())[:40000]
+
+    owner = object()
+    try:
+        missing, untested, unsure = wholeproof.judge(lambda text: job.ask(text, picture, owner), look, evidence, privacy.sure('\n'.join(facts)), job.said)
+    except pc.Declined:
+        raise
+    except Trouble:
+        return 'I could not check every part of your request.'
+    finally:
+        job.host.forget(owner, finished=True)
+    if issue := missing or untested or unsure:
+        return 'I could not verify ' + issue[0]
+    return ''
+
+
 def mend(job, faults, rounds=3, change='', before=None):
     """Saves, looks, and sends back what does not hold, until nothing is left or it takes too long. Gives (does it work, what is left of the looks)."""
     looked, best, wrong = False, None, faults
@@ -1064,8 +1132,7 @@ def mend(job, faults, rounds=3, change='', before=None):
                 best = state
             if more := job.news():
                 looks.insert(0, f'He just added: "{more}". Do that as well')
-                looked = False
-                n = min(n, rounds - 1)
+                looked, best, title = False, None, job.wish
             wrong = [*broken, *looks]
         if not wrong or n >= rounds or best and not best[0] and (job.late() or n >= 2):
             break
@@ -1081,7 +1148,15 @@ def mend(job, faults, rounds=3, change='', before=None):
         job.files, job.checks = dict(best[2]), dict(best[3])
         job.save('Back to the version that worked best')
     job.said, job.seen = best[4] or job.said, best[7]       # what is told and noted is of the version that stays
-    return not best[0], (best[6] or best[5])
+    if best[0]:
+        return False, best[6]
+    if flaw := next((x for x in best[5] if re.search(r'cut off|scrolls sideways|zoom[s ] out|slider |contrast |resolves to Times|pieces are letters', x)), None):
+        return False, [flaw]
+    if issue := proven(job):
+        return False, [issue]
+    if job.news():
+        return False, ['I heard a further change after the last check.']
+    return True, best[5]
 
 
 def gone(job, seen):
@@ -1119,8 +1194,8 @@ def unlike(job, seen):
     if not was or not now:
         return []
     out, moved = [], painted(was, now)
-    old = next((t for t in reversed(job.app.states[:-1]) if painted(t, was)), None) if OLD.search(said) and re.search(r'(?i)\bcolou?rs?\b|\b(?:white|black|dark|light|blue|green|red|grey|gray|cream|pink|yellow)\b', said) else None
-    if old and re.search(r'(?i)\b(?:old|previous|original|first|back|before)\b[^.!?]{0,40}\b(?:colou?r|one|white|black|dark|light|how it was|way it was)|\bcolou?r[^.!?]{0,30}\bbefore\b|\bback\b', said):
+    old = next((t for t in reversed(job.app.states[:-1]) if painted(t, was)), None) if OLD.search(said) and COLOUR.search(said) else None
+    if old and re.search(r'(?i)\b(?:old|previous|original|first|back|before)\b[^.!?]{0,40}\b(?:background|theme|colou?r|one|white|black|dark|light|how it was|way it was)|\b(?:background|theme|colou?r)[^.!?]{0,30}\bbefore\b|\bback\b', said):
         if painted(old, now):
             out.append(f'he wants the old colours back. They were {shades(old)}. Now they are {shades(now)}. Take them from the earlier changes')
     elif moved and not COLOUR.search(said):
@@ -1131,6 +1206,10 @@ def unlike(job, seen):
         both = 'buttons' if re.search(r'(?i)\bbuttons?\b', said) else 'lines' if re.search(r'(?i)\b(?:text|writing|letters?|font|words|read)\b', said) else ''
         size = lambda x: x[1] * 10 + x[2] if isinstance(x, list) else x
         pairs = [(size(was[both][k]), size(now[both][k])) for k in was[both] if k in now[both]] if both else []
+        if re.search(r'(?i)\b(?:keep|leave|retain|preserve)\b[^.!?,;]{0,40}$', said[:m.start()]):
+            if any(a != b for a, b in pairs):
+                out.append(f'he asked to keep the size of the {both}, not to change it again')
+            return out
         grew = sum((b < a * .97) if m['down'] else (b > a * 1.05) for a, b in pairs)
         if pairs and grew < max(1, len(pairs) * .4):
             out.append(f"he wants the {'text' if both == 'lines' else both} {'smaller' if m['down'] else 'bigger'}, and only {grew} of {len(pairs)} are. Width, height and text size now: {json.dumps(dict(list(now[both].items())[:8]), ensure_ascii=False)}")
@@ -1153,7 +1232,7 @@ def open_it(job_or_host, app, actor=None):
     if not app.preview:
         if playtest.listens(app.about['port']):
             raise Trouble(f"Another program uses the address of {app.name} right now (port {app.about['port']}). Close that one and say open {app.name}.")
-        preview = projectrun.Preview(now)
+        preview = projectrun.Preview(now, alone=True)
         preview.port = app.about['port']
         try:
             preview.start(stopped)
@@ -1166,7 +1245,8 @@ def open_it(job_or_host, app, actor=None):
         page = host.desktop.go(app.url, **(dict(current=front) if str(getattr(front, 'url', '') or '').startswith(app.url) else {}))
     except (RuntimeError, Stop):
         return 'I could not open the browser'
-    if not str(getattr(page, 'url', '')).startswith(app.url):
+    address = re.split(r'[?#]', str(getattr(page, 'url', '')), maxsplit=1)[0]
+    if getattr(page, 'failed', False) or address not in (app.url, app.url + 'index.html'):
         return 'I could not see its tab in the browser'
     app.window = page.at['window_id'] if getattr(page, 'at', None) else None
     if loop := getattr(host, 'addons', {}).get('playtest'):
@@ -1301,6 +1381,10 @@ def ended(job, works, rest, kept):
     if seen and seen.traits:
         app.states = [seen.traits]
     job.actor.past.add('files', f'I made {app.name} in {app.folder}. That stays until you delete the folder')
+    if hidden:
+        return 'unproven', f'{app.name} is written, but {hidden}. Its address is {app.url}', job.calls
+    if listed(app.folder) != job.files:
+        return 'unproven', 'The app changed after I checked it.', job.calls
     if works is None:
         return 'unproven', f'{app.name} is written and starts, but I found no browser here to try it in, so I cannot say that it works.', job.calls
     left = f' Left out or made up: {sentence(heard(job.left))}' if heard(job.left) else ''
@@ -1308,12 +1392,10 @@ def ended(job, works, rest, kept):
     job.say(f'It lies in {app.folder}')
     if not works:
         return 'unproven', f"{app.name} opens, but it is not right yet: {sentence(trouble(rest[0])) if rest else 'I could not try it to the end.'}{left}{where} Say fix it and I go on.", job.calls
-    if hidden:
-        return 'unproven', f'{app.name} works in my own browser, but {hidden}. Its address is {app.url}{left}', job.calls
     tried = f'its {len(seen.checks)} checks pass' if len(seen.checks) > 1 else 'its check passes'
     flaw = f' Not mended yet: {sentence(heard(rest[0]))}' if rest and heard(rest[0]) else ' How it looks is not quite right everywhere yet.' if rest else ''
     blind = '' if job.sees else ' Your brain cannot see pictures, so I only measured how it looks.'
-    return 'done', f"{app.name} is ready and open. {sentence(heard(job.said))} I tried it at desktop and phone size, and {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
+    return 'done', f"{app.name} is ready and open. {sentence(heard(job.said))} I tried it at desktop, tablet and phone size, and {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
 
 
 # ---- "bigger buttons", "no, the old colour", "why does it not work" --------------------------------------------------
@@ -1379,14 +1461,18 @@ def change(actor, app, goal, correction=None):
             job.versions.save('Your own changes')
         job.files = dict(before)
         try:
-            job.checks = {n: '\n'.join(x.strip() for x in t.strip().splitlines()) for n, t in re.findall(r'(?ms)^\[(.+?)\]\n(.*?)(?=^\[|\Z)', (app.folder / CHECKS).read_text('utf-8'))}
+            path = app.folder / CHECKS
+            if not path.exists():
+                path = app.folder / OWN / 'checks.txt'
+            job.checks = {n: '\n'.join(x.strip() for x in t.strip().splitlines()) for n, t in re.findall(r'(?ms)^\[(.+?)\]\n(.*?)(?=^\[|\Z)', path.read_text('utf-8'))} if projectrun.local(path) else {}
         except OSError:
             job.checks = {}
         wrong = bool(WRONG.search(asked(goal)))
         dead = bool(app.preview and not app.preview.ready())
         job.say(f'I look at {app.name}.')
         old_checks = dict(job.checks)
-        seen = job.look(crawl=wrong)
+        job.original, job.previous = before, old_checks
+        job.first = seen = job.look(crawl=wrong)
         broken = [*seen.broken, *(f'the check "{k}" fails at {v}' for k, v in seen.checks.items() if v)] if seen else []
         job.was = seen.traits.get('controls') if seen and not broken else None
         job.then = seen.traits if seen and not seen.broken else None
@@ -1447,7 +1533,7 @@ The first picture is the desktop BEFORE the change. Say only what is wrong becau
             write(app.folder, before)                       # it worked before, so he gets that back
             for name in now.keys() - before.keys():
                 (app.folder / name).unlink()
-            write(app.folder, {CHECKS: ''.join(f'[{n}]\n{t}\n\n' for n, t in old_checks.items())})
+            write(app.folder, {CHECKS: script(old_checks)})
             job.versions.save('Back to the version before: ' + goal)
             open_it(job, app)
             remember(host, app)
@@ -1465,7 +1551,9 @@ The first picture is the desktop BEFORE the change. Say only what is wrong becau
 
 def mended(job, app, before, old_checks, goal, wrong, works, rest):
     """Notes the change, shows it and says how it is."""
-    after = job.files = listed(app.folder)
+    after = listed(app.folder)
+    if after != job.files:
+        return 'unproven', 'The app changed after I checked it.', job.calls
     app.past.append((goal, difference(before, after)))
     if job.seen and job.seen.traits and (not app.states or painted(app.states[-1], job.seen.traits)):
         app.states = [*app.states[-9:], job.seen.traits]
@@ -1475,13 +1563,15 @@ def mended(job, app, before, old_checks, goal, wrong, works, rest):
     done = sentence(heard(job.said, 260)) or 'I changed that.'
     if wrong and job.cause:
         done = f'{sentence(job.cause)} That is mended.' if works else sentence(job.cause)
+    if hidden or listed(app.folder) != after:
+        return 'unproven', f'I could not confirm the change: {hidden or "the app changed again after the checks"}.', job.calls
     if works is None:
-        return 'unproven', f'{done} I found no browser here to try it in.', job.calls
+        return 'unproven', 'I found no browser here to try it in.', job.calls
     if not works:
-        return 'unproven', f"{done} But it is not right yet: {sentence(trouble(rest[0])) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
+        return 'unproven', f"I could not confirm the change. {sentence(trouble(rest[0])) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
     left = f' Not done: {sentence(heard(job.left))}' if heard(job.left) else ''
     flaw = f' One thing is still off: {sentence(heard(rest[0]))}' if rest and heard(rest[0]) else ''
-    return ('unproven' if hidden else 'done'), f"{done} I tried {app.name} again at desktop and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}" + (f' But {hidden}.' if hidden else ''), job.calls
+    return 'done', f"{done} I tried {app.name} again at desktop, tablet and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}", job.calls
 
 
 def agent_there(who):
@@ -1493,16 +1583,14 @@ def same(job, app, broken, dead, wrong):
     """Nothing was changed. Why, and what is true of it."""
     hidden = open_it(job, app)
     remember(job.host, app)
-    if broken and not wrong and job.said:
-        return 'unproven', f'{sentence(heard(job.said)) or "I changed nothing."} Besides: {sentence(trouble(broken[0]))}', job.calls
-    if broken:
-        return 'unproven', f"I see that it is broken, and I did not find how to mend it: {sentence(trouble(broken[0]))}", job.calls
-    if dead:
-        return 'done', f'{app.name} was not running any more. I started it again, and its checks pass.', job.calls
+    if hidden or not job.seen or not job.seen.good or not job.seen.ran or listed(app.folder) != job.files:
+        return 'unproven', f'I could not verify {app.name}: {hidden or (trouble(broken[0]) if broken else "the page could not be checked")}.', job.calls
+    if dead and wrong:
+        return 'answer', f'{app.name} was not running any more. I started it again, and its checks pass.', job.calls
     said = sentence(job.said)
     if wrong:
         return 'ask' if said.endswith('?') else 'answer', said or f'I tried {app.name} again and it works here: {spoken_list(list(job.checks)[:4])}. What did you press?', job.calls
-    return 'answer', (said or 'It is so already.') + (f' But {hidden}.' if hidden else ''), job.calls
+    return 'answer', 'I changed nothing. I could not verify that it was already as you asked.', job.calls
 
 
 def note_undo(job, app, before, after, checks, goal):
@@ -1515,7 +1603,7 @@ def note_undo(job, app, before, after, checks, goal):
         write(app.folder, {n: t for n, t in before.items() if now.get(n) != t})
         for name in now.keys() - before.keys():
             (app.folder / name).unlink()
-        write(app.folder, {CHECKS: ''.join(f'[{n}]\n{t}\n\n' for n, t in checks.items())})
+        write(app.folder, {CHECKS: script(checks)})
         v = Versions(app.folder)
         try:
             v.save('Taken back: ' + goal)

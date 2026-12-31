@@ -776,8 +776,7 @@ class Playtest:
     DO = {"loop"}
     PROOF = "the project was looked at again"
     PROMPT = """
-    His own game, site or program needs a change: {"do":"loop","act":"fix","text":"his words","folder":"the folder he named"}.
-    A new app or site from his wish: act "new", at once. It can make a small reviewed local edit without a coding agent. Never claim a handoff without a receipt. act run, back, why, status, stop
+    His game, site or program: {"do":"loop","act":"fix","text":"his words","folder":"if named"}. New app/site: act "new". Small reviewed local edits need no agent. No handoff claim without receipt. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
     DETAILS = """loop is only for what he makes himself. "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well). act "run" also runs it again; "run":"npm run dev" only if he tells the command, "folder" only if he names one. "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect."""

@@ -1,4 +1,4 @@
-"""Uses an app as a person would, in a browser of its own: at desktop and at phone size, with its console read and its looks measured.
+"""Uses an app as a person would, in a browser of its own: at desktop, tablet and phone size, with its console read and its looks measured.
 
 The checks are lines such as  click "Add"  or  see "Read a page"  (see STEPS). They come from whoever wrote the app, stay with it, and run again after each change.
 What this says is what was seen here. A check is only as good as what it looks for, so what he asked for is compared with the pictures as well, see newapp.py.
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import projectcheck
 
-DESKTOP, PHONE = (1280, 800), (390, 844)
+DESKTOP, TABLET, PHONE = (1280, 800), (768, 1024), (360, 844)
 STEPS = '''click "Add"                  a button, link, tab, checkbox or choice, by exactly the words on it (or its aria-label)
 click "Delete" by "Read"     the one in the row or card in which "Read" stands
 type "Habit" = Read          into the field with that label or placeholder; also dates (2031-05-20), numbers, times and choices of a list
@@ -128,33 +128,73 @@ EYES = r'''(() => {
     return got.reverse().reduce((b, c) => over(c, b), [255, 255, 255]);
   };
   const EMOJI = /(?![©®™✓✔✕✖✗✘★☆♥♡♪♫☰♠♣♦♟♞♝♜♛♚♙♘♗♖♕♔▶◀⏸⏵☼☀☾])[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
-  const measure = phone => {
+  const measure = (phone, expected) => {
     const out = [], once = {}, say = (kind, text) => { once[kind] = (once[kind] || 0) + 1; if (once[kind] <= 3) out.push(text); };
     const width = document.documentElement.clientWidth, wide = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - width;      // not innerWidth: a phone zooms out until all of it fits
     if (wide > 1) {
       const e = [...document.body.querySelectorAll('*')].filter(e => shown(e) && e.getBoundingClientRect().right > width + 1).sort((a, b) => a.childElementCount - b.childElementCount)[0];
       say('wide', `at ${width} pixels wide the page scrolls sideways by ${wide} pixels` + (e ? `, because of <${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? ' class="' + e.className + '"' : ''}>` : ''));
     }
-    if (getComputedStyle(document.body).fontFamily.match(/^"?Times/) ) say('plain', 'the page has no style of its own: the style sheet is missing or does not load');
+    if (expected && width > expected + 1) say('wide', `at ${expected} pixels the page zooms out to ${width}; set the viewport to device-width`);
+    const pen = document.createElement('canvas').getContext('2d'), faces = new Set();
+    const sample = family => {
+      pen.font = `48px ${family}`;
+      return pen.measureText('Wishing 123478 Mfg').width;
+    };
+    const times = sample('"Times New Roman",serif');
+    const checkFace = family => {
+      if (faces.has(family)) return;
+      faces.add(family);
+      if (sample(family) === times) say('plain', `the font ${family} resolves to Times; choose an installed face with a matching fallback such as Georgia,"DejaVu Serif",serif`);
+    };
+    checkFace(getComputedStyle(document.body).fontFamily);
+    let letters = 0;
+    const chess = /\b(chess|checkmate|mate in \d|white to move|black to move)\b/i.test(document.title + ' ' + document.body.innerText);
+    const clipped = (e, r, what) => {
+      let left = -scrollX, right = width - scrollX;
+      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        if (s.overflowX === 'visible') continue;
+        const box = a.getBoundingClientRect();
+        left = Math.max(left, box.left); right = Math.min(right, box.right);
+        if (/hidden|clip/.test(s.overflowY) && (r.top < box.top - 3 || r.bottom > box.bottom + 3)) {
+          say('cut', `${what} is cut off vertically at ${width}px`); return;
+        }
+      }
+      if (r.left < left - 2 || r.right > right + 2) say('cut', `${what} is cut off at ${width}px; wrap or stack it instead of hiding or scrolling sideways`);
+    };
     const text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let i = 0; i < 1500 && text.nextNode(); i++) {
       const t = text.currentNode.data.trim(), e = text.currentNode.parentElement;
       if (!t || !shown(e) || e.closest('script,style,noscript,svg')) continue;
       const s = getComputedStyle(e), size = parseFloat(s.fontSize), said = `"${t.slice(0, 40)}"`, off = e.closest(':disabled,[aria-disabled=true]');
+      if (chess && /^[KQRBNP]$/i.test(t)) letters++;
+      checkFace(s.fontFamily);
+      if (!(once.cut >= 3) && !e.matches('option')) {
+        const range = document.createRange();
+        range.selectNodeContents(text.currentNode);
+        clipped(e, range.getBoundingClientRect(), said);
+      }
       if (EMOJI.test(t)) say('emoji', `${said} has an emoji in it; use words or a small inline SVG drawing`);
       if (s.textTransform === 'uppercase' || /[A-Z]{2,}(?:\s+[A-Z]{2,})+/.test(t) && t === t.toUpperCase() || /^[A-Z]{6,}$/.test(t)) say('caps', `${said} is in all capitals`);
       if (s.backgroundClip === 'text' || s.webkitBackgroundClip === 'text') say('clip', `${said} is filled with a gradient`);
       if (size < 12) say('small', `${said} is only ${size} pixels high`);
       const under = behind(e);
       if (under && !off) {
-        const a = lum(over(rgb(s.color), under)), b = lum(under), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05), need = size >= 24 || size >= 18.6 && +s.fontWeight >= 700 ? 3 : 4.5;
+        const ink = rgb(s.color);
+        ink[3] ??= 1;
+        for (let p = e; p; p = p.parentElement) ink[3] *= +getComputedStyle(p).opacity;
+        const a = lum(over(ink, under)), b = lum(under), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05), need = size >= 24 || size >= 18.6 && +s.fontWeight >= 700 ? 3 : 4.5;
         if (ratio < need - .05) say('pale', `${said} is hard to read: contrast ${ratio.toFixed(1)} to 1 (${s.color} on rgb(${under.map(Math.round)})), it needs ${need}`);
       }
       if (e.clientWidth && e.scrollWidth > e.clientWidth + 2 && s.overflowX !== 'visible' && s.overflowX !== 'auto' && s.overflowX !== 'scroll' && s.textOverflow !== 'ellipsis') say('cut', `${said} is cut off`);
     }
+    if (letters >= 3) say('pieces', 'the chess pieces are letters; draw each piece or use the chess signs ♔–♟ in Segoe UI Symbol, DejaVu Sans');
     for (const e of document.querySelectorAll('body,body *')) {
       if (!shown(e)) continue;
-      const g = getComputedStyle(e).backgroundImage;
+      const css = getComputedStyle(e), g = css.backgroundImage;
+      if (!(once.cut >= 3) && (e.matches('canvas,svg,img,table,button,input,select,textarea,[role=grid]') || css.display === 'grid'))
+        clipped(e, e.getBoundingClientRect(), `<${e.tagName.toLowerCase()}>`);
       if (g.includes('gradient') && (g.match(/rgba?\([^)]*\)/g) || []).some(c => { const h = hue(rgb(c)); return h > 235 && h < 320; })) say('purple', `<${e.tagName.toLowerCase()}> has a violet gradient`);
     }
     for (const box of document.querySelectorAll('body *')) {
@@ -215,7 +255,7 @@ class Tour:
     broken: list = field(default_factory=list)
     looks: list = field(default_factory=list)
     checks: dict = field(default_factory=dict)          # its name -> '' or why it failed
-    pictures: dict = field(default_factory=dict)        # desktop, phone, used: PNG
+    pictures: dict = field(default_factory=dict)        # desktop, tablet, phone, used: PNG
     traits: dict = field(default_factory=dict)
     words: str = ''
     seconds: float = 0
@@ -223,6 +263,14 @@ class Tour:
     @property
     def works(self):
         return not self.broken and not any(self.checks.values())
+
+    @property
+    def good(self):
+        return self.works and bool(self.traits) and all(self.pictures.get(k) for k in ('desktop', 'tablet', 'phone'))
+
+    @property
+    def ran(self):
+        return len(self.checks)
 
 
 class Failed(Exception):
@@ -382,11 +430,45 @@ class Walk(projectcheck.Tab):
         self.slips = before
         return why
 
+    async def sliders(self, width):
+        """Chrome lays out a range's real track and thumb in its own shadow tree. Pseudo-element computed styles describe the input instead."""
+        if not await self.run('!!document.querySelector("input[type=range]")'):
+            return []
+        root = (await self.call('DOM.getDocument', depth=0))['root']
+        ids = (await self.call('DOM.querySelectorAll', nodeId=root['nodeId'], selector='input[type=range]'))['nodeIds']
+        out = []
+        for index, node in enumerate(ids, 1):
+            if not await self.run(f'document.querySelectorAll("input[type=range]")[{index - 1}]?.checkVisibility()'):
+                continue
+            tree = (await self.call('DOM.describeNode', nodeId=node, depth=-1, pierce=True))['node']
+            parts = {}
+            todo = list(tree.get('shadowRoots', ()))
+            while todo:
+                child = todo.pop()
+                todo.extend(child.get('children', ()))
+                attrs = child.get('attributes', ())
+                name = dict(zip(attrs[::2], attrs[1::2])).get('id')
+                if name in ('thumb', 'track'):
+                    parts[name] = (await self.call('DOM.getBoxModel', backendNodeId=child['backendNodeId']))['model']['border']
+            if len(parts) != 2:
+                out.append(f'could not see the slider track and thumb at {width}px; use a native range with accent-color')
+                break
+            track, thumb = parts['track'], parts['thumb']
+            axis = 1 if abs(track[2] - track[0]) > abs(track[5] - track[1]) else 0
+            if abs(sum(track[axis::2]) - sum(thumb[axis::2])) > 8:
+                out.append(f'slider {index} floats off its track at {width}px; remove custom thumb and track styles, use accent-color')
+        return out
+
+    async def measure(self, tour, size):
+        faults = await self.run(f"terp.measure({'true' if size == PHONE else 'false'}, {size[0]})")
+        faults += await self.sliders(size[0])
+        tour.looks.extend(x for x in faults if x not in tour.looks)
+
     async def go(self, checks, tour, crawl):
         for domain in ('Page', 'Runtime', 'Network', 'Fetch'):
             await self.call(domain + '.enable')
         await self.call('Page.setDownloadBehavior', behavior='deny')
-        for name, size in (('desktop', DESKTOP), ('phone', PHONE)):
+        for name, size in (('desktop', DESKTOP), ('tablet', TABLET), ('phone', PHONE)):
             await self.size(size)
             await self.load()
             await self.settle(.3)
@@ -396,7 +478,7 @@ class Walk(projectcheck.Tab):
                 tour.pictures[name] = await self.shot(whole=True)
                 if blank(tour.pictures[name]):
                     tour.broken.append('the page is blank after loading')
-            tour.looks += [x for x in await self.run(f"terp.measure({'true' if name == 'phone' else 'false'})") if x not in tour.looks]
+            await self.measure(tour, size)
             if name == 'desktop':
                 tour.traits, tour.words = await self.run('terp.traits()'), (await self.run('terp.words()'))[:4000]
         if self.slips or tour.broken:                       # nothing after this would tell more
@@ -414,7 +496,7 @@ class Walk(projectcheck.Tab):
                     why = 'at phone size: ' + why
                 else:
                     tour.pictures['used phone'] = await self.shot()
-                    tour.looks += [x for x in await self.run('terp.measure(true)') if x not in tour.looks]
+                    await self.measure(tour, PHONE)
                 await self.size(DESKTOP)
             tour.checks[name] = why
         if crawl:

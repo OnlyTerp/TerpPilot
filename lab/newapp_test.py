@@ -2,6 +2,7 @@
 from here import LAB, ROOT
 import sys
 sys.path[:0] = [ROOT, LAB]
+import io
 import json
 import tempfile
 import unittest
@@ -11,6 +12,8 @@ from unittest.mock import patch
 
 import apptour
 import newapp
+import wholeproof
+from PIL import Image
 
 PLAN = json.dumps(dict(name='Reading Log', kind='page', idea='a list', layout='one column', type='plain', paper='#ffffff', ink='#999999', accent='#7c3aed', must=['add a book'], sample='three books', ask=''))
 PAGE = '''<file name="index.html"><!doctype html><html lang="en"><title>Reading Log</title><link rel="stylesheet" href="style.css"><h1>Books</h1><button>Add</button><script src="app.js"></script></html></file>
@@ -21,16 +24,29 @@ LOOKS = dict(controls=['Add'], button=dict(height=44, width=90, text=16, colour=
 
 
 def seen(broken=(), checks=None, looks=(), **traits):
-    return apptour.Tour(broken=list(broken), looks=list(looks), checks=checks if checks is not None else {'add a book': ''}, traits={**LOOKS, **traits}, words='Books Add')
+    png = io.BytesIO()
+    Image.new('RGB', (4, 4), 'white').save(png, 'PNG')
+    return apptour.Tour(broken=list(broken), looks=list(looks), checks=checks if checks is not None else {'add a book': ''}, traits={**LOOKS, **traits},
+                        pictures=dict.fromkeys(('desktop', 'tablet', 'phone'), png.getvalue()), words='Books Add')
+
+
+def part(words, name, line, test=''):
+    return (f'<part><says>{words}</says><kind>change</kind><file>{name}</file><line>{line}</line>'
+            + (f'<test>{newapp.CHECKS}</test><test_line>{test}</test_line>' if test else '') + '</part>')
+
+
+BOOKS = part('make me a reading log app', 'index.html', PAGE.split('<file name="index.html">')[1].split('</file>')[0])
 
 
 class Brain:
-    def __init__(self, said):
-        self.said, self.asked = list(said), []
+    def __init__(self, said, proof):
+        self.said, self.asked, self.proof = list(said), [], proof
 
     def ask(self, text, prepare=None, before=None, **_):
         text, _ = prepare(Fake(sees=False)) if prepare else (text, None)
         self.asked.append(text)
+        if text.startswith(wholeproof.PROVE):
+            return dict(final=self.proof)
         return dict(final=self.said.pop(0))
 
 
@@ -54,8 +70,8 @@ class Apps(unittest.TestCase):
         self.cards.append((what, '\n'.join(many)))
         return self.yes
 
-    def say(self, words, brain, tours):
-        self.brain = Brain(brain)
+    def say(self, words, brain, tours, proof=BOOKS):
+        self.brain = Brain(brain, proof)
         tours = list(tours)
         with patch.object(newapp.apptour, 'tour', side_effect=lambda *a, **k: tours.pop(0) if len(tours) > 1 else tours[0]):
             return newapp.handle(self.actor, words, 0, None, lambda: None)
@@ -113,6 +129,69 @@ class Apps(unittest.TestCase):
         self.assertIn('add a book', got['say'])
         self.assertNotIn('ready', got['say'])
 
+    def test_a_check_that_ran_before_the_request_is_not_proof_of_the_change(self):
+        self.made()
+        reply = '<edit file="app.js"><old>let books = []</old><new>let books = []; // export</new></edit><done>Export works now.</done>'
+        got = self.say('add a button to export the list', [reply], [seen()], part('add a button to export the list', 'app.js', 'let books = []; // export', 'see "Dune"'))
+        self.assertEqual(got['status'], 'unproven')
+        self.assertNotIn('Export works', got['say'])
+
+    def test_a_new_but_unrelated_check_cannot_prove_a_bogus_claim(self):
+        self.made()
+        reply = '<edit file="app.js"><old>let books = []</old><new>let books = ["Other"]</new></edit><check name="heading">see "Books"</check><done>Export works now.</done>'
+        proof = part('add a button to export the list', 'app.js', 'exportBooks()', 'see "Books"')
+        got = self.say('add a button to export the list', [reply], [seen(), seen(checks={'add a book': '', 'heading': ''})], proof)
+        self.assertEqual(got['status'], 'unproven')
+        self.assertFalse(got['proof'])
+        self.assertNotIn('Export works', got['say'])
+
+    def test_a_real_new_line_and_a_check_that_passed_without_it(self):
+        self.made()
+        reply = '<edit file="app.js"><old>let books = []</old><new>let books = []; function exportBooks() {}</new></edit><check name="heading">see "Books"</check><done>Export works now.</done>'
+        proof = part('add a button to export the list', 'app.js', 'let books = []; function exportBooks() {}', 'see "Books"')
+        got = self.say('add a button to export the list', [reply], [seen(), seen(checks={'add a book': '', 'heading': ''}), seen(checks={'heading': ''})], proof)
+        self.assertEqual(got['status'], 'unproven', got)
+        self.assertNotIn('Export works', got['say'])
+
+    def test_a_change_seen_only_after_a_press(self):
+        self.made()
+        reply = '<edit file="app.js"><old>let books = []</old><new>let books = []; add.onclick = () => alertBox.textContent = "Saved"</new></edit><check name="receipt">click "Add"\nsee "Saved"</check>'
+        proof = part('show Saved when I press Add', 'app.js', 'let books = []; add.onclick = () => alertBox.textContent = "Saved"', 'see "Saved"')
+        got = self.say('show Saved when I press Add', [reply], [seen(), seen(checks={'add a book': '', 'receipt': ''}), seen(checks={'receipt': 'no Saved'})], proof)
+        self.assertEqual(got['status'], 'done', got)
+
+    def test_a_wrong_page_or_failed_tab_at_the_right_address_is_not_open(self):
+        for path, failed in [('other.html', False), ('', True)]:
+            with self.subTest(path=path, failed=failed):
+                self.host.desktop.go = lambda url, **_: Fake(url=url + path, failed=failed)
+                got = self.say('make me a reading log app', [PLAN, PAGE], [seen()])
+                self.assertEqual(got['status'], 'unproven', got)
+
+    def test_never_ready_if_the_browser_missed_a_size(self):
+        tour = seen()
+        del tour.pictures['tablet']
+        got = self.say('make me a reading log app', [PLAN, PAGE], [tour])
+        self.assertEqual(got['status'], 'unproven')
+        self.assertNotIn('ready', got['say'])
+
+    def test_a_dead_server_is_not_a_success_if_the_tab_never_opened(self):
+        app = self.made()
+        app.preview.close()
+        self.host.desktop.go = lambda *a, **k: Fake(url='about:blank')
+        got = self.say('why does it not work?', ['<done>The server was down.</done>'], [seen()])
+        self.assertEqual(got['status'], 'unproven')
+        self.assertNotIn('started it', got['say'])
+
+    def test_a_change_between_the_check_and_opening_is_not_ready(self):
+        def opened(url, **_):
+            path = next((self.home / 'Projects').glob('*/app.js'))
+            path.write_text('another change')
+            return self.go(url)
+        self.host.desktop.go = opened
+        got = self.say('make me a reading log app', [PLAN, PAGE], [seen()])
+        self.assertEqual(got['status'], 'unproven')
+        self.assertNotIn('ready', got['say'])
+
     def test_a_change_that_breaks_it_is_not_left_there(self):
         app = self.made()
         was = newapp.listed(app.folder)
@@ -124,7 +203,8 @@ class Apps(unittest.TestCase):
     def test_the_old_colour_is_measured(self):
         app = self.made()
         blue = dict(paper='rgb(200, 220, 255)')
-        got = self.say('make the background blue', ['<edit file="style.css"><old>#111111</old><new>#111112</new></edit><done>It is blue.</done>'], [seen(), seen(**blue)])
+        got = self.say('make the background blue', ['<edit file="style.css"><old>#111111</old><new>#111112</new></edit><done>It is blue.</done>'], [seen(), seen(**blue)],
+                       part('make the background blue', 'style.css', 'h1 { color: #111112;}'))
         self.assertEqual(got['status'], 'done')
         edits = '<edit file="style.css"><old>#111112</old><new>#111113</new></edit><done>It is as before.</done>'
         got = self.say('no, the old colour', [edits, *['nothing'] * 5], [seen(**blue)])       # it says so, and it is still blue
@@ -133,12 +213,21 @@ class Apps(unittest.TestCase):
         self.assertIn('rgb(255, 255, 255)', '\n'.join(self.brain.asked))
         self.assertEqual(app, newapp.memory(self.host).last)
 
+    def test_changing_the_colour_back_should_not_enlarge_the_buttons_again(self):
+        large = dict(buttons=dict(Add=[120, 60, 20]))
+        blue = seen(paper='rgb(200, 220, 255)', **large).traits
+        job = Fake(goal='Bring back the original background. Keep the bigger buttons.', added=[], then=blue, app=Fake(states=[LOOKS, blue]))
+        self.assertEqual(newapp.unlike(job, seen(**large)), [])
+        self.assertTrue(newapp.unlike(job, seen()))
+        self.assertTrue(newapp.unlike(job, seen(**blue)))
+
     def test_what_is_noted_is_of_the_version_that_stays(self):
         self.made()
         pale, deep = dict(paper='rgb(230, 239, 247)'), dict(paper='rgb(180, 210, 250)')
         edit = '<edit file="style.css"><old>#11111%d</old><new>#11111%d</new></edit><done>It is blue.</done>'
         slip = ['"Books" is hard to read']
-        got = self.say('make the background blue', [edit % (1, 2), edit % (2, 3), 'nothing', 'nothing'], [seen(), seen(looks=slip, **pale), seen(looks=slip * 3, **deep)])
+        got = self.say('make the background blue', [edit % (1, 2), edit % (2, 3), 'nothing', 'nothing'], [seen(), seen(looks=slip, **pale), seen(looks=slip * 3, **deep)],
+                       part('make the background blue', 'style.css', 'h1 { color: #111112;}'))
         self.assertEqual(got['status'], 'done')
         app = newapp.memory(self.host).last
         self.assertEqual(app.states[-1]['paper'], pale['paper'])
@@ -162,7 +251,8 @@ class Apps(unittest.TestCase):
         self.assertIn('cut off', got['say'])
         self.assertEqual(newapp.listed(app.folder), was)
         self.yes = True
-        got = self.say('why does it not work?', [fix], [seen(broken=['SyntaxError (app.js line 1)']), seen()])
+        got = self.say('why does it not work?', [fix], [seen(broken=['SyntaxError (app.js line 1)']), seen()],
+                       part('why does it not work?', 'app.js', 'let books = []', 'see "Dune"'))
         self.assertEqual(got['status'], 'done')
         self.assertIn('let books = []', (app.folder / 'app.js').read_text())
 
@@ -203,12 +293,12 @@ class Apps(unittest.TestCase):
         self.actor.talk = ()
         got = self.say('make me a log app', [ask], [seen()])
         self.assertEqual((got['status'], got['say']), ('ask', 'For you alone or for the shop?'))
-        got = self.say('for me alone', [ask, PAGE], [seen()])      # the brain would ask again
+        got = self.say('for me alone', [ask, PAGE], [seen()], BOOKS.replace('reading log', 'log') + part('for me alone', 'app.js', 'let books = []', 'see "Dune"'))
         self.assertEqual(got['status'], 'done')
 
 
 class Preview:
-    def __init__(self, plan):
+    def __init__(self, plan, alone=False):
         self.plan, self.port, self.running, self.up = plan, 0, None, False
 
     def start(self, stopped):
