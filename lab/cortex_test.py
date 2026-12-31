@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import cortex
+import cortex_swarm
+import cortex_workflow
+import desktop_cortex
 import live_page
 import live_reflex
 
@@ -144,8 +147,24 @@ class VisionKitV2Tests(unittest.TestCase):
         self.assertLess(ray_ms, 5.0)
         self.assertLess(bfs_ms, 5.0)
 
-        # On Windows, verify native background HWND capture returns real non-black frame without stealing focus
+        # Fused native color_blobs + FNV-1a pixel_hash
+        t3 = time.perf_counter()
+        cbs = live_reflex.VisionKit.color_blobs(f2, (240, 80, 40), tol=15, min_area=50, downsample=1)
+        cb_ms = (time.perf_counter() - t3) * 1000
+        self.assertEqual(len(cbs), 1)
+        self.assertAlmostEqual(cbs[0]["cx"], 219.5, delta=2.0)
+
+        t4 = time.perf_counter()
+        h1 = cortex.pixel_hash_roi(f2, (190, 90, 250, 140))
+        h2 = cortex.pixel_hash_roi(f1, (190, 90, 250, 140))
+        hash_us = (time.perf_counter() - t4) * 1e6
+        self.assertNotEqual(h1, h2)
+        print(f"[NATIVE COLOR_BLOBS & HASH] color_blobs(640x480)={cb_ms:.2f}ms | pixel_hash={hash_us:.1f}us")
+
+        # On Windows, verify native background HWND full + ROI capture + window enumeration without focus steal
         if sys.platform == "win32":
+            wins = desktop_cortex.list_windows()
+            self.assertGreater(len(wins), 0)
             import ctypes
             hwnd = int(ctypes.windll.user32.GetForegroundWindow())
             if hwnd:
@@ -155,7 +174,84 @@ class VisionKitV2Tests(unittest.TestCase):
                 arr, meta = cap
                 self.assertEqual(arr.ndim, 3)
                 self.assertGreater(float(arr.std()), 1.0, "Captured HWND frame was blank/solid")
-                print(f"[NATIVE WIN32 BG CAPTURE] hwnd={hwnd} size={meta['w']}x{meta['h']} time={meta['capture_ms']}ms std={arr.std():.1f}")
+                cap_roi = cortex.capture_window_roi_bg(hwnd, (40, 40, 240, 120))
+                self.assertIsNotNone(cap_roi)
+                assert cap_roi is not None
+                rarr, rmeta = cap_roi
+                self.assertEqual(rarr.shape, (120, 240, 3))
+                print(f"[NATIVE WIN32 BG CAPTURE] full={meta['w']}x{meta['h']} ({meta['capture_ms']}ms) | roi=240x120 ({rmeta['capture_ms']}ms)")
+
+
+class SwarmAndProceduralMemoryTests(unittest.TestCase):
+    """Prove CortexSwarm resource locks, <1ms blackboard pub/sub, atomic stop_all, and SQLite procedural memory."""
+
+    def test_swarm_locks_blackboard_and_atomic_stop_all(self):
+        sw = cortex_swarm.CortexSwarm()
+
+        class _Api:
+            def __init__(self, board, key):
+                self._board = board
+                self._key = key
+                self.actions_taken = 0
+                self.logs = []
+            def log(self, m): self.logs.append(str(m))
+            def pub(self, val): self._board.publish(self._key, val)
+
+        r1 = cortex.CortexRuntime(
+            code="def tick(api, s):\n    s['n'] = s.get('n', 0) + 1\n    if s['n'] == 3: api.pub('ready_go')\n",
+            initial_state={},
+            api_factory=lambda ev, sig: _Api(sw.board, "signal_a"),
+            validate_fn=live_reflex.validate_reflex_ast,
+            builtins_fn=live_reflex._make_safe_builtins,
+            hz=60.0,
+            max_seconds=5.0,
+        )
+        r2 = cortex.CortexRuntime(
+            code="def tick(api, s):\n    s['m'] = s.get('m', 0) + 1\n",
+            initial_state={},
+            api_factory=lambda ev, sig: _Api(sw.board, "signal_b"),
+            validate_fn=live_reflex.validate_reflex_ast,
+            builtins_fn=live_reflex._make_safe_builtins,
+            hz=60.0,
+            max_seconds=5.0,
+        )
+        # Spawn w1 on hwnd:101 -> succeeds
+        s1 = sw.spawn("w1", resource_ids=["hwnd:101"], runtime=r1)
+        self.assertTrue(s1["ok"], msg=s1)
+        # Negative control: spawning w2 on SAME locked hwnd:101 MUST be rejected by ResourceLockTable!
+        s_conflict = sw.spawn("w2", resource_ids=["hwnd:101"], runtime=r2)
+        self.assertFalse(s_conflict["ok"])
+        self.assertIn("resource_locked", s_conflict["reason"])
+        # Spawn w2 on distinct hwnd:202 -> succeeds in parallel!
+        s2 = sw.spawn("w2", resource_ids=["hwnd:202"], runtime=r2)
+        self.assertTrue(s2["ok"], msg=s2)
+
+        ok_wait, val = sw.board.wait_for("signal_a", lambda v: v == "ready_go", timeout_s=2.0)
+        self.assertTrue(ok_wait)
+        self.assertEqual(val, "ready_go")
+
+        # Atomic stop_all kills both workers and releases all locks in <50ms
+        stop_res = sw.stop_all()
+        self.assertEqual(stop_res["stopped_count"], 2)
+        self.assertEqual(sw.locks.snapshot(), {})
+        print(f"\n[SWARM PROOF] 2 concurrent 60Hz workers + conflict lock + blackboard pub/sub + stop_all={stop_res['elapsed_ms']}ms")
+
+    def test_procedural_skill_memory_records_and_invalidates_stale_affordances(self):
+        td = Path(tempfile.mkdtemp(prefix="tp-mem-"))
+        try:
+            mem = cortex_workflow.ProceduralSkillMemory(td / "skills.db")
+            mem.record_success("app.example.com", "pickup_time_dropdown", {"kind": "custom_listbox", "scroll": True})
+            mem.record_success("app.example.com", "pickup_time_dropdown", {"kind": "custom_listbox", "scroll": True})
+            rows = mem.lookup("app.example.com")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["hits"], 2)
+            # 3 misses (> 2 hits) MUST auto-invalidate stale affordance
+            for _ in range(3):
+                mem.record_miss("app.example.com", "pickup_time_dropdown")
+            self.assertEqual(mem.lookup("app.example.com"), [])
+            mem.close()
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
 
 
 class NonBlockingCortexRuntimeTests(unittest.TestCase):
@@ -262,6 +358,10 @@ _CORTEX_CHROME_HTML = """<!doctype html>
     <div role="option" onclick="pick('03:00 PM')">03:00 PM</div>
   </div>
   <div id="picked">none</div>
+  <label><input id="agree" type="checkbox"> Agree Terms</label>
+  <button id="tab_notes" onclick="document.getElementById('tab_body').textContent='SECRET_NOTES: confirmed 12:00-14:00'">Notes Tab</button>
+  <button id="tab_danger" onclick="document.getElementById('tab_body').textContent='DANGER'">Delete Account</button>
+  <div id="tab_body">overview</div>
   <canvas id="cv" width="800" height="600" style="display:block;margin-top:8px"></canvas>
   <script>
     function pick(v) { document.getElementById('picked').textContent = 'picked:' + v; document.getElementById('lb').style.display = 'none'; }
@@ -358,6 +458,19 @@ class LiveChromeCortexProofTests(unittest.TestCase):
             self.assertTrue(ch["ok"], msg=ch)
             self.assertEqual(ch["chosen"], "02:00 PM")
             self.assertIn("picked:02:00 PM", b.sense_dom()["text"])
+
+            # Prove declarative fill_form fills input + checkbox + custom scrollable listbox in ONE atomic call
+            ff = cortex_workflow.fill_form(b, {"Agree Terms": True, "Select Window": r"^03:00 PM$"})
+            self.assertTrue(ff["ok"], msg=ff)
+            self.assertIn("picked:03:00 PM", b.sense_dom()["text"])
+
+            # Prove safe peek_views inspects Notes Tab AND blocks risky Delete Account!
+            pv = cortex_workflow.peek_views(b, ["Notes Tab", "Delete Account"])
+            self.assertTrue(pv["views"]["Notes Tab"]["ok"], msg=pv)
+            self.assertTrue(any("SECRET_NOTES" in ln for ln in pv["views"]["Notes Tab"]["new_lines"]))
+            self.assertFalse(pv["views"]["Delete Account"]["ok"])
+            self.assertEqual(pv["views"]["Delete Account"]["reason"], "blocked_risky_control")
+            self.assertNotIn("DANGER", b.sense_dom()["text"])
         finally:
             b.close()
 

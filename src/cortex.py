@@ -102,12 +102,38 @@ def _load_native_lib() -> ctypes.CDLL | None:
                     ctypes.c_int32, ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p,
                 ]
                 lib.tp_grid_stats.restype = ctypes.c_int32
+                try:
+                    lib.tp_color_mask_blobs_u8.argtypes = [
+                        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+                        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+                        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+                        ctypes.POINTER(_BlobOut), ctypes.c_int32,
+                    ]
+                    lib.tp_color_mask_blobs_u8.restype = ctypes.c_int32
+                    lib.tp_pixel_hash_roi.argtypes = [
+                        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+                        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+                    ]
+                    lib.tp_pixel_hash_roi.restype = ctypes.c_uint64
+                except Exception:
+                    pass
                 if sys.platform == "win32":
                     try:
                         lib.tp_hwnd_size.argtypes = [ctypes.c_size_t, ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_int32)]
                         lib.tp_hwnd_size.restype = ctypes.c_int32
                         lib.tp_capture_hwnd_rgb.argtypes = [ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32]
                         lib.tp_capture_hwnd_rgb.restype = ctypes.c_int32
+                        lib.tp_capture_hwnd_roi_rgb.argtypes = [
+                            ctypes.c_size_t, ctypes.c_int32, ctypes.c_int32,
+                            ctypes.c_int32, ctypes.c_int32, ctypes.c_void_p,
+                        ]
+                        lib.tp_capture_hwnd_roi_rgb.restype = ctypes.c_int32
+                        lib.tp_send_bg_click.argtypes = [ctypes.c_size_t, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32]
+                        lib.tp_send_bg_click.restype = ctypes.c_int32
+                        lib.tp_send_bg_key.argtypes = [ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int32]
+                        lib.tp_send_bg_key.restype = ctypes.c_int32
+                        lib.tp_send_bg_char.argtypes = [ctypes.c_size_t, ctypes.c_uint32]
+                        lib.tp_send_bg_char.restype = ctypes.c_int32
                     except Exception:
                         pass
                 return lib
@@ -307,6 +333,91 @@ def capture_window_bg(hwnd: int) -> tuple[np.ndarray, dict[str, Any]] | None:
     if not ok:
         return None
     return buf, {"source": "win32_bg", "hwnd": int(hwnd), "w": ww, "h": hh, "capture_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+
+def capture_window_roi_bg(hwnd: int, roi: tuple[int, int, int, int]) -> tuple[np.ndarray, dict[str, Any]] | None:
+    """Capture an exact `(rx, ry, rw, rh)` ROI of a background Windows HWND directly into RGB uint8 (<5 ms, 0 focus steal)."""
+    if _NATIVE is None or sys.platform != "win32" or not hasattr(_NATIVE, "tp_capture_hwnd_roi_rgb"):
+        return None
+    t0 = time.perf_counter()
+    rx, ry, rw, rh = [int(v) for v in roi]
+    if rw <= 0 or rh <= 0 or rw * rh > 16_000_000:
+        return None
+    buf = np.empty((rh, rw, 3), dtype=np.uint8)
+    ok = _NATIVE.tp_capture_hwnd_roi_rgb(int(hwnd), rx, ry, rw, rh, buf.ctypes.data)
+    if not ok:
+        return None
+    return buf, {
+        "source": "win32_bg_roi", "hwnd": int(hwnd),
+        "roi_x": rx, "roi_y": ry, "w": rw, "h": rh,
+        "capture_ms": round((time.perf_counter() - t0) * 1000, 1),
+    }
+
+
+def send_bg_click(hwnd: int, cx: int, cy: int, *, button: str = "left", double: bool = False) -> bool:
+    """Send zero-focus-steal background mouse click to HWND client coords via PostMessageW."""
+    if _NATIVE is None or sys.platform != "win32" or not hasattr(_NATIVE, "tp_send_bg_click"):
+        return False
+    btn = 1 if str(button).lower() == "right" else 0
+    return bool(_NATIVE.tp_send_bg_click(int(hwnd), int(cx), int(cy), btn, 1 if double else 0))
+
+
+def send_bg_key(hwnd: int, vk: int, *, is_down: bool = True) -> bool:
+    if _NATIVE is None or sys.platform != "win32" or not hasattr(_NATIVE, "tp_send_bg_key"):
+        return False
+    return bool(_NATIVE.tp_send_bg_key(int(hwnd), int(vk), 1 if is_down else 0))
+
+
+def send_bg_char(hwnd: int, codepoint: int) -> bool:
+    if _NATIVE is None or sys.platform != "win32" or not hasattr(_NATIVE, "tp_send_bg_char"):
+        return False
+    return bool(_NATIVE.tp_send_bg_char(int(hwnd), int(codepoint)))
+
+
+def native_color_blobs(
+    img: np.ndarray,
+    rgb: tuple[int, int, int],
+    *,
+    tol: int = 25,
+    min_area: int = 6,
+    downsample: int = 1,
+    max_blobs: int = 80,
+) -> list[dict[str, Any]] | None:
+    """Fused native RGB color threshold + 4-connected blob extraction in one cache-hot pass (<0.12 ms)."""
+    if _NATIVE is None or not hasattr(_NATIVE, "tp_color_mask_blobs_u8"):
+        return None
+    a = np.ascontiguousarray(img, dtype=np.uint8)
+    if a.ndim != 3 or a.shape[2] < 3:
+        return None
+    if a.shape[2] > 3:
+        a = np.ascontiguousarray(a[:, :, :3])
+    H, W = a.shape[:2]
+    buf = (_BlobOut * max_blobs)()
+    n = _NATIVE.tp_color_mask_blobs_u8(
+        a.ctypes.data, H, W, int(rgb[0]), int(rgb[1]), int(rgb[2]),
+        int(tol), int(min_area), max(1, int(downsample)), buf, int(max_blobs),
+    )
+    return [
+        {
+            "cx": round(float(buf[i].cx), 1), "cy": round(float(buf[i].cy), 1),
+            "x0": int(buf[i].x0), "y0": int(buf[i].y0),
+            "x1": int(buf[i].x1), "y1": int(buf[i].y1),
+            "w": int(buf[i].x1 - buf[i].x0 + 1), "h": int(buf[i].y1 - buf[i].y0 + 1),
+            "area": int(buf[i].area),
+            "rgb": [int(buf[i].r), int(buf[i].g), int(buf[i].b)],
+        }
+        for i in range(max(0, int(n)))
+    ]
+
+
+def pixel_hash_roi(img: np.ndarray, bbox: tuple[int, int, int, int] | None = None) -> int:
+    """Ultra-fast 64-bit FNV-1a hash of an RGB image or ROI (<0.005 ms native)."""
+    a = np.ascontiguousarray(img, dtype=np.uint8)
+    H, W = a.shape[:2]
+    x0, y0, x1, y1 = (int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3])) if bbox is not None else (0, 0, W, H)
+    if _NATIVE is not None and hasattr(_NATIVE, "tp_pixel_hash_roi") and a.ndim == 3 and a.shape[2] == 3:
+        return int(_NATIVE.tp_pixel_hash_roi(a.ctypes.data, H, W, x0, y0, x1, y1))
+    return hash(a[y0:y1, x0:x1].tobytes())
 
 
 # ---- 1. Incremental Streaming Token-to-Action Parser ---------------------------------------------

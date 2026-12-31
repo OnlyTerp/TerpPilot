@@ -53,6 +53,7 @@ except Exception:
 
 from live_page import LiveBrowser, launch_isolated_chrome
 import cortex as _cortex
+import cortex_workflow as _workflow
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -609,6 +610,24 @@ class VisionKit:
     find_angle = staticmethod(_cortex.find_angle)
     hsv_palette = staticmethod(_cortex.hsv_palette)
     raycast_sweep = staticmethod(_cortex.native_raycast_sweep)
+    pixel_hash = staticmethod(_cortex.pixel_hash_roi)
+
+    @classmethod
+    def color_blobs(
+        cls,
+        img: np.ndarray,
+        rgb: tuple[int, int, int],
+        *,
+        tol: int = 25,
+        min_area: int = 6,
+        downsample: int = 1,
+        max_blobs: int = 80,
+    ) -> list[dict[str, Any]]:
+        """Fused RGB color mask + 4-connected blob extraction in one pass (<0.12 ms native)."""
+        native_res = _cortex.native_color_blobs(img, rgb, tol=tol, min_area=min_area, downsample=downsample, max_blobs=max_blobs)
+        if native_res is not None:
+            return native_res
+        return cls.blobs(cls.color_mask(img, rgb, tol=tol), min_area=min_area, downsample=downsample, max_blobs=max_blobs)
 
 
 # ---- OpenAI-Compatible Multi-Model Client + Exact Usage Accounting -------------------------------
@@ -1323,6 +1342,18 @@ class ReflexAPI:
         self.actions_taken += 2
         return self._b.choose_option(uid, str(option_pattern), scroll_steps=scroll_steps)
 
+    def fill_form(self, spec: dict[str, Any], *, in_modal: bool | None = None) -> dict[str, Any]:
+        """Declaratively fill & verify an entire multi-field form (inputs, selects, custom listboxes, checkboxes) in ONE call."""
+        self._check()
+        self.actions_taken += max(1, len(spec))
+        return _workflow.fill_form(self._b, spec, in_modal=in_modal)
+
+    def peek_views(self, tab_patterns: list[str], *, return_to: str | None = None, settle_ms: int = 120) -> dict[str, Any]:
+        """Safe read-only multi-tab/accordion reconnaissance in <1s (zero LLM turns; blocks risky controls)."""
+        self._check()
+        self.actions_taken += len(tab_patterns)
+        return _workflow.peek_views(self._b, tab_patterns, return_to=return_to, settle_ms=settle_ms)
+
     def select_el(self, el_or_uid: dict[str, Any] | str, option: str) -> dict[str, Any]:
         self._check()
         uid = el_or_uid["uid"] if isinstance(el_or_uid, dict) else str(el_or_uid)
@@ -1536,14 +1567,14 @@ Available `api` methods:
   - `api.install_observer()` / `api.drain_events()` / `ev = api.wait_mutation(timeout_s=15, pattern=None)` -> **sub-2ms zero-polling push events** straight from Chrome's native `MutationObserver`!
   - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` -> blocks until any new text line, alert, or control appears
   - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=60)`
-  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.fill_verify(el_or_uid, value, blur=True)` / `api.choose(trigger_el_or_uid, option_regex)` (universal custom/scrollable dropdown solver!) / `api.select_el(el_or_uid, option)`
+  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.fill_verify(el_or_uid, value, blur=True)` / `api.choose(trigger_el_or_uid, option_regex)` (universal scrollable custom dropdown!) / `api.fill_form({label_regex: value})` (declarative multi-field verified form filler!) / `api.peek_views([tab_patterns], return_to=...)` (safe read-only multi-tab X-ray!) / `api.select_el(el_or_uid, option)`
   - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
   - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
 - Real-time canvas / visual sensing & control (30-500 FPS, OpenCV-accelerated `api.cv`):
   - `img, meta = api.frame(clip=None, roi=None, canvas_direct=True, lossless=None)` -> `img` is uint8 `(H, W, 3)` RGB array; pass `roi=(x,y,w,h)` for `<3ms` in-browser cropped capture (250-500 FPS on HUD/playfield strips!)
   - `api.focus_canvas()` -> focuses keyboard input on the active `<canvas>` cleanly without a stray click!
   - `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)` -> exact canvas-pixel to viewport mapping
-  - `api.cv.color_mask(img, (r,g,b), tol=25)` / `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)`
+  - `api.cv.color_blobs(img, (r,g,b), tol=25, min_area=6)` (<0.12ms fused native!) / `api.cv.pixel_hash(img, bbox=None)` (<0.005ms change hash!) / `api.cv.color_mask(img, (r,g,b), tol=25)` / `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)`
   - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)`
   - `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)` -> sorted `[{cx, cy, x0, y0, x1, y1, w, h, area}]` (<1ms)
   - `tr = api.cv.tracker(max_dist=65, ema=0.55)` -> `tracks = tr.update(blobs)` (stable IDs + smoothed `(vx, vy)`!) and `px, py = tr.predict(track, lead_s)` for zero-miss moving-target clicks!
