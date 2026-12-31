@@ -42,6 +42,9 @@ class Pilot(
     private var unanswered: Unanswered? = null
     private var edits = mutableListOf<Edit>()
     private var serviceUndo = false
+    private data class Remembered(val note: String, val epoch: Long, val at: Long)
+    private var lastRemembered: Remembered? = null
+    private var lastWasTimer = false
     internal var silenceMs = 90_000L
     internal var idleMs = 10_000L
     internal var pauseMs = 180_000L
@@ -180,12 +183,17 @@ class Pilot(
         var declinedForm: Line? = null
         var held = ""
         var turns = 0
+        private val priorWasTimer = lastWasTimer
+        private var sawTimer = false
+        private var failedStepAct: String? = null
+        private var activeStepAct: String? = null
         /** The question behind the yes that was given last, until the next step. */
         var agreed: Question? = null
         private val epoch = stops.get()
 
         fun finish(status: Status, say: String, aloud: String = say, english: String = say): Outcome {
             if (status == Status.STOPPED) stops.incrementAndGet()
+            else lastWasTimer = sawTimer
             if (status == Status.ASK && later.all.any { Gate.numberName(it) != null }) numberQuestionEpoch = epoch
             englishSay = english
             return Outcome(status, say, aloud, shownLines.toList(), reversible, now() - began, usedModel, english = english)
@@ -274,11 +282,18 @@ class Pilot(
             return true
         }
 
+        private fun fresh(epoch: Long, at: Long) = now() - at in 0L..180_000L && epoch == stops.get()
+
         /** What a short answer means. It goes through the gate like a request in full. */
         suspend fun answered(last: Unanswered): Move? {
-            if (now() - last.at !in 0L..180_000L || last.epoch != stops.get()) return null
+            if (!fresh(last.epoch, last.at)) return null
             fun phone(act: String, vararg more: Pair<String, Any?>) = Move.Do(listOf(Step("do" to "phone", "act" to act, *more)))
             return when (last.key) {
+                Line.Key.MEANT_UNDO -> when (goal.flat.lowercase().trimEnd('.', '!')) {
+                    "yes", "yes please" -> Move.Undo
+                    "no", "no thanks" -> Move.Tell(Line(Line.Key.DECLINED_ALONE))
+                    else -> null
+                }
                 Line.Key.CLARIFY_VOLUME -> if (!Answers.phoneVolume(goal)) null
                     else Gate.numberAmount(last.goal)?.takeIf { it in 0..100 }?.let { phone("volume", "to" to it) }
                 Line.Key.TORCH_WHICH -> Answers.switched(goal)?.let { phone(if (it) "flashlight on" else "flashlight off") }
@@ -293,6 +308,8 @@ class Pilot(
         }
 
         suspend fun local(): Outcome? {
+            val remembered = lastRemembered
+            lastRemembered = null
             val asking = unanswered
             unanswered = null
             val offered = choice?.takeIf { it.epoch == stops.get() }
@@ -323,6 +340,13 @@ class Pilot(
                 }
             }
             if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
+            if (allowed == null && forgetThat.matches(goal.flat) && remembered != null && fresh(remembered.epoch, remembered.at)) {
+                act(Step("do" to "forget", "note" to remembered.note))
+                return localResult()
+            }
+            if (allowed == null && andDoThat.matches(goal.flat) && (edits.isNotEmpty() || serviceUndo)) {
+                return finish(Status.ASK, Line(Line.Key.MEANT_UNDO))
+            }
             MemoryRequests.read(goal)?.let {
                 act(it)
                 return localResult()
@@ -813,10 +837,14 @@ class Pilot(
         suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
+            activeStepAct = step.act
             if (!restoring) {
                 held = step.told(shown?.row(step.id)?.label)
                 heed()
             }
+            if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
+                !timerCancelRequested(goal, step.string("cancel").orEmpty(), priorWasTimer))
+                throw Trouble("You did not ask to cancel a timer, so it stays as it is. Leave it alone.")
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()
@@ -881,6 +909,9 @@ class Pilot(
                         old.samePage(page) && (failedProof || old == page)
                 } == true) throw Trouble(Line(Line.Key.ALREADY_TRIED_PRESS))
 
+            if (usedModel && !restoring && failedStepAct != null && step.act != failedStepAct &&
+                !eitherWay.containsMatchIn(goal) && isOutward(step, page, known.joinToString("\n")))
+                throw Blocked(Line(Line.Key.LEFT_AFTER_FAILURE))
             w = authorized(step, w, box)
             var captured: ByteArray? = null
             if (gesture || screenshot) {
@@ -1018,6 +1049,11 @@ class Pilot(
             shownLines.add(came.shown(says))
             held = ""
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
+            if (step.act == failedStepAct || step.act in textEntryActs && failedStepAct in textEntryActs) failedStepAct = null
+            activeStepAct = null
+            lastRemembered = if (step.act == "remember")
+                step.string("note")?.let { Remembered(it, epoch, now()) } else null
+            if (step.act == "timer" || step.act == "alarm") sawTimer = true
             if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
@@ -1294,6 +1330,8 @@ class Pilot(
                 } catch (e: Trouble) {
                     // A lock ends this request, even if the phone unlocks before another model turn.
                     if (e is Blocked || approved || e.line?.key == Line.Key.UNLOCK_FIRST) throw e
+                    if (failedStepAct == null && activeStepAct in stateChangingActs) failedStepAct = activeStepAct
+                    activeStepAct = null
                     if (repairs++ >= 2) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()
@@ -1521,6 +1559,41 @@ class Pilot(
         val travelModes = setOf("drive", "walk", "bike", "transit")
         val timerFields = setOf("do", "seconds", "minutes", "for", "say")
         val cancelFields = setOf("do", "cancel", "say")
+        val forgetThat = Regex("""(?i)^(?:please )?forget that[.!]?$""")
+        val andDoThat = Regex("""(?i)^and do that[.!]?$""")
+        val eitherWay = Regex("""(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b""")
+        val textEntryActs = setOf("set", "type")
+        val stateChangingActs = setOf("set", "type", "remember", "routine", "alarm", "timer", "message", "dial", "contact", "app")
+        val outwardDeeds = setOf(Asked.Deed.SEND, Asked.Deed.POST, Asked.Deed.SHARE, Asked.Deed.PAY, Asked.Deed.BUY, Asked.Deed.DELETE, Asked.Deed.CALL)
+        private val timerKind = Regex("""(?i)\b(?:timers?|alarms?|reminders?|countdowns?)\b""")
+        private val timerEnd = Regex("""(?i)\b(?:cancel\w*|stop\w*|end|drop|delet\w*|remov\w*|clear|kill|scrap|forget|dismiss|silence|disable|deactivate|erase|wipe|abort|quit|undo|unset|off|change|move|push|make|replace|rename|update|adjust|extend|shorten|shift|postpone|delay|restart|reset|pause|snooze|swap|never ?mind|instead)\b""")
+        private val timerCorrection = Regex("""(?i)\W*(?:(?:oh|no|nope|nah|ok|okay|actually|sorry|wait|better|rather|mean|meant|said|wanted|make|it|that|the|a|an|for|at|to|in|and|be|is|was|please|never ?mind|forget (?:it|that)|scratch that|don['’]t|instead(?: of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|half|quarter|hour|minute|minutes|second|seconds|hours|longer|shorter|noon|midnight|am|pm|tomorrow|today|tonight|\d+(?::\d\d)?)\W*)+""")
+        private val timerFix = Regex("""(?i)\b(?:no|nope|nah|wait|actually|rather|mean|meant|instead|never ?mind|forget|scratch|don['’]t|change|make)\b""")
+
+        fun isEnglishGoal(goal: String): Boolean {
+            val letters = goal.filter(Char::isLetter)
+            return letters.isNotEmpty() && letters.all { it < '\u0080' }
+        }
+
+        fun timerCancelRequested(goal: String, name: String, priorWasTimer: Boolean): Boolean {
+            val plain = goal.flat
+            if (timerEnd.containsMatchIn(plain) && (timerKind.containsMatchIn(plain) ||
+                    name.isNotBlank() && plain.contains(name, true) ||
+                    priorWasTimer && Regex("""(?i)\b(?:it|that|this)\b""").containsMatchIn(plain))) return true
+            if (priorWasTimer && '?' !in plain && timerFix.containsMatchIn(plain) && timerCorrection.matches(plain)) return true
+            return false
+        }
+
+        fun isOutward(step: Step, page: Seen?, known: String): Boolean {
+            if (step.act in setOf("message", "dial")) return true
+            if (step.act == "app" && step.string("kind") in setOf("email", "share")) return true
+            if (page != null && step.act in setOf("click", "hold", "key")) {
+                val target = page.row(if (step.act == "key") page.focus else step.id)
+                val deed = Facts.read(step, page, target, known)?.deed
+                if (deed in outwardDeeds) return true
+            }
+            return false
+        }
         val number = Regex("""\+?[0-9](?:[0-9 .()-]{0,28}[0-9])?""")
         val folders = mapOf(
             "Recent" to listOf("Recent", "Zuletzt verwendet", "Zuletzt", "Recientes", "Récents", "Recentes", "Recenti"),
