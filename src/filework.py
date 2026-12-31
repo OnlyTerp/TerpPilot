@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import door
+import fileproof
 import made
 import mandate
 import native
