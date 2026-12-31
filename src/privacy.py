@@ -53,6 +53,7 @@ FILES.append(("phone.pem", "the certificate of the page for your phone, while th
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
 FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
+FILES.append(("his-voice.bin", "how you sound, as numbers and never as sound, and the voices you let in", True))
 FILES.append(("undo.db", "recent changes and local copies for undo", True))
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
@@ -852,6 +853,11 @@ class Privacy:
             formdata.forget(self.host, since)
         except Trouble:
             held.append(formdata.PRIVATE)
+        voices = getattr(getattr(s, "onlyhis", None), "voices", None)
+        try:
+            since or voices and voices.forget()         # only with everything else: how he sounds is nothing that he said
+        except OSError:
+            held.append("his-voice.bin")
         try:
             rowbook.forget(data, since)
         except Trouble:

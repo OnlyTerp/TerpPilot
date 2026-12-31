@@ -20,6 +20,7 @@ from native import u
 from pc import Trouble, keep
 
 wants = dict(games=True, brief=True, duck=True, quiet=True, health=True)         # the switches in the settings
+asks = dict(lull=False)                     # and one that is offered, and off until he wants it: what plays is quieter while he says his request behind the start phrase
 live = dict(hand=True)                      # one more: while he streams, a yes to what cannot be taken back is given by hand, see app.py
 GAME = ("it is a game, and in a game nothing is ever pressed, typed or read. What it shows can only be looked at: think, needs picture. Every other window works as usual")
 NO = "That's a game, and I never press or type in one. If it isn't, say: this is not a game."
@@ -321,7 +322,7 @@ class Gaming:
 
     def turn(self):
         self.loud = self.loud and self.host.live            # a call that broke off never says that the voice is done
-        game = games.at(self.host.desktop.front) if self.loud and wants["duck"] else ""
+        game = games.at(self.host.desktop.front) if self.loud and wants["duck"] or self.asked() else ""
         if self.low and game != self.low:
             self.turn_up()
         if game and not self.low:
@@ -337,6 +338,14 @@ class Gaming:
     def sounding(self, on):
         """The voice begins or ends. Called from the window's connection, so nothing may wait here."""
         self.loud = on
+        self.wake.set()
+
+    def asked(self):
+        """Is he saying his request behind the start phrase, and wants it quieter then?"""
+        return asks["lull"] and getattr(getattr(self.host.s, "wake", None), "mode", "") == "said"
+
+    def called(self):
+        """He said the start phrase."""
         self.wake.set()
 
     def volumes(self, file):

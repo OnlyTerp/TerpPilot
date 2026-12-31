@@ -12,6 +12,7 @@ import effects
 import words
 
 SENDS = re.compile(r"(?i)^\W*(?:submit|reply|share|forward|tweet|antworten|teilen|weiterleiten|responder|compartir|reenviar|partager|transférer|compartilhar|partilhar|encaminhar|rispondi|condividi|inoltra)\b")
+KINDS = "save", "send", "delete"
 ORDERS = dict(save=re.compile(r"\b(?:save|remember|export)\b"), send=re.compile(r"\b(?:send|ask|reply|post|submit|publish|share|forward)\b"), delete=re.compile(r"\b(?:delete|remove|erase|trash|forget|wipe|empty)\b"))
 
 
@@ -74,20 +75,24 @@ class Bars:
     def __init__(self):
         self.said, self.unbarred = {}, {}   # save, send, delete: when he said it, his words, and whether it holds only until the brain knows them; the same of what holds no more
         self.lock, self.leaving, self.gone_out = threading.RLock(), None, []      # the step of such a kind that is on its way, and those that are done
+        self.held, self.tell = {}, None     # those that hold until HE says surely that it may go on, see Session.bar: kind and whether he knows that it was left out; and who tells him
         self.weighed = set()                # what the step is that he is being asked about
 
-    def forbid(self, kinds, wants, said, began):
-        """"Don't save it": from now on no step of that kind is let through. Gives those it comes too late for."""
+    def forbid(self, kinds, wants, said, began, held=False):
+        """"Don't save it": from now on no step of that kind is let through. Gives those it comes too late for. held: nobody knows for certain who said it, so only he can lift it, and silence does not."""
         with self.lock:
             for kind in wants - kinds:
                 if kind in self.said and began > self.said[kind][0]:
                     del self.said[kind]
+                    self.held.pop(kind, None)
                     self.unbarred[kind] = began, ""
             for kind in kinds:
                 at, words_then = self.unbarred.get(kind, (-1e9, ""))
                 if began <= at or words_then == words.clean(said) and began - at < 5:
                     continue                    # the slower listener writes down what is settled by now
                 self.said[kind] = began, said, kind == "delete" or kind in wants
+                if held:
+                    self.held.setdefault(kind, False)
             late = [d for d in [*self.gone_out, *([self.leaving] if self.leaving else [])] if d.kinds & kinds and not d.told] if kinds else []
             for d in late:
                 d.told = True
@@ -96,7 +101,7 @@ class Bars:
     def told(self):
         """The brain knows his words now. What it deletes after that, he means: "delete these, but not that one"."""
         with self.lock:
-            for kind in [k for k, (_, _, once) in self.said.items() if once]:
+            for kind in [k for k, (_, _, once) in self.said.items() if once and k not in self.held]:
                 at, said, _ = self.said.pop(kind)
                 self.unbarred[kind] = at, words.clean(said)
 
@@ -105,7 +110,16 @@ class Bars:
         with self.lock:
             since = began or time.perf_counter()
             self.said = {k: b for k, b in self.said.items() if b[0] > since}
+            self.held = {k: h for k, h in self.held.items() if k in self.said}
             self.gone_out = []
+
+    def free(self):
+        """He said surely that it may go on, or clicked."""
+        with self.lock:
+            for kind in self.held:
+                self.unbarred[kind] = time.perf_counter(), ""
+                self.said.pop(kind, None)
+            self.held = {}
 
     def barred(self, kinds):
         return next((self.said[k] for k in kinds if k in self.said), None)
@@ -123,6 +137,9 @@ class Bars:
 
     def heed(self, kinds):
         if bar := self.barred(kinds):
+            for kind in [k for k in kinds if self.held.get(k) is False]:
+                self.held[kind] = True
+                self.tell and self.tell(kind)
             raise Said(f"not done: he has just said {json.dumps(bar[1][:80], ensure_ascii=False)}. Leave that out, also by any other way, and go on with the rest of his request")
 
     def let_out(self, kinds, name, count, save=None):

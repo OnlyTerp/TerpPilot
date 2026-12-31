@@ -20,6 +20,9 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
                                             MIT             (licences/Icon sets.txt)
       Material Design Icons, Pictogrammers' Material Design Icons, Carbon Icons
                                             Apache-2.0
+    src/his_voice.onnx: tells whose voice gives orders. CAM++, speech_campplus_sv_zh_en_16k-common_advanced by the 3D-Speaker project
+      (Alibaba), turned into an ONNX file by the sherpa-onnx project. Changed here: its weights are kept as 8 bit numbers
+                                            Apache-2.0      (licences/CAM++ speaker model.txt)
     lab/glyphs_test.npz: small pictures of the Heroicons and Gravity UI Icons, for the test
                                             MIT             (licences/Icon sets.txt)
     src/agent_connect/                      by the same author; the Antigravity part is also published as agy-connect, MIT

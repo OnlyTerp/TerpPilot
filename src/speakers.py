@@ -1,15 +1,18 @@
 """Knows what this PC is playing, so that a video, a call or a stream gives no orders and answers no question.
 
 While a call with TerpPilot is open, Windows hands over what the other programs play, before it reaches the loudspeaker. Of that only the loudness
-in 24 bands is kept, for eight seconds and in memory: no sound, no words, nothing on the disk, nothing sent. The same loudness, a moment later and a
-little changed by the room, is found again in the microphone and taken out there before anything listens for words. TerpPilot's own voice is not
-part of it: Windows leaves out the program it comes from. What TerpPilot plays again of a video (hearsay.py) is put in here by hand.
+in 24 bands is looked at: the same loudness, a moment later and a little changed by the room, is found again in the microphone and taken out there before anything listens
+for words. While something plays, the last 36 seconds of it and of the microphone are kept as well, to tell his words from the PC's when he talks over it (hiswords.py). All of that is
+in memory only and gone when the microphone closes: nothing on the disk, nothing sent. TerpPilot's own voice is not part of it: Windows leaves out the program it comes from.
+What TerpPilot plays again of a video (hearsay.py) is put in here by hand.
 """
 import os
 import threading
 import time
 
 import numpy as np
+
+import hiswords
 
 RATE, HOP, WIDE = 16000, 256, 512           # a step is 16 ms
 KEEP, BANDS = 512, 24                       # steps remembered, eight seconds
@@ -181,6 +184,7 @@ class Speakers:
 
     def __init__(self):
         self.lock, self.shut, self.on, self.failed = threading.Lock(), threading.Event(), False, None
+        self.calls = threading.Lock()           # more than one thread asks during a call
         self.talking = -1e9                     # when somebody was last heard. Kept when the sound card changes in the middle of a call
         self.forget()
 
@@ -191,6 +195,7 @@ class Speakers:
             self.sounding = self.learned = -1e9     # when something else on this PC was last heard, and when that was compared
             self.piece, self.run, self.his, self.tail, self.out = np.zeros(0, np.float32), 0, 0, None, 0
             self.held = {}                      # the last steps that came from a mixer alone
+            self.tapes, self.stash, self.his_words = None, [], {}   # the microphone and what the PC played, sample by sample, see hiswords.py; and the last of that that came from a mixer alone
 
     # ---- what the PC plays -------------------------------------------------
     def start(self, skip, wanted, tell=lambda why: None, tap=None, sources=None):
@@ -235,6 +240,9 @@ class Speakers:
                         pass
 
     talks = None
+    drift = None                                # how much the clocks of loudspeaker and microphone run apart, see hiswords.py. Looked at once, when something has played for a while; not known until then
+    clock_at, clock_wait = 0.0, 5
+    nobody_at = -1e9, 0.0, False                # when nobody() was looked at, since when that was meant, and what came of it
     own = None                                  # [sound, when it began, in a loop?, how much of it was put in]
 
     def again(self, sound=None, loop=False):
@@ -257,6 +265,7 @@ class Speakers:
             x, handed_on = self.mixed(x, own, at), False
         with self.lock:
             new = self.loud.put(x, at)
+            self.tape(x, at, handed_on)
             if not handed_on and self.held:     # another program is noticed a moment after it began, so what came in that moment is its sound
                 for k, power in self.held.items():
                     self.loud.power[k % KEEP] = power
@@ -279,6 +288,66 @@ class Speakers:
         if at - self.learned > .25 and at - self.sounding < 1:
             self.learned = at
             self.learn()
+            if self.drift is None and self.path and self.tapes and at > self.clock_at and self.tapes[1].end - self.tapes[1].began > 15 * RATE:
+                self.clock_at, self.clock_wait = at + self.clock_wait, min(600, 2 * self.clock_wait)        # it costs a second of one core
+                threading.Thread(target=self.clocks, daemon=True).start()
+
+    def tape(self, x, at, handed_on):
+        """Kept from the first sound on until two seconds after the last. handed_on: as above. Another program is noticed a moment after it began, so what came in that moment is kept for as long."""
+        if handed_on or not self.tapes and not (len(x) and np.abs(x).max() > SOFT / 3) or self.tapes and at - self.sounding > 2 and not np.any(x):
+            self.stash = [p for p in self.stash if p[1] > at - .5] + ([(x, at, self.loud.end)] if handed_on else [])
+            return
+        self.tapes = self.tapes or (hiswords.Tape(), hiswords.Tape())
+        for piece in (*self.stash, (x, at, self.loud.end)):
+            self.tapes[1].put(*piece)
+        self.stash = []
+
+    def follow(self, at, n, who="wake"):
+        """What takes the PC's sound out of the microphone, sample by sample, set to begin n samples back from now. None: nothing played just before. who: each thread that asks has its own."""
+        with self.lock:
+            tapes = self.on and at - self.sounding < 1.5 and self.tapes
+        if not tapes:
+            return None
+        his = self.his_words.get(who)
+        if not his or his.pc is not tapes[1]:
+            his = self.his_words[who] = hiswords.His(self)
+        his.begin(at, n)
+        return his
+
+    def his_part(self, text, began, ended, model):
+        """The words of a phrase in a call that are his, see hiswords.sift(). All of them where nobody can tell more than theirs() can."""
+        with self.calls:
+            his, over = self.over(began, ended)
+            return hiswords.sift(his, over, text, began, ended, model) if his else text
+
+    def over(self, began, ended):
+        """What tells him from the PC in a call, and how far each frame of that time stands above what the PC plays. None: nothing plays, or it cannot be told."""
+        n = int(max(0.0, ended - began) * RATE) // hiswords.FRAME + 1
+        his = self.follow(ended, n * hiswords.FRAME, "call") if ended - self.sounding < 1 else None
+        return (his, his.take(n)[1]) if his and his.certain else (None, [])
+
+    def nobody(self, since):
+        """Is it only the PC that the ears hear now, since that time? Looked at three times a second at most, and only the last two seconds of it."""
+        now = time.perf_counter()
+        if not self.tapes or now - self.sounding > 1:
+            return False
+        with self.calls:
+            if now - self.nobody_at[0] > .3 or since > self.nobody_at[1]:
+                his, over = self.over(max(since, now - 2), now)
+                self.nobody_at = now, since, bool(his) and not hiswords.runs(over).any()
+            return self.nobody_at[2]
+
+    def clocks(self):
+        with self.lock:
+            tapes = self.tapes
+        if tapes:
+            self.drift = hiswords.His(self).clocks(max(tapes[0].end - 20 * RATE, tapes[1].began), tapes[0].end)
+
+    def wait_for(self, end):
+        """On a busy PC what it plays is handed over late."""
+        until = time.perf_counter() + .1
+        while self.on and self.tapes and self.tapes[1].end < end and time.perf_counter() - self.sounding < .3 and time.perf_counter() < until:
+            time.sleep(.005)
 
     def learn(self):
         """Where the loudspeaker is in the microphone, from the last six seconds."""
@@ -310,6 +379,8 @@ class Speakers:
 
     def less(self, data, x, at):
         held, steps, path = self.mic.rest, self.mic.put(x, at), self.path
+        if self.tapes and at - self.sounding < 2:
+            self.tapes[0].put(x, at, self.mic.end)
         if not path or at - self.sounding > 1:
             if self.tail is None:
                 return data

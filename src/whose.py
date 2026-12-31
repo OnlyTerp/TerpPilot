@@ -49,7 +49,7 @@ class Phrase:
 
     def __init__(self, sound, text, began, ended, level, aside):
         self.sound, self.text, self.began, self.ended, self.level, self.aside = sound, text, began, ended, level, aside
-        self.other = False                  # somebody else, as far as that can be told
+        self.other = self.stranger = False  # somebody else, as far as that can be told; stranger: by the voice itself, see hisvoice.py
 
     def look(self):
         sound = self.sound
@@ -58,6 +58,8 @@ class Phrase:
 
 
 class Whose:
+    only = None                                 # who asks which orders are his, see onlyhis.py
+
     def __init__(self, aside=lambda text, began: False):
         self.aside, self.phrases, self.lock = aside, deque(maxlen=24), threading.Lock()         # with the live voice the answer comes on another thread than the phrases
         self.forget()
@@ -69,7 +71,11 @@ class Whose:
 
     def heard(self, sound, text, began, ended, level):
         """A phrase, before anybody acts on it."""
-        self.phrases.append(Phrase(sound, text, began, ended, level, self.aside(text, began)))
+        p = Phrase(sound, text, began, ended, level, self.aside(text, began))
+        m = self.only and self.only.heard(np.concatenate(sound), text, began, ended, p.aside)
+        p.stranger = bool(m and m.who == "other" and not p.aside)
+        if text:                                # a voice service writes the longer ones down, and then only whose it was is of use
+            self.phrases.append(p)
 
     def learn(self):
         """And after that: whose was it, and what does it say about how he sounds?"""
@@ -80,7 +86,7 @@ class Whose:
             p.look()
             if not p.aside:
                 far = self.off(p)
-                p.other = far > 1
+                p.other = far > 1 or p.stranger
                 if not p.other and not (far >= YES and words.verdict(p.text)):         # a yes that is doubted teaches nothing, else saying it often enough would make it his
                     self.his(p)
 

@@ -26,8 +26,9 @@ stop sum swap switch sync tag take tell test tidy total translate trim turn undo
 LEAD = re.compile(r"(?i)^(?:\W|\b(?:okay|ok|so|um|uh|hey|hi|please|now|then|also|and|but|just|oh|can you|could you|would you|will you|i want you to|i need you to|i need to|terp ?pilot|terp|first|finally|after that|when that's done|while you're (?:in there|at it))\b)+")
 STAYS = re.compile(r"(?i)(?:keep|leave|tell|say|let me know|show me|do not|don['\u2019]?t|never)\b")          # that needs no step
 CUT = re.compile(r"(?i)[.;:!?]\s+|,\s*|\b(?:and|then|also)\b")
-OPENS = re.compile(r"(?i)^\W*(?:(?:oh|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
+OPENS = re.compile(r"(?i)^\W*(?:(?:oh?|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
                    r"never ?mind\b|correction\b|don['\u2019]?t\b|do not\b|leave\b|keep\b|also\b|and (?:then|also)\b|one more thing\b)|\b(?:instead|after all|as well|too)\W*$")
+AND_SO = re.compile(r"(?i)^\W*(?:(?:um|uh|ah|okay|ok|so)\W+)*(?:oh?\W+)?and\b")
 ASKS = re.compile(r"(?i)^\W*(?:what|who|when|where|why|how|which|is|are|was|were|does|did|has|have)\b")
 SMALL = set("the a an my your our this that these those it its them they one ones and or but not no yes all any some of in on to from with for at by as is are was were be do does did can could would will should just only first last new old now then also please i you he she we me him her us so if".split())
 
@@ -123,8 +124,11 @@ def parts(goal):
     return out
 
 
+LEAST = 12              # words of a job of several parts
+
+
 def several(goal):
-    return len(str(goal or "").split()) >= 12 and (len(parts(goal)) >= 2 or made.crosses(goal))
+    return len(str(goal or "").split()) >= LEAST and (len(parts(goal)) >= 2 or made.crosses(goal))
 
 
 TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|(?:text|settings|configuration|config) file)\b|\w\.(?:csv|tsv|json|txt|md|ya?ml|toml|ini|properties|cfg|conf|py|js|ts)\b")
@@ -184,6 +188,35 @@ HOW = """This is a job of several parts. Do it yourself; hand it to an agent or 
 DOES = {v[:5] for v in VERBS} | {"never", "mind", "wait", "actua", "inste", "forge", "scrat"}      # what is done says nothing about which thing
 
 
+ALOUD = """note: He said this job aloud. In speech there are no capitals, quotes, underscores or dashes: "trip underscore list dot t x t", "trip list.txt" and "triplist.txt" are all trip_list.txt. For a file, a folder or a name in code take the spelling that is there. Words of his that you write down as they are, such as a commit message or a title, begin with a capital letter, and his numbers in them are digits."""
+
+
+def sound(name):
+    """How it sounds, as far as English letters tell: "cust" and "Kust" are one word to the ears."""
+    name = name.casefold()
+    for a, b in (("ph", "f"), ("ck", "k"), ("qu", "kw"), ("q", "k"), ("x", "ks"), (r"c(?=[eiy])", "s"), ("c", "k"), ("z", "s"), (r"([a-z])\1", r"\1")):
+        name = re.sub(a, b, name)
+    return name
+
+
+def sounds_same(old, new):
+    """Does this change only turn a name into another that sounds the same? (that name, the other one)"""
+    if not (isinstance(old, str) and isinstance(new, str)) or len(old) + len(new) > 20000:
+        return ()
+    was, now = ({x.casefold(): x for x in re.findall(r"[^\W\d_]\w{2,}", t)} for t in (old, new))
+    at = {sound(k): x for k, x in was.items() if k not in now}
+    return next(((at[sound(k)], x) for k, x in now.items() if k not in was and sound(k) in at), ())
+
+
+def misheard(step, talk, told):
+    """He said the job aloud, and this step would write a word as the ears spelled it over the name that is there. Said to the brain once for each pair of names; whoever insists on it gets the usual question."""
+    if ALOUD not in talk or step.get("do") != "file" or not (two := sounds_same(step.get("old"), step.get("new"))) or two in told:
+        return ""
+    told.add(two)
+    return (f"he said this job aloud, and {two[0]} and {two[1]} sound the same, so he cannot have meant that one becomes the other. They are one name, and its spelling is {two[0]}. What it should become is another word of his. "
+            "A full stop in what was heard may be only a breath: two sentences can be one, with a small word between them misheard. If his words do not tell the new name, ask for it. Nothing was changed")
+
+
 def roots(text):
     return {w[:5] for w in re.findall(r"[^\W_]+", str(text or "").casefold()) if len(w) > 2 and w not in SMALL}
 
@@ -197,9 +230,52 @@ def belongs(said, goal, asked, old):
     about = bool(roots(said) & roots(f"{goal} {asked}"))
     if OPENS.search(said) and old < CHANGES and not (ASKS.match(said) or said.rstrip().endswith("?")):
         return about or not words.has_order(said) or words.corrects(said)
+    if old < CHANGES and AND_SO.match(said) and same_things(said, goal) and not said.rstrip().endswith("?"):
+        return True                             # "Oh, and the shop has an export file too, rename it there as well"
     if not asked or old > ANSWERS or said.rstrip().endswith("?") or ASKS.match(said) and not about:
         return False
     return about or not words.has_order(said) or tongue.code == "en"
+
+
+HEARS = 20              # so many seconds after the end he is still hearing how it went, and what he says about the same things is about that job
+STILL = 4.0             # so many seconds after his last words he may still be giving the same long job: he thinks about the next part of it
+THEN = re.compile(r"(?i)^\W*(?:(?:uh|um|okay|ok|so|oh)\W+)*(?:and|then|also|next|finally|lastly|afterwards|after (?:that|this)|(?:when|once) (?:that|it)(?:['\u2019]s| is)|while you(?:['\u2019]re| are) (?:in there|at it))\b")
+
+
+EVERYWHERE = {w[:5] for w in VERBS} | {w[:5] for w in "folder file files page window app program tab screen document text thing something documents desktop done tell know please time today everything".split()}
+FRESH = re.compile(r"(?i)^\W*(?:(?:hey|please|now|okay|ok|so|can you|could you|would you|will you)\W+)*(?:open|launch|start|play|pause|resume|go to|switch to|bring up|pull up|show me|search|google|look up|find me|remind me|set (?:a|an) (?:timer|alarm|reminder)|mute|unmute|turn (?:up|down)|take a)\b")
+
+
+def same_things(a, b):
+    """Do both speak of the same things? That both say "open" or "folder" means nothing."""
+    return bool((roots(a) & roots(b)) - EVERYWHERE)
+
+
+def goes_on(said, goal, gap):
+    """Said while the job runs: is it more of that job? "Fix the total and make the test pass", a pause, "then run the tests and commit it" is one job, though every half of it could stand alone.
+    gap: seconds of quiet in front of it. Short commands have their own way and are not asked about here."""
+    if belongs(said, goal, "", 0):
+        return True
+    if not isinstance(said, str) or not said.strip() or words.is_stop(said) or tongue.QUOTATION.match(said.strip()):
+        return False
+    asks = said.rstrip().endswith("?") and not words.ASKED_KINDLY.match(said) or ASKS.match(said) and len(said.split()) < 8
+    if asks:
+        return False
+    if gap < STILL and not words.has_order(goal) and not parts(goal) and len(goal.split()) > 4 and words.has_order(said):
+        return True                             # "The quiz page has no styling when I open it", a breath, "open the class folder": what is wrong, and then what to do
+    both, about = f"{goal.rstrip(' .')}. {said}", same_things(said, goal)
+    if gap < STILL:
+        return several(both) or len(both.split()) >= LEAST and (about or bool(THEN.match(said)))
+    return about and several(goal) and (bool(THEN.match(said)) or (words.has_order(said) or parts(said)) and not FRESH.match(said))          # "drop the software slide": he says no "actually", and it is still about these slides
+
+
+TAKES_BACK = re.compile(r"(?i)\W*(?:(?:oh|um|uh|wait|no|sorry|actually|okay|ok|hold on|please)\W+)*(?:never ?mind|forget|cancel|drop|skip|scrap|stop|abort|leave)\b[^.,;:!?]*[.!?]*\s*")
+
+
+def only_a_part(said, goal):
+    """ "Wait, it is period 1. Change that row instead", "forget the second take, only the first one": said about a job of several parts, that takes back a piece of it and not the job.
+    "Never mind the report." and no more ends it, as ever: the step that runs may be the very one he means."""
+    return not TAKES_BACK.fullmatch(said) and several(goal) and same_things(said, goal) and belongs(said, goal, "", 0) and words.called_off(re.sub(r"(?i)\binstead\b", "", said)) is None
 
 
 def changes(said, goal):
@@ -394,11 +470,15 @@ class Last:
         """The same job with his new words, in the shape in which ledger.py goes on with one that stopped, or nothing."""
         if self.status == "stopped":            # he ended it. Only his new words count, and "go on" still brings back all of it
             return None
-        if not belongs(said, self.goal, self.asked, time.monotonic() - self.at) or privacy.secret(said):
+        old = time.monotonic() - self.at
+        if not (belongs(said, self.goal, self.asked, old) or old < HEARS and goes_on(said, self.goal, old + STILL)) or privacy.secret(said):
             return None
+        return self.with_more(said)
+
+    def with_more(self, said):
         said = said.strip()
         goal = self.goal.rstrip() + ("" if self.goal.rstrip()[-1:] in ".!?" else ".") + " " + said
-        return dict(self.run, goal=goal, where={}, joined=dict(said=said, asked=self.asked, say=self.say, status=self.status, problems=self.problems, came=self.came))
+        return dict(self.run, goal=goal, where={}, joined=dict(said=said, before=self.goal, asked=self.asked, say=self.say, status=self.status, problems=self.problems, came=self.came))
 
 
 def told(joined):

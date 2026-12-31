@@ -2209,6 +2209,7 @@ class TerpPilot:
         self.guest = None                   # set while the job is another program's: what that one may do, see outside.py
         self.spoken, self.told = "", []     # his own words for this job; what the add-ons have found out for the brain
         self.order = ""                     # of these, what counts as an order now, see words.order
+        self.homophones = set()             # pairs of names that the brain was told of once in this job, see onejob.misheard
         self.talk = ()                      # what was said before this job
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
@@ -4901,7 +4902,7 @@ class TerpPilot:
                 raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
         given = isinstance(step, door.Given) and not (self.guest or self.past.busy)
-        if given and (why := mandate.left(self, step, extra)):
+        if given and (why := mandate.left(self, step, extra) or onejob.misheard(step, self.talk, self.homophones)):
             raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -5316,7 +5317,7 @@ class TerpPilot:
                 if sure:
                     head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
-                return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, led=led)
+                return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, late=late, led=led)       # late: he may change his mind about a job that goes on as well
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
             if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal) or reflex.number_first(goal)):
@@ -5332,7 +5333,7 @@ class TerpPilot:
         first = self._carry_out(after.game if after else goal, window, turns, desktop, talk, quick, second, head,
                                 late, went, begun, returning, after=after, voice_app=voice_app)
         if first and first.get("led"):          # he had only just begun to speak, and it was "go on"
-            return self._carry_out(first["said"], self.window or window, turns, desktop, talk, led=first["led"])
+            return self._carry_out(first["said"], self.window or window, turns, desktop, talk, late=late, led=first["led"])
         if not (after and first and self.goal == after.game and first["status"] in ("done", "fail", "unverified", "unproven")):
             return first
         if not (after.request and after.board and first["status"] == "done") or self.said_more():
@@ -5489,6 +5490,7 @@ class TerpPilot:
             goal = heard or goal
         spoken = goal + " " + " ".join(t for t in talk if t.startswith("user:"))    # his words, not ours or a page's
         self.saves, self.kept = {}, None
+        self.homophones = set()
         self.anew = {}
         self.lay_there = []
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
@@ -8528,7 +8530,7 @@ class TerpPilot:
             skipped = [] if trouble or stale or more else [self.written(outlined(x)) for x in behind or () if x.get("do") not in ("look", "done", "answer", "ask", "fail")][:4]
             self.dropped += [x for x in behind or () if skipped and x.get("do") in ALONE and mandate.can(x) != mandate.LOOK]
             unheard = (unheard if forgot else "") + (f"Your answer ended at its {ending['do']}. This stood after it and did not run:\n" + "\n".join(skipped) + "\nGo on from there now, if it still fits what you see. Do not start that plan over.\n" if skipped else "") + (
-                      (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" if more else "") +
+                      (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" + ((note := getattr(talk, "doubt", lambda goal: "")(goal)) and note + "\n") if more else "") +
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +

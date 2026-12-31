@@ -15,8 +15,10 @@ import numpy as np
 
 import addressed
 import ears
+import hiswords
 import likely
 import native
+import onlyhis
 import recall
 import tongue
 import turns
@@ -232,7 +234,8 @@ class Phrase:
             app, self.head, more = self.fits(*self.writes(sound, 3000), 3000)
             self.lead = (self.lead + more) / 2
         if app and self.lead > SURE[app]:
-            return app
+            # A long, unlikely sentence can lose to "Hey Hermes" in the comparison without sounding anything like it: "integrate ..." in a meeting. "Hey, homies" and a run-together address stay
+            return "" if app == "hermes" and not HEYISH.match(said) and not begins(said, self.head) else app
         self.again = self.lead > (MAYBE - 5 if HEYISH.match(said) else MAYBE)
         return ""
 
@@ -429,10 +432,14 @@ class Wake:
         self.extra_name = self.opened = self.lead = 0
         self.behind = self.faint = self.calm = 0        # frames far below his loudest word, and how many of them were quiet in a row; and those that may be a voice, but not a loud one, since his words were read
         self.wrote = [], 0, 0                   # what was read in his last pause, how much of a voice there was by then, and where that pause began
+        self.caller, self.lead_in = [], 0       # the sound of the phrase itself, and how much of what is kept that is
         self.sounded = []                       # the sound of what he has said last, without the quiet behind it
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
         self.hushed = 0
+        self.was_read = None, ""                # see heard()
+        self.unnamed = False                    # was his phrase nowhere in what was written down of his request
+        self.his, self.overs, self.stood = None, [], 0          # something plays under his request: what takes that out, see hiswords.py; how far each frame of what is kept stands above it; and frames since he was last heard over it
 
     def catch(self, mode, sub=""):
         self.mode = mode
@@ -597,11 +604,13 @@ class Wake:
             return
         full = len(self.kept) - self.lead > 24 + 3.5 * len(self.phrase) + self.more() + self.extra_name
         if self.quiet == REST or full:
+            if self.over_it(24 + 3.5 * len(self.phrase)):
+                return
             # A video on this PC does not begin a call. That is asked before the look, which can take seconds on a busy PC: what was playing is only remembered for eight. And where nobody can tell, he says it again
             if not full and not self.opened and self.loud <= 7:
                 self.opened, self.lead = self.loud, len(self.kept)      # too short to look at, but a quick "Hey" is no longer than that. Only what follows gets it looked at
                 return
-            heard = self.loud > 7 and clear_source(self.s.speakers, self.since_first(), self.at) and self.affords() and self.finds()
+            heard = self.loud > 7 and self.source() and self.affords() and self.finds()
             if self.at <= self.hung_up or self.s.state == "live" or self.mode:
                 return                          # Talk, Stop or hang-up while the model was looking
             if heard and monitor_ready(self.s.speakers, self.since_first()):
@@ -613,9 +622,14 @@ class Wake:
             if (heard is None or again or self.loud <= WORD) and not full and len(self.kept) < 4 * HELD:
                 self.opened, self.lead = self.loud, len(self.kept)
                 return
-            self.usual, self.deaf, self.close_by = max(.7 * self.usual, ears.usual(self.levels) if self.levels else 0.0), True, 0       # the loudest of the last few
+            unknown = not self.his and self.at - getattr(getattr(self.s, "speakers", None), "sounding", -99.0) < 1        # that was what plays, before it is known how it arrives: he may begin over it at any moment
+            self.usual, self.deaf, self.close_by = max(.7 * self.usual, ears.usual(self.levels) if self.levels else 0.0), not unknown, 0       # the loudest of the last few
             self.kept = []
             self.before.clear()
+
+    def source(self):
+        """Did what is kept come from somebody in the room? Where he stands above all that this PC plays, that is known."""
+        return monitor_ready(self.s.speakers, self.since_first()) if self.his else clear_source(self.s.speakers, self.since_first(), self.at)
 
     @staticmethod
     def onset_of(before):
@@ -638,7 +652,7 @@ class Wake:
     def tight(self, at):
         """What is kept from there on, with every long pause cut to a short one."""
         some, calm = [], 0
-        for frame, still in zip(self.kept[at:], self.still[at:]):
+        for frame, still in zip(self.mine()[at:], self.still[at:]):
             calm = calm + 1 if still else 0
             if calm <= GAP:
                 some.append(frame)
@@ -664,12 +678,55 @@ class Wake:
     def woke(self):
         self.catch("said")
         self.called = self.told
+        self.caller, self.lead_in = list(self.kept), len(self.kept)
         self.address = getattr(self.judge, "address", "")
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
         self.guess, self.ahead = None, False
+        self.overs, self.his = [99.0] * len(self.kept), None
+        if self.apart(len(self.kept)):          # something plays, and he was found in it: from here on every sample of that is taken out, also behind his phrase
+            self.kept, self.overs = self.his.take(len(self.kept))
+            self.top = max((float(np.sqrt(np.mean(f * f))) for f, on in zip(self.kept, hiswords.runs(self.overs)) if on), default=self.top)
+            self.quiet = min(next((n for n, on in enumerate(reversed(hiswords.runs(self.overs))) if on), 0), REST)
         self.spare = 1.0                        # that was no television. On a slow PC the looks at a few requests in a row would else make it deaf for the next one
         self.s.brief()
         self.s.push(t="woke")
+
+    def apart(self, n):
+        """Does another program play under the last n frames? Then what takes its sound out is there from now on."""
+        if not self.his and (follow := getattr(getattr(self.s, "speakers", None), "follow", None)):
+            self.his = follow(self.at, len(self.rest) + n * FRAME)
+        return self.his
+
+    def over_it(self, enough):
+        """Before a look, while another program is heard: is he in there, and where does he begin? True: there is nothing to look at yet. enough: so many frames a look needs, if he goes on."""
+        self.his = None
+        if self.at - getattr(getattr(self.s, "speakers", None), "sounding", self.at) > 1 or not self.apart(len(self.kept)):
+            return False
+        if not self.his.certain:                # nobody can tell, or not yet: then as it always was
+            self.his = None
+            return False
+        clean, self.overs = self.his.take(len(self.kept))
+        runs = np.flatnonzero(hiswords.runs(self.overs))
+        first = max(0, int(runs[0]) - hiswords.AROUND) if len(runs) else len(clean) - hiswords.AROUND
+        if first > 0:                           # only what plays, up to there
+            self.kept, self.still, self.levels = self.kept[first:], self.still[first:], self.levels[-len(runs):] if len(runs) else []
+            clean, self.overs = clean[first:], self.overs[first:]
+            self.loud, self.opened, self.lead, self.close_by, self.extra_name = len(runs), 0, 0, 0, 0
+            self.top = max((float(np.sqrt(np.mean(clean[i - first] ** 2))) for i in runs), default=0.0)
+        if not len(runs) or first > 0 and self.quiet < REST and len(self.kept) < enough:
+            if not len(runs) and self.quiet >= REST:
+                self.kept = []
+            return True
+        self.kept = clean
+        return False
+
+    def mine(self):
+        """What is kept, and only his moments of it. Between them nothing is left of what plays: the model would write that down as well, however soft it is."""
+        if not self.his:
+            return self.kept
+        over = self.overs[-len(self.kept):]
+        his = hiswords.moments(over)
+        return [f if on else HISS[:FRAME] for f, on in zip(self.kept, his)]
 
     def more(self):
         """Quiet frames that he gets on top, if he asked for more time to speak."""
@@ -710,8 +767,18 @@ class Wake:
         return text
 
     def heard(self):
-        """What he has said so far, all of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""
-        sound, calling = np.concatenate(self.kept), self.mode == "said" and self.first and self.address and not self.parts
+        """What he has said so far. Over a video that is not read again if he did not stand above it since the last time: each reading makes him wait."""
+        if not self.his:
+            return self.reads()
+        loud = np.flatnonzero(hiswords.runs(self.overs))
+        last = int(loud[-1]) if len(loud) else -1, len(self.overs) - len(self.kept)       # his last moment, and where what is kept begins
+        if self.was_read[0] != last or not self.was_read[1]:
+            self.was_read = last, self.reads()
+        return self.was_read[1]
+
+    def reads(self):
+        """All of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""
+        sound, calling = np.concatenate(self.mine()), self.mode == "said" and self.first and self.address and not self.parts
         voiced = sum(not x for x in self.still)
         goes_on = calling and (self.loud > 7 or voiced > NAMELY[self.address])        # a short request is often over before it wakes, and loud counts from there
         if calling and not self.loud and self.judge.alone and not goes_on:
@@ -751,8 +818,16 @@ class Wake:
 
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
+        over = 99.0
+        if self.apart(1):
+            (frame,), (over,) = self.his.take(1, self.at, len(self.rest))
         self.kept.append(frame)
+        self.overs.append(over)
         on, level = self.talking(frame)
+        if self.his:
+            self.stood = 0 if hiswords.runs(self.overs[-4:]).any() else self.stood + 1
+            still = self.stood < EARLY or self.stood < ears.BEHIND and np.clip(self.overs[-9:], -6, 12).mean() > hiswords.MAY
+            on, self.voiced = on and still, self.voiced and still       # what plays is no word of his, however loud
         self.calm = 0 if self.voiced or level > .25 * self.top else self.calm + 1
         self.behind = self.behind + 1 if self.calm < EARLY and sum(list(self.lately)[-3:]) < 3 * .45 * self.top else 0
         on = on and self.behind < ears.BEHIND       # a game or a song that goes on far behind him does not keep his request open, as in ears.py. But behind a pause he may go on more softly
@@ -768,7 +843,7 @@ class Wake:
         elif self.voiced and self.softly > EARLY:
             self.stale = True                   # there is more sound than was read
         self.ahead = self.ahead and not (on or soft)      # once for each pause, or a television would have it read all the time
-        if (not self.ahead and self.quiet >= EARLY or self.softly == EARLY > self.quiet) and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
+        if (not self.ahead and self.quiet >= EARLY or self.softly == EARLY > self.quiet and not self.his) and (self.first or self.loud > 3):      # over a video he sinks below it in the middle of a word, and every reading makes him wait. What comes in meanwhile waits in the queue
             self.ahead = True
             self.guess, self.faint = self.heard(), 0
             if self.softly == EARLY:
@@ -797,12 +872,14 @@ class Wake:
             self.said, self.handing = self.parts, True
             text = self.read() if self.parts else self.surest(self.read())
             if self.first and not self.address:
+                self.unnamed = not begins(text, self.called)
                 text = behind(text, self.called)
             if not text and not self.first and (wrote := ears.vague(self.s.ears.model)):       # behind the request, and no call is up yet
                 text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
-            self.sounded = self.kept[:len(self.kept) - max(0, self.quiet - GAP)]
+            self.sounded = self.mine()[:len(self.kept) - max(0, self.quiet - GAP)]
+            self.lead_in = self.lead_in if self.first else 0
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
@@ -817,10 +894,30 @@ class Wake:
                 return self.over(self.kept[-12:])
             self.kept = self.kept[-12:]
 
+    def sifted(self, text, began, at):
+        """The words of this request that are his, while something plays. "": none of them. None: that is in doubt, and too much to be done on a doubt."""
+        over = self.overs[-round((at - began) * RATE / FRAME) - 1:]
+        loud = np.flatnonzero(hiswords.runs(over))
+        if self.unnamed and not self.address and len(loud) and loud[-1] - loud[0] <= ALONE_FRAMES - 8:
+            return ""                           # "HATE UP": that was the phrase itself, written down wrong, and he said no more
+        return hiswords.sift(self.his, over, text, began, at, lambda: ears.own(self.s.ears.model), 0 if self.address else ALONE_FRAMES - 8)
+
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
         text = addressed.plain(text)
+        only = getattr(s, "onlyhis", None)      # a stand-in has none
+        follow = self.mode == "said" and not self.lead_in and self.caller
+        if only and only.on and follow and at > self.hung_up and not s.played(text, began, at):
+            # The start phrase belonged to the previous request. Check the next piece before recall, addressed.follows or adds_behind can join it.
+            sound = np.concatenate(self.sounded) if self.sounded else np.empty(0, np.float32)
+            m = only.heard(sound, text, began, at - self.quiet * FRAME / RATE, True)
+            only.woke = m.who
+            if m.who != "his" and not words.is_stop(text):
+                if onlyhis.brakes(text):
+                    s.bar(text, began)
+                if only.holds_pieces(text, [m]):
+                    return True
         if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
             return True
         text = addressed.joined(s, recall.of(s).opening() or text, not s.pending)
@@ -829,7 +926,13 @@ class Wake:
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)
         monitor = s.speakers if checked else None
-        if checked and not clear_source(monitor, began, at):
+        if checked and self.his and self.mode == "said":
+            text = self.sifted(text, began, at) if monitor_ready(monitor, began) else ""
+            if text is None:                    # it would send, delete, buy or agree to something, and may not be his
+                s.log("unclear", why="something played at the same time")
+                s.speak(hiswords.CLOUDED)
+                return True
+        if checked and (not text if self.his and self.mode == "said" else not clear_source(monitor, began, at)):
             s.log("lost", why="something played at the same time")
             return False
         # Releasing Talk can close an already verified capture. A restart invalidates it.
@@ -854,6 +957,14 @@ class Wake:
             return True
         text = rest or text
         said = self.mode == "said" and (began, ended)
+        plays = began - getattr(getattr(s, "speakers", None), "sounding", -1e9) < 2
+        if only and not follow:
+            only.woke = ""
+        if only and not follow and said and self.sounded[self.lead_in:] and self.caller:
+            if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
+                s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")
+                return False
+            threading.Thread(target=only.by_phrase, args=(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began), only.on and only.hands()), daemon=True).start()        # his request does not wait for that
         if said and self.sounded:               # he may go on, and then all of it is read again as one
             s.ears.keep(np.concatenate(self.sounded), began, ended)
             if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about

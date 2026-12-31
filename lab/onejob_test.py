@@ -4,7 +4,9 @@ The real planner loop, the real ledger and the real session with its work thread
 """
 from here import LAB, ROOT
 import json
+import re
 import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -12,9 +14,12 @@ sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
 import app
 import dont_test
 import ledger_test
+import pauses_test
 import onejob
 import pilot
 import settled
+import turns
+import words
 from ledger_test import Form
 from outcome import Outcome
 
@@ -55,6 +60,47 @@ class Words(unittest.TestCase):
         self.assertFalse(onejob.belongs("it's on my desktop", BUILD, "", 20))               # nobody asked
         self.assertFalse(onejob.belongs("Actually, make the size large", BUILD, "", 3600))   # an hour ago
         self.assertFalse(onejob.belongs("Actually, open Spotify", BUILD, "", 20))
+
+    def test_he_is_still_giving_it(self):
+        """Said with a pause in front while the job runs: the rest of it, or something else?"""
+        for x in ("Then run the tests in the terminal", "Make the label green", "Open the class folder in VS Code", "The size is written in the notes", "When I run it with staging it should take the other file"):
+            self.assertTrue(onejob.goes_on(x, BUILD, 2.4), x)
+        self.assertTrue(onejob.goes_on("Can you open the shop page folder and fix the total?", "Okay so the total in the shop is coming out wrong", 2))
+        self.assertTrue(onejob.goes_on("Open the class folder in VS Code", "Hi, the quiz page has no styling when I look at it", 2))
+        self.assertTrue(onejob.goes_on("Drop the size, Tomas looks after that", BUILD, 12))
+        for x in ("stop", "what time is it", "What's the weather in Rome?"):
+            self.assertFalse(onejob.goes_on(x, BUILD, 2.4), x)
+        self.assertFalse(onejob.goes_on("Open Spotify", "Open Notepad", 1.5))                # two short orders stay two
+        for x in ("Open Spotify and play some jazz", "Then open Spotify", "Make the label green"):
+            self.assertFalse(onejob.goes_on(x, BUILD, 9), x)                                    # long after his last word it is another request, unless it says otherwise
+        self.assertFalse(onejob.goes_on("Open the demo of the new game", BUILD, 9))             # a new order with a word of the job in it
+        self.assertTrue(onejob.goes_on("Then run the build once more", BUILD, 9))
+        self.assertTrue(onejob.goes_on("Set the region to London", BUILD, 20))                  # about the same thing, without an "actually"
+        self.assertTrue(onejob.goes_on("Also make the build script print the size", BUILD, 30))
+
+    def test_a_part_taken_back_is_not_the_job(self):
+        job = "Open the first take and cut off the start, then do the second take too and save both in the audio folder"
+        cancel = lambda x: app.Session.cancellation(x, job)
+        for x in ("Forget the second take, I only keep the first", "Wait, the cut is at two seconds. Cut the start there instead."):
+            self.assertIsNotNone(words.called_off(x, job), x)                                     # the words alone look like it
+            self.assertIsNone(cancel(x), x)
+        # the first half of it is being thought about, the rest nobody has taken yet
+        self.assertIsNone(app.Session.cancellation("Wait, the rose is 14 euro, not 12. Write that instead.", "The garden list needs the new price", had="Open it and set the rose to 12 euro. Then save it"))
+        for x in ("Stop", "Cancel that", "Forget it", "No, open the calculator instead", "Stop. Open the calculator instead."):
+            self.assertIsNotNone(cancel(x), x)
+
+    def test_a_commit_message_said_aloud(self):
+        import bugmerge
+        self.assertEqual(bugmerge.message("Then finish the merge with a commit, message, merge the winter rates."), "Merge the winter rates")
+        self.assertEqual(bugmerge.message("finish it with a commit, message 'winter rates'"), "winter rates")
+        for x in ("commit it with a message that fits", "commit the message file. Then stop", "write a commit message for me"):
+            self.assertEqual(bugmerge.message(x), "", x)
+
+    def test_a_long_reading_that_skips_a_sentence(self):
+        pieces = "It reads sales march dot csv, drops double rows, and writes them to clean dot csv with the same header. Rows with an empty amount or store should go into rejected dot csv. Then run it and tell me how many rows came out."
+        self.assertEqual(turns.one(pieces, pieces.replace("Rows with an empty amount or store should go into rejected dot csv. ", "")), pieces)
+        better = pieces.replace("sales march dot csv", "sales_march.csv").replace("clean dot csv", "clean.csv").replace("double rows", "duplicate rows")
+        self.assertEqual(turns.one(pieces, better), better)
 
 
     def test_a_job_that_he_stopped_does_not_come_back_with_a_small_change(self):
@@ -216,6 +262,35 @@ class Goes(ledger_test.Lab):
             with self.subTest(said), patch.object(p, "reflex", side_effect=known):
                 self.assertEqual("Done at once.", self.say(p, said, w)["say"])
                 self.assertFalse(p.new())
+
+    def test_a_name_does_not_become_the_one_that_sounds_the_same(self):
+        """"I want cust_id renamed to customer_id", heard as "I want Kust underscore id. Rename the customer underscore id": the code got Kust_id."""
+        step = lambda old, new: dict(do="file", act="change", path="a.py", old=old, new=new)
+        aloud, told = (onejob.ALOUD,), set()
+        wrong = step("self.cust_id = cust_id", "self.Kust_id = Kust_id")
+        self.assertIn("cust_id and Kust_id sound the same", onejob.misheard(wrong, aloud, told))
+        self.assertEqual(onejob.misheard(wrong, aloud, told), "")                      # once: he may mean it, and is asked as ever
+        self.assertEqual(onejob.misheard(wrong, (), set()), "")                        # typed, he spelled it himself
+        for old, new in (("cust_id = 1", "customer_id = 1"), ("quiz week 3", "Quiz Week 4"), ("customerid", "customer_id"), ("a = cust", "a = cust + rust")):
+            self.assertEqual(onejob.misheard(step(old, new), aloud, set()), "", (old, new))
+
+    def test_and_one_more_thing_about_it(self):
+        self.assertTrue(onejob.belongs("Oh, and the demo has a second region, set it there as well as you can", BUILD, "", 20))
+        self.assertFalse(onejob.belongs("And what is the weather like in Rome?", BUILD, "", 20))
+        last = onejob.Last(BUILD, {}, "done", "The build runs.")
+        self.assertTrue(last.goes_on("Drop the size, Tomas looks after that"))         # while he is told how it went
+        for x in ("Open the demo of the new game", "Tell Tomas I am late", "What does the build do?"):
+            self.assertFalse(last.goes_on(x), x)
+        last.at -= 60
+        self.assertFalse(last.goes_on("Drop the size, Tomas looks after that"))
+
+    def test_a_change_while_it_goes_on_with_his_answer(self):
+        """The job that goes on after his answer hears him as well, like any other."""
+        p, w, _ = self.job(ends=dict(do="fail", say="I cannot find build.py."))
+        more = [BUILD + " Look in the demo folder. No wait, set the size to large"]
+        p.host.said = "Actually, look in the demo folder"
+        p.run("Actually, look in the demo folder", w, pilot.LOCAL_TURNS, self.desk, (), late=lambda: more.pop() if more else "")
+        self.assertTrue([x for x in p.new() if "set the size to large" in x], p.new())
 
     def test_another_request_is_another_request(self):
         p, w, _ = self.job()
@@ -731,6 +806,41 @@ class While(unittest.TestCase):
     def test_another_order_waits_its_turn(self):
         job = Typed("Open the garden list", dont_test.SAVE, "before", "typed", goal=self.GOAL)
         self.assertFalse([x for x in job.brain.prompts if self.GOAL + " Open the garden list" in x])
+
+    def test_the_rest_of_it_said_while_it_works(self):
+        """An order of its own by its words, and yet the next part of the same job."""
+        job = dont_test.Job("Then write goodbye into the notes box as well", dont_test.SAVE, "before", goal=self.GOAL)
+        self.assertTrue(job.ended)
+        self.assertTrue([x for x in job.brain.prompts if re.search(re.escape(self.GOAL) + r"\.? Then write goodbye", x.partition("Recent talk")[0])], job.brain.prompts)
+
+    def spoken(self, *said):
+        """Phrases of his, each with the seconds of quiet in front of it. Gives what reached the brain and what he was told."""
+        call = pauses_test.Call(("", ""), "local")
+        s, told, goals = call.s, [], []
+        s.speak = lambda text, *a, **k: told.append(text)
+        s.played = s.doubtful = lambda *a, **k: False
+        for gap, text in said:
+            time.sleep(gap)
+            s.ears.since, s.ears.talking = time.perf_counter(), True
+            time.sleep(.3)
+            now = time.perf_counter()
+            s.turn_here(text, now - .3, now)
+            s.ears.talking = False
+        end = time.perf_counter() + 6
+        while time.perf_counter() < end and not goals:
+            goals = [x["text"] for _, kind, x in call.log if kind == "heard"]
+            time.sleep(.02)
+        return goals, told
+
+    def test_he_puts_a_word_right_while_he_says_it(self):
+        goals, told = self.spoken((0, "I want the first column of the list renamed to client."), (.3, "No."), (.4, "Customer, everywhere in the list."))
+        self.assertEqual(len(goals), 1)
+        self.assertRegex(goals[0], r"(?i)client, no, customer, everywhere")
+        self.assertFalse([x for x in told if "Stop" in x])
+
+    def test_a_no_with_nothing_behind_it_is_a_no(self):
+        goals, told = self.spoken((0, "Delete the first column of the list and save it."), (.3, "No."))
+        self.assertTrue([x for x in told if "Stop" in x], (goals, told))
 
 
 if __name__ == "__main__":

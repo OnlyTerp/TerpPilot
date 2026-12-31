@@ -378,6 +378,7 @@ class Ledger:
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
+        self.just, self.follows = None, lambda said: False      # the last request, also a short one; are these words the rest of what he was saying when it ended? The call knows, see app.Session.speaks_on
         self.orders = earlier.Orders()          # what he asked for lately and how it ended: none of it is an order any more
 
     def habits(self):
@@ -426,7 +427,16 @@ class Ledger:
 
     def joins(self, said):
         """The job that ended just now, if these words answer our question about it or change something about it."""
-        return self.over.goes_on(said) if self.over and not self.pilot.guest else None
+        if self.pilot.guest:
+            return None
+        if self.just and self.follows(said) and not privacy.secret(said):
+            return self.just.with_more(said)
+        return self.over.goes_on(said) if self.over else None
+
+    def before_it(self, said):
+        """The older words of the job that runs, if it went on with these ones. Whoever adds to them has to keep the older ones too."""
+        joined = self.joined or {}
+        return joined.get("before", "") if joined and said.startswith(joined["said"]) else ""
 
     def begin(self, goal, run=None, went=False):
         """went: it only waited for something that he had to do, and is still the same job."""
@@ -584,19 +594,22 @@ class Ledger:
         """Keeps a job of several parts within reach of his next words."""
         p = self.pilot
         goal = p.goal or (job.goal if job else "")
+        self.just = None
         if any(isinstance(s, dict) and s.get("do") == "habit" and s.get("act") == "long" for s in p.steps):
             self.over = None                    # this run only shared the order out. Its parts end by themselves, and one that he stops must not come back with the whole order behind his next words
             return
-        if not onejob.several(goal) or privacy.secret(goal) or self.shut():
+        if not goal or privacy.secret(goal) or self.shut():
             return
         job = job or Job(goal)                  # what needed no model has no job of its own
         job.absorb(p.steps)
         job.check(p.window, False)
-        self.over = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
+        self.just = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
+        if onejob.several(goal):
+            self.over = self.just
 
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
-        self.job, self.said, self.over, self.joined = None, "", None, None
+        self.job, self.said, self.over, self.just, self.joined = None, "", None, None, None
         self.orders.forget()
         if self.last and self.last.get("when", 0) >= since:
             self.last = None

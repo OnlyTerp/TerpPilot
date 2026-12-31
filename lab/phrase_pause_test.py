@@ -5,7 +5,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")]
 import numpy as np
 import soak_test as S
-import ears
+import ears, hisvoice
 FRAME, RATE = ears.FRAME, ears.RATE
 bad = []
 def check(what, got, want=True):
@@ -19,9 +19,12 @@ rng = np.random.default_rng(1)
 noise = lambda t, loud=.1: (rng.normal(0, loud, int(t * RATE)) * 32768).clip(-32768, 32767).astype(np.int16).tobytes()
 ears.voices = lambda: None                      # loudness decides who talks
 heard = [""]; ears.read = lambda model, sound, names=None, **k: heard[0]
+speaker = (np.ones(192, np.float32) / np.sqrt(192), 1.5)
+hisvoice.place = lambda sound: speaker          # as with the words, each piece is from the same speaker
 
 def session():
     s = S.session("chatgpt"); s.ears.close(); s.names.look = lambda: None; kept = []
+    s.onlyhis.voices = hisvoice.Voices(); s.onlyhis.voices.learn(speaker)
     s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: None, talking=False, since=0.0, level=1.0, close=lambda: None, keep=lambda *a: kept.append(a), once_more=lambda began: "")
     s.wake.hears = lambda sound: True; s.wake.judge = Fake(phrase="Hey Terp", address="", alone=False, again=False); s.wake.use(True, "Hey Terp"); s.wake.look(); until(lambda: s.wake.sound.empty())
     done, begun = [], []
