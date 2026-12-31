@@ -194,8 +194,10 @@ def refused():
 check("a no changes nothing", refused)
 check("a page asks for something else than he did: asked", lambda: serve("turn on sticky keys and tell me what this page says", step("sticky keys", "on"), step("narrator", "on")) == [""] + ["Narrator: off now, then on"])
 check("on is not off", lambda: serve("turn on the magnifier and read this", step("magnifier", "on"), step("magnifier", "off")) == ["", "Magnifier: on now, then off"])
-check("asking how is no order", lambda: (start(), go("how do I turn on sticky keys", [step("sticky keys", "on"), end]))[1] and len(S.asked) == 1)
-check("zooming in with a closed Magnifier is asked as well when a model wants it", lambda: (start(), setattr(S, "yes", False), go("what does it say", [step("magnifier", "in"), end]))[2]["status"] != "done" and len(S.asked) == 1 and not W.launched)
+def how():
+    start(); was = W.all(); go("how do I turn on sticky keys", [step("sticky keys", "on"), end]); return W.all() == was and not S.asked
+check("asking how is no order", how)
+check("zooming in with a closed Magnifier is asked as well when a model wants it", lambda: (start(), setattr(S, "yes", False), go("get this page done for me", [step("magnifier", "in"), end]))[2]["status"] != "done" and len(S.asked) == 1 and not W.launched)
 def guest():
     start(); L, seen = S.terppilot, []; L.guest, was, L.approve = types.SimpleNamespace(risk=lambda *a: ""), L.approve, lambda what, item="": seen.append(item)
     L.spoken = L.order = "turn on sticky keys"

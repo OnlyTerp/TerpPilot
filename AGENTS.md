@@ -182,6 +182,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/teamchat.py`, `src/charts.py`, `src/markets.py`, `src/market.py` | Slack, Discord and Teams, price charts and pages of pairs, and a price read from a search |
 | `src/ramble.py`, `src/recall.py`, `src/addressed.py`, `src/agentdesk.py` | messages to agents: thinking aloud put in order, taking one back, "Hey Hermes", "what is everyone doing?" |
 | `src/mandate.py`, `src/hisorder.py`, `src/onlyasked.py` | the gate for every step that a model writes: what each kind of step can do, whether his own words order that, and what he is asked when they do not. A kind of step that is not in its table is refused, and `lab/mandate_traps_test.py` is red until every act has been read and named |
+| `src/ownscripts.py`, `src/ownguard.py` | small Python scripts that the planner writes for a job: one yes for all of them, what is looked for in their text, and the fence they run behind |
 | `src/unasked.py`, `src/settled.py`, `src/bars.py`, `src/stepfresh.py`, `src/physical.py` | what the user did not mention stays, what goes out waits for what came before, "don't save it", whether a control is still the one that was chosen, and the real mouse and keyboard as the last way |
 | `src/turnon.py`, `src/addon_words.toml` | the offer to switch on an add-on that fits what was asked |
 | `src/hello.py`, `src/welcome.py` | the first minute, and the page of the installer |

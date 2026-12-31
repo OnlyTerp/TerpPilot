@@ -433,8 +433,9 @@ class Arrival(unittest.TestCase):
         def another_app(step, window):
             self.dest.unlink()
         self.r.host.addons['board'] = Fake(DO={'board'}, outcome='', unproven='', serve=another_app)
-        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
-                             dict(do='board'), dict(do='done', say='Copied it.'))
+        with patch.dict(mandate.TABLE, board={'*': 'edit'}):
+            reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
+                                 dict(do='board'), dict(do='done', say='Copied it.'))
         self.assertNotIn(reply['status'], ('done', 'answer'), reply)
         self.assertFalse(self.dest.exists())
         self.assertTrue(self.file.exists())

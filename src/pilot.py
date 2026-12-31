@@ -71,6 +71,7 @@ import onhand
 import onlyasked
 import openfile
 import outcome
+import ownscripts
 import effects
 import envelope
 import extras
@@ -2155,7 +2156,6 @@ class TerpPilot:
     inner = hazy = None                 # what a step inside the one that is going on gave back; the one of them that nobody could see the end of
     mandated = frozenset()              # what he said yes to in this request although he had not ordered it, see mandate.py
     mandate_goal = ""                   # his own words of the job that he goes on with
-    giving = None                       # the step of a brain that is going on
     in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
@@ -4886,7 +4886,6 @@ class TerpPilot:
         out = self.bars.let_out(doing, step["do"], self.past.count)
         try:
             self.serving, went = extra, False
-            self.giving = step if self.in_steps < 2 else self.giving
             if getattr(self, "tracking_sessions", False) and (step["do"] != "agent" or step.get("act") not in ("status", "waiting", "read", "more")):
                 # A timeout can lose the receipt even though the other end acted.
                 self.session_action = True
@@ -4973,7 +4972,6 @@ class TerpPilot:
             raise stop
         finally:
             self.serving = None
-            self.giving = None if self.in_steps < 2 else self.giving
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
@@ -5469,7 +5467,7 @@ class TerpPilot:
         self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
-        self.mandated, self.mandate_goal, self.giving = frozenset(), goal if led else "", None
+        self.mandated, self.mandate_goal = frozenset(self.mandated) & {ownscripts.KEY} if led else frozenset(), goal if led else ""         # that one is for the job
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         made.begin(self, bool(joined))

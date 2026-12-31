@@ -40,7 +40,7 @@ def rig(window, steps, clip=None, yes=False, meanwhile=None, **more):
             s.asked.append((what, item))
             if meanwhile: meanwhile(window, clip, s.L)
             return yes
-    r = Asked(window, steps, READ, clip=clip, **more)
+    r = Asked(window, steps, "Fill this in for me", clip=clip, **more)          # for a question none of it is done, see mandate.py
     return r.asked, got + [str(x["value"]) for x in window.rows.values() if x["value"]] + [x for x in window.did if "ctrl" in x]
 
 

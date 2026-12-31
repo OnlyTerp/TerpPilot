@@ -21,8 +21,10 @@ import door
 import mandate
 import native
 import outcome
+import ownscripts
 import privacy
 import settled
+import tongue
 import undo
 from outcome import Outcome
 from pc import Declined, Trouble
@@ -63,11 +65,12 @@ class Filework:
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
-A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
+A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. Such Python runs without asking each time: it reads his folders, writes only into scratch, no net, no subprocess. If it must do more, run it with "ask":true. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.mine = {}                              # scripts that the planner wrote itself in this run of the program: their path and what stood in them
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -298,12 +301,18 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is a folder")
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
+        if not path.exists() and self.stray(path, base):
+            path, base = self.scratch() / path.name, self.scratch()          # a script of its own among his files
         had, old = (self.text(path) if path.exists() else (None, ""))
+        if had is not None and self.mine.get(os.path.normcase(path)) == had and path.parent == self.scratch():
+            self.seen[os.path.normcase(path)] = had
         if had is not None and self.seen.get(os.path.normcase(path)) != had:
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if had == new.encode("utf-8"):
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
+        if path.parent == self.scratch():
+            self.mine[os.path.normcase(path)] = path.read_bytes()
         return f"Wrote {path}, {len(new.splitlines())} lines."
 
     def copy(self, step, path, base):
@@ -411,6 +420,32 @@ After list, read and run write look: the answer comes next turn. change and writ
         own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
         return "".join(f"\n{Path(p).name}:\n{Path(p).read_text('utf-8', 'replace')[:2500]}" for p in dict.fromkeys(own))
 
+    def stray(self, path, base):
+        """A new script right in Documents or Desktop, that he did not name: it is one of the planner's own, for this job."""
+        said = f"{self.host.terppilot.goal or ''} {getattr(self.host.terppilot, 'order', '') or ''}".casefold()
+        return path.suffix.casefold() == ".py" and path.parent == base and base in self.roots().values() and path.stem.casefold() not in said and not re.search(r"\b(?:scripts?|programm?|python|code|skript|programa)\b", said)
+
+    def own(self, argv, folder):
+        """The run of a script of its own, behind a fence (ownscripts.py): one yes for all of them in this job. None: this one is asked for like any other command."""
+        at = next((n for n, x in enumerate(argv) if x.casefold().endswith(".py")), 0)
+        if at != 1 or not re.fullmatch(r"(?i)py|python[\d.]*", Path(argv[0]).stem):
+            return None
+        near, scratch = Path(argv[1]), self.scratch()
+        path = near if near.is_absolute() else folder / near if (folder / near).exists() else scratch / near
+        path = path.resolve()
+        if path.parent != scratch or not path.is_file() or self.mine.get(os.path.normcase(path)) != path.read_bytes():
+            return None
+        text = path.read_text("utf-8", "replace")
+        if ownscripts.wrong(text):
+            return None
+        pilot = self.host.terppilot
+        agreed = getattr(pilot, "mandated", frozenset())
+        if ownscripts.KEY not in agreed:
+            if not self.host.approve("Run small scripts of its own for this job", many=[tongue.card(ownscripts.RULE), f"{path.name}:", *text.splitlines()], literal_lines=True):
+                raise Declined("he does not want scripts for this")
+            pilot.mandated = {*agreed, ownscripts.KEY}
+        return ownscripts.fenced(argv[:1], path, scratch, [r for n, r in self.roots().items() if n != "scratch"], argv[2:])
+
     def run(self, step, path, base):
         import playtest
         folder = path if path.is_dir() else path.parent
@@ -421,7 +456,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        if behind := None if step.get("ask") else self.own(argv, folder):
+            argv = behind
+        elif not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")

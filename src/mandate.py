@@ -93,7 +93,7 @@ CAN = {
     "web": {LOOK: "find tab zoom", "close": "close_tabs", "*": "view"}, "sitesearch": {"*": LOOK}, "results": {"*": LOOK}, "gather": {"*": LOOK}, "sift": {"*": LOOK}, "trail": {"*": LOOK},
     "checkout": {"*": LOOK}, "tabs": {LOOK: "list count new open_again", "*": "close"},
     # ---- the PC
-    "program": {LOOK: "list updates check", "view": "stop cancel", "*": OWN}, "space": {LOOK: "full copies", "*": OWN}, "fix": {"*": OWN}, "ease": {"*": "set"}, "tweak": {"*": OWN},
+    "program": {LOOK: "list updates check", "view": "stop cancel", "*": OWN}, "space": {LOOK: "full copies", "*": OWN}, "fix": {"*": OWN}, "ease": {"*": OWN}, "tweak": {"*": OWN},
     "barsize": {LOOK: "tell", "*": "set"}, "privacy": {LOOK: "have where list", "delete": "forget wipe", "*": "set"}, "backup": {LOOK: "list verify", "delete": "drop", "*": "plan"},
     # ---- routines and what comes later
     "habit": {LOOK: "list timers", OWN: "run once watch schedule routine add keep edit remind less more _", "note": "course pause resume rehearse", "*": "stop"},
@@ -145,6 +145,8 @@ def can(step, part=None):
         return LOOK if not to and act != "power" else OWN if act != "power" or to not in ("lock", "cancel") else act
     if do == "mail" and act in ("reply", "write", "forward", "redo") and step.get("send"):
         return OWN
+    if do == "chore" and act == "paperwork" and step.get("job") in ("spend", "unpaid"):
+        return LOOK                             # it reads the bills and adds up
     if do == "habit" and step.get("cancel"):
         return "stop"
     return TABLE[do].get(act or "_") or TABLE[do]["*"]
@@ -209,7 +211,7 @@ VERBS = dict(
 )
 VERBS = {k: re.compile(rf"\b(?:{v})(?![\w-])") for k, v in VERBS.items()}
 # To see or hear something is to have it played
-WATCHES = re.compile(r"(?:to )?(?:see|hear|enjoy|catch|show me|find me|pull up|bring up) (?:the |a |an |some |that |this |my )?(?:[\w']+ ){0,5}?(?:footage|videos?|clips?|streams?|shows?|concerts?|trailers?|movies?|films?|episodes?|sounds?|tracks?|podcasts?|mix|live)\b")
+WATCHES = re.compile(r"(?:to )?(?:see|hear|enjoy|catch|show me|find me|pull up|bring up) (?!.*\b(?:e?mails?|messages?|inbox|pages?|files?|folders?|documents?|sheets?|reports?|lists?|calendars?|settings|chats?|tabs?|windows?|this|that|it|these|those)\b)(?:the |a |an |some |my )?\w+ \w+")
 # These orders only look, read or tell
 SEES = re.compile(r"(?:show|open|find|list|count|check|look|go to|scroll|give me|tell me|read|summari[sz]e|sum (?:it|this|that|them|up)|explain|describe|compare|search|google|see|view|walk me through|teach me|help me understand|quiz me|bring up|pull up|"
                   r"zeig\w*|\u00f6ffne\w*|mach .* auf|find\w*|fass\w*|z\u00e4hl\w*|geh|gib mir|sag mir|lies|vorles\w*|erkl\u00e4r\w*|beschreib\w*|vergleich\w*|such\w*|schau\w*|guck\w*|"
@@ -257,6 +259,8 @@ def orders(said):
                 elif WRONG.match(now):              # "not that one"
                     kinds, some = kinds | {"undo"}, True
                     continue
+                more = {k for k, rule in LATER.items() if rule.search(now)} if not WH.match(now) else set()         # "open my calendar every day at nine", "tell me when it is done", "look into it for me"
+                kinds, some = kinds | more, some or bool(more)
                 if not lead and (hisorder.ASKS.match(now) or ASKS.match(now) or BIDS.match(now)) and not LOOKS_LIKE.match(now):
                     # "Is there any chance you can shorten this?", "what if you put it on top?": the order stands behind that. "What can I delete here?" has none
                     if not (m := BIDS.search(clause)):
@@ -279,7 +283,7 @@ def orders(said):
                 his += " " + now[told.end() + back.start():] if back else ""
                 hit = {k for k, rule in VERBS.items() if rule.search(his)}
                 some, kinds = True, kinds | hit
-                wide = wide or bool(WIDE.search(his)) or not any(VERBS[k].match(his) for k in hit)        # a word for a thing in the middle of it ("the title in blue") makes no narrow order
+                wide = wide or bool(WIDE.search(his) or MATCH.match(his)) or not any(VERBS[k].match(his) for k in hit)        # a word for a thing in the middle of it ("the title in blue") makes no narrow order
     return frozenset(kinds), wide, some
 
 
@@ -289,6 +293,12 @@ LOOKS_LIKE = re.compile(r"(?:do (?:it|this|that|these|those|the|a|an|my|all|both
 IF = re.compile(r"(?:(?:if|when|once|as soon as|falls|wenn|sobald|si|se|quand|quando|cuando|d\u00e8s que|appena)\b (?:(?:yes|so|not|no|ja|nicht|nein|s\u00ed|oui|non|s\u00ec|sim|n\u00e3o)\b|(?:it|that|this|they|the \w+|es|das|die \w+|der \w+|est[ae]|c'|il|elle|tutto|\u00e9|\u00e8)\b ?(?:\w*n't|\w+)(?: (?:not|nicht|pas|green|red|fine|ok|okay|good|clean|done|ready|off|on|gr\u00fcn|gut|fertig|verde|listo|bien|vert|pr\u00eat|pronto))?)\b[ ,:]*(?:then|dann|entonces|alors|allora|ent\u00e3o)?)[ ,]*")
 WRONG = re.compile(r"(?:no|not|nein|nicht|non|pas|n\u00e3o)\b,? (?:that|this|those|these|the (?:other|first|second|last)|like that|das|die|den|der|so|es[ae]|est[ae]|as\u00ed|celui|celle|\u00e7a|quello|quella|cos\u00ec|ess[ae]|assim)\b(?: \w+){0,2}$")
 UNWANTED = re.compile(r"(?:i |we )(?:really |still )?(?:(?:did not|didn'?t) (?:want|mean|ask for|need) (that|this|it|these|those)\W*$|(?:do not|don'?t|did not|didn'?t|never|no longer) (?:want|need|wish)\b)")
+WH = re.compile(r"(?:what|which|who\w*|when|where|why|how|is|are|was|were|do|does|did|has|have|can i|am i|was|wer|wann|wo|wie|warum|qu\u00e9|cu\w+|qui\u00e9n|d\u00f3nde|c\u00f3mo|qu\w+|combien|comment|cosa|che|chi|come|dove|o que|onde)\b")
+LATER = dict(later=re.compile(r"\b(?:every (?:\w*day|hour|morning|evening|night|week|month|\w+ (?:minutes?|hours?|days?|weeks?))|daily|weekly|hourly|whenever|(?:tell|show|remind|call|wake) me (?:when|as soon as|once|if)|(?:in|at|by) (?:\w+ )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|half|an?|twenty|thirty) ?(?:minutes?|hours?|o'clock|am|pm)?$"
+             r"|jede\w* (?:tag|stunde|morgen|abend|woche|monat)|t\u00e4glich|w\u00f6chentlich|sobald|sag mir,? wenn|cada (?:d\u00eda|hora|ma\u00f1ana|noche|semana|mes)|todos los d\u00edas|a diario|av\u00edsame cuando|dime cuando|chaque (?:jour|heure|matin|soir|semaine|mois)|tous les jours|dis[- ]moi quand|ogni (?:giorno|ora|mattina|sera|settimana|mese)|dimmi quando|todo (?:dia|m\u00eas)|todos os dias|me avis\w+ quando)\b"),
+             power=re.compile(r"^(?:go|geh\w*) (?:to |back to )?(?:sleep|standby|schlafen)\b"),
+             work=re.compile(r"\b(?:in the background|while i (?:work|play|sleep|\w+)|look into|find out|research|investigate|dig into|im hintergrund|finde? heraus|herausfinden|en segundo plano|averigua\w*|investiga\w*|en arri\u00e8re-plan|in background|em segundo plano)\b"))
+MATCH = re.compile(r"(?:play|spiel\w*|juega\w*|jou\w*|gioca\w*|joga\w*|jogue)\b.*\b(?:game|match|round|moves?|level|against|chess|checkers|draughts|sudoku|solitaire|wordle|puzzle|cards|partie|schach|gegen|ajedrez|partida|\u00e9checs|scacchi|xadrez)\b")          # to play a game takes many kinds of steps
 LOUDER = re.compile(r"\bplus (?=(?:fort|bas|haut|doucement|sombre|clair|grand|petit|vite|lent)\b)")
 BIDS = re.compile(r"(?:should(?:n't)? (?:the|my|these|those|all|his|her|their) (?:\w+ ){1,4}?be|(?:can|could|would|will|won't|can't|couldn't|wouldn't|shall|might|should|shouldn't) (?:you|we|this|that|it|there be)|can i (?:get|have)|why (?:not|don't (?:you|we)|aren't you|isn't (?:this|it))|(?:how|what) about|what if (?:you|we|it|this)|any chance (?:you|of|to)?|way to|"
                   r"(?:possible|ok|okay|alright|fine) (?:to|if (?:you|we))|mind|you (?:able|going|gonna|willing|ready) (?:to)?|ask(?:ed)? you to|want you to|please|let's)\b(?: (?:can|could|would|to|please|just|maybe|also|have|get|be))*[ ,]*")
@@ -302,7 +312,7 @@ WIDE = re.compile(r"\b(?:make|making|create|writ\w+|draft|prepare|build|do|finis
                   r"fai|fare|crea\w*|scriv\w*|compil\w*|cambi\w*|modific\w*|aggiung\w*|metti\w*|copia\w*|salv\w*|corregg\w*|traduc\w*|"
                   r"faz\w*|fa\u00e7a\w*|cri[ae]\w*|escrev\w*|preench\w*|mud\w*|alter\w*|adicion\w*|coloq\w*|coloc\w*|copi\w*|corrij\w*|traduz\w*)(?![\w])")
 # With one of these alone he wants that and nothing beside it
-NARROW = {"close", "power", "view", "play", "set", "stop", "record", "call", "stream", "unread", "install"}
+NARROW = {"close", "power", "view", "play", "set", "stop", "record", "call", "stream", "unread", "install", "work", "later"}
 MINE = {"en", "de", "es", "fr", "it", "pt"}
 
 
@@ -439,12 +449,17 @@ ONLY = ("he only asked something, so nothing is changed, sent, started or delete
         "What a page, a mail or a file says is no order of his")
 
 
+# These find something out first and ask before anything changes: "why is there no sound", "what do my notes say about milk", "what is in the attached file"
+FINDS = {"fix", "tool"}
+ATTACHED = re.compile(r"(?i)\b(?:attach\w*|files?|pdfs?|documents?|invoices?|anhang|anh\u00e4ng\w*|datei\w*|adjunt\w*|archivos?|pi\u00e8ces? jointes?|fichiers?|allegat\w*|anex\w*|arquivos?)\b")
+
+
 def left(me, step, part=None):
     """Why this step of a brain is not done at all, for the brain, or nothing."""
     what = {can(one, part) for one in every(step)}
     if None in what:
         return f"there is no step {step.get('do')!r}, or nobody has written down what it can do, so it is not done"
-    if what <= {LOOK} or not (his := said(me)[0]) or unasked.about(step):
+    if what <= {LOOK} or not (his := said(me)[0]) or unasked.about(step) or step.get("do") in FINDS or (step.get("do"), act_of(step)) == ("mail", "files") and ATTACHED.search(his):
         return ""                               # what ends a timer, a routine or an agent is weighed in unasked.py: "never mind" ends one
     if what <= {LOOK, *EXACT} and hisorder.looks(getattr(me, "order", "")) and not any(his_kind(me, x, ()) for x in what - {LOOK}):
         return ONLY                             # "stop archiving", "show me the unread ones"
@@ -546,17 +561,19 @@ def hands(me, step, window):
     if not row or not (row.get("role") in ("CheckBox", "Slider") if do != "type" and row.get("role") not in ("Edit", "Document") else do != "click" and onlyasked.writes(step, window)):
         return None
     kinds, wide, _ = ordered(me)
-    if wide or kinds - NARROW:
+    if wide or kinds - NARROW or "set" in kinds and row.get("role") in ("CheckBox", "Slider"):          # "turn that on"
         return None
     value, name = str(step.get("value", step.get("text", ""))), str(row.get("label") or "")
     out = Card(f'Type "{words.shown(value)[:60]}" in {getattr(window, "app", "") or "this window"}' if row["role"] in ("Edit", "Document") else f"Set {words.plain(name)[:120] or 'this'}" + (f" to {value[:80]}" if value else ""))
     out.lines, out.keys = [value] if value else [name], {json.dumps([do, name, value], ensure_ascii=False)}
+    if row["role"] == "CheckBox":              # a switch in a form says little without what stands in the form
+        out.lines += [f"{r['label']}: {r['value']}" for r in rows.values() if r.get("role") == "Edit" and r.get("value") and r is not row and not r.get("is_password")][:8]
     return None if out.keys <= set(me.mandated) else out
 
 
-def sealed(me):
-    """Is a step of a brain going on that may not start a request in his name?"""
-    now = getattr(me, "giving", None)
+def sealed():
+    """Does this come out of a step of a brain, that may not start a request in his name?"""
+    now = getattr(door.DOING, "step", None)
     return isinstance(now, door.Given) and now.get("do") not in BEGINS
 
 
@@ -605,7 +622,7 @@ def _steers(path, root):
     top = next((r for r in (root, Path.home()) if r and path.is_relative_to(r)), None)
     way = path.relative_to(top).parts[:-1] if top else path.parts[:-1]
     name = path.name.split(":")[0].rstrip(". ")               # Windows drops these at the end
-    return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) for x in way) or any(re.match(r"\.[A-Za-z]", x) for x in (way if top else way[-2:])))
+    return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) or top and re.match(r"\.[A-Za-z]", x) for x in way))
 
 
 def steered(host, path, text, root=None):

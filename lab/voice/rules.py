@@ -1352,7 +1352,10 @@ def brain_starts_over_with_the_right_words():
     class Brain:
         def ask(b, prompt, feed): asked_.append(prompt); feed(j.dumps(dict(do="pc", act="volume", to=48 if len(asked_) == 1 else 56)) + "\n" + j.dumps(dict(do="answer", say="480." if len(asked_) == 1 else "564.")) + "\n"); return {}
     one = L.TerpPilot(None, Brain(), lambda *a: False); one.services = dict(pc=lambda step, w: did.append(step["to"])); desk = Fake(describe=lambda w: "", has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None)
-    r = one.run("what is 40 sounds 12", None, 5, desk, second=lambda: "what is 47 times 12"); return r["say"] == "564." and did == [56] and len(asked_) == 2 and "47 times 12" in asked_[1]
+    held, L.mandate.TABLE["pc"] = L.mandate.TABLE["pc"], {"*": L.mandate.LOOK}          # nothing is changed for a question, and here only the double matters
+    try: r = one.run("what is 40 sounds 12", None, 5, desk, second=lambda: "what is 47 times 12")
+    finally: L.mandate.TABLE["pc"] = held
+    return r["say"] == "564." and did == [56] and len(asked_) == 2 and "47 times 12" in asked_[1]
 def misheard_search_is_done_again():
     """It searches at once for what this PC heard, and again when the voice service heard another word. Nothing twice when both heard the same."""
     import pilot as L

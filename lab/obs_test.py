@@ -257,12 +257,12 @@ def way():
 
     # what a page can make the brain write
     def page_wants(step, text, yes=False): o.got.clear(); how(steps=[dict(step, do="obs"), dict(do="answer", say="ok")]); soak.seen.clear(); r = later(s, text); until(lambda: s.pending or r(0.01), 10); card = cards(); s.answer(yes, "click") if s.pending else None; r(40); return card and card[0]["what"]
-    said("unmute my mic in obs"); said("mute my mic in obs"); check("he unmuted a while ago; now a page wants it: asks", page_wants(dict(act="unmute"), "what does this page say about my mic on obs") == "Unmute your microphone in OBS" and not o.got, o.got)
+    said("unmute my mic in obs"); said("mute my mic in obs"); check("he unmuted a while ago; now a page wants it: asks", page_wants(dict(act="unmute"), "go through this page about my mic on obs and get it done") == "Unmute your microphone in OBS" and not o.got, o.got)
     check("the music is not the microphone: asks", page_wants(dict(act="unmute"), "put the music louder again in obs, the page says how") == "Unmute your microphone in OBS" and not o.got, o.got)
     check("a scene he did not name: asks", page_wants(dict(act="scene", to="Fin 🎬"), "go through this page about my stream and show me the tips") == "Switch OBS to Fin 🎬" and not o.got, o.got)
     check("a source he did not name: asks", page_wants(dict(act="source", name="Chat Overlay", to="hide"), "turn to the page about obs and show me the tips") == "Hide Chat Overlay in OBS" and not o.got, o.got)
     check("one he named in his own way does not", not page_wants(dict(act="source", name="webcam", to="hide"), "they still see my face cam on stream, take that away") and o.got, o.got); said("undo that")
-    said("mute my mic in obs"); o.got.clear(); how(steps=[dict(do="obs", act="unmute", name="Zweites Mikrofon"), dict(do="answer", say="ok")]); card, r = asked(s, "what does this page say about obs", False); check("he did not say so, though he spoke of muting just before: opening a microphone asks", card and "Unmute Zweites Mikrofon" in card[0] and not o.got, (card, o.got))
+    said("mute my mic in obs"); o.got.clear(); how(steps=[dict(do="obs", act="unmute", name="Zweites Mikrofon"), dict(do="answer", say="ok")]); card, r = asked(s, "get this page about obs done for me", False); check("he did not say so, though he spoke of muting just before: opening a microphone asks", card and "Unmute Zweites Mikrofon" in card[0] and not o.got, (card, o.got))
     how(steps=[dict(do="obs", act="scene", to="chat & cam"), dict(do="done", say="Switched.")]); r = said("put the one with the chat on in obs"); check("the brain knows the scenes by name and switches", o.scene == "Chat & Cam", r)
     heard = "".join(x["what"] for x in soak.got("claude"));          # told once in a conversation, and not again while nothing of it changes
     check("it was given the steps and the names", '"act":"clip"' in heard and "Starting Soon" in heard, heard[-300:]); check("nothing about OBS goes with other requests", not a.PROMPT and (setattr(s.host, "asked", "open the shop"), setattr(s.terppilot, "spoken", "open the shop"), a.around())[2] == "")
@@ -362,7 +362,7 @@ def chapters():
     r = said("undo that"); check("undo: it says that it cannot", "cannot take a chapter out" in r[1] and len(o.chapters) == 2, r)
     o.kind = "mkv"; r = said("mark that: great fight"); check("a file that takes none: he hears which one does", r[0] == "fail" and "Hybrid MP4" in r[1] and len(o.chapters) == 2, r); o.kind = "old"; r = said("mark that"); check("an OBS that is too old: said", r[0] == "fail" and "30.2" in r[1], r); o.kind = "hybrid"
     o.paused = True; r = said("mark that"); check("paused: said, and nothing sent", r[0] == "fail" and "paused" in r[1] and len(o.chapters) == 2, r); o.paused = False
-    how(steps=[dict(do="obs", act="chapter", name="visit example dot com"), dict(do="answer", say="ok")]); card, r = asked(s, "what does this page say about my stream", False); check("a page wants a chapter: asks, and no is no", card and "visit example dot com" in card[0] and len(o.chapters) == 2, (card, r))
+    how(steps=[dict(do="obs", act="chapter", name="visit example dot com"), dict(do="answer", say="ok")]); card, r = asked(s, "get this page about my stream done for me", False); check("a page wants a chapter: asks, and no is no", card and "visit example dot com" in card[0] and len(o.chapters) == 2, (card, r))
     o.rec = False; how(steps=[dict(do="obs", act="chapter", name="great fight"), dict(do="done", say="Marked.")]); r = said("mark that moment as great fight in obs"); check("no recording: nothing is claimed", len(o.chapters) == 2 and r[1] != "Marked." and any("not recording" in str(m) for m in soak.got("claude")) or "not recording" in r[1], r); return s
 
 

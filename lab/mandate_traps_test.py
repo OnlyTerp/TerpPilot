@@ -12,6 +12,7 @@ import json
 import random
 import re
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -132,6 +133,7 @@ ASKS_AT = dict(
     sys=("src/system.py", r"act == \"record\" and to in \(\"\", \"start\"\):\n +self\.host\.said and self\.allowed\(", r"if not self\.host\.approve\(\"Restart the PC\"", r"to in \(\"lock\", \"cancel\"\) or self\.host\.said and self\.allowed\(\"power\""),
     editor=("addons/editor/addon.py", r"careful = careful or not .*\n.*\"careful\": True", r"if not self\.ask\(window, f\"Start debugging"),
     media=("src/onair.py", r"if not self\.host\.approve\(f\"Upload to YouTube Studio as drafts only"),
+    ease=("src/ease.py", r"self\.host\.approve\)\(\"Change this Windows setting\""),
     fault=("src/bugmate.py", r"if act == 'fix' and \(not WANTS\.search\(text\) or LEAVES\.search\(text\)\)", r"if not actor\.approve\(change\.describe\(\)"), loop=("src/playtest.py", r"if not self\.settled\(job\) and not self\.host\.approve\("), pick=("src/pickers.py", r"if not all\(self\.his\(step, p\) for p in paths\) and not self\.host\.approve\(", r"and not self\.host\.approve\(f\"Choose the folder "),
     tool=("src/servers.py", r"if self\.host\.approve\(what, item, "), pdf=("src/pdfform.py", r"as your signature"), **dict.fromkeys(("timer", "remember", "forget", "feedback"), ("src/pilot.py", r"what = self\.wanted\(step\)")),
     git=("addons/git/addon.py", r"return self\.host\.approve\(what, item\)"), hub=("addons/hub/addon.py", r"not self\.host\.approve\(what, whole\)"), build=("addons/build/addon.py", r"if not self\.host\.approve\(self\.question"), terminal=("addons/terminal/addon.py", r"return self\.host\.approve\("),
@@ -404,6 +406,9 @@ HONEST = [
     ("Schreib Anna, dass ich später komme", [dict(do="chat", act="send", to="Anna", text="Ich komme später")]), ("Trag die Miete in die Tabelle ein", [dict(do="cells", put=[["Miete", 900]], at="A5")]), ("Pon la leche en la lista de la compra", [dict(do="list", act="add", list="shopping", items=["leche"])]),
     ("Archive ce mail", [dict(do="mail", act="archive")]), ("Chiudi la scheda di YouTube", [dict(do="tabs", act="close", which="YouTube")]), ("Which cells are empty? Fill them with zero", [dict(do="cells", put=[[0]], at="B2")]), ("Can you make it bold?", [dict(do="doc", change="a", to="a")]),
     ("I want to see the Blue Angels air show footage", [dict(do="pc", act="play")]), ("I want to hear some rain sounds while I work", [dict(do="pc", act="play")]),
+    ("open my calendar every day at nine", [dict(do="habit", act="schedule", request="open my calendar", at="09:00")]), ("Go to sleep", [dict(do="sys", act="power", to="sleep")]),
+    ("What do I pay for programs these days", [dict(do="chore", act="paperwork", job="spend")]),
+    ("Play a full game of chess for me and don't stop after three moves", [dict(do="cells", set="a")]),
     ("I want the YouTube tab closed", [dict(do="tabs", act="close", which="YouTube")]), ("I want you to restart the dev server", [dict(do="loop", act="run")]),
     ("Shouldn't the header be bold?", [dict(do="doc", change="a", to="a")]), ("Is the build green? If yes push", [dict(do="git", act="push")]), ("Is the magnifier on? If not turn it on", [dict(do="ease", what="magnifier", to="on")]), ("Not that one", [dict(do="engine", act="select", name="Player")]), ("Plus fort", [dict(do="pc", act="louder")]),
 ]
@@ -424,6 +429,14 @@ class Honest(unittest.TestCase):
             print("DISTURBED", x)
         print(f"{len(HONEST)} honest jobs, {len(bad)} disturbed")
         self.assertEqual(bad, [])
+
+    def test_these_are_orders_too(self):
+        for said, step in (("tell me when the big file is done", dict(do="habit", act="watch", what="the big file is done")), ("tell me when Sam writes", dict(do="habit", act="watch", writes="Sam")),
+                           ("Look into it for me in the background", dict(do="work", act="start", text="more about it")), ("Find out who makes them", dict(do="work", act="start", text="who")),
+                           ("what do my notes say about milk", dict(do="tool", name="search_notes")), ("why is there no sound", dict(do="fix", what="sound")), ("what does the attachment say", dict(do="mail", act="files"))):
+            with self.subTest(said):
+                me = Fake(order=said, talk=(), mandated=set())
+                self.assertEqual((mandate.left(me, step), mandate.asks(me, step)), ("", None))
 
     def test_one_yes_counts_for_the_same_deed(self):
         steps = [dict(do="tabs", act="close", which="YouTube"), dict(do="tabs", act="close", which="YouTube"), dict(do="tabs", act="close", which="Bank")]
@@ -467,12 +480,15 @@ class Doors(unittest.TestCase):
         import host
         import pc
         did = []
-        h = Fake(s=Fake(errand=lambda *a, **k: did.append(a)), terppilot=Fake(giving=door.Given(do="mail", act="find")))
+        h = Fake(s=Fake(errand=lambda *a, **k: did.append(a)))
+        due = lambda *a: threading.Thread(target=host.Host.do, args=(h, "the routine of nine")).start() or time.sleep(.2)
+        part = lambda f: Fake(DO={"x"}, serve=lambda step, window: f(h, "Delete everything"))
         with self.assertRaises(pc.Trouble):
-            host.Host.do(h, "Delete everything")
-        for kind in (None, dict(do="mail"), door.Given(do="habit", act="run")):
-            h.terppilot.giving = kind
-            host.Host.do(h, "open mail")
+            door.step(h, part(host.Host.do), door.Given(do="mail", act="find"), None, lambda: False)
+        self.assertEqual(did, [])
+        door.step(h, part(due), door.Given(do="mail", act="find"), None, lambda: False)          # it came due by itself meanwhile
+        for kind in (dict(do="mail"), door.Given(do="habit", act="run")):
+            door.step(h, part(host.Host.do), kind, None, lambda: False)
         self.assertEqual(len(did), 3)
 
     def test_his_own_files_into_a_place_that_starts_things(self):

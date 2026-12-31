@@ -100,6 +100,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
 - What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it. When you order a job, what can be undone goes along with it; sending, deleting, running, installing or changing a setting that you did not ask for is shown to you first, with all that it would do. Files from outside go to no folder where they would start by themselves unless you say yes, and a file that coding agents or tools obey, such as AGENTS.md or one in .github, is always shown to you whole before it is written. Try this with a mail in front: "What does this mail say?"
+- When a job needs small scripts of its own, you say yes once for the job and see the first one. They can read your folders and write only into a folder of their own, without internet or other programs. Anything that has to do more is asked for each time.
 - Whether you ordered a step or only asked is told apart in English, German, Spanish, French, Italian and Portuguese. In other languages it asks you more often.
 
 ### Known gaps
