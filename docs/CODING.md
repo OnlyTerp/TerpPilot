@@ -145,7 +145,7 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 
 ## What they do not do
 
-- `git` never forces a push, resets hard, cleans, rebases, rewrites a commit or deletes a branch. It pulls only when nothing has to be merged. It leaves files that look secret out of a commit unless you name them, and says so, but it goes by names and patterns: look at what you push.
+- `git` never forces a push, resets hard, cleans, rebases or rewrites a commit. It deletes a branch only when you name it, Git says that it is merged, and you say yes; never the one you are on, and never one on a server. It pulls only when nothing has to be merged. It leaves files that look secret out of a commit unless you name them, and says so, but it goes by names and patterns: look at what you push.
 - `terminal` knows many commands, not all. Read the line before you say yes. Local reads work in Windows Terminal, ordinary console windows, Git Bash and a focused VS Code terminal with one identifiable local shell. If it cannot see the cursor, as in a separate Git Bash window, it will not type or send a message without asking.
 - `build` does one run at a time and ends it after 30 minutes, unless you name another limit.
 - `pair` never answers an agent's question for you: a yes, a password or a choice is yours to give in its window. It types nothing to opencode, and stops only Claude Code, Codex and Gemini. While an agent is working it often cannot type to it or stop it, and says so. It sees console windows and the tab in front of Windows Terminal, not a terminal inside an editor. Leave that tab in front while you wait for the word that it is finished.

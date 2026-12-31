@@ -297,7 +297,7 @@ class Watch:
     def __init__(self, me, window):
         self.me, self.known, self.pids, self.tops, self.sheets, self.webs = me, set(standing()), set(), set(), set(), set()       # webs: those of the programs that are browsers
         self.wall, self.stepped, self.said, self.owed = time.time(), 0.0, [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
-        self.owes = False               # was the brain told already that a part is missing
+        self.owes = self.kept = False   # was the brain told already that a part is missing; was it saved here, because it did not
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
         self.dialogs = set()            # a new dialog may itself become the working window
         self.works_in(window)
@@ -523,9 +523,18 @@ def last(me):
     watch = getattr(me, "asked_by", None)
     if not watch:
         return ""
-    if not watch.owes and (gap := files_kept.owed(me, watch.wall)):
+    if watch.kept or not (gap := files_kept.missing(me, watch.wall)):
+        return ""
+    if not watch.owes:
         watch.owes = True
         return f"This is not finished: {gap[1]}. Then end again."
+    if gap[2]:                                  # saving belongs to the job: it is done here, with the card that this step has, and looked at again below
+        import pilot
+        watch.kept = True
+        try:
+            me.serve(gap[2], me.window)
+        except (pilot.Stop, PermissionError) as e:
+            return f"Saving that did not go: {e}. Then end again."
     return ""
 
 

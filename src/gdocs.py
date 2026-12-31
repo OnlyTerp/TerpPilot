@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
+import allofit
 import effects
 import gaming
 import gecko
@@ -848,9 +849,9 @@ For other questions about the text use page."""
         for line in lines[1:]:
             size += len(line)
             if size > PIECE and len(out) > 1:
-                out.append(f'(more rows follow: read "A{line.split(" |")[0]}:{letters(t.wide - 1)}{t.high - 1}" for the next ones)')
+                out.append(allofit.note("this Google sheet", len(out) - 1, len(lines) - 1, "rows", f'For the next ones read "A{line.split(" |")[0]}:{letters(t.wide - 1)}{t.high - 1}". gsheet with count and find goes through all of them'))
                 break
-            out.append(line[:PIECE])
+            out.append(line if len(line) <= PIECE else f"{line[:PIECE]} ... ({len(line) - PIECE:,} more letters in this row)")
         if t.part:
             out.append(f"(only the first {t.high - 1} rows could be read)")
         return "\n".join(out) if len(lines) > 1 else "Nothing is in there."

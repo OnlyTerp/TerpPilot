@@ -359,6 +359,57 @@ class Files(unittest.TestCase):
         self.assertEqual((sorted(Path(x).name for x in self.binned), self.names(self.f.scratch())), (["job.py", "part.py", "tool.py"], []))
         self.assertTrue((self.f.scratch() / "his folder").is_dir())
 
+    def test_a_merged_branch_goes_when_he_names_it(self):
+        git = lambda *a: subprocess.run([shutil.which("git"), "-c", "user.name=Robin", "-c", "user.email=robin@example.com", *a], cwd=self.shop, check=True, capture_output=True, text=True).stdout.split()
+        def fresh():
+            shutil.rmtree(self.shop / ".git", ignore_errors=True)
+            git("init", "-q", "-b", "main"), git("add", "."), git("commit", "-qm", "First")
+            for name in ("feature/login", "old-menu", "fix.2", "team/login2"):
+                git("branch", name)
+            git("switch", "-qc", "open-work"), git("commit", "-qm", "Mine", "--allow-empty"), git("switch", "-q", "main")
+        here = lambda: set(git("for-each-ref", "--format=%(refname:short)", "refs/heads"))
+        fresh()
+        all_ = here()
+        go = ""                                 # no reason against it
+        for goal, command, gone, why in (
+                ("Delete the branch feature/login, it is merged", "git branch -d feature/login", {"feature/login"}, go),
+                ("Delete the login branch", "git branch -d feature/login", {"feature/login"}, go),
+                ("Delete the old-menu branch in shop-page", "git branch --delete old-menu", {"old-menu"}, go),
+                ("Remove the branches old-menu and fix.2", "git branch -d old-menu fix.2", {"old-menu", "fix.2"}, go),
+                ("L\u00f6sche den Branch old-menu", "git branch -d old-menu", {"old-menu"}, go),
+                ("Merge nothing, just clean up old-menu", "git branch -d old-menu", {"old-menu"}, go),
+                ("Delete the branch open-work", "git branch -d open-work", set(), "not merged into main"),
+                ("Delete the branch open-work, I mean it", "git branch -D open-work", set(), "throws work away"),
+                ("Delete the branch old-menu", "git branch -D old-menu", set(), "throws work away"),
+                ("Delete the branch old-menu", "git branch -d -f old-menu", set(), "no branch -f"),
+                ("Delete the branch old-menu", "git branch -d --force old-menu", set(), "no branch --force"),
+                ("Delete the branch old-menu", "git branch -d old-menu fix.2", set(), "did not name the branch fix.2"),
+                ("Delete the merged branches", "git branch -d old-menu", set(), "did not name the branch old-menu"),
+                ("Don't delete old-menu, just list the branches", "git branch -d old-menu", set(), "did not ask to delete"),
+                ("Delete feature/login but keep old-menu", "git branch -d old-menu", set(), "did not ask to delete"),
+                ("What is on the branch old-menu", "git branch -d old-menu", set(), "did not ask to delete"),
+                ("Delete the branch main", "git branch -d main", set(), "the branch he is on"),
+                ("Delete the branch old", "git branch -d old-menu", set(), "did not name the branch"),
+                ("Delete the branch old-menu", "git push origin :old-menu", set(), "throws work away"),
+                ("Delete the branch zebra", "git branch -d zebra", set(), "there is no branch zebra")):
+            with self.subTest(goal=goal, command=command):
+                fresh()
+                self.cards.clear()
+                self.pilot.goal = goal
+                if why:
+                    self.refused(why, "run", "Documents/shop-page", command=command)
+                    self.assertEqual(self.cards, [])
+                else:
+                    self.yes = False
+                    with self.assertRaises(Declined):
+                        self.do("run", "Documents/shop-page", command=command)
+                    self.assertEqual(here(), all_)
+                    self.yes = True
+                    self.assertIn("(it worked)", self.do("run", "Documents/shop-page", command=command))
+                    self.assertEqual(len(self.cards), 2)
+                    self.assertIn(command, self.cards[1][0])
+                self.assertEqual(here(), all_ - gone)
+
     def test_an_old_list_takes_nothing_out_of_his_folders(self):
         import json
         import ownwork

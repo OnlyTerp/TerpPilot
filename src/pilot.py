@@ -46,6 +46,7 @@ import daywords
 import deskwork
 import deaf
 import handover
+import allofit
 import heed
 import held
 import horizon
@@ -85,6 +86,7 @@ import plain
 import pointing
 import points
 import remarks
+import presets
 import privacy
 import proof
 import reflex
@@ -745,7 +747,7 @@ class Window(Fresh):
                 row["beside"] = e["beside"][:80]
             for k in ("value", "range", "open", "selected"):
                 if e.get(k) not in (None, ""):
-                    row[k] = e[k][:300] if isinstance(e[k], str) else e[k]
+                    row[k] = e[k] if not isinstance(e[k], str) or len(e[k]) <= 300 else f"{e[k][:300]} ... (only 300 of {len(e[k]):,} letters)"
             if small.lit(e) is None:
                 row["selected"] = "mixed"
             if e["role"] == "Icon" and not self.sees:
@@ -775,7 +777,7 @@ class Window(Fresh):
                 (f"\n{self.cut[1]} more controls that are out of view are not listed. scroll may bring them." if self.cut[1] else "") +
                 ("\nThis window has more in it than can be read, so more may be missing here." if self.cut[2] else "") +
                 ('\nSet an item that has "open" to "open" or "closed" to show or hide what is under it.' if trees else "") +
-                "\nOther text: " + json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False)[:8000] +      # a field's name stands on the field
+                "\nOther text: " + allofit.cut(json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False), 8000, "the text of this window", "scroll or a search in it brings more.") +      # a field's name stands on the field
                 "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known() or self.fitting()))
 
     wish = ""                           # what he wants, for the entries of a large menu that fit it
@@ -1955,7 +1957,7 @@ REVIEW = ("this does not count as done yet. Compare first, this once. Write down
 def whole_texts(window):
     """The long texts in this window. It is told only their first 300 characters, and took the rest of its own table for missing, again and again."""
     long = [(r.get("label") or "the text", r["value"]) for r in window.rows.values() if isinstance(r.get("value"), str) and len(r["value"]) > 300 and not r.get("is_password")] if window else []
-    return "".join(f". All that stands in {json.dumps(label[:80], ensure_ascii=False)} now: {json.dumps(value[:6000], ensure_ascii=False)}" for label, value in long[:2])
+    return "".join(f". All that stands in {json.dumps(label[:80], ensure_ascii=False)} now: {allofit.quoted(value, 6000, label)}" for label, value in long[:2])
 
 
 def open_lines(words):
@@ -3097,7 +3099,7 @@ class TerpPilot:
             self.emit("note", text=f"mouse: {e!r}"[:200])
         marked = door.ask(self.host, "system", "selected", self.window, other="", right=door.text).strip()
         if marked:
-            out.append("Text he has marked: " + json.dumps(marked[:900], ensure_ascii=False) + ' "This" most likely means that.')
+            out.append("Text he has marked: " + allofit.quoted(marked, 900, "what he marked", 'All of it: {"do":"sys","act":"read"}') + ' "This" most likely means that.')
         return "\n" + "\n".join(out) if out else ""
 
     def lap(self, what):
@@ -3743,6 +3745,8 @@ class TerpPilot:
             asked_tree = getattr(window, "tree", "") if native_row else ""
             t = time.perf_counter()
             told = self.beside(step, window, what)
+            if told and (left := getattr(self, "presets", None) and self.presets.lines(step, window, self.goal)):
+                told = dict(told, lines=[*(told.get("lines") or ()), *left])
             numbered, menu_title = None, None
             if do in ("click", "key", "point", "menu"):
                 label = (row or {}).get("label") or ""
@@ -4781,7 +4785,7 @@ class TerpPilot:
                     raise Stop((f"I did not see {str(step['to'])[:80]!r}. {window.far}".strip() if window.far else f"I looked up and down this window and did not see {str(step['to'])[:80]!r}") + (f", only these other buttons: {json.dumps([x[:40] for x in window.passed[-12:]], ensure_ascii=False)}" if window.passed else ""))
                 there = " ".join(r["label"] for r in window.body if r["role"] == "Text" and r["at"][1] >= hit["at"][1] - 4)
                 if there:
-                    self.told.append(f"There it says: {there[:900]}")
+                    self.told.append(f"There it says: {allofit.cut(there, 900, 'what stands there', 'scroll down shows more of it.', kept=False)}")
             elif do == "scroll":
                 at = window.read().rows.get(step["id"]) if step.get("id") else None
                 if step.get("id") and not at:
@@ -4955,7 +4959,11 @@ class TerpPilot:
                 heard = getattr(back, "brain", "") or back
                 if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and (onejob.several(self.goal) or onejob.text_work(self.goal, lie)):       # for a script or a file step it needs more than "in audio"
                     heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
-                self.told.append(heard[:6000])
+                if isinstance(extra, extras.Extra) or len(heard) <= getattr(extra, "ROOM", 7500):
+                    self.told.append(allofit.cut(heard, 6000, f"what {step['do']} gave back") if isinstance(extra, extras.Extra) else heard)
+                else:
+                    self.told.append(allofit.cut(heard, 6000, f"what {step['do']} gave back", "Ask for less of it, or for one part of it."))
+                allofit.seen(self, self.told[-1])
                 if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
                     self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
@@ -5357,6 +5365,8 @@ class TerpPilot:
                 if REVIEW_JOBS:
                     lastlook.over(self, wish, done := lastlook.truthful(self, done))
                 self.ledger.conclusion(done)
+                if not self.guest:
+                    allofit.last(self, presets.last(self, done))
                 if done:
                     if not (self.guest or more.get("quick") or self.project_context):
                         self.pages_read.saw(self.window)
@@ -5470,7 +5480,7 @@ class TerpPilot:
         self.before = bool(went and went.ran)       # some of it was done before he had to do his part
         self.filled, self.agreed, self.drafts = {}, set(), {}
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
-        self.form, self.heed = proof.Form(), heed.Heed(talk)
+        self.form, self.heed, self.presets = proof.Form(), heed.Heed(talk), presets.Presets()
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
         self.file_results, self.file_trail = {}, {}
@@ -5495,6 +5505,9 @@ class TerpPilot:
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         made.begin(self, bool(joined))
         self.came = []                      # what the steps of this request brought back so far
+        if not joined:
+            self.partly = {}                # what was only seen in part, see allofit.py
+        self.part_told = ()
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.delivery = ""                  # set only after a durable outgoing receipt, never by planner text
@@ -5939,6 +5952,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
+            allofit.window(self, w, view)
             view += ("" if self.guest else openfile.note(w)) + knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
@@ -7188,6 +7202,9 @@ class TerpPilot:
                         if why := self.heed.before(step, self.window, meant, self.form, self.goal, prompt):        # once in a job, so it costs neither a turn nor a repair
                             trouble, fault, turns = why, False, turns + 1
                             continue
+                        if not (game or self.guest) and (why := self.presets.before(step, self.window, meant, self.goal)):
+                            trouble, fault, turns = why, False, turns + 1
+                            continue
                         row = dict(self.window.rows.get(step.get("id")) or {})
                         if left_target():
                             return finish("stopped", "")
@@ -7462,6 +7479,7 @@ class TerpPilot:
                             if prior[1] == "click" and not mode:
                                 progress.clicked(prior, self.approval_count != approvals)
                         self.heed.after()
+                        self.presets.after()
                         self.stuck = None
                         self.deeds.append(truth.done(step, row, self.led))
                         self.deed_roles.append(None if row.get("seen") else row.get("role"))
@@ -7815,6 +7833,8 @@ class TerpPilot:
             kind = (ending or {}).get("do")
             if kind in ("answer", "done") and not trouble and local and calls < turns and self.steps and not (game or mode) and (why := made.missing(ending, self, sent_on)):
                 sent_on.append(len(self.steps))
+                trouble, kind, fault = why, None, False
+            if kind in ("answer", "done") and not (trouble or self.unseen or game or mode or self.guest) and calls < turns and (why := allofit.owes(self, goal, kind == "answer")):
                 trouble, kind, fault = why, None, False
             if kind in ("answer", "done") and not trouble and not ending.get("expect") and not (self.doubt and self.doubt.status == "unproven") and settled.ends(self, kind, unsettled == calls):
                 return finish(kind, ending.get("say") or "")          # it has nothing to show against what the step itself says. Where nobody saw it, it may still look
@@ -9587,15 +9607,22 @@ class TerpPilot:
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
-        if self.guest or not self.host or not (long := onejob.several(goal)) and not onejob.names_text(goal):
+        if self.guest or not self.host:
+            return ""
+        counts = allofit.COUNTS.search(goal if tongue.code == "en" else f"{goal}\n{tongue.en(goal)}")
+        if not (long := onejob.several(goal)) and not onejob.names_text(goal) and not counts:
             return ""
         now = self.brain, getattr(self.brain, "cut", 0)
         if self.read_up[:2] != now:
             self.read_up = *now, set()
         if "a whole job" in self.read_up[2]:
             return ""
-        self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
+        if not long and not onejob.names_text(goal):            # one question about how many, or for all of something
+            known = "counting" in self.read_up[2]
+            self.read_up[2].add("counting")
+            return "" if known or not part or not allofit.FILES.search(goal) else f"\n{part.COUNT}"
+        self.read_up[2].add("a whole job")
         return ("\n" + onejob.HOW if long else "") + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def request(self):

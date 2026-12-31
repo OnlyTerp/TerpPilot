@@ -20,6 +20,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import allofit
 import course
 import door
 import effects
@@ -559,7 +560,7 @@ class Ledger:
         self.plan.compared, out = marks, {}
         for name, path in paths.items():
             with contextlib.suppress(Trouble, OSError):          # an Office file is read back by the part that wrote it
-                out[name] = files.text(path)[1][:6000]
+                out[name] = allofit.cut(files.text(path)[1], 6000, name, f"The rest stands on the disk: {json.dumps(dict(do='file', act='read', path=path.as_posix()), ensure_ascii=False)}. Do not call something missing because of this.")
         return out
 
     def wrote(self):
@@ -650,7 +651,7 @@ class Ledger:
             return ""
         self.heard(job)
         job.absorb(p.steps)
-        if self.plan and self.plan.withdrawn and step["do"] in ("write", "file") and step.get("act") not in ("read", "list", "open", "show"):
+        if self.plan and self.plan.withdrawn and step["do"] in ("write", "file") and step.get("act") not in ("read", "count", "list", "open", "show"):
             name = str(step.get("to") if step.get("act") == "copy" else step.get("path") or step.get("file")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
             if name in self.plan.withdrawn:
                 return f"He took back the change to {name}. Leave it alone."

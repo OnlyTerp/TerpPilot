@@ -758,6 +758,14 @@ file: his own name and ending; without an ending the one of the program he named
         return bool(mark) and time.monotonic() - at < onejob.CHANGES and undo.mark(path) == mark and (
             job == getattr(self.host.terppilot, "job_wall", 0) or bool(onejob.OPENS.search(str(getattr(self.host.terppilot, "goal", "") or ""))))
 
+    def knows(self, path):
+        return os.path.normcase(path) in self.mine
+
+    def as_left(self, path):
+        """Did this part write that file, in whichever job, and has nobody touched it since?"""
+        _, mark, _ = self.mine.get(os.path.normcase(path), (None, None, 0))
+        return bool(mark) and undo.mark(path) == mark
+
     def free(self, path):
         """Nothing of his is replaced unless he said so and says yes to it. What the same job wrote itself a moment ago, and nobody has touched since, is not his yet: he only
         changed his mind about it. Gives what stood there, for undo."""
@@ -807,6 +815,8 @@ file: his own name and ending; without an ending the one of the program he named
             undo.written(self.host, path, was, base, before=before)
         else:
             undo.note(self.host, "text", f"Saved it as {base}. The window goes on with that file now.")
+            if was is None:                     # all that is in it was put there for him
+                self.keep_mark(path)
         fileproof.record(self.host, "save", [path])
         self.line = f"Saved {base} in {path.parent.name}."
         return None

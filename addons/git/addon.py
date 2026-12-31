@@ -12,10 +12,10 @@ from .tool import CHANGE, LONG, Git, Halted, Late, code
 from .where import Places, dev, native, open_file, same
 
 LOOKS = {"status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects"}
-ALSO = dict(changes="status", diff="status", behind="branch", ahead="branch", commits="log", history="log", blame="who", checkout="switch", create="new", unstash="pop", back="pop", restore="discard", sync="pull", uncommit="undo", **{"stash list": "stashes", "undo commit": "undo"})
+ALSO = dict(changes="status", diff="status", behind="branch", ahead="branch", commits="log", history="log", blame="who", checkout="switch", create="new", remove="delete", unstash="pop", back="pop", restore="discard", sync="pull", uncommit="undo", **{"stash list": "stashes", "undo commit": "undo"})
 NEVER = {"force": "I do not force a push. It can wipe out commits that others have put there, and nobody could bring them back from here", "reset": "I do not reset hard. It throws away work that is not committed, for good. I can stash it, which clears the folder as well and can be brought back",
          "clean": "I do not run clean. It deletes files that Git has no copy of", "rebase": "I do not rebase. It rewrites commits, and halfway through it needs your eyes. I can merge", "amend": "I do not rewrite commits. While it is not pushed, I can undo the last one, and then you commit again",
-         "": "I do not rewrite history or delete branches. That is safer in your terminal"}
+         "": "I do not rewrite history, and of branches I delete only one that you name and that Git says is merged. The rest is safer in your terminal"}
 SHARED = re.compile(r"(?i)(?:main|master|trunk|develop|development|dev|stable|prod|production|live|(?:release|hotfix)s?(?:[/_-].*)?)")
 SHY = re.compile(r"(?i)\.env(?:\.(?!example$|sample$|template$|dist$|defaults?$).*)?|(?!.*\.(?:example|sample|template)\.).*\.env|.*\.(?:pem|key|pfx|p12|jks|keystore|kdbx|ppk|ovpn|asc)|id_(?:rsa|dsa|ecdsa|ed25519)|\.(?:npmrc|pypirc|netrc|htpasswd|git-credentials|pgpass)|_netrc"
                  r"|(?:.*[._-])?(?:secrets?|credentials?|passwords?|tokens?|service[_-]?account)(?:[._-].*)?\.(?:json|ya?ml|toml|ini|cfg|conf|xml|txt|csv|properties|tfvars)|credentials|secrets?|.*\.tfvars|local\.settings\.json")
@@ -115,7 +115,7 @@ class Addon:
     {"do":"git","act":"log","n":5}  the last commits
     {"do":"git","act":"who","file":"app.py"}  who changed it last; without "file" the one in the editor
     {"do":"git","act":"commit","message":"Fix the login"}  everything, or with "staged":true. "include":[".env"] only when he named that file. No message from him: "own":true instead, then a fitting one is written and shown to him. "push":true when he also wants it pushed
-    {"do":"git","act":"switch","branch":"feature/login"}  also "merge", and "new" to make one. The branch as he said it
+    {"do":"git","act":"switch","branch":"feature/login"}  also "merge", "new" to make one, "delete" for a merged one. The branch as he said it
     {"do":"git","act":"stash"}  also "pop" (with "n"), "undo" (the last commit), "fetch", "pull", "push"
     {"do":"git","act":"discard","file":"app.py"}  "pop" with that "file" brings it back
     {"do":"git","act":"add","path":"C:\\dev\\app"}  learns where a project lies
@@ -588,6 +588,29 @@ class Addon:
             raise RuntimeError(STALE)
         return self.moved(repo, s, short, "switch", "--quiet", "--no-overwrite-ignore", *(["--track=direct", "-c", short, ref] if far else ["--no-guess", short]))
 
+    def delete(self, repo, step, window):
+        """One branch here, by its name, and only when Git itself says that all of it is in the one he is on. Never by force, and never on a server."""
+        s, said = self.state(repo), self.named_branch(repo, step, "should I delete")
+        here = {n: row for n, row in self.refs(repo).items() if row[0].startswith("refs/heads/")}
+        name = self.pick(said, here, "branch on this PC")
+        if SHARED.fullmatch(name):
+            raise NotMine(f"I leave {name} alone. The work of a project comes together there")
+        if name == s.branch:
+            raise NotMine(f"you are on {name} right now. Switch to another branch first")
+        ref, sha, _ = here[name]
+        merged = lambda: ref in self.look(repo, "for-each-ref", "--merged=HEAD", "--format=%(refname)", "refs/heads").raw.decode("utf-8", "surrogateescape").splitlines()
+        if not s.head or not merged():
+            raise NotMine(f"Git says that {name} has commits that are not in {s.branch or 'this commit'} yet, so I leave it. Merge it first, or delete it yourself in your terminal")
+        if not self.ask(f"Delete the branch {sure(name)} in {repo.name}. Git says all of it is in {s.branch or 'this commit'}{code(repo, 'branch')}"):
+            return self.host.result("declined", f"{name} is still there.")
+        self.alike(repo)
+        if self.state(repo).head != s.head or self.git.run(repo, "rev-parse", "--verify", "--quiet", ref).text != sha or not merged():
+            raise RuntimeError(STALE)
+        r = self.git.run(repo, "branch", "-d", "--", name, look=False, wait=CHANGE)
+        if self.git.run(repo, "rev-parse", "--verify", "--quiet", ref).text:
+            raise RuntimeError(f"{name} is still there: {why(r.err)}")
+        return self.host.result("done", f"Deleted the branch {name}. All of it is in {s.branch or 'this commit'}, and git branch {name} {sha[:9]} brings it back.", "the branch is gone")
+
     def moved(self, repo, s, name, *args):
         r = self.git.run(repo, *args, look=False, wait=CHANGE)
         if self.git.run(repo, "symbolic-ref", "--quiet", "HEAD").text != "refs/heads/" + name:
@@ -909,7 +932,7 @@ class Addon:
                 return getattr(release, act)(self, repo, step)
             except (OSError, ValueError) as exc:
                 raise RuntimeError("I could not finish the local release files. Check the names, format and free space") from exc
-        if act not in LOOKS | {"commit", "new", "switch", "stash", "pop", "undo", "discard", "fetch", "pull", "push", "merge"}:
+        if act not in LOOKS | {"commit", "new", "switch", "delete", "stash", "pop", "undo", "discard", "fetch", "pull", "push", "merge"}:
             raise NotMine(f"I cannot do {tidy(act, 30)} with Git")
         repo = self.repo(step, window, act in LOOKS)
         return getattr(self, act)(repo, step, window)

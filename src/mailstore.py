@@ -189,7 +189,7 @@ def shown(m, now, most=350):
     day = "today" if m.at.date() == now.date() else "yesterday" if m.at.date() == now.date() - dt.timedelta(1) else f"{m.at:%A} {m.at:%B} {m.at.day}"
     text = " ".join(words.shown(m.text).split())
     return (f"{words.shown(m.name) or m.mail} <{m.mail}>, {day} {m.at:%H:%M}{'' if m.read else ', unread'}, \"{words.shown(m.subject)}\"" + (f", files: {', '.join(map(words.shown, m.files))}" if m.files else "") +
-            (f": {text[:most]}{'...' * (len(text) > most)}" if most else ""))
+            (f": {text[:most]}{f'... (only {most} of {len(text):,} letters)' * (len(text) > most)}" if most else ""))
 
 
 class Thunderbird:

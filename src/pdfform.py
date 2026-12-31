@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
 
 import agenda
+import allofit
 import privacy
 import reflex
 import slips
@@ -294,7 +295,7 @@ class Pdfform:
         for w in others:
             if key(self.shows(w)) != key(path) and not (os.path.basename(path).casefold() in str(w.title).casefold()):
                 got = self.host.addons["reader"].read(w) if "reader" in self.host.addons else None
-                out.append((f"THE WINDOW {got.title if got else w.title!r} SAYS", (got.text if got else w.describe())[:30000]))
+                out.append((f"THE WINDOW {got.title if got else w.title!r} SAYS", allofit.cut(got.text if got else w.describe(), 30_000, "this window")))
         return out
 
     def fill(self, step, window, path):
@@ -350,7 +351,7 @@ class Pdfform:
             what = {"text": "text", "tick": "a tick", "one": "one of: ", "pick": "one of: "}[b.kind] + "; ".join(json.dumps(s, ensure_ascii=False) if b.mixed else json.dumps(k, ensure_ascii=False) + (f" ({s})" if s and s != k else "") for k, s in b.choices[:80] if b.kind != "tick")
             rows.append(f"[{n}] {b.label}{f' / {b.near}' if b.near and b.near != b.label else ''}: {what}" + (" or any other text" if b.free else "") + (f", at most {b.most} letters" if b.most else "") + (f", as {b.hint}" if b.hint else "") +
                         (f", has {json.dumps(now, ensure_ascii=False)} in it" if now else ""))
-        text = "\n\n".join([ASK, "THE FORM:\n" + form.text()[:40000], "THE BLANKS:\n" + "\n".join(rows), "WHAT IS KNOWN\n" + "\n\n".join(f"{who}:\n{x}" for who, x in known)])
+        text = "\n\n".join([ASK, "THE FORM:\n" + allofit.cut(form.text(), 40_000, "the form"), "THE BLANKS:\n" + "\n".join(rows), "WHAT IS KNOWN\n" + "\n\n".join(f"{who}:\n{x}" for who, x in known)])
         self.asking = True
         try:
             back = self.host.brain("fast").ask(text)["final"]

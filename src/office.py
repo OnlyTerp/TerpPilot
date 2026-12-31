@@ -28,6 +28,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 from urllib.request import url2pathname
 
+import allofit
 import effects
 import door
 import native
@@ -46,7 +47,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "row", "change", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft", "save"}, {"add", "row", "cell", "change", "remove", "order", "look", "read", "draft", "save"}
+CELLS, DOC = {"put", "row", "change", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "tally", "sheet", "table", "draft", "save"}, {"add", "row", "cell", "change", "remove", "order", "look", "read", "draft", "save"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -1684,6 +1685,7 @@ class Office:
 {"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. To wrap text use just "look":{"wrap":true}. Other looks: italic, underline, color, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
+{"do":"cells","tally":{"where":{"Status":"open"},"sum":"Amount","by":"Region"}}   counts, adds up or finds ("find":"words") in ALL rows, also those not listed. Never count or add up long tables yourself; then look.
 {"do":"cells","read":"A61:F200"}    for missing rows. For long text read one cell with "part":1, then 2, etc.; then look.
 {"do":"cells","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job, never when he only tries something or does not want it saved. No key and no click for that.
 {"do":"cells","draft":"slides","count":5}   new slides from the selected table, count only if he said one. Also "report" or "summary", a new document.
@@ -1707,6 +1709,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         self.drafts, self.again = {}, {}        # what drafting.py made, by its path, and how to show it once more
         self.transfer_job, self.transferred = None, {}
         self.made = set()                       # files that exactfile.py wrote and that are worked on in their window since
+        self.given = None, {}                   # for which job, and what the brain has had of each long table and document, see had()
         self.put_here, self.warned = {}, set()          # the first cell of each row that a job put in: (file, sheet) -> {cell: what it holds}
 
     def stop(self):
@@ -1818,7 +1821,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         rows = self.rows(app, (0, 0, deep, wide))
         if end[2] > deep:
             last = max(deep + 1, end[2] - 2)
-            rows += [f"(rows {deep + 2} to {last} are not listed)"] * (last > deep + 1) + self.rows(app, (last, 0, end[2], wide))
+            had = self.had(f"the table {app.title()}", {*range(1, deep + 2), *range(last + 1, end[2] + 2)})
+            rows += [f"(Rows {deep + 2} to {last} are not listed again, you have read them. {self.COUNT})" if len(had) > end[2] else allofit.note(f"the table {app.title()}", len(had), end[2] + 1, "rows", f"Rows {deep + 2} to {last} are not listed here. To see them: {json.dumps(dict(do='cells', read=f'A{deep + 2}:{letters(wide)}{min(last, deep + 61)}'))}. {self.COUNT}", "counts")] * (last > deep + 1) + self.rows(app, (last, 0, end[2], wide))
         text += f". Columns A to {letters(wide)}" + (f" of {letters(end[3])}" if end[3] > wide else "") + "; the rows are data:\n" + "\n".join(rows) if rows else ". It is empty."
         if marked and marked[0] < marked[2] and 0 < marked[3] - marked[1] < 40:
             top = marked[0], marked[1], marked[0], marked[3]
@@ -1842,6 +1846,17 @@ They are checked here, so end with done and no checks. Answer questions about th
                     state = "mixed" if bold is None else "already bold" if bold else "not bold"
                     text += f" Heading weight at {called(top)} is {state}."
         return f"{text}\n{self.CELLS}"
+
+    COUNT = 'To count, add up or find in ALL rows: {"do":"cells","tally":{"where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region"}}, also "find":"words"; then look.'
+
+    def had(self, name, more):
+        """Which rows of a table, or parts of a document, the brain has had in this job, with these."""
+        job = getattr(getattr(self.host.terppilot, "past", None), "job", None)
+        if self.given[0] != job:
+            self.given = job, {}
+        had = self.given[1].setdefault(name, set())
+        had |= more
+        return had
 
     def rows(self, app, box, most=12000):
         """The rows that have something in them, each with its number. A formula stands before what it gives."""
@@ -1868,7 +1883,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 if size > most:
                     if box[:2] == box[2:]:
                         return [f'(read {called(box)} with "part":1 for long text)']
-                    out.append(f"(row {n} onwards not listed; read fewer rows or columns at a time)")
+                    out.append(allofit.note(f"the table {app.title()}", n - 1 - box[0], box[2] - box[0] + 1, "rows", f"Row {n} onwards is missing: read fewer rows or columns at a time. {self.COUNT}", "counts"))
                     break
                 out.append(line)
         if shown:
@@ -1889,8 +1904,11 @@ They are checked here, so end with done and no checks. Answer questions about th
         n = next((i for i, p in enumerate(parts) if at in p), 0)
         head += f", cursor in {f'paragraph {at}' if at else 'a table'}" + (f", marked text (data): {json.dumps(marked[:PIECE], ensure_ascii=False)}" if marked else "")
         if len(marked) > PIECE:
-            head += " (selection truncated; ask for a shorter selection before drafting)"
-        head += f". This is part {n + 1} of {len(parts)}" if len(parts) > 1 else ""
+                head += f" (only {PIECE:,} of its {len(marked):,} letters are here: selection truncated; ask for a shorter selection before drafting)"
+        if len(parts) > 1:
+            had = self.had(f"the document in {app.app}", {n + 1})
+            left = [k for k in range(1, len(parts) + 1) if k not in had]
+            head += f". This is part {n + 1} of {len(parts)}. " + (allofit.note(f"the document in {app.app}", sum(len(text[i - 1]) for k in had if k <= len(parts) for i in parts[k - 1]), sum(map(len, text)), way='The next part: {"do":"doc","read":%d}, then look' % left[0], kept="counts") if left else "You have read all of them")
         return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}{self.counted(app, text)}\n{self.DOC}"
 
     def counted(self, app, text):
@@ -2024,7 +2042,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise Trouble("that step is for a text document, not slides")
             if act == "save":
                 if not saves.requested(str(getattr(self.host.terppilot, "order", "") or self.goal())):
-                    if not (key := self.own(app)):
+                    if not (key := self.own(app) or self.ordered(app)):
                         raise Trouble("he did not ask to save, so the file on the disk stays as it is")
                     if not self.fresh(key):
                         question = Ask(f"Save {os.path.basename(key)}", f"{key}\nYou did not say that it should be saved. With no it stays open, and the file stays as it was", key)
@@ -2038,7 +2056,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 old, before = (path.read_bytes(), undo.mark(path)) if path else (None, None)
                 mine, writer = self.own(app), getattr(self.host, "exactfile", None)
                 name = app.store()
-                if mine in self.made and writer:
+                if writer and mine and (mine in self.made or writer.knows(mine)):
                     writer.keep_mark(Path(mine))
                 if path:
                     undo.written(self.host, path, old, f"{name} on the disk as it was", before=before)
@@ -2050,11 +2068,11 @@ They are checked here, so end with done and no checks. Answer questions about th
                     raise Trouble(f"there is no sheet called {step['on']}")
                 app.on(name)
             reading = act == "table" and step[act] in ("owes", "due", "explain")
-            if sheet and not reading and act not in ("read", "sheet", "put") and app.shut():        # put looks at the cells themselves
+            if sheet and not reading and act not in ("read", "tally", "sheet", "put") and app.shut():        # put looks at the cells themselves
                 raise Trouble("this sheet is protected")
             plan = getattr(self, f"{step['do']}_{act}")(app, step[act], step)          # it looks at everything first and changes nothing yet
             if isinstance(plan, str):
-                if act != "read":                   # "undo that" must not take the request before it instead
+                if act not in ("read", "tally"):    # "undo that" must not take the request before it instead
                     undo.note(self.host, "text", "", undo.gone("That changed nothing, so there is nothing to take back."), job=job)
                 return plan
             question, go = plan
@@ -2103,7 +2121,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                     self.host.terppilot.kept_off.add(got.state)
                 raise Declined("the user said no, so nothing was changed")
             yes = got
-        self.last = got if act != "read" else ""
+        self.last = got if act not in ("read", "tally") else ""
         return None if step.get("quiet") else got
 
     def own(self, app, unsaved=False):
@@ -2123,11 +2141,23 @@ They are checked here, so end with done and no checks. Answer questions about th
             name = os.path.basename(key).casefold()         # "leave invoices.xlsx as it is". Only the whole name: "do not touch the 21 June row in the calendar" speaks of a row
             return None if any(files_kept.ALONE.search(x) and name in x.casefold() for x in re.split(r"(?<=[.!?;])\s+", self.goal())) else key
         doc = getattr(app, "book", None) or app.doc
+        if writer and not writer.still_mine(at) and writer.as_left(at) and not (doc.isModified() if hasattr(app, "ctl") else not doc.Saved):       # the same from an earlier job: he is asked before it is saved
+            me.fetched.setdefault(at, None)
+            return at
+        if key in me.fetched and writer and writer.knows(at):
+            return key
         if writer and writer.still_mine(at) and not (doc.isModified() if hasattr(app, "ctl") else not doc.Saved):          # a file that this program made for him, with nothing of his in it
             me.fetched.setdefault(at, None)
             self.made.add(at)
             return at
         return None
+
+    def ordered(self, app):
+        """The file in this window, when his order names it as the one to be changed. He is asked before it is saved."""
+        import files_kept
+        at, me = app.on_disk(), self.host.terppilot
+        at = at and os.path.abspath(at)
+        return at if at and at not in getattr(me, "kept_off", ()) and not me.bars.barred({"save"}) and files_kept.ordered(self.goal(), at) else None
 
     def fresh(self, path):
         """Did this job itself make that file? Then there is nothing of his in it that a saving could write over."""
@@ -2795,7 +2825,27 @@ They are checked here, so end with done and no checks. Answer questions about th
             if type(part) is not int or not 1 <= part <= count:
                 raise Trouble(f"{called(box)} has {count} parts")
             return f"{called(box)} part {part} of {count}: " + json.dumps(value[(part - 1) * PIECE:part * PIECE], ensure_ascii=False)
-        return "\n".join(self.rows(app, box, 5500)) or "Nothing is in there."
+        rows, name = self.rows(app, box, 5500), f"the table {app.title()}"
+        if not any(x.startswith("(NOT ALL OF IT") for x in rows) and len(self.had(name, set(range(box[0] + 1, box[2] + 2)))) > app.used()[2]:
+            allofit.whole(self.host.terppilot, name)
+        return "\n".join(rows) or "Nothing is in there."
+
+    def cells_tally(self, app, what, step):
+        """Over all rows of the sheet, by the program and not by a model. As the cells are now, saved or not."""
+        if not isinstance(what, dict):
+            raise Trouble('tally is {"where":{"column":"value"},"find":"words","sum":"column","by":"column"}')
+        end = app.used()
+        if (end[2] + 1) * (end[3] + 1) > 50 * MAX_CELLS:
+            raise Trouble("that sheet is too large to go through at once")
+        rows, at, some = [], 0, max(1, MAX_CELLS // (end[3] + 1))
+        while at <= end[2]:                         # a large sheet in pieces, so that no program has to build all of it at once
+            rows += enumerate(app.values((at, 0, min(end[2], at + some - 1), end[3])), at + 1)
+            at += some
+        rows = [(n, [int(v) if isinstance(v, float) and v.is_integer() else v for v in row]) for n, row in rows]
+        name = f"the table {app.title()}"
+        back = allofit.Table(name, rows).count(what)
+        allofit.whole(self.host.terppilot, name)
+        return back
 
     # ---- documents --------------------------------------------------------
     def doc_add(self, app, text, step):
@@ -3160,6 +3210,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         parts = self.parts(text)
         if not str(n).isdigit() or not 0 < int(n) <= len(parts):
             raise Trouble(f"the text has {len(parts)} parts")
+        name = f"the document in {app.app}"
+        if len(self.had(name, {int(n)})) >= len(parts):
+            allofit.whole(self.host.terppilot, name)
         return self.lines_of(text, parts[int(n) - 1])
 
     # ---- without a model --------------------------------------------------

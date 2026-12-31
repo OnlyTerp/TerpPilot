@@ -30,7 +30,7 @@ WRITES = set("add put set change replace write rewrite redo insert delete remove
              "close reopen approve comment create make new edit format sort fill fix convert crop resize color colour attach script key layers import repair schedule routine keep save tidy zip unzip swap mark pin like upload pull rebase accept decline cancel react status".split())
 PARTS_THAT_WRITE = {"file", "git", "hub", "mail", "chat", "event", "list", "engine", "roblox", "blender", "editor", "code", "retouch", "pdf", "habit", "fill", "chore", "lift", "tidy"}
 SHEETS = {"cells", "doc", "gsheet", "gdoc"}
-LOOKS = {"read", "find", "count", "on", "do", "act", "ms", "aloud", "quiet", "all"}         # of a sheet or a text: without one of the others nothing is written
+LOOKS = {"read", "find", "count", "tally", "on", "do", "act", "ms", "aloud", "quiet", "all"}         # of a sheet or a text: without one of the others nothing is written
 KEYS = re.compile(r"(?i)(?:shift\+)?(?:delete|del|backspace)|ctrl\+(?:v|x|s|d|h|shift\+k)|ctrl\+(?:delete|backspace)")
 TEXTS = re.compile(r"(?i)(?:notepad(?:\+\+)?|wordpad|winword|excel|powerpnt|soffice(?:\.bin)?|scalc|swriter|simpress|code(?: - insiders)?|cursor|windsurf|sublime_text|obsidian|onenote|typora|notion|devenv|idea64|pycharm64|webstorm64|rider64)(?:\.exe|\.bin)*")
 BOXES = re.compile(r"(?i)\b(?:search|find|address|filter|go to|command|name box|look up|query)\b")

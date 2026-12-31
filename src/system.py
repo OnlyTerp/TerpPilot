@@ -30,6 +30,7 @@ from pathlib import Path
 
 import psutil
 
+import allofit
 import borrow
 import carry
 import disguise
@@ -3274,8 +3275,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"A text of {len(text.split())} words is copied." if kind == "text" else f"{len(text.splitlines())} files are copied."
             self.host.private()
         if kind == "text" and (safe := privacy.sure(text)) != text:       # a key he has just copied for the setup goes neither to a model nor into the loudspeaker
-            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {safe[:4000]}"
-        return dict(text=f"The clipboard says: {text[:4000]}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
+            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {allofit.cut(safe, 4000, 'what is copied', 'Paste puts all of it in.')}"
+        return dict(text=f"The clipboard says: {allofit.cut(text, 4000, 'what is copied', 'Paste puts all of it in.') if kind == 'text' else ''}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
                     private="Something private is copied, so I did not read it.").get(kind, "The clipboard is empty.")
 
     def do_read(self, step, window):
@@ -3285,8 +3286,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not text.strip():
             raise Trouble("nothing is selected, as far as this window says")
         if not step.get("aloud"):
-            return text[:6000]
-        self.host.say(text[:3000])
+            return allofit.cut(text, 6000, "the selected text", 'To find or count in all of what this window has: {"do":"page","find":"the words"}')
+        self.host.say(text if len(text) <= 3000 else f"{text[:3000]} ... That was the beginning. {len(text) - 3000:,} more letters are selected.")
 
     def paste_files(self, step, window, paths):
         """File paste in Explorer. The selected sidebar item is not the active tab's folder."""

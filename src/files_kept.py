@@ -1,6 +1,7 @@
 """Is the file there that he asked for? "Saved" is said by the disk and by nothing else: the file has its name, it was written since he asked,
 it opens again, and what was written into it for him stands in it. Nothing here writes, and no program is asked.
 """
+import json
 import os
 from pathlib import Path
 import re
@@ -288,6 +289,11 @@ CLOSE_TOO = re.compile(r"(?i)(?:,|\band\b|\bthen\b)\s*(?:(?:and|then|also|please
 CHANGES = {"cells", "doc", "set", "type"}
 
 
+def changes(step):
+    """Does this step write something into a window? To read and to count do not."""
+    return step.get("do") in CHANGES and not (step["do"] in ("cells", "doc") and any(step.get(k) is not None for k in ("read", "tally")))
+
+
 def at(save):
     """Where the file of this saving is, if it was written by it."""
     paths = [Path(save.file)] if save.file else find(name, {save.pid}) if (name := shown(save)) else []
@@ -329,8 +335,65 @@ def another(goal, name):
     return bool(ALONE.search(goal))
 
 
+SHEETS, PAPERS, DECKS = {"xlsx", "ods", "csv", "xlsm"}, {"docx", "odt"}, {"pptx", "odp"}
+# "Save it as Budget", "call it March costs": a name without an ending gets the one of the program
+CALLED = re.compile(r"(?i)\b(?:save\b[^.;!?]{0,60}?\b(?:as|under)|(?:call|name|title) (?:it|this|that|the \w+)|(?:called|named|titled))\s+[\"\u201c]?([^\W_][\w&' -]{0,60}?)[\"\u201d]?(?=\s+(?:in|on|to|into|under|and|then|with|please)\b|\s*[.,;!?]|\s*$)")
+PLACE = re.compile(r"(?i)\b(?:in|on|to|into|under)\s+(?:the |my |our )?(?:folder (?:called |named )?([\w &'-]{2,40}?)(?=\s*[.,;!?]|\s+and\b|\s*$)|([\w &'-]{2,40}?) folder\b|(desktop|documents|downloads))")
+
+
+def wanted(goal):
+    """The files that his order means, whether it says "save" or not: "put these into costs.xlsx", "make a table called budget.ods". Nothing when his words speak against saving."""
+    import onejob
+    import saves
+    goal = str(goal or "")
+    if saves.held(goal) or NOT.search(goal):
+        return []
+    return named(goal) or [x.partition(" ")[2] for x in onejob.named_files(goal) if x.startswith("write ")]
+
+
+def ordered(goal, path):
+    """Does his order name this very file as the one that is to be changed?"""
+    name = os.path.basename(str(path or "")).casefold()
+    return bool(name) and name in (os.path.basename(x.replace("\\", "/")).casefold() for x in wanted(goal)) and not another(goal, name)
+
+
+def unkept(me, since, window):
+    """What was put into this office window and is on no disk, though his order means a file: (words for him, words for the brain, the step that saves it), or nothing."""
+    import saves
+    goal, part = me.goal or "", getattr(getattr(me, "host", None), "office", None)
+    if not part or not part.fits(window) or saves.held(goal):
+        return None
+    now = part.ask(window, lambda app: app and ("cells" if hasattr(app, "sheet") else "doc" if hasattr(app, "text") else "slides", str(app.on_disk() or "") if hasattr(app, "on_disk") else "", app.app), 1, True)
+    if not isinstance(now, tuple):
+        return None
+    do, path, app = now
+    if path:
+        base = os.path.basename(path)
+        if do == "slides" or os.path.getmtime(path) >= since - 2 or path in getattr(me, "kept_off", ()) or another(goal, base) or not (saves.requested(goal) or ordered(goal, path)):
+            return None
+        step = dict(do=do, save=True)
+        return f"{base} on the disk is still the old one. It was not saved.", f"his order means the file {base}, and on the disk it is still the old one. Save it now with {json.dumps(step)}, and do what else he asked", step
+    ends = SHEETS if do == "cells" else PAPERS if do == "doc" else DECKS
+    names = [x for x in wanted(goal) if ending(x) in ends]
+    if not names and saves.requested(goal) | bool(CALLED.search(goal)) and (m := CALLED.search(goal)) and not ending(m[1]):
+        names = [f"{m[1].strip()}.{dict(cells=('ods', 'xlsx'), doc=('odt', 'docx'), slides=('odp', 'pptx'))[do][app in ('Excel', 'Word', 'PowerPoint')]}"]
+    names = [x for x in names if not any(p.stat().st_mtime >= since - 2 for p in find(x, {window.at.get("pid")}))]
+    if not names and not (saves.requested(goal) and not wanted(goal)):
+        return None
+    folder = (m := PLACE.search(goal)) and next(filter(None, m.groups()))
+    step = dict(do="write", file=names[0] if names else "", **({"in": folder.strip()} if folder else {}))
+    return (f"{names[0] if names else 'What I filled in'} is only on the screen. It was not saved.",
+            f"what you put into this window is only on the screen and in no file yet, and his order means a file. Write {json.dumps(step if names else dict(step, file='a fitting name with its ending'), ensure_ascii=False)} now, with \"in\" for the folder he named, and do what else he asked", step if names else None)
+
+
 def owed(me, since):
     """What he asked for beside the change and nobody has done: the change is only on the screen, or the document is still open. Gives (words for him, words for the brain), or nothing."""
+    gap = missing(me, since)
+    return gap and gap[:2]
+
+
+def missing(me, since):
+    """The same, with the step that would do it where there is one."""
     import native
     import saves
     window, goal = me.window, me.goal or ""
@@ -338,20 +401,22 @@ def owed(me, since):
         return None
     if (left := [p for p in unsaved(me) if p not in getattr(me, "kept_off", ())]) and not saves.held(goal):
         names = " and ".join(os.path.basename(p) for p in left)
-        return f"{names} {'is' if len(left) == 1 else 'are'} changed in the window, but not saved.", (f"you opened and changed {names} for this job, and the disk still has the old "
-                f"{'one' if len(left) == 1 else 'ones'}. Bring each to the front and save it there with \"save\":true, and do what else he asked")
-    if window is None or hasattr(window, "tap") or not any(s.get("do") in CHANGES for s in me.steps):
+        return f"{names} {'is' if len(left) == 1 else 'are'} changed in the window, but not saved.", (f"you opened and changed {names} for this job, and the disk still has the old " +
+                f"{'one' if len(left) == 1 else 'ones'}. Bring each to the front and save it there with \"save\":true, and do what else he asked"), None
+    if window is None or hasattr(window, "tap") or not any(changes(s) for s in me.steps):
         return None
     name = of_title(native.title(window.at["window_id"]))
+    if not (done := any(s.get("do") in ("write", "pick") for s in me.steps)) and not me.saves and (gap := unkept(me, since, window)):
+        return gap
     if not name or another(goal, name):
         return None
     # A press that saves is followed by its own part, see saves.py
-    if saves.requested(goal) and not me.saves and not any(s.get("do") in ("write", "pick") for s in me.steps):
+    if saves.requested(goal) and not me.saves and not done:
         paths = find(name, {window.at.get("pid")})
         if paths and not any(p.stat().st_mtime >= since - 2 for p in paths):
-            return f"{name} on the disk is still the old one. It was not saved.", f"he also asked to save it, and {name} on the disk is still the old one. Save it now with ctrl+s, and do what else he asked"
+            return f"{name} on the disk is still the old one. It was not saved.", f"he also asked to save it, and {name} on the disk is still the old one. Save it now with ctrl+s, and do what else he asked", None
     if CLOSE_TOO.search(goal) and native.u.IsWindowVisible(native.w.HWND(window.at["window_id"])):
-        return f"{name} is still open.", f"he also asked to close it, and {name} is still open. Close that window now"
+        return f"{name} is still open.", f"he also asked to close it, and {name} is still open. Close that window now", None
     return None
 
 

@@ -217,7 +217,7 @@ def inspect(folder, args):
 def report(text):
     if not text or private(text):
         raise RuntimeError('That output was empty or may include private information, so I did not read it out.')
-    return text.strip()[:1600] + (' …' if len(text) > 1600 else '')
+    return text.strip()[:1600] + (f' … That is the beginning, {len(text) - 1600:,} more letters follow.' if len(text) > 1600 else '')
 
 
 DAY = 24 * 60 * 60
