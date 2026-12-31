@@ -3952,7 +3952,6 @@ class TerpPilot:
                 self.person_working(window)    # verification itself can block while he edits
                 if pair_ready and not pair_ready(step):
                     raise Halt()
-            fileproof.guard(self.host, "editor", window=window, step=step)
             door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
@@ -4943,7 +4942,6 @@ class TerpPilot:
             else:
                 self.check()
                 pointing.check(self.host, step, window)
-                fileproof.guard(self.host, "editor", window=window, step=step)
                 if doing or step["do"] in ("agent", "timer", "file", "filework", "play", "playit", "pc"):
                     door.before_effect(self)
                 back = call(step, window)
@@ -6520,7 +6518,7 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
-            if (not self.guest and (status == "done" or status == "answer" and fileproof.CLAIM.search(say or ""))
+            if (not self.guest and (status == "done" or status == "answer" and (self.file_results.get("transfer_errors") or fileproof.CLAIM.search(say or "")))
                     and (why := fileproof.missing(self, goal, window))):
                 status, say = "unproven", why
                 extra.pop("proof", None)

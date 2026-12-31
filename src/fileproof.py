@@ -439,19 +439,6 @@ def document(text):
     return targets or indirect
 
 
-def writing(step):
-    do = step['do']
-    if do == 'key':
-        key = str(step.get('keys', '')).casefold()
-        return len(key) == 1 or key in ('ctrl+a', 'ctrl+v', 'ctrl+x', 'ctrl+s', 'ctrl+end', 'ctrl+home', 'shift+insert',
-                                        'enter', 'space', 'backspace', 'delete', 'del', 'tab', 'ctrl+z', 'ctrl+y')
-    if do == 'menu':
-        return bool(re.search(r'\b(?:paste|cut|delete|save|replace|select all)\b', str(step.get('path')), re.I))
-    if do in ('doc', 'cells', 'gdoc', 'gsheet'):
-        return not any(k in step for k in ('read', 'find', 'count', 'sheet'))
-    return do in ('set', 'type') or do == 'openfile' and not step.get('line') or do == 'sys' and step.get('act') == 'paste'
-
-
 def matches_document(want, actual, places):
     if not actual:
         return False
@@ -461,50 +448,8 @@ def matches_document(want, actual, places):
         not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
 
 
-def editor(host, window, step, targets, places):
-    """Check what would receive the edit, not the name in the planner's last look."""
-    import fresh
-    import manyeyes
-    import native
-    import openfile
-    import small
-    kind, want = targets[0]
-    title = native.title(window.at['window_id']) if isinstance(window, fresh.Fresh) else window.title
-    actual = manyeyes.document(title or '').strip(' *\u25cf\u2022')
-    office = getattr(host, 'office', None)
-    if kind in ('sheet', 'worksheet') or kind == 'tab' and step['do'] in ('cells', 'gsheet'):
-        if step.get('on') and str(step['on']).casefold() != want:
-            raise small.Which(f'Which sheet should I edit? You named {words.shown(want)}.')
-        if office and office.fits(window):
-            actual = office.ask(window, lambda app: app.title() if hasattr(app, 'sheet') else '', 1.5, True)
-        else:
-            actual = next((r['label'] for r in window.rows.values() if r.get('role') == 'TabItem' and r.get('selected')), '')
-    elif openfile.fits(window):
-        import page
-        box = openfile.box(window)
-        if not box or step['do'] == 'set' and step.get('id') != box['id']:
-            actual = ''
-        else:
-            actual = openfile.its_name(box)
-            if any('/' in name for _, name in targets):
-                try:
-                    client = page.client()
-                    actual, _ = openfile.tab(client.ElementFromHandle(window.at['window_id']), box['el'], client, title)
-                except (page.comtypes.COMError, ValueError, AttributeError):
-                    actual = ''
-    elif office and office.fits(window):
-        filed = office.filed(window)
-        if filed and filed[0]:
-            actual = filed[0]
-    if not any(matches_document(name, actual, places) for _, name in targets):
-        here = f'I have {words.shown(actual)} in front. ' if actual else ''
-        raise small.Which(f'{here}Which {kind} should I edit? Please bring {words.shown(want)} to the front.')
-
-
-def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None, window=None):
+def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None):
     """Check the resolved paths before any effect, even if no Order was recognized."""
-    if how == 'editor' and (window is None or not writing(step)):
-        return
     import pointing
     import small
     job = getattr(host, 'terppilot', None)
@@ -522,10 +467,6 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
     files = getattr(system, 'files', None)
     places = getattr(files, 'places', {})
-    if how == 'editor':
-        if target := document(text):
-            editor(host, window, step, target, places)
-        return
     chosen = list(map(Path, paths))
     if how == 'save':
         # In a Save As only the output can be replaced, not the input.
@@ -556,8 +497,11 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
                     if len(group) == 1:
                         spans[i] = a, b, group
                         continue
-                pointing.files(host, group)
-                raise small.Which('Which file? ' + choices(group) + '?')
+                group = [p for p in group if os.path.exists(p)]
+                spans[i] = a, b, group
+                if len(group) > 1:
+                    pointing.files(host, group)
+                    raise small.Which('Which file? ' + choices(group) + '?')
         allowed = list(dict.fromkeys(p for _, _, group in spans for p in group))
         if any(p not in allowed and old not in allowed for p, old in zip(chosen, first)):
             raise Unmatched('That is not the file you named. ' + ('Use ' + choices(allowed) if allowed else 'Find it by its full name and folder.'))
@@ -761,20 +705,36 @@ def stamp(path):
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
 
 
-def record(host, how, paths, gone=(), *, members=None):
+def record(host, how, paths, gone=(), *, members=None, sizes=None):
     """Private to the current request: neither a model's step fields nor a prior receipt count."""
     me = getattr(host, 'terppilot', None)
     if getattr(me, 'file_results', None) is not None:
-        try:
-            paths, gone, trail = list(paths), list(gone), getattr(me, 'file_trail', {})
-            if how in ('move', 'rename') and len(gone) == len(paths):
-                for new, old in zip(paths, map(str, gone)):
-                    had, ident = trail.pop(os.path.normcase(old), (old, None))
-                    now = stamp(new)[:2]
-                    trail[os.path.normcase(str(new))] = had if ident == now else old, now
-            me.file_results[how] = [(p, stamp(p)) for p in paths], tuple(gone), members
-        except OSError:
-            raise Trouble('I could not verify the file in the requested location.')
+        files, missed = [], []
+        for i, path in enumerate(paths):
+            try:
+                now = stamp(path)
+                if sizes is not None and (sizes[i] is None and not os.path.isdir(path) or
+                                          sizes[i] is not None and (now[2] != sizes[i] or not os.path.isfile(path))):
+                    missed.append(path)
+                files.append((path, now))
+            except OSError:
+                missed.append(path)
+        if missed or sizes is not None and len(files) != len(sizes):
+            raise Trouble(unverified(missed))
+        trail = getattr(me, 'file_trail', {})
+        if how in ('move', 'rename') and len(gone) == len(files):
+            for (new, now), old in zip(files, map(str, gone)):
+                had, ident = trail.pop(os.path.normcase(old), (old, None))
+                trail[os.path.normcase(str(new))] = had if ident == now[:2] else old, now[:2]
+        me.file_results[how] = files, tuple(gone), members
+        # A later step may legitimately move or rename a previous arrival.
+        # Every other destination must still be there at the end of the order.
+        if sizes is not None or 'transfers' in me.file_results:
+            transfers = me.file_results.setdefault('transfers', {})
+            for old in gone:
+                transfers[Path(old)] = None
+            for path, now in files:
+                transfers[Path(path)] = now
 
 
 def rename_matches(host, old, new):
@@ -844,15 +804,40 @@ def downloaded(me, goal, window):
     return ''
 
 
+def unverified(paths):
+    names = ', '.join(words.shown(Path(p).name) for p in paths)
+    return f'I could not verify {names or "the file"} in the requested location.'
+
+
 def missing(me, goal, window):
+    if errors := me.file_results.get('transfer_errors'):
+        return ' '.join(dict.fromkeys(errors.values()))
     order = request(goal)
+    result = me.file_results.get(order.how) if order else None
+    transfers = me.file_results.get('transfers')
+    if result or transfers:
+        files, gone, members = result or ((), (), None)
+        receipts = transfers or dict(files)
+        missed = []
+        for path, before in receipts.items():
+            if before is None:
+                if os.path.lexists(path):
+                    missed.append(path)
+                continue
+            try:
+                if stamp(path) != before:
+                    missed.append(path)
+            except OSError:
+                missed.append(path)
+        if not transfers:
+            missed.extend(p for p in gone if os.path.lexists(p))
+        if missed:
+            return unverified(missed)
     if not order:
         return ''
-    if result := me.file_results.get(order.how):
-        files, gone, members = result
+    if result:
         try:
-            if (files and all(stamp(path) == before for path, before in files) and not any(map(os.path.lexists, gone))
-                    and (not members or all(os.path.isfile(p) and os.path.getsize(p) == size for p, size in members.items()))):
+            if files and (not members or all(os.path.isfile(p) and os.path.getsize(p) == size for p, size in members.items())):
                 return ''
         except OSError:
             pass
