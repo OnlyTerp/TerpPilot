@@ -249,6 +249,7 @@ fun Step.toldLine(name: String? = null): Line {
             else -> Line(Line.Key.STEP_SCROLLED_WAY, way)
         }
         "mark" -> if (label.isEmpty()) Line(Line.Key.STEP_MARKED_CONTROL) else Line(Line.Key.STEP_MARKED, label)
+        "dismiss" -> if (label.isEmpty()) Line(Line.Key.STEP_SWIPED_SCREEN) else Line(Line.Key.STEP_SWIPED, label)
         "wait" -> Line(Line.Key.STEP_WAITED)
         "point" -> field("on").let { spot ->
             if (string("how") == "hold") {
