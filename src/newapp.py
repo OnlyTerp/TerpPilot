@@ -1054,7 +1054,7 @@ def mend(job, faults, rounds=3, change='', before=None):
                 job.say('It runs. Now I look at it.' if not change else 'Now I look at it again.')
                 looks += eyes(job, change, before)
                 looked = True
-            state = len(broken), len(looks), dict(job.files), dict(job.checks), job.said, looks, broken
+            state = len(broken), len(looks), dict(job.files), dict(job.checks), job.said, looks, broken, seen
             if best is None or state[:2] <= best[:2]:
                 best = state
             if more := job.news():
@@ -1075,7 +1075,7 @@ def mend(job, faults, rounds=3, change='', before=None):
     if (best[2], best[3]) != (job.files, job.checks):       # an earlier one was better
         job.files, job.checks = dict(best[2]), dict(best[3])
         job.save('Back to the version that worked best')
-    job.said = best[4] or job.said
+    job.said, job.seen = best[4] or job.said, best[7]       # what is told and noted is of the version that stays
     return not best[0], (best[6] or best[5])
 
 

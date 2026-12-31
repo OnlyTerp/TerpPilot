@@ -112,6 +112,18 @@ class Apps(unittest.TestCase):
         self.assertIn('rgb(255, 255, 255)', '\n'.join(self.brain.asked))
         self.assertEqual(app, newapp.memory(self.host).last)
 
+    def test_what_is_noted_is_of_the_version_that_stays(self):
+        self.made()
+        pale, deep = dict(paper='rgb(230, 239, 247)'), dict(paper='rgb(180, 210, 250)')
+        edit = '<edit file="style.css"><old>#11111%d</old><new>#11111%d</new></edit><done>It is blue.</done>'
+        slip = ['"Books" is hard to read']
+        got = self.say('make the background blue', [edit % (1, 2), edit % (2, 3), 'nothing', 'nothing'], [seen(), seen(looks=slip, **pale), seen(looks=slip * 3, **deep)])
+        self.assertEqual(got['status'], 'done')
+        app = newapp.memory(self.host).last
+        self.assertEqual(app.states[-1]['paper'], pale['paper'])
+        got = self.say('no, the old colour', [edit % (2, 4), *['nothing'] * 5], [seen(**pale), seen(**deep)])      # a deeper blue is not the old colour either
+        self.assertEqual(got['status'], 'unproven', got['say'])
+
     def test_another_colour_that_he_did_not_ask_for(self):
         self.made()
         got = self.say('make the buttons bigger', ['<edit file="style.css"><old>#111111</old><new>#222222</new></edit><done>Bigger.</done>', *['nothing'] * 5], [seen(), seen(buttons=dict(Add=[120, 60, 20]), paper='rgb(0, 0, 0)')])
