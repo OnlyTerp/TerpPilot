@@ -156,7 +156,47 @@ def others():
     check("in his video call it is written instead", len(said) == 1 and len(kept) == 1, (said, kept)); host.live, host.addons = False, {}
     many = T(); many.rounds = h.ROUNDS + 1; check("and not again and again for the same request", a.wait(many, "6", [], None, 0) is False and not a.busy())
     back = queue.Queue(); a.wait(T("clear"), "7", [], back, -1); check("a stop just before it began to wait counts", back.get(timeout=2)["status"] == "stopped" and not a.busy() and len(went) == 2)
+    for when in ("stop", "replacement", "epoch change", "stop before speech"):
+        interrupted(T, when)
     sheet()
+
+
+def interrupted(T, when):
+    """A slow poll or a check for other listeners can finish after the turn is over."""
+    import handover as h, queue
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    old, new, back = T(), T() if when == "replacement" else None, queue.Queue()
+    pushed, said = [], []
+    host = Fake(s=Fake(epoch=0), live=True, push=lambda **m: pushed.append(m), say=said.append, log=lambda *a, **k: None)
+    a = h.Handover(host)
+    def pause(*args):
+        entered.set()
+        release.wait(3)
+    def poll():
+        if when != "stop before speech": pause()
+        old.kind = "code"
+        return "there"
+    def watch(turn):
+        h.Handover.watch(a, turn)
+        if turn is old: finished.set()
+    old.state, a.watch = poll, watch
+    if when == "stop before speech": host.addons = dict(meetings=Fake(hold=pause))
+    a.wait(old, "old", [], back, 0)
+    try:
+        if not entered.wait(2): raise AssertionError(when)
+        if new:
+            new.kind, new.say = "phone", h.WORDS["phone"]
+            a.wait(new, "new", [], queue.Queue(), 0)
+        elif when == "epoch change": host.s.epoch += 1
+        else: a.stop()
+    finally:
+        release.set()
+    check(when + " ends the old wait once", finished.wait(2) and back.qsize() == 1 and back.get_nowait()["status"] == "stopped"
+          and [m["status"] for m in pushed if m["t"] == "result"] == ["stopped"])
+    prompts = [m["text"] for m in pushed if m["t"] == "turn"]
+    check(when + " leaves no stale prompt or speech", a.turn is new and prompts[-1] == (new.say if new else "")
+          and (when == "stop before speech" or h.WORDS["code"] not in prompts) and said == ([h.STOPPED] if when == "epoch change" else []), (prompts, said))
+    a.stop()
 
 
 def sheet():
