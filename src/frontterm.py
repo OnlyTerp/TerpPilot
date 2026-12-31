@@ -448,7 +448,7 @@ def interrupt(pilot, window, key, bound, check):
     raise RuntimeError('I sent Ctrl+C, but I could not verify that it stopped.')
 
 
-COMMAND = re.compile(r'(?:\([\w.-]+\) )?(?:PS )?[A-Za-z]:\\[^<>|*?"\r\n]*> *(\S.*)')
+COMMAND = re.compile(r'(?:\([\w.-]+\) )?(?:PS )?([A-Za-z]:\\[^:<>|*?"\r\n]*)> *(\S.*)')
 
 
 def running(window):
@@ -456,8 +456,28 @@ def running(window):
     term = shown(window)
     if term and not any(COMMAND.fullmatch(x.rstrip()) for x in term.lines) and terminal.WINDOW.match(native.kind(window.at['window_id'])):
         term = terminal.read(window.at['window_id'], lines_above=600)         # it has written more than fits in the window
-    rows = [m[1].strip() for x in (term.lines if term else ()) if (m := COMMAND.fullmatch(x.rstrip()))]
-    return rows[-1] if rows else ''
+    for x in reversed(term.lines if term else ()):
+        if m := COMMAND.fullmatch(x.rstrip()):
+            return m[1], m[2]
+    return '', ''
+
+
+def executing(bound, shell, folder, line):
+    """A prompt can be printed by the program itself. Match its command and working directory to a child of this shell."""
+    program, *args = line.split()
+    for pid, _, name in bound:
+        if name in SHELLS | {'conhost', 'openconsole'}:
+            continue
+        p = psutil.Process(pid)
+        if p.ppid() != shell or p.cwd().casefold() != folder.casefold():
+            continue
+        argv = p.cmdline()
+        if name == 'node' and len(argv) > 1 and argv[1].replace('\\', '/').rsplit('/', 1)[-1] in ('npm-cli.js', 'npx-cli.js'):
+            if program.casefold() == argv[1][-10:-7] and argv[2:] == args:
+                return True
+        elif terminal.plain(program) == name and argv[1:] == args:
+            return True
+    return False
 
 
 def restart(pilot, window):
@@ -472,10 +492,13 @@ def restart(pilot, window):
     alone = [pid for pid in alone if not alone & {p.pid for p in psutil.Process(pid).parents()}]
     if len(alone) != 1 or not any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in bound):
         raise RuntimeError('Nothing runs in this terminal that I could start again.')
-    term, line = shown(window), running(window)
+    term = shown(window)
+    folder, line = running(window)
     if term and lent('pair', 'screens').look(term.lines, window.title, term.at, term.before):
         raise RuntimeError('A coding agent runs in this terminal, and no server.')
-    if not re.fullmatch(r'[a-zA-Z0-9_./:=@ \\-]{2,200}', line) or DANGER.search(line) or private(line):
+    shell = alone[0]
+    if (not re.fullmatch(r'[a-zA-Z0-9_./:=@ \\-]{2,200}', line) or DANGER.search(line) or private(line)
+            or not folder.isprintable() or '  ' in folder + line or not executing(bound, shell, folder, line)):
         raise RuntimeError('I cannot tell which command was started in this terminal.')
 
     def check(want=bound):
@@ -485,18 +508,21 @@ def restart(pilot, window):
         pilot.person_working(window)
         if session(window) != want:
             raise RuntimeError(CHANGED)
-    if pilot.approve(f'Stop "{line}" in this terminal and run it again', []) is not True:
+
+    def same_command():
+        check()
+        if running(window) != (folder, line) or not executing(bound, shell, folder, line):
+            raise RuntimeError(CHANGED)
+    if pilot.approve(f'Stop with Ctrl+C, then run "{line}" in {folder}', 'Only run code you trust.') is not True:
         import pc
         raise pc.Declined('It keeps running.')
-    check()
-    if running(window) != line:
-        raise RuntimeError(CHANGED)
-    interrupt(pilot, window, (hwnd, bound), bound, check)
+    interrupt(pilot, window, (hwnd, bound), bound, same_command)
     window.read()
     now = session(window)
     before = prompt(shown(window))
-    if not before:
-        raise RuntimeError(f'I stopped it, but the prompt did not come back, so "{line}" is not running again.')
+    if (not before or not set(now) < set(bound) or not any(pid == shell for pid, _, _ in now)
+            or directory(window, now) != Path(folder)):
+        raise RuntimeError(f'I stopped it, but could not verify the same prompt in {folder}, so I did not run "{line}" again.')
     expected = before
 
     def ready():
@@ -512,7 +538,8 @@ def restart(pilot, window):
     began = 0
     while time.monotonic() < end:
         pilot.check()
-        up = any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in session(window))
+        after = session(window)
+        up = set(now) < set(after) and executing(after, shell, folder, line)
         began = began or up and time.monotonic()
         if began and not up:
             break                               # it broke at once

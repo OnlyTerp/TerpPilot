@@ -61,6 +61,40 @@ class SplitEditor(unittest.TestCase):
             self.assertFalse(ed.file())
 
 
+    def test_a_panel_can_give_the_cursor_back_only_to_the_verified_tab(self):
+        import reader
+        import small
+        path = str(Path.cwd() / 'price.py')
+        panel = Box(CurrentName='Problems', CurrentClassName='tree', CurrentControlType=50023, CurrentIsPassword=False)
+        active = [panel]
+        box = Box(CurrentName='price.py, editor', CurrentClassName='native-edit-context',
+                  CurrentControlType=50004, CurrentIsPassword=False, SetFocus=lambda: active.__setitem__(0, box))
+        row = dict(role='Edit', label=box.CurrentName, el=box, id=7)
+        w = Box(app='Code.exe', url=openfile.INSIDE + 'x', title='price.py - shop - Visual Studio Code',
+                body=[row], read=lambda: w, chord=self.fail, at=dict(window_id=7), monaco=lambda r: r['el'] is box,
+                cursor=lambda: row if active[0] is box else None, holds_cursor=lambda r: active[0] is r['el'])
+        e = object.__new__(codewindow.Editor)
+        e.root = Box(FindFirst=lambda *a: active[0])
+        e.path, e.focus, e.window, e.hwnd = path, 1, w, 7
+        e.me = Box(check=lambda: None, person_working=lambda w: None)
+        e.file = lambda: path
+        e.change = lambda: ('done', 'Fixed price.', 1) if e.focused() else None
+        part = object.__new__(reader.Reader)
+        part.host = Box(terppilot=e.me)
+        with patch.object(codewindow, 'Editor', return_value=e), patch.object(reader.undo, 'note'), \
+                patch('native.u.GetForegroundWindow', return_value=7):
+            self.assertEqual(part.change_code(w), 'Fixed price.')
+            self.assertIs(active[0], box)
+            active[0] = panel
+            w.title = 'other.py - shop - Visual Studio Code'
+            self.assertRaisesRegex(small.Which, 'Which open file', part.change_code, w)
+            self.assertIs(active[0], panel)
+            w.title = 'price.py - shop - Visual Studio Code'
+            w.body = [row, dict(row)]
+            self.assertRaisesRegex(small.Which, 'Which open file', part.change_code, w)
+            self.assertIs(active[0], panel)
+
+
 class NativeProof(unittest.TestCase):
     def test_prose_in_an_editor_stays_with_the_text_tools(self):
         for app, suffix in [('notepad++.exe', ' - Notepad++'), ('devenv.exe', ' - Microsoft Visual Studio')]:

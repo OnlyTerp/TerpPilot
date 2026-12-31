@@ -594,10 +594,15 @@ class Reader:
         if not openfile.fits(window):
             raise Trouble("openfile works only in the file that is open in VS Code")
         self.UNSEEN = False
+        import small
         editor = codewindow.Editor(self.host.terppilot, window.read())
-        status, say, _ = editor.change() or ("fail", "his words fit no single place in this file, or the cursor is not in it. Ask him what to change, or say that it was not done", 0)
+        if not editor.focus_file():
+            raise small.Which("Which open file should I edit?")
+        status, say, _ = editor.change() or ("ask", "What should I change in this file?", 0)
+        if status == "ask":
+            raise small.Which(say)
         if status != "done":
-            raise Trouble(f"it needs an answer from him first: {say}" if status == "ask" else say)
+            raise Trouble(say)
         undo.note(self.host, "other", f"the edit in {editor.path}", editor.back)
         return say
 

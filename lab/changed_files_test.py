@@ -90,6 +90,23 @@ class Changed(unittest.TestCase):
         self.assertEqual(opened, ["budget.csv", "notes.txt"])
         self.assertTrue(look("budget").startswith("Found it: budget.csv"))           # a later answer begins again
 
+    def test_delete_reports_the_verified_name_without_waiting_for_the_window(self):
+        with patch.object(system.pointing, "check", lambda *a: None):
+            for order, last in (("Delete the budget file", True), ("Delete budget.csv and show my notes", False),
+                                ("Delete budget.csv and notes.txt", False), ("Delete the notes file", False)):
+                _, s = self.find(order, words="budget")
+                s.host.order = order
+                sent = []
+                s.delete_files = lambda step, paths: sent.extend(paths)
+                result = s.do_file(dict(n=1, how="delete"), None)
+                self.assertEqual([Path(x) for x in sent], [self.docs / "budget.csv"])
+                self.assertEqual(result, "budget.csv is in the Recycle Bin.")
+                self.assertEqual(result.final, last, order)
+                def missing(step, paths):
+                    raise system.Trouble("I cannot see it in the Recycle Bin")
+                s.delete_files = missing
+                self.assertRaises(system.Trouble, s.do_file, dict(n=1, how="delete"), None)
+
     def test_the_number_is_the_list(self):
         told, s = self.find("find today's files", when="today")
         self.assertIn("Found 20, the newest 5:", told)

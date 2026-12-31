@@ -175,6 +175,27 @@ class Editor:
                 and ((el.CurrentName or '') + ',').startswith(os.path.basename(self.path) + ',')):
             return el
 
+    def focus_file(self):
+        """For an explicit openfile step only. Problems can have the keyboard while the file is still open."""
+        import native
+        w = self.window
+        if not self.path or openfile.private(self.path):
+            return False
+        if self.focused():
+            return True
+        name = os.path.basename(self.path)
+        caption = w.title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
+        row = openfile.box(w)
+        if not row or openfile.its_name(row) != name or not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+            return False
+        self.me.check()
+        self.me.person_working(w)
+        if native.u.GetForegroundWindow() != self.hwnd or self.file() != self.path or row['el'].CurrentIsPassword:
+            return False
+        row['el'].SetFocus()
+        w.read()
+        return native.u.GetForegroundWindow() == self.hwnd and self.focused() and self.file() == self.path
+
     def guard(self):
         import playtest
         self.me.check()

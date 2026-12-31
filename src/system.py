@@ -2689,6 +2689,10 @@ def token_address(window):
     return address
 
 
+class Recycled(Outcome):
+    final = True
+
+
 class System:
     DO = {"sys"}
     PROOF, unproven = "Windows says it is so", ""         # a silent end: it has looked, and says in unproven where nothing showed
@@ -3969,6 +3973,20 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 finally:
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
 
+    def deleted(self, step, paths):
+        """Only after Windows returned the new Recycle Bin receipts. A compound order still needs its other steps."""
+        self.delete_files(step, paths)
+        names = [os.path.basename(p) for p in paths]
+        result = Outcome
+        if len(names) == 1:
+            name = names[0]
+            order = (getattr(self.host, "order", "") or "").strip().rstrip(".!?")
+            target = "|".join(map(re.escape, (name, os.path.splitext(name)[0])))
+            if re.fullmatch(rf'(?i)(?:(?:can|could|would) you )?(?:please )?(?:delete|trash|remove|recycle) (?:the |my )?(?:file )?"?(?:{target})"?(?: file)?(?: please)?', order):
+                result = Recycled
+        said = " and ".join(names) if len(names) < 3 else f"{len(names)} things"
+        return result("done", f"{said} {'is' if len(names) == 1 else 'are'} in the Recycle Bin.", "Windows returned new Recycle Bin entries for the missing originals")
+
     def do_file(self, step, window):
         pointing.check(self.host, step, window)
         if self.searched[2] and (self.answer() is not self.searched[0] or max([int(i) for i in (step.get("n") if isinstance(step.get("n"), list) else [step.get("n")]) if str(i).isdigit()] or [0]) > len(self.found)):
@@ -4021,7 +4039,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble('Use file with the requested destination in "to", not the clipboard.')
             to = order.to
         if how == "delete":
-            return self.delete_files(step, paths)
+            return self.deleted(step, paths)
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
             return self.rename(step, tidy.names(paths, to, step.get("swap")))
         if how == "rename":

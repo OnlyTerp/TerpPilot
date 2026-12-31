@@ -158,6 +158,115 @@ class Project(unittest.TestCase):
         self.assertEqual("M  src/cart.py\n M src/look.css\n?? .env\n?? ideas.txt\n", self.git("status", "--porcelain"))
         self.assertIn("blue", (self.root / "src/look.css").read_text())
 
+    def test_stash_only_named_paths_and_keep_the_index(self):
+        self.git("add", "src/look.css")
+        before = self.state()
+        import small
+        with self.assertRaisesRegex(small.Which, "staged"):
+            self.ask("stash", files=["cart.py"], message="Friday")
+        self.assertEqual(before, self.state())
+        self.assertEqual([], self.cards)
+        self.git("reset", "-q", "HEAD", "--", "src/look.css")
+        before = self.state()
+        self.ask("stash", files=["cart.py"], message="Friday")
+        self.assertEqual("src/cart.py\n", self.git("diff", "--name-only", "HEAD", "stash"))
+        self.assertIn("Friday", self.git("stash", "list"))
+        self.assertEqual((self.root / "src/cart.py").read_text(), CART)
+        self.assertIn("TAX = 7", self.git("show", "stash:src/cart.py"))
+        self.assertTrue((self.root / "ideas.txt").exists())
+        self.ask("pop", message="Friday")
+        self.assertEqual(before, self.state())
+
+    def test_stash_and_pop_restore_staged_and_untracked(self):
+        self.git("add", "src/look.css")
+        self.put("src/look.css", "body { color: orange }\n")
+        before = self.state()
+        self.ask("stash", new=True, message="paint")
+        self.assertEqual("", self.git("status", "--porcelain"))
+        self.ask("pop", message="paint")
+        self.assertEqual(before, self.state())
+        self.assertEqual("body { color: blue }\n", self.git("show", ":src/look.css"))
+
+    def test_stash_new_files_only_by_request(self):
+        before = self.state()
+        with self.assertRaises(Trouble):
+            self.ask("stash", files=[])
+        self.assertEqual(before, self.state())
+        self.assertEqual([], self.cards)
+        self.ask("stash", files=["ideas.txt"], message="Scratch")
+        self.assertEqual(self.git("show", "stash^3:ideas.txt"), "stickers\n")
+        self.assertFalse((self.root / "ideas.txt").exists())
+        self.assertIn("TAX", (self.root / "src/cart.py").read_text())
+        self.assertTrue((self.root / ".env").is_file())
+
+    def test_stash_without_a_path_does_not_sweep_up_a_named_edit(self):
+        before = self.state()
+        self.host.order = "stash just the cart.py changes"
+        self.assertRaises(Trouble, self.ask, "stash")
+        self.assertEqual((before, []), (self.state(), self.cards))
+
+    def test_stash_no_and_stale_selection(self):
+        before = self.state()
+        self.yes = False
+        with self.assertRaises(Declined):
+            self.ask("stash", files=["ideas.txt"])
+        self.assertEqual(before, self.state())
+        self.host.approve = lambda *a: self.put("ideas.txt", "more work\n") is None
+        self.assertRaises(Trouble, self.ask, "stash", files=["ideas.txt"])
+        self.assertEqual("", self.git("stash", "list"))
+        self.assertEqual("more work\n", (self.root / "ideas.txt").read_text())
+
+    def test_branch_creation_and_switch_are_different_orders(self):
+        before = self.state()
+        self.ask("new", branch="seasonal")
+        self.assertEqual(self.git("branch", "--show-current"), "main\n")
+        self.assertEqual(self.git("rev-parse", "seasonal"), before[1])
+        self.assertEqual(before, self.state())
+        self.ask("switch", branch="seasonal")
+        self.assertEqual(self.git("branch", "--show-current"), "seasonal\n")
+        self.assertEqual(before, self.state())
+        self.host.order = "create a branch named shipping and switch to it"
+        self.ask("new", branch="shipping", switch=True)
+        self.assertEqual(self.git("branch", "--show-current"), "shipping\n")
+        self.assertEqual(before, self.state())
+
+    def test_unsaved_file_stays_when_switching_or_stashing(self):
+        self.git("branch", "winter", "HEAD~1")
+        self.titles = [(1, 2, "● README.md - shop - Visual Studio Code")]
+        self.assertRaises(Trouble, self.ask, "switch", branch="winter")
+        self.titles = [(1, 2, "● cart.py - shop - Visual Studio Code")]
+        self.assertRaises(Trouble, self.ask, "stash", files=["cart.py"])
+        self.assertEqual(self.cards, [])
+        self.assertEqual(self.git("branch", "--show-current"), "main\n")
+        self.assertEqual(self.git("stash", "list"), "")
+
+    def test_switch_does_not_overwrite_open_changes(self):
+        self.git("branch", "winter", "HEAD~1")
+        self.put("README.md", "more\n")
+        before = self.state()
+        self.assertRaises(Trouble, self.ask, "switch", branch="winter")
+        self.assertEqual(before, self.state())
+        self.assertEqual("main\n", self.git("branch", "--show-current"))
+
+    def test_restart_shows_the_whole_line_and_folder_before_either_step(self):
+        term = Fake(lines=[r"PS C:\my shop> npm run dev", "listening"], at=1, before="")
+        w = Fake(app="WindowsTerminal.exe", at={"window_id": 43}, title="PowerShell", read=lambda: None)
+        pilot = Fake(approve=self.approve, act=self.fail)
+        self.yes = False
+        proc = Fake(parents=lambda: [], ppid=lambda: 30, cwd=lambda: r"C:\my shop", cmdline=lambda: ["node", r"C:\npm\npm-cli.js", "run", "dev"])
+        with patch.object(native, "kind", return_value="CASCADIA_HOSTING_WINDOW_CLASS"), \
+                patch.object(frontterm, "session", return_value=((30, 14, "powershell"), (31, 15, "node"))), \
+                patch.object(frontterm.psutil, "Process", return_value=proc), patch.object(frontterm, "shown", return_value=term):
+            self.assertRaises(Declined, frontterm.restart, pilot, w)
+            self.assertEqual(len(self.cards), 1)
+            for text in ("Ctrl+C", "npm run dev", "run", r"C:\my shop"):
+                self.assertIn(text, self.cards[0])
+            term.lines[0] = r"PS C:\other> npm run dev"
+            self.assertRaises(RuntimeError, frontterm.restart, pilot, w)
+            term.lines[0] = r"PS C:\my shop> npm run build"
+            self.assertRaises(RuntimeError, frontterm.restart, pilot, w)
+            self.assertEqual(len(self.cards), 1)
+
     def test_last_commit(self):
         self.assertEqual("done", self.ask("undo").status)
         self.assertEqual("Start the shop\n", self.git("log", "--format=%s")); self.assertTrue((self.root / "README.md").exists())

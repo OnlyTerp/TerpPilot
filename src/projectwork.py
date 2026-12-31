@@ -226,8 +226,8 @@ class Projectwork:
         (dict(do="project", act="discard", files=["src/cart.py"]), 'Undo, throw away, revert, reset changes that are not committed, back to how it was. "files":"all" for all his uncommitted changes'),
         (dict(do="project", act="unstage", files=["src/cart.py"]), 'Out of the staged ones; the changes stay. Or "all"'),
         (dict(do="project", act="undo"), "Take the last commit back; what was in it stays in the files"),
-        (dict(do="project", act="switch", branch="feature/login"), '"new" makes that branch'),
-        (dict(do="project", act="stash"), '"pop" brings it back, or with "file" one that was discarded'),
+        (dict(do="project", act="switch", branch="feature/login"), '"new" creates without switching; "switch":true only if he wants both'),
+        (dict(do="project", act="stash"), 'Tracked changes. "files":["cart.py"] for just those, "new":true to include untracked, "message" for a name. "pop" brings it back; "file" for a discarded file'),
         (dict(do="project", act="commit", message="Fix the login"), 'His message, or "own":true. "staged":true for only those'),
         (dict(do="project", act="delete", files=["old"]), "Into the Recycle Bin, never with a command. files: as he calls them, also without the ending. It looks for them itself, so do not ask first"),
         (dict(do="project", act="restart"), "Stops the server in the terminal in front and starts it again with the same command"),
@@ -546,9 +546,136 @@ class Projectwork:
             raise Declined(str(got) or "Okay, I left it as it was.")
         return got
 
+    @staticmethod
+    def saved(paths):
+        """Ask once for the list of dirty editor titles, not once per file of a branch."""
+        dirty = [t.casefold() for _, _, t in native.titles() if re.search(r"[●•]|^\*", t)]
+        if dirty:
+            for path in paths:
+                name = re.escape(path.rpartition("/")[2].casefold())
+                if any(re.search(rf"(?<![\w.-]){name}(?![\w-])", t) for t in dirty):
+                    raise Trouble(f"{path} has changes in an editor that are not saved. Save or close it there first")
+
+    def stash(self, addon, repo, step):
+        s, words, tool = addon.ready(repo), lent("git", "names"), lent("git", "tool")
+        if not s.head:
+            raise Trouble("Git needs a commit before it can stash changes")
+        said = step.get("files", step.get("file", "all"))
+        all_files = isinstance(said, str) and said.strip().casefold() in ("all", "everything", "*", ".")
+        order = getattr(self.host, "order", "") or ""
+        if all_files and any(re.search(rf"(?i)(?<![\w.-]){re.escape(f.path.rpartition('/')[2])}(?![\w-])", order) for f in s.files):
+            raise Trouble("He named a file. Say which changes to stash in files")
+        paths = self.meant(addon, s, said, [f.path for f in s.files if not all_files or not f.new or step.get("new") is True])
+        if not paths:
+            raise Trouble("Nothing to stash. To include new files, say so")
+        selected = set(paths)
+        if any(f.staged != "." and f.path not in selected for f in s.files):
+            # Even with a pathspec Git puts the entire index into the stash.
+            import small
+            raise small.Which("Git would include other staged changes too, so I left them alone. Stash everything instead?")
+        if any(f.staged == "D" and os.path.lexists(os.path.join(repo.top, f.path)) for f in s.files if f.path in selected):
+            raise Trouble("A staged deletion still has a copy in the folder. I left it alone")
+        message = str(step.get("message") or "")
+        if words.tidy(message, 60) != message or any(not words.honest(p) or p.endswith("/") for p in paths):
+            raise Trouble("I cannot show all those names clearly enough to ask")
+        self.saved(paths)
+        new = [f.path for f in s.files if f.new and f.path in selected]
+        what = f"Stash {words.some(paths)} in {repo.name}" + (f' as "{message}"' if message else "")
+        if new:
+            what += f", including {words.count(len(new), 'new file')}"
+        item = ", ".join(map(words.sure, paths))
+        if len(item) > 6000:
+            raise Trouble("There are too many files to show. Choose fewer at once")
+        if not addon.ask(what + tool.code(repo, "stash"), item):
+            raise Declined("Nothing was stashed.")
+        addon.still(repo, s)
+        self.saved(paths)
+        addon.put_away(repo, message, *(["--include-untracked"] if new else []), "--", *paths)
+        if any(f.path in selected for f in addon.state(repo).files):
+            return Outcome("unsure", "Git made the stash, but some changes remain. Check the folder before popping it.")
+        return Outcome("done", f"Stashed {words.some(paths)}. Say pop the stash to bring the changes back.", "new Git stash and selected changes gone")
+
+    def pop(self, addon, repo, step, window):
+        """Ask Git to restore both versions of a partly staged file, not just the working copy."""
+        words, tool = lent("git", "names"), lent("git", "tool")
+        s, entries = addon.ready(repo), addon.stash_list(repo)
+        if not entries or step.get("file"):
+            return addon.pop(repo, step, window)
+        n = words.number(step.get("n", 1))
+        if step.get("message"):
+            message = addon.pick(str(step["message"]), [label for _, label, _ in entries], "stash")
+            n = next(i for i, (_, label, _) in enumerate(entries, 1) if label == message)
+        if not n or not 1 <= n <= len(entries):
+            raise Trouble("There is no such stash")
+        sha, label, when = entries[n - 1]
+        if label.startswith(lent("git", "addon").OURS):
+            return addon.pop(repo, step, window)
+        changes = addon.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha + "^1", sha, "--").parts()
+        if len(addon.look(repo, "rev-list", "--parents", "-1", sha).text.split()) == 4:
+            changes.extend(addon.look(repo, "ls-tree", "-r", "--name-only", "-z", sha + "^3").parts())
+        self.saved(changes)
+        if not addon.ask(f'Pop "{words.tidy(label, 60)}" from {words.tidy(when, 30)} into {repo.name} on {s.branch or "this commit"}, restoring staged changes too' + tool.code(repo, "stash")):
+            raise Declined("It stays in the stash.")
+        addon.still(repo, s)
+        self.saved(changes)
+        if [e[0] for e in addon.stash_list(repo)] != [e[0] for e in entries]:
+            raise Trouble("The stash changed while I was asking")
+        r = addon.git.run(repo, "stash", "pop", "--index", "--quiet", f"stash@{{{n - 1}}}", look=False, wait=tool.CHANGE)
+        if r.code or sha in [e[0] for e in addon.stash_list(repo)]:
+            return Outcome("unsure", "Git could not finish restoring the changes. Check the folder and stash before trying again.")
+        return Outcome("done", "Restored the stash, including what was staged.", "Git restored the index and removed the stash")
+
+    def branch(self, addon, repo, step, window):
+        words, tool = lent("git", "names"), lent("git", "tool")
+        if step.get("switch") is True:
+            return addon.new(repo, step, window)
+        s = addon.ready(repo)
+        name = words.branch(addon.named_branch(repo, step, "should I make"))
+        if (not s.head or not words.honest(name) or len(name) > 100 or name.startswith("-") or name.upper() == "HEAD"
+                or addon.git.run(repo, "check-ref-format", "refs/heads/" + name).code or name.casefold() in map(str.casefold, addon.refs(repo))):
+            raise Trouble("Choose a valid new branch name and an existing commit")
+        if not addon.ask(f"Make {words.sure(name)} in {repo.name} from {s.branch or 'this commit'} without switching" + tool.code(repo, "branch")):
+            raise Declined("No branch was made.")
+        addon.still(repo, s)
+        addon.look(repo, "branch", "--no-track", name, s.head, look=False, wait=tool.CHANGE)
+        if addon.refs(repo).get(name, ("", ""))[1] != s.head or addon.state(repo).branch != s.branch:
+            return Outcome("unsure", "I couldn't verify the new branch. Check the branches.")
+        return Outcome("done", f"Created {name} without switching.", "new branch points to the same commit and HEAD stayed put")
+
+    def switch(self, addon, repo, step):
+        s, refs, tool = addon.ready(repo), addon.refs(repo), lent("git", "tool")
+        name = addon.pick(addon.named_branch(repo, step, "should I switch to"), refs, "branch")
+        if name == s.branch:
+            return Outcome("nothing", f"You are on {name} already.")
+        ref, sha, _ = refs[name]
+        far = ref.startswith("refs/remotes/")
+        short = ref[13:].partition("/")[2] if far else name
+        changed = addon.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", s.head, sha, "--").parts()
+        self.saved(changed)
+        if set(changed).intersection(f.path for f in s.files):
+            raise Trouble("Switching would affect your open changes. Stash or commit them first")
+        files = f". Your {len(s.files)} changed files come along" if s.files else ""
+        if not addon.ask(f"Switch {repo.name} from {s.branch or 'this commit'} to {lent('git', 'names').sure(name)}{files}" + tool.code(repo, "switch", True)):
+            raise Declined("Nothing was switched.")
+        addon.still(repo, s)
+        self.saved(changed)
+        if addon.look(repo, "rev-parse", "--verify", ref).text != sha:
+            raise Trouble("The target branch changed while I was asking")
+        return addon.moved(repo, s, short, "switch", "--quiet", "--no-overwrite-ignore", *(["--track=direct", "-c", short, ref] if far else ["--no-guess", short]))
+
     def other(self, act, root, step, window):
         addon, repo = self.borrowed(root)
-        got = self.settled(getattr(addon, act)(repo, {k: step[k] for k in ("branch", "name", "message", "own", "staged", "include", "new", "file", "n") if k in step}, window), act)
+        if act == "stash":
+            back = self.stash(addon, repo, step)
+        elif act == "pop":
+            back = self.pop(addon, repo, step, window)
+        elif act == "switch":
+            back = self.switch(addon, repo, step)
+        elif act == "new":
+            back = self.branch(addon, repo, step, window)
+        else:
+            back = getattr(addon, act)(repo, {k: step[k] for k in ("message", "own", "staged", "include") if k in step}, window)
+        got = self.settled(back, act)
         if got.status in ("done", "unsure"):
             undo.note(self.host, "other", f"{got} I can't take that back by itself.", place=str(root))
         return got
