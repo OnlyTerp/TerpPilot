@@ -201,11 +201,14 @@ func chip_text(x: float, text: String, width: float) -> float:
 	Art.words(bar, text, Vector2(x + 13, 39), 18)
 	return next
 
+var tight := 1.0
+
 func _paint():
 	if game.state == "title":
 		_paint_title()
 		return
 	var x := 14.0
+	bar.draw_set_transform(Vector2(0, 32 * (1 - tight)), 0, Vector2.ONE * tight)          # many counters: all of them smaller
 	if game.lives > 0 and game.options.get("bar") and game.world.get("hearts") != false:
 		var next := chip(x, 168)
 		Art.figure(bar, "heart", "red", Vector2(x + 24, 32), 11)
@@ -259,6 +262,8 @@ func _paint():
 		Art.figure(bar, "star", "gold", Vector2(x + 24, 32), 12)
 		Art.words(bar, str(game.stars), Vector2(x + 46, 39), 20)
 		x = next
+	bar.draw_set_transform(Vector2.ZERO)
+	var left_over := x
 	var right := 946.0
 	if game.goal.get("kind") != "clicks":
 		var text := "Score %d" % game.score
@@ -277,6 +282,7 @@ func _paint():
 		spots[press[0]] = [spot, press[1]]
 		Art.plate(bar, spot, Color("4a5fa8"), 12, 2, Art.GOLD)
 		Art.words(bar, press[0], Vector2(right, 39), 17, Art.PAPER, wide_)
+	tight = clampf((right - 8) / left_over, .55, 1)
 	if game.options.get("map") and game.state in ["play", "talk"]:
 		_paint_map()
 	if game.options.get("mascot") and game.state == "play":

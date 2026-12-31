@@ -20,8 +20,8 @@ FLEES = r'avoid\w*|dodg\w*|evad\w*|escap\w*|watch\w* out(?: for)?|steer\w* aroun
 GOES = r'walk\w*|sneak\w*|creep\w*|tiptoe\w*|prowl\w*|slink\w*|runs?|running (?:through|across|around|along|over)|explor\w*|wander\w*|moves?|moving (?:through|across|around|along|over)|travel\w*|roam\w*|go|goes|going|cross\w*|adventur\w*|journey\w*|navigat\w*'
 
 
-def nouns(plan, proof):
-    """{word: the line that shows it} for every figure that is drawn as just the thing that the word says."""
+def figures(plan, proof):
+    """[(name, look and colour, what it is for)] of all that is really drawn."""
     rows = [(plan['hero'], 'the hero')]
     walks = plan['kind'] in gameplan.WALKS
     if walks:
@@ -47,8 +47,41 @@ def nouns(plan, proof):
         rows.append((dict(name=plan.floor_name, look=plan['ground']['figure'], tint=''), 'to stand on'))
     if 'pile' in (proof.get('seen') or {}):
         rows.append((plan.parts['pile'], 'the heap'))
+    return rows
+
+
+# A figure that stands for a whole family: a corgi drawn as a dog is a corgi
+FAMILY = set('person kid girl guard dog cat bird fish flower tree crate chest gem coin cup rock car house book ball candy fire leaf zombie robot'.split())
+# Words for what many things may stand for, or for a place
+LOOSE = set('floe rooftop roof hill city stand tower mountain snow water wind gust wall escape pollen fruit topping crumb sprinkle seed nut treat fare donation block present gift beetle scroll pit machine blast pile heap light flashlight laser bottom top ship driver rider pattern village drop oxygen fuel nitro window tree-trunk auto-clicker clicker'.split())
+UNSEEN = re.compile(r'\b(?:boosts?|powers?|power-?ups?|pads?|upgrades?|doors?|exits?|gates?|finish|goals?|counters?|shields?|points?|checkpoints?|platforms?|hints?|keys?|keycards?|cards?|speed|jump|sound|platform)\b')
+
+
+def unlike(names, plan, proof):
+    """[(his word, the figure it got)] where the figure is of another thing: a sled that looks like a skateboard."""
     out = {}
-    for row, use in rows:
+    said = ' '.join(names).casefold()
+    for row, _ in figures(plan, proof):
+        name, look = str(row['name']).casefold(), row['look']
+        nouns_ = [gamelooks.singular(w) for w in re.findall(r'[a-z]+', name)]
+        if not nouns_ or not re.search(rf'\b{re.escape(nouns_[-1])}', said) or UNSEEN.search(name) or nouns_[-1] in gamelooks.VAGUE | LOOSE:
+            continue
+        if SHOWN_AS.get(look) in nouns_:
+            continue
+        own = {gamelooks.singular(w) for w in re.findall(r'[a-z]+', look)} | {look}
+        if own & {*nouns_, ''.join(nouns_), ''.join(nouns_[-2:])} or SAME.get(nouns_[-1]) == look or SAME.get(name) == look or look in FAMILY and gamelooks.known(nouns_[-1]) == look or look in ('person', 'kid', 'girl') and not gamelooks.known(name):
+            continue
+        out.setdefault(name, SHOWN_AS.get(look, look))
+    return list(out.items())
+
+
+SHOWN_AS = {'finishflag': 'flag', 'icecream': 'ice cream', 'icecube': 'ice cube', 'paperplane': 'paper plane', 'hoop': 'ring', 'person': 'person'}
+
+
+def nouns(plan, proof):
+    """{word: the line that shows it} for every figure that is drawn as just the thing that the word says."""
+    out = {}
+    for row, use in figures(plan, proof):
         look, tint = row['look'], row.get('tint') or ''
         out.setdefault(look, (row['name'], use, look, tint))
         for word, figure in [*SAME.items(), ('ship', 'rocket'), ('ship', 'boat'), ('spaceship', 'rocket'), ('rocket', 'spaceship')]:
