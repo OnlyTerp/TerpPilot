@@ -244,6 +244,38 @@ class Plans(unittest.TestCase):
         self.assertEqual(gamelooks.look('arrow', 'lily pad')[0], 'leaf')
 
 
+class Undoing(unittest.TestCase):
+    def changed(self, more):
+        """A changed game with something beside it: undo it, and say what is there then."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            path, old, backs = root / 'Fox', root / 'before' / 'Fox', []
+            files = {'game.gd': 'extends Node\n', 'Fox.tscn': '[gd_scene]\n'}
+            old.parent.mkdir()
+            gamebuild.write(path, files)
+            gamebuild.write(old, {'game.gd': 'extends Node2D\n'})
+            (path / 'game.gd.uid').write_text('uid://c1x2y3\n')            # Godot's own
+            for name, text in more.items():
+                (path / name).parent.mkdir(parents=True, exist_ok=True)
+                (path / name).write_text(text)
+            host = Box(terppilot=Box(past=Box(add=lambda kind, what, back: backs.append(back))))
+            gamebuild.swapped(host, path, files, old)
+            try:
+                backs[0]()
+            except undo.Left:
+                self.assertEqual({n: (path / n).read_text() for n in more}, more)
+                return 'left'
+            return (path / 'game.gd').read_text()
+
+    def test_undo_takes_back_a_change_godot_only_numbered(self):
+        self.assertEqual(self.changed({}), 'extends Node2D\n')
+
+    def test_undo_never_takes_a_file_of_his_with_it(self):
+        for more in ({'archives.import/notes.txt': 'my notes'}, {'art.png.import': '[remap]'}, {'player.gd.uid': 'uid://abc\n'}, {'game.gd.uid': 'remember: jump higher'}, {'Fox.tscn.uid': 'uid://abc\n'}):
+            with self.subTest(more=more):
+                self.assertEqual(self.changed(more), 'left')
+
+
 class Rules(unittest.TestCase):
     """New code from the brain: only the short list of words."""
     GOOD = 'var on := 0.0\nfunc tick(delta):\n\ton = maxf(0.0, on - delta)\n\tif pressed("Q"):\n\t\ton = 1.0\n\t\tpush(Vector2(0, -600))\n\t\tdone()\nfunc paint():\n\tif on > 0:\n\t\tline(hero(), hero() - Vector2(0, 90), "brown", 4)'

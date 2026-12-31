@@ -504,10 +504,17 @@ def proof_of(root, fault, code):
     return proof
 
 
+def own_uid(file, files):
+    """The number that Godot lays beside each script of the game. Everything else that ends like it is his."""
+    if file.suffix != '.uid' or file.stem not in files or not file.stem.endswith(('.gd', '.gdshader')) or file.is_symlink() or not file.is_file() or file.stat().st_size > 64:
+        return False
+    return bool(re.fullmatch(rb'uid://[a-z0-9]+\r?\n?', file.read_bytes()))
+
+
 def same(path, files):
     """Is this folder still just what was put there?"""
     try:
-        if path.is_symlink() or path.resolve() != path or {f.name for f in path.iterdir() if f.suffix != '.uid' and f.suffix != '.import'} != files.keys():
+        if path.is_symlink() or path.resolve() != path or {f.name for f in path.iterdir() if not own_uid(f, files)} != files.keys():
             return False
         return all(not (path / name).is_symlink() and (path / name).read_bytes() == text.encode() for name, text in files.items())
     except OSError:
@@ -555,6 +562,9 @@ def swapped(host, path, files, old, again=lambda: None):
             raise undo.Left(f'{path.name} was changed since, so it stays as it is')
         gone = path.with_name(f'.{path.name}-gone')
         path.rename(gone)
+        if not same(gone, files):           # he saved something in there at this very moment
+            gone.rename(path)
+            raise undo.Left(f'{path.name} was changed since, so it stays as it is')
         shutil.copytree(old, path)
         shutil.rmtree(gone, ignore_errors=True)
         try:
