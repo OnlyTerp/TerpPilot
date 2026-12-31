@@ -248,9 +248,11 @@ class Menuing:
         m = NTH_ONE.fullmatch(t)
         if (below or m and m["verb"] in ("open", None) and " " in t) and not (self.now and self.now.kind != "rows") and not self.host.terppilot.open:
             app = str(window.app).casefold()
+            kind = re.search(r"\b(?:(message|mail|email)|(file|folder|photo|picture)|song)\b", t)       # "the last email" is none of a list of customers, and the next song is the player's
+            fits = not kind or (app in ("outlook.exe", "olk.exe", "thunderbird.exe") or on_page(window) if kind[1] else kind[2] and app in ("explorer.exe", "robloxstudiobeta.exe", "devenv.exe"))
             mail = on_page(window) and re.search(r"(?i)://(?:mail\.google|outlook\.(?:office|live|office365)|mail\.yahoo)\.", window.url)
             direct = not on_page(window) and (t.startswith("open ") or app in ("explorer.exe", "robloxstudiobeta.exe", "devenv.exe", "outlook.exe", "olk.exe", "thunderbird.exe"))
-            if (mail or direct) and rows():
+            if fits and (mail or direct) and rows():
                 return do("open", below=True) if below else do("open", n=ORD[m["nth"]] if m["nth"] else number(m["n"]))
         if SHOWN.fullmatch(t):
             return do("list") if rows() else None

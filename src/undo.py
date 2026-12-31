@@ -199,6 +199,7 @@ class Past:
         self.going, self.who, self.names, self.asked = (None, 0), "", {}, None        # the routine that runs and its request; which program works right now, and which requests were a program's; what he was asked: when, the step, whose
 
         self.store, self.host, self.link, self.problem = None, None, "", False
+        self.wiped = None               # the request in which he had something forgotten: of that one nothing goes to the disk again
 
     def attach(self, host):
         """At startup, rehydrate the same deeds, not a second list of jobs."""
@@ -221,7 +222,7 @@ class Past:
             self.done.append(d)
 
     def save(self, d):
-        if self.store:
+        if self.store and d.job != self.wiped:
             try:
                 self.store.save(d, self.names.get(d.job, ""))
             except OSError:
@@ -232,6 +233,7 @@ class Past:
             self.done = [d for d in self.done if d.at < since]
             self.asked, self.report, self.hint = None, None, ""
             self.names = {j: name for j, name in self.names.items() if any(d.job == j for d in self.done)}
+            self.wiped = self.job
             if self.store:
                 self.store.clear(since)
                 self.problem = False

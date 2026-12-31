@@ -632,7 +632,7 @@ class Parts:
             if (walk not in clips or not re.fullmatch(r"[\w-]{1,64}", walk) or not (named or unique_walk)
                     or re.search(r"(?i)\b(?:never|do not|don't|without|not) (?:play|bind|use|on|when|while)", order)):
                 raise Trouble("Name one clip to play on W")
-            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model" + ":\n" + source) is not True:
+            if self.host.approve(f"Play {walk} on W in {look['scene']}", f"Save this input script in the project and attach it only to the new model:\n{source}") is not True:
                 raise pc.Declined("I left the game alone")
             if order != self.direct_order() or self.halt:
                 raise Trouble("The request changed before import")

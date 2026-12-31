@@ -7261,6 +7261,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         order = getattr(self.host, "order", "") or ""
         if order and (len(order) > 4000 or reflex.plain(reflex.smooth(order)) != text):
             return  # The planner split a longer order. Do not dispatch a fragment.
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
+        if isinstance(goal, str) and len(parts := tongue.parts(goal)) > 1 and raw.strip() in [x.strip() for x in parts]:
+            return  # Nor one that was cut off here: "and open Chrome" can be the agent's work or his own
         hermes, t3 = CALLED["hermes"], CALLED["t3"]
         m = native_address(raw)
         if not m:
