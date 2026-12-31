@@ -295,6 +295,10 @@ def text(d):
     check("deleting words is asked", lambda: refuses(lambda: d.doc(yes=False, change="Call the van", to="")) is True and d.host.asked[0] == ("Delete these words", "Call the van"))
     check('"make this a heading": the paragraph with the cursor', lambda: d.say("make this a heading") == dict(do="doc", look={"as": "heading 1"}, quiet=True) and d.styles()[3] == "Heading 1" or d.styles(), 400)
     check('"make this bold" with nothing marked is for the model', lambda: d.o.quick("make this bold", d.window) is None)
+    if d.app(lambda a: hasattr(a, "stretches")):          # the stand-in has no pieces of a paragraph
+        sizes = lambda: d.app(lambda a: [x.CharHeight for x in a.stretches(a.doc.getText())]); had = sizes()
+        check("bigger without a number is one step, each stretch from its own size", lambda: d.doc(look=dict(size="bigger"), on="all") and len(had) > 0 and sizes() == [office.stepped(x, "bigger") for x in had] and sizes() != had)
+        check("smaller goes back again", lambda: d.doc(look=dict(size="smaller"), on="all") and sizes() == had)
     check("bold on certain words, and the next paragraph is not bold", lambda: d.doc(look=dict(bold=True), on="Call the van") and d.bold() is True and d.doc(add="Pay the van.") and d.bold() is False)
     check("he types something: undo refuses instead of taking his words", lambda: d.typed(" MINE") or refuses(d.undo, says="cannot take that back"))
     check("text goes to the start and the end", lambda: d.doc(add="A note\nand another", at="start") and d.doc(add="The end", at="end") and [d.app(lambda a: a.text())[i] for i in (0, 1, -1)] == ["A note", "and another", "The end"] or d.app(lambda a: a.text()))

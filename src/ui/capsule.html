@@ -557,7 +557,8 @@ function on(m){counted(m);
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();comes();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
  case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page||m.fix)withAid(m.text,m.page||m.fix);say(m.text,'','quiet')}break;
- case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
+ case'hold':{if(m.offer&&(typing||cur)){send({t:'later',of:m.of});break}       // he is about to write: an offer that he did not ask for does not take the keyboard from him
+  byItself=!!m.offer;const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   withdrawType();
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   if(!holding||!m.again&&!m.quick)comes();holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
@@ -585,7 +586,7 @@ const cells=x=>{const n=x.indexOf(': ')+2;return n>1?[x.slice(0,n),x.slice(n)]:[
 function boxed(rows){const out=[];for(const[a,b]of rows)if(b){if(out.length)out.push('\n');if(a){const e=document.createElement('span');e.textContent=a;out.push(e)}out.push(b)}$('item').replaceChildren(...out)}
 /* 'Send "text" in the box' reads better as a question with the text under it */
 function quoted(what){const m=/"([\s\S]*)"(.*)$/.exec(what);return m&&(m[1].length>40||!m[2])?m[1]:''}      // long text, or what goes out, gets the box of its own; nothing he says yes to is left out
-function head(what,gap='this'){const q=quoted(what);return (q?what.replace('"'+q+'"',what.endsWith('"')?'':gap):what).trim().replace(/:$/,'')+'?'}
+function head(what,gap='this'){const q=quoted(what);return (q?what.replace('"'+q+'"',what.endsWith('"')?'':gap):what).trim().replace(/[:?]$/,'')+'?'}
 /* ---- his agents ----------------------------------------------------------------------------------------------------
    A box over the bar while something is new, then one dot on it. Opened: who, what he asked, all of the answer, and a line to write back.
    All of it lives in this page's memory only. */
@@ -774,7 +775,8 @@ function keepIt(t){if(/(?:webcals?|https?):\S*(?:\.ics\b|\/ical\/|\/published\/2
 function grab(el){clearTimeout(leaving);leaving=0;gone=false;Promise.resolve(host.typing(true)).then(()=>setTimeout(()=>el.focus(),30))}
 /* The keyboard goes back once every key is up: an Enter held a little too long would otherwise land in the chat he was in. */
 function back(){clearTimeout(leaving);leaving=0;gone=true;if(over==='tab')over=false;if(down.size)leaving=setTimeout(()=>{down.clear();back()},1200);else host.typing(false)}
-function byKey(){const here=has();if(holding){const on=!(here&&keys);aim(on);if(!on)back()}else write(!(typing&&here&&!cur))}
+function byKey(){const here=has();if(holding&&byItself){send({t:'later',of:of_});holding=keys=false;mark();return write(true)}       // the key to write means writing: the offer goes, and is put again when a request of his needs it
+ if(holding){const on=!(here&&keys);aim(on);if(!on)back()}else write(!(typing&&here&&!cur))}
 /* The question gets the keyboard, or only says how it can. hand: a video or a call is on, and a spoken yes may be theirs. Beside a screen reader it may be that one's, and it is told the keys either way */
 let manual=false;
 const HOW={key:()=>'Press '+A.press+' when your answer is marked',rest:()=>'Rest the mouse on your answer',buttons:()=>'\u2066'+(keys||!writeKey?'':writeKey+' → ')+answerKeys+'\u2069'};
@@ -803,7 +805,7 @@ addEventListener('pointerdown',e=>{if(cur&&!e.target.closest('#card'))close()});
 /* ---- a yes without aiming --------------------------------------------------------------------------------------------
    One key: No is marked first, then Yes, then No again, each for as long as he chose, and the key gives the marked one. Yes counts only once it has been
    marked for a third of a second: a press that was meant for No comes a little late. Nobody answers for him: without a press it goes on and on. */
-let of_='',dwell='',lit=null,litAt=0,turnOver=0;
+let of_='',byItself=false,dwell='',lit=null,litAt=0,turnOver=0;
 function mark(to='no',more=700){clearTimeout(turnOver);lit=holding&&A.answer==='key'?to:null;litAt=now();for(const b of['yes','no'])$(b).classList.toggle('marked',lit===b);if(lit)turnOver=setTimeout(()=>mark(lit==='no'?'yes':'no',0),1000*A.pace+more)}
 function pick(){if(!holding||!lit||tooSoon()||lit==='yes'&&now()-litAt<330)return;const yes=lit==='yes';clearTimeout(turnOver);lit=null;send({t:'answer',yes,of:of_})}
 /* The mouse that rests on a button presses it. Not where it lay already when the question came up, not where the bar has moved under it, and not twice without leaving:

@@ -8,12 +8,24 @@ import re
 
 import borrow
 import deaf
+import openfile
 import pc
 
 PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")           # not PyCharm: it moves the indent, and in Python that is the code
 SETS_INDENT = re.compile(r"(?i)(?:devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")        # these move what is pasted to the depth of its new place
 UNDONE = "the editor did not take the text exactly, so I took it out again. The file is as it was"
 LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
+
+
+def code(window, row):
+    """Is this the box of the code in VS Code or an editor made from it?"""
+    return bool(row) and openfile.fits(window) and window.monaco(row)
+
+
+def unseen(window):
+    """The cursor is in the code, and VS Code tells no other program so."""
+    box = openfile.fits(window) and openfile.box(window)
+    return box if box and box.get("unseen") and box["focused"] else None
 
 
 def fits(window):
@@ -54,6 +66,12 @@ def put(me, window, text):
         nonlocal ms
         me.check()
         me.person_working(window)
+        if hasattr(window, "tap"):              # VS Code
+            from pilot import Stop              # it imports this
+            try:
+                return window.chord(keys)
+            except Stop as e:
+                raise pc.Trouble(str(e))
         r = me.shortcut(keys, window) if "+" in keys else me.send(window, "press_key", **window.at, key=keys)
         ms += r.get("ms") or 0
         if not r["ok"]:
@@ -71,6 +89,8 @@ def put(me, window, text):
             finally:
                 key("right")
         try:
+            if hasattr(window, "tap") and (marked := copy()) and marked.count("\n") > 4 * text.count("\n") + 4 and (file := openfile.of(window)) and marked.strip() == file.text.strip():
+                return dict(ok=False, ms=round(ms, 1), text="all of the file is marked, and this text would have taken its place, so nothing was typed. Press left, and mark only what goes")
             if copy() is None and before() is None:         # a marked text or a line comes with the first one. An empty line, only with the second
                 return None
         except pc.Trouble:

@@ -24,6 +24,8 @@ class File:
     def __init__(self, name, path, shown, row):
         self.name, self.path, self.shown, self.row = name, path, shown, row
         self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
+        self.marks = False                      # the status bar says that something is marked
+        self.blind = False                      # VS Code shows its text to other programs only where it takes one of them for a screen reader
 
     def state(self):
         said = f'The open file is {self.path or self.name}'
@@ -37,7 +39,7 @@ class File:
         if self.whole:
             return ""
         if self.saved is False and self.path and self.text != self.shown:
-            return f"{self.name} has unsaved changes, and VS Code shows me only the part around the cursor, so the rest is from the saved copy."
+            return f"{self.name} has unsaved changes, and VS Code shows me {'none of its text, so this is' if self.blind else 'only the part around the cursor, so the rest is'} from the saved copy."
         return f"I could only read the part of {self.name} around the cursor."
 
     def numbered(self, first=1, last=None):
@@ -48,6 +50,24 @@ class File:
 def private(name):
     from playtest import SECRET
     return bool(name and SECRET.search(name))
+
+
+# What another agent, git or the editor itself takes for orders. A change in one of these is always shown first
+STEERS = re.compile(r"(?i)(?:^|[\\/])(?:(?:agents|claude|gemini|copilot-instructions|conventions|skill)(?:\.\w+)?\.md|\.(?:cursor|windsurf|cline|goose|aider)\w*(?:\.\w+)*|\.?mcp\.json|"
+                    r"\.(?:github|vscode|claude|codex|cursor|gemini|opencode|omp|windsurf|agents?|devcontainer|husky|githooks|git)[\\/].+|(?:hooks|skills)[\\/].+)$")
+
+
+def steers(window):
+    """The path of the open file, if it is one that tells agents or tools what to do. "" for any other."""
+    import page
+    row = box(window)
+    if not row:
+        return ""
+    try:
+        path = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])[0] or its_name(row)
+    except (page.comtypes.COMError, AttributeError):
+        path = its_name(row)
+    return path if STEERS.search(path) else ""
 
 
 def fits(window):
@@ -84,8 +104,28 @@ def box(window):
     """The box of the code that he is in. When the cursor is in the terminal or the list of files, it is the only one there is."""
     if not fits(window):
         return None
-    boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
-    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)] or unseen(window)
+    row = next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+    if row and not row.get("unseen"):
+        import page
+        if (row.get("label") or "").strip() and row["label"].strip() == page.written(row["el"], 300).strip():
+            return dict(row, unseen=True)       # it has a size now and then, and still nothing but that sentence in it
+    return row
+
+
+def unseen(window):
+    """The same boxes in a VS Code that has seen no screen reader, which is how nearly everybody has it: they have no size and no name there, and instead of their text
+    and their name stands that the editor is not accessible. They take keys all the same, and copy."""
+    import page
+    try:
+        a, rows = page.client(), []
+        root = a.ElementFromHandle(window.at["window_id"])
+        found = root.FindAll(4, a.CreatePropertyCondition(30012, "native-edit-context"))
+        for el in map(found.GetElement, range(found.Length)):
+            rows.append(dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName or "", value="", focused=bool(el.CurrentHasKeyboardFocus), unseen=True))
+        return rows
+    except (page.comtypes.COMError, AttributeError):
+        return []
 
 
 def there(label):
@@ -143,11 +183,14 @@ def of(window):
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)
+    if row.get("unseen"):                       # what stands there is not its text and not its name
+        name, shown = os.path.basename(path) or (window.title or "").split(" - ")[0].strip(f" {DOT}"), ""
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
     if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
         file.line = int(re.sub(r"\D", "", m[1]))
+        file.marks = "selected)" in m.string
     if file.private:
         file.text = file.shown = ""
         return file
@@ -157,6 +200,10 @@ def of(window):
 def fill(file, disk, dirty):
     """What of the two is the file: what the window shows, or what is on disk."""
     shown = file.shown.rstrip("\n")
+    file.blind = not shown.strip() and bool(dirty or (disk or "").strip())
+    if file.blind and dirty:                    # what is typed and not saved nobody sees then
+        file.text, file.saved = disk or "", False
+        return file
     first = not file.line or file.line <= PAGE
     if disk is not None and not dirty and shown in disk:
         file.text, file.saved, file.whole = disk, True, True
@@ -170,16 +217,19 @@ def fill(file, disk, dirty):
     return file
 
 
-def note(window):
-    """For the brain: its list shows only the beginning of the box."""
+def note(window, by_hand=False):
+    """For the brain: its list shows only the beginning of the box. by_hand: the openfile step could not do it, so it works the window as with any other program."""
     file = of(window) if fits(window) else None
     if not file:
         return ""
     if file.private:
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
-    if not file.shown.strip():
+    if not file.text.strip() and not file.blind:
         return ""
-    return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
+    shows = "Its text is not in the list above, and these steps read all of it all the same" if file.blind else "Its box above shows only the first letters"
+    if by_hand:
+        return f"\n{file.state()} {shows}. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."
+    return (f"\n{file.state()} {shows}, so never say that something is not in it. What he wants decides the step:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'

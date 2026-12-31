@@ -25,6 +25,7 @@ MILD = {"edit", "draft", "note", "view"}
 OWN = "asks"
 # These show their list themselves once doubt is set
 LISTS = {"archive", "unread"}
+# A message to another agent, which may run commands: agents.py shows it with all its words once doubt is set
 
 NEW = {
     "mail": {LOOK: "find receipt read _", "draft": "write forward redo", OWN: "send delete unsubscribe files", "archive": "archive", "unread": "unread"},
@@ -37,7 +38,7 @@ NEW = {
     "hub": {LOOK: "news why review", OWN: "close hand merge notes"},
     "chore": {OWN: "paperwork"},
     "loop": {"loop": "back stop cancel"},
-    "agent": {LOOK: "project unsure"},
+    "agent": {LOOK: "project unsure", "send": "ask send new compare brief"},
     "jobs": {LOOK: "list _"},
 }
 TABLE = {kind: {act.replace("_", " ").strip(): what for what, acts in some.items() for act in acts.split()} for kind, some in NEW.items()}
@@ -100,7 +101,7 @@ def left(me, step, part=None):
         what = can(one, part)
         if what == "unknown":
             return f"there is no step {one.get('do')!r}"
-        if what not in (None, LOOK) and order and hisorder.looks(order) and not (what in hisorder.KINDS and hisorder.ordered(what, order)):
+        if what not in (None, LOOK) and order and hisorder.looks(order) and not (what == "send" and hisorder.sends(order) or what in hisorder.KINDS and hisorder.ordered(what, order)):
             return ONLY
     return ""
 
@@ -112,6 +113,9 @@ def asks(me, step, part=None):
         what = can(one, part)
         if what in LISTS:
             step.doubt = not hisorder.ordered(what, order) or bool(MANY.search(order)) or bool(WHICH.search(order)) and order
+            continue
+        if what == "send":
+            step.doubt = hisorder.sends(order) is False
             continue
         if what in (None, LOOK, OWN) or what in MILD or what in hisorder.KINDS and hisorder.ordered(what, order):
             continue

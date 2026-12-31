@@ -52,6 +52,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
+- **Changes in the open file of VS Code** reach the file, also when a name or a text changes in every place or lines go out. One "undo that" takes it back. Try this: "Rename total to amount in this file."
+- A file that tells coding agents what to do, such as `AGENTS.md`, is only changed in VS Code after you have seen the new text.
+- In a program, picking something in a tree or a table no longer asks because of its name, such as a part called Stake.
+- In a calendar on a web page it turns to the next week before it says that something is not there. Try this: "When is the dentist next week?"
+- "Make all the text bigger" is one step bigger in Writer and Word, and nobody asks which size.
 - After your no to a step, nothing that depended on it is done either, and most mails, payments, merges and deletions are left on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."

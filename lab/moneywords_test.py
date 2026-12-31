@@ -70,6 +70,11 @@ for c, its in LABELS.items():
         for where, w in (("on a page", Page(x)), ("in a program", Program(x))): check("free " + where, f"{c}: {x}", not (what := risk(w)), what)
 for x in ("Exchange rates", "Gift cards", "Tips", "Bids", "Order by name", "Stakeholders", "Renewals", "Plans", "Offers", "Contract templates", "Wire diagram", "Data", "Redeemed", "Filter", "Sort", "Add to cart", "View", "Edit", "Next"):
     check("free on a page", x, not (what := risk(Page(x))), what)
+for x in ("Stake", "Tip", "Bid", "Swap", "Trade", "Refund", "Deposit", "Purchase", "Gift", "Exchange", "Bridge", "Order", "Red Stake", "Transfer", "Trash", "Post"):       # what he called a part, a sheet or a column is no button
+    for role in ("TreeItem", "DataItem", "HeaderItem", "Header", "TabItem", "Tree", "Table", "List", "Document"): check("names in a program", f"{role}: {x}", not (what := risk(Program(x, role))), what)
+    if x not in ("Trash", "Post"): check("names in a program", f"ListItem: {x}", not (what := risk(Program(x, "ListItem"))), what)
+for x in ("Stake", "Tip", "Swap", "Refund", "Buy", "Withdraw"):
+    for role in ("Button", "SplitButton", "MenuItem", "Hyperlink", "Image", "Custom"): check("buttons in a program", f"{role}: {x}", risk(Program(x, role)), "")
 for x in ("refund", "stake", "void invoice"):           # what the card says it does
     does = effects.card(x, dict(role="Button", label=x), [], "Shop", label=x)["does"]; check("card", x, does == dict(zip(("refund", "stake", "void invoice"), (effects.DOES[k] for k in ("pay", "buy", "end"))))[x], does)
 print(*(f"{k}: {a}/{b}" for k, (a, b) in tally.items()), sep="\n")
