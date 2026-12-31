@@ -2234,6 +2234,7 @@ class TerpPilot:
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
         self.saves, self.kept = {}, None    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
+        self.lay_there = []                 # what was found when it wanted to end without having looked, see onejob.look_first
         self.pressed, self.no, self.warned = None, "", set()        # the last press and how the window was before it, see proof.py; what came up after it; what was held back once already
         self.moving = []                    # uncertain presses in this job, without retaining their pictures
         self.draft = None                   # the last thing done, if that was typing into a page: window, box, text. Only that can be erased without a model
@@ -4946,7 +4947,7 @@ class TerpPilot:
             made.heard(self, step, back)
             if isinstance(back, str) and back and back is not self.inner:         # what a step inside this one said, he has heard
                 heard = getattr(back, "brain", "") or back
-                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
+                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and (onejob.several(self.goal) or onejob.text_work(self.goal, lie)):       # for a script or a file step it needs more than "in audio"
                     heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
                 self.told.append(heard[:6000])
                 if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
@@ -5056,7 +5057,7 @@ class TerpPilot:
                 return any(r != now for r in old)
             if self.stray and self.stray[0] == window.at["window_id"] and self.stray[1]():
                 return False                    # the words can be seen, and that is not what he asked for
-            return (window.holds(x) or self.wrote(window, x)) and not (page and points.entry(self.goal) and self.still_typed(window, x))
+            return (window.holds(x) or self.wrote(window, x) or self.in_file(x)) and not (page and points.entry(self.goal) and self.still_typed(window, x))
         while True:
             lost, times = False, times + 1
             try:
@@ -5116,6 +5117,12 @@ class TerpPilot:
             elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
             wait_for_change(window, self.check)
+
+    def in_file(self, check):
+        """What it changed in a text file by the file steps is read there again: no window shows it."""
+        part = (getattr(self.host, "addons", None) or {}).get("filework") if not self.guest else None
+        text = check if isinstance(check, str) else check.get("shows") if isinstance(check, dict) and set(check) == {"shows"} else None
+        return bool(part and isinstance(text, str) and part.shows(self.steps, text))
 
     def wrote(self, window, check):
         """"Message says I'll pick it up tomorrow", and that is one sentence of what this job wrote into Message a moment ago. The box holds it, only not alone. Whole sentences of three words or more:
@@ -5438,6 +5445,7 @@ class TerpPilot:
         spoken = goal + " " + " ".join(t for t in talk if t.startswith("user:"))    # his words, not ours or a page's
         self.saves, self.kept = {}, None
         self.anew = {}
+        self.lay_there = []
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
         self.moving.clear()
         self.switches = proof.Switches()
@@ -7870,6 +7878,11 @@ class TerpPilot:
                     return finish("unproven", gap[1])
             if kind in ("fail", "ask", "answer") and not trouble and local and calls == 1 and not re.search(r"\balready\b", str(ending.get("say"))) and not (self.steps or acted or self.told or game or mode or went or begun or source or self.drafts) and (done := self.after_all(goal, str(ending.get("say") or ""), start, desktop)):
                 return dict(done, calls=calls)
+            if (kind in ("fail", "ask", "think", "answer") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.look_first(ending, self))):
+                self.warned.add("look first")
+                sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
+                trouble, kind, fault = why, None, False
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
                 if looking := recovery.advance(self, ending, bool(desktop) and not restrict_web):
@@ -7881,14 +7894,16 @@ class TerpPilot:
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
-            if (kind in ("fail", "ask") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
-                    and (why := onejob.look_first(ending, self))):
-                self.warned.add("look first")
-                trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
                 trouble, kind, fault = why, None, False
+            if kind == "done" and not trouble and local and not (self.guest or game or mode or batch or reminder) and onejob.only_looked(self, str(ending.get("say") or "")):
+                if calls < turns and "only looked" not in self.warned:
+                    self.warned.add("only looked")
+                    trouble, kind, fault = "so far files were only looked for or read, and he wants something done. Read what came back and do it now with the next step. If it cannot be done, end with fail and say what is missing", None, False
+                else:
+                    kind = "ask" if str(ending.get("say") or "").rstrip().endswith("?") else "fail"
             if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
@@ -7909,7 +7924,7 @@ class TerpPilot:
                 say = ending.get("say", "")
                 if kind == "fail" and not (game or mode or self.drafts.get("at")):
                     say = self.form_failure(say)
-                return finish(kind, say)
+                return finish(kind, onejob.saw(self, say) if kind in ("ask", "fail") else say)
             if kind == "think" and not trouble:
                 came += self.told           # whoever thinks about it has to know it
                 if (first_reading and first_reading.texts and first_reading.goal == goal
@@ -9538,7 +9553,7 @@ class TerpPilot:
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
-        if self.guest or not self.host or not onejob.several(goal):
+        if self.guest or not self.host or not (long := onejob.several(goal)) and not onejob.names_text(goal):
             return ""
         now = self.brain, getattr(self.brain, "cut", 0)
         if self.read_up[:2] != now:
@@ -9547,7 +9562,7 @@ class TerpPilot:
             return ""
         self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
-        return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
+        return ("\n" + onejob.HOW if long else "") + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def request(self):
         """What a part may hold a described step against: his words of now. If they answer the question we just asked, what he had wanted then stands in front of them. Nothing else that he said before counts, and nothing we said."""
