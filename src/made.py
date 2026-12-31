@@ -136,6 +136,10 @@ def over(pilot):
     """A new request begins, and the steps of the one before are still there. One that only looked, asked or saved leaves "that" as it was."""
     if pilot.guest:
         return
+    if late := only_in_blender(pilot):
+        pilot.apart = time.monotonic(), late[0]
+    elif any(x["kind"] == "file" and x["used"] and x.get("of") == (getattr(pilot, "apart", None) or (0, ""))[1] for x in of(pilot)):
+        pilot.apart = None                  # the game has it now
     did = [s for s in getattr(pilot, "steps", None) or () if s.get("do") not in LOOKS_ONLY and s.get("act") not in KEEPS_ONLY and not re.match(r"(?i)\s*(?:list|check)\b", str(s.get("words") or ""))]
     if did:
         last = getattr(of(pilot), "last", None) if did[-1].get("do") == "engine" else None
@@ -194,6 +198,10 @@ def told(pilot):
     some = of(pilot)
     if not some:
         import taste
+        at, name = getattr(pilot, "apart", None) or (0, "")
+        if name and not pilot.guest and time.monotonic() - at < 900 and crosses(getattr(pilot, "goal", "")):
+            return (f'\n"It" can be {name}, which he changed in the open Blender a moment ago. The game does not have that, and what stands there counts, no file has to be saved first: '
+                    f'{{"do":"blender","words":"export a copy of {name} as glb"}}, then engine add, which puts it in the place of the older one after his yes.')
         return taste.planner(getattr(pilot, "goal", ""), (was := before(pilot)) and was.brief) if not pilot.steps else ""
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
     loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")

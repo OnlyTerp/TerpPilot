@@ -227,9 +227,18 @@ class End(Case):
             self.assertRegex(made.missing(dict(do="done"), pilot, []), "Teddy was changed in Blender only")
             self.assertEqual(made.missing(dict(do="done"), pilot, []), "")                     # said once
             self.assertRegex(made.behind(pilot), "^The game still has the old Teddy")
+            pilot.steps = []
+            made.over(pilot)
+            pilot.goal, pilot.made = "Now put it in the game", None                             # as the sentence says
+            made.opened(["Ward", "Teddy"], other=True)
+            self.assertRegex(made.told(pilot), "export a copy of Teddy as glb")
+            made.begin(pilot, False)
+            made.heard(pilot, dict(do="blender", words="scale this by 2"), "Scaled the mesh.")
             made.of(pilot).note("file", "Teddy-aaaaaa.glb", of="Teddy")["used"] = True          # the new one went in
             self.assertEqual(made.behind(pilot), "")
+            made.over(pilot)
             made.begin(pilot, False)
+            self.assertEqual(made.told(pilot), "")                                              # it is there now
             eng.host.addons["blender"].real.touched = "Lamp"                                    # the game has none
             made.heard(pilot, dict(do="blender", words="scale this by 2"), "Scaled the mesh.")
             self.assertEqual(made.behind(pilot), "")
