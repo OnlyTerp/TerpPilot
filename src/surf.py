@@ -471,8 +471,8 @@ class Surf:
                 found = self.reread_notice(page, before)
                 # Buttons can disappear for a read, or be disabled while the settings are drawn.
                 rows = ready_rows(page)
-                gone = (not found and no["id"] not in page.rows and bool(rows)
-                        and not any(r["role"] in ("Text", "Image") and overlay.told(r["label"]) for r in rows))
+                still_notice = found or overlay.notice([dict(r, enabled=True) if r.get("enabled") is False else r for r in rows], page.url)
+                gone = not still_notice and no["id"] not in page.rows and bool(rows)
                 if gone and clear:
                     self.where = no["label"]
                     return None

@@ -200,7 +200,7 @@ def redraw():
     banner = [text, button(2, "Reject all"), button(3, "Accept all")]
     save = button(5, "Save choices")
     gone = [dict(text, label="News")]
-    for change in ("gone", "Save only", "optional switch", "same settings", "mixed settings", "mixed before Save", "mixed before switch",
+    for change in ("gone", "gone with footer", "gone with toast", "Save only", "optional switch", "same settings", "mixed settings", "mixed before Save", "mixed before switch",
                    "disabled Save", "banner returns", "two blanks", "another tab", "another URL", "switch before Save", "stop"):
         pressed, reads = [], []
         option = dict(button(4, "Marketing"), role="CheckBox", selected=change in ("optional switch", "same settings", "mixed before switch"))
@@ -235,6 +235,10 @@ def redraw():
                 return show([] if len(reads) <= 2 else banner)
             if change in ("Save only", "optional switch", "disabled Save", "switch before Save"):
                 return show(panel)
+            if change == "gone with footer":
+                return show(gone + [dict(text, id=6, label="Manage your cookie preferences")])
+            if change == "gone with toast":
+                return show(gone + [dict(text, id=6, label="Your cookie preferences have been saved")])
             return show(gone)
         def stop():
             if change == "stop" and reads:
@@ -247,7 +251,7 @@ def redraw():
         except pilot.Halt: outcome = "stopped"
         saving = change in ("Save only", "optional switch", "same settings")
         want = ["Reject all"] + (["Marketing"] if change == "optional switch" else []) + (["Save choices"] if saving else [])
-        done = change == "gone" or saving
+        done = change.startswith("gone") or saving
         told = s.told(dict(act="no cookies"))
         check("cookie redraw: " + change, pressed == want and outcome == ("done" if done else "stopped" if change == "stop" else "left")
               and ("Turned the cookies down" in told) == done and (reads.count(want[-1]) == 2 if done else len(reads) == 1 if change == "stop" else True), (pressed, outcome, len(reads)))
