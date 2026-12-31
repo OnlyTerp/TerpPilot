@@ -121,7 +121,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A yes counts only for what the question showed. If another mail is chosen, a file is added to the draft or a script changes while you are asked, nothing is done and you hear why. A script that TerpPilot wrote for a job stands in the question whole, or it does not run.
 - Undo, hours later. After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - Unsubscribe in Thunderbird sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
-- A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
+- A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
+- Before sending web mail, TerpPilot asks you to check everyone in the open draft. It no longer guesses the names on the card. A change to the recipients or the message after you say yes stops the send.
 
 ### Known gaps
 
