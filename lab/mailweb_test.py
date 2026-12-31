@@ -345,16 +345,17 @@ def shown(asked):
 
 def proof(T):
     """Outlook's way with the whole draft in one form: the page itself proves who gets it, so the card names them and needs no picture. One more, or another one, while he is asked: nothing goes out."""
-    write = lambda: T.run("write Tom", step(act="write", to="tom@reed.example", subject="Boat", text="Here it is."))
-    T.open("/o/mail/0/inbox?form=1"); write(); T.run("send it", step(act="send")); got = T.S("sent")
+    def write(form=True):
+        T.open("/o/mail/0/inbox"); form and T.js("localStorage.form=1"); T.run("write Tom", step(act="write", to="tom@reed.example", subject="Boat", text="Here it is."))
+    write(); T.run("send it", step(act="send")); got = T.S("sent")
     check("a form of its own: he is named, without a picture", len(got) == 1 and got[0]["to"] == "tom@reed.example" and T.asked[-1][0] == "Send your email to tom@reed.example" and not T.asked[-1][2], (got, T.asked, T.r))
     put = "const x=document.createElement('span');x.textContent=%r;document.querySelector('.to').after(x);1"
     for name in ("Bob Marsh", "all-staff", "+3 more"):
-        T.open("/o/mail/0/inbox?form=1"); write(); T.js(put % name, "/mail/"); T.run("send it", step(act="send")); check(f"one thing more in it, {name}: the card says so and shows it", len(T.asked) == 1 and shown(T.asked[0]), (T.asked, T.r))
-    for box in ("/o/mail/0/inbox?form=1", "/o/mail/0/inbox"):
+        write(); T.js(put % name, "/mail/"); T.run("send it", step(act="send")); check(f"one thing more in it, {name}: the card says so and shows it", len(T.asked) == 1 and shown(T.asked[0]), (T.asked, T.r))
+    for form in (True, False):
         for what, code in {"one more": put % "all-staff", "another one": "document.querySelector('.to').innerText='eve@other.example';1", "a name": "document.querySelector('.to').innerText='Tom (tom@reed.example)';1"}.items():
-            T.open(box); write(); T.yes = lambda *_: T.js(code, "/mail/") or True; T.run("send it", step(act="send"))
-            check(f"{what} while he is asked: nothing is sent ({box})", len(T.asked) == 1 and not T.S("sent") and "changed" in str(T.r) + str(T.brain.asked[-1:]), (T.S("sent"), T.asked, T.r))
+            write(form); T.yes = lambda *_: T.js(code, "/mail/") or True; T.run("send it", step(act="send"))
+            check(f"{what} while he is asked: nothing is sent ({'a form of its own' if form else 'no form'})", len(T.asked) == 1 and not T.S("sent") and "changed" in str(T.r) + str(T.brain.asked[-1:]), (T.S("sent"), T.asked, T.r))
 
 
 def drafts(T):
