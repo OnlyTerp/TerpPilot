@@ -5520,6 +5520,7 @@ class TerpPilot:
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
         reminded = False                    # that an order for his calendar or his mail is still open
+        native_at, native_window, outstanding = 0, None, ""
         unproven, halves, kept, asked = False, False, True, ""     # asked: what it was told already that he may miss. halves: was it asked already whether one step was all of it. kept: is what the brain was told last still in its conversation
         acted = False                           # has the brain done anything for it yet
         basis, lost, unheard, text = None, 0, "", ""        # the page the brain is asked about, see outdated() in page.py; how many answers came too late for theirs; what the last question said besides the window; the skill that went with it
@@ -5604,6 +5605,9 @@ class TerpPilot:
                     return "", remaining, False
                 return (remaining + " Check whether work is still running. Continue only unfinished work. Do not repeat completed actions.",
                         remaining, False)
+
+        def unfinished():
+            return finish("unverified", f'{self.report} I could not confirm this part: "{outstanding}".'.strip())
 
         def more_than_done():
             """It says that it is done. Is there a part of his request with nothing to show for it? See truth.py. What the window shows gets a moment to come up."""
@@ -6196,6 +6200,9 @@ class TerpPilot:
                     return finish(status, say)
                 try:
                     step = self.in_order(proper(item), goal)
+                    if outstanding and (onejob.repeats(step, self.steps) or step.get("do") in ACTIONS and self.window and self.window.at["window_id"] == native_window):
+                        self.drop()             # not even by hand in the same window
+                        return unfinished()
                     if detached() and not self.windowless(step, goal):
                         self.drop()
                         return finish("fail", lost_message)
@@ -6802,6 +6809,9 @@ class TerpPilot:
                                     self.served -= 1
                                 self.drop()
                                 return finish("declined", self.refused or "Okay, I left it as it was.")
+                            if not outstanding and (step["do"] == "chat" or getattr(step, "native", False)):
+                                native_at = len(self.steps)
+                                native_window = self.window and self.window.at["window_id"]
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -7049,6 +7059,8 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if outstanding and native_at == len(self.steps) and not more and (trouble or kind not in GOING and kind not in ("ask", "fail", "declined")):
+                return unfinished()             # one more answer, not another try at the same act
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document
@@ -7283,6 +7295,10 @@ class TerpPilot:
                     return finish("unproven", gap[1])
                 self.warned.add(gap[0])
                 trouble, fault = gap[0], False
+            if kind == "done" and not trouble and native_at and native_at == len(self.steps) and (outstanding := onejob.outstanding(goal, self.steps)):
+                if calls >= turns:
+                    return unfinished()
+                trouble, fault = f"Still open from his words: {json.dumps(outstanding, ensure_ascii=False)}. Do only that. Do not repeat any completed step", False
             if kind == "done" and not trouble and (gap := more_than_done()):
                 if gap[0] and gap[0] not in self.warned and calls < turns and not (asked and (halves and "says nothing about" in gap[0] or (about := re.findall(r'"[^"]+"', gap[0])) and all(x in asked for x in about))):        # once is enough for one thing, whoever saw it
                     self.warned.add(gap[0])

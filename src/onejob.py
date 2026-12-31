@@ -81,6 +81,35 @@ def shortcuts(goal, pieces):
 NEW = {"before", "callnotes", "call", "chat", "engine", "jobs", "listed", "loop", "roblox"}
 
 
+def outstanding(goal, steps):
+    """A receipt for a native step does not cover a later order. Take only
+    his words, never a command quoted in a message or a title."""
+    if not LINK.search(goal):
+        return ""
+    pieces = tongue.parts(goal)
+    if len(pieces) == 1 and not (reflex.LITERAL.search(goal) or reflex.WHOLE.match(goal) or reflex.ambiguous(goal) or reflex.TAKEN.search(goal)):
+        # A comma can keep the shortcuts together even between two orders.
+        pieces = JOINT.split(goal)
+    n = sum(s["do"] not in ("window", "peek", "wait") for s in steps)
+    for piece in pieces[n:]:
+        piece = piece.strip()
+        if (ORDER.match(piece) or words.has_order(piece)) and not any(
+                piece.casefold() in str(steps[-1].get(k) or "").casefold() for k in ("text", "subject", "title", "words")):
+            return piece
+    return ""
+
+
+def repeats(step, steps):
+    """A second plan cannot send the same draft by writing it afresh."""
+    def act(s):
+        a = str(s.get("act") or "").strip().casefold()
+        if s["do"] == "chat" and a == "reply" or s["do"] == "mail" and s.get("send"):
+            return "send"
+        return a
+    return step.get("do") in ("mail", "event", "chat") and any(
+        s["do"] == step["do"] and act(s) == act(step) for s in steps)
+
+
 class Whole(dict):
     """A new shortcut sharing a step name with an older one. Only for an entire order."""
 

@@ -56,7 +56,7 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
          '{{"do":"mail","act":"send"}} sends the draft that is open. Only when he says so. If he says tell, send, forward or let somebody know, give "send":true in the step that writes it\n'
          '{{"do":"mail","act":"archive"}}, "delete" and "unread": the chosen mails, or "from":["Nike"]\n'
          '{{"do":"mail","act":"files","to":"Invoices"}} saves what is attached to the open mail in that folder\n'
-         + mailstore.MANNER + 'They ask him where a yes is needed, and report by themselves: after all of them but find only {{"do":"done"}}.')
+         + mailstore.MANNER + 'They ask him where a yes is needed and report by themselves: do not say it again. Then go on with whatever else he asked for; {{"do":"done"}} only when nothing is left.')
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 
@@ -1149,7 +1149,7 @@ class Mailweb(mailweb.Mailweb):
     """His mail and his calendar for the rest of TerpPilot. With one of these programs in front it goes there. That one is open behind something, or is named in his words, is never enough: "reply that I cannot open Thunderbird".
     All the rest is as mailweb.py does it alone: nothing of the programs' steps reaches a page, and nothing said over a page reaches a program."""
     MOVE = ('\nAn entry that is there already goes to another time with {"do":"event","act":"move","title":"budget","at":"3 pm","day":"today","when":"tomorrow","tell":true}. title or at or both: which one; when: the new day, the new time or both; '
-            'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
+            'tell: true only if he wants the others told. It asks him with names and times and reports by itself: do not say it again. Then go on with whatever else he asked for; {"do":"done"} only when nothing is left.')
 
     def __init__(self, host):
         super().__init__(host)
@@ -1224,6 +1224,8 @@ class Mailweb(mailweb.Mailweb):
     # ---- the steps
     def serve(self, step, window):
         program = self.app.of(window)
+        if program and isinstance(step, door.Given):
+            step.native = True                  # the draft can close before the planner says it is done
         if step["do"] == "event" and step.get("act") != "move":
             return super().serve(step, window)          # its own page or file, and event() below for a program
         if not program:

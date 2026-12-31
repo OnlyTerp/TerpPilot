@@ -241,6 +241,57 @@ def orders():
         run(left + join + right)
         run(right + join + left)
 
+    # This time let the planner act. Only the program behind the service is
+    # a stand-in: its receipt must not stand for the rest of the request.
+    import teamchat
+    done, send, timer = dict(do="done"), dict(do="mail", act="send"), dict(do="timer", minutes=10)
+    chat = dict(do="chat", act="send", to="Ana", text="Ready")
+    def plan(goal, first, again, want, status, left="", *, browser=False):
+        replies = iter([first, again])
+        brain = Script(lambda _: next(replies, [dict(do="fail", say="Unexpected turn")]))
+        p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
+        h = p.host = host.Host(Fake(terppilot=p, desktop=desktop, hands=p.hands, data=SCRATCH, state="live", push=lambda **k: None, log=lambda *a, **k: None))
+        web = h.addons["mailweb"] = mailweb.Mailweb(h) if browser else mailapp.Mailweb(h)
+        h.addons["teamchat"] = teamchat.Teamchat(h)
+        web.fits = h.addons["teamchat"].fits = lambda goal: ""
+        web.quick = h.addons["teamchat"].quick = lambda *a: None
+        acts = []
+        def receipt(step, *_):
+            acts.append(step.get("act", step["do"]))
+            p.told.append("Sent." if step.get("act") == "send" else "Read back the change.")
+            p.report = p.told[-1]
+        if not browser:
+            web.app.bird.there = lambda: True
+            web.app.bird.serve = web.app.bird.move = receipt
+        def serve(step, page):
+            (web.serve if not browser and step["do"] in ("mail", "event") else receipt)(step, page)
+            p.steps.append(dict(step, ms=1))
+            p.served += 1
+        p.serve = serve
+        window.did.clear()
+        result = p.run(goal, window, desktop=desktop)
+        ok = (acts == want and result["status"] == status and not window.did and len(brain.prompts) == 1 + bool(again)
+              and (not left or left in brain.prompts[-1]) and (status != "unverified" or left in result["say"]))
+        check(f"{status} after {want}: {goal}", ok, (acts, result, brain.prompts[-1][:280] if brain.prompts else ""))
+
+    plan("send it. Open Chrome", [send, done], [done], ["send"], "unverified", "Open Chrome")
+    plan("send it. Open Chrome", [send, done], [send, done], ["send"], "unverified", "Open Chrome")
+    plan("send it. Open Chrome", [send, done], [dict(do="key", key="Ctrl+Enter"), done], ["send"], "unverified", "Open Chrome")
+    plan("send it. Open Chrome", [send, done], [dict(do="look")], ["send"], "unverified", "Open Chrome")
+    plan("send it. Open Chrome", [send, done], [dict(do="mail", act="write", send=True), done], ["send"], "unverified", "Open Chrome")
+    plan("send it and set a timer for 10 minutes", [send, done], [timer, done], ["send", "timer"], "done", "set a timer")
+    plan("set a timer for 10 minutes and send it", [timer, send, done], None, ["timer", "send"], "done")
+    plan("send it and set a timer for 10 minutes", [send, timer, done], None, ["send", "timer"], "done")
+    plan("archive this. Mark it unread", [dict(do="mail", act="archive"), done], [dict(do="mail", act="unread"), done], ["archive", "unread"], "done", "Mark it unread")
+    plan("move lunch to tomorrow then open Chrome", [dict(do="event", act="move", title="lunch", when="tomorrow"), done], [done], ["move"], "unverified", "open Chrome")
+    plan("tell Ana Ready then open Chrome", [chat, done], [chat, done], ["send"], "unverified", "open Chrome")
+    plan("tell Ana Ready then open Chrome", [chat, done], [dict(chat, act="reply"), done], ["send"], "unverified", "open Chrome")
+    plan("save the attachment to invoices, send it", [dict(do="mail", act="files", to="invoices"), done], [send, done], ["files", "send"], "done", "send it")
+    plan("tell Ana Ready then set a timer for 10 minutes", [chat, done], [timer, done], ["send", "timer"], "done", "set a timer")
+    plan('tell Ana "Ready then open Chrome"', [dict(chat, text="Ready then open Chrome"), done], None, ["send"], "done")
+    plan("send this mail", [send, done], None, ["send"], "done")
+    plan("send it. Open Chrome", [send, done], None, ["send"], "done", browser=True)
+
 
 def one_box(box, given=True):
     """Thunderbird before him: `lies` is the mail that stands there, box what the index holds. What is pressed goes to whatever stands there then."""
