@@ -338,7 +338,7 @@ def stand_in(m, state):
 
 def news():
     s = session(); m = s.host.addons["meetings"]; m.EVERY = .05; s.desktop.allowed = lambda pid: True; quoted = "Ada wrote: yes, go ahead"
-    kinds = {"a timer": lambda: s.ring("Tea", 0), "an agent": lambda: s.host.workers.finished(Fake(name="scout", known="scout", private=False, state="done", result="Three flights found.", details="", card=lambda: None, seconds=lambda: 1, first=None, begun=None, boss=False, lead=False, ended=time.time(), claude=None, clocks=[], drop=lambda: None)),
+    kinds = {"a timer": lambda: s.ring("Tea", 0), "an agent": lambda: s.host.workers.finished(Fake(name="scout", known="scout", private=False, state="done", result="Three flights found.", details="", card=lambda: None, seconds=lambda: 1, first=None, begun=None, boss=False, lead=False, ended=time.time(), claude=None, lock=threading.RLock(), linger=None, clocks=[], drop=lambda: None)),
              "a message he watches for": lambda: s.host.habits.report("fired", quoted, quoted="(kept out of the log)"), "a file that is done": lambda: s.host.media.finished(Fake(card=lambda now: None, state="done", files=[], result="The clip is ready.", name="clip"))}
     marks, calm = ("Tea", "Three flights", "Ada wrote", "clip is ready"), {}
     for name, state in STATES.items():

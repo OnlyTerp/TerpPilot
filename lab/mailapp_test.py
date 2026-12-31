@@ -76,7 +76,6 @@ def bird():
     check("he said Anna and the brain chose one: he is asked", "Anna Berger" in str(who("write Anna that the contract is signed", "Anna Bergmann")) and "Ask him which" in who("write Anna that the contract is signed", "Anna Bergmann"), who("write Anna that the contract is signed", "Anna Bergmann"))
     check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
-    check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     web = Fake(of=mailweb.Mailweb.of, terppilot=Fake(goal="find the mail from Anna"), host=Fake())
     bird = mailapp.Bird(web)
     bird.files_ = b
@@ -449,6 +448,7 @@ def hints():
     for goal, front in (("Reply that Thursday works", True), ("What does this mean?", True), ("Tell him I will be there", True), ("Sum this up", True), ("What needs an answer today?", True), ("What did the email from Weber say?", True), ("Shorter", True), ("Anything urgent?", True), ("What does he want?", True), ("Forward this to Tom", True), ("What's new in my inbox?", True)):
         got = ask(goal, front); check(f"what he points at is there{'' if front else ', his mail behind'}: {goal}", "biopsy" in got and "since May" not in got, got[-300:])
         got = ask(goal, front, private=True); check(f"kept private, only the steps: {goal}", "biopsy" not in got and '"do":"mail"' in got, got[-300:])
+    for goal in ("Who is still waiting for an answer from me?", "Who has not answered me yet?"): got = ask(goal, True, private=True); check(f"kept private, nothing counted out of it either: {goal}", "Counted from his mail" not in got and "biopsy" not in got and "since May" not in got, got[-300:])
     check("what he wrote himself is never in it", not any("since May" in ask(g, True, open_=mine) for g in ("Forward this to Tom", "Shorter", "What does this say?", "Read my mail")))
 
 

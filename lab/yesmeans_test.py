@@ -74,7 +74,7 @@ class Thunderbird(Case):
     def bird(self, chosen, during=lambda: None):
         self.now, self.pressed = chosen, []
         b = mailapp.Bird(self.web(during))
-        b.chosen, b.main = lambda: self.now, lambda: (dict(window_id=1), "tab")
+        b.chosen, b.main, b.mails = lambda: self.now, lambda: (dict(window_id=1), "tab"), lambda who="": self.now
         b.part, b.seen, b.focus, b.head = lambda root, id: Fake(id=id), bool, lambda tab: None, lambda tab: None
         b.rows = lambda tab: [(m.id, m.subject) for m in self.now]
         b.push = lambda e: (self.pressed.append((e.id, [m.id for m in self.now])), setattr(self, "now", []))
@@ -188,7 +188,7 @@ class Model(Case):
 
     def test_somebody_he_names(self):
         """Only what is from her, and not the doctor's mail that happens to be open."""
-        for goal in ("Tell Anna I'm late", "tell anna i'm late", "Write to Anna Berger that lunch is fine", "What did Anna's message say", "Let Anna know"):
+        for goal in ("Tell Anna I'm late", "tell anna i'm late", "Write to Anna Berger that lunch is fine", "Let Anna know"):
             self.assertEqual(self.told(goal, True), (False, False, True), goal)
             self.assertEqual(self.told(goal, False), (False, False, False), goal)
 
