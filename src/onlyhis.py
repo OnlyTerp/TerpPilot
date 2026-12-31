@@ -113,6 +113,13 @@ class OnlyHis:
     def moment(self, began, ended=None):
         return next((m for m in reversed(list(self.moments)) if abs(m.began - began) < .02 or ended is not None and abs(m.ended - ended) < .02), None)
 
+    def knows(self):
+        return self.on and bool(self.voices.known())
+
+    def another(self, began):
+        """Was the phrase that began then somebody else's?"""
+        return self.on and bool(m := self.moment(began)) and m.who == "other"
+
     def turn(self, began, ended):
         """Whose was all that he said since then? Several phrases together tell more than each by itself. What was dropped as another voice does not count."""
         some = [m for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"]

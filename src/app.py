@@ -264,7 +264,8 @@ class LiveTask:
         if s is None:
             return
         if s.hearing_after(self.through):
-            until = time.monotonic() + FINAL_LISTEN
+            # With his voice known, somebody else who talks and talks is told from him at the end of each phrase, and does not end his job
+            until = time.monotonic() + (PHRASE if s.alone and s.onlyhis.knows() else FINAL_LISTEN)
             while not self.switched and self.changed <= self.through and s.hearing_after(self.through):
                 if time.monotonic() >= until or s.terppilot.halted:
                     self.switched = True
@@ -343,6 +344,7 @@ class Head:
         self.before = ""                        # the older words of the job that these ones went on with, see ledger.before_it
         self.reread = None                      # a possible combined reading, only for this request and these exact pieces
         self.drag_change = 0.0                   # a spoken correction still going through the listener
+        self.turned = -99.0                     # when he began to change it while a card was open, see changes_asked()
 
     def over(self, text):
         """That was all of it, or None: forget it. Says whether somebody was still waiting to hear that."""
@@ -389,9 +391,11 @@ class Head:
 
 
 MORE_COMES = 2.0        # seconds behind words that could not be read in which the rest of the sentence may still come
+PHRASE = 12             # as long as a phrase may be until it is known whose it is
 FINAL_LISTEN = .7       # only for later speech still in the listener at the point of dispatch
 ECHO = 5            # seconds in which the second listener may still write down what the first one heard
 NO_WAY_BACK = re.compile(r"(?i)\b(?:delet|remov|eras|trash|send|sent|messag|text|e-?mail|writ|repl(?:y|ie)|tell|call|ring|pay|post|publish|overwrit|submit|forward|invit)\w*\b")
+TURNS, TURNED = 15, 2.2  # seconds: so long a change of the job may take that he makes while a card is open, and so much quiet ends it
 SLIP = 2.0              # seconds in which the right word follows a lone "no"
 SLIPS = re.compile(r"(?:(?:oh|um|uh|wait|sorry) )*(?:no|nope|sorry|i mean)(?: (?:no|sorry|wait|i mean))*")
 # "..., not replaced", "..., not the old one". Not "not now", "not that", "not there": those can be about what is being done
@@ -3456,7 +3460,7 @@ class Session:
         if words.is_goodbye(text):
             return self.goodbye(text, ended)
         if p := self.pending:
-            if not doubted and self.changes_asked(p, text, ended):
+            if not doubted and self.changes_asked(p, text, began, ended):
                 return True
             if door.ask(self.host, "narrate", "again", text):
                 if self.repeating(p, again=True):
@@ -3688,7 +3692,7 @@ class Session:
                 hands.release(mine)
             if hands.halted:
                 return None
-        end = time.perf_counter() + (8 if self.alone else 15)
+        end = time.perf_counter() + (8 if self.alone and time.perf_counter() - head.turned > TURNS else 15)
         while self.going is head and not self.terppilot.halted and time.perf_counter() < end and self.unfinished(head):
             time.sleep(.02)
         with self.lane:
@@ -3730,6 +3734,8 @@ class Session:
             # fragments of one correction. Each accepted fragment resets ended.
             if self.delivering or now < (head.ended + .55 if head.added else head.drag_change):
                 return True
+        if now - head.turned < TURNS and (self.piece[0] or self.delivering or self.talks_on() or now < head.ended + TURNED):
+            return True                         # he changes the job, and a new card in the middle of that would only be in his way
         if head.added and now < head.hold and self.think_ahead() is False:
             return True
         if self.alone and not head.begun:
@@ -5057,7 +5063,7 @@ class Session:
             self.on_voice("handoff", dict(id="", text=text, talk=self.recent[-8:]))
             self.kept, self.taken = "", len(self.turn)      # offered once, whatever came of it
 
-    def changes_asked(self, p, text, ended):
+    def changes_asked(self, p, text, began, ended):
         """He is asked about one step of a job of several parts, and changes the job instead of answering: "Wait, don't change the return type". That is no yes, so the step is left, and the job goes on with
         his new words. What goes out to others has its own way, see overtaken()."""
         with self.lane:
@@ -5065,10 +5071,11 @@ class Session:
             if not on or not self.alone or not p.get("job") or p.get("who") or p.get("lent") or p["done"].is_set() or self.goes_out(p) or words.is_stop(text):
                 return False
             goal = f"{on.before or self.older(on.text)} {on.text} {on.added}".strip()
-            if words.verdict(text) or not onejob.several(goal) or not onejob.changes(text, goal):
+            more = on.turned > 0 and began - on.ended < onejob.STILL and words.verdict(text) is None and not text.rstrip().endswith("?")         # "Just keep it a string", behind it
+            if words.verdict(text) or not onejob.several(goal) or not (more or onejob.changes(text, goal)):
                 return False
             self.append_words(on, text, ended)
-            on.ended = ended
+            on.ended, on.turned = ended, on.turned if on.turned > 0 else time.perf_counter()
             self.recent = (self.recent + [("user", text)])[-8:]
         self.push(t="heard", text=text, final=True)
         self.log("heard", text=text)
@@ -5193,7 +5200,7 @@ class Session:
         live = getattr(self.terppilot, "live_task", None)
         if (not isinstance(live, LiveTask) or began <= live.through or not self.active or self.mode
                 or self.pending and not self.pending.get("job") or self.far()
-                or not self.pending and self.quoting(began) or words.quotes(text)
+                or not self.pending and self.quoting(began) or words.quotes(text) or self.onlyhis.another(began)
                 or words.forbids(text)[2]):     # "don't delete it" and nothing else: bars.py holds just such steps, and every other one goes on
             return
         if (words.is_stop(text) or recall.takes_back(text) or mends.points(text)

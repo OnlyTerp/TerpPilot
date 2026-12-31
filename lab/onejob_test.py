@@ -305,6 +305,22 @@ class Gives(ledger_test.Lab):
             self.assertEqual("make the Size medium" in p.brain.prompts[-1 if not changed else 1], changed)
             self.assertFalse(p.steps)                                           # nothing of the step was done either way
 
+    def test_somebody_else_talks_on(self):
+        """A step was due while another person in the room talked, and the whole job was over without a word."""
+        for knows, over in ((True, False), (False, True)):
+            s = app.Session.__new__(app.Session)
+            live, end = app.LiveTask(1, s, 0.0), time.perf_counter() + app.FINAL_LISTEN + .4
+            s.alone, s.epoch, s.log = True, 1, lambda *a, **k: None
+            s.onlyhis, s.terppilot = SimpleNamespace(knows=lambda: knows), SimpleNamespace(halted=False, gone=lambda: False, live_task=live)
+            s.hearing_after = lambda through: time.perf_counter() < end
+            if over:
+                with self.assertRaises(app.Halt):
+                    live.before_effect()
+            else:
+                live.before_effect()
+                live.changed = 1.0                                              # his own correction holds the step, as ever
+                self.assertRaises(app.Halt, live.before_effect)
+
     def test_where_the_job_is_ends_no_job(self):
         first = "Can you make the build script merge base with the environment file?"
         self.assertTrue(onejob.opens_for_it("Open Billing SVC in VS Code.", first, 3.5))
@@ -319,11 +335,18 @@ class Gives(ledger_test.Lab):
             p.update(card)
             s.lane, s.alone, s.pending, s.recent, s.answered, s.log, s.push = threading.RLock(), True, p, [], 0.0, lambda *a, **k: None, lambda **k: None
             s.older, s.going = lambda text: "", app.Head(BUILD)
-            return s.changes_asked(p, text, 1.0), p["done"].is_set(), p["yes"], s.going.added
+            return s.changes_asked(p, text, .5, 1.0), p["done"].is_set(), p["yes"], s.going.added
         self.assertEqual(heard("Wait, make the Size medium."), (True, True, False, "Wait, make the Size medium."))
         for x in ("Yes.", "Yes, go ahead and run build.py once.", "No.", "No, don't do that.", "Stop.", "What does build.py do?", "The dog wants out."):
             self.assertEqual(heard(x), (False, False, False, ""), x)
         self.assertFalse(heard("Wait, make the Size medium.", who="Codex")[0])
+        head = app.Head(BUILD)
+        head.ended, head.turned = time.perf_counter(), time.perf_counter()
+        s = app.Session.__new__(app.Session)
+        s.alone, s.piece, s.delivering, s.ears, s.wake = True, ("", 0.0), None, SimpleNamespace(talking=False, since=0.0), None
+        self.assertTrue(s.unfinished(head))                                     # "Wait, don't change the type", a breath, "just keep it a string": no new card in between
+        head.ended -= app.TURNED + .1
+        self.assertFalse(s.unfinished(head))
         self.assertFalse(heard("Wait, make the Size medium.", what="Send the message", card=dict(does=app.effects.DOES["send"]))[0])       # that has a way of its own, see overtaken()
 
     def test_it_looks_for_a_folder_itself(self):
