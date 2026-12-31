@@ -169,6 +169,7 @@ words = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sek
 more = { "dörd" = 4, "yirmi bir" = 21, "yirmi iki" = 22, "yirmi üç" = 23, "yirmi dört" = 24, "yirmi beş" = 25, "yirmi altı" = 26, "yirmi yedi" = 27, "yirmi sekiz" = 28, "yirmi dokuz" = 29, "yirmi dörd" = 24, "otuz" = 30, "otuz bir" = 31, "otuz iki" = 32, "otuz üç" = 33, "otuz dört" = 34, "otuz beş" = 35, "otuz altı" = 36, "otuz yedi" = 37, "otuz sekiz" = 38, "otuz dokuz" = 39, "otuz dörd" = 34, "kırk" = 40, "kırk bir" = 41, "kırk iki" = 42, "kırk üç" = 43, "kırk dört" = 44, "kırk beş" = 45, "kırk altı" = 46, "kırk yedi" = 47, "kırk sekiz" = 48, "kırk dokuz" = 49, "kırk dörd" = 44, "elli" = 50, "elli bir" = 51, "elli iki" = 52, "elli üç" = 53, "elli dört" = 54, "elli beş" = 55, "elli altı" = 56, "elli yedi" = 57, "elli sekiz" = 58, "elli dokuz" = 59, "elli dörd" = 54, "altmış" = 60, "altmış bir" = 61, "altmış iki" = 62, "altmış üç" = 63, "altmış dört" = 64, "altmış beş" = 65, "altmış altı" = 66, "altmış yedi" = 67, "altmış sekiz" = 68, "altmış dokuz" = 69, "altmış dörd" = 64, "yetmiş" = 70, "yetmiş bir" = 71, "yetmiş iki" = 72, "yetmiş üç" = 73, "yetmiş dört" = 74, "yetmiş beş" = 75, "yetmiş altı" = 76, "yetmiş yedi" = 77, "yetmiş sekiz" = 78, "yetmiş dokuz" = 79, "yetmiş dörd" = 74, "seksen" = 80, "seksen bir" = 81, "seksen iki" = 82, "seksen üç" = 83, "seksen dört" = 84, "seksen beş" = 85, "seksen altı" = 86, "seksen yedi" = 87, "seksen sekiz" = 88, "seksen dokuz" = 89, "seksen dörd" = 84, "doksan" = 90, "doksan bir" = 91, "doksan iki" = 92, "doksan üç" = 93, "doksan dört" = 94, "doksan beş" = 95, "doksan altı" = 96, "doksan yedi" = 97, "doksan sekiz" = 98, "doksan dokuz" = 99, "doksan dörd" = 94, "yüz" = 100 }
 
 [tr.do]
+"make me a small game" = ["bana (küçük|basit) bir oyun (yap|yapar mısın)"]
 "change {x} to {words} in this text" = ["bu metinde {x} (yerine|ile) {words} (değiştir|yaz|koy)"]
 "replace {x} with {words}" = ["{x} (yerine|ile) {words} (değiştir|yaz|koy)"]
 "press enter" = ["enter tuşuna bas", "entera bas"]
@@ -346,6 +347,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "İşte oyunun. Oynamak için boşluk tuşuna bas veya tıkla. Değiştirmek için örneğin “yıldızları hızlandır” de."
 "I can't take this back." = "Bunu geri alamam."
 "Should I save it under another name?" = "Başka bir adla kaydedeyim mi?"
 "Which name should I use?" = "Hangi adı kullanayım?"
@@ -753,6 +755,10 @@ blank = "boşluk"
 "I could not see whether the step before that worked" = "Önceki adımın işe yarayıp yaramadığını göremedim"
 
 [tr.cards]
+"The page and your words go to {}" = "Sayfa ve sözlerin şuraya gider: {}"
+"Nothing leaves this PC" = "Bu bilgisayardan hiçbir şey çıkmaz"
+"Make a small game in a new folder and start it in your browser" = "Yeni bir klasöre küçük bir oyun koyup tarayıcında başlatmak"
+"It is ready-made. Nothing leaves this PC." = "Oyun zaten hazır. Bu bilgisayardan hiçbir şey çıkmaz."
 "Play {} on W in {}" = "W ile {} oynat, sahne: {}"
 "Discard unsaved changes and restore the version on disk" = "Kaydedilmemiş değişiklikleri at ve diskteki sürümü geri getir"
 "Create {} beside {}" = "{} dosyasını {} yanında oluştur"
@@ -1599,6 +1605,8 @@ example = "Örneğin: {}. Ya da ne yapabildiğimi sor."
 easy = "Başlangıç için kolay bir şey: “{}”."
 
 [tr.hello.try]
+"open Notepad" = "Notepad'i aç"
+"make me a small game" = "bana küçük bir oyun yap"
 "open YouTube" = "YouTube'u aç"
 "play the second video" = "ikinci videoyu aç"
 "search for lofi beats" = "internette lofi ara"

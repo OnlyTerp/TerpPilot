@@ -8510,6 +8510,9 @@ class Server:
                         await asyncio.sleep(.01)
                     with contextlib.suppress(ConnectionError, RuntimeError):
                         await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
+            elif d["t"] == "bar at":
+                if role == "shell" and self.session:
+                    door.ask(self.session.host, "agents", "bar_at", d)
             elif d["t"] == "draw empty":        # nothing left on that screen, so its window goes away
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
@@ -8733,6 +8736,7 @@ class Server:
                 self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
             if not p and self.signing.get(who) is mine:
                 self.signing[who] = 0           # "try again" counts at once
+            page = accounts.forward(who)
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and current() and time.time() < mine + 600:
                 code = over()                   # before it is asked: what it wrote down last counts
@@ -8763,6 +8767,7 @@ class Server:
                         self.push(t="note", text=message)   # there is no startup card to show under[] now
                     return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
+                    page()
                     # If startup just failed, this window now has to notice the sign-in.
                     if self.closed.wait(.2) or over() is not None or preparing and not starting():
                         break

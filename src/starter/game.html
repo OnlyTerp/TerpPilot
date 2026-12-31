@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star catcher</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0f26; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<p>Star catcher. Move with the arrow keys or the mouse. Catch the stars, dodge the rocks. Space starts, M turns the sound off and on.</p>
+<canvas id="game" aria-label="Star catcher"></canvas>
+<script>
+// Change these and load the page again.
+const STAR_SPEED = 170;       // how fast stars fall at the start
+const ROCK_SPEED = 170;       // how fast rocks fall at the start
+const BASKET_SPEED = 680;
+const LIVES = 3;
+const ROCKS = 0.3;            // how many of the falling things are rocks: 0 is none, 1 is all
+const STAR = '#ffd766', ROCK = '#8d879f', BASKET = '#d9975a', HEART = '#ff7a90', TEXT = '#f6f2ff', INK = '#1b1636';
+const SKY = ['#0a0f26', '#232a5c', '#6b4a80'];      // from the top down
+const HILLS = ['#2b2a55', '#171a3a'];               // far, near
+
+const canvas = document.getElementById('game'), pen = canvas.getContext('2d'), keys = new Set();
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;      // no shaking, no sparks, nothing twinkles
+let W, H, sky, starPicture, rockPictures;                                 // the size of the field, and what is painted only once
+let state = 'title', things = [], bits = [], far = [], score = 0, lives = LIVES, wait = 0, basket = 0, lean = 0, bounce = 0, shake = 0, since = 0, last = 0;
+let best = +(document.cookie.match(/best=(\d+)/) || [0, 0])[1], record = false, sound = !/quiet=1/.test(document.cookie), audio;
+
+// ---- keep, sound ----
+function keep(what) { document.cookie = what + '; max-age=31536000; SameSite=Strict'; }
+
+function tone(from, to, seconds, loud, kind = 'sine') {
+  if (!sound || !audio) return;
+  const t = audio.currentTime, voice = audio.createOscillator(), volume = audio.createGain();
+  voice.type = kind;
+  voice.frequency.setValueAtTime(from, t); voice.frequency.exponentialRampToValueAtTime(to, t + seconds);
+  volume.gain.setValueAtTime(loud, t); volume.gain.exponentialRampToValueAtTime(.0001, t + seconds);
+  voice.connect(volume).connect(audio.destination); voice.start(); voice.stop(t + seconds);
+}
+
+// ---- the game ----
+function start() {
+  audio ||= new AudioContext(); audio.resume();
+  if (state !== 'pause') { things = []; bits = []; score = 0; lives = LIVES; wait = 0; record = false; basket = W / 2; }
+  state = 'play';
+}
+
+function end() {
+  state = 'over'; since = 0;
+  record = score > best;
+  if (record) keep('best=' + (best = score));
+  tone(330, 110, .7, .12, 'triangle');
+}
+
+function burst(x, y, colour, many) {
+  if (!CALM) for (let i = 0; i < many; i++) {
+    const a = Math.random() * 7, v = 60 + Math.random() * 190;
+    bits.push({ x, y, vx: v * Math.cos(a), vy: v * Math.sin(a) - 120, life: 1, colour });
+  }
+}
+
+function caught(t) {
+  if (t.rock) {
+    lives--; shake = 1; burst(t.x, H - 62, ROCK, 14); tone(150, 45, .25, .25, 'triangle');
+    if (lives <= 0) end();
+  } else {
+    score++; bounce = 1; burst(t.x, H - 66, STAR, 12);
+    const note = 523 * 2 ** ([0, 2, 4, 7, 9, 12][score % 6] / 12);
+    tone(note, note, .35, .1); tone(note * 2, note * 2, .2, .04);
+  }
+}
+
+function move(s) {
+  const way = (keys.has('arrowright') || keys.has('d')) - (keys.has('arrowleft') || keys.has('a')), was = basket;
+  basket = Math.max(52, Math.min(W - 52, basket + way * BASKET_SPEED * s));
+  lean += ((basket - was + way * 4) / 60 - lean) * Math.min(1, s * 12);
+  const faster = 1 + score / 30;
+  if ((wait -= s) <= 0) {
+    things.push({ x: 40 + Math.random() * (W - 80), y: -40, rock: Math.random() < ROCKS, turn: Math.random() * 6, spin: Math.random() * 3 - 1.5, look: Math.floor(Math.random() * 4) });
+    wait = .8 / faster;
+  }
+  for (const t of things) { t.y += (t.rock ? ROCK_SPEED : STAR_SPEED) * faster * s; t.turn += t.spin * s; }
+  things = things.filter(t => {
+    if (t.y < H - 78 || t.y > H - 34 || Math.abs(t.x - basket) > (t.rock ? 52 : 62)) return t.y < H + 40;
+    caught(t);
+    return false;
+  });
+}
+
+// ---- painted once for each size of the window ----
+function picture(w, h, paint) {
+  const c = document.createElement('canvas'), sharp = canvas.width / W;
+  c.width = Math.ceil(w * sharp); c.height = Math.ceil(h * sharp);
+  const p = c.getContext('2d');
+  p.scale(sharp, sharp); paint(p);
+  return { image: c, w, h };
+}
+
+function put(p, x, y, size = 1, turn = 0) {
+  pen.save(); pen.translate(x, y); pen.rotate(turn); pen.scale(size, size);
+  pen.drawImage(p.image, -p.w / 2, -p.h / 2, p.w, p.h); pen.restore();
+}
+
+function paintStar(p) {
+  p.translate(50, 50); p.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 9 : 19, a = Math.PI * i / 5 - Math.PI / 2;
+    p.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  p.closePath(); p.lineJoin = 'round'; p.lineWidth = 5; p.fillStyle = p.strokeStyle = p.shadowColor = STAR;
+  p.shadowBlur = 30 * canvas.width / W; p.stroke(); p.fill(); p.fill();
+  p.shadowBlur = 0; p.globalAlpha = .55; p.fillStyle = '#fff'; p.beginPath(); p.ellipse(-4, -5, 6, 4, -.7, 0, 7); p.fill();
+}
+
+function paintRock(p, n) {
+  p.translate(30, 30); p.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const r = 18 + 3 * Math.sin(i * 2.4 + n * 1.7), a = i * Math.PI * 2 / 9;
+    p.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  p.closePath(); p.fillStyle = ROCK; p.fill(); p.clip();
+  const light = p.createLinearGradient(-16, -18, 14, 18);
+  light.addColorStop(0, 'rgba(255,255,255,.45)'); light.addColorStop(.45, 'rgba(255,255,255,0)'); light.addColorStop(1, 'rgba(10,8,30,.6)');
+  p.fillStyle = light; p.fillRect(-30, -30, 60, 60);
+  for (const [x, y, r] of [[-5, -4, 5], [7, 5, 4], [-6, 9, 3], [6, -9, 2.5]]) {
+    p.fillStyle = 'rgba(10,8,30,.35)'; p.beginPath(); p.arc(x, y, r, 0, 7); p.fill();
+    p.strokeStyle = 'rgba(255,255,255,.25)'; p.beginPath(); p.arc(x, y, r, .3, 2.2); p.stroke();
+  }
+}
+
+function paintSky(p) {
+  const air = p.createLinearGradient(0, 0, 0, H);
+  SKY.forEach((c, i) => air.addColorStop(i / (SKY.length - 1), c));
+  p.fillStyle = air; p.fillRect(0, 0, W, H);
+  const x = W * .8, y = H * .27;
+  p.fillStyle = '#fff6df'; p.shadowColor = '#fff6df'; p.shadowBlur = 60 * canvas.width / W;
+  p.beginPath(); p.arc(x, y, 30, 0, 7); p.fill(); p.shadowBlur = 0;
+  p.fillStyle = 'rgba(120,100,140,.22)';
+  for (const [a, b, r] of [[-9, -6, 8], [9, 4, 6], [-3, 13, 5], [8, -13, 4]]) { p.beginPath(); p.arc(x + a, y + b, r, 0, 7); p.fill(); }
+  HILLS.forEach((c, n) => {
+    p.fillStyle = c; p.beginPath(); p.moveTo(0, H);
+    for (let i = 0; i <= W + 8; i += 8) p.lineTo(i, H - (n ? 34 : 84) - (n ? 14 : 28) * Math.sin(i / (n ? 90 : 130) + n * 2) - 9 * Math.sin(i / 47));
+    p.lineTo(W, H); p.fill();
+  });
+}
+
+function fit() {
+  const unit = Math.max(.62, Math.min(innerHeight / 560, innerWidth / 640)), was = W;
+  W = innerWidth / unit; H = innerHeight / unit;
+  canvas.width = Math.round(innerWidth * devicePixelRatio); canvas.height = Math.round(innerHeight * devicePixelRatio);
+  basket = was ? basket * W / was : W / 2;
+  sky = picture(W, H, paintSky); starPicture = picture(100, 100, paintStar);
+  rockPictures = [0, 1, 2, 3].map(n => picture(60, 60, p => paintRock(p, n)));
+  far = Array.from({ length: 90 }, (_, i) => ({ x: Math.random() * (W + 60) - 30, y: Math.random() * H * .8, deep: i % 3 + 1, beat: Math.random() * 7 }));
+}
+
+// ---- painted for every picture ----
+function drawBasket() {
+  const flat = 1 - .3 * bounce * Math.cos((1 - bounce) * 9);
+  pen.save(); pen.translate(basket, H - 20); pen.rotate(CALM ? 0 : Math.max(-.16, Math.min(.16, lean))); pen.scale(2 - flat, flat);
+  pen.strokeStyle = BASKET; pen.lineWidth = 6; pen.beginPath(); pen.ellipse(0, -40, 40, 34, 0, Math.PI, 0); pen.stroke();
+  for (let i = 0; i < Math.min(5, score); i++) put(starPicture, -28 + i * 14, -42 - i % 2 * 5, .7, i);
+  pen.fillStyle = BASKET; pen.beginPath(); pen.moveTo(-50, -40); pen.lineTo(50, -40); pen.quadraticCurveTo(46, 0, 32, 0); pen.lineTo(-32, 0); pen.quadraticCurveTo(-46, 0, -50, -40); pen.fill();
+  pen.save(); pen.clip(); pen.lineWidth = 3;
+  for (let row = 0; row < 4; row++) for (let i = -6; i < 7; i++) {
+    pen.strokeStyle = (row + i) % 2 ? 'rgba(60,25,10,.3)' : 'rgba(255,255,255,.25)';
+    pen.beginPath(); pen.moveTo(i * 9 - 4, -28 + row * 9); pen.lineTo(i * 9 + 4, -28 + row * 9); pen.stroke();
+  }
+  pen.restore();
+  pen.fillStyle = BASKET; pen.beginPath(); pen.roundRect(-55, -46, 110, 12, 6); pen.fill();
+  pen.fillStyle = 'rgba(255,255,255,.3)'; pen.beginPath(); pen.roundRect(-51, -45, 102, 4, 2); pen.fill();
+  pen.restore();
+}
+
+function write(text, x, y, size, align = 'center', bold = 500, colour = TEXT) {
+  pen.font = bold + ' ' + size + 'px system-ui, sans-serif'; pen.textAlign = align; pen.fillStyle = colour;
+  if (colour === TEXT) { pen.shadowColor = INK; pen.shadowBlur = 10; }            // readable on any sky
+  pen.fillText(text, x, y); pen.shadowBlur = 0;
+}
+
+function heart(x, y, full) {
+  pen.globalAlpha = full ? 1 : .25; pen.fillStyle = HEART; pen.beginPath(); pen.moveTo(x, y + 9);
+  pen.bezierCurveTo(x - 20, y - 4, x - 9, y - 17, x, y - 7); pen.bezierCurveTo(x + 9, y - 17, x + 20, y - 4, x, y + 9); pen.fill(); pen.globalAlpha = 1;
+}
+
+function draw(now) {
+  const sharp = canvas.width / W, off = CALM ? 0 : W / 2 - basket;
+  pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+  if (shake > 0 && !CALM) pen.translate(Math.sin(now / 17) * 7 * shake, 0);
+  pen.drawImage(sky.image, 0, 0, W, H);
+  pen.fillStyle = TEXT;
+  for (const f of far) {
+    pen.globalAlpha = f.deep * .22 + (CALM ? 0 : .2 * Math.sin(now / 700 + f.beat));
+    pen.beginPath(); pen.arc(f.x + off * f.deep * .02, f.y, f.deep * .6, 0, 7); pen.fill();
+  }
+  for (const t of things) {
+    if (t.rock) { pen.globalAlpha = 1; put(rockPictures[t.look], t.x, t.y, 1.35, t.turn); continue; }
+    pen.fillStyle = STAR;
+    for (let i = 1; i < 18 && !CALM; i++) { pen.globalAlpha = .16 - i * .008; pen.beginPath(); pen.arc(t.x, t.y - i * 5, 11 - i * .55, 0, 7); pen.fill(); }
+    pen.globalAlpha = 1; put(starPicture, t.x, t.y, 1, t.turn * .3);
+  }
+  pen.globalAlpha = 1; drawBasket();
+  for (const b of bits) { pen.globalAlpha = b.life; pen.fillStyle = b.colour; pen.beginPath(); pen.arc(b.x, b.y, 4 * b.life, 0, 7); pen.fill(); }
+  pen.globalAlpha = 1;
+  if (state !== 'title') {
+    put(starPicture, 32, 34, .8); write(score, 54, 43, 28, 'left', 700);
+    if (best) write('Best ' + best, 22, 74, 22, 'left');
+    for (let i = 0; i < LIVES; i++) heart(W - 30 - i * 36, 34, i < lives);
+  }
+  if (state === 'play') return;
+  pen.fillStyle = 'rgba(8,10,30,.45)'; pen.fillRect(0, 0, W, H);
+  const y = H / 2 - 40;
+  if (state === 'title') {
+    put(starPicture, W / 2, y - 84, 1.5, CALM ? 0 : Math.sin(now / 900) * .2);
+    write('Star catcher', W / 2, y, 52, 'center', 700);
+    write('Catch the stars, dodge the rocks', W / 2, y + 38, 24);
+  } else if (state === 'pause') write('Paused', W / 2, y, 52, 'center', 700);
+  else {
+    write(score + (score === 1 ? ' star' : ' stars'), W / 2, y, 52, 'center', 700);
+    write(record ? 'A new best. Well caught!' : 'Your best is ' + best, W / 2, y + 38, 24);
+  }
+  pen.fillStyle = STAR; pen.beginPath(); pen.roundRect(W / 2 - 150, y + 62, 300, 50, 25); pen.fill();
+  write(state === 'over' ? 'Space to play again' : state === 'pause' ? 'Space to go on' : 'Space to play', W / 2, y + 95, 24, 'center', 700, INK);
+  write('\u2190 \u2192 or the mouse      M  sound ' + (sound ? 'on' : 'off'), W / 2, y + 148, 22);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);               // first, so that a mistake further down does not end the game
+  const s = Math.min(.05, (now - last) / 1000); last = now; since += s;
+  if (state === 'play') move(s);
+  if (state !== 'pause') {
+    bounce = Math.max(0, bounce - s * 3); shake = Math.max(0, shake - s * 3);
+    for (const b of bits) { b.x += b.vx * s; b.y += b.vy * s; b.vy += 500 * s; b.life -= s * 1.6; }
+    bits = bits.filter(b => b.life > 0);
+  }
+  draw(now);
+}
+
+// ---- keys, mouse, touch ----
+function go() { if (state !== 'play' && (state !== 'over' || since > .5)) start(); }       // a moment to see what came out
+function follow(e) { if (state === 'play') basket = Math.max(52, Math.min(W - 52, e.clientX * W / innerWidth)); }
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (key.startsWith('arrow') || key === ' ') e.preventDefault();
+  keys.add(key);
+  if (e.repeat) return;
+  if (key === ' ' || key === 'enter') go();
+  if (key === 'm') { sound = !sound; keep('quiet=' + (sound ? 0 : 1)); }
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => { keys.clear(); if (state === 'play') state = 'pause'; });
+addEventListener('resize', fit);
+canvas.addEventListener('pointermove', follow);
+canvas.addEventListener('pointerdown', e => { go(); follow(e); });
+fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
