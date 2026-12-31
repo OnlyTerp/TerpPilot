@@ -1235,6 +1235,9 @@ More: drop files, hold a button or key down, middle click, pick several rows, li
     WHEN = re.compile(r"(?i)\b(?:drop\b.*\b(?:files?|pdf|pictures?|here|in there|onto|into)|(?:hold|keep)\b.*\b(?:down|pressed|until|seconds?|mouse|button|key)|press and hold|middle ?click|(?:pick|select|mark)\b.*\b(?:rows?|and the|through|except))\b")          # his words that need all of PROMPT at once
     WHERE = CANVAS                      # and so does this window
     careful = None                      # an add-on knows that this step needs a yes, whatever lies there
+    MEANT = (re.compile(r"(?i)\b(?:drag\w*|drop\w*|slide|swap|re-?order|rearrange|pull|push|move|select\w*|mark|highlight\w*|pick|hold\w*|press and|(?:right|double|middle).?click\w*|hover\w*|pan\w*|zoom\w*|sketch\w*|draw\w*|paint\w*|diagram|flow ?chart|scribble|trace|stroke|mouse)\b"),
+             re.compile(r"(?i)\b(?:onto|into|above|below|under|over|beside|next to|between|before|after|here|there|top|bottom|column|cards?|rows?|items?|list|files?|pictures?|photos?|board|canvas|map|sentence|paragraph|button|key|down|excalidraw|paint|figma|box(?:es)?|shapes?|through|except|both|all)\b"),
+             re.compile(r"(?i)\bmspaint\b|\bpaint\b|figma|excalidraw|photoshop|krita|gimp|blender|google\.\w+/maps"))         # see Host.meant
     PROMPT = '''{"do":"drag","from":12,"to":15}  drag one thing onto another in this window. from, to and at: a control id, words on the page, or [x,y] in thousandths of the window. "edge":"before" or "after" drops it beside the target, to put a list in order. "by":[dx,dy] instead of "to" moves it that far. Only when needed: "hold":["shift"], "button":"middle"
 {"do":"drag","file":1,"to":"Drop files here"}  drop a file on this window, or "to" an open folder. file: a found number, a list, "all", "selected", or a name in an open folder window
 {"do":"drag","points":[[x,y],...]}  press, follow this line, release

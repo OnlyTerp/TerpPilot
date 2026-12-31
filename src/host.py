@@ -46,6 +46,11 @@ FITS = [
 ]
 # A model at home reads its instructions itself after every start, for many seconds, so it carries every ability in a short form (SHORT). The full instructions (PROMPT) come with a request when his words or the window call for them, when a step failed, or when it asks.
 # In the cloud they are kept ready, and there the short form was slower: 59 ms in the middle of 100 sentences with Claude, asked in turns, and right just as often.
+# The parts in IN_SHORT are for one kind of job each and long, and an ordinary request paid for all of them. So a model in the cloud is told those in short too, and in full as soon as they may be meant, see Host.meant.
+IN_SHORT = "strokes", "habits", "media", "listen"
+SOME = """For some kinds of work you are told only the main steps here. All of them come along with a request that is about that. If you need one that stands behind "More:" and it is not there, write only {"do":"more","of":"habit"}, with the name in front of that line, and you get them at once."""          # the same for a model in the cloud: "ask" in MORE made it ask him back
+THAT = re.compile(r"(?i)\b(?:it|that|this|them|those|these|again|instead|same|other one|actually|rather|no)\b")          # words that go on with what he said before
+AFOOT = re.compile(r"(?m)^(?:Video work|Clips planned|The file made last|His newest recording|Your last diagram|You are reading|The reading of)\b|\bheld down there right now\b|\b(?:stopped|paused|broke off)\b")          # of what a part says about now: there is something of its own that he can go on with
 MORE = """More you can do. For what stands behind "More:" write only {"do":"more","of":"media"}: you get its exact steps. Never guess them; ask before you say it cannot be done. After these steps end with done and no expect, or with look where it says so."""
 ADDONS = {"captions": "Captions", **ADDONS}      # before media: "put captions on this video" is about what plays, if something does
 ADDONS["meter"] = "Meter"          # not in the list above: every lane writes there
@@ -510,18 +515,51 @@ class Host:
     def owner(self, do):
         return next((a for a in self.addons.values() if do in a.DO), None)
 
-    def prompt(self, addons=None, home=False):
-        """What every request carries of the abilities. home: for a model at home, in short. One without a short form, such as somebody else's, is told in full."""
+    in_short = IN_SHORT
+
+    def prompt(self, addons=None, home=False, whole=False):
+        """What every request carries of the abilities. home: for a model at home, in short. One without a short form, such as somebody else's, is told in full. whole: all of it, for a planner that is told nothing later."""
         # Keep the cacheable rules in the same order even after a reload.
         # This does not change which ability gets to hear his words first.
         addons = dict(self.addons if addons is None else addons)
         names = [name for name in ADDONS if name in addons] + sorted(addons.keys() - ADDONS.keys())
         told = [(name, addons[name], inspect.cleandoc(text)) for name in names if (text := door.ask(self, name, "PROMPT", part=addons[name], right=door.text))]
         if not home:
-            fits = ["- " + line for need, line in FITS if need in addons]
-            return "".join("\n\n" + p for p in [text for _, _, text in told] + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
+            brief = {} if whole else {name: door.ask(self, name, "SHORT", part=a, right=door.text, other="", broke="") for name, a, _ in told if name in IN_SHORT}
+            brief = {name: text for name, text in brief.items() if text}
+            fits = ["- " + line for need, line in FITS if need in addons and need not in brief]
+            return "".join("\n\n" + p for p in [text for name, _, text in told if name not in brief] + (["\n".join([SOME, *brief.values()])] if brief else []) + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
         short = {name: door.ask(self, name, "SHORT", part=a, right=door.text, other="", broke="") for name, a, _ in told if hasattr(a, "SHORT")}
         return "".join("\n\n" + x for x in (["\n".join([MORE, *filter(None, short.values())])] if any(short.values()) else []) + [text for name, _, text in told if not short.get(name)])
+
+    def named(self, do):
+        """The part that this step belongs to, by its name."""
+        return next((n for n, a in self.addons.items() if str(do).strip().casefold() in a.DO), "")
+
+    def meant(self, goal, window, talk=()):
+        """Which parts of IN_SHORT this request may be about: they are told in full with it, for a model in the cloud. It hangs on no single word. MEANT of a part is what is done with such a thing, what it is done to, and in which windows.
+        Two of the three are enough, and so is the window or something of that part that goes on together with one of them. Words that only point at what was said before count with those. One too many costs a few lines, and one too few a question ("more")."""
+        goal = goal if len(goal) < 600 else goal[:300] + "\n" + goal[-300:]
+        said = "\n".join([goal, *([str(x)[:300] for x in talk if str(x).startswith("user: ")][-3:] if len(goal.split()) < 6 or THAT.search(goal) else ())])
+        place, out = "\n".join(str(getattr(window, x, "") or "") for x in ("url", "title", "app")), []
+        for name in IN_SHORT:
+            part = self.addons.get(name)
+            does, what, where = getattr(part, "MEANT", None) or (None,) * 3
+            if not does:
+                continue
+            if tongue.code != "en":
+                if tongue.brings(name, goal) or name not in tongue.known(tongue.code).brings:         # nobody wrote down the words of this language
+                    out.append(name)
+                    continue
+            here = bool(where and where.search(place) or getattr(part, "WHERE", None) and part.WHERE.search(place)) or name == self.used
+            on = here or bool(AFOOT.search(self.standing(name)))
+            if getattr(part, "WHEN", None) and part.WHEN.search(said) or does.search(said) and (on or what.search(said)) or here and what.search(said):
+                out.append(name)
+        return out
+
+    def standing(self, name):
+        """What this part has to say about now: a file it made, a routine, a drawing."""
+        return door.ask(self, name, "around", other="", broke="", right=door.text) if hasattr(self.addons.get(name), "around") else ""
 
     def manual(self, name, guest=False):
         """The full instructions of one ability, by its own name or that of its step: (its name, the text). Nothing if there is none. guest: only what other programs may use."""

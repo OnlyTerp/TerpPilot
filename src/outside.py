@@ -863,7 +863,7 @@ class Outside:
                     old.kill()
                 may = {n: a for n, a in self.s.host.addons.items() if getattr(a, "OPEN", None)}
                 setup = spare.setup("brain") or parts.now()
-                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, setup["brain"]["use"] == "local") + GUEST, setup=setup)
+                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, setup["brain"]["use"] == "local", whole=True) + GUEST, setup=setup)
                 self.planner_owner = job.me
             if job.halted:
                 return dict(status="stopped", say="Stopped before it began.")

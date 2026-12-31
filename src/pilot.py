@@ -6058,7 +6058,8 @@ class TerpPilot:
         def ahead():
             if mode == "sessions":
                 return self.more("agents")
-            return self.more(*getattr(self.host, "ahead", lambda *a: ())(goal, self.window)) + self.briefly(goal)
+            need = getattr(self.host, "ahead", lambda *a: ())(goal, self.window) if getattr(self.brain, "home", False) else getattr(self.host, "meant", lambda *a: ())(goal, self.window, self.talk)
+            return self.more(*need) + self.briefly(goal)
 
         def points():
             if self.guest or not desktop or reminder:
@@ -9597,9 +9598,13 @@ class TerpPilot:
         return said if said and isinstance(said, str) else door.told(self.host, self.steps[-1]) + "." if extra else "Done."        # outcome: it has said the outcome itself
 
     def more(self, *names):
-        """The full instructions of these abilities, each only once in a conversation. Only for a brain that was told them in short."""
-        if not getattr(self.brain, "home", False):
-            return ""
+        """The full instructions of these abilities, each only once in a conversation, and only of those that this brain was told in short: all of them at home, a few in the cloud. A guest's planner there was told everything."""
+        home = getattr(self.brain, "home", False)
+        if not home:
+            short = () if self.guest else getattr(self.host, "in_short", ())
+            names = [n for n in names if n in short or (getattr(self.host, "named", None) or str)(n) in short]
+            if not names:
+                return ""
         now, manual = (self.brain, getattr(self.brain, "cut", 0)), getattr(self.host, "manual", lambda *a: None)
         if self.read_up[:2] != now:
             self.read_up = *now, set()

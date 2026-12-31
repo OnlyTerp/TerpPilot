@@ -524,8 +524,11 @@ class Listen:
     DO = {"listen"}
     PROOF = "the player or the reading voice took it"       # a silent end: it sought and looked, or the voice goes on by itself
     SHORT = '''listen: {"do":"listen","act":"just","seconds":45} what was just said in a video, stream or call. {"do":"listen","act":"video","ask":"the short version"} about the YouTube video showing. Both then look. {"do":"listen","act":"read"} reads the page aloud, "act":"stop" ends that, both without say.
-More: jump in the video, read on or from a part.'''
+More: jump in the video, read on or from a part, how you talk.'''
     WHEN = re.compile(r"(?i)\b(?:skip|jump|rewind|fast forward|go back (?:\w+ ){1,3}(?:seconds?|minutes?)|go to (?:minute )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)|read\b.*\bfrom|(?:go on|carry on|continue|keep on|keep) (?:with|reading))\b")          # his words that need all of PROMPT at once
+    MEANT = (re.compile(r"(?i)\b(?:read(?:ing)?|aloud|loud(?:er|ly)?|quiet(?:er|ly)?|say(?:s|ing)?|said|told|mention\w*|hear\w*|talk\w*|speak\w*|spoke\w*|voice|listen\w*|skip|jump|seek|rewind|forward|back|ahead|go to|continue|carry on|go on|resume|slow\w*|fast\w*)\b"),
+             re.compile(r"(?i)\b(?:video|episode|stream|podcast|lecture|tutorial|part|bit|section|chapter|paragraph|sentence|article|minutes?|seconds?|where (?:he|she|they|it)|he|she|they|you(?:'re| are)? (?:talk|speak|read)\w*|your voice)\b"),
+             re.compile(r"(?i)\byoutube\.com/(?:watch|shorts|live)|\byoutu\.be/"))         # see Host.meant
     PROMPT = '''
         {"do":"listen","act":"just","seconds":45}  the words just said in a video, stream or call, up to 180 seconds back: "what did he say?", "what was that number?"
     {"do":"listen","act":"video","ask":"the short version"}  any question about the YouTube video that is showing, from its transcript.
