@@ -167,6 +167,10 @@ class Voices:
     def known(self, name=""):
         return bool(self.people.get(name))
 
+    def firm(self):
+        """Is it known how alike his own phrases are?"""
+        return any(len(g.sure) + len(g.late) >= ENOUGH for g in self.looks(""))
+
     def names(self):
         return [n for n, groups in self.people.items() if n and groups]
 

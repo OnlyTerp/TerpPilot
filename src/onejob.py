@@ -262,9 +262,13 @@ def goes_on(said, goal, gap):
     return about and several(goal) and (bool(THEN.match(said)) or (words.has_order(said) or parts(said)) and not FRESH.match(said))          # "drop the software slide": he says no "actually", and it is still about these slides
 
 
+TAKES_BACK = re.compile(r"(?i)\W*(?:(?:oh|um|uh|wait|no|sorry|actually|okay|ok|hold on|please)\W+)*(?:never ?mind|forget|cancel|drop|skip|scrap|stop|abort|leave)\b[^.,;:!?]*[.!?]*\s*")
+
+
 def only_a_part(said, goal):
-    """ "Wait, it is period 1. Change that row instead", "forget the second take, only the first one": said about a job of several parts, that takes back a piece of it and not the job."""
-    return several(goal) and same_things(said, goal) and belongs(said, goal, "", 0) and words.called_off(re.sub(r"(?i)\binstead\b", "", said)) is None
+    """ "Wait, it is period 1. Change that row instead", "forget the second take, only the first one": said about a job of several parts, that takes back a piece of it and not the job.
+    "Never mind the report." and no more ends it, as ever: the step that runs may be the very one he means."""
+    return not TAKES_BACK.fullmatch(said) and several(goal) and same_things(said, goal) and belongs(said, goal, "", 0) and words.called_off(re.sub(r"(?i)\binstead\b", "", said)) is None
 
 
 def changes(said, goal):
