@@ -367,7 +367,9 @@ function methods:Raycast(origin,direction,params)
                     near=math.max(near,math.min(lo,hi));far=math.min(far,math.max(lo,hi))
                 end
             end
-            if near<=far and near<best then best=near;hit={Instance=p,Position=origin+direction*near,Normal=v(0,1,0)} end
+            local h=p.Size/2
+            local within=math.abs(a.X)<h.X and math.abs(a.Y)<h.Y and math.abs(a.Z)<h.Z
+            if near<=far and near<best and not within then best=near;hit={Instance=p,Position=origin+direction*near,Normal=v(0,1,0)} end
         end
     end
     if terrain and not excluded(terrain,params) and direction.Y<0 then

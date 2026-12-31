@@ -1060,7 +1060,7 @@ class World(Ground):
         return before, answer
 
     def test_rows_stand_on_the_ground_beside_bent_and_crossed_roads(self):
-        for place, n in (("hills", 11), ("city", 8), ("shop", 9)):
+        for place, n in (("hills", 11), ("city", 8), ("shop", 8)):
             with self.subTest(place=place):
                 before, _ = self.lamps(n, map=place)
                 after = self.run.state()
@@ -1076,6 +1076,11 @@ class World(Ground):
                     self.assertTrue(any(abs(foot - t) < .01 for t in floors), stem)
                     for road in (p for p in before.values() if p["path"].endswith((".Road", ".Aisle")) and p["kind"] == "Part"):
                         self.assertFalse(abs(road["at"][0] - x) < road["size"][0] / 2 and abs(road["at"][2] - z) < road["size"][2] / 2, "in the road")
+                for side in (True, False):
+                    row = sorted(p["at"][2] for p in stems if (p["dir"][0] > 0) == side)
+                    gaps = [b - a for a, b in zip(row, row[1:])]
+                    if place != "hills" and gaps:
+                        self.assertLess(max(gaps) - min(gaps), 3, "uneven")
                 self.assertEqual({k: after[k] for k in before}, before)
                 self.undone(before)
 
@@ -1109,6 +1114,10 @@ class World(Ground):
                 self.assertGreater(len(arrows), 12)
                 self.assertTrue(all(p["anchor"] and not p["solid"] for p in arrows))
                 self.assertAlmostEqual(max(p["at"][1] for p in arrows), height, delta=2.1)
+                if place == "shop":             # the stairs begin at z 9, and nobody gets onto them from the side
+                    low = [p["at"] for p in arrows if p["at"][1] < 1]
+                    foot = min(low, key=lambda at: abs(at[0] - 24) + abs(at[2] - 9))
+                    self.assertGreater(foot[2], 8)
                 for pad in (p for p in before.values() if p["kind"] == "Part" and not p["anchor"] and p["path"].endswith("Model.Part") and p["size"][0] == 16):
                     self.assertFalse([p for p in arrows if abs(p["at"][0] - pad["at"][0]) < 8 and abs(p["at"][2] - pad["at"][2]) < 6], "on a moving platform")
                 self.undone(before)

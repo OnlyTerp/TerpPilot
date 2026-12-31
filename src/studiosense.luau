@@ -58,7 +58,7 @@ local function cast(at, down, ignore)
     params.FilterDescendantsInstances = ignore
     params.RespectCanCollide = true
     local hit = workspace:Raycast(at,v(0,-down,0),params)
-    if hit and hit.Normal.Y>.99 and hit.Material~=Enum.Material.Water then return hit end
+    if hit and hit.Normal.Y>.99 and hit.Material~=Enum.Material.Water and hit.Position.Y<at.Y-.001 then return hit end
 end
 local function within(box, size, ignore)
     local params = OverlapParams.new()
@@ -618,7 +618,7 @@ function handlers.look(l)
             if #writes>before then n += 1 end
         end
     end
-    say('%d buttons in %s now look like %s (%s). Texts, positions and other menus as before.',n,frame.Name,donor.Name,table.concat(l.what,', '))
+    say('All %d buttons in %s look alike now: %d took %s from %s, which stays as it was. Texts, positions and other menus as before.',#buttons,frame.Name,n,table.concat(l.what,', '),donor.Name)
 end
 
 function handlers.fit(l)
@@ -820,41 +820,58 @@ function handlers.row(l)
     end
     local least = math.ceil((size.X+4)*2)
     local best
-    -- One pitch for the whole row. A slot over a bridge or a crossing stays empty, the pitch goes on behind it.
+    -- One pitch for the whole row, a stud more or less where something stands. Only a bridge or a crossing may leave a step
+    -- empty, and between two empty steps stand at least two: otherwise nobody would call it even.
+    local function near(side, i)
+        for _,d in {0,1,-1,2,-2} do if i+d>=0 and i+d<=slots and free[side][i+d] then return i+d,math.abs(d) end end
+    end
+    local function line_(side, first, pitch)
+        local spots, score, holes, stand, before, why = {}, 0, 0, 0, false, {}
+        for i=first,slots,pitch do
+            local at, off = near(side,i)
+            if at then
+                if stand==0 and before and #spots>0 then holes += 1 end
+                table.insert(spots,at);stand += 1;score += off/2
+            else
+                local kind = reason[side][i]
+                if not kind then return end
+                if stand==1 and before then return end
+                why[kind] = true;score += 1
+                before = before or #spots>0;stand = 0
+            end
+        end
+        local last = first+(slots-first)//pitch*pitch
+        return {spots=spots,score=score+holes*2+math.abs(first-(slots-last))/pitch,why=why}
+    end
     local function try(sides, floor)
-        local few = if #sides==2 then math.max(1,l.count//2-2) else l.count-1
+        local few = if #sides==2 then math.max(1,l.count//2-2) else math.max(1,l.count-1)
         for pitch=math.min(slots,slots//few+2),floor,-1 do
             local row = {}
             for k,side in sides do
                 row[k] = {}
-                for first=0,math.min(pitch-1,slots) do
-                    local n, skipped = 0, 0
-                    for i=first,slots,pitch do if free[side][i] then n += 1 else skipped += 1 end end
-                    local last = first+(slots-first)//pitch*pitch
-                    row[k][first] = {n=n,score=skipped*3+math.abs(first-(slots-last))/pitch}
-                end
+                for first=0,math.min(pitch-1,slots) do row[k][first] = line_(side,first,pitch) end
             end
-            local function take(score, firsts)
+            local function take(score, picks)
                 if best and score>=best.score then return end
-                local list, why = {}, {}
-                for k,side in sides do
-                    for i=firsts[k],slots,pitch do
-                        if free[side][i] then table.insert(list,{free[side][i],side}) else
-                            local kind = reason[side][i] or 'taken'
-                            why[kind] = (why[kind] or 0)+1
-                        end
+                local list, why, low, high = {}, {}, 1e9, 0
+                for k,pick_ in picks do
+                    for n,i in pick_.spots do
+                        table.insert(list,{free[sides[k]][i],sides[k]})
+                        local gap = n>1 and i-pick_.spots[n-1]
+                        if gap and gap<pitch*1.5 then low = math.min(low,gap/2);high = math.max(high,gap/2) end
                     end
+                    for kind in pick_.why do why[kind] = true end
                 end
-                best = {score=score,list=list,pitch=pitch/2,why=why,sides=#sides}
+                best = {score=score,list=list,low=low,high=high,why=why,sides=#sides}
             end
             for first,a in row[1] do
                 if #sides==1 then
-                    if a.n==l.count then take(a.score,{first}) end
+                    if #a.spots==l.count then take(a.score,{a}) end
                 else
                     for other,b in row[2] do
-                        if a.n+b.n==l.count and math.abs(a.n-b.n)<=(if l.sides=='both' then 0 else 3) then
+                        if #a.spots+#b.spots==l.count and math.abs(#a.spots-#b.spots)<=(if l.sides=='both' then 0 else 1) then
                             local shift = math.abs(first-other)
-                            take(2+a.score+b.score+math.abs(a.n-b.n)+(if shift==0 or math.abs(shift*2-pitch)<=1 then 0 else 1),{first,other})
+                            take(2+a.score+b.score+(if shift==0 or math.abs(shift*2-pitch)<=1 then 0 else 1),{a,b})
                         end
                     end
                 end
@@ -887,9 +904,8 @@ function handlers.row(l)
     local left = {}
     if best.why['no ground'] then table.insert(left,'where the road has no ground beside it, such as on a bridge') end
     if best.why.crossing then table.insert(left,'where another road crosses') end
-    if best.why.taken then table.insert(left,'where something stands already') end
-    say('%d copies of %s stand along %s on %s, spaced evenly every %.1f studs from one end to the other, %d studs off its edge, facing it, each on the ground and anchored.%s None stands in the road, in a crossing or in front of a door or sign. %s in storage is unchanged.',
-        #best.list,source.Name,way.Name,if best.sides==2 then 'both sides' else 'one side',best.pitch,4,
+    say('%d copies of %s stand along %s on %s, spaced evenly, one every %s studs from one end to the other, %d studs off its edge, facing it, each on the ground and anchored.%s None stands in the road, in a crossing or in front of a door or sign. %s in storage is unchanged.',
+        #best.list,source.Name,way.Name,if best.sides==2 then 'both sides' else 'one side',if best.high-best.low<.1 then ('%.1f'):format(best.high) else ('%.1f to %.1f'):format(best.low,best.high),4,
         if #left>0 then ' A step is left empty '..table.concat(left,' and ')..'.' else '',source.Name)
     table.insert(makes,function()
         local folder = Instance.new('Folder');folder.Name = source.Name..'s'
