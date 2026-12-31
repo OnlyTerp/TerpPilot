@@ -150,7 +150,7 @@ func place(ahead := 0.0) -> Vector2:
 			if world.flat:
 				return now.lerp(base + Vector2(reach * sin(a * .8), reach * .5 * sin(a * 1.3)), minf(1, ahead))
 			return base + Vector2(wave(a), -90 * maxf(0, sin(a * 1.7)) if hp * 2 <= health or not shoots else 0.0)
-		"roam": return now + heading * speed * world.game.pace * minf(ahead, maxf(.1, turn_in))
+		"roam", "flee": return now + heading * speed * world.game.pace * minf(ahead, maxf(.1, turn_in))
 		"chase", "sleep":
 			if chasing and ahead:
 				return now + now.direction_to(world.me.at) * speed * world.game.pace * ahead
@@ -273,6 +273,16 @@ func step(delta: float):
 			now = world.free_way(now, next, size * .7)
 		"boss": boss_step(delta)
 		"roam": roam_step(delta)
+		"flee":
+			# It runs about, and away from who comes near. A little slower than the hero, so it can be caught
+			if far < 150 and world.flat:
+				if not chasing:
+					chasing = true
+					world.game.tell("flee", label)
+				now = world.free_way(now, now + me.direction_to(now) * speed * 1.4 * world.game.pace * delta, size * .8)
+			else:
+				chasing = false
+				roam_step(delta)
 		"pal": pal_step(delta)
 		"lap": lap_step(delta)
 		_: now = place() + rider()

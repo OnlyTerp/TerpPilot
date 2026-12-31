@@ -127,6 +127,8 @@ def unproven(plan, proof):
                 fine = did('pal', name)
             if role in ('foe', 'hazard') and t['does'] == 'roam':
                 fine = fine and did('roam', name)
+            if t['does'] == 'lap':
+                fine = True                 # a rival drives his laps, touched or not
             if role == 'foe' and t['does'] in ACTS:
                 fine = fine and did(ACTS[t['does']], name)
             if t.get('power') and role == 'pickup' and t['power'] != 'key':
@@ -355,9 +357,9 @@ def wanting(order, plan, ask):
     return missing
 
 
-def invent(made, order, ask, trial, wishes, check=lambda: None):
+def invent(made, order, ask, trial, wishes, check=lambda: None, most=30):
     """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
-    rules = []
+    rules, end = [], time.monotonic() + most         # he waits for a game, not for the last of its extras
     # A look is no rule: "make it sunny" must not become a sun that shoots
     looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped)\b', w)]
     made.left += looks
@@ -365,6 +367,8 @@ def invent(made, order, ask, trial, wishes, check=lambda: None):
     for wish in wishes[:2]:
         wrong, good = '', None
         for _ in range(2):
+            if time.monotonic() > end:
+                break
             check()
             try:
                 name, key, how, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)), made.plan['view'] == '2d')

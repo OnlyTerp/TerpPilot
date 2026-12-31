@@ -191,6 +191,7 @@ def proven(words, plan, proof):
     glows = any(t.get('glows') for t in plan['things'] if t['name'] in who)
     for pattern, shows, line in ((GETS, hit('take', 'chore'), 'the hero picked it up'), (FLEES, hit('hurt', 'beat', 'chase', 'spin', 'leap') or any(t['name'] in who and t['role'] in ('hazard', 'foe', 'boss') for t in plan['things']) or 'in the way' in [use for _, use in named] or 'cat' in who and hit('chase'), 'touching it hurts, and the hero has to keep away'),
                                  (r'(?:that |which |who )?(?:chas\w*|hunt\w*|follow\w*)(?: (?:the player|the hero|me|you|him|her|it|around|you around|me around))*', hit('chase'), 'it saw the hero and ran after him'),
+                                 (r'chas\w*|hunt\w*|herd\w*|catch\w*|rounds? up', hit('flee') and hit('take'), 'it ran away, and the hero caught it'),
                                  (r'(?:that )?patrol\w*', any(t['does'] == 'patrol' for t in plan['things'] if t['name'] in who) and hit('hurt', 'beat'), 'it walks up and down'),
                                  (r'reach\w*|get\w* to|find\w*', hit('reach'), 'the hero got there, and the level was done'), (r'(?:that )?(?:shoot|fir)\w*(?: (?:at )?(?:you|me|the player|back))?', hit('shoot'), 'it shot at the hero'),
                                  (r'beat\w*|defeat\w*|fight\w*|blast\w*|shoot\w*|destroy\w*|stomp\w*(?: on)?|kill\w*|smash\w*', hit('beat'), 'it was beaten'), (r'glow\w*|shin(?:y|ing)', glows, 'a halo of light is around it'),

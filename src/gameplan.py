@@ -664,6 +664,14 @@ def jobs(things, low):
             t['does'] = 'roam'
         elif re.search(rf"\bchasing (?:\w+ )?{root}|{root}\w*(?:\W+\w+){{0,2}}?\W+chas", low):
             t['does'] = 'chase'
+    for t in [t for t in things if t['role'] in ('foe', 'pickup') and not t['power'] and not t.get('shoots')]:
+        # The hero is the one who chases: what he chases runs away, and he catches it
+        root = re.escape(gamelooks.stem(t['name'].casefold().split()[-1]))
+        root = {'mouse': 'mouse|mice', 'mice': 'mouse|mice', 'goose': 'goose|geese', 'sheep': 'sheep'}.get(root, root)
+        if m := re.search(rf"(?<!to be )\b(?:chas(?:es?|ing)|hunt(?:s|ing)?|herd(?:s|ing)?|rounds? up|catch(?:es|ing)? (?:running|runaway|escaped|escaping))\s+(?:(?!the player|me\b|you\b|him\b)\w+\s+){{0,2}}?(?:{root})", low):
+            if not re.search(rf"(?:{root})\w*\W+(?:that |which |who )?(?:chas|hunt)", low):
+                t.update(role='pickup', does='flee', speed=95.0, reach=120.0, counts=True, points=t.get('points') or 2, power='', count=max(4, min(10, t['count'])))
+                t.pop('beaten', None)
     goods = next((t for t in things if t['role'] == 'pickup' and not t['power']), None)
     places = [t for t in things if t['role'] == 'chore' and t['verb'] != 'fish']
     if goods and len(places) == 1 and not places[0]['needs'] and re.search(r'\b(?:deliver|bring|carr(?:y|ies)|put|drop|bounc|toss|throw|fill|feed|load)\w*\b', low):
@@ -1284,7 +1292,7 @@ def guess(order):
     return 'platformer'
 
 
-SAYS = dict(roam='wander about at random, turn when they like and bounce off the walls', roll='roll back and forth', still='stand in the way', patrol='walk back and forth', hop='hop back and forth', fly='fly up and down along the way', swoop='swoop down at the hero', chase='chase the hero when near', wander='roam around', sleep='sleep and wake by turns, and chase the hero when awake and near',
+SAYS = dict(flee='run about and away from the hero', roam='wander about at random, turn when they like and bounce off the walls', roll='roll back and forth', still='stand in the way', patrol='walk back and forth', hop='hop back and forth', fly='fly up and down along the way', swoop='swoop down at the hero', chase='chase the hero when near', wander='roam around', sleep='sleep and wake by turns, and chase the hero when awake and near',
             fall='fall from above again and again', circle='go round in circles', lap='race against the hero round the track', boss='')
 GIVES = {v: k for k, v in POWERS.items()}
 # What lies on a board when he only names the sort of it
