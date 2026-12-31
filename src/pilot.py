@@ -312,6 +312,8 @@ RESULTS = re.compile(r"[/.](?:results|search/?|s)\?(?:\w+=[^&]*&)*(?:q|k|term|se
 ACTIONS = {"click", "set", "menu", "key", "point", "scroll", "type"}
 SWITCHES = {"CheckBox", "RadioButton", "Button", "MenuItem"}
 HOST = {"pc", "timer", "remember", "forget", "feedback", "undo"}        # done and read back by this program
+# What these tell comes from pages that everybody can read
+OF_THE_WEB = {"gather", "results", "sift", "trail", "sitesearch", "checkout", "weather", "web", "listen", "undo", "wait", "look", "window", "tab", "open", "go", "pc", "timer"}
 KEEPS = dict(remember="Remember", feedback="Write down for whoever builds me")         # what is asked here. Lists, notes and routines ask for themselves
 FRAME = {"TitleBar", "MenuBar"}
 REFUSES = re.compile(r"\W*(?:no|not now|cancel|close|abort|keep|back|nein|abbrechen)\b", re.I)       # answers to a message box that leave everything as it is
@@ -4943,7 +4945,7 @@ class TerpPilot:
                 self.told.append(heard[:6000])
                 if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
                     self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
-                if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
+                if hasattr(extra, "real") or step["do"] not in OF_THE_WEB:           # what a step found in his files, his mail or anywhere of his counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != heard[:6000]][-63:] + [(time.time(), heard[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
