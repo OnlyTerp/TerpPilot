@@ -322,7 +322,7 @@ def handle(actor, window, goal, start):
 
     def front():
         actor.check()
-        if native.u.GetForegroundWindow() != hwnd or gaming.closed(hwnd, getattr(window, 'url', None)) or actor.said_more():
+        if not frontterm.in_front(actor, hwnd) or gaming.closed(hwnd, getattr(window, 'url', None)) or actor.said_more():
             raise Uncertain(CHANGED)
         actor.person_working(window)
 

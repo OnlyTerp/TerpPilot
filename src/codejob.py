@@ -201,7 +201,7 @@ class Job:
         window = self.actor.window
         if self.front:
             hwnd = self.front[0]
-            if native.u.GetForegroundWindow() != hwnd or gaming.closed(hwnd, getattr(window, 'url', None)):
+            if not frontterm.in_front(self.actor, hwnd) or gaming.closed(hwnd, getattr(window, 'url', None)):
                 raise Uncertain(CHANGED)
             self.actor.person_working(window)
             folder, _, binding = selfcode.project(self.actor, window)

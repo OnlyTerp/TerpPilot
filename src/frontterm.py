@@ -24,6 +24,17 @@ SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
 CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 
+def in_front(pilot, hwnd):
+    """Is that window in front? When he said yes with the keyboard or in the bar, the bar is it for a moment and then gives the keyboard back. Any other window in front is his doing."""
+    own, end = getattr(getattr(getattr(pilot, 'host', None), 's', None), 'own', None) or (), time.monotonic() + 1.5
+    while (now := native.u.GetForegroundWindow()) != hwnd:
+        if not own or now and terminal.owner(now) not in own or time.monotonic() > end:
+            return False
+        pilot.check()
+        time.sleep(.03)
+    return True
+
+
 def addressed_here(goal, origin, desktop):
     """A named CLI in front takes precedence over its namesake desktop app."""
     if not (target := addressed(goal)):
@@ -449,7 +460,7 @@ def restart(pilot, window):
 
     def check(want=bound):
         pilot.check()
-        if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd) or pilot.said_more():
+        if not in_front(pilot, hwnd) or gaming.closed(hwnd) or pilot.said_more():
             raise RuntimeError(CHANGED)
         pilot.person_working(window)
         if session(window) != want:
@@ -538,7 +549,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
 
     def front():
         pilot.check()
-        if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd) or pilot.said_more():
+        if not in_front(pilot, hwnd) or gaming.closed(hwnd) or pilot.said_more():
             raise RuntimeError(CHANGED)
         pilot.person_working(window)
     try:
