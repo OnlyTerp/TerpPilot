@@ -907,8 +907,12 @@ class Playtest:
         key = self.command(place.folder, way)
         if key in self.asked:
             return
-        does = f". It does this: {clean(way.does)}" if way.does else ""
-        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does[:300]}", place.name):
+        does = clean(way.does) if way.does else ""
+        what = f"Start the project in {place.folder} with {clean(way.shown)}"
+        if len(does) > 20_000:                  # his yes is for all of it, and nobody can be shown that
+            raise pc.Trouble(f"what starts {place.name} is {len(does):,} letters long, more than I can show you before you say yes. Start it yourself in a terminal")
+        long = [does[i:i + 4000] for i in range(0, len(does), 4000)] if len(does) > 300 else []
+        if not (self.host.approve(what + ". It does this:", place.name, many=long) if long else self.host.approve(what + (f". It does this: {does}" if does else ""), place.name)):
             raise pc.Declined("Then I did not start it.")
         self.asked.add(key)
 

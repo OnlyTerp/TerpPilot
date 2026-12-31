@@ -885,6 +885,7 @@ blank = "пропуск"
 "I could not see whether the step before that worked" = "Не видно, чи вдався попередній крок"
 
 [uk.cards]
+"Play {} on W in {}" = "Відтворювати {} на W у {}"
 "Discard unsaved changes and restore the version on disk" = "Відкинути незбережені зміни й повернути версію з диска"
 "Create {} beside {}" = "Створити {} поруч із {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Порівняти запуск у редакторі та після експорту в тимчасовій копії: {} для {}"
@@ -1257,6 +1258,8 @@ blank = "пропуск"
 "Take a step out of {}" = "Прибрати крок із {}"
 
 [uk.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Зберегти цей скрипт керування в проєкті й прив'язати його лише до нової моделі:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Зберегти цей скрипт керування в проєкті й прив'язати його лише до нової моделі"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Скопіювати збережену сцену з тими самими зовнішніми ресурсами й відкрити копію"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Код твоєї гри запуститься від твого імені, з окремим ігровим профілем. Продовжуй, лише якщо довіряєш цьому проєкту"
 "For repairs, read the named script and Workspace child names locally" = "Для виправлень прочитати на цьому комп'ютері названий скрипт та імена у Workspace"

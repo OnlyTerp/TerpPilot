@@ -4391,7 +4391,7 @@ class Session:
         if self.changes_one(self.typed_job or self.going, text):
             return None                         # "Wait, the swap is Tuesday" takes back one thing of a job, and the rest of it stays wanted
         doing = self.active or self.his_part() or (self.going.text if self.going else "")
-        named = words.named_stop(text)
+        named = None if doing and words.forbids(text)[0] else words.named_stop(text)         # "don't send it" while it works holds that step (see forbid), and the job goes on with his words
         if named and self.off[0] > began:
             return named[1]                    # the second listener must not stop the next job
         if named and (self.pending or self.cancellation(text, doing) is None):
@@ -5129,7 +5129,8 @@ class Session:
         live = getattr(self.terppilot, "live_task", None)
         if (not isinstance(live, LiveTask) or began <= live.through or not self.active or self.mode
                 or self.pending and not self.pending.get("job") or self.far()
-                or not self.pending and self.quoting(began) or words.quotes(text)):
+                or not self.pending and self.quoting(began) or words.quotes(text)
+                or words.forbids(text)[2]):     # "don't delete it" and nothing else: bars.py holds just such steps, and every other one goes on
             return
         if (words.is_stop(text) or recall.takes_back(text) or mends.points(text)
                 or self.unsays(text) or mends.bare(self.active, text)):
@@ -5833,9 +5834,10 @@ class Session:
             p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
         if not lent and p["final"] and undo.permanent(what, card):
-            warning = tongue.say("I can't take this back.")
-            p["question"] = question = f"{warning} {question}"
-            by = "\n".join(filter(None, (warning, by)))
+            warning, lead = tongue.say("I can't take this back."), tongue.say(f"{who} wants something.") + " " if who else ""        # whose question it is comes first
+            lead = lead if question.startswith(lead) else ""
+            p["question"] = question = f"{lead}{warning} {question[len(lead):]}"
+            by = "\n".join(filter(None, (by, warning) if who else (warning, by)))
         if p["job"] and (warning := getattr(self.terppilot, "run_warning", "")):
             warning = tongue.say(warning)
             p["question"] = question = f"{warning} {question}"

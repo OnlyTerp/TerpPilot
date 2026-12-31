@@ -161,7 +161,7 @@ def answers():
     s.terppilot.card = dict(what="Press Send", again="yes"); t, got = ask(s, "Press Send", ""); until(lambda: s.sent[-1]["t"] == "hold"); check("a question put anew because the window changed: the bar does not take the keyboard for it", "again" not in s.sent[-1] and "changed" in s.pending["question"], s.sent[-1])
     check("and Answer brings that one up as well", s.ask_again(("Press Send", "")) is True and s.sent[-1]["again"] is True, s.sent[-1]); s.answer(False, "click"); t.join(3); s.terppilot.card = None
     a, got = ask(s, "Press Send", "", "Codex"); until(lambda: s.pending); b, mine = ask(s, *of)
-    check("somebody else asked first: that question comes up, and the button says so", s.ask_again(of) is False and s.sent[-1]["who"] == "Codex" and s.sent[-1]["what"] == "Press Send", s.sent[-1]); check("with who is behind it, as the first time", s.sent[-1]["by"] == "Made by OpenAI", s.sent[-1])
+    check("somebody else asked first: that question comes up, and the button says so", s.ask_again(of) is False and s.sent[-1]["who"] == "Codex" and s.sent[-1]["what"] == "Press Send", s.sent[-1]); check("with who is behind it, as the first time", s.sent[-1]["by"] == "Made by OpenAI\nI can't take this back.", s.sent[-1])
     s.answer(True, "click"); a.join(3); until(lambda: s.pending); check("the yes was for that one only", got == [True] and not mine and s.pending["of"] == of); s.answer(False, "click"); b.join(3); check("and the agent's got its own answer", mine == [False])
     # clicked in the very moment it is answered: a card that nobody waits for must not stay in the bar
     late = 0

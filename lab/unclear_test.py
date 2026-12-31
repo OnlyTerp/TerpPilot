@@ -53,7 +53,7 @@ def request(wait=2.5, to="Hermes"):
 
 
 for text in ("Cancel that", "Stop", "No, wait"):
-    t = request(); hears(t, text, -1.1); t.wait()
+    t = request(); time.sleep(1.2); hears(t, text, -1.1); t.wait()         # what hears() plays lasts that long: he says it after the request, not during it
     check(not t.sink, f"{text!r}, and the model is not sure of it: Hermes gets nothing", t.seen())
 
 t = request(); hears(t, "PORTUMISAT", -1.4); t.wait()

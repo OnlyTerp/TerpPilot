@@ -152,7 +152,7 @@ l, window, log, done = make(steps); l.pointed = lambda g: ""
 ask = lambda goal: (l.run(goal, window, 8, desk, []), log[-1][1])[1]
 first, second = ask("five mats"), ask("five mats"); l.brain.cut = 1; third, fourth = ask("five mats"), ask("five mats"); l.sent += 40000; fifth = ask("five mats"); l.brain.slow = False; sixth = ask("five mats")
 check("a second request in the same window does not send it again", "A window." in first and "A window." not in second and "as described before" in second, (first, second))
-check("but it does when the brain forgot something, after a long talk, and always for a quick one", ["A window." in x for x in (third, fourth, fifth, sixth)] == [True, False, True, True], (third, fourth, fifth, sixth))
+check("but it does when the brain forgot something, and after a long talk; a quick one is told only what changed as well", ["A window." in x for x in (third, fourth, fifth, sixth)] == [True, False, True, False], (third, fourth, fifth, sixth))
 # he says stop while the brain is in the middle of a line
 l, window, log, done = make(lambda text: ['{"do":"click","id":1}', '{"do":"cli'])
 class Half:

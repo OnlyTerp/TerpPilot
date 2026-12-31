@@ -48,7 +48,9 @@ public enum Gate {
 
     private static let unlocks = Rule(#"^open\b"#, .caseInsensitive)
     private static let pastes = Rule(#"\b(?:paste|run|execute)\b"#, .caseInsensitive)
-    private static let sends = Rule(#"\b(send|submit|post|publish|share|reply|tweet|repost)\b"#, .caseInsensitive)
+    private static let sends = Rule(#"\b(send|submit|post|publish|share|reply|tweet|repost|enviar|publicar|envoyer|publier|invia|pubblica)\b"#, .caseInsensitive)
+    private static let payment = Rule(#"\b(?:pay|payment|charge|deposit|withdraw|swap|transfer|refund|payout|bezahlen|pagar|payer|paga)\b"#, .caseInsensitive)
+    private static let paymentField = Rule(#"\b(?:amount|total|sum|currency|recipient|to|payee|beneficiary|account|iban|swift|routing|address|betrag|empfänger|importe|destinatario|montant|bénéficiaire|importo)\b"#, .caseInsensitive)
 
     private static let exact = ["forward", "remov", "archiv", "install", "create"]
     private static let quoted = Rule(#""[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)|‘(?:[^’]|’(?=\w))*’(?!\w)"#)
@@ -349,7 +351,7 @@ public enum Gate {
     private static func money(_ name: String) -> Bool {
         MoneyControls.deed.has(name) || movesMoney.has(name) || MoneyControls.button.full(MoneyControls.bare.replace(name, " ").flat) != nil
     }
-    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || foreign(name) || GermanControls.risky(name) || money(name) }
+    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || sendControl.full(name) != nil || foreign(name) || GermanControls.risky(name) || money(name) }
     // Letters of other alphabets that look like ours, and the small capitals.
     private static let twins: [Character: String] = {
         let same = zip("аеорсухіјѕԁһӏԛԝвкмнтАВЕКМНОРСТУХІЈЅԌԚԜαεορυχικντΑΒΕΖΗΙΚΜΝΟΡΤΥΧⅼƖǀıɡᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "aeopcyxijsdhlqwbkmhtABEKMHOPCTYXIJSGQWaeopuxikvtABEZHIKMNOPTYXlllIgabcdefghijklmnoprstuvwyz").map { ($0.0, String($0.1)) }
@@ -462,15 +464,24 @@ public enum Gate {
             guard let named = press(r, nil) ?? creation.map({ "Submit this form with “\($0)” in \(app)" }) else { return opens(r, s) }
             var what = named
             // The question says what it is about: everything written that would go out, as the window has it now, or what is selected.
-            if creation != nil || ![.link, .row, .tab].contains(r.kind) {
+            let financial = payment.has(named) || money(named)
+            let goes = creation != nil || financial || sends.has(named) || sendControl.has(named) || GermanControls.sends.has(named)
+            if goes || ![.link, .row, .tab].contains(r.kind) {
                 let chosen = s.rows.filter { $0.kind == .row && $0.selected == true && !$0.label.isEmpty }
-                let written = s.rows.filter { $0.kind.holdsText && !$0.value.isEmpty && !searches($0.name, $0.hint) }
-                let goes = creation != nil || sends.has(what) || GermanControls.sends.has(what)
                 if !goes, !chosen.isEmpty { what += ": " + chosen.prefix(3).map { $0.label.cut(80) }.joined(separator: "; ") + (chosen.count > 3 ? " and \(chosen.count - 3) more" : "") }
                 if goes || typed.map({ !$0.text.isEmpty }) ?? false {
-                    if written.count == 1 { what += ": “\(whole(s.whole(written[0]), 2000))”" }
+                    let written = s.rows.filter {
+                        $0.kind.holdsText && !$0.value.isEmpty && !searches($0.name, $0.hint)
+                            && (!financial || paymentField.has($0.label) || paymentField.has($0.hint))
+                    }
+                    // AX order isn't form ownership. Never attribute the last amount
+                    // typed in one order to a refund on a different order.
+                    if financial, Set(written.map { Words.joined($0.name) }).count != written.count {
+                        what += "\nSeveral orders may be visible. Check the amount and recipient in the app."
+                    }
+                    else if written.count == 1 { what += ": “\(whole(s.whole(written[0]), 2000))”" }
                     else if !written.isEmpty { what += written.prefix(8).map { "\n\($0.name.cut(40)): “\(whole(s.whole($0), 1200))”" }.joined() + (written.count > 8 ? "\nand \(written.count - 8) more fields" : "") }
-                    else if let t = typed?.text, !t.isEmpty { what += ": “\(whole(t))”" }
+                    else if !financial, let t = typed?.text, !t.isEmpty { what += ": “\(whole(t))”" }
                 }
             }
             if s.partial {
@@ -481,6 +492,9 @@ public enum Gate {
         case "menu":
             let path = step.strings("path")
             guard let last = path.last, path.count > 1 else { return nil }
+            if s.bundle == "com.apple.dt.Xcode", path == ["Product", "Build"] {
+                return "Build in Xcode: \(whole(s.title, 160)). This can run project scripts."
+            }
             if pastes.has(last), isShell(s, s.focused()) { return "\(path.joined(separator: " › ")) in \(app)" }       // what is pasted there can run
             if path.dropFirst().contains(where: { unlocks.has($0) }), let why = files(s) { return why }
             return path.dropFirst().contains(where: label) ? path.joined(separator: " › ") : nil          // "Move to Trash › Selected Items"
@@ -550,7 +564,7 @@ public enum Gate {
         if step.act == "private", step.bool("off") { return "Look at \(step.string("name") == "this" ? "this window" : (step.string("name") ?? "").cut(60)) again. What is in it can then go to your brain" }
         if step.act == "run" { return "Run this command:\n\((step.string("command") ?? "").trimmingCharacters(in: .whitespacesAndNewlines))\n\(printed)" }          // line by line, as it runs
         guard step.act == "pc", let a = step.string("act")?.lowercased() else { return nil }
-        return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "sleep": "Put this Mac to sleep"][a]
+        return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "wifi on": "Turn on Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }
 
     static let skillNamesPrefix = "Share only these local skill names with the model "
@@ -626,7 +640,9 @@ public enum Gate {
         case .link:
             if money(name) || money(plain(name)) || name.count <= 60 && (riskyLink.has(name) || riskyLink.has(plain(name)) || GermanControls.riskyLink(name)) || buys.full(name) != nil || buys.full(plain(name)) != nil || arrives(r.url) { return name.isEmpty ? "A link to \(whole(r.url, 100))" : name.cut(200) }
             let goes = URL(string: r.url).map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.fragment == nil } ?? false
-            return !goes && acts(name) ? name : nil         // a link that leads nowhere does something instead
+            // A real destination does not make "Send" safe: an anchor can
+            // submit a message before navigating to a receipt.
+            return (!goes || sends.has(name) || GermanControls.sends.has(name)) && acts(name) ? name : nil
         default:
             if name.isEmpty { return nil }
             let detail = r.buttonDetails.first { $0 != name && label($0) }
@@ -693,6 +709,10 @@ public enum Gate {
                 return "Quit \(s.app) (\(keys))"
             }
             if c.mods == [.cmd], ["o", "down"].contains(c.key), let why = files(s) { return why }
+            if path == nil, s.bundle == "com.apple.finder", c.mods == [.alt], c.key.count == 1,
+               at?.kind.holdsText != true, let file = s.rows.first(where: { $0.kind == .row && $0.selected == true }) {
+                return "Press \(keys) in Finder with “\(whole(file.name, 120))” selected"
+            }
             // Nobody knows what an app does with a shortcut that is in none of its menus.
             if path == nil, !c.isPlain, c.key != "return", !c.erases { return "Press \(keys) in \(s.app)" }
         }

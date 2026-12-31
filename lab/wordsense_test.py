@@ -142,7 +142,7 @@ class Fast(unittest.TestCase):
 
         add('agents', agents.Agents)
         add('draw', draw.Draw, made=[{}])
-        add('obs', obs.Obs, there=lambda: True, reach=lambda: None)
+        add('obs', obs.Obs, there=lambda: True, reach=lambda: None, away=None)
         add('system', system.System, kept=dict(done=[], layouts={}))
         add('habits', habits.Habits, timers=Fake(all=[dict(what='pasta')]), recent=[], names={})
         sheet = Fake(sheet=True, marked=lambda: None, formulas=lambda box: [['Header']], used=lambda: (1, 1, 2, 2))
@@ -186,6 +186,7 @@ class Fast(unittest.TestCase):
         import workbook
 
         studio = roblox.Roblox.__new__(roblox.Roblox)
+        studio.host = self.owner
         self.owner.addons['roblox'] = studio
         self.page.app = 'RobloxStudioBeta.exe'
         for goal, act in zip(NEIGHBOURS[self.page.app], ('play', 'stop', 'error'), strict=True):

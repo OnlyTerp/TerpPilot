@@ -44,17 +44,17 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 
 | | |
 |---|---|
-| Nature | trees (oak, pine, birch, palm, willow, cypress, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
+| Nature | trees (oak, pine, birch, palm, willow, cypress, redwood, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
 | To hold | swords, daggers, katanas, rapiers, axes, spears, hammers, shields, scythes, maces, crossbows, staffs, bows, torches |
-| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books |
+| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books, scrolls |
 | Places | cottages, town houses, chapels, towers, windmills, clock towers, wells, fountains, market stalls, gazebos, tents, bridges, arches, statues, rune stones |
-| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses |
+| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses, traffic cones, ice and stone blocks |
 
 Swords and hammers can carry runes, stone chests moss and gems. Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself. Ask for a forest, a desert, snow or night, and all colors go that way.
 
 What the library does not have, your AI puts together from simple solids. That is marked "new, look at it". One yes from you lets your AI look at pictures of it, and it is only added when that look is good. This needs a model that sees pictures. The library does not.
 
-If something you named is still missing, the answer says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
+Sizes, counts, distances and angles that you say are measured on the finished models. If one does not fit, the answer says "Not as you said". If something you named is still missing, it says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
 
 Each request ends with a picture from four sides, with the size in it, in **TerpPilot Exports**, or with a sentence on why there is none. It is one step: "undo that" takes all of it back. Say FBX, GLB (or glTF) or OBJ to get a file at once. Godot gets a GLB otherwise, Roblox and Unity an FBX. Every file is opened again and compared before you hear that it is saved. Lids turn at their hinge and weapons at their grip. OBJ files carry no motion, and Roblox does not import these motions either: there you turn the part yourself. A single mesh stays under 20,000 triangles for Roblox, 40,000 for Godot and 60,000 for Unity. GLB, FBX and OBJ files were opened in Godot 4.5; look at scale and motion in Unity and Roblox yourself.
 
@@ -79,7 +79,39 @@ Select the table **including its headings**. Include both sides of any blank row
 
 In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
 
-“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
+“Summarize this in Word” and “Five slides from this” use the selected table or the text in a document. A table brings its own totals, so nobody has to add up.
+
+### Offers, letters and slides from your notes
+
+Open your notes in Word or Writer, messy ones too, and mark a part or nothing for all of it. A table in Excel or Calc works for slides, a report and a summary.
+
+| Say | You get |
+|---|---|
+| “Make five slides from these notes.” | slides that say something in every title: “New phones at all three clinics by March 14”, not “Delivery” |
+| “Make a one-page offer from these notes.” | an offer with the price, a table and a line to sign on |
+| “Write a letter from these notes.” “Turn this into minutes.” “Make a report from these notes.” “Make a checklist out of this.” | a finished page; the boxes of a checklist can be ticked |
+| “Make slides from these notes with speaker notes.” | the same, with what to say under each slide |
+
+- **Only what your notes say.** Numbers, dates, names and currencies are compared with your notes. What your notes leave open stands once at the end under “Still open”, and you hear it. What is missing from your notes, a number, a date, an address or a whole line, is asked for once more, and if it still stays out you hear that too: “Not in it: ...”. A model can still word something in a way you would not, so read it before it goes out.
+- **Fewer slides if there is less to say.** Five asked for and three worth it gives three, and it tells you.
+- **It looks at the pages.** Your own program renders every page out of sight. It is measured for lost, tiny or overlapping text, and a model that sees pictures judges it without knowing the plan. What is weak is written again, three rounds at most, so a deck can take a few minutes. The notes and small pictures of the pages go to the model you set up.
+- **In your look.** Put your template (`.potx`, `.dotx`, or a file with “template” in its name; in LibreOffice also `.otp` and `.ott`), a picture called “logo” or an earlier presentation beside your notes. A template is used exactly as it is. You can also say a colour such as #1f5fbf.
+- **Change it by saying so.** While the draft is in front and you have not worked in it: “More serious.” “Less text.” “Make slide 3 punchier.” “In our colours.” “Add speaker notes.” That makes a new version, and “Undo that” brings the one before back. In slides of your own, it shows you the new wording first and asks.
+- Look in **TerpPilot Drafts** in your Windows home folder. Your notes are never changed, and everything in the draft stays editable: text, tables, charts with their numbers, the master.
+- Without a model you get your own words laid out, and it says so.
+
+### Charts, headings and wording in open files
+
+- Keep one Calc file and one Impress presentation open. Leave space under the title on slide 3. With one chart on the active sheet, say “Put the chart from the sheet on slide 3.” Or select a small table including its headings and say “Put the table on slide 3.” Check the file names before saying yes. This makes an editable copy, not a live link.
+- “Make the headings the same” matches the lettering of named headings or slide titles to the first one. “Shorter” trims wordy phrases in the body or a selected passage. Check the proposed wording before saying yes. “Undo that” reverses the change in the program, not the copy on disk. Changes to open files are not saved for you.
+
+**Five-minute check in Microsoft Office (unproven).** Use local practice files, AutoSave off, not a shared document.
+
+1. **Minute 1.** In Word write five messy lines about a job, one of them `Price: ?`. Say “Make a one-page offer from these notes.” The missing price is spoken and stands under “Still open”, and nowhere is there a price. Edit a heading style: all headings follow.
+2. **Minute 2.** In the notes say “Turn this into five slides.” Open Slide Master view: each kind of page has its layout. Change a theme colour: every page follows. Click a chart and choose **Edit Data**.
+3. **Minute 3.** With the new slides in front say “Make slide 2 punchier,” then “Undo that.” Only slide 2 differs, and the first version is there again. Type a word into a draft, then say “Undo that”: it must leave your file alone.
+4. **Minute 4.** In Excel make one column chart of `Jan 100`, `Feb 200`, `Mar 300`. With just one presentation open, leave room on slide 3. Request the chart there. Decline once; verify nothing landed. Repeat, approve and use **Edit Data** to check all three numbers. The source workbook must be unchanged.
+5. **Minute 5.** Put your own `.potx` beside the notes and ask for slides again. Compare its master and layouts with the original.
 
 ### Pages, searches and shortcuts by name
 

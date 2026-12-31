@@ -149,7 +149,8 @@ def of(window):
     try:
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
-        path, dirty = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])
+        client = page.client()
+        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title or "")
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)

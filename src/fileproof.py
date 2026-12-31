@@ -18,6 +18,8 @@ FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
 DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
+INNER = r'(?:(?!\b(?:to|into|onto|in|inside|on|from)\b)[^"\\/])+?'
+WITHIN = re.compile(rf'(?i)(?:the |my |a |an )?(?:new )?(?:({INNER}) folder|folder (?:called |named )?("[^"]+"|{INNER})) (?:in|inside|on|under) (?:my |the )?({USUAL})(?: folder)?')
 JOINS = re.compile(r'(?i)\s*[,;]\s*(?:(?:and|then) )*|\s+(?:and then|and|then)\s+')
 FILES = re.compile(rf'(?i){START}(?:also )?(?:copy|move|shift|put a copy|rename|paste|unzip|unpack|extract|download|save)\b')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
@@ -60,7 +62,15 @@ def request(raw):
     return literal(raw)
 
 
+def path_of(text):
+    """'the Guests folder in my documents' is documents/Guests."""
+    m = WITHIN.fullmatch(text)
+    return text if not m or words.has_order(m[1] or m[2]) else f"{m[3]}/{(m[1] or m[2]).strip(chr(34))}"
+
+
 def literal(raw):
+    if (m := re.fullmatch(rf'(?i)(.+? (?:to|into|onto|in|on)) ({WITHIN.pattern[4:]})', raw)) and not re.match(rf'(?i){START}rename\b', raw):
+        raw = f'{m[1]} my {path_of(m[2])}'
     if m := FIND.fullmatch(raw):
         return Order('move' if m[3].casefold() == 'move it' else 'copy', m[1], m[4].strip(' "'), m[2])
     if m := SELECTED.fullmatch(raw):
@@ -252,7 +262,7 @@ def amiss(files, order, paths):
         if any(root not in Path(p).resolve().parents for p in paths):
             return 'That is not in the folder you asked me to search.'
     if source:
-        folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', source[0]))
+        folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', path_of(source[0])))
         if any(Path(p).parent != folder for p in paths):
             return 'That is not the source folder you named.'
     if name := order.filename():

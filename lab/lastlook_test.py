@@ -365,7 +365,7 @@ class Words(unittest.TestCase):
 
     def test_a_change_does_not_end_the_job(self):
         """Typed while it runs: "Wait, the swap is Tuesday period 1" ended the job, and the rest of it was gone. "Cancel that and open Chrome" still ends it."""
-        import app, onejob
+        import app
         def typed(new, first):
             s = Fake(active=first, pending=None, mode="", typed_job=Fake(text=first), going=None)
             return app.Session.changes_one(s, s.typed_job, new)

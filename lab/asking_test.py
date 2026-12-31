@@ -4,6 +4,7 @@ the name he said. Pure: no window, no model, no program.
     python lab/asking_test.py
 """
 from here import ROOT          # noqa: F401
+import json
 import os
 from pathlib import Path
 import sys
@@ -151,6 +152,42 @@ class Answers(unittest.TestCase):
                     patch.object(asking, "sheet", lambda h: hello), patch.object(asking, "read", lambda h, wait=0: hello), patch.object(asking, "u", u):
                 self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
             self.assertEqual(posted, closed)
+
+    def test_what_stood_behind_a_question_did_not_run_and_the_brain_hears_it(self):
+        import injection_test as rig
+        news = 'The program asks something: "Really clear?"'
+        for name in ("after", "before"):
+            heard = []
+
+            class Twice(rig.Brain):
+                def ask(self, text, on_text=None, picture=None):
+                    heard.append(text)
+                    steps = [rig.click(2), dict(do="timer", minutes=20), dict(do="done", say="Cleared, and the timer is set.")] if len(heard) == 1 else [dict(do="answer", say="ok")]
+                    on_text("".join(json.dumps(s) + "\n" for s in steps))
+            once = iter([news])
+            with patch.object(asking, name, lambda *a, **k: next(once, "")):
+                made = rig.Rig(rig.Page(rig.box("Name"), rig.button("Clear"), title="Order form"), [], "Press Clear in this window and then set a timer for 20 minutes", brain=Twice([]))
+            self.assertNotIn("timer", made.did)
+            self.assertIn("did not run", heard[1], name)
+            self.assertIn("timer", heard[1].split("did not run")[1][:300], name)
+
+    def test_done_is_not_believed_while_a_part_never_ran(self):
+        import injection_test as rig
+        for later in (dict(do="timer", minutes=20), None):
+            heard = []
+
+            class Forgets(rig.Brain):
+                def ask(self, text, on_text=None, picture=None):
+                    heard.append(text)
+                    said = dict(do="done", say="Cleared, and the timer is set.", expect=[{"shows": "Name"}])
+                    steps = [rig.click(2), dict(do="timer", minutes=20), said] if len(heard) == 1 else [later, said] if len(heard) == 3 and later else [said]
+                    on_text("".join(json.dumps(s) + "\n" for s in steps))
+            once = iter(['The program asks something: "Really clear?"'])
+            with patch.object(asking, "after", lambda *a, **k: next(once, "")):
+                made = rig.Rig(rig.Page(rig.box("Name"), rig.button("Clear"), title="Order form"), [], "Press Clear in this window and then set a timer for 20 minutes", brain=Forgets([]))
+            self.assertIn("never ran", heard[2])
+            self.assertEqual(made.did.count("timer"), 1 if later else 0)
+            self.assertEqual("haven't done the rest" in made.reply["say"], not later, made.reply)
 
     def test_two_buttons_alike_are_no_answer(self):
         self.assertIsNone(pressed(q("a.txt already exists. Replace it?", "Yes", "No", "No")))
@@ -305,6 +342,32 @@ class Written(unittest.TestCase):
             for said in ("make a budget for 2026", "I need a cover letter", "make me a quiz about Rome", "write down the names from this page in a file", "save this on my desktop", "turn this into a document"):
                 self.assertFalse(asks(said, "fine.txt"), said)
             self.assertTrue(asks("write down the names from this page in a file", "AGENTS.md"))         # an order for whatever agent works in there
+
+
+class Recovery(unittest.TestCase):
+    def test_libreoffice_that_shows_document_recovery_costs_a_moment(self):
+        import office
+        import threading
+        free, asked = threading.Event(), []
+
+        class Made:
+            Frames = types.SimpleNamespace(getCount=lambda: 1)
+            createInstance = lambda self, name: self
+
+        def slow(*a):
+            asked.append(a)
+            free.wait(20)
+            return Made()
+        with patch.object(office.pythoncom, "CoCreateInstance", slow), patch.object(office.late, "Dispatch", lambda x: x), patch.object(office, "HEARD", set()), patch.object(office, "ASKING", []):
+            for most in (3, .5):                # the second time the first question is still open
+                begun = time.perf_counter()
+                with self.assertRaises(LookupError):
+                    office.soffice(77)
+                self.assertLess(time.perf_counter() - begun, most)
+            self.assertEqual(len(asked), 1)
+            free.set()
+            office.ASKING[0].join(5)
+            self.assertIsInstance(office.soffice(77), Made)
 
 
 class Board(unittest.TestCase):
