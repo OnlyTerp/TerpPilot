@@ -474,24 +474,10 @@ class Playit:
         return bool(url and MEDIA.search(disguise.split(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
 
     def quick(self, said, window):
-        text = tongue.en(said)
-        if re.fullmatch(r"(?:blender|godot(?:[_-]v?\d[\w.-]*)?|robloxstudio(?:beta)?|unity|gimp(?:-\d[\d.]*)?)\.exe", str(getattr(window, "app", "")), re.I):
-            # A selection, scene or rotation in an editor isn't a title. "By" can
-            # introduce an artist, but also the amount to move a named object.
-            if move := re.fullmatch(rf"(?:{PLAY}|roll) (.+)", clean(text)):
-                what = move[1]
-                amount = r"(?:\d+(?:deg)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|half|quarter)"
-                music = re.search(rf"\b(?:{TUNE}|albums?|playlists?|videos?|spotify|youtube|soundcloud|twitch|vimeo)\b", what)
-                artist = re.search(rf"\bby (?!(?:(?:a|an|minus|negative) )?{amount}\b)\w", what)
-                if not music and not artist and re.search(
-                    rf"\b(?:it|this|that|them|selected|selection|active|objects?|meshes|mesh|cubes?|spheres?|parts?|nodes?|models?|layers?|images?|canvas|scenes?|animations?|timeline|"
-                    rf"degrees?|radians?|turns?|axis|[xyz]|(?:counter)?clockwise|left|right|up|down|{amount})\b", what
-                ):
-                    return None
         if self.choice and pointing.active(self.host, "play") and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
             return step
         web = window is not None and hasattr(window, "tap")
-        front = web and self.media(window)
+        text, front = tongue.en(said), web and self.media(window)
         if front and (deed := self.other(text)):
             return deed
         plain = reflex.plain(text)

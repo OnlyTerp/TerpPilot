@@ -139,31 +139,19 @@ def transform(ctx, obj, cmd):
     if action == 'move':
         require(not obj.lock_location[i], 'That location axis is locked.')
         expected = obj.location.copy()
-        target = expected[i] + distance(ctx, cmd)
-        expected[i] = target
-        require(expected[i] != obj.location[i], 'That move is too small to change the location.')
-        unit = ctx.scene.unit_settings.scale_length if cmd['metric'] else 1
-        require(abs(expected[i] - target) * unit <= .001, 'Blender cannot store that location accurately.')
+        expected[i] += distance(ctx, cmd)
+        require(expected != obj.location, 'That move is too small to change the location.')
         obj.location = expected
         ctx.view_layer.update()
-        require(all(abs(obj.location[j] - (target if j == i else expected[j])) * unit <= .001 for j in range(3)),
-                'Blender did not keep the requested location.')
+        require(obj.location == expected, 'Blender did not keep the requested location.')
         return f'{axis} is now {obj.location[i]:g}.'
     require(not any(obj.lock_rotation), 'Unlock the rotation axes first.')
     angle = math.radians(number(cmd, -3600, 3600))
     matrix = Matrix.Rotation(angle, 4, axis) @ obj.matrix_world
     matrix.translation = obj.matrix_world.translation
-    # Keep a signed half turn on the requested Euler channel instead of decomposing a matrix at pi.
-    if (obj.rotation_mode == 'XYZ' and not any(obj.delta_rotation_euler)
-            and all(j == i or not obj.rotation_euler[j] for j in range(3))):
-        obj.rotation_euler[i] += angle
-    else:
-        obj.matrix_world = matrix
+    obj.matrix_world = matrix
     ctx.view_layer.update()
-    actual = obj.matrix_world
-    require(all(abs(a - b) <= .001 for a, b in zip(matrix.translation, actual.translation))
-            and all((a - b).length <= max(a.length, 1e-8) * math.radians(.01)
-                    for a, b in zip(matrix.to_3x3().col, actual.to_3x3().col)), 'Check the rotation in Blender.')
+    require(all((a - b).length < .001 for a, b in zip(matrix.col, obj.matrix_world.col)), 'Check the rotation in Blender.')
     return f"Rotated {cmd['value']:g} degrees around world {axis}."
 
 

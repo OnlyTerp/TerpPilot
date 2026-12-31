@@ -2,10 +2,9 @@
 
     python lab/engine_test.py
 """
-import io, json, math, os, random, re, sys, tempfile, threading, time, zipfile
+import io, json, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
 import engine, enginewords, native, pc, undo
 bad = []
@@ -30,7 +29,6 @@ P = lambda name, now, kind, **k: dict(dict(name=name, now=now, type=kind, hint=0
 class Godot:
     """The helper's side. It keeps values and names, and every change is one step that can be taken back."""
     PID = 4242
-    key_location = True
 
     def __init__(self):
         self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); (self.box / f"{self.PID}.here").write_text("{}"); self.over = False
@@ -57,7 +55,7 @@ class Godot:
             x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off", "where") if k in n})
             if "collision_layer" in n["v"]: x.update(layer=n["v"]["collision_layer"]["now"], mask=n["v"]["collision_mask"]["now"])
             nodes.append(x)
-        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, key_location=self.key_location, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
+        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
     def on_kinds(self, d): return dict(kinds="Node Node2D Node3D Timer Button Label Camera2D Camera3D Sprite2D Sprite3D Area2D CollisionShape2D CollisionShape3D CharacterBody2D AudioStreamPlayer PointLight2D ProgressBar".split(), own={})
     def on_properties(self, d): return dict(of={p: list(self.nodes[p]["v"].values()) for p in d["nodes"] if p in self.nodes})
     def on_set(self, d):
@@ -105,9 +103,7 @@ class Godot:
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
-        def label(x): return ("", "Left ", "Right ")[x.get("location", 0)] + x["key"] + " - Physical"
-        off = {label(x) for x in d.get("off", [])}
-        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x not in off]) + [label(x) for x in d["events"]]
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [x["key"] + " - Physical" for x in d["events"]]
         return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
@@ -203,18 +199,6 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=fol
             check("a script failure is not a release" if content else "a recent but untouched export is not a release",
                   isinstance(result, pc.Trouble) and (not content or "expected an expression" in str(result)), result)
 # ---- values
-for text, field, expected in (
-    ("Enemy y plus nine pixels.", "position", [420, 289]),
-    ("Enemy x minus four.", "position", [416, 280]),
-    ("Spin the Enemy around by one eighty degrees clockwise.", "rotation", math.pi),
-):
-    count = len(god.steps)
-    _, answer = ask(text)
-    check("one explicit transform: " + text, val("Enemy", field) == expected and len(god.steps) == count + 1, answer)
-    if len(god.steps) > count:
-        back()
-for text in ("Enemy y plus nine pixels?", "Should I spin Enemy around 45 degrees?", "Enemy z plus nine.", "Maybe enemy y plus 9."):
-    check("no inferred transform: " + text, E.quick(text, front) is None)
 before = len(god.steps)
 _, answer = ask("Double Player's speed and move it left by 5.")
 check("mixed Inspector and movement share an undo", val("Player", "speed") == 440 and val("Player", "position") == [95, 280] and len(god.steps) == before + 1, answer)
@@ -329,115 +313,7 @@ sent = []; host.addons = dict(playtest=Fake(fix=lambda words, folder, facts, fil
 check("to his agent: the error, the lines and the right files", ask("Give this error to Claude and have it fix it.")[1] == "Sent." and any("flip_h" in f for f in sent[0][2]) and any(f.endswith("enemy.gd") for f in sent[0][3]) and any(f.endswith("enemy.tscn") for f in sent[0][3]) and sent[0][1] == str(ROOT), sent)
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
-god.actions["zoom_in"] = []
-for text, key in (("Could u swap zoom in over to the V key for me.", "V"), ("I want zoom in to be space bar.", "Space")):
-    host.order = text
-    _, answer = ask(text)
-    check("an explicit key for an empty action: " + text, god.actions["zoom_in"] == [key + " - Physical"], answer)
-    god.actions["zoom_in"] = []
-for text in ("I want zoom in to be G?", "I want zoom to be B.", "Do not swap zoom in over to E.",
-             "I want zoom in to be R and then run.", "I want zoom in to be R unless occupied.",
-             "I want jump to be F.", "I want zoom in to be R or T."):
-    host.order = host.asked = text
-    check("not an explicit unbound action: " + text, E.quick(text, front) is None)
-god.actions.pop("zoom_in")
-host.order = ""
 before = dict(god.actions)
-for text in ("Set the timer to eight.", "Set SpawnTimer to six.", "Set Enemy's collision mask to three?", "Should I set Enemy's collision mask to three?"):
-    host.asked = text
-    check("no implicit property or question becomes an edit: " + text, E.quick(text, front) is None)
-_, answer = ask("Set Enemy's collision mask to three.", chosen=["Player"])
-check("a small Inspector number isn't a keyboard binding", val("Enemy", "collision_mask") == 3 and val("Player", "collision_mask") == 1 and god.actions == before, answer)
-if val("Enemy", "collision_mask") != 1:
-    back()
-_, answer = ask("Set jump to four.")
-check("an existing action still takes a number key", god.actions == {**before, "jump": ["Space - Physical", "4 - Physical"]}, answer)
-if god.actions != before:
-    back()
-host.order = "Add right control to jump."
-for god.key_location in (False, True):
-    past.begin()
-    answer = tried(E.serve, step=dict(do="engine", act="key", name="jump", keys=[dict(key="Ctrl")]), window=front)
-    if god.key_location:
-        check("one side of the keyboard, not both", god.actions == {**before, "jump": ["Space - Physical", "Right Ctrl - Physical"]} and "Right Ctrl" in str(answer), answer)
-    else:
-        check("an older helper cannot bind the opposite side too", isinstance(answer, pc.Trouble) and god.actions == before, answer)
-    if god.actions != before:
-        back()
-for order, action, key, label in (
-    ("Map jump to the Control key found on my left.", "jump", "Ctrl", "Left Ctrl"),
-    ("Give move left the RShift key.", "move_left", "Shift", "Right Shift"),
-    ("Bind move left to Alt.", "move_left", "Alt", "Alt"),
-    ("Bind jump to both left and right Shift.", "jump", "Shift", None),
-):
-    past.begin()
-    host.order = host.asked = order
-    answer = tried(E.serve, step=dict(do="engine", act="key", name=action, keys=[dict(key=key)]), window=front)
-    want = {**before, action: [*before[action], label + " - Physical"]} if label else before
-    check("distinguish action and key sides: " + order, god.actions == want and isinstance(answer, pc.Trouble) == (label is None), answer)
-    if god.actions != before:
-        back()
-god.actions["jump"] = ["Left Shift - Physical", "Right Shift - Physical"]
-host.order = "Take left shift off jump."
-_, answer = ask(host.order)
-check("take only one side off an action", god.actions["jump"] == ["Right Shift - Physical"] and "Right Shift" in answer, answer)
-god.actions = dict(before)
-# A helper can report a successful save while losing the key side or returning
-# another value. Neither that nor a plan for the wrong target is a success.
-def refused_change(what, order, step, method, reply):
-    past.begin()
-    host.order = host.asked = order
-    unexpected = dict(had=True, before=[], now=["A (Physical)"], saved=True) if method == "on_action" else dict(was=1, now=step.get("to"))
-    with patch.object(god, method, return_value=reply or unexpected) as write:
-        result = tried(E.serve, step=dict(do="engine", **step), window=front)
-    check(what + ": " + order, isinstance(result, pc.Trouble) and write.call_count == int(reply is not None), result)
-
-
-god.actions["sprint"] = []
-refused_change("reject another saved key", "I want sprint to be K.",
-               dict(act="key", name="sprint", keys=[dict(key="K")], existing=True, unbound=True),
-               "on_action", dict(had=True, before=[], now=["J (Physical)"], saved=True))
-god.actions.pop("sprint")
-for field, value, near, far in (
-    ("rotation", 180, math.pi - math.radians(.009), math.pi - math.radians(.011)),
-    ("position", [500, 200], [500.0009, 200], [500, 200.0011]),
-):
-    step = dict(act="set", of=field, on="Player", to=value)
-    host.order = host.asked = ""
-    with patch.object(god, "on_set", return_value=dict(was=val("Player", field), now=near)):
-        result = tried(do, **step)
-        check("allow normal transform precision: " + field, not isinstance(result, pc.Trouble), result)
-    refused_change("reject out-of-tolerance " + field, "", step, "on_set", dict(was=val("Player", field), now=far))
-refused_change("reject swapped target for a relative angle", "Rotate Enemy by ninety degrees.",
-               dict(act="set", of="rotation", on="Player", plus=math.pi / 2), "on_set", None)
-refused_change("reject different sense of turn", "Rotate Player by ninety degrees clockwise.",
-               dict(act="set", of="rotation", on="Player", plus=-math.pi / 2), "on_set", None)
-host.order = host.asked = "Turn Player around by one eighty degrees clockwise."
-with patch.object(god, "on_set", wraps=god.on_set) as write:
-    answer = tried(do, act="set", on="Player", of="rotation", plus=3.14159)
-    check("exact spoken angle instead of approximate planner radians", val("Player", "rotation") == math.pi, answer)
-    if write.called:
-        back()
-for side, opposite in (("left", "Right"), ("right", "Left")):
-    for modifier in ("Ctrl", "Shift", "Alt"):
-        step = dict(act="key", name="jump", keys=[dict(key=modifier)])
-        order = f"Bind jump to the {side}-hand {modifier} key."
-        for label in (modifier, f"{opposite} {modifier}"):
-            refused_change("reject readback " + label, order, step, "on_action",
-                           dict(had=True, before=[], now=["Space", label + " (Physical)"], saved=True))
-        refused_change("reject another action", f"Bind jump to {modifier} on the {side}.",
-                       dict(step, name="move_left"), "on_action", None)
-        refused_change("reject an extra side", order, step, "on_action",
-                       dict(had=True, before=[], now=["Space", f"Left {modifier}", f"Right {modifier}"], saved=True))
-for target, other in (("Player", "Enemy"), ("Enemy", "Player")):
-    for field, value in (("speed", 151), ("collision mask", 12), ("collision layer", 17)):
-        order = f"Set {target}'s {field} to {value}."
-        step = dict(act="set", of=field, on=target, to=value)
-        refused_change("reject another node", order, dict(step, on=other), "on_set", None)
-        refused_change("reject an unsplit wrong target", f"Set {target} {field} to {value}.",
-                       dict(act="set", of=f"{other} {field}", to=value), "on_set", None)
-        refused_change("reject a different value", order, step, "on_set", dict(was=1, now=value + 1))
-host.order = ""
 _, answer = ask("Add K as a binding for the existing jump action in the input map.")
 check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
 if god.actions != before:

@@ -247,10 +247,10 @@ func do_look(_a: Dictionary) -> Dictionary:
 		if p.name.begins_with("input/") and not p.name.begins_with("input/ui_") and not p.name.begins_with("input/spatial_editor"):
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
-				actions[p.name.substr(6)] = set_to.get("events", []).map(_event_name)
+				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
 	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
-		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, key_location = ClassDB.class_has_method("InputEventKey", "set_location"), truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
+		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
 
 func do_kinds(_a: Dictionary) -> Dictionary:
@@ -1150,22 +1150,6 @@ func _same(x: Variant, y: Variant) -> bool:
 	return typeof(x) == typeof(y) and x == y
 
 
-# End checks are in scene units or degrees. Keep stale-edit preconditions separate.
-func _kept(key: String, actual: Variant, wanted: Variant) -> bool:
-	if key not in ["position", "rotation"]:
-		return _same(actual, wanted)
-	if wanted is Array:
-		if not actual is Array or actual.size() != wanted.size():
-			return false
-		for i in wanted.size():
-			if not _kept(key, actual[i], wanted[i]):
-				return false
-		return true
-	if not (actual is int or actual is float) or not (wanted is int or wanted is float):
-		return false
-	return absf(float(actual) - float(wanted)) <= (deg_to_rad(0.01) if key == "rotation" else 0.001)
-
-
 func _editable(n: Node, key: String) -> int:
 	for p in n.get_property_list():
 		if p.name == key and p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
@@ -1201,8 +1185,6 @@ func do_change(a: Dictionary) -> Dictionary:
 		var to = _as(kind, edit.to, was)
 		if to == null or (edit.property in ["material", "material_override"] and not to is Material):
 			return {wrong = "%s takes something else than that" % edit.property}
-		if edit.property in ["position", "rotation"] and not _kept(edit.property, _told(to), edit.to):
-			return {wrong = "Godot cannot store that transform accurately"}
 		pending.append({node = n, property = edit.property, was = was, to = to})
 	var u := get_undo_redo()
 	u.create_action("Set %s (TerpPilot)" % (pending[0].property if pending.size() == 1 else "Inspector values"), UndoRedo.MERGE_DISABLE, root)
@@ -1216,7 +1198,7 @@ func do_change(a: Dictionary) -> Dictionary:
 	var results := []
 	for edit in pending:
 		var now = edit.node.get(edit.property)
-		if not _kept(edit.property, _told(now), _told(edit.to)):
+		if not _same(_told(now), _told(edit.to)):
 			u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 			return {wrong = "Godot did not keep %s; I took the edit back" % edit.property}
 		edit.node.notify_property_list_changed()
@@ -1392,7 +1374,7 @@ func do_save_checked(a: Dictionary) -> Dictionary:
 					return {wrong = "Godot could not check the saved defaults"}
 			if _stored(live.get_state(), edit.node, edit.property) == null:
 				continue
-		if not _kept(edit.property, stored, edit.to):
+		if not _same(stored, edit.to):
 			return {wrong = "%s on %s did not match on disk" % [edit.property, edit.node]}
 	return {scene = a.scene, verified = true}
 
@@ -1454,36 +1436,19 @@ func _store_input(place: String, value: Variant) -> void:
 	_saved_settings = ProjectSettings.save() == OK
 
 
-func _location(e: InputEvent) -> int:
-	return int(e.get("location")) if e is InputEventKey and "location" in e else 0
-
-
-func _event_name(e: InputEvent) -> String:
-	var side := _location(e)
-	return ("Left " if side == 1 else "Right " if side == 2 else "") + e.as_text()
-
-
 func do_action(a: Dictionary) -> Dictionary:
 	var place: String = "input/" + a.name
 	var was = ProjectSettings.get_setting(place) if ProjectSettings.has_setting(place) else null
-	if a.get("unbound", false) and (not was or not was.events.is_empty()):
-		return {wrong = "That action is missing or already has a binding"}
-	var events := _events(a.events)
-	var off := _events(a.get("off", []))
-	if events.size() != a.events.size() or off.size() != a.get("off", []).size():
-		return {wrong = "Godot did not recognize that key"}
 	if a.get("back", false):
-		ProjectSettings.set_setting(place, null if events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = events})
+		ProjectSettings.set_setting(place, null if a.events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = _events(a.events)})
 		return {saved = ProjectSettings.save() == OK}
 	var now: Array = was.events.duplicate() if was and not a.get("only", false) else []
-	for e in off:
-		var count := now.size()
-		now = now.filter(func(x): return not x.is_match(e) or (_location(e) != 0 and _location(x) != _location(e)))
-		if _location(e) != 0 and now.size() == count:
-			return {wrong = "That side of the keyboard isn't bound separately."}
+	for e in _events(a.get("off", [])):
+		now = now.filter(func(x): return not x.is_match(e))
+	var events := _events(a.events)
+	if events.size() != a.events.size():
+		return {wrong = "Godot did not recognize that key"}
 	for e in events:
-		if _location(e) != 0 and now.any(func(x): return _location(x) == 0 and x.is_match(e)):
-			return {wrong = "Both sides are already bound. Say whether to replace the existing binding."}
 		if not now.any(func(x): return x.is_match(e)):
 			now.append(e)
 	var u := get_undo_redo()
@@ -1497,14 +1462,14 @@ func do_action(a: Dictionary) -> Dictionary:
 	if not _saved_settings or _plain(actual) != _plain(now):
 		u.get_history_undo_redo(u.get_object_history_id(ProjectSettings)).undo()
 		return {wrong = "Godot could not save that input mapping"}
-	return _with(_after(ProjectSettings), {had = was != null, before = _plain(was.events) if was else [], now = actual.map(_event_name), saved = true})
+	return _with(_after(ProjectSettings), {had = was != null, before = _plain(was.events) if was else [], now = actual.map(func(e): return e.as_text()), saved = true})
 
 
 func _plain(events: Array) -> Array:
 	var out := []
 	for e in events:
 		if e is InputEventKey:
-			out.append({key = OS.get_keycode_string(e.physical_keycode if e.physical_keycode else e.keycode), logical = e.physical_keycode == 0, location = _location(e), shift = e.shift_pressed, ctrl = e.ctrl_pressed, alt = e.alt_pressed})
+			out.append({key = OS.get_keycode_string(e.physical_keycode if e.physical_keycode else e.keycode), logical = e.physical_keycode == 0, shift = e.shift_pressed, ctrl = e.ctrl_pressed, alt = e.alt_pressed})
 		elif e is InputEventMouseButton:
 			out.append({mouse = e.button_index})
 		elif e is InputEventJoypadButton:
@@ -1527,11 +1492,6 @@ func _events(list: Array) -> Array:
 				e.keycode = code
 			else:
 				e.physical_keycode = code
-			if d.get("location", 0) != 0:
-				# JSON numbers are floats; Array.has compares types too.
-				if not "location" in e or (d.location != 1 and d.location != 2):
-					return []
-				e.set("location", int(d.location))
 			e.shift_pressed = d.get("shift", false)
 			e.ctrl_pressed = d.get("ctrl", false)
 			e.alt_pressed = d.get("alt", false)

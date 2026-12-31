@@ -47,29 +47,6 @@ assert ask("Move it two on Z, no, three")["value"] == 3
 assert ask("Rotate it thirty degrees around Y") == dict(action="rotate", axis="Y", value=30)
 assert ask("make it twenty percent smaller")["value"] == .8
 assert ask("make that one twice as big")["value"] == 2
-assert ask("Halve the size of the selected object.") == dict(action="scale", axis="", value=.5)
-assert ask("Triple the selection's size") == dict(action="scale", axis="", value=3)
-assert ask("Scale the selected mesh to half its size") == dict(action="scale", axis="", value=.5)
-assert ask("Shift the selection by minus two thirty five millimeters on Z") == dict(action="move", axis="Z", value=-.235, metric=True)
-assert ask("Slide the selected mesh one hundred and ten cm to the left") == dict(action="move", axis="X", value=-1.1, metric=True)
-assert ask("Move this one forty cm right") == dict(action="move", axis="X", value=.4, metric=True)
-assert ask("Raise the selected mesh twenty cm along Z") == dict(action="move", axis="Z", value=.2, metric=True)
-assert ask("Raise this object half a metre") == dict(action="move", axis="Z", value=.5, metric=True)
-assert ask("Lower this object down by ten mm on the Z axis") == dict(action="move", axis="Z", value=-.01, metric=True)
-assert ask("Nudge this object 25 cm to the right along the X axis") == dict(action="move", axis="X", value=.25, metric=True)
-assert ask("Tilt the selected mesh by 60 degrees about Y") == dict(action="rotate", axis="Y", value=60)
-assert ask("Double the scale of the selection") == dict(action="scale", axis="", value=2)
-assert ask("Could you move my selected mesh up by a metre, please?") == dict(action="move", axis="Z", value=1, metric=True)
-assert ask("Nudge the selection 3cm in the negative Y direction") == dict(action="move", axis="Y", value=-.03, metric=True)
-assert ask("Slide it along the positive X-axis by three quarters of a meter") == dict(action="move", axis="X", value=.75, metric=True)
-assert ask("Turn the selected object one hundred and eighty degrees about the Y-axis") == dict(action="rotate", axis="Y", value=180)
-assert ask("Spin the active mesh one eighty degrees about Z") == dict(action="rotate", axis="Z", value=180)
-assert ask("Nudge this point zero eight meters down the X axis") == dict(action="move", axis="X", value=-.08, metric=True)
-assert ask("Move the selected mesh two point four six metres up the Z axis") == dict(action="move", axis="Z", value=2.46, metric=True)
-assert ask("Rotate this one by a quarter turn on the X axis") == dict(action="rotate", axis="X", value=90)
-assert ask("Scale the selection by a factor of one point five, thanks") == dict(action="scale", axis="", value=1.5)
-assert ask("Make this object half its current size") == dict(action="scale", axis="", value=.5)
-assert ask("Insert a cylinder mesh into the scene for me") == dict(action="add", shape="cylinder")
 assert ask("select that mesh") == dict(action="point")
 assert ask("scale this by 0.25 on X")["axis"] == "X"
 assert ask("rename that one to Rail.002")["name"] == "Rail.002"
@@ -131,8 +108,6 @@ assert ask("undo all of it in one go")["action"] == "undo"
 assert ask("Blender, undo all the voice edits.") == dict(action="undo")
 assert ask("Create a UV sphere at the 3D cursor.") == dict(action="add", shape="uv sphere")
 assert ask("Add a cone.") == dict(action="add", shape="cone")
-assert ask("Insert a torus primitive into this scene.") == dict(action="add", shape="torus")
-assert ask("Create a cylinder in the current scene.") == dict(action="add", shape="cylinder")
 assert ask("Show the front view.") == dict(action="view", side="front")
 assert ask("Switch to top view.") == dict(action="view", side="top")
 assert back.get("mark"), back
@@ -143,18 +118,6 @@ for phrase in ("delete this", "send the export to Pat", "move it up two then pub
                "select the top face", "select that edge", "select those vertices",
                "add a cube at the origin", "add a plane and save", "add a cone modifier", "switch to the front camera",
                "add a script", "show the top view then delete this", "add a sphere to the list",
-               "Should I halve the size of this?", "Triple the size of this and save", "Scale the selection to half a meter",
-               "Shift the selection by two or three meters along X", "Slide the selection by 1 20 meters left",
-               "Move the mesh two forty meters on Z", "Move the mesh one two cm on Z",
-               "Lift the selection by two cm along X", "Raise it down by a meter", "Lower the mesh by -1 m",
-               "Move the selection ten cm right on Y", "Tilt it by 30 degrees", "Tilt the mesh on x by 45 degrees on y",
-               "Shift left on x", "Nudge the mesh on Y by two on X", "Raise the mesh by 1 cm and export",
-               "Slide the selection by -2 to the left", "Move it negative X by minus two", "Nudge this down along positive Y",
-               "Turn the object one eighty degrees", "Scale the mesh by a factor of 2 then save",
-               "Slide the selection two point five meters up the X axis on Y", "Move this up along Y by 30 cm",
-               "Slide this point five metres down the X axis and save", "Move it down the X axis by -2m",
-               "Insert a cylinder mesh into the other scene", "Move the thing next to my selected mesh up by a metre",
-               "Halve the size of the selected mesh on one axis", "Halve the size of the other object",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
                "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):
     assert not addon.quick(phrase, window), phrase

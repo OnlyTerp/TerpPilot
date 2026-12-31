@@ -129,60 +129,6 @@ def held(events):
     return [re.sub(r"\s*(?:-|\()?\s*Physical\)?|\s*\(All Devices\)|\s*- All Devices", "", x).strip() or x for x in events]
 
 
-def spoken_transform(text):
-    """One explicit relative transform. Keep the degree value until conversion, not a model's estimate of pi."""
-    if m := re.fullmatch(rf"(?:the )?(\w+) ([xy]) (plus|minus) ({say.NUM})(?: pixels?| px| units?)?", text):
-        n = say.number(m[4])
-        if n and n > 0:
-            return dict(act="set", on=m[1], of=m[2], plus=n if m[3] == "plus" else -n)
-    if m := re.fullmatch(rf"(?:turn|spin|rotate|flip) (?:the )?(\w+)(?: around)? (?:by )?({say.NUM}) degrees?(?: (clockwise|counterclockwise|counter clockwise))?", text):
-        n = say.number(m[2])
-        if n and n > 0:
-            return dict(act="set", on=m[1], of="rotation", plus=math.radians(-n if m[3] and m[3] != "clockwise" else n))
-
-
-def spoken_binding(text):
-    """A single named action and keyboard key. Never infer a deletion or substitute a similar action."""
-    t = " ".join(text.lower().split()).rstrip(".!").replace("’", "'")
-    t = re.sub(r"^(?:(?:could|can|would) (?:you|u) |please )", "", t)
-    t = re.sub(r"(?:,? (?:for me|please|pls|that's all|thanks))+$", "", t)
-    action = r"(?:the )?(?:action )?([a-z]\w*(?: \w+){0,3}?)"
-    key = r"(?:the )?([a-z]|f\d{1,2}|space ?bar|space|tab|enter|escape|shift|ctrl|control|alt)(?: key)?"
-    m = (re.fullmatch(rf"(?:swap|switch|change|remap|rebind|bind|assign|map) {action}(?: over)? to {key}", t)
-         or re.fullmatch(rf"i want {action} to be {key}", t))
-    if m and not re.search(r"\b(?:not|or|and|then|if|unless|except)\b", m[1]):
-        return dict(act="key", name=m[1], keys=[say.key(m[2])], existing=True, unbound=True)
-
-
-def kept_transform(prop, wanted, actual):
-    if isinstance(wanted, list):
-        return (isinstance(actual, list) and len(wanted) == len(actual)
-                and all(kept_transform(prop, a, b) for a, b in zip(wanted, actual)))
-    if type(actual) not in (float, int):
-        return False
-    return abs(actual - wanted) <= (math.radians(.01) if prop == "rotation" else .001)
-
-
-def modifier_side(order, action):
-    """A side may follow the key. Exclude the action itself, e.g. move_left."""
-    if not order or not re.search(r"(?i)shift|ctrl|control|alt", order):
-        return None
-    spoken = f" {flat(order)} "
-    target = f" {flat(action)} "
-    rest = spoken.replace(target, " ")
-    modifier = r"(shift|ctrl|control|alt)"
-    rest = re.sub(rf"\b(left|right|l|r) *(?={modifier}\b)", lambda m: "left " if m[1][0] == "l" else "right ", rest)
-    keys = re.findall(rf"\b{modifier}\b", rest)
-    sides = re.findall(r"\b(left|right)\b", rest)
-    if not keys or not sides:
-        return None
-    if len(keys) != 1 or len(sides) != 1 or re.search(r"\b(?:both|either|arrow|mouse|stick|trigger|bumper)\b", rest):
-        raise Trouble("Name one left or right modifier key at a time")
-    if target not in spoken:
-        raise pc.Unmatched("The action does not match the one you named")
-    return sides[0].title(), say.KEYS[keys[0]]
-
-
 # ---- which editor, which project -------------------------------------------------
 @functools.lru_cache(32)
 def started(pid, since):
@@ -564,7 +510,7 @@ Never make a blank script for that, and never set a value he did not ask for.
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
-{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"save"} only when asked to save scene edits. Leave other scene edits unsaved. Input map changes save themselves.
+{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"save"} only to save scene edits: his game has a change only when it is saved, so save at the end.
 {"do":"engine","act":"export","to":"web","test":true} release build: windows, linux, mac or web; one step per target; test only to try starting it, no run or save steps. {"do":"engine","act":"export","diagnose":true} by itself compares editor vs exported startup on this OS without changing the original.
 Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified, and without expect: this window shows no text to check."""
 
@@ -653,16 +599,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         else:
             request = re.sub(r"(?i) in godot\b", "", text)
             some = editorwords.godot(request) or say.steps(request)
-            if front:
-                if not some and (binding := spoken_binding(request)):
-                    some = [binding]
-                elif (not some or len(some) == 1 and some[0].get("of") == "rotation") and not re.search(r"-\d", request):
-                    if transform := spoken_transform(t):
-                        some = [transform]
-                elif some and len(some) == 1 and some[0]["act"] != "key" and "then" in t:
-                    lead = re.split(r"\s+(?:and )?then\s+", t, maxsplit=1)
-                    if len(lead) == 2 and spoken_binding(lead[0]):
-                        return None                      # never execute just the tail of a binding and another request
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
         e = self.at(window) if front else self.near(window)
@@ -695,27 +631,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         try:
             for s in some:
                 if not self.fits(e, s, look, new):
-                    if len(some) == 1 and s["act"] == "key" and s.get("keys"):
-                        return self.digit_edit(e, s, t, look)
                     return None
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
-
-    def digit_edit(self, e, step, text, look):
-        """A digit can also name a key. With no matching action, require an explicit numeric field."""
-        m = say.SET.fullmatch(text)
-        if not m or m["of"] != step["name"] or (n := say.number(m["to"])) is None or step["keys"] != [dict(key=str(n))]:
-            return None
-        edit = dict(act="set", of=m["of"], to=n)
-        try:
-            changes, _ = self.plan_changes(e, [edit], look)
-        except Trouble:
-            return None
-        if len(changes) == 1:
-            change = next(iter(changes.values()))
-            if type(change["expect"]) in (int, float) and (" " + flat(m["of"])).endswith(" " + flat(change["property"])):
-                return dict(do="engine", **edit)
 
     def scan(self, text, window):
         """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
@@ -785,9 +704,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             elif act == "script":
                 self.which(s.get("to"), look)
                 return bool(s.get("new") or find(s["name"] + " script", files(e.folder)))
-            elif act == "key" and s.get("unbound"):
-                hits = [a for a in look["actions"] if flat(a) == flat(s["name"])]
-                return len(hits) == 1 and not look["actions"][hits[0]]
             elif act == "key" and (s.get("off") or not s.get("keys")) and s.get("name") and not s.get("new"):
                 return bool(self.action(s["name"], look["actions"]))
             elif act == "key" and s.get("keys") and s.get("name") and not s.get("new"):          # "set the alarm to seven"
@@ -832,14 +748,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
                     nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
-                if (look.get("key_location") and re.search(r"(?i)(?:shift|ctrl|control|alt)\b", order)
-                        and re.search(r"(?i)\b(?:left|right|[lr](?=shift|ctrl|control|alt))", order)):
-                    out.append("This helper distinguishes left and right Shift, Ctrl and Alt. Give the plain key name. "
-                               "It applies the side from his order and checks the result. Report only the side he asked for.")
-                    mentioned = f" {flat(order)} "
-                    bindings = {a: keys for a, keys in look["actions"].items() if f" {flat(a)} " in mentioned}
-                    if bindings:
-                        out.append("Current bindings (data, [] means unbound): " + json.dumps(bindings))
             except Trouble:
                 return self.FREE
         elif not self.offered(e).exists():
@@ -1440,14 +1348,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         order = self.direct_order()
         expected = scene_value(order)
         previous = self.current_edit(e)
-        if order and len(steps) == 1 and steps[0]["act"] == "set" and steps[0].get("of") == "rotation" and "plus" in steps[0]:
-            exact = spoken_transform(say.clear(order))
-            if exact and exact["of"] == "rotation":
-                if (flat(say.named(steps[0].get("on") or "")) != flat(exact["on"])
-                        or type(steps[0]["plus"]) not in (int, float)
-                        or not abs(steps[0]["plus"] - exact["plus"]) <= math.radians(.01)):
-                    raise pc.Unmatched("The proposed angle does not match the requested turn")
-                steps = [dict(steps[0], plus=exact["plus"])]
         if expected and expected[2]:
             scene, final, _ = expected
             if (len(steps) != 1 or steps[0]["act"] != "set" or steps[0].get("file")
@@ -1460,14 +1360,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 raise pc.Unmatched("The proposed edit does not match the corrected node and property")
         else:
             changes, details = self.plan_changes(e, steps, look)
-            # A plan can split "the object's property" into separate fields.
-            # Check it against the original before writing to a different node.
-            if (order and len(steps) == 1 and steps[0]["act"] == "set"
-                    and (m := say.SET.fullmatch(say.clear(order))) and (value := say.number(m["to"])) is not None
-                    and (steps[0].get("on") or steps[0]["of"] != m["of"] or steps[0].get("to") != value)):
-                spoken, _ = self.plan_changes(e, [dict(act="set", of=m["of"], to=value)], look)
-                if changes != spoken:
-                    raise pc.Unmatched("The proposed edit does not match the named node, property and value")
         self.only_his(look, [n for n in look["nodes"] if n["path"] in {path for path, _ in changes}])
         if len(changes) == 1:
             d = e.ask("set", **next(iter(changes.values())))
@@ -1476,14 +1368,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             d = e.ask("change", changes=list(changes.values()))
             results = d["changes"]
         self.keep(e, d, "the Inspector changes")
-        for edit, result in zip(changes.values(), results, strict=True):
-            value, actual = edit["to"], result["now"]
-            if edit["property"] in ("position", "rotation"):
-                matches = kept_transform(edit["property"], value, actual)
-            else:
-                matches = type(value) not in (int, float) or type(actual) in (int, float) and math.isclose(value, actual, rel_tol=1e-5, abs_tol=1e-6)
-            if not matches:
-                raise Trouble(f"Godot read back a different {flat(edit['property'])} on {edit['node']}")
         resave = False
         if order and look["scene"]:
             same = previous and previous["scene"] == look["scene"]
@@ -2499,7 +2383,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         look = self.look(e)
         actions = look["actions"]
         name = str(s.get("name") or "")
-        if not (s.get("keys") or s.get("new") or s.get("off")):
+        if not s.get("keys") and not s.get("new"):
             if not name:
                 return "Your keys: " + "; ".join(f"{flat(a)} on {listed(held(x)) if x else 'nothing'}" for a, x in list(actions.items())[:14]) + "." if actions else "This project has no actions of its own yet. Say add a jump button on space."
             a = self.action(name, actions)
@@ -2511,39 +2395,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if len(hits) != 1:
                 raise Trouble("Name one existing action, or ask to add a new action first")
             a = hits[0]
-            if s.get("unbound") and actions[a]:
-                raise Trouble("That action already has a binding")
         else:
             a = self.action(name, actions) or snake(name)
         if not a:
             raise Trouble("I need a name for the action")
         events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
-        order = self.direct_order()
-        if s.get("off") and not events:
-            request = say.steps(order) if order else None
-            if (not off or a not in actions or s.get("only") or not request or len(request) != 1
-                    or request[0].get("off") != off or request[0].get("keys")
-                    or self.action(request[0]["name"], actions) != a):
-                raise Trouble("Name an existing action and the key to take off it")
-        sided = modifier_side(order, a)
-        if sided:
-            if len(events) + len(off) != 1:
-                raise Trouble("Name one left or right modifier key at a time")
-            side, key = sided
-            keys = events or off
-            event = keys[0]
-            if not look.get("key_location"):
-                raise Trouble("This Godot helper cannot distinguish the left and right keys")
-            label = flat(event.get("key", "")).removeprefix(side.lower() + " ")
-            if say.KEYS.get(label) != key or any(event.get(k) for k in ("shift", "ctrl", "alt")):
-                raise Trouble(f"The requested key is {side} {key}")
-            keys[0] = dict(event, key=key, location=1 if side == "Left" else 2)
-        elif any(k.get("location") for k in itertools.chain(events, off)):
-            raise Trouble("Say which side of the keyboard to use")
-        unbound = bool(s.get("unbound"))
-        if unbound and (not s.get("existing") or len(events) != 1 or not events[0].get("key") or off or s.get("only")):
-            raise Trouble("Name one key for an empty action")
-        d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")), unbound=unbound)
+        d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")))
         if not d["saved"]:
             raise Trouble("Godot could not write the project settings")
 
@@ -2558,21 +2415,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         else:
             undo.note(self.host, "other", f"the keys of {flat(a)}", back)
         now = held(d["now"])
-        if unbound and (not d["had"] or d["before"] or now != [events[0]["key"]]):
-            raise Trouble(f"Godot did not confirm the requested key for {flat(a)}")
-        if sided:
-            expected = set() if s.get("only") else set(held(actions.get(a, [])))
-            if events:
-                expected.add(f"{side} {key}")
-            else:
-                expected.discard(f"{side} {key}")
-            if key in now or set(now) != expected:
-                raise Trouble(f"Godot did not confirm {side} {key} for {flat(a)}")
-        if off and not events:
-            if now == held(actions[a]):
-                raise Trouble("Godot did not remove that binding")
-            if not now:
-                return f"{flat(a).capitalize()} is on no key now."
         taken = [flat(x) for x, y in actions.items() if x != a and set(held(y)) & set(now)]
         return (f"{flat(a).capitalize()} is on {listed(now)}" if now else f"Added the action {a}, without a key yet") + (" now" if d["had"] else "") + "." + ("" if d["had"] else f' It is new, so a script has to ask for it: Input.is_action_just_pressed("{a}").') + (f" {listed(taken).capitalize()} uses the same key." if taken else "")
 
