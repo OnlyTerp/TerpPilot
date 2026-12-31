@@ -234,24 +234,47 @@ def strike(hwnd, held, *codes):
             raise ValueError("the program did not answer, so nobody knows whether that arrived. Look before you do it again")
     try:
         u.GetKeyboardState(was)
+        pressed, failed = [], None
         try:
             for h in held:
-                go(chords.HELD[h][0], True)
+                key = chords.HELD[h][0]
+                go(key, True)
+                pressed.append(key)
             held and settle()
             for code in codes:
                 go(code, True)
+                code_failed = None
                 try:
                     len(codes) > 1 or settle()      # a program that looks once in a while which keys are down has to see it down
+                except BaseException as exc:
+                    code_failed = exc
+                    raise
                 finally:
-                    go(code, False)
+                    try:
+                        go(code, False)
+                    except Exception:
+                        if code_failed is None:
+                            raise
             settle()
+        except BaseException as exc:
+            failed = exc
+            raise
         finally:                                    # also when it did not answer in time: else ctrl stays down in there, and his next letters are shortcuts
-            for h in held:
-                go(chords.HELD[h][0], False)
+            cleanup = None
+            for key in reversed(pressed):
+                try:
+                    go(key, False)
+                except Exception as exc:
+                    if cleanup is None:
+                        cleanup = exc
+            if failed is None and cleanup is not None:
+                raise cleanup
         held and settle()
     finally:
-        u.SetKeyboardState(was)
-        u.AttachThreadInput(me, them, False)
+        try:
+            u.SetKeyboardState(was)
+        finally:
+            u.AttachThreadInput(me, them, False)
 
 
 def text(hwnd, words, check=lambda: None):
