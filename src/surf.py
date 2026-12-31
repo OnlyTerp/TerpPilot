@@ -11,7 +11,7 @@ import page as pages
 import reflex
 import undo
 import words
-from pilot import Unsure
+from pilot import Unsure, secret
 from page import comtypes                   # through there, because it first says how this program uses threads
 from pc import Trouble
 from reflex import number, tab_with
@@ -181,6 +181,29 @@ def seen(page, row):
     raise Trouble("those words are there, but the page does not show them")
 
 
+def selected(page):
+    """The tab shown on this read, only when the browser points to just one."""
+    ids = [t["id"] for t in getattr(page, "tabs", ()) or () if t.get("selected")]
+    return ids[0] if len(ids) == 1 else None
+
+
+def ready_rows(page):
+    """Visible page content, without private fields, browser prompts or a page still loading."""
+    rows = [r for r in page.body if r.get("web", True) and not r.get("win") and not r.get("secret") and not secret(r, page)]
+    return [] if overlay.waiting(rows) else rows
+
+
+def cookie_place(page):
+    tab = selected(page)
+    if hasattr(page, "tabs") and (tab is None or not page.url or not getattr(page, "doc", True)):
+        raise Trouble("I cannot tell which page the cookie notice is on")
+    return page.url, tab
+
+
+def cookie_buttons(found):
+    return {kind: (row["id"], row["role"], row["label"]) for kind, row in found.items()}
+
+
 class Surf:
     DO, WHOLE = {"web"}, True               # quick() gets his words as they came, because "on this page" matters here
     SHORT = '''web: {"do":"web","act":"no cookies"} or "close popup". {"do":"web","act":"zoom","to":"in"} or out. {"do":"web","act":"tab","text":"invoice"} the tab with this on its page.'''
@@ -334,14 +357,14 @@ class Surf:
             if t is not here:
                 try:
                     self.show(page, t)
-                    self.there(page)
+                    self.there(page, t["id"])
                 except (pages.Stop, comtypes.COMError):
                     continue
             try:
                 hits = places(page, want)
             except comtypes.COMError:           # it was put in the place of another page at that very moment, as a tab that slept is: once more, and then the others can still have it
                 try:
-                    page.steady()
+                    self.there(page, t["id"])
                     hits = places(page, want)
                 except (pages.Stop, comtypes.COMError):
                     continue
@@ -354,15 +377,29 @@ class Surf:
             self.show(page, here)
         raise Trouble(f"{text!r} is on none of the {looked} tabs" + (f" I looked into, of {len(known)}" if looked < len(known) else ""))
 
-    def there(self, page):
-        """A tab that was just switched to is described bit by bit. Wait until it stops growing, but not for long."""
+    def there(self, page, tab=None):
+        """Wait for two matching reads of the tab just selected. Closer calls this straight after show."""
+        if tab is None:
+            tab = selected(page)               # the last glance in show, before refreshing anything
         end, last = time.perf_counter() + 1.5, None
         while time.perf_counter() < end:
-            now = len(page.steady().body) if page.doc else 0
-            if now and now == last:
+            self.check()
+            page.steady()                      # even when the previous tab left no document
+            self.check()
+            if tab is None or selected(page) != tab:
+                raise pages.Stop("the selected tab changed")
+            rows = ready_rows(page) if page.doc else []
+            # A field's name can repeat its value. Keep only a fingerprint between reads.
+            now = hash(tuple((r["role"], "" if r["role"] in ("Edit", "ComboBox", "Spinner") else r["label"], r.get("enabled")) for r in rows)) if rows else None
+            left = end - time.perf_counter()
+            if left <= 0:
+                break
+            if now is not None and now == last:
                 return
             last = now
-            time.sleep(.08)
+            time.sleep(min(.08, left))
+        self.check()
+        raise pages.Stop("its page did not come up")
 
     def show(self, page, tab):
         page.click(tab)
@@ -377,10 +414,23 @@ class Surf:
         raise pages.Stop(f"the tab {tab['label'][:60]!r} did not come up")
 
     # ---- what lies over the page --------------------------------------------
+    def reread_notice(self, page, before, panel=None):
+        self.check()
+        page.steady()
+        self.check()
+        if cookie_place(page) != before:
+            raise Trouble("the page with the cookie notice changed")
+        found = overlay.notice(page.body, page.url) or {}
+        if panel and cookie_buttons(found) != panel:
+            raise Trouble("the cookie settings changed, so I left them alone")
+        return found
+
     def away(self, page, cookies):
+        self.where, self.kept = "", False
+        self.check()
         page.read()
-        self.kept, notice = False, lambda: overlay.notice(page.body, page.url) or {}
-        found = notice()
+        self.check()
+        found = overlay.notice(page.body, page.url) or {}
         if not cookies and not found.get("yes") and not found.get("no"):
             found = {}                          # only something to save: that can be his own settings, and "close this" is no word for switching them off
         if not found:
@@ -391,46 +441,67 @@ class Surf:
             if cookies:
                 raise Trouble("there is no cookie notice on this page")
             raise Unsure("nothing here has a button that closes it")
+        before = cookie_place(page)
         no = found.get("no")
         if not no and found.get("more") and not (found.get("save") and any(map(overlay.switch, page.body))):        # the no is one step further in
-            self.pressed(page, found["more"])
+            self.pressed(page, found["more"], before=before)
             end = time.perf_counter() + 4
             while time.perf_counter() < end:
                 time.sleep(.1)
-                page.steady()
-                now = notice()
+                now = self.reread_notice(page, before)
                 if now.get("no") or now.get("save"):
                     time.sleep(.2)              # it may still be sliding in
-                    page.steady()
-                    found = notice()
+                    found = self.reread_notice(page, before)
                     no = found.get("no")
                     break
-        no = no or self.switched_off(page, found) or found.get("close")
+            else:
+                raise Trouble("the cookie settings did not come up")
+        no = no or self.switched_off(page, found, before) or found.get("close")
         if not no:
             raise Trouble("this cookie notice only lets you accept" + (" or pay" if overlay.paid(page.body) else "") + ", so I left it alone")
+        reject, original, panel = overlay.kind(no["label"]) == "no", cookie_buttons(found), None
+        on = overlay.optional(page.body, found["save"]) if reject and found.get("save") else []
+        active = {(r["id"], r["label"]) for r in on or () if r["selected"]}
         for again in (True, False):
-            self.kept = overlay.claims(page.body)
-            self.pressed(page, no, ", with everything optional switched off")
-            end = time.perf_counter() + 2.5
+            self.kept = self.kept or overlay.claims(page.body)
+            self.pressed(page, no, ", with everything optional switched off", before=before, panel=panel)
+            end, clear = time.perf_counter() + 2.5, False
             while time.perf_counter() < end:
                 time.sleep(.06)
-                if no["id"] not in page.steady().rows and not notice().get("yes"):
+                found = self.reread_notice(page, before)
+                # Buttons can disappear for a read, or be disabled while the settings are drawn.
+                rows = ready_rows(page)
+                gone = (not found and no["id"] not in page.rows and bool(rows)
+                        and not any(r["role"] in ("Text", "Image") and overlay.told(r["label"]) for r in rows))
+                if gone and clear:
                     self.where = no["label"]
                     return None
-            # some only move all their switches, and want it saved as well
-            no = self.switched_off(page, notice()) if again and overlay.kind(no["label"]) == "no" else None
+                clear = gone
+                if not (again and reject and found.get("save") and rows):
+                    continue
+                if set(found) == {"save"}:
+                    panel = cookie_buttons(found)
+                    no = self.switched_off(page, found, before, panel)
+                    break
+                # On some settings pages Reject itself turns off the switches. Only save that verified change on the same panel.
+                if active and cookie_buttons(found) == original and overlay.optional(page.body, found["save"]) == []:
+                    if active <= {(r["id"], r["label"]) for r in rows if overlay.switch(r) and r["selected"] is False}:
+                        panel, no = original, found["save"]
+                        break
+            else:
+                break
             if not no:
                 break
         raise Trouble("the cookie notice is still there")
 
-    def pressed(self, page, row, more="", *, save=None):
+    def pressed(self, page, row, more="", *, save=None, before=None, panel=None):
         """Presses one button of the notice, as long as it is the one that was read: while a page loads, the same button can get other words."""
+        self.check()
         row = dict(row)
-        place = lambda: (page.url, next((t["id"] for t in getattr(page, "tabs", ()) or () if t.get("selected")), None))
-        before = place()
+        before = before or cookie_place(page)
 
         def same(now):
-            if not now or not now["enabled"] or place() != before or any(now.get(k) != row.get(k) for k in ("role", "label", "value", "web", "selected", "hint")) or page.named(now) != row["label"]:
+            if not now or not now["enabled"] or cookie_place(page) != before or any(now.get(k) != row.get(k) for k in ("role", "label", "value", "web", "selected", "hint")) or page.named(now) != row["label"]:
                 raise Trouble("the cookie notice changed, so I left it alone")
             return now
 
@@ -443,8 +514,7 @@ class Surf:
                 page.rows.pop(row["id"], None)
         if what and not self.host.approve(what + more):
             raise Trouble("I left the cookie notice as it is")
-        self.check()
-        page.steady()
+        found = self.reread_notice(page, before, panel)
         rows = self.whole(page) if further or save else page.body
         matches = [r for r in rows if r.get("id") == row["id"]]
         now = same(matches[0] if len(matches) == 1 else None)
@@ -453,7 +523,7 @@ class Surf:
         if save:
             if now not in (overlay.optional(rows, save) or ()):
                 raise Trouble("the optional cookie switches changed, so I left the notice open")
-        elif not any(r["id"] == row["id"] for r in (overlay.notice(rows, page.url) or {}).values()):
+        elif not any(r["id"] == row["id"] for r in found.values()):
             raise Trouble("the button no longer belongs to the cookie notice, so I left it alone")
         if overlay.kind(row["label"]) == "save" and self.still_on(page, row):
             raise Trouble("an optional cookie switch came on, so I left the notice open")
@@ -468,20 +538,21 @@ class Surf:
 
     def still_on(self, page, save):
         """The optional switches of the notice that are on. If it cannot be told which ones are its own, nothing is touched."""
+        self.check()
         on = overlay.optional(self.whole(page), save)
         if on is None:
             raise Trouble("I cannot tell which switches belong to this cookie notice, so I left it open")
         return on
 
-    def switched_off(self, page, found):
+    def switched_off(self, page, found, before, panel=None):
         """Everything optional off, then the button that keeps it so."""
         save = found.get("save")
         for _ in range(40 if save else 0):
             on = self.still_on(page, save)
             if not on:
-                page.steady()
+                self.reread_notice(page, before, panel)
                 return save                # keep the words we saw, even if the page reuses the button
-            self.pressed(page, on[0], save=save)
+            self.pressed(page, on[0], save=save, before=before, panel=panel)
             end = time.perf_counter() + .8
             while (still := any(r["id"] == on[0]["id"] for r in self.still_on(page, save))) and time.perf_counter() < end:
                 time.sleep(.04)
@@ -571,6 +642,8 @@ class Surf:
 
     def told(self, step):
         act, where = str(step.get("act") or "").replace("_", " "), self.where
+        if act in ("no cookies", "close popup") and not where:
+            return "I could not verify that the notice closed"
         return (dict(find=f"Went to {json.dumps(where, ensure_ascii=False)}", tab=f"Switched to {where}", zoom=f"Zoomed to {where}").get(act) or
                 ("Closed it" if act != "no cookies" or overlay.kind(where) == "close" else
                  "Turned the cookies down" + (". What it calls \"legitimate interest\" is on a page of its own, and I did not look there" if self.kept else "")))
