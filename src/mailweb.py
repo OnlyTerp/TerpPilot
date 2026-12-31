@@ -804,10 +804,14 @@ class Mailweb:
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.says("The draft has the new text. It is not sent.")
 
-    @staticmethod
-    def send(step, window):
-        """Not from here: a page does not surely show everybody who gets it. Its own Send button is pressed like any other, with the question before it."""
-        raise Unmatched("nothing is sent. If the draft is open and he wants it sent, press the page's own Send button now: that asks him first")
+    def written(self, window, text=""):
+        """What he hears of a draft: only what is seen right now, and no name, because a page does not surely show everybody who gets it."""
+        box = self.editor(window.steady())
+        return "The draft is written, not sent. Check the recipients." if box and flat(text) in flat(window.value_of(box)) else "I could not see the draft, please look."
+
+    def send(self, step, window):
+        """Not from here, for the same reason. The page's own Send button is pressed like any other, with the question before it."""
+        raise Unmatched("nothing is sent. " + ("The draft is open: if he wants it sent, press the page's own Send button, which asks him first" if self.editor(window.steady()) else "I could not see the draft, please look"))
 
     def person(self, name, window):
         """(name, address) of the one he means, out of the mails he has from them: the address stands in the head of the newest one."""
@@ -866,7 +870,7 @@ class Mailweb:
         self.ours = window.at["window_id"], text
         if step.get("send"):
             return self.send(step, window)
-        return self.says("The draft is written, not sent. Check the recipients.")
+        return self.says(self.written(window, text))
 
     def forward(self, step, window):
         """The open mail to somebody else. The address is looked up first, and then the mail is opened again."""
@@ -910,7 +914,7 @@ class Mailweb:
         if step.get("send"):
             return self.send(step, window)
         undo.note(self.host, "text", "the mail is still there and not sent. Discard deletes it.")
-        return self.says("The draft is written, not sent. Check the recipients.")
+        return self.says(self.written(window, text))
 
     # ---- what is attached
     def attached(self, step, window):

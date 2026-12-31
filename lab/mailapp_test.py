@@ -275,11 +275,16 @@ def receivers():
     """A page does not surely show everybody who gets it, so the mail steps never send there: only the page's own button does, with its question."""
     for step in (dict(act="send"), dict(act="send", sure=True)):
         did = []; row = lambda i, role, label, y: dict(id=i, role=role, label=label, value="", web=True, enabled=True, at=(0, y, 80, y + 20), focused=False, hint="")
-        w = Fake(body=[row(1, "Text", "Ada Finch <ada@work.example>", 0), row(2, "Edit", "Message Body", 40), row(3, "Button", "Send", 80)], title="Gmail", url="https://mail.google.com/mail/u/0/#inbox/x", at=dict(window_id=1), value_of=lambda r: "Hello", click=did.append); w.steady = lambda: w
+        w = Fake(body=[row(1, "Text", "Ada Finch <ada@work.example>", 0), row(2, "Edit", "Message Body", 40), row(3, "Button", "Send", 80)], title="Gmail", url="https://mail.google.com/mail/u/0/#inbox/x", at=dict(window_id=1), value_of=lambda r: "Hello", lines=lambda r: True, click=did.append); w.steady = lambda: w
         m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None))); m.ask = lambda *a, **k: did.append(a)
         try: m.send(step, w); got = None
         except mailweb.Unmatched as e: got = str(e)
         check("web mail: the step sends nothing, asks nothing and says which button does", got and "own Send button" in got and did == [], (got, did))
+        for text, says in (("Hello", "The draft is written, not sent. Check the recipients."), ("Something else", "I could not see the draft, please look.")): check(f"web mail, a draft that says {text!r}: only what is seen there, and no name", m.written(w, text) == says, m.written(w, text))
+        w.body = w.body[:1]
+        try: m.send(step, w); got = None
+        except mailweb.Unmatched as e: got = str(e)
+        check("web mail: without a draft it does not speak of one", got == "nothing is sent. I could not see the draft, please look" and m.written(w, "Hello") == "I could not see the draft, please look.", got)
 
 
 def hints():
