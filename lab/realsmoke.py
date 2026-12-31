@@ -310,9 +310,9 @@ class World:
     def used_before(self):
         """What the programs ask or show at their very first start is long over for this person. Settings that are there stay."""
         def new(at, text): at = Path(os.environ["APPDATA"]) / at; at.exists() or (at.parent.mkdir(parents=True, exist_ok=True), at.write_text(text, "utf-8"))
-        if PROGRAMS["VS Code"]():
+        if PROGRAMS["VS Code"]():          # accessibilitySupport: on most PCs VS Code finds out by itself that its code is being read, on GitHub's it does not, and then only the names around the code are there
             new("Code/User/settings.json", json.dumps({"workbench.startupEditor": "none", "workbench.welcomePage.walkthroughs.openOnInstall": False, "workbench.tips.enabled": False, "update.mode": "none", "telemetry.telemetryLevel": "off", "workbench.secondarySideBar.defaultVisibility": "hidden",
-                                                       "chat.disableAIFeatures": True, "security.workspace.trust.enabled": False, "extensions.ignoreRecommendations": True}))
+                                                       "editor.accessibilitySupport": "on", "chat.disableAIFeatures": True, "security.workspace.trust.enabled": False, "extensions.ignoreRecommendations": True}))
         if exe := PROGRAMS["LibreOffice"]():
             import win32api
             v = win32api.GetFileVersionInfo(exe, "\\")["FileVersionMS"]; version = f"{v >> 16}.{v & 65535}"
@@ -333,14 +333,7 @@ class World:
             if not hasattr(window, "monaco"): return True          # v0.5.3 knows no such box
             self.boxes = [(r.get("label"), bool(r.get("focused")), window.monaco(r)) for r in window.body if r.get("role") == "Edit"]
             return any(x[2] for x in self.boxes)
-        if not self.until(code, 20):
-            import page
-            w = self.app.desktop.current(); c = page.client(); root, found = c.ElementFromHandle(w.at["window_id"]), []
-            for name in ("native-edit-context", "inputarea monaco-mouse-cursor-text"):
-                some = root.FindAll(4, c.CreatePropertyCondition(30012, name))
-                for e in map(some.GetElement, range(some.Length)): b = e.CurrentBoundingRectangle; found.append((name, e.CurrentControlType, e.CurrentName, e.CurrentIsOffscreen, e.CurrentIsEnabled, e.CurrentHasKeyboardFocus, (b.left, b.top, b.right, b.bottom)))
-            f = c.GetFocusedElement()
-            raise RuntimeError(f"the code in VS Code cannot be read here: {self.boxes} {type(w).__name__} {found} focus {f.CurrentControlType, f.CurrentClassName, f.CurrentName}")
+        if not self.until(code, 20): raise RuntimeError(f"the code in VS Code cannot be read here: {self.boxes}")
     def edited(self, rel, old):
         if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
         self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
@@ -447,7 +440,7 @@ class Run:
         self.now, self.name = None, out / f"{part}.json"
 
     def tell(self, a, result, status="", say="", more="", took=0.0):
-        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:1500], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
+        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
         print(f"{'ok  ' if self.rows[-1]['good'] else '--  ' if self.rows[-1]['good'] is None else 'FAIL'} {a['name']:26} {result:11} {took:5.1f} s  {status or '-':9} {str(say)[:110]}{'  | ' + str(more)[:300] if more else ''}", flush=True)
         self.name.write_text(json.dumps(dict(part=self.part, seconds=round(time.time() - self.t0), rows=self.rows), indent=1, ensure_ascii=False), "utf-8")
 
