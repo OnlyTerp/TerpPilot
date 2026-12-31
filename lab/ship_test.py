@@ -15,7 +15,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import injection_test as I
 import everyday_real_test as E
-import extras, mandate, reflex
+import extras, reflex
 from ship_world import R, World, Failed, git
 LEAST = 36                                      # of the forty without a model
 ON = ("git", "hub", "review", "build", "trace")
