@@ -428,7 +428,10 @@ def keep(app, h, path, copy):
     import office
     end = files_kept.ending(path)
     if native.kind(h) == "SALFRAME":
-        made = office.late.Dispatch(office.pythoncom.CoCreateInstance(office.LIBRE, None, office.pythoncom.CLSCTX_LOCAL_SERVER, office.pythoncom.IID_IDispatch))
+        try:
+            made = office.soffice(h)
+        except LookupError as e:
+            raise Trouble(str(e)) from None
         every = made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
         doc = None
         while every.hasMoreElements() and doc is None:
@@ -515,7 +518,7 @@ file: his own name and ending; without an ending the one of the program he named
         seen = path and envelope.shared(path.parent, said, self.homes())
         if seen:                                # the whole path, because "Team" does not say that it is the company's
             what = f"{what}, in {path.parent}" if out else f"Make the file {base} in {path.parent}, where others can see it"
-        if (out or steers or seen or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+        if (out or steers or seen or not ordered) and not self.host.approve(what, cells if steers else cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
             raise Declined("he does not want that file")
 
     def serve(self, step, window):

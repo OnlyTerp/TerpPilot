@@ -159,6 +159,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             path = Path(os.path.expanduser(text))
         elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
             path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
+        elif len(bits) > 1 and bits[-1].casefold() == "scratch" and not roots.get(first, Path(text)).joinpath(*bits[1:]).exists():
+            path = roots["scratch"]                     # and this is the folder to run it in
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
