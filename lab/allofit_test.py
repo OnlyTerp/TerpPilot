@@ -67,6 +67,21 @@ class Whole(unittest.TestCase):
     def test_07_by_the_third_word(self): self.told("app.log", "\n".join(LOG), f"INFO: {sum(' INFO ' in x for x in LOG)}", "FATAL: 1", by=3)
     def test_08_adding_up_numbers_in_lines(self): self.told("app.log", "\n".join(LOG), f"the sum is {sum(n % 90 + 10 for n in range(1500) if n != 1490):,} of 1,499 numbers", sum="took")
 
+    def test_08_the_slowest_and_the_dearest(self):
+        """No model compares 5,000 lines: it had paged through the parts of a log until it wrote a script."""
+        slow = [f"10.0.0.{n % 60} GET /item/{n} 200 {n % 800 + 8}ms" for n in range(5000)]
+        slow[4710] = "10.0.0.7 GET /report 200 18342ms"
+        self.told("access.log", "\n".join(slow), "compared in all 5,000 that have one", "Highest first:\nline 4711: 10.0.0.7 GET /report 200 18342ms", "the lowest of all:\nline 4801:", top="ms")
+        self.told("access.log", None, "Highest first:\nline 4711:", top=5)
+        self.told("app.log", "\n".join(LOG), "that have one (1 have none). Highest first, ", top="took")
+        self.told("orders.csv", CSV, "Highest first:\nrow 1201: 1200 | ", "1800.00", top="Amount")
+        self.told("orders.csv", CSV, "Due, compared in all 1,200 that have one. Latest first", f"| {max(r[4] for r in ORDERS)}", top="Due")
+
+    def test_08_a_number_with_its_unit(self):
+        for line, what, number in (("took=342ms code 200", "took=", "342"), ("342ms 200 ok", "ms", "342"), ("done in 3.5 seconds", "seconds", "3.5"), ("size: 1,204 bytes", "size", "1,204"), ("load 71% now", "load", "71%"),
+                                   ("items 12 ms", "ms", "12"), ("no number of ms", "ms", None), ("code E401", "code", None)):
+            self.assertEqual(allofit.Lines.number(line, what), number, line)
+
     def test_09_a_word_inside_of_another(self):
         got = self.told("notes.txt", "error\nErrors: 2\nterror\nerror error\n" * 900, "3,600 lines have", "as a word of its own in 1,800 lines", "4,500 times in all", find="error")
         self.assertIn("more fit and are counted above but not listed", got)

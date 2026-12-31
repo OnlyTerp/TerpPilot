@@ -1685,7 +1685,7 @@ class Office:
 {"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. To wrap text use just "look":{"wrap":true}. Other looks: italic, underline, color, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
-{"do":"cells","tally":{"where":{"Status":"open"},"sum":"Amount","by":"Region"}}   counts, adds up or finds ("find":"words") in ALL rows, also those not listed. Never count or add up long tables yourself; then look.
+{"do":"cells","tally":{"where":{"Status":"open"},"sum":"Amount","by":"Region"}}   counts, adds up, compares ("top":"Amount": highest and lowest) or finds ("find":"words") in ALL rows, also those not listed. Never count or add up long tables yourself; then look.
 {"do":"cells","read":"A61:F200"}    for missing rows. For long text read one cell with "part":1, then 2, etc.; then look.
 {"do":"cells","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job, never when he only tries something or does not want it saved. No key and no click for that.
 {"do":"cells","draft":"slides","count":5}   new slides from the selected table, count only if he said one. Also "report" or "summary", a new document.
@@ -1847,7 +1847,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                     text += f" Heading weight at {called(top)} is {state}."
         return f"{text}\n{self.CELLS}"
 
-    COUNT = 'To count, add up or find in ALL rows: {"do":"cells","tally":{"where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region"}}, also "find":"words"; then look.'
+    COUNT = 'To count, add up or find in ALL rows: {"do":"cells","tally":{"where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region"}}, also "top":"Amount" (highest and lowest) and "find":"words"; then look.'
 
     def had(self, name, more):
         """Which rows of a table, or parts of a document, the brain has had in this job, with these."""

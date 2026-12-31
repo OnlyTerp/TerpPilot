@@ -114,7 +114,7 @@ class Filework:
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
 {"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
 {"do":"file","act":"read","path":"Documents/shop/cart.js"}  also reads the saved copy of docx, odt, xlsx and ods in the background, even while open. No need to launch an editor.
-{"do":"file","act":"count","path":"Documents/shop/app.log","find":"ERROR","by":"module="}  counts, adds up and finds in ALL of a text file, table or document, exactly. Never count or add up yourself, and never say from a part that something is not there. Of lines: find and not (words in the line), by and sum (what stands behind these words, or the number of a word in the line). Of a table (csv, xlsx, ods, json): "where":{"Status":"open","Amount":">100","Due":"<2026-04-01"},"sum":"Amount","by":"Region" or "Due:month","sheet":"May". It lists the hits with their lines too
+{"do":"file","act":"count","path":"Documents/shop/app.log","find":"ERROR","by":"module="}  counts, adds up and finds in ALL of a text file, table or document, exactly. Never count or add up yourself, and never say from a part that something is not there. Of lines: find and not (words in the line), by (what stands behind these words, or the number of a word in the line), sum and top (the number at them, as in "took 342" or "342ms"; top gives the lines with the highest and the lowest). Of a table (csv, xlsx, ods, json): "where":{"Status":"open","Amount":">100","Due":"<2026-04-01"},"sum":"Amount","top":"Amount","by":"Region" or "Due:month","sheet":"May". It lists the hits with their lines too
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
@@ -125,8 +125,9 @@ A long file comes in parts: each says how much is missing and gives the step for
 
     # For an order of one part that asks for a number, or for all of something
     COUNT = '''To count, add up or find all in a file, let the program do it over ALL of it, never from the part that you see. After sys find:
-{"do":"file","act":"count","path":"Documents/shop/app.log","find":"ERROR","not":"retry","by":"module="}  lines: find and not (words in the line), by and sum (what stands behind these words)
-{"do":"file","act":"count","path":"Documents/orders.csv","where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region"}  a table (csv, xlsx, ods, json). Then look: the answer comes next turn.'''
+{"do":"file","act":"count","path":"Documents/shop/app.log","find":"ERROR","not":"retry","by":"module="}  lines: find and not (words in the line), by (what stands behind these words), sum and top (the number at them; top gives the lines with the highest and lowest)
+{"do":"file","act":"count","path":"Documents/orders.csv","where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region","top":"Amount"}  a table (csv, xlsx, ods, json)
+{"do":"file","act":"read","path":"Documents/shop/app.log"}  to see how it is written. After each of these look: the answer comes next turn.'''
 
     def __init__(self, host):
         self.clean = set()                          # the texts in which nothing private was found, by length and hash

@@ -134,7 +134,7 @@ def several(goal):
     return bool(re.search(r"(?i)\bset\b.+\band\b", goal) and sum(bool(field(x)[0]) for x in clauses(goal)) >= 2)
 
 
-TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|text file)\b|\w\.(?:csv|tsv|json|txt|md|ya?ml|toml|ini|py|js|ts)\b")
+TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|text file)\b|\w\.(?:csv|tsv|jsonl?|txt|log|md|ya?ml|toml|ini|cfg|conf|xml|html|css|sql|py|jsx?|tsx?|gd|lua)\b")
 MADE_OF = re.compile(r"(?i)\b(?:as|to|into) (?:an? |the )?(?:new )?(?:csv|tsv|json|ya?ml|text file)\b|\b(?:export|download|upload|attach|send)\b")
 
 

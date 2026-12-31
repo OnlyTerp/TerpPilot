@@ -240,6 +240,25 @@ def sums(rows, what):
     return ". ".join(out) + "."
 
 
+def tops(rows, what, most=5):
+    """The lines with the highest and the lowest number, from [(where, value, line)], or with the last and first day."""
+    comma, got = commas(v for _, v, _ in rows), []
+    for at, v, line in rows:
+        n = day(v) or amount(v, comma)
+        if n is not None:
+            got.append((n, at, v, line))
+    days = [x for x in got if isinstance(x[0], tuple)]
+    got = days if len(days) > len(got) / 2 else [x for x in got if not isinstance(x[0], tuple)]
+    if not got:
+        return f"No number stands in {what}."
+    got.sort(key=lambda x: x[0], reverse=True)
+    units = {money(v) for _, _, v, _ in got} - {""}
+    show = lambda some: "\n".join(f"{at}: {short(' '.join(str(line).split()), 300)}" for _, at, _, line in some)
+    same = sum(x[0] == got[0][0] for x in got)
+    return (f"{what}, compared in all {len(got):,} that have one" + (f" ({len(rows) - len(got):,} have none)" if len(rows) > len(got) else "") + (f". These are different currencies ({', '.join(sorted(units))}), so the order says nothing" if len(units) > 1 else "") +
+            f". {'Latest' if days and got is days else 'Highest'} first{f', {same:,} of them share the first place' if same > 1 else ''}:\n{show(got[:most])}" + (f"\nAnd the {'earliest' if got is days else 'lowest'} of all:\n{show(got[:-3:-1])}" if len(got) > most else ""))
+
+
 class Table:
     """The whole of a table: rows as [(which row, [cells])], the first one with the headings."""
 
@@ -316,6 +335,10 @@ class Table:
         for name in some(spec.get("sum")):
             i = self.column(name)
             out.append(sums([(label(n), c[i]) for n, c in rows], self.called(i)))
+        text = lambda c: " | ".join(" ".join(str(x if x is not None else "").split()) for x in c).rstrip(" |")
+        for name in some(spec.get("top")):
+            i = self.column(name)
+            out.append(tops([(label(n), c[i], text(c)) for n, c in rows], self.called(i)))
         for name in some(spec.get("by")):
             m = re.fullmatch(r"(?i)(.+?)\s*:\s*(year|month|day|hour)", str(name))        # "Date:month"
             i, groups, cut_ = self.column(m[1] if m else name), collections.defaultdict(list), m and dict(year=4, month=7, day=10, hour=13)[m[2].lower()]
@@ -328,7 +351,7 @@ class Table:
                 j = self.column(of)
                 out += [f"{self.called(i)} {k or '(empty)'}: {sums([(label(n), c[j]) for n, c in v], self.called(j))}" for k, v in sorted(groups.items(), key=lambda x: -len(x[1]))[:25]] + ([f"({len(groups) - 25:,} more groups are not listed)"] if len(groups) > 25 else [])
         if how or spec.get("list"):
-            out.append(listed([(label(n), " | ".join(" ".join(str(x if x is not None else "").split()) for x in c).rstrip(" |")) for n, c in rows], ROOM - sum(map(len, out)), spec.get("from")))
+            out.append(listed([(label(n), text(c)) for n, c in rows], ROOM - sum(map(len, out)), spec.get("from")))
         return "\n".join(filter(None, out))
 
 
@@ -368,6 +391,20 @@ class Lines:
         word = re.match(r"[^\s,;\"'\])]+", rest)
         return (word[0].rstrip(".:") if word and not (m and len(m[0].strip()) > len(word[0]) and amount(m[0]) is not None) else m[0].strip()) if m or word else ""
 
+    @staticmethod
+    def number(line, what):
+        """The number that belongs to this text in the line: right behind it, as in "took=342", or right in front of it, as in "342 ms"."""
+        name = re.escape(str(what))
+        if not str(what).isdigit() and (m := re.search(rf"(?<![\w.,])([-+\u2212]?\d[\d.,]*){name}(?!\w)", line, re.I)):
+            return m[1]                             # "342ms 200": the unit of the first one
+        got = Lines.value(line, what)
+        if got and (amount(got) is not None or day(got)):
+            return got
+        if got and (m := re.match(r"[-+\u2212]?\d[\d.,]*(?=[^\W\d_]{1,4}$|%?$)", got)):         # "took=342ms"
+            return m[0].rstrip(".,")
+        m = not str(what).isdigit() and re.search(rf"(?<![\w.,])([-+\u2212]?\d[\d.,]*)\s{name}(?!\w)", line, re.I)
+        return m[1] if m else None
+
     def count(self, spec):
         if spec.get("where"):
             raise Trouble(f"{self.name} is no table with columns. Use find, not, by and sum")
@@ -386,8 +423,10 @@ class Lines:
                 if extra:
                     out.append(f"{f!r}: {', '.join(extra)}. Take the number that he means.")
         for what in some(spec.get("sum")):
-            got = [(f"line {n}", v) for n, x in rows if (v := self.value(x, what)) is not None]
-            out.append(sums(got, f"what stands behind {what!r}" if not str(what).isdigit() else f"word {what}") if got else f"No line has {what!r} in it.")
+            got = [(f"line {n}", v) for n, x in rows if (v := self.number(x, what) or self.value(x, what)) is not None]
+            out.append(sums(got, f"the number at {what!r}" if not str(what).isdigit() else f"word {what}") if got else f"No line has {what!r} in it.")
+        for what in some(spec.get("top")):
+            out.append(tops([(f"line {n}", self.number(x, what), x.strip()) for n, x in rows], f"The number at {what!r}" if not str(what).isdigit() else f"Word {what}"))
         for what in some(spec.get("by")):
             kinds = collections.Counter(v for _, x in rows if (v := self.value(x, what)) is not None)
             gone = len(rows) - sum(kinds.values())
