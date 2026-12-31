@@ -491,14 +491,27 @@ class Editor:
     def go(self, line):
         """The cursor to the start of this line, however long the file is. Its own box for that is the only one that opens with a colon in it."""
         import page
-        box, had = self.box, self.loose
+        box, had = None, self.loose
+
+        def shows():
+            """What stands in that box, which is looked for only once. Nothing when it is closed."""
+            try:
+                return box.GetCurrentPropertyValue(page.VALUE) or ''
+            except page.comtypes.COMError:
+                return ''
+
+        def opens():
+            self.loose = had
+            self.guard()
+            self.seen = self.inputs()
+            self.loose = had or self.sure       # what he types now goes into that box and not into his file
 
         def holds(value):
             def check():
                 self.me.check()
                 self.me.person_working(self.window)
-                at, el = box(), self.root.FindFirst(4, self.focus)
-                if not at or at.GetCurrentPropertyValue(page.VALUE) != value or not el or el.CurrentControlType not in (50004, 50007):
+                el = self.root.FindFirst(4, self.focus)
+                if shows() != value or not el or el.CurrentControlType not in (50004, 50007):
                     raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
             return check
 
@@ -510,18 +523,15 @@ class Editor:
                     raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
                 time.sleep(.02)
             return got
-        self.guard()
-        self.seen = self.inputs()
-        self.loose = had or self.sure           # what he types now goes into that box and not into his file
-        self.key('ctrl+g')
-        until(box)
+        self.key('ctrl+g', opens)
+        box = until(self.box)
         said = ':'
         for sign in str(line):
             self.window.chord(sign, stay=holds(said))
             said += sign
-            until(lambda: (at := box()) and at.GetCurrentPropertyValue(page.VALUE) == said)
+            until(lambda: shows() == said)
         self.window.chord('enter', stay=holds(said))
-        until(lambda: not box() and self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1'))
+        until(lambda: self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1') and not self.box())
         self.guard()
         self.loose = had
 
