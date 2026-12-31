@@ -39,7 +39,7 @@ class Files(unittest.TestCase):
         self.pilot.past = undo.Past()
         self.pilot.past.begin()
         self.system = Fake(found=[])
-        self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
+        self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item or "\n".join(k.get("many") or ()))) or self.yes)
         self.f = filework.Filework(self.host)
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
 

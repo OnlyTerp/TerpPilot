@@ -7,7 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 import soak_test as soak                        # the program Cua Driver has a stand-in there
-import app, choices, door, host, pilot, parts, pc, privacy
+import app, choices, door, host, mandate, pilot, parts, pc, privacy
+mandate.TABLE["practice"] = {"*": mandate.LOOK}          # a made-up kind of step
 check, until, seen, OUT = soak.check, soak.until, soak.seen, soak.OUT
 WAYS = "raises stumbles hangs nonsense values dead slow empty odd".split()
 door.WAIT, door.LOST, door.START, door.END, QUICK = .3, 1.6, .6, .5, 2.5          # the limits of the app are longer: here some of them are waited for four hundred times

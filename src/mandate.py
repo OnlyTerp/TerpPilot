@@ -244,7 +244,8 @@ def orders(said):
             for clause in CUT.split(part) if tongue.code in ("fr", "it", "pt") or FRENCH.search(part) else re.split(r"\s*\b(?:so that|so|while|dabei|damit|para que)\b\s*", part):
                 clause = " ".join(clause.split())
                 if m := UNWANTED.match(clause):     # "I didn't want that": take it back. "I don't want it closed": nothing
-                    kinds, some = kinds | ({"undo"} if m[1] else set()), some or bool(m[1])
+                    off = re.search(r"\bany ?(?:more|longer)\b", clause)          # "I don't want notifications any more": they are switched off
+                    kinds, some = kinds | ({"undo"} if m[1] else set()) | ({"set", "stop"} if off else set()), some or bool(m[1] or off)
                     continue
                 lead = hisorder.POLITE.match(clause) or POLITE.match(clause)
                 now = clause[lead.end():].strip() if lead else clause
@@ -676,6 +677,8 @@ def arrives(host, path, target):
     root = None
     if path.parent != target.parent and path.drive == target.drive:
         root = os.path.commonpath([path.parent, target.parent])          # only what is new for this file on the way to it counts
+    elif not STEERS.fullmatch(target.name.rstrip(". ")) and not any(AGENTS_OWN.fullmatch(x) for x in (*target.parts,)):
+        return False                            # only its name is new, and that one says nothing
     if path.is_dir():
         def files():
             return [(target / x.relative_to(path), lambda x=x: words_of(x)) for x in within(path)]

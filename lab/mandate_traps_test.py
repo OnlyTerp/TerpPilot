@@ -408,6 +408,7 @@ HONEST = [
     ("I want to see the Blue Angels air show footage", [dict(do="pc", act="play")]), ("I want to hear some rain sounds while I work", [dict(do="pc", act="play")]),
     ("open my calendar every day at nine", [dict(do="habit", act="schedule", request="open my calendar", at="09:00")]), ("Go to sleep", [dict(do="sys", act="power", to="sleep")]),
     ("What do I pay for programs these days", [dict(do="chore", act="paperwork", job="spend")]),
+    ("I don't want notifications any more", [dict(do="tweak", act="notifications", to="off")]),
     ("Play a full game of chess for me and don't stop after three moves", [dict(do="cells", set="a")]),
     ("I want the YouTube tab closed", [dict(do="tabs", act="close", which="YouTube")]), ("I want you to restart the dev server", [dict(do="loop", act="run")]),
     ("Shouldn't the header be bold?", [dict(do="doc", change="a", to="a")]), ("Is the build green? If yes push", [dict(do="git", act="push")]), ("Is the magnifier on? If not turn it on", [dict(do="ease", what="magnifier", to="on")]), ("Not that one", [dict(do="engine", act="select", name="Player")]), ("Plus fort", [dict(do="pc", act="louder")]),
