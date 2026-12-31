@@ -229,6 +229,7 @@ function draw(now) {
 }
 
 function frame(now) {
+  requestAnimationFrame(frame);               // first, so that a mistake further down does not end the game
   const s = Math.min(.05, (now - last) / 1000); last = now; since += s;
   if (state === 'play') move(s);
   if (state !== 'pause') {
@@ -236,7 +237,7 @@ function frame(now) {
     for (const b of bits) { b.x += b.vx * s; b.y += b.vy * s; b.vy += 500 * s; b.life -= s * 1.6; }
     bits = bits.filter(b => b.life > 0);
   }
-  draw(now); requestAnimationFrame(frame);
+  draw(now);
 }
 
 // ---- keys, mouse, touch ----
