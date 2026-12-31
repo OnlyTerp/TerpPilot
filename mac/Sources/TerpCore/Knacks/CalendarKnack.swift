@@ -95,7 +95,9 @@ struct CalendarKnack: Knack {
             }
         }
         guard let s = span, s.kind != .span, s.since > t else { return nil }
-        let bare = Rule("^(?:an?|the|my) ").replace(name, ""), words = Words.clean(bare)
+        guard let title = ApplesKnack.entryTitle(name) else { return nil }
+        let bare = title == name ? Rule("^(?:an?|the|my) ").replace(name, "") : title
+        let words = Words.clean(bare)
         guard !Self.about(bare).isEmpty, !["it", "this", "that", "them", "these", "those", "something", "everything"].contains(words[0]), CalendarWhen.find(bare, now: t, clock) == nil else { return nil }
         // Half a time that is left over would stand in the name.
         guard !Rule(#"\b(?:at|from|until|for|on|before|after)(?: \w+)? *$|\b(?:every|each|daily|weekly|monthly|yearly)\b|\bminutes?\b|\bhours?\b"#).has(bare) else { return nil }

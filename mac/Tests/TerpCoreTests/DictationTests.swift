@@ -4,6 +4,15 @@ import Testing
 
 /// The cases of lab/dictate_test.py and lab/rewrite_test.py, and those that only the Mac has.
 @Suite struct DictationRules {
+    @Test func lineBreakAloneInASingleLineField() throws {
+        for before: String? in ["Existing text", nil] {
+            var sheet = Dictation.Sheet(foreign: true)
+            let change = try sheet.hear("\n", before: before, many: false)
+            #expect(change.put.isEmpty && change.back.isEmpty)
+            let next = try sheet.hear("More", before: before, many: false)
+            #expect(next.put == (before == nil ? "More " : " More"))
+        }
+    }
     static let same: [(String, String)] = [
         ("Let's meet on Tuesday, no, make that Thursday, at the coffee place.", "Let's meet on Thursday at the coffee place."),
         ("Let's meet on Tuesday. No, make that Thursday.", "Let's meet on Thursday."),

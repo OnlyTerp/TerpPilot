@@ -101,6 +101,27 @@ struct NamedSpaceTests {
         #expect(parse("Go to the Mission Control space called Budget") == NamedSpace(name: "budget", other: false))
     }
 
+    @Test func permissionIsRequiredBeforeInspectingTheDesktop() {
+        var checked = false
+        #expect(throws: Trouble.self) {
+            try MissionControl.select(NamedSpace(name: "notes", other: false), permitted: false) { checked = true }
+        }
+        #expect(!checked)
+    }
+
+    @Test func localizedDescriptionsCannotOverrideATitleOrBreakATie() throws {
+        let request = try #require(parse("Go to the Brave Browser Space"))
+        for description in ["Zum Vollbild Brave Browser wechseln", "Quitter vers Brave Browser en plein écran",
+                            "Salir a pantalla completa Brave Browser", "Passa a Brave Browser a tutto schermo",
+                            "全画面の Brave Browser に移動"] {
+            let exact = MissionControl.label(title: "Brave Browser", description: description)
+            #expect(request.index(in: ["Desktop", exact], current: 0) == 1)
+            #expect(request.index(in: [exact, exact], current: nil) == nil)
+            let translated = MissionControl.label(title: nil, description: description)
+            #expect(request.index(in: ["Desktop", translated], current: 0) == nil)
+        }
+    }
+
     @Test func visibleFramesAndLabels() {
         let display = CGRect(x: 0, y: 0, width: 1400, height: 900)
         let left = MissionControl.Window(name: "Brave Browser", frame: CGRect(x: 0, y: 0, width: 695, height: 900))

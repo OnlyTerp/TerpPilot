@@ -223,6 +223,7 @@ public final class Helpers: @unchecked Sendable {
             guard ok == true else { return Reply("There are too many waiting already. Stop one first.") }
             let waits = known(h.id)?.state == .waiting
             var s = who.count > 1 ? "I'm asking " + Self.and(who.map { Self.names[$0] ?? $0 }) : "A helper is on it"
+            if who.count == 1, let name = Self.names[who[0]] { s = "I'm asking a new \(name) helper" }
             s += waits ? ", as soon as another one is done." : ". I'll tell you when it's ready."
             if window != nil { s += " The selected helpers get the window text with web search off." }
             else if who.isEmpty, !searches { s += " The brain you chose can't search the web, so it answers from what it knows." }
@@ -316,7 +317,7 @@ public final class Helpers: @unchecked Sendable {
     /// "The answer" means one that came lately. After that it is more likely something on the screen.
     static let fresh = 1800.0
 
-    private static let somebody = #"(?:an?|another|one of (?:the|my|your)|your)(?: (?:new|background|research))* (?:agents?|helpers?|sub ?agents?)"#
+    private static let somebody = #"(?:an?|another|one of (?:the|my|your)|your)(?: (?:new|background|research|coding))* (?:agents?|helpers?|sub ?agents?)"#
     private static let begin: [Rule] = [
         Rule("(?:have|let|make) " + somebody + #" (?!(?:on|from|in|for|at|who|is|and|about|that|with|of|to)\b)(.+)"#),
         Rule("(?:have|let|get|ask|tell|use|i need|i want|start|spawn|launch|send|fire up|spin up|kick off) " + somebody + #"(?: (?:off|out))? to (.+)"#),
@@ -331,6 +332,47 @@ public final class Helpers: @unchecked Sendable {
     static func touches(_ said: String) -> Bool { acts.has(said) || mine.has(said) }
 
     private static let one = #"claude(?: code)?|codex|chat ?gpt|gemini|antigravity"#
+    // A named helper is an explicit new research request, not permission to
+    // send to an existing chat or attach anything from a window.
+    private static let helper = #"(?:(?:a|my|the|your|our) )?(?:(?:new|dedicated|personal|designated|research|background|text only|coding) )*helper"#
+    private static let beginAgent = #"(?:ask|start|launch|get|use|spawn|spin up|have|let|bring in|fire up|create|run) (?:me )?(?:a |the |my )?(?:new |fresh |background )*"#
+    private static let coding = Rule(#"\#(beginAgent)(codex|claude(?: code)?)(?: as| acting as| to act as)? (?:a |my |the )?(?:new |fresh |background |text only |coding |code |research )*agent (?:to |and |for |that will |that can )?(.+)"#)
+    private static let byProvider = Rule(#"\#(beginAgent)(?:coding |research )?(?:agent|helper) (?:with |using |in |from |called )?(codex|claude(?: code)?) (?:to |and |for |that will |that can )?(.+)"#)
+    private static let agentName = #"(?:(?:the|my|that) )?(codex|claude(?: code)?) (?:coding |background |research )?(?:agent|helper)"#
+    private static let agentStatus = Rule(#"(?:how is|how's|what is|what's|is) \#(agentName) (?:doing|going|coming along|up to|working on|done|finished|ready|still running)(?: yet)?|(?:show|tell|give|check|get)(?: me)? (?:the )?status (?:of|on|for) \#(agentName)"#)
+    private static let agentAnswer = Rule(#"(?:read|show|give|tell)(?: me)? \#(agentName)(?:'s|s)? (?:answer|response|result|reply)(?: aloud| out loud)?|what did \#(agentName) (?:say|find|answer)"#)
+    private static let separate = Rule(#" (?:please )?(?:(?:start|begin|use) (?:a )?(?:fresh|new) (?:chat|conversation|session)|i (?:don't|do not) have an existing chat open|start from scratch no prior chat)$"#)
+    private static let freshResearch = Rule(#"(?:get|ask|have|use) (\#(one)) (?:to )?(?:help me )?(research .+?) as \#(helper)"#)
+    // Match the role and provider before the task. Do not send the surrounding
+    // chat setup to the helper or interpret the topic as a desktop command.
+    private static let delegate = Rule(#"^(?:ask|start|launch|get|use|spawn|spin up|kick off|have|let|bring in|fire up|create|run|set up|open|enlist|tell|in|with|using|send|i'd like|i would like) "#)
+    private static let newRole = Rule(#"\b(?:new|fresh)\b"#)
+    private static let roleWord = Rule(#"\b(?:agent|helper)\b"#)
+    private static let provider = Rule(#"\b(?:\#(one))\b"#)
+    private static let topic = Rule(#"\b(?:explains?|walk (?:me )?through|describe|teach|outline|define|summari[sz]e|compare|give|write|tell|show|answer) .+$"#)
+    private static let setupPhrases = Rule(#"\b(?:brand (?=new\b)|asked (?:directly )?to |started (?:up )?to |a request to )"#)
+    private static let setupWords = Set("a an the to and me my as for with in by from on that can you please explicitly only just new fresh separate background coding research text agent helper chat session conversation using use ask have start launch open create act acting role it codex claude code chatgpt gemini antigravity".split(separator: " "))
+    private static let textOnly = Rule(#"\b(?:no|without) (?:screen(?: context| access)?|attachments?|files?)\b"#)
+    private static func newHelper(_ civil: String, original text: String) -> Order? {
+        guard newRole.has(civil), roleWord.has(civil), provider.has(civil) else { return nil }
+        let lead = delegate.start(civil)
+        let rest = String(civil[(lead?.range.upperBound ?? civil.startIndex)...])
+        guard let job = topic.find(rest) else { return lead == nil ? nil : .cannot }
+        let setup = String(rest[..<job.range.lowerBound]), task = String(rest[job.range])
+        let names = provider.all(setup)
+        guard newRole.has(setup), roleWord.has(setup), !names.isEmpty else { return nil }
+        // A named helper is a requirement, not a cue for the default planner
+        // to give its own answer under someone else's name.
+        guard names.count == 1, let name = names.first,
+              setupPhrases.replace(textOnly.replace(setup, ""), "").split(separator: " ").allSatisfy(setupWords.contains),
+              !text.contains(where: { "\"“‘`".contains($0) }),
+              !touches(task), !pointing.has(task) else { return .cannot }
+        return .start(original(task, in: text), who: who(String(setup[name.range])), compares: false)
+    }
+    private static let startNegative = Rule(#"^(?:(?:hey|terp|please|ok|okay) )*(?:no|never|not|don't|do not|cancel|stop)\b"#)
+    private static let politeness = #"(?:(?:okay|ok|hey|please|terp|can you|could you|would you|will you|i'd like(?: you to)?|i would like(?: you to)?|i want you to|i need you to) )*"#
+    private static let role = #"(?:(?:explicitly )?(?:as|acting as|working as|serving as|to act as|to be|to serve as|i need you to act as|i need you as|i want you as|i want you to be|act as|be|in the capacity of|in the role of) \#(helper)|in (?:its|your|the) (?:role as \#(helper)|research helper role)|research helper mode)"#
+    private static let single = Rule(#"\#(politeness)(?:(?:ask|have|use|get|let|tell|call on|bring in|enlist|start|launch|consult|send a question to) (?:(\#(one)) (?:\#(role)|\#(helper))|\#(helper) (\#(one)))|(\#(one)) (?:\#(role)|\#(helper))) (?:to |and |about |for )?\#(politeness)(.+)"#)
     private static let both = Rule("ask ((?:\(one))(?:(?: and)? (?:\(one))){1,2}) (?:to |about )?(.+)")
     private static let differ = Rule(#"(?: and)?(?: then)? (?:(?:tell|show) me|say|see|let me know) (?:where|what|whether|if|how) (?:they|both|the two)(?: \w+)? (?:disagree|agree|differ)\w*(?: (?:on|about))?$|(?: and)?(?: then)? compare (?:them|their answers|the answers|the two)$"#)
     private static func who(_ s: String) -> [String] {
@@ -354,6 +396,12 @@ public final class Helpers: @unchecked Sendable {
 
     /// What these words ask of the helpers, or nothing: then they are for somebody else. `list` decides what "the laptop one" can mean.
     static func asked(_ text: String, _ list: [Helper], now: Date = Date()) -> Order? {
+        if let replacement = Reflexes.revised(text) {
+            if let order = asked(replacement, list, now: now), case .start = order { return order }
+            // Don't forward even a fragment of a canceled brief.
+            if roleWord.has(Reflexes.civil(text)), provider.has(Reflexes.civil(text)) { return .cannot }
+            return nil
+        }
         let said = Reflexes.plain(text)
         guard said.contains(" ") else { return nil }
         // A name has to fit one of them. "The agent" and "the answer" are the one that was busy last, if that is not long ago.
@@ -366,7 +414,12 @@ public final class Helpers: @unchecked Sendable {
             return find(name, l)
         }
         if stopAll.full(said) != nil { return list.isEmpty ? nil : .stop(list.filter(\.active).map(\.id)) }
-        if howAll.full(said) != nil { return .status(nil) }
+        if howAll.full(said) != nil || said.contains("agent") && WordSense.match(text, [.agents]) != nil { return .status(nil) }
+        if let request = (agentAnswer.full(said) ?? agentStatus.full(said))?.first {
+            let hits = list.filter { $0.who == who(request) && ($0.active || now.timeIntervalSince($0.ended ?? $0.at) < fresh) }
+            guard hits.count == 1, let job = hits.first else { return nil }
+            return job.readable && agentAnswer.full(said) != nil ? .read(job.id) : .status(job.id)
+        }
         if showing.full(said) != nil { return .show }
         if let m = stopOne.full(said), let h = the(m[1], m[2], among: \.active) { return .stop([h.id]) }
         if let m = again.full(said), let h = the(m[1] ?? m[3], m[2] ?? m[4], among: { _ in true }) { return .again(h.id) }
@@ -379,6 +432,18 @@ public final class Helpers: @unchecked Sendable {
             guard let note, let h = the(name, noun, among: { _ in true }) else { continue }
             return touches(note) ? .cannot : .tell(h.id, original(note, in: text))
         }
+        guard !startNegative.has(Words.joined(text)) else { return nil }
+        let request = separate.replace(Reflexes.withoutTrailingCourtesy(Words.joined(text)), "")
+        let civil = separate.replace(Reflexes.civil(text), "")
+        if let m = coding.full(civil) ?? byProvider.full(civil) ?? freshResearch.full(civil), let name = m[1], let task = m[2] {
+            guard !text.contains(where: { "\"“‘`".contains($0) }), !touches(task), !pointing.has(task), task.contains(" ") else { return .cannot }
+            return .start(original(task, in: text), who: who(name), compares: false)
+        }
+        if let m = single.full(request) ?? single.full(civil), let name = m[1] ?? m[2] ?? m[3], let task = m[4] {
+            guard !text.contains(where: { "\"“‘`".contains($0) }), !touches(task), !pointing.has(task), task.contains(" ") else { return .cannot }
+            return .start(original(task, in: text), who: who(name), compares: false)
+        }
+        if let order = newHelper(civil, original: text) { return order }
         if let m = both.full(said), let names = m[1], let rest = m[2] {
             let w = who(names), task = differ.replace(rest, "")
             guard w.count > 1, task.contains(" ") else { return nil }

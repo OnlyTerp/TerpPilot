@@ -202,7 +202,7 @@ def offline():
         l.brain.answers[:] = answers; l.brain.asked.clear(); did.clear(); return l.run(goal, view, desktop=desk)
     did, desk = [], Fake(describe=lambda w: "", current=lambda: view, more=None)
     l = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Script(), lambda *a: False)
-    l.host, l.pointed, l.reflex = H, lambda g: "", lambda *a, **k: None
+    l.host, l.pointed, l.reflex, l.undated = H, lambda g: "", lambda *a, **k: None, lambda *a: ""          # H holds the classes of the parts and not the parts, so nobody can be asked about dates
     def serve(step, w):
         if failing: raise pilot.Stop(failing.pop())
         did.append(step); l.steps.append(dict(step, ms=1)); l.served += 1
@@ -215,6 +215,9 @@ def offline():
     l.brain.cut = 1; r = job(l, "make it smaller so I can post it", stop + "\n" + done)
     check("when the brain has forgotten its beginning, his words bring it again", full in l.brain.asked[0], l.brain.asked[0][:300])
     l.brain = Script(); job(l, "never mind", more, stop + "\n" + done); check("a new brain is told as well", full in l.brain.asked[1])
+    l.undated = lambda goal, say, steps=(): "nothing has looked at the dates yet"; l.brain = Script()
+    r = job(l, "never mind", '{"do":"drag","from":1,"to":2}\n' + done, done); check("the newest file by the look of the window: what was done is not denied, and he is asked to check the file", r["status"] == "unproven" and r["say"].startswith("I did it"), r)
+    r = job(l, "never mind", done, done); check("and nothing done: it cannot say which one is the newest", r["status"] == "unproven" and "can't say" in r["say"], r); l.undated = lambda *a: ""
     l.brain = Script(); r = job(l, "never mind", *['{"do":"more","of":"%s"}' % n for n in ("media", "sys", "habit", "agent", "work", "draw", "nonsense", "media", "sys")])
     check("one that only reads comes to an end with a question", r["status"] == "ask" and r["say"].endswith("?") and l.open and len(l.brain.asked) <= 7 and not did, (r, len(l.brain.asked)))
     l.brain = Script(); failing[:] = ["there is no act shrink"]; r = job(l, "never mind", '{"do":"media","act":"shrink"}', stop + "\n" + done)

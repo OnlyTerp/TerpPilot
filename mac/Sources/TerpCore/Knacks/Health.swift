@@ -9,7 +9,7 @@ struct HealthKnack: Knack {
     private let offer = HealthOffer()
 
     let acts: Set<String> = ["health"]
-    let guide = #"{"do":"health","what":"slow"}   how this Mac is doing. "what": slow (why it is slow), cpu, memory, battery, battery health, disk, uptime, ip, wifi, internet, printer (finds what is wrong), version, model, sound (which app plays sound), or quit (the app that slows it down; "of":"memory" for the one with the most memory). It asks the user itself"#
+    let guide = #"{"do":"health","what":"slow"}   how this Mac is doing. "what": slow (why it is slow), cpu, memory, battery, battery health, disk, uptime, ip, wifi, internet, printer (finds what is wrong), version, model, sound (which app plays sound). Report the busy app; never choose one to quit."#
 
     // MARK: the words
 
@@ -136,6 +136,7 @@ struct HealthKnack: Knack {
         switch step.string("what") {
         case "quit":
             guard let (app, why) = try? hog(memory: step.string("of") == "memory", { false }) else { return nil }          // then `serve` tells why there is nothing to quit
+            guard Gate.namesApp(app.name, in: spoken) else { return nil }
             offer.set(.quit(app))
             return "Quit \(app.name). It \(why)"
         case "printer":
@@ -180,7 +181,7 @@ struct HealthKnack: Knack {
         case "quit":
             guard case .quit(let app)? = agreed else {
                 _ = try hog(memory: step.string("of") == "memory", m.stopped)          // says why there is none
-                throw Trouble("I only quit an app that you said yes to. Ask me once more")
+                throw Trouble("Please name the exact app you want to quit")
             }
             return try quit(app, m)
         case let other: throw Trouble("I can't check \(other.cut(40).json)")
@@ -277,7 +278,7 @@ struct HealthKnack: Knack {
             let much = Int((top.cpu / s.cores).rounded()), name = called(top, m).capital
             if much < 25 { out.append("The processor is at \(Int(s.cpu.rounded())) percent, and that is many programs at once. Even the busiest, \(called(top, m)), takes only \(much)") }
             else if let what = Self.known(top.name) { out.append("\(name) takes \(much) percent of the processor. It is \(what)") }
-            else { out.append("\(name) takes \(much) percent of the processor" + (top.app != nil && !mine(top) ? ". You can say “quit the app that is slowing it down”" : "")) }
+            else { out.append("\(name) takes \(much) percent of the processor" + (top.app != nil && !mine(top) ? ". You can say “quit \(name)”" : "")) }
         }
         if s.tight >= 2, let big = s.loads.max(by: { $0.kb < $1.kb }) { out.append("The memory is \(s.tight >= 4 ? "full" : "almost full"), and \(called(big, m)) has the most, about \(Self.ram(big.kb * 1024)). Closing what you don't need helps") }
         if let d = HealthReads.disk(try print("/bin/df", ["-kP", "/System/Volumes/Data"], m.stopped)), case let free = max(d.free, tools.room() ?? 0), free < 5e9 || free < d.all * 0.03 { out.append("Only \(Self.size(free)) are free on the disk, and macOS needs room to work") }

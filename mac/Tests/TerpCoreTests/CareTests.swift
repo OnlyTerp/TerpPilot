@@ -44,7 +44,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         #expect(Gate.risk(Step(["do": "click", "id": 1]), s, typed: nil) == nil)
     }
     @Test func inAGame() {
-        #expect(Gate.reach(["Upgrade now"], on: "", playing: true) == nil)              // a tower, not a plan
+        #expect(Gate.reach(["Upgrade now"], on: "", playing: true) != nil)              // may be a paid plan
+        #expect(Gate.reach(["Upgrade tower"], on: "", playing: true) == nil)
         #expect(Gate.reach(["Start free trial"], on: "", playing: true) != nil)
         #expect(Gate.reach(["Add funds"], on: "", playing: true) != nil)
     }

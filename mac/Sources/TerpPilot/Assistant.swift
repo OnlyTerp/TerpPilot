@@ -1340,7 +1340,9 @@ struct MCPSession {
         let mode = Words.mode(tongue.command(t), live: liveMic != nil)
         if mode != nil { pilot.forgetOpenedApp() }
         switch mode {
-        case .hush: quiet = true; stopReading(); return tell(ui("Quiet mode is on", "Le mode silencieux est activé"), aloud: false)
+        case .hush:
+            quiet = true; stopReading()
+            return tell(Words.silentNotice(t) ?? ui("Quiet mode is on", "Le mode silencieux est activé"), aloud: false)
         case .loud: quiet = false; return tell(ui("I can talk again", "Je peux de nouveau parler"), by: noticeVoice)
         case .dictationShortcut: return useDictationShortcut()
         case .dictate where endAfter || isDown && pushing: return tell(ui("Tap the key instead of holding it, then say “dictation”", "Appuyez sur la touche au lieu de la maintenir, puis dites « dictée »"), aloud: false)          // the microphone is only open while the key is held

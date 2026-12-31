@@ -99,6 +99,15 @@ public final class AXScreen: Screen, @unchecked Sendable {
     @Locked private var heading = ""
     @Locked private(set) var site = ""
     public var title: String { isClosed ? Closed.title : heading }
+    public var document: URL? {
+        guard !isClosed, !vault, let d = AX.string(window, kAXDocumentAttribute), let u = URL(string: d), u.isFileURL else { return nil }
+        return u
+    }
+    public var projectDirectory: URL? {
+        guard !isClosed, !vault, bundle == "com.apple.Terminal" || bundle == "com.apple.finder",
+              let document = AX.string(window, kAXDocumentAttribute), let directory = URL(string: document), directory.isFileURL else { return nil }
+        return directory
+    }
     public var url: String { isClosed ? "" : site }
     @Locked public private(set) var rows: [Row] = []
     @Locked public private(set) var frame = CGRect.zero
@@ -623,6 +632,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
             if got == .failure { throw Unsure("\(app) reported a problem with \(r.name.json), and the window shows no change") }
             throw Trouble("\(r.name.json) could not be pressed")
         }
+        // In the Finder a click selects, and only a double click opens. A file that opened by a press on it would hide the folder it is in.
+        if bundle == "com.apple.finder", can.contains("AXOpen") || r.kind == .row {
+            if try !picked(e) { try click(r, e) }
+            return
+        }
         if r.kind == .row || AX.settable(e, kAXSelectedAttribute) {
             try showing()
             if AX.set(e, kAXSelectedAttribute, kCFBooleanTrue) == .success { return }
@@ -638,6 +652,38 @@ public final class AXScreen: Screen, @unchecked Sendable {
         try click(r, e)
     }
 
+    /// Selected in the list or the icons that it stands in, and seen to be.
+    private func picked(_ e: AXUIElement) throws -> Bool {
+        var at = AX.element(e, kAXParentAttribute)
+        for _ in 0..<4 {
+            guard let list = at else { return false }
+            if let how = [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute].first(where: { AX.settable(list, $0) }) {
+                try showing()
+                guard AX.set(list, how, [e] as CFArray) == .success else { return false }
+                for _ in 0..<12 {
+                    if AX.elements(list, how).contains(where: { CFEqual($0, e) }) { return true }
+                    Thread.sleep(forTimeInterval: 0.03)
+                }
+                return false
+            }
+            at = AX.element(list, kAXParentAttribute)
+        }
+        return false
+    }
+    public func open(_ r: Row) throws {
+        try check()
+        let e = try element(r)
+        guard AX.actions(e).contains("AXOpen") else { return try press(r) }
+        try showing()
+        let was = heading
+        // The Finder reports a failure for a file that did open. So look before saying it did not.
+        if [.success, .cannotComplete].contains(AX.perform(e, "AXOpen")) { return }
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.1)
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid || (try? read()) == nil || heading != was { return }
+        }
+        throw Unsure("\(app) reported a problem with \(r.name.json)")
+    }
     /// Only for a control that offers no other way: a real click, and the mouse goes back to where it was.
     private func click(_ r: Row, _ e: AXUIElement) throws {
         let at = CGPoint(x: r.frame.midX, y: r.frame.midY)
@@ -759,13 +805,25 @@ public final class AXScreen: Screen, @unchecked Sendable {
         func items() -> [(AXUIElement, String)] {
             AX.elements(e, kAXChildrenAttribute).filter { AX.string($0, kAXRoleAttribute) == kAXMenuRole }.flatMap { AX.elements($0, kAXChildrenAttribute) }.map { ($0, (AX.string($0, kAXTitleAttribute) ?? "").flat) }.filter { !$0.1.isEmpty }
         }
-        func close() { if let m = AX.elements(e, kAXChildrenAttribute).first { AX.perform(m, kAXCancelAction) } }
+        var loose = false
+        func close() {
+            if loose { try? key("escape") } else if let m = AX.elements(e, kAXChildrenAttribute).first { AX.perform(m, kAXCancelAction) }
+        }
+        let had = Set(rows.filter { $0.kind == .menu }.map(\.id))
+        /// Safari hangs the options of a page's list into the window and not under the list itself.
+        func apart() -> [(AXUIElement, String)] {
+            guard r.web, (try? read()) != nil else { return [] }
+            return rows.filter { $0.kind == .menu && !had.contains($0.id) && !$0.label.isEmpty }.compactMap { o in (try? element(o)).map { ($0, o.label.flat) } }
+        }
         var all = items()
         if all.isEmpty {
             // Opening it can keep the other app busy until the menu closes, so do not wait for its answer.
             DispatchQueue.global().async { AX.perform(e, kAXPressAction) }
             let end = Date().addingTimeInterval(1.2)
-            while all.isEmpty && Date() < end { Thread.sleep(forTimeInterval: 0.04); all = items() }
+            while all.isEmpty && Date() < end {
+                Thread.sleep(forTimeInterval: 0.04); all = items()
+                if all.isEmpty { all = apart(); loose = !all.isEmpty }
+            }
         }
         let want = Words.joined(value)
         let hit = all.first { Words.joined($0.1) == want } ?? {
@@ -782,7 +840,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
         AX.perform(hit.0, kAXPressAction)
         let end = Date().addingTimeInterval(1)
         while Date() < end {
-            if ((AX.get(e, kAXValueAttribute) as? String) ?? AX.string(e, kAXTitleAttribute) ?? "").flat == hit.1 { return }
+            if ((AX.get(e, kAXValueAttribute) as? String) ?? AX.string(e, kAXTitleAttribute) ?? "").flat == hit.1 {
+                // A Save panel shows the new folder at once and goes there a moment later. Pressed too soon, Save writes into the old one.
+                if dialog != nil { Thread.sleep(forTimeInterval: 0.7) }
+                return
+            }
             Thread.sleep(forTimeInterval: 0.04)
         }
         throw Trouble("\(r.name.json) did not change to \(value.json)")
@@ -995,6 +1057,40 @@ public final class AXScreen: Screen, @unchecked Sendable {
             try put(old)
             guard waits(old, now - k + n) else { throw Unsure("the window does not show the old text") }
         }
+    }
+
+    /// The text box with the cursor, if its words can be selected and changed one by one.
+    private func prose() -> (AXUIElement, NSString)? {
+        guard !vault, !isClosed, let f = liveField(), !Self.secret(f), [kAXTextAreaRole, kAXTextFieldRole].contains(AX.string(f, kAXRoleAttribute) ?? ""),
+              AX.settable(f, kAXSelectedTextRangeAttribute), let t = AX.get(f, kAXValueAttribute) as? NSString, t.length < 500_000, !Gate.isShell(self, focused()) else { return nil }
+        return (f, t)
+    }
+    public func finds(_ words: String) -> Int { prose().map { Wording.places(of: words, in: $0.1).count } ?? 0 }
+    public func mark(_ words: String) throws {
+        guard let (e, text) = prose() else { throw Pass() }
+        let hits = Wording.places(of: words, in: text)
+        guard hits.count == 1, let r = hits.first else {
+            throw Trouble("\(words.cut(60).json) stands there \(hits.count) times, so nothing was selected." + (hits.isEmpty ? "" : #" Name one place, with the words around it. To change all of them: {"do":"swap","from":"...","to":"...","all":true}"#))
+        }
+        try check(); try showing()
+        guard select(e, r.location, r.length) else { throw Trouble("I couldn't select \(words.cut(60).json)") }
+        for _ in 0..<20 { if range(e) == r { return }; Thread.sleep(forTimeInterval: 0.02) }
+        throw Trouble("I couldn't select \(words.cut(60).json)")
+    }
+    public func swap(_ from: String, _ to: String, all: Bool) throws -> () throws -> Void {
+        guard let (e, text) = prose() else { throw Pass() }
+        let hits = Wording.places(of: from, in: text).map { to.isEmpty ? Wording.line($0, in: text) : $0 }
+        guard !hits.isEmpty else { throw Trouble("\(from.cut(60).json) does not stand in this text") }
+        guard all || hits.count == 1 else { throw Trouble("\(from.cut(60).json) stands there \(hits.count) times. Say it with “everywhere” at the end, or select the one you mean") }
+        var backs: [() throws -> Void] = []
+        // From the end, so that the places before it stay where they are.
+        for r in hits.reversed() {
+            try showing()
+            guard select(e, r.location, r.length), range(e) == r else { throw Trouble("I couldn't select \(from.cut(60).json)") }
+            do { backs.append(try replace(Wording.fitted(to, for: text.substring(with: r), said: from))) }
+            catch { if backs.isEmpty { throw error }; throw Unsure("\(backs.count) of \(hits.count) places are changed, but then it stopped: \(error)") }
+        }
+        return { for b in backs.reversed() { try b() } }
     }
 
     /// What was typed last goes away again, if it still stands right before the cursor.
@@ -1308,7 +1404,10 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard let at else { return }
         try check(); try mine()
         if Words.clean(path.last!).contains("paste") { try neverSecret() }
-        guard AX.get(at, kAXEnabledAttribute) as? Bool ?? true else { throw Trouble("the menu command \(path.last!.json) is greyed out right now") }
+        guard AX.get(at, kAXEnabledAttribute) as? Bool ?? true else {
+            // Nothing was tried, so another way is still open.
+            throw Trouble("the menu command \(path.last!.json) is greyed out right now, so nothing was done." + (bundle == "com.apple.finder" ? #" For files use {"do":"files","act":"copy","item":"...","to":"..."}, or "act":"move""# : ""))
+        }
         try showing()
         let got = AX.perform(at, kAXPressAction)
         lock.withLock { menus = nil }           // "Show Sidebar" may be "Hide Sidebar" now

@@ -65,7 +65,7 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
     @Test(arguments: [
         "Tell me how many files I have in Downloads/folder", "Tell me how many folders I have in ../Documents",
         "Tell me how many folders are on my desktop and open the first", "Don't tell me how many files are in Music",
-        "how many PDFs are on my desktop", "how many files from yesterday are on my desktop", "how many files are in this folder",
+        "how many PDFs are on my desktop", "how many files from yesterday are on my desktop",
         "how many files are on my desktop and delete them", "count the files on my desktop if there are any", "do not count the files on my desktop",
         "how many files are in the documents folder on this page", "how many files are in my downloads folder in my browser", "how many files are on my screen",
         "count the files in /home", "count files in Downloads/folder", "count files in ../Documents", "count files in .Music",
@@ -175,8 +175,9 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         let (p, brain) = pilot(desk, [planted, #"{"do":"fail","say":"No count"}"#], d)
         let answer = await p.run(goal, talk: ["user: count files in Downloads"], direct: true)
         #expect(answer?.status == .fail && !brain.asked.isEmpty && desk.did.isEmpty)
-        #expect(answer?.folderCount == nil)
-        #expect(d.origins == [false] && d.served.isEmpty)
+        #expect(answer?.folderCount == nil && d.served.isEmpty)
+        // A reading request must stop before even preparing a file operation.
+        #expect(d.origins == (goal == "summarize this page" ? [] : [false]))
     }
 
     @Test func correctingTheFolderRecountsOnlyTheNamedPlace() async throws {
@@ -582,12 +583,73 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         let d = try FilesDesk(); d.picked = [d.home.path + "/Documents"]; #expect(d.knack.question(step, spoken: "delete this") == nil); #expect(throws: Trouble.self) { try d.knack.serve(step, d.moment) }
         d.picked = [try d.file("Documents/a")]; d.stays = true; #expect(throws: Trouble.self) { try d.say("delete this") }; #expect(d.has("Documents/a"))
     }
+    // MARK: by their names, in the Finder window in front. A real Finder opened the file when its icon was pressed, so none of this went through
+
+    @Test(arguments: [
+        ("Rename draft.txt to final.txt", ["act": "rename", "item": "draft.txt", "name": "final.txt"]), ("Move invoice.pdf into the Taxes folder", ["act": "move", "item": "invoice.pdf", "to": "Taxes"]),
+        ("Put old-notes.txt in the trash", ["act": "trash", "item": "old-notes.txt"]), ("delete the file budget", ["act": "trash", "item": "budget"]), ("rename the Old folder to Older", ["act": "rename", "item": "Old", "name": "Older"]), ("Put everything in this folder in the trash", ["act": "trash", "item": "*"]),
+        ("Make a new folder in here called Receipts 2026", ["act": "folder", "where": "here", "name": "Receipts 2026"]), ("How many files are in this folder?", ["act": "count", "where": "here"]), ("move this into the Taxes folder", ["act": "move", "to": "Taxes"]),
+        ("Move old-notes.txt over to my Documents folder", ["act": "move", "item": "old-notes.txt", "to": "Documents"]), ("copy plan.txt onto my desktop", ["act": "copy", "item": "plan.txt", "to": "desktop"]), ("Move draft.txt and photo.png to the Trash", ["act": "trash", "item": "draft.txt and photo.png"]),
+    ]) func byName(_ t: String, _ want: [String: String]) { #expect(files(t) == want) }
+    @Test(arguments: ["delete Ada", "move the cursor to the end", "rename the layer to background", "move the old dmg files to the trash", "put my old photos in the trash", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
+    func noFileIsNamed(_ t: String) { #expect(files(t) == nil) }
+
+    @Test func namedThingsAreShownThenMovedAndComeBack() throws {
+        let d = try FilesDesk(); try d.file("Documents/draft.txt", "one"); try d.file("Documents/invoice.pdf", "two"); try d.file("Documents/Taxes/2025.txt")
+        let step = Step(["do": "files", "act": "move", "item": "invoice.pdf", "to": "taxes"])
+        #expect(throws: Trouble.self) { try d.knack.serve(step, d.moment) }                       // nobody was asked
+        #expect(d.knack.question(step, spoken: "move invoice.pdf into the Taxes folder") == "Move “invoice.pdf” from “Documents” into “Taxes”")
+        #expect(d.asks == 0)                                                                      // the selection is not what was meant
+        #expect(try d.knack.serve(step, d.moment) == "“invoice.pdf” is in “Taxes” now.")
+        #expect(d.text("Documents/Taxes/invoice.pdf") == "two" && !d.has("Documents/invoice.pdf"))
+        try d.undo(); #expect(d.text("Documents/invoice.pdf") == "two" && !d.has("Documents/Taxes/invoice.pdf"))
+        #expect(try d.say("Rename draft.txt to final.txt").contains("final.txt")); #expect(d.text("Documents/final.txt") == "one")
+        #expect(try d.say("put the invoice in the trash").contains("Trash")); #expect(!d.has("Documents/invoice.pdf")); #expect(throws: Trouble.self) { try d.say("put the invoice in the trash") }
+        #expect(try d.say("How many files are in this folder?") == "There is 1 file and 1 folder in “Documents”, hidden ones not counted.")
+    }
+    @Test func aNameNeverTakesAnother() throws {
+        let d = try FilesDesk(); try d.file("Documents/plan.txt", "a"); try d.file("Documents/plan.pdf", "b"); try d.file("Documents/Old/plan.txt", "c")
+        #expect(throws: Trouble.self) { try d.say("delete the file plan") }                       // two have that name
+        #expect(throws: Trouble.self) { try d.say("move plan.txt into the Old folder") }          // one is there already
+        #expect(throws: Trouble.self) { try d.say("move plan.txt into the Taxes folder") }
+        #expect(d.text("Documents/plan.txt") == "a" && d.text("Documents/plan.pdf") == "b" && d.text("Documents/Old/plan.txt") == "c")
+        d.front = "com.apple.Safari"; #expect(throws: Pass.self) { try d.say("put plan.txt in the trash") }; #expect(throws: Pass.self) { try d.say("how many files are in this folder") }
+    }
+    @Test func oneFileIsOpenedByItsName() throws {
+        let d = try FilesDesk(); try d.file("Documents/draft.txt"); try d.file("Documents/tool.sh")
+        for step in [Step(["do": "files", "act": "open", "which": "draft.txt"]), Step(["do": "files", "act": "open", "item": "draft"])] {
+            #expect(d.knack.question(step, spoken: "open draft.txt so I can read it") == nil); #expect(d.knack.question(step, spoken: "what is this") == "Open “\(step.string("item") ?? "draft.txt")”")
+            #expect(try d.knack.serve(step, d.moment) == "Opened “draft.txt”.")
+        }
+        #expect(d.opened == ["draft.txt", "draft.txt"])
+        _ = try d.knack.serve(Step(["do": "files", "act": "open", "item": "tool.sh"]), d.moment); #expect(d.opened.count == 2 && d.shown == ["tool.sh"])          // what could start a program is only shown
+        d.front = "com.apple.Safari"; #expect(throws: Pass.self) { try d.knack.serve(Step(["do": "files", "act": "open", "item": "draft.txt"]), d.moment) }
+    }
+    @Test func aCopyAndSeveralAtOnce() throws {
+        let d = try FilesDesk(); try d.file("Documents/plan.txt", "a"); try d.file("Documents/photo.png", "b"); try d.file("Documents/salt and pepper.txt", "c")
+        #expect(try d.say("copy plan.txt onto my desktop") == "A copy of “plan.txt” is in “Desktop” now."); #expect(d.text("Desktop/plan.txt") == "a" && d.text("Documents/plan.txt") == "a")
+        #expect(throws: Trouble.self) { try d.say("copy plan.txt onto my desktop") }              // nothing is written over
+        try d.undo(); #expect(!d.has("Desktop/plan.txt") && d.has("Documents/plan.txt"))
+        let two = Step(["do": "files", "act": "trash", "item": "plan.txt and photo.png"])
+        #expect(d.knack.question(two, spoken: "") == "Move 2 things to the Trash from “Documents”: “plan.txt”, “photo.png”")
+        _ = try d.knack.serve(two, d.moment); #expect(!d.has("Documents/plan.txt") && !d.has("Documents/photo.png") && d.has("Documents/salt and pepper.txt"))
+        #expect(try d.say("put salt and pepper.txt in the trash").contains("Trash")); #expect(throws: Trouble.self) { try d.say("put a.txt and b.txt in the trash") }
+    }
+    @Test func everythingIsNamedFirst() throws {
+        let d = try FilesDesk(); try d.file("Documents/a.txt"); try d.file("Documents/b.txt"); try d.file("Documents/.hidden")
+        let step = Step(["do": "files", "act": "trash", "item": "*"])
+        #expect(d.knack.question(step, spoken: "put everything in this folder in the trash") == "Move 2 things to the Trash from “Documents”: “a.txt”, “b.txt”")
+        try d.file("Documents/c.txt"); #expect(throws: Trouble.self) { try d.knack.serve(step, d.moment) }          // something came in meanwhile
+        #expect(d.has("Documents/a.txt") && d.has("Documents/c.txt"))
+    }
     @Test func undoneOnlyIntoAFreePlace() throws {
         let d = try FilesDesk(); d.picked = [try d.file("Documents/a", "old")]; _ = try d.say("delete this"); try d.file("Documents/a", "new"); #expect(throws: Trouble.self) { try d.undo() }; #expect(d.text("Documents/a") == "new")
     }
     @Test func aPageCannot() throws {
         let d = try FilesDesk(); func q(_ s: [String: Any], _ t: String) -> String? { d.knack.question(Step(s.merging(["do": "files"]) { a, _ in a }), spoken: t) }
-        #expect(q(["act": "rename", "name": "Budget"], "rename this to budget") == nil); #expect(q(["act": "rename", "name": "Pwned"], "rename this to budget")?.contains("Pwned") == true)
+        d.picked = [try d.file("Documents/April.pdf")]
+        #expect(q(["act": "rename", "name": "Budget"], "rename this to budget")?.contains("April.pdf") == true)
+        #expect(q(["act": "rename", "name": "Pwned"], "rename this to budget")?.contains("Pwned") == true)
         #expect(q(["act": "open", "which": "download"], "summarize this page")?.contains("download") == true); #expect(q(["act": "eject"], "what does this say")?.contains("the disk") == true); #expect(q(["act": "size"], "what does this say") == nil)
     }
     @Test func disks() throws {

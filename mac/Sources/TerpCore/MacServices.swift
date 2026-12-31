@@ -4,7 +4,7 @@ import AudioToolbox
 import os
 
 /// Sound, windows, timers, memory, routines and files. Everything is read back before it counts as done.
-public final class MacServices: Services, @unchecked Sendable {
+public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
     private var _alarms: [Alarm], _notes: [String], _routines: [Routine], _tongue: Tongue = .en
     // The window looks at these while a job changes them.
     public private(set) var alarms: [Alarm] { get { lock.withLock { _alarms } } set { lock.withLock { _alarms = newValue } } }
@@ -46,7 +46,15 @@ public final class MacServices: Services, @unchecked Sendable {
         return s
     }
 
-    public func ready(_ step: Step, _ screen: Screen?, heard: Bool) throws -> Step { try Knacks.of(step.act)?.ready(step, moment(screen), heard: heard) ?? step }
+    public func ready(_ step: Step, _ screen: Screen?, heard: Bool) throws -> Step {
+        if step.act == "run" {
+            // Never from the brain: the question names the folder, and the command runs there or not at all.
+            var raw = step.raw
+            raw["in"] = screen.flatMap { $0.bundle == "com.apple.Terminal" ? Project.directory($0)?.url.path : nil }
+            return Step(raw)
+        }
+        return try Knacks.of(step.act)?.ready(step, moment(screen), heard: heard) ?? step
+    }
     public func serve(_ step: Step, _ screen: Screen?) throws -> String {
         let back = try carry(step, screen)
         if ["timer", "routine", "private"].contains(step.act), lock.withLock({ unsaved }) { throw Trouble("that could not be saved on this Mac. Is the disk full?") }
@@ -86,7 +94,10 @@ public final class MacServices: Services, @unchecked Sendable {
             put(made); keep { [weak self] in if let old { self?.put(old) } else { self?.lock.withLock { self?.routines.removeAll { $0.name == name } }; self?.save() } }
             return ""
         case "private": return try hush(step, screen)
-        case "run": if practice { throw Trouble("run is not available here") }; return try run(step.string("command") ?? "")
+        case "run": if practice { throw Trouble("run is not available here") }; 
+            let at = step.string("in")
+            if let at { guard let screen, Project.directory(screen)?.url.path == at else { throw Trouble("the folder in Terminal changed, so I did not run it") } }
+            return try run(step.string("command") ?? "", in: at)
         case "find": if practice { throw Trouble("find is not available here") }; return try find(step)
         default:
             guard let k = Knacks.of(step.act) else { throw Trouble("\(step.act) is not available here") }
@@ -259,13 +270,21 @@ public final class MacServices: Services, @unchecked Sendable {
     private static let groups = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
     /// The app is quit: a command that still runs ends with it.
     public static func endCommands() { for g in groups.withLock({ $0 }) { kill(-g, SIGKILL) } }
-    func run(_ command: String, _ most: Double = 180) throws -> String {
+    func run(_ command: String, _ most: Double = 180, in folder: String? = nil) throws -> String {
         let c = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !c.isEmpty else { throw Trouble("there is no command") }
         guard !Rule(#"(?:^|[\s;&|(`/\\'"$={])sudo\b|with administrator privileges"#, .caseInsensitive).has(c) else { throw Trouble("I don't run commands as the administrator") }
         // The question shows it whole. What cannot be shown is not run.
         guard c.count <= 3000 else { throw Trouble("that command is too long to show. Make it shorter") }
         guard !c.unicodeScalars.contains(where: { $0 != "\n" && $0 != "\t" && [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else { throw Trouble("that command has characters in it that nobody can see") }
+        return try launch(["/bin/zsh", "-c", c], in: folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.homeDirectoryForCurrentUser, most: most)
+    }
+    func runProject(_ command: Project.Command, in directory: URL) throws -> String {
+        guard !practice else { throw Trouble("project commands are not available here") }
+        return try launch(["/usr/bin/env"] + command.arguments, in: directory, most: 180)
+    }
+    private func launch(_ arguments: [String], in directory: URL, most: Double) throws -> String {
+        if stopped() { throw Halt() }
         let out = Pipe(), got = Got()
         out.fileHandleForReading.readabilityHandler = { h in let d = h.availableData; if d.isEmpty { h.readabilityHandler = nil } else { got.add(d) } }
         // In a group of its own, so that all it starts can be ended with it.
@@ -274,13 +293,21 @@ public final class MacServices: Services, @unchecked Sendable {
         defer { posix_spawn_file_actions_destroy(&files); posix_spawnattr_destroy(&how) }
         let to = out.fileHandleForWriting.fileDescriptor
         posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0); posix_spawn_file_actions_adddup2(&files, to, 1); posix_spawn_file_actions_adddup2(&files, to, 2)
-        posix_spawn_file_actions_addchdir_np(&files, FileManager.default.homeDirectoryForCurrentUser.path)
+        guard posix_spawn_file_actions_addchdir_np(&files, directory.path) == 0 else { throw Trouble("I couldn't use that directory") }
         posix_spawnattr_setflags(&how, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)); posix_spawnattr_setpgroup(&how, 0)
-        let env = ProcessInfo.processInfo.environment.merging(["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]) { $1 }.map { "\($0)=\($1)" }
+        var environment = ProcessInfo.processInfo.environment
+        if arguments[0] == "/usr/bin/env" {
+            environment = environment.filter { !$0.key.hasPrefix("GIT_") }
+            environment["PWD"] = directory.path
+            environment["GIT_TERMINAL_PROMPT"] = "0"
+            environment["GIT_CEILING_DIRECTORIES"] = directory.deletingLastPathComponent().path
+        }
+        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        let env = environment.map { "\($0)=\($1)" }
         func copied(_ all: [String]) -> [UnsafeMutablePointer<CChar>?] { all.map { strdup($0) } + [nil] }
-        var argv = copied(["/bin/zsh", "-c", c]), envp = copied(env)
+        var argv = copied(arguments), envp = copied(env)
         defer { (argv + envp).forEach { free($0) } }
-        let failed = posix_spawn(&pid, "/bin/zsh", &files, &how, &argv, &envp)
+        let failed = posix_spawn(&pid, arguments[0], &files, &how, &argv, &envp)
         try? out.fileHandleForWriting.close()
         guard failed == 0 else { throw Trouble("the command could not be started") }
         let group = pid
@@ -370,15 +397,19 @@ public final class MacServices: Services, @unchecked Sendable {
         case "play song":
             try Self.playSong { try self.tool("/usr/bin/osascript", ["-e", $0], polls: 200) }
         case "play", "pause":
-            if let why = Self.leftAlone(act, Self.sounding()) {
-                if act == "play" { throw Trouble(why) }         // it does not play, so what was to come after it waits
+            let was = Self.sounding()
+            if let why = Self.leftAlone(act, was) {
+                if act == "play" || was == nil { throw Trouble(why) }
                 return tongue == .de && act == "pause" ? "Es läuft gerade nichts." : why.capital + "."
             }
             Self.media(16)
-        case "next": Self.media(17)
-        case "previous": Self.media(18)
-        case "brighter": for _ in 0..<2 { Self.media(2) }
-        case "darker": for _ in 0..<2 { Self.media(3) }
+            throw Unsure("I sent the media key, but macOS doesn't tell me which player responded")
+        case "next", "previous":
+            Self.media(act == "next" ? 17 : 18)
+            throw Unsure("I sent the \(act) track key, but I can't verify the track")
+        case "brighter", "darker":
+            for _ in 0..<2 { Self.media(act == "brighter" ? 2 : 3) }
+            throw Unsure("I sent the brightness keys, but I can't verify the display level")
         case "screen off": try tool("/usr/bin/pmset", ["displaysleepnow"])
         case "sleep": try tool("/usr/bin/pmset", ["sleepnow"])
         case "restart", "shut down", "log out":
@@ -404,7 +435,7 @@ public final class MacServices: Services, @unchecked Sendable {
             return tongue == .de ? "Der Screenshot liegt auf dem Schreibtisch." : "The screenshot is on the desktop."
         case "lock":
             for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: Keys.code("q") ?? 12, keyDown: down); e?.flags = [.maskCommand, .maskControl]; e?.post(tap: .cghidEventTap) }
-        default: throw Trouble("I don't know how to do \(act.json)")
+        default: throw News(description: "there is no pc step \(act.json), so nothing was done. Use a control, a menu or a key")          // no failed action: nothing was tried
         }
         return ""
     }
@@ -473,6 +504,7 @@ public final class MacServices: Services, @unchecked Sendable {
     /// The key only switches between playing and not. Pausing what is silent would start it, and playing what plays would stop it.
     static func leftAlone(_ act: String, _ sounding: Bool?) -> String? {
         switch (act, sounding) {
+        case (_, nil): "I can't read the playback state, so I left the media key alone"
         case ("pause", false): "nothing is playing"
         case ("play", true): "another app has its sound on already. I can't tell whether that is your music, so I left it alone"
         default: nil
@@ -486,11 +518,18 @@ public final class MacServices: Services, @unchecked Sendable {
             var out = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
             return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &out) == noErr ? out : nil
         }
-        func number(_ of: AudioObjectID, _ what: AudioObjectPropertySelector) -> UInt32 {
+        func number(_ of: AudioObjectID, _ what: AudioObjectPropertySelector) -> UInt32? {
             var a = AudioObjectPropertyAddress(mSelector: what, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), v = UInt32(0), size = UInt32(4)
-            return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &v) == noErr ? v : 0
+            return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &v) == noErr ? v : nil
         }
-        return list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)?.contains { number($0, kAudioProcessPropertyIsRunningOutput) != 0 && number($0, kAudioProcessPropertyPID) != UInt32(getpid()) }
+        guard let processes = list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList) else { return nil }
+        for process in processes {
+            guard let running = number(process, kAudioProcessPropertyIsRunningOutput) else { return nil }
+            if running == 0 { continue }
+            guard let pid = number(process, kAudioProcessPropertyPID) else { return nil }
+            if pid != UInt32(getpid()) { return true }
+        }
+        return false
     }
 
     private static func device() -> AudioDeviceID? {

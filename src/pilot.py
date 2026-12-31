@@ -7263,7 +7263,8 @@ class TerpPilot:
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
             if kind in ("done", "answer") and not trouble and not (game or mode) and (gap := self.undated(goal, ending.get("say"))):
                 if "dates" in nudged or calls >= turns:
-                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest.")
+                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest." if all(s["do"] in ("click", "scroll", "window", "tab", "go", "look", "more") for s in self.steps)
+                                  else "I did it, but I picked the file by what the window shows and not by its date. Please check that it's the right one.")
                 nudged.add("dates")
                 trouble, kind, fault = gap, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:

@@ -182,7 +182,8 @@ import TerpCore
         Task { @MainActor in
             await wait(0.8); t.demo(); await wait(0.6)
             bar.setFrameOrigin(CGPoint(x: o.x + size.width / 2 - bar.frame.width / 2, y: o.y + 18 - (bar.bar.minY - bar.frame.minY)))
-            let top = NSScreen.screens[0].frame.height, area = CGRect(x: o.x, y: top - o.y - size.height, width: size.width, height: size.height)
+            guard let top = NSScreen.screens.first?.frame.height else { print("BAD  no screen"); exit(1) }
+            let area = CGRect(x: o.x, y: top - o.y - size.height, width: size.width, height: size.height)
             let numbers: @Sendable () -> [Int] = { DispatchQueue.main.sync { MainActor.assumeIsolated { ([bar] + NSApp.windows.filter { $0 is NSPanel && $0 !== bar && $0 !== back && $0.isVisible } + [shop.window, back]).map(\.windowNumber) } } }
             guard let film = try? Film(dir.appendingPathComponent("demo.mp4"), area, numbers) else { print("BAD  no film"); exit(1) }
             await wait(1)

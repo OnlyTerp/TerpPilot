@@ -124,6 +124,8 @@ If it still cannot see your windows, follow the [steps to check the entry in Sys
 
 ## What you can say
 
+[Coming from Windows 0.5.4? Compare spoken commands, limitations and permissions.](docs/COMMANDS.md)
+
 | | |
 |---|---|
 | **Tap ⌃⌥L** | Start listening. Tap again to end |

@@ -27,14 +27,14 @@ public struct FilesKnack: Knack {
     public let guide = """
     {"do":"files","act":"open","which":"download"}   the newest one in Downloads. Or "which":"screenshot" or "recording". With "kind":"pdf|picture|video|sound|zip|spreadsheet|presentation|document" and "when":"today|yesterday|monday" if they say so, "show":true to only select it in the Finder
     {"do":"files","act":"downloading"}  is a download done? {"do":"files","act":"wait"} opens it as soon as it is there
-    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, and rename with "name":"Budget"
+    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, rename with "name":"Budget", move or copy with "to":"Taxes". "item":"draft.txt": by its name in the front Finder window, not by click or drag
     {"do":"files","act":"folder","name":"Taxes","where":"desktop|downloads|documents|here"}   a new folder. "with":"selected" puts what is selected into it
     {"do":"files","act":"eject","name":""}  a disk
     """
 
     // MARK: the words
 
-    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
+    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|move|drag|put|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
     private static let folderPlaces = ["desktop", "downloads", "documents"]
     fileprivate static let countPlaces = folderPlaces + ["pictures", "movies", "music", "home"]
     // The polite form and the direct question use the same folder list.
@@ -55,6 +55,23 @@ public struct FilesKnack: Knack {
     private static let sizes = Rule("(?:how (?:big|large|heavy) (?:is|are) (?:they|\(any))|what(?:'s| is) the (?:file )?size of \(any)|what size (?:is|are) (?:they|\(any))|how much space (?:does|do) (?:they|\(any)) take(?: up)?)\(finder)")
     private static let trashes = Rule("(?:move|put|throw|send|drag) \(these)\(finder) (?:to|in|into) (?:the )?(?:trash|bin|trash can)|(?:trash|delete|bin) \(these)\(finder)|throw \(these)\(finder) away")
     private static let renames = Rule("rename(?: \(any))?\(finder) (?:to|as) (.+)|change the (?:file )?name of \(any)\(finder) to (.+)")
+
+    // By their names, in the Finder window in front. In any other app these words are about something else, and a brain gets them.
+    private static let called1 = "(?:the |my )?((?:file|folder|document) )?(?:(?:called|named) )?(.+?)( file| folder| document)?"
+    private static let intoTrash = "(?:to|in|into) (?:the |my )?(?:trash|bin|trash can)", inHere = "(?:(?:in|inside|from) (?:this|the|the current) (?:folder|window)|(?:in )?here)"
+    private static let everyOne = "(?:everything|all (?:of )?(?:(?:the|these|those) )?(?:files and folders|files|items|things|documents))"
+    private static let trashAll = Rule("(?:move|put|throw|send|drag) \(everyOne) \(inHere) \(intoTrash)|(?:trash|delete|bin) \(everyOne) \(inHere)")
+    private static let trashOne = Rule("(?:move|put|throw|send|drag) \(called1)(?: \(inHere))? \(intoTrash)"), deleteOne = Rule("(?:trash|delete|bin) \(called1)(?: \(inHere))?")
+    private static let renameOne = Rule("(?:rename|change the name of) \(called1) (?:to|as|into) (.+)")
+    private static let moveOne = Rule("(move|put|drag|copy) \(called1) (?:in|into|onto|on|to|inside) (?:the |my )?(.+?)( folder)?(?: \(inHere))?")
+    private static let bareHere = Rule("(?:make|create|add)(?: me)? (?:an? |another )?(?:new |empty )*folder \(inHere)"), hereNamed = Rule("(?:(?:make|create|add|set up)(?: me)? (?:an? |another )?(?:new |empty )*|new )folder \(inHere) (?:called|named|with the name|and (?:call|name) it) (.+)")
+    private static let countHere = Rule("(?:(?:tell me )?how many \(countItems) (?:are(?: there)?|(?:do )?i have)|count (?:the )?\(countItems)) (?:in (?:this|the current|the open) (?:folder|window)|(?:in )?here)")
+    private static let pointer = Rule(#"^(?:this|that|these|those|it|them|everything|all|both|an?|new|another|its|his|her|their)\b"#)
+    private static func item(_ said: String?, _ text: String, place: Bool = false) -> String? { said.map { drift.replace($0, "") }.flatMap { pointer.has($0) || !place && kindOnly.has($0) ? nil : name($0, text) } }
+    /// "The old dmg files" are a kind, and no name.
+    private static let kindOnly = Rule(#"\b(?:files|folders|items|things|installers|pictures|photos|images|videos|movies|songs|documents|docs|pdfs|screenshots|downloads|archives|zips|dmgs)$"#)
+    private static let drift = Rule(#"(?: (?:over|out|away|down|up|across|right|straight|back|just))+$"#)
+    private static func isFile(_ name: String) -> Bool { known.contains((name as NSString).pathExtension.lowercased()) }
 
     private static let latest = "(?:the |my )?(?:very )?(?:latest|last|newest|most recent)", day = "(?:today|this morning|yesterday|last night|(?:on |last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
     private static let look = #"(open(?: up)?|show(?: me)?|pull up|bring up|let me see|look at|reveal|find|where(?:'s| is))"#
@@ -128,6 +145,7 @@ public struct FilesKnack: Knack {
         if !Self.pathSyntax.has(text), let m = Self.counts.full(Reflexes.civil(text)) {
             return step("count", ["where": m.first])
         }
+        if !Self.pathSyntax.has(text), Self.countHere.full(Reflexes.civil(text)) != nil { return step("count", ["where": "here"]) }
         if Self.landed.full(said) != nil { return step("open", ["which": "finished"]) }
         for r in Self.opens {
             guard let m = r.full(said), let verb = m[1] else { continue }
@@ -141,6 +159,9 @@ public struct FilesKnack: Knack {
         if Self.unwait.full(said) != nil { return step("wait", ["off": "yes"]) }
         if let m = Self.latestOne.full(said) { let w = m.first ?? ""; return step("trash", ["which": w == "download" ? w : w.hasSuffix("recording") ? "recording" : "screenshot"]) }
         if let m = Self.trashes.full(said) { return step("trash", ["finder": far(m)]) }
+        if Self.trashAll.full(said) != nil { return step("trash", ["item": "*"]) }
+        if let m = Self.trashOne.full(said) { return Self.item(m[2], text).map { step("trash", ["item": $0]) } }
+        if let m = Self.deleteOne.full(said), let n = Self.item(m[2], text), m[1] != nil || m[3] != nil || Self.isFile(n) { return step("trash", ["item": n]) }
         if let m = Self.doubles.full(said) { return step("duplicate", ["finder": far(m)]) }
         if let m = Self.paths.full(said) { return step("path", ["finder": far(m)]) }
         if let m = Self.sizes.full(said) { return step("size", ["finder": far(m)]) }
@@ -150,10 +171,17 @@ public struct FilesKnack: Knack {
             return Self.name(n, text).map { step("zip", ["finder": far(m), "name": $0]) }
         }
         if let m = Self.renames.full(said) { return Self.name(rest(m).first, text).map { step("rename", ["finder": far(m), "name": $0]) } }
+        if let m = Self.renameOne.full(said), let n = Self.item(m[2], text), m[1] != nil || m[3] != nil || Self.isFile(n) { return Self.name(m[4], text).map { step("rename", ["item": n, "name": $0]) } }
         for r in Self.gathers { if let m = r.full(said) { return Self.name(rest(m).first, text).map { step("folder", ["with": "selected", "finder": far(m), "name": $0]) } } }
         if let m = Self.named2.full(said) { let g = rest(m); return g.count < 2 ? nil : Self.name(g[1], text).map { step("folder", ["where": g[0], "name": $0]) } }
         if let m = Self.named1.full(said) { let g = rest(m); return g.count < 2 || Self.elsewhere.has(g[0]) ? nil : Self.name(g[0], text).map { step("folder", ["where": g[1], "name": $0]) } }
         if let m = Self.bareFolder.full(said) { return step("folder", ["where": m[1]]) }
+        if let m = Self.hereNamed.full(said) { return Self.name(m[1], text).map { step("folder", ["where": "here", "name": $0]) } }
+        if Self.bareHere.full(said) != nil { return step("folder", ["where": "here"]) }
+        if let m = Self.moveOne.full(said), let to = Self.item(m[5], text, place: true) {
+            let one = m[3].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[3].map { Rule(Self.any).full($0) != nil } ?? false
+            if m[6] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step(m[1] == "copy" ? "copy" : "move", ["item": one, "to": to]) }
+        }
         if let m = Self.hereFolder.full(said), let n = m[1] { return Self.elsewhere.has(n) ? nil : Self.name(n, text).map { step("folder", ["where": "here", "name": $0]) } }
         if let m = Self.ejects.full(said) {
             let n = m[1] ?? ""
@@ -201,31 +229,37 @@ public struct FilesKnack: Knack {
 
     private static let cues: [String: Rule] = [
         "open": #"\b(?:download\w*|screen ?(?:shots?|grabs?|captures?|recordings?)|recordings?|files?|pdfs?|pictures?|photos?|images?|videos?|movies?|songs?|zips?|spreadsheets?|presentations?|documents?)\b"#, "wait": #"\bdownload"#, "zip": #"\b(?:zip|compress|archive)"#, "duplicate": #"\b(?:duplicate|cop(?:y|ies)|again|twice)"#,
-        "path": #"\bpaths?\b"#, "rename": #"\b(?:rename|name|call)"#, "folder": #"\bfolders?\b"#, "eject": #"\b(?:eject|unmount|safely)|\b(?:remove|unplug|disconnect|pull)\b.*\b(?:disks?|drives?|sticks?|cards?|usb|ssd)\b"#,
+        "copy": #"\bcop(?:y|ies)\b"#, "path": #"\bpaths?\b"#, "folder": #"\bfolders?\b"#, "eject": #"\b(?:eject|unmount|safely)|\b(?:remove|unplug|disconnect|pull)\b.*\b(?:disks?|drives?|sticks?|cards?|usb|ssd)\b"#,
     ].mapValues { Rule($0) }
-    private static let gathered = Rule(#"\b(?:with|these|those|them|put|move|select\w*)\b"#), inFinder = Rule(#"\b(?:finder|files?|folders?|select\w*)\b"#)
-    /// The Trash always. The rest only when the user's words do not say it, because then a page may have talked a model into it.
+    private static let inFinder = Rule(#"\b(?:finder|files?|folders?|select\w*)\b"#)
+    /// Always review changes to an existing path. Saying "this" doesn't
+    /// identify what Finder has selected or what else will be moved.
     public func question(_ step: Step, spoken: String) -> String? {
         let act = step.string("act") ?? "", hand = own ?? FilesHand.real
         hand?.shown.put([])
-        if act == "trash" {
-            guard let h = hand else { return nil }
-            // Without names there is no question, and without the question `serve` moves nothing.
-            guard let all = try? targets(step, h, stopped: { false }), !all.isEmpty else { return nil }
+        let name = step.string("name").flatMap(Self.clean) ?? ""
+        if act == "trash" || act == "rename" || act == "move" || act == "folder" && step.string("with") == "selected" {
+            guard let h = hand, let all = try? targets(step, h, stopped: { false }, reviewing: true) else { return nil }
             h.shown.put(all.map(Self.mark))
+            if act != "trash" {
+                let these = all.map { Self.quote($0, 160) }.joined(separator: ", ") + Self.origin(all, h.home)
+                if act == "rename" { return "Rename \(these) to “\(name)”" }
+                if act == "move" { return (try? Self.goal(step, h, { false })).map { "Move \(these) into \(Self.quote($0, 160))" } }
+                return "Make a folder called “\(name.isEmpty ? "untitled folder" : name)” and move \(these) into it"
+            }
             return "Move \(all.count == 1 ? "" : "\(all.count) things ")to the Trash" + Self.origin(all, h.home) + ": " + all.map { p in
                 let inside = Self.isFolder(p) && !h.package(p) ? (try? FileManager.default.contentsOfDirectory(atPath: p))?.filter { $0 != ".DS_Store" }.count : nil
                 return Self.quote(p, 160) + (inside.map { " (a folder with \($0) \($0 == 1 ? "thing" : "things") in it)" } ?? "")
             }.joined(separator: ", ")
         }
+        if act == "open", let one = Self.opens1(step) { return Set(Words.clean(one)).isSubset(of: Words.clean(spoken)) ? nil : "Open “\(Self.visible(one).cut(160))”" }
         guard let cue = Self.cues[act] else { return nil }
-        let said = Words.joined(spoken), name = step.string("name").flatMap(Self.clean) ?? "", foreign = !Set(Words.clean(name)).isSubset(of: Words.clean(spoken))
-        // Words that ask for one thing are no yes to more: the selected files as well, all of the disks, or the Finder behind another app.
-        let gather = step.string("with") == "selected", more = gather && !Self.gathered.has(said) || step.on("all") && !Self.everyDisk.has(said) || step.on("finder") && !Self.inFinder.has(said)
+        let said = Words.joined(spoken), foreign = !Set(Words.clean(name)).isSubset(of: Words.clean(spoken))
+        let more = step.on("all") && !Self.everyDisk.has(said) || step.on("finder") && !Self.inFinder.has(said)
         guard !cue.has(said) || foreign || more else { return nil }
         // By name where it can be, and then only these: another thing may be selected by the time of the yes.
         var these = "what is selected in the Finder"
-        if gather || ["zip", "duplicate", "path", "rename"].contains(act), let h = hand, let all = try? targets(step, h, stopped: { false }) {
+        if ["zip", "duplicate", "path", "copy"].contains(act), let h = hand, let all = try? targets(step, h, stopped: { false }, reviewing: true) {
             h.shown.put(all.map(Self.mark))
             these = all.map { Self.quote($0, 160) }.joined(separator: ", ") + Self.origin(all, h.home)
         }
@@ -234,9 +268,9 @@ public struct FilesKnack: Knack {
         case "wait": return step.on("off") ? nil : "Open the download as soon as it is there"
         case "zip": return "Make a zip of \(these)" + (name.isEmpty ? "" : ", called “\(name)”")
         case "duplicate": return "Duplicate \(these)"
+        case "copy": return "Copy \(these) into “\((step.string("to") ?? "").flat.cut(80))”"
         case "path": return "Put the path of \(these) on the clipboard"
-        case "rename": return "Rename \(these) to “\(name)”"
-        case "folder": return "Make a folder called “\(name.isEmpty ? "untitled folder" : name)”" + (gather ? " and move \(these) into it" : "")
+        case "folder": return "Make a folder called “\(name.isEmpty ? "untitled folder" : name)”"
         default: return "Eject " + (step.on("all") ? "all disks" : name.isEmpty ? "the disk" : "“\(name)”")
         }
     }
@@ -258,6 +292,8 @@ public struct FilesKnack: Knack {
         case "count": return Self.countReceipt
         case "trash": return "Moved it to the Trash"
         case "rename": return "Renamed it to \(n)"
+        case "copy": return "Copied it into \((step.string("to") ?? "").flat.cut(48))"
+        case "move": return "Moved it into \((step.string("to") ?? "").flat.cut(48))"
         case "folder": return "Made a folder" + (n.isEmpty ? "" : " called \(n)")
         case "eject": return "Ejected " + (n.isEmpty ? "the disk" : n)
         default: return "Files"
@@ -283,9 +319,7 @@ public struct FilesKnack: Knack {
         case "folder": return try folder(step, h, m)
         case "eject": return try eject(step, h, m)
         case "trash":
-            let was = h.shown.take(), all = try targets(step, h, stopped: m.stopped, m.isPrivate)
-            guard !was.isEmpty else { throw Trouble("I could not show you what it is, so I moved nothing") }
-            guard was == all.map(Self.mark) else { throw Trouble("something else is selected by now, so I moved nothing") }
+            let all = try targets(step, h, stopped: m.stopped, m.isPrivate)
             var gone: [String] = []
             for p in all {
                 try m.check()
@@ -325,6 +359,7 @@ public struct FilesKnack: Knack {
             return all.count == 1 ? "The copy is called \(Self.quote(made[0]))." : "I made copies of \(all.count) things."
         case "zip": return try zip(step, h, m)
         case "rename": return try retitle(step, h, m)
+        case "move", "copy": return try move(step, h, m)
         default: throw Trouble("I don't know how to do \((step.string("act") ?? "").cut(40).json) with files")
         }
     }
@@ -334,9 +369,14 @@ public struct FilesKnack: Knack {
         return at == "downloads" ? h.downloads : h.home.appendingPathComponent(at.capitalized)
     }
     private func count(_ step: Step, _ h: FilesHand, _ m: Moment) throws -> String {
-        guard let at = step.string("where"), Self.countPlaces.contains(at) else { throw Trouble("say which of your folders to count") }
-        let name = at == "desktop" ? "your desktop" : "your \(at) folder", keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-        let folder = Self.place(at, h).resolvingSymlinksInPath()          // Downloads may be a link to another disk
+        guard let at = step.string("where"), at == "here" || Self.countPlaces.contains(at) else { throw Trouble("say which of your folders to count") }
+        if at == "here" {
+            guard h.front() == "com.apple.finder" else { throw Pass() }
+            guard !m.isPrivate("Finder") else { throw Trouble("you keep the Finder private") }
+        }
+        let shown = at == "here" ? try h.place(m.stopped) : ""
+        let name = at == "here" ? Self.quote(shown) : at == "desktop" ? "your desktop" : "your \(at) folder", keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        let folder = (at == "here" ? URL(fileURLWithPath: shown) : Self.place(at, h)).resolvingSymlinksInPath()          // Downloads may be a link to another disk
         var files = 0, folders = 0
         let all = try Self.doing("read \(name)") {
             do { return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles) } catch CocoaError.fileReadNoSuchFile { throw Trouble("I can't find \(name)") }
@@ -356,8 +396,10 @@ public struct FilesKnack: Knack {
     }
 
     /// What is meant: the newest of a kind, or what is selected in the Finder. In another app "delete this" is about something else.
-    private func targets(_ step: Step, _ h: FilesHand, stopped: @escaping () -> Bool, _ isPrivate: (String) -> Bool = { _ in false }) throws -> [String] {
+    private func targets(_ step: Step, _ h: FilesHand, stopped: @escaping () -> Bool, _ isPrivate: (String) -> Bool = { _ in false }, reviewing: Bool = false) throws -> [String] {
         let act = step.string("act") ?? "", which = step.string("which") ?? ""
+        let changesPath = ["trash", "rename", "folder", "move"].contains(act)
+        let was = reviewing ? [] : h.shown.take()
         let all: [String]
         if act == "trash", ["download", "screenshot", "recording"].contains(which) {
             guard let e = try newest(step, h).first else { throw Trouble("I found no \(which)") }
@@ -365,14 +407,71 @@ public struct FilesKnack: Knack {
         } else {
             guard step.on("finder") || h.front() == "com.apple.finder" else { throw Pass() }
             guard !isPrivate("Finder") else { throw Trouble("you keep the Finder private") }
-            all = try h.selected(stopped)
+            all = try step.string("item").map { try named($0, h, stopped) } ?? h.selected(stopped)
             guard !all.isEmpty else { throw Trouble("nothing is selected in the Finder") }
-            let was = h.shown.take()
-            guard was.isEmpty || was == all.map(Self.mark) else { throw Trouble("something else is selected by now, so I did nothing") }
         }
         guard all.allSatisfy(Self.exists) else { throw Trouble("I can't get at what is selected") }
-        if ["trash", "rename", "folder"].contains(act), let p = all.first(where: { Self.fixed($0, h.home) }) { throw Trouble("\(Self.quote(p)) has to stay as it is") }
+        if changesPath, let p = all.first(where: { Self.fixed($0, h.home) }) { throw Trouble("\(Self.quote(p)) has to stay as it is") }
+        if !reviewing {
+            guard !changesPath || !was.isEmpty else { throw Trouble("I could not show you what it is, so I moved nothing") }
+            guard was.isEmpty || was == all.map(Self.mark) else { throw Trouble("something else is selected by now, so I did nothing") }
+        }
         return all
+    }
+    /// What has this name in the Finder window in front, with or without its ending. "*": all that is shown there.
+    private func named(_ item: String, _ h: FilesHand, _ stopped: @escaping () -> Bool) throws -> [String] {
+        let folder = try h.place(stopped), all = try list(URL(fileURLWithPath: folder), h)
+        if item == "*" {
+            guard !all.isEmpty else { throw Trouble("\(Self.quote(folder)) is empty") }
+            guard all.count <= 300 else { throw Trouble("more than 300 things are in \(Self.quote(folder)), which is too much for me") }
+            return all.map(\.path).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+        let want = item.flat.lowercased(), plain = Words.joined(item)
+        func bare(_ e: Entry) -> String { Self.stem(e.name, folder: e.folder && !h.package(e.path)).0 }
+        let ways: [(Entry) -> Bool] = [{ $0.name.lowercased() == want }, { bare($0).lowercased() == want }, { Words.joined($0.name) == plain }, { Words.joined(bare($0)) == plain }]
+        // "draft.txt and photo.png", unless one thing is called all of that.
+        let several = Self.between.split(item).map(\.flat).filter { !$0.isEmpty }
+        if several.count > 1, several.count <= 20, !ways.contains(where: { all.contains(where: $0) }) {
+            var out: [String] = []
+            for one in several { for p in try named(one, h, stopped) where !out.contains(p) { out.append(p) } }
+            return out
+        }
+        guard !plain.isEmpty, let hit = ways.lazy.map({ all.filter($0) }).first(where: { !$0.isEmpty }) else { throw Trouble("there is no \(item.cut(60).json) in \(Self.quote(folder))") }
+        guard hit.count == 1 else { throw Trouble("\(hit.count) things there are called \(item.cut(60).json). Say the whole name, with its ending") }
+        return [hit[0].path]
+    }
+    private static let between = Rule(#",? and (?:the )?(?:file |folder )?|, ?"#, .caseInsensitive)
+    /// The folder that something is moved into.
+    private static func goal(_ step: Step, _ h: FilesHand, _ stopped: @escaping () -> Bool) throws -> String {
+        let to = (step.string("to") ?? "").flat, plain = Words.joined(to)
+        let folder = try h.place(stopped), all = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        let hit = all.filter { !$0.hasPrefix(".") && Words.joined($0) == plain && isFolder(folder + "/" + $0) && !h.package(folder + "/" + $0) }
+        if hit.count == 1 { return folder + "/" + hit[0] }
+        guard hit.isEmpty else { throw Trouble("\(hit.count) folders there are called \(to.cut(60).json)") }
+        if folderPlaces.contains(plain), isFolder(place(plain, h).path) { return place(plain, h).path }
+        throw Trouble("there is no folder \(to.cut(60).json) in \(quote(folder))")
+    }
+    private func move(_ step: Step, _ h: FilesHand, _ m: Moment) throws -> String {
+        let all = try targets(step, h, stopped: m.stopped, m.isPrivate), to = try Self.goal(step, h, m.stopped)
+        guard !all.contains(where: { $0 == to || to.hasPrefix($0 + "/") }) else { throw Trouble("a folder can't go into itself") }
+        for p in all { try Self.free(to + "/" + (p as NSString).lastPathComponent) }
+        if step.string("act") == "copy" {
+            try Self.fits(all, 10_000_000_000, m)
+            for p in all {
+                try m.check()
+                let there = to + "/" + (p as NSString).lastPathComponent
+                try Self.making(there, h, "copy \(Self.quote(p))") { try FileManager.default.copyItem(atPath: p, toPath: there) }
+                m.keep { _ = try h.trash(there) }
+            }
+            return "A copy of " + (all.count == 1 ? Self.quote(all[0]) : "\(all.count) things") + " is in \(Self.quote(to)) now."
+        }
+        for (i, p) in all.enumerated() {
+            try m.check()
+            let there = to + "/" + (p as NSString).lastPathComponent
+            do { try Self.move(p, there) } catch { if i == 0 { throw error }; throw Unsure("\(i) of \(all.count) things are in \(Self.quote(to)), but \(Self.quote(p)) could not be moved") }
+            m.keep { try Self.move(there, p) }
+        }
+        return Self.count(all, "is", "are") + " in \(Self.quote(to)) now."
     }
     /// Disks, the home folder and the folders that macOS made in it.
     static func fixed(_ path: String, _ home: URL) -> Bool {
@@ -401,7 +500,7 @@ public struct FilesKnack: Knack {
     }
     private static let shotName = Rule(#"^(?:screen ?shot|screenshot)\b"#, .caseInsensitive), filmName = Rule(#"^screen recording\b"#, .caseInsensitive)
     /// Newest first, of the kind and the day that were asked for.
-    private func newest(_ step: Step, _ h: FilesHand) throws -> [Entry] {
+    func newest(_ step: Step, _ h: FilesHand) throws -> [Entry] {
         let which = step.string("which") ?? "download", desktop = h.home.appendingPathComponent("Desktop"), when = step.string("when") ?? ""
         var all: [Entry]
         if which == "screenshot" || which == "recording" {
@@ -420,7 +519,19 @@ public struct FilesKnack: Knack {
         return all.sorted { $0.at > $1.at }
     }
 
+    /// "Open draft.txt" is about one file, and not about the newest. A brain writes its name in either place.
+    private static func opens1(_ step: Step) -> String? {
+        step.string("item") ?? step.string("which").flatMap { ["download", "screenshot", "recording", "finished"].contains($0) ? nil : $0 }
+    }
     private func open(_ step: Step, _ h: FilesHand, _ m: Moment) throws -> String {
+        if let one = Self.opens1(step) {
+            guard h.front() == "com.apple.finder" else { throw Pass() }
+            guard !m.isPrivate("Finder") else { throw Trouble("you keep the Finder private") }
+            guard one != "*" else { throw Trouble("name one file to open") }
+            let all = try named(one, h, m.stopped)
+            guard all.count == 1 else { throw Trouble("I open one file at a time") }
+            return try bring(all[0], step.on("show"), h)
+        }
         let which = step.string("which") ?? "download", kind = step.string("kind"), when = step.string("when") ?? ""
         guard ["download", "screenshot", "recording", "finished"].contains(which) else { throw Trouble("I can only open the newest download, screenshot or recording") }
         guard kind == nil || Self.kinds[kind!] != nil else { throw Trouble("I don't know files of the kind \(kind!.cut(30).json)") }
@@ -758,6 +869,8 @@ struct FilesHand: @unchecked Sendable {
     var eject: (String) throws -> Void
     var zip: (_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws -> Void
     var countValues: (URL, Set<URLResourceKey>) throws -> URLResourceValues = { try $0.resourceValues(forKeys: $1) }
+    /// Searches Desktop, Documents, Downloads and Spotlight for a named file or folder.
+    var search: (_ name: String, _ folder: Bool, _ stopped: @escaping () -> Bool) -> [String] = { _, _, _ in [] }
     let shown = FilesShown()
 
     static var real: FilesHand? {

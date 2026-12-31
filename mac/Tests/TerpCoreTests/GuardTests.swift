@@ -172,7 +172,7 @@ private func box(_ name: String, hint: String = "", kind: Kind = .area, web: Boo
 @Suite struct TheMediaKey {
     @Test func onlyWhereItDoesWhatWasAsked() {
         #expect(MacServices.leftAlone("play", true) != nil); #expect(MacServices.leftAlone("pause", false) != nil)
-        for (act, on) in [("play", false), ("play", nil), ("pause", true), ("pause", nil)] as [(String, Bool?)] { #expect(MacServices.leftAlone(act, on) == nil) }
+        for (act, on) in [("play", false), ("pause", true)] { #expect(MacServices.leftAlone(act, on) == nil) }
     }
 }
 
