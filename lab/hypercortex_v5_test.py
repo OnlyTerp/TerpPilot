@@ -230,6 +230,29 @@ def test_physics_dream_jitter_adaptive_step_and_honest_idk_fallback() -> None:
     assert np.allclose(laws_c.drag, 1.0) and np.allclose(laws_c.pull_per_tick, 0.0)
 
 
+def test_subpixel_weighted_centroid_precision() -> None:
+    """HyperWorld full-res contrast-weighted centroid tracks an anti-aliased moving disc to <0.35 px."""
+    if not hyper_world.has_hyper_native():
+        return
+    hw = hyper_world.HyperWorld(step_px=2)
+    yy, xx = np.mgrid[0:240, 0:320].astype(np.float64)
+    errs: list[float] = []
+    for i in range(12):
+        tx = 80.0 + i * 2.35
+        ty = 110.0 + i * 1.15
+        dist = np.hypot(xx - tx, yy - ty)
+        alpha = np.clip(9.0 - dist, 0.0, 1.0)
+        frame = np.full((240, 320, 3), 20, dtype=np.uint8)
+        frame[:, :, 0] = np.clip(20 + alpha * 225, 0, 255).astype(np.uint8)
+        frame[:, :, 1] = np.clip(20 + alpha * 40, 0, 255).astype(np.uint8)
+        frame[:, :, 2] = np.clip(20 + alpha * 40, 0, 255).astype(np.uint8)
+        snap = hw.step(frame, ts=i * (1.0 / 30.0))
+        if i >= 2 and snap["moving"]:
+            m = snap["moving"][0]
+            errs.append(float(np.hypot(m["x"] - tx, m["y"] - ty)))
+    assert errs and float(np.median(errs)) < 0.35, f"Sub-pixel centroid error too large: {errs}"
+
+
 if __name__ == "__main__":
     test_physics_dream_learns_gravity_bounce_and_beats_straight_line()
     print("[PASS] test_physics_dream_learns_gravity_bounce_and_beats_straight_line")
@@ -241,4 +264,6 @@ if __name__ == "__main__":
     print("[PASS] test_shape_safe_diff_mask_and_canvas_lost_guard")
     test_zero_llm_calibrate_and_solve_sandbox()
     print("[PASS] test_zero_llm_calibrate_and_solve_sandbox")
+    test_subpixel_weighted_centroid_precision()
+    print("[PASS] test_subpixel_weighted_centroid_precision")
     print("ALL HYPERCORTEX V5 TESTS PASSED")
