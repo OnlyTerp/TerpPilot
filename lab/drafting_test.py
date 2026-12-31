@@ -140,7 +140,17 @@ def facts():
     got = story.claimed(lambda q: asked.ask(q)["final"], s, rent)
     check("a table is read as sentences", "1. Rent now, Landlord\u2019s wish: 3,100 a month" in asked.heard[0] and "5. Sign the contract, who: All members" in asked.heard[0], asked.heard[0][-1500:])
     check("the reader names the cell, the step and the missed line", got.cells == [("page 2", 0, 1), ("page 4", 0, 1)] and got.needed == ["have 6,300 so far"], got)
-    check("a difference that is right may stand there, another number may not", not rent.strange("5,300 still needed of 11,600") and rent.strange("5,400 still needed") == ["5,400"] and not rent.strange("Parts and travel take 10,100"), rent.strange("5,300 still needed"))
+    gap = "Season cost 11,600, raised so far 6,300, 5,300 still missing"
+    for text, bad in [(gap, []), ("5,400 still missing of 11,600 with 6,300 raised", ["5,400"]), ("5,300 still missing", ["5,300"]), ("5,300 of 11,600 and 6,300", ["5,300"]), ("5,300 still missing per sponsor, of 11,600 and 6,300", ["5,300"]),
+                      ("Parts 5,200 and travel 4,900 take 10,100 together", []), ("The rent of 3,100 and 6,300 raised are 3,200 less", ["3,200"])]:
+        check(f"worked out: {text!r}", rent.strange(text) == bad, rent.strange(text))
+    check("a title may say it if a page shows how", not rent.strange("Bolt needs 5,300 more", 0, "Bolt needs 5,300 more", [gap]) and rent.strange("Bolt needs 5,300 more", 0, "Bolt needs 5,300 more", ["We have 6,300"]) == ["5,300"])
+    for number, label in [("$1,516", "per missed call"), ("$7,820", "per missed call"), ("$7,820", "saved with the new phones"), ("1,516", "more calls in 36 months")]:
+        bad_ = deck(); bad_["pages"][1].update(number=number, label=label, points=[["Price", "$1,480 a month for 36 months"], ["Repair", "$9,300 up front"]])
+        bad_ = story.settle(bad_, "slides")
+        check(f"{number} {label}: no number out of a rate, a time and a lump sum", number in " ".join(story.false(bad_, n).get("page 2", [])), story.false(bad_, n))
+    chart_ = story.settle(deck(pages=[deck()["pages"][0], dict(page="chart", title="More is missing", labels=["Cost", "Missing"], values=[11600, 5300])]), "slides")
+    check("a chart has no worked out number", "5300" in story.false(chart_, rent)["page 2"], story.false(chart_, rent))
     s, put = story.corrected(s, rent, got)
     check("a table with a wrong cell becomes his own lines", s["pages"][1]["page"] == "points" and s["pages"][1]["points"] == ["Rent now 3,100 a month, he wants 3,900 from may", ["Offer", "3,400 now, 3,700 from 2028"]], s["pages"][1])
     check("a wrong name beside a step goes", s["pages"][3]["steps"] == [["Sign the contract", "", "next season"]])

@@ -21,7 +21,7 @@ MOST = 24_000                   # letters of notes
 MOODS = ("calm", "serious", "warm", "playful", "bold")
 
 RULES = """Rules, all of them checked by a program afterwards:
-- Every number, date, price and name stands in the notes. Never add, round or estimate one. The only number that you may work out is a plain sum or difference of two amounts of the same kind that the message needs, such as what is still missing: the cost less what is there. No claim, benefit, promise or reason that the notes do not have.
+- Every number, date, price and name stands in the notes. Never add, round or estimate one. The only number that you may work out is a plain sum or difference of two amounts of the same kind that the message needs, such as what is still missing: the cost less what is there. Say on the page what it is, missing, less or together, and show the two amounts beside it. No claim, benefit, promise or reason that the notes do not have.
 - Keep what limits a fact: about, up to, from, only, if, not yet, planned, without. A maybe stays a maybe. A wish or a goal is no result.
 - What the notes leave open (TBD, "?", "ask Sam", a price or a date that this kind of paper needs and nobody wrote) goes into "open", at most four, once, in plain words such as "The price for the second floor". Nowhere else: no TBD, no "to be decided", no brackets, no blanks. Only what the notes leave open themselves: not every name or date that somebody could still ask for.
 - What is only meant for the writer stays out: reminders to himself, gossip, things he says not to mention. So does the word "notes".
@@ -130,6 +130,33 @@ def amounts(text):
     return out
 
 
+Figure = collections.namedtuple("Figure", "many coin rate unit nouns row")
+RATE = re.compile(r"(?i)\s*(?:[a-z\u20ac$\u00a3]{0,4}\s)?(?:(?:a|an|per|each|every|pro|je|por|al|par|la)\s+|/\s?)([^\W\d_]+)")
+HARD = re.compile(r"(?i)\s*(%|percent|prozent|km|kg|g|m|cm|m2|sqm|tons?|liters?|l|kwh|h|hrs?|hours?|min(?:utes?)?|days?|weeks?|months?|years?|yrs?|stunden?|tage?n?|wochen?|monate?n?|jahre?n?|horas?|d\u00edas?|semanas?|mes(?:es)?|a\u00f1os?|heures?|jours?|semaines?|mois|ans?)(?![^\W_])")
+LESS = re.compile(r"(?i)\b(?:missing|still|needs?|needed|short|gap|rest|remain\w*|left|difference|more|less|fewer|cheaper|above|below|over|under|r[io]se|rises|grew|grows?|fell|falls?|drop\w*|increase\w*|decrease\w*|sav\w+|fehl\w+|mehr|weniger|rest\w*|\u00fcber|unter|steig\w*|stieg\w*|falta\w*|m\u00e1s|menos|manque\w*|plus|moins)\b")
+PLUS = re.compile(r"(?i)\b(?:total|together|sum|both|altogether|combined|overall|in all|paid|costs?|summe|zusammen|insgesamt|beide\w*|juntos|suma|ensemble|somme)\b")
+
+
+def measured(text):
+    """[Figure]: every number with its currency, what it is per, its unit, and the words right behind it that say what is counted."""
+    out = []
+    for m in FIGURE.finditer(str(text)):
+        many = amounts(m[0])
+        if not many or re.search(r"\d[.,:/]$", text[max(0, m.start() - 2):m.start()]):
+            continue
+        behind, near = text[m.end():], text[max(0, m.start() - 4):m.start()] + " " + text[m.end():m.end() + 9]
+        coin = next((name for name, rule in COINS if rule.search(near)), "")
+        rate, unit = RATE.match(behind), HARD.match(behind)
+        nouns = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", " ".join(re.split(r"[,;.:(|]", behind)[0].split()[:3]).casefold()) if w not in SMALLTALK}
+        out.append(Figure(frozenset(many[0][1]), coin, facts.stem(rate[1].casefold()) if rate else "", facts.stem(unit[1].casefold()) if unit else "", frozenset(nouns), text))
+    return [f for f in out if not 1990 < max(f.many) < 2100]
+
+
+def alike(a, b):
+    """May these two be added or taken from each other? A price a month and a price once may not, nor money and months."""
+    return a.rate == b.rate and a.unit == b.unit and (a.coin == b.coin or not a.coin or not b.coin)
+
+
 def counted(text):
     return {SMALL[w]: w for w in re.findall(r"[^\W\d_]+", str(text).casefold()) if w in SMALL}
 
@@ -167,11 +194,7 @@ class Notes:
         for m in re.finditer(r"\b\d{4}-(\d\d)-(\d\d)\b", both):
             self.dates[int(m[1])] = m[0]
             self.amounts.add(float(m[2]))
-        figures = {max(many) for _, many in amounts(text) if max(many) >= 50 and not 1990 < max(many) < 2100}
-        self.worked = {round(x, 2) for a in figures for b in figures if a > b for x in [a - b] if x >= 100}               # "5,300 still needed" out of 11,600 and 6,300
-        for row in text.splitlines():
-            some = [max(many) for _, many in amounts(WHEN.sub(" ", row)) if not 1990 < max(many) < 2100]
-            self.worked |= {round(sum(some[at:to]), 2) for at in range(len(some)) for to in range(at + 2, len(some) + 1)}             # and sums of what stands side by side
+        self.figures = [f for row in text.splitlines() for f in measured(row)]
         self.dotted = bool(re.search(r"\d\.\d{3}(?!\d)", text)) and not re.search(r"\d,\d{3}(?!\d)", text)
         self.words = {bare(w) for w in re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?", both)}
         self.words |= {long for short, long in SHORT.items() if short in self.words}
@@ -184,11 +207,38 @@ class Notes:
         facts_ = [x for row in self.text.splitlines() for x in re.split(r"(?<=[.;!?])\s+", row) if len(re.findall(r"\w+", x)) > 1 and not BLANK.search(x)]
         return 1 + max(1, round(sum(1 + (len(x) > 70) for x in facts_) / 2))
 
-    def strange(self, text, items=0, title=False):
-        """What is not in the notes: numbers, dates, names. items: how many things are on that page, which may be counted."""
+    def worked(self, shown, around, pages):
+        """Is this number, which the notes do not have, a plain sum or difference that the page says it is? "5,300 still missing" out of 11,600 and 6,300.
+        Both must be of one unit and one rate, the page names the operation, the number is not given to something that they do not count, "per missed call", and one
+        page shows it together with what it was worked out from."""
+        seen = [{n for _, many in amounts(p) for n in many} for p in (around, *pages)]
+        together = lambda run: any(number in s and all(c.many & s for c in run) for s in seen)
+        number = next((max(many) for w, many in amounts(shown)), 0)
+        spots = [f for f in measured(around) if number in f.many]
+        if number < 100 or not spots:
+            return False
+        less, plus = LESS.search(around), PLUS.search(around)
+        for f in spots:
+            for i, a in enumerate(self.figures):
+                run = [a]
+                for b in self.figures[i + 1:]:
+                    if not alike(a, b):
+                        continue
+                    others = {n for c in self.figures if c not in (a, b) for n in c.nouns} - a.nouns - b.nouns
+                    if less and abs(abs(max(a.many) - max(b.many)) - number) < .01 and alike(f, a) and alike(f, b) and not f.nouns & others and together([a, b]):
+                        return True
+                    if b.row == a.row:
+                        run.append(b)
+                        others = {n for c in self.figures if c not in run for n in c.nouns} - {n for c in run for n in c.nouns}
+                        if plus and abs(sum(max(c.many) for c in run) - number) < .01 and alike(f, a) and not f.nouns & others and together(run):
+                            return True
+        return False
+
+    def strange(self, text, items=0, around="", pages=()):
+        """What is not in the notes: numbers, dates, names. items: how many things are on that page, which may be counted. around: the whole page. pages: all of them."""
         text, out = str(text), []
         known = self.amounts | set(self.counted)
-        out += [shown for shown, many in amounts(text) if not many & known and not any(n >= 100 and round(n, 2) in self.worked for n in many)]
+        out += [shown for shown, many in amounts(text) if not many & known and not self.worked(shown, around or text, pages)]
         out += [w for n, w in counted(text).items() if n > 1 and n != items and n not in known and w not in ("second", "once", "both")]
         out += [w for n, w in dates(text).items() if n not in self.dates]
         out += [w for w in re.findall(r"\b[A-Za-z]{1,3}\d+\b", text) if w.casefold() not in self.flat]          # Q3, K7
@@ -418,14 +468,15 @@ def items(p):
 
 def false(story, notes):
     """{part: what in it is not in the notes}. Nothing of this may ever stay."""
-    out = {}
+    out, pages = {}, [" ".join(texts(p)) for _, p in parts(story)]
     for name, p in parts(story):
         order = {str(n) for n in range(1, items(p) + 1)} if p.get("page") == "chart" else ()           # "1st sprint" where the notes only say "the last three"
-        bad = list(dict.fromkeys(w for t in texts(p) for w in notes.strange(t, items(p)) if w not in order))
+        around = " ".join(texts(p))
+        bad = list(dict.fromkeys(w for t in texts(p) for w in notes.strange(t, items(p), around, pages) if w not in order))
         if p.get("page") == "quote" and re.sub(r"\W+", "", p["words"].casefold()) not in notes.flat:
             bad.append(p["words"])
         if p.get("page") == "chart":
-            bad += [f"{v:g}" for v in p["values"] + p.get("second", {}).get("values", []) if abs(v) not in notes.amounts | notes.worked and abs(v) not in notes.counted]
+            bad += [f"{v:g}" for v in p["values"] + p.get("second", {}).get("values", []) if abs(v) not in notes.amounts and abs(v) not in notes.counted]
         if bad:
             out[name] = list(dict.fromkeys(bad))
     left = [w for t in story["open"] for w in notes.strange(t, len(story["open"]))]
@@ -656,7 +707,8 @@ def pruned(story, notes):
     if not bad:
         return story
     story = json.loads(json.dumps(story))
-    fine = lambda x: not any(notes.strange(t, 0) for t in texts(x))
+    pages = [" ".join(texts(p)) for _, p in parts(story)]
+    fine = lambda x: not any(notes.strange(t, 0, " ".join(texts(x)), pages) for t in texts(x))
     def clean(p):
         for k in ("points", "steps", "tasks", "checks", "facts", "rows"):
             if isinstance(p.get(k), list):
@@ -1078,7 +1130,7 @@ def claimed(ask, story, notes):
                 name, t = heads[x["n"] - 1]
                 out.append(f"{name}: the title {t!r} says more than the notes: {line(x.get('why'), 120)}")
                 new = re.sub(r"(?<!\.)\.$", "", line(x.get("better"), 120))
-                if new and flat(new) != flat(t) and 2 < len(new.split()) < 14 and not notes.strange(new) and not states(dict(story, kind="report", title=new, blocks=[]), notes):
+                if new and flat(new) != flat(t) and 2 < len(new.split()) < 14 and not notes.strange(new, 0, new, [f"{new} {' '.join(texts(p))}" for n, p in parts(story) if n == name]) and not states(dict(story, kind="report", title=new, blocks=[]), notes):
                     better.append((name, marked(new, notes)))
         for x in got.get("same") or []:
             for name, p in cards:
