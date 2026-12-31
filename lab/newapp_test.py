@@ -226,9 +226,24 @@ class Text(unittest.TestCase):
                 newapp.edited('b\nb\n', old, 'c')
 
     def test_what_a_tool_may_not_do(self):
-        for line in ('import subprocess', 'import socket', 'from urllib import request', 'os.remove(p)', 'p.unlink()', 'shutil.rmtree(p)', 'eval(x)', 'os.environ', '__import__("os")', 'os.system("x")', 'x.__globals__', 'def f(:'):
-            self.assertTrue(newapp.python_slips('import os, shutil\n' + line), line)
-        self.assertEqual(newapp.python_slips('import json, os\nfrom pathlib import Path\nrows = []\nrows.remove(1)\nPath("a").rename("b")'), [])
+        for line in ('import subprocess', 'import shutil', 'os.replace(a, b)', 'import socket', 'from urllib import request', 'os.remove(p)', 'p.unlink()', 'shutil.rmtree(p)', 'eval(x)', 'os.environ', '__import__("os")', 'os.system("x")', 'x.__globals__', 'def f(:'):
+            self.assertTrue(newapp.python_slips('import os\n' + line), line)
+        self.assertEqual(newapp.python_slips('import json, os\nfrom pathlib import Path\nrows = []\nrows.remove(1)\nfrom pcfiles import move\nmove("a", "b".replace("b", "c"))'), [])
+
+    def test_files_of_his_are_never_overwritten(self):
+        import datetime
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = {}
+            exec(newapp.HELPERS, tools)
+            a, b = Path(tmp, 'a.jpg'), Path(tmp, 'b.jpg')
+            when = datetime.datetime(2030, 7, 3, 9, 12, 44)
+            tools['photo'](a, when)
+            b.write_text('his')
+            self.assertEqual(tools['taken'](a), when)
+            self.assertIsNone(tools['taken'](b))
+            self.assertEqual(tools['move'](a, b).name, 'b-2.jpg')
+            self.assertEqual(tools['copy'](b, b).name, 'b-3.jpg')
+            self.assertEqual((b.read_text(), a.exists()), ('his', False))
 
     def test_keys_the_internet_and_other_names(self):
         job = Fake(kind='page', files={'index.html': '<script src="https://cdn.example/x.js"></script><script src="gone.js"></script>', 'app.js': 'const apiKey = "abcd1234efgh5678ijkl"'})

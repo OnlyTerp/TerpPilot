@@ -375,6 +375,7 @@ HELPERS = '''"""Small helpers for files, made by TerpPilot. Nothing here deletes
 import datetime
 import os
 import re
+import shutil
 import struct
 from pathlib import Path
 
@@ -389,6 +390,22 @@ def free(path):
         n += 1
         path = first.with_name(f'{first.stem}-{n}{first.suffix}')
     return path
+
+
+def move(path, to):
+    """Moves or renames a file, never over another one. Gives where it is now."""
+    to = free(to)
+    to.parent.mkdir(parents=True, exist_ok=True)
+    os.rename(path, to)
+    return to
+
+
+def copy(path, to):
+    """Copies a file with its times, never over another one. Gives where the copy is."""
+    to = free(to)
+    to.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, to)
+    return to
 
 
 def taken(path):
@@ -420,7 +437,7 @@ def photo(path, when):
     os.utime(path, (when.timestamp(), when.timestamp()))
     return path
 '''
-MODULES = set('pcfiles json re os pathlib datetime time math random string collections itertools functools statistics csv io base64 hashlib struct uuid typing dataclasses sqlite3 calendar textwrap shutil threading html unicodedata decimal fractions enum operator copy bisect heapq secrets zlib email'.split())
+MODULES = set('pcfiles json re os pathlib datetime time math random string collections itertools functools statistics csv io base64 hashlib struct uuid typing dataclasses sqlite3 calendar textwrap threading html unicodedata decimal fractions enum operator copy bisect heapq secrets zlib email'.split())
 CALLS = {'eval', 'exec', 'compile', '__import__', 'input', 'breakpoint', 'globals', 'vars', 'setattr', 'delattr'}
 PARTS = {'system', 'popen', 'startfile', 'unlink', 'rmtree', 'rmdir', 'removedirs', 'kill', 'putenv', 'environ', 'getenv', 'symlink', 'symlink_to', 'hardlink_to', 'link', 'chmod', 'modules'}
 
@@ -436,8 +453,8 @@ def python_slips(text):
         for name in [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ''] if isinstance(n, ast.ImportFrom) else []:
             if name.split('.')[0] not in MODULES:
                 out.append(f'tool.py line {n.lineno}: {name} cannot be used here; use only {", ".join(sorted(MODULES)[:12])} and other plain modules of Python without network and processes')
-        if isinstance(n, ast.Attribute) and (n.attr in PARTS or n.attr.startswith(('spawn', 'exec', '__')) or n.attr == 'remove' and isinstance(n.value, ast.Name) and n.value.id == 'os'):
-            out.append(f'tool.py line {n.lineno}: .{n.attr} is not allowed; never delete files, start programs or read the settings of the PC')
+        if isinstance(n, ast.Attribute) and (n.attr in PARTS or n.attr.startswith(('spawn', 'exec', '__')) or n.attr in ('remove', 'replace', 'rename') and isinstance(n.value, ast.Name) and n.value.id == 'os'):
+            out.append(f'tool.py line {n.lineno}: .{n.attr} is not allowed; move and copy with pcfiles, never delete files, start programs or read the settings of the PC')
         if isinstance(n, ast.Name) and n.id in CALLS:
             out.append(f'tool.py line {n.lineno}: {n.id} is not allowed')
     return out[:5]
@@ -544,7 +561,7 @@ How it looks. It must not look machine-made:
 LOCAL = '''This app works with files of his PC or is a bot. For that a server is there already: app.py (not yours, do not write it) shows the page files and answers POST /api/NAME with the function api_NAME(data) of tool.py: it gets the JSON object
 that the page sent and returns something that json.dumps takes. ValueError("what is wrong, in words for him") arrives in the page as {"error": ...} with status 400.
 In the page: fetch('/api/NAME', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)}).
-- pcfiles.py is there as well (not yours): from pcfiles import free, taken, photo. free(path) gives a path at which nothing stands yet (-2, -3), taken(path) the datetime at which a JPEG was taken, or None, and photo(path, when) writes a small real JPEG with that date for samples. Never write bytes of pictures or sounds yourself.
+- pcfiles.py is there as well (not yours): from pcfiles import move, copy, free, taken, photo. Every file of his is moved, renamed or copied with move(path, to) and copy(path, to), which never overwrite and give the path that it got (-2, -3 when the name was taken); free(path) gives such a path, taken(path) the datetime at which a JPEG was taken, or None, and photo(path, when) writes a small real JPEG with that date for samples. Never write bytes of pictures or sounds yourself.
 - tool.py uses only Python's own modules, no network, no other programs, and never deletes a file. HERE = Path(__file__).resolve().parent. What it has to remember lies in HERE / "data" (make the folder).
 - Files of his: he types or pastes the path of the folder. First show what would happen, row by row, change only after a press on a button that says so, never overwrite (add -2, -3), skip what is not readable and say so, and write down what was done so that an "Undo" button can take it back.
 - There is a button that makes a small sample folder in HERE / "sample" (a new folder at each press, with five or six small files that have real names) and fills in its path, so that he can try it without risk. The checks use that one.
