@@ -17,7 +17,8 @@ enum FilesMac {
             clip: { text in NSPasteboard.general.clearContents(); return NSPasteboard.general.setString(text, forType: .string) },
             disks: { disks() },
             eject: { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: $0, isDirectory: true)) },
-            zip: { try zip($0, $1, $2) })
+            zip: { try zip($0, $1, $2) },
+            search: { search($0, folder: $1, home: home, downloads: downloads, stopped: $2) })
     }()
 
     // The scripts never change. Addresses come back instead of paths, because a name can have a line break in it.
@@ -98,6 +99,39 @@ enum FilesMac {
     }
 
     /// One thing the way the Finder does it, several with zip. Names begin with "./", so none of them is taken for an option.
+    /// Walk Desktop, Documents and Downloads (fast, works even before Spotlight indexes a new file),
+    /// then supplement with Spotlight `mdfind` under the home folder.
+    private static func search(_ name: String, folder: Bool, home: URL, downloads: URL, stopped: @escaping () -> Bool) -> [String] {
+        var found = OpenTarget.walkStandardFolders(
+            name: name,
+            folder: folder,
+            home: home,
+            downloads: downloads,
+            package: { NSWorkspace.shared.isFilePackage(atPath: $0) },
+            stopped: stopped
+        )
+        guard !stopped(),
+              !name.contains("/"), !name.contains("\\"), !name.contains(":"),
+              !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            return found
+        }
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let query = folder
+            ? "kMDItemFSName == \"\(escaped)\"c && kMDItemContentType == \"public.folder\""
+            : "kMDItemFSName == \"\(escaped)\"c"
+        if let out = try? tool("/usr/bin/mdfind", ["-0", "-onlyin", home.path, query], seconds: 4, or: "", stopped) {
+            let homePrefix = home.standardizedFileURL.path.hasSuffix("/") ? home.standardizedFileURL.path : home.standardizedFileURL.path + "/"
+            for part in out.split(separator: "\0") {
+                let p = String(part)
+                guard p.hasPrefix(homePrefix) else { continue }
+                let rel = p.dropFirst(homePrefix.count).split(separator: "/")
+                guard rel.first != "Library", !rel.contains(where: { $0.hasPrefix(".") }) else { continue }
+                found.append(p)
+            }
+        }
+        return found
+    }
+
     private static func zip(_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws {
         guard let first = all.first else { return }
         let failed = "the zip could not be made"

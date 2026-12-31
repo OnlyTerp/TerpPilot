@@ -118,6 +118,8 @@ public final class Pilot: @unchecked Sendable {
 
     public let desktop: Desktop
     public weak var services: Services?
+    /// Injectable for tests; defaults to the real macOS file hand.
+    var filesHand: () -> FilesHand? = { FilesHand.real }
     public var mcp: (any MCPHost)?
     /// A loaded set belongs to one model configuration. Re-loading the same
     /// folder or choosing another planner invalidates in-flight consent too.
@@ -558,6 +560,7 @@ public final class Pilot: @unchecked Sendable {
     private static func stamp(_ file: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date }
     /// After Save: the file on the disk is another one than before.
     private var savedPaper = false, openedPaper = false, warned: Set<Int> = [], brought: Set<Int> = []
+    private var openTarget: OpenTarget?, openFinderFolder: String?, openChecked = false
     private static let marking = Rule(#"^(?:select|mark|highlight)\b"#)
     private static let saving = Rule("save(?: (?:it|this|that|(?:this|the|my)(?: \\w+)? (?:file|document|text|page|script|code)|my (?:work|changes)|the changes))?")
     /// Whether it is saved the disk says, and not the window: many show nothing for it.
@@ -648,6 +651,7 @@ public final class Pilot: @unchecked Sendable {
         if halted { return Outcome(status: .stopped, say: "", steps: [], ms: 0, usedModel: false, aloud: false, granted: granted) }
         steps = []; ran = []; filled = []; shownAs = [:]; aged = false; started = Date(); waited = 0; typed = nil; picked = false; draft = quick || Reflexes.isErase(tongue.command(goal)) ? draft : nil; marking = nil; shownMark = false; moved = false; held = false; self.guest = guest; words = guest ? "" : goal + " " + talk.filter { $0.hasPrefix("user:") }.joined(separator: " "); told = []; hushed = []; heard = ""; served = 0; usedModel = false; firstLook = [:]; shownIDs = []; prior = [:]; last = nil; eyes = false; glance = nil; before = nil; firstGlance = [:]; playing = false; after = nil; tallies = []; bulked = []
         webCreation = nil; openers = [:]; leftOpen = []; told1 = []; savedPaper = false; openedPaper = false; warned = []; brought = []; chosenPlace = nil; astray = nil
+        openTarget = OpenTarget.parse(goal); openFinderFolder = nil; openChecked = false
         ledgerRunning = false; ledgerResuming = false; ledgerGoal = nil
         screen = desktop.current(); spoken = goal
         let (pendingVolume, cancelledReply) = lock.withLock {
@@ -4216,8 +4220,25 @@ public final class Pilot: @unchecked Sendable {
                             guard screen?.key == n, destination.here(screen, desktop) else { return finish(.ask, wrongWindow) }
                             switchedBrowser = true
                         } else {
+                            if kind == "open", openTarget != nil, openFinderFolder == nil, screen?.bundle == "com.apple.finder" {
+                                if let doc = screen?.document {
+                                    var isDir: ObjCBool = false
+                                    let p = doc.path
+                                    if FileManager.default.fileExists(atPath: p, isDirectory: &isDir) {
+                                        openFinderFolder = isDir.boolValue ? p : doc.deletingLastPathComponent().path
+                                    }
+                                } else if let h = filesHand() {
+                                    openFinderFolder = try? h.place({ [weak self] in self?.halted ?? true })
+                                }
+                            }
                             try await move(e, words)
-                            if opening == nil, destinations.isEmpty, !e.say.isEmpty, !Self.promising.has(e.say.replacingOccurrences(of: "’", with: "'")), !(halves && one), guest || !ChessMatch.requested(goal, in: screen) { return finish(.done, e.say) }
+                            if opening == nil, destinations.isEmpty, !e.say.isEmpty, !Self.promising.has(e.say.replacingOccurrences(of: "’", with: "'")), !(halves && one), guest || !ChessMatch.requested(goal, in: screen) {
+                                if kind == "open", let target = openTarget {
+                                    await settle()
+                                    if let outcome = await verifyOrResolveOpen(target, said: e.say) { return outcome }
+                                }
+                                return finish(.done, e.say)
+                            }
                         }
                         halves = false                      // it sees now where it is, and goes on from there
                         await settle()
@@ -4241,6 +4262,10 @@ public final class Pilot: @unchecked Sendable {
                     // A command, a file and a word say themselves whether they worked. What a window shows proves nothing about them.
                     let sure = !ran.isEmpty && ran.allSatisfy { ["run", "files", "swap"].contains($0.act) }
                     if expect.isEmpty || sure, batch?.gap == nil && served == ran.count && served > 0 {
+                        if !openChecked, let target = openTarget, !ran.isEmpty, ran.allSatisfy({ $0.act == "open" }) {
+                            await settle()
+                            if let outcome = await verifyOrResolveOpen(target, said: e.say.isEmpty ? steps.last ?? "" : e.say) { return outcome }
+                        }
                         let back = told.joined(separator: " ")
                         if back.isEmpty || !tongue.wantsWords(goal) && !ran.contains(where: { $0.act == "run" || $0.act == "mcp" || $0.act == "skill" }) || !e.say.isEmpty && told.isEmpty { return finish(.done, e.say.isEmpty ? steps.last ?? "" : e.say) }
                         kind = "look"                       // something came back that the brain has not seen yet
@@ -4408,6 +4433,85 @@ public final class Pilot: @unchecked Sendable {
             if edit.alreadySelected || !edit.unchangedRadio(s) { return true }
         }
         throw Unsure("I couldn't verify the selection, so I didn't press it again")
+    }
+
+    /// Check that an `open` step actually brought up a window showing the requested
+    /// file, folder, or newest download. If not, search for it and open (1 hit),
+    /// ask which (multiple hits), or say it wasn't found (0 hits).
+    private func verifyOrResolveOpen(_ target: OpenTarget, said: String) async -> Outcome? {
+        openChecked = true
+        if case .latest(let which, let kind, let when) = target {
+            guard let h = filesHand() else {
+                return finish(.unproven, "I couldn't check your Downloads folder for the \(target.label).")
+            }
+            var args: [String: Any] = ["do": "files", "act": "open", "which": which]
+            if let kind { args["kind"] = kind }
+            if !when.isEmpty { args["when"] = when }
+            let entries = (try? FilesKnack(hand: h).newest(Step(args), h)) ?? []
+            guard let first = entries.first else {
+                let what = kind.map { $0 == "pdf" ? "PDF" : $0 == "sound" ? "sound file" : $0 }
+                    ?? (which == "recording" ? "screen recording" : which == "screenshot" ? which : "file")
+                return finish(.ask, "There is no \(what)\(when.isEmpty ? "" : " from \(when)")\(which == "download" || which == "finished" ? " in your Downloads folder" : "").")
+            }
+            if target.matches(screen, expectedPath: first.path) { return nil }
+            return await openFoundPath(first.path, target: target, hand: h)
+        }
+        // For a named file or folder, trust it immediately only when Accessibility
+        // confirms a window with that file/folder title or document attribute.
+        if target.matches(screen) { return nil }
+        guard let h = filesHand() else {
+            return finish(.unproven, "I couldn't confirm a window showing “\(target.label)”.")
+        }
+        let hits = target.findHits(
+            hand: h,
+            frontFolder: openFinderFolder,
+            stopped: { [weak self] in self?.halted ?? true },
+            isPrivate: { [weak self] name in self?.services?.isPrivate(name, nil) == true }
+        )
+        if hits.isEmpty {
+            return finish(.ask, "I couldn't find “\(target.label)” in your Desktop, Documents, or Downloads folders, or in Spotlight.")
+        }
+        if hits.count > 1 {
+            let shown = hits.prefix(5).map { OpenTarget.displayPath($0, home: h.home) }.joined(separator: ", ")
+            let more = hits.count > 5 ? " (and \(hits.count - 5) more)" : ""
+            return finish(.ask, "I found \(hits.count) matches for “\(target.label)”: \(shown)\(more). Which one should I open?")
+        }
+        return await openFoundPath(hits[0], target: target, hand: h)
+    }
+
+    private func openFoundPath(_ path: String, target: OpenTarget, hand h: FilesHand) async -> Outcome {
+        let label = FilesKnack.quote(path)
+        if !FilesKnack.opensSafely(path, h) {
+            h.reveal(path)
+            return finish(.done, "\(label) is selected in the Finder. It may be a program from the internet, so I leave opening it to you.")
+        }
+        guard h.open(path) else {
+            h.reveal(path)
+            return finish(.fail, "No app opened \(label). It is selected in the Finder.")
+        }
+        for attempt in 0..<25 {
+            if Task.isCancelled || halted { return finish(.stopped, "", aloud: false) }
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(200)) }
+            let current = desktop.current()
+            if target.matches(current, expectedPath: path) {
+                screen = current
+                return finish(.done, "Opened \(label).")
+            }
+            let wantName = URL(fileURLWithPath: path).lastPathComponent
+            if let info = desktop.windows().first(where: { OpenTarget.titleMatches($0.title, name: wantName, allowStem: !target.isFolder) }) {
+                let peeked = try? desktop.peek(info.number)
+                if let peeked, let doc = peeked.document {
+                    if doc.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path {
+                        screen = peeked
+                        return finish(.done, "Opened \(label).")
+                    }
+                    continue
+                }
+                if let peeked { screen = peeked }
+                return finish(.done, "Opened \(label).")
+            }
+        }
+        return finish(.unproven, "I opened \(label), but I couldn't confirm a window showing it.")
     }
 
     /// Wait until the window stops changing, but never long.

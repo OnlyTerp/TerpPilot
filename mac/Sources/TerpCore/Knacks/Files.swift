@@ -500,7 +500,7 @@ public struct FilesKnack: Knack {
     }
     private static let shotName = Rule(#"^(?:screen ?shot|screenshot)\b"#, .caseInsensitive), filmName = Rule(#"^screen recording\b"#, .caseInsensitive)
     /// Newest first, of the kind and the day that were asked for.
-    private func newest(_ step: Step, _ h: FilesHand) throws -> [Entry] {
+    func newest(_ step: Step, _ h: FilesHand) throws -> [Entry] {
         let which = step.string("which") ?? "download", desktop = h.home.appendingPathComponent("Desktop"), when = step.string("when") ?? ""
         var all: [Entry]
         if which == "screenshot" || which == "recording" {
@@ -869,6 +869,8 @@ struct FilesHand: @unchecked Sendable {
     var eject: (String) throws -> Void
     var zip: (_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws -> Void
     var countValues: (URL, Set<URLResourceKey>) throws -> URLResourceValues = { try $0.resourceValues(forKeys: $1) }
+    /// Searches Desktop, Documents, Downloads and Spotlight for a named file or folder.
+    var search: (_ name: String, _ folder: Bool, _ stopped: @escaping () -> Bool) -> [String] = { _, _, _ in [] }
     let shown = FilesShown()
 
     static var real: FilesHand? {

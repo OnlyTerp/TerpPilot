@@ -1,0 +1,31 @@
+name: mac-open-real
+on:
+  push:
+    branches: [omp/next-macopen]
+concurrency:
+  group: mac-open-real-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  open-real:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: mkdir -p "$RUNNER_TEMP/open-real" && swiftc -O Support/open_real/desk.swift -o "$RUNNER_TEMP/open-real/desk"
+      - run: ./build.sh --install
+      - name: Scripted-brain open cases in real macOS apps
+        timeout-minutes: 10
+        run: python3 Support/open_real/open_real_test.py
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: open-real-${{ github.sha }}
+          path: ${{ runner.temp }}/open-real
+          retention-days: 7
