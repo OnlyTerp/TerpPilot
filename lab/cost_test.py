@@ -15,9 +15,10 @@ def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FA
 
 # ---- how long it is ------------------------------------------------------------
 told, asked = cost.measure()
-# 36,000 and 16,000 until 0.5.4. Worth 2 lines for his own game or site, one each for notes of a call, Roblox Studio and showing a window in a call. What only counts over a folder, his project or a chat is told there, see around() in those files
-for kind, most in dict(short=36_450, json=36_450, small=16_200).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
-MOST = {("form", False): (3450, 3200, 3550), ("long", False): (6250, 6000, 6350), ("page", False): (7550, 7250, 7650), ("form", True): (3450, 450, 550), ("long", True): (6250, 450, 550), ("page", True): (7550, 350, 550)}
+# 36,000 and 16,000 until 0.5.4. Worth 2 lines for his own game or site, one each for notes of a call, Roblox Studio and showing a window in a call. What only counts over a folder, his project or a chat is told there, see around() in those files.
+# 36,450 and 550 until 0.5.5. Worth 2,000: the steps for a whole job over several programs, his files by date, a file under a name, slides and documents, engines, the guide and his notes. Worth 240 with each later request: that the orders before it are over, see earlier.py
+for kind, most in dict(short=38_550, json=38_550, small=16_200).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
+MOST = {("form", False): (3450, 3200, 3550), ("long", False): (6250, 6000, 6350), ("page", False): (7550, 7250, 7650), ("form", True): (3450, 450, 800), ("long", True): (6250, 450, 800), ("page", True): (7550, 350, 800)}
 for (name, slow), most in MOST.items():
     n = [len(asked[name, slow][i]) for i in (0, 1, 4)]
     check(f"{name}, {'at home' if slow else 'quick'}: {n[0]:,} to begin with, {n[1]:,} after a step, {n[2]:,} for a later request", all(100 < a <= b for a, b in zip(n, most)), (n, most))
@@ -56,7 +57,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         begun = None                    # each request arrives whole
         speech_cut, voice_app = 0, None
         chess_revision, chess_report = 0, ""
-        takes = app.Session.takes
+        takes, just_said, parted = app.Session.takes, lambda s: (), lambda s: ()
         from_phone, status_visible, planner_talk, resumed_scope = app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk, None
         doubt, took_for, doubted, took = app.Session.doubt, app.Session.took_for, app.Session.doubted, app.Session.took
 

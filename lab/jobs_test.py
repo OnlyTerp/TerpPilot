@@ -11,7 +11,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 sys.coinit_flags = 0
-import course, jobs, late, privacy, reflex, workers
+import course, jobs, late, pointing, privacy, reflex, workers
 from habits import Habits
 from outcome import Outcome
 from pc import Trouble
@@ -189,7 +189,7 @@ def answers():
         return next((m["text"] for m in host.pushed if m.get("do") == "trouble" and m["id"] == one), "")
 
     with patch.object(agents.Agents, "deliver") as sent:
-        a = load(); text = say(host, "what was I doing?"); first, second = j.shown[0]
+        a = load(); text = say(host, "what was I doing?"); first, second = pointing.current(host).keys
         check("same chat and time: two separate private rows", first != second and ids() == [first, second]
               and "answer/old" not in ids() and text.count("one of your private chats") == 2
               and not any(s in text + json.dumps(host.pushed) for s in (chat["id"], chat["title"], "request", "codex")), text)

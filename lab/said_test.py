@@ -29,6 +29,10 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
+    "what counts only while a draft or slides of his are in front, see drafting_test.py and office_test.py": "More serious.|Less text.|In our colours.|Add speaker notes.|Make slide 2 punchier.|Make slide 3 punchier.|Make the headings the same|Turn this into five slides.|Put the chart from the sheet on slide 3.|Put the table on slide 3.",
+    "words behind a text that he dictates, the name of a file or a heading, a part of a sentence": "Would you|please|thanks|template|logo|Delivery|New phones at all three clinics by March 14|Still open|Not as you said|Not in it|Taxi.001|from the open PDF|from the open mail|from the open sheet|Next form page|pay this form|sign this form|Cc Tom",
+    "what counts only with his level open, see gameparts_test.py": "Put the taxi in my level next to the house.|Put the taxi beside the house.|Put the taxi next to the house.|Put the crate from Blender under Props, one meter tall, on the ground next to the barrel.|Cut the fox sheet from my downloads up and let it run on the player, ten frames a second.|Play the boing sound each time the player jumps, a bit quieter.|Play the boing sound from my downloads each time the player jumps.|The mage should walk when I press W.|back and forth|Bigger|Solid",
+    "what counts only while the first small game is in front, see first_bar_test.py": "Make the stars faster.|make it pink|add a boss",
     "what counts only with Studio in front, see roblox_test.py": "Trace the ReadyUp remote|Fix the Shop button on phones.",
     "what counts only in the program, the folder, the list or the form it is about: menuing_test.py, file_arrival_test.py, newpoint_test.py and formfill_test.py have them": "Choose Save As.|Copy the selected file to my desktop.|Add a point to the end of the list: bring the projector.|Submit this form|send this form",
     "what counts only while something of his runs, see stop_run_test.py and agent_queue_test.py": "stop the server|Tell agent one to use thirty minutes.|What happened?",
@@ -113,7 +117,12 @@ WHOLE = {"the last hour": "Forget the last hour", "today": "Forget today", "this
 
 
 # A question back is right here, and the document does not say otherwise.
-BACK = {k: why for why, all_ in {"it cannot know which repository": "Make an issue of this error in GitHub.", "the practice page names nobody": "who wrote it?", "the order page has no box for a town; pdfform_test.py has the PDF it is about": "Fill in this form, my name is Ada Lovelace and I live in Oslo.",
+BACK = {k: why for why, all_ in {"no code editor, and no file that this is in": "Make the hint say Look around, would you?|Set the speed to 4 and save it.|Set speed to 17 and limit to 40|Font size 17 here, nothing else.|Update the caption from Waiting to Queued. Leave the function alone.|Run the test task",
+                                 "no order came before it, and he has no list yet": "And the same for April.|Add 40 euros for rent in March to the list.",
+                                 "no notes, no table and no game project are in front": "Make a one-page offer from these notes.|Write a letter from these notes.|Make a report from these notes.|Make slides from these notes with speaker notes.|Add a row for insurance, 120.|Swap rows 3 and 5 of this list and tell me who moved.|Make a web export and see if it starts.|Export three GLB versions: red, gold and blue",
+                                 "no timer runs here; whichtimer_test.py has two": "Make that timer 35 minutes.",
+                                 "it asks before it writes to anybody or moves an appointment": "Get my afternoon off, I'm not feeling great.",
+                                 "it cannot know which repository": "Make an issue of this error in GitHub.", "the practice page names nobody": "who wrote it?", "the order page has no box for a town; pdfform_test.py has the PDF it is about": "Fill in this form, my name is Ada Lovelace and I live in Oslo.",
                                  "nothing here says what, or where Sam is to be found": "Send this to Sam.", "nothing here says which one, or for whom: no window, no list and no talk before it": "Send the invoice to Karen.|Send this to Alex. Actually, make that Sam.|Put this there.|Do this for everybody in that sheet.|No, the other one.|Delete these three.",
                                  "no long request stopped here; ledger_test.py has one": "go on with the task",
                                  "no timer runs here, and with one no model is asked; timers_test.py has it": "Take two minutes off.",
