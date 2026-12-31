@@ -5243,6 +5243,12 @@ class TerpPilot:
                 return done
         if not head:
             self.roll.stop()
+        if not (quick or head or self.guest) and self.host:
+            settings = getattr(getattr(self.host, "s", None), "settings", None)
+            if isinstance(settings, dict) and settings.get("hybrid") is True:
+                import hybrid_job
+                if hybrid_done := hybrid_job.attempt(self, goal, start):
+                    return hybrid_done
 
         if self.session_scope and not self.session_scope.name and not head:
             return clarify("Which one project should I watch? Say its exact name.", 0)
