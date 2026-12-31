@@ -1237,7 +1237,7 @@ class ReflexAPI:
         return round(max(0.0, self._deadline - time.monotonic()), 3)
 
     def log(self, msg: Any) -> None:
-        line = f"[{self.elapsed_s:5.2f}s] {str(msg)[:240]}"
+        line = f"[{self.elapsed_s:5.2f}s] {str(msg)[:600]}"
         self.logs.append(line)
         if len(self.logs) > 80:
             self.logs = self.logs[-80:]
@@ -1284,8 +1284,10 @@ class ReflexAPI:
             if in_modal is not None and bool(el.get("in_modal")) != bool(in_modal):
                 continue
             if t_re:
-                hay = f"{el.get('name', '')} {el.get('text', '')} {el.get('value', '')}"
-                if not t_re.search(hay):
+                nm = str(el.get("name") or "")
+                tx = str(el.get("text") or "")
+                vl = str(el.get("value") or "")
+                if not (t_re.search(nm) or t_re.search(tx) or t_re.search(vl) or t_re.search(f"{nm} {tx} {vl}")):
                     continue
             if n_re:
                 ctx = f"{el.get('ctx', '')} {el.get('name', '')} {el.get('text', '')}"
@@ -2799,7 +2801,10 @@ class LiveAgent:
             and dom["canvas"].get("tag") == "canvas"
             and dom["canvas"].get("area_ratio", 0) >= 0.15
         )
-        if (not has_big_canvas) and any(str(e.get("role") or "").lower() == "tab" for e in (dom.get("elements") or [])):
+        if (not has_big_canvas) and any(
+            str(e.get("role") or "").lower() == "tab" or bool(e.get("nav_landmark"))
+            for e in (dom.get("elements") or [])
+        ):
             try:
                 topo = _second_life.AppCartographer.map_app(self.browser, max_views=6, settle_ms=35, tabs_only=True)
                 xray_block = _second_life.AppCartographer.format_xray(topo)

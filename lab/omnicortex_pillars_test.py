@@ -167,6 +167,7 @@ def test_second_life_and_reflex_api_wiring() -> None:
     code = """
 def run(api):
     d = api.dom()
+    assert api.first(d, text="^Workspace$", role="tab") is not None, "Anchored regex failed on api.first"
     el_ref = api.first(d, text="Reference Code")
     el_note = api.first(d, text="Operator Note")
     el_val = api.first(d, text="Validate Batch", enabled_only=False)

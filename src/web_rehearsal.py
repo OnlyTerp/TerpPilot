@@ -263,8 +263,12 @@ class DOMSyntheticAPI:
                 continue
             if in_modal is not None and bool(el.get("in_modal")) != bool(in_modal):
                 continue
-            if t_re and not t_re.search(f"{el.get('name', '')} {el.get('text', '')} {el.get('value', '')}"):
-                continue
+            if t_re:
+                nm = str(el.get("name") or "")
+                tx = str(el.get("text") or "")
+                vl = str(el.get("value") or "")
+                if not (t_re.search(nm) or t_re.search(tx) or t_re.search(vl) or t_re.search(f"{nm} {tx} {vl}")):
+                    continue
             if n_re and not n_re.search(f"{el.get('ctx', '')} {el.get('name', '')} {el.get('text', '')}"):
                 continue
             out.append(el)

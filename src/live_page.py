@@ -483,7 +483,12 @@ _DOM_EXTRACT_JS = r"""
       const checked = (inputType === 'checkbox' || inputType === 'radio')
         ? !!el.checked
         : (el.getAttribute('aria-checked') === 'true' ? true : (el.getAttribute('aria-pressed') === 'true' ? true : null));
-      const selected = el.getAttribute('aria-selected') === 'true' ? true : null;
+      const navLandmark = !!(el.closest && el.closest('nav, [role="navigation"], [role="tablist"], aside'));
+      const selected = (
+        el.getAttribute('aria-selected') === 'true' ||
+        el.getAttribute('aria-current') === 'page' ||
+        (navLandmark && el.classList && el.classList.contains('active'))
+      ) ? true : null;
       const val = isPwd ? '' : (tag === 'input' || tag === 'textarea' || tag === 'select' ? String(el.value ?? '').slice(0, 160) : '');
       const ctx = rowContext(el);
       const item = {
@@ -494,6 +499,7 @@ _DOM_EXTRACT_JS = r"""
         disabled,
         checked,
         selected,
+        nav_landmark: navLandmark,
         in_modal: inModal(el),
         is_password: isPwd,
         x: Math.round(left + w / 2),
