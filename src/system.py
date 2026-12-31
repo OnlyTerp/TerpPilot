@@ -2180,8 +2180,9 @@ WHEN = r"today|yesterday|last night|tonight|this morning|this week|last week|thi
 THINGS = r"video|recording|clip|pdf|picture|photo|image|screenshot|document|spreadsheet|file|download|zip|folder"
 DATES = r"(?:sav|download|add|creat|chang|modif|edit|touch|made|put|got|arriv|land|work)\w*"
 # He means what is newest, whatever it is called: then only dates can tell which one it is
-RECENT = re.compile(rf"(?i)\b(?:newest|latest|recent(?:ly)?|lately|what(?:'s| is) new|just (?:\w+ )?{DATES}|last (?:(?:few|couple of|\w+) )?(?:{THINGS}|thing|item|one|stuff)s?|{DATES}(?: \w+){{0,3}} last|last(?: \w+){{0,3}} {DATES})\b")
+RECENT = re.compile(rf"(?i)\b(?:newest|latest|recent(?:ly)?|lately|what(?:'s| is) new|just (?:\w+ )?{DATES}|last (?:(?:few|couple of|\w+) )?(?:{THINGS}|thing|item|stuff)s?|{DATES}(?: \w+){{0,3}} last|last(?: \w+){{0,3}} {DATES})\b")
 BY_DATE = re.compile(r"(?i)prop:-system\.datemodified;")          # how File Explorer writes "newest first"
+POINTS = re.compile(r"(?i)\b(?:here|this|these|folder|directory|window|explorer|tab)\b")          # he means the folder in front of him
 ALL_FOLDERS = {"all", "all folders", "any", "any folder", "anywhere", "everywhere", "everything", "every folder", "pc", "my pc", "this pc", "the pc", "computer", "my computer"}
 LOUD = {"discord", "spotify", "chrome", "edge", "firefox", "obs", "steam", "teams", "zoom", "slack", "vlc", "brave", "roblox"}
 SAY = r"(?:pc|computer|laptop|machine|system)"
@@ -3055,7 +3056,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not 1 <= n <= 20:
             raise Trouble("I can name between one and twenty newest files")
         raw = str(step.get("in") or step.get("folder") or "").strip().strip('"')
-        if raw.casefold() in ALL_FOLDERS:
+        if raw.casefold() in ALL_FOLDERS or raw and not self.named_place(raw, window):
             raw = ""
         kind = "" if str(step.get("kind") or "").casefold() in ("file", "files") else step.get("kind")
         if not raw or kind:
@@ -3078,6 +3079,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found = self.every[:8]
         return f"{folder.name or folder} is open, newest first. On top: {listed(os.path.basename(p) for p in self.every[:n])}."
 
+    def wants_newest(self):
+        """Does he want what is newest, and has nothing in this request looked at the dates yet?"""
+        job = getattr(self.host, "terppilot", None)
+        asked = tongue.en(getattr(job, "goal", "") or "").replace("\u2019", "'")
+        return bool(RECENT.search(asked)) and not any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in getattr(job, "steps", None) or ())
+
+    def named_place(self, raw, window):
+        """Did he say this folder, or point at it? The one that happens to be open is no answer to "the last thing I saved". What he says in another language is left to the brain."""
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "") or ""
+        said = f"{goal} {getattr(self.host, 'said', '') or ''}"
+        if not goal or tongue.code != "en" or POINTS.search(said):
+            return True
+        folder, h = self.recent_target(raw, window)
+        here = folder if h else (self.recent_here(window) or (0, ""))[1]
+        return not here or os.path.normcase(here) != os.path.normcase(folder) or folder.name.casefold() in said.casefold()
+
     @staticmethod
     def on_show():
         """The files of the folders that are open in File Explorer: [(its window, their names)]."""
@@ -3096,7 +3113,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         low = str(say or "").casefold()
         for h, names in self.on_show():
             if any(len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", low) for stem in (os.path.splitext(x)[0].casefold() for x in names)) and not BY_DATE.match(str(carry.view(h, 1).get("sort") or "")):
-                return 'nothing has looked at the dates yet, and the open folder is not sorted by them, so nobody knows which file is newest. Write {"do":"sys","act":"recent"} first, with "in" if he named a folder'
+                return 'nothing has looked at the dates yet, and the open folder is not sorted by them, so nobody knows which file is newest. Write {"do":"sys","act":"recent"} first, with "in" only if he named a folder or said "here"'
         return ""
 
     def do_find(self, step, window):
@@ -3127,7 +3144,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         asked = tongue.en(goal)
         dated = not terms and (not (kind or step.get("when")) or SAVED.search(asked))      # nothing but the date says which come first: that of the last change, as File Explorer has it
         changed = dict(changed_then=True) if (dated or step.get("when") and CHANGED.search(asked)) and not ARRIVED.search(asked) else {}
-        if terms and RECENT.search(asked.replace("\u2019", "'")) and not any(s.get("act") == "recent" for s in getattr(getattr(self.host, "terppilot", None), "steps", None) or ()):
+        if terms and self.wants_newest():
             told = " ".join((goal, asked, self.host.said or "")).casefold()
             if not any(x in told for x in terms) and any(all(x in name.casefold() for x in terms) for _, names in self.on_show() for name in names):        # that name was read off the screen
                 raise pc.Unmatched('he wants what is newest and did not say that name, and the order on the screen need not be that of the dates. Write act recent, then file "n":1')
@@ -3507,6 +3524,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             paths = []
         if not paths:
             raise Trouble("there is no such file in what I found; use find first")
+        if not made and self.wants_newest():      # an older list, and since then something else may have been saved
+            raise pc.Unmatched("he wants what is newest, and that list is from an earlier request. Write act recent first, then file with its new numbers")
         if not made and isinstance(self.found, pulse.Download):
             self.check_download(self.found)
         gone = [p for p in paths if not os.path.exists(p)]
@@ -3515,6 +3534,19 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
+        if how == "open" and len(paths) > 1:
+            if len(paths) > 8:
+                raise Trouble("I open eight files at once at most")
+            up, told = [], []
+            for p in paths:
+                if getattr(getattr(self.host, "terppilot", None), "halted", False):
+                    break
+                try:
+                    told.append(self.open(p, step.get("with")))
+                except (Trouble, OSError) as e:
+                    raise type(e)(f"{e}. Opened before that: {listed(up) or 'nothing'}") from e
+                up.append(os.path.basename(p))
+            return " ".join([f"Opened {listed(up) or 'nothing'}.", *filter(None, told)])
         if how == "open":
             return self.open(paths[0], step.get("with"))
         if how == "unzip":

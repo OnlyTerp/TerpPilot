@@ -105,13 +105,41 @@ class Changed(unittest.TestCase):
             self.assertEqual([Path(p).name for p in s.every if "page" in p], self.ORDER)
             self.assertEqual(sum(f"{n}. " in told for n in range(1, 20)), step.get("n", 5), told)
 
+    def test_the_folder_that_happens_to_be_open(self):
+        kit = self.docs / "kit"
+        with patch.object(system.System, "recent_here", return_value=(1, kit)), patch.object(system.System, "recent_window", side_effect=system.Trouble("this folder")):
+            for said, one in (("Bring up the last thing I saved", False), ("Can you pull up the last five files I modified?", False), ("what are the newest files here", True), ("newest in this folder", True), ("what is new in kit", True)):
+                for where in ("this", "kit"):
+                    if one:
+                        with self.assertRaisesRegex(system.Trouble, "this folder"):
+                            self.recent(said, **{"in": where})
+                    else:
+                        self.assertIn("all of them together", self.recent(said, **{"in": where})[0], (said, where))
+            with self.assertRaisesRegex(system.Trouble, "this folder"):          # another folder than the open one was the brain's reading of his words
+                self.recent("what did I just put there", **{"in": "documents"})
+
     def test_a_name_read_off_the_screen_is_not_the_newest(self):
         with patch.object(system.carry, "seen", return_value=[(1, str(self.docs / "kit"), [])]):
             told, s = self.find("Bring up the last thing I saved", words="page 09", open=True)
             self.assertIn("did not say that name", told)
             self.assertEqual(s.every, [])
+            s.found = s.every = [str(self.docs / "kit" / "page 09.txt")]          # found an hour ago, for another request
+            with self.assertRaisesRegex(system.Trouble, "earlier request"):
+                s.do_file(dict(do="sys", act="file", n=1, how="open"), None)
             for said in ("open the latest page 09", "open page 09"):
                 self.assertIn("page 09.txt", self.find(said, words="page 09")[0], said)
+
+    def test_three_files_are_three(self):
+        _, s = self.recent("open my three newest files")
+        opened = []
+        s.open = lambda path, app=None: opened.append(path)
+        s.host.terppilot.steps = [dict(do="sys", act="recent")]
+        told = s.do_file(dict(do="sys", act="file", n=[1, 2, 3], how="open"), None)
+        self.assertEqual(opened, s.every[:3])
+        self.assertTrue(all(Path(p).name in told for p in opened), told)
+        s.open = lambda path, app=None: opened.append(path) if path != s.every[1] else (_ for _ in ()).throw(system.Declined("the user said no, so it was not opened"))
+        with self.assertRaisesRegex(system.Declined, "Opened before that: " + Path(s.every[0]).name):
+            s.do_file(dict(do="sys", act="file", n=[1, 2, 3], how="open"), None)
 
     def test_an_answer_without_dates_is_no_answer(self):
         s = system.System.__new__(system.System)
