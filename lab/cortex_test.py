@@ -144,6 +144,19 @@ class VisionKitV2Tests(unittest.TestCase):
         self.assertLess(ray_ms, 5.0)
         self.assertLess(bfs_ms, 5.0)
 
+        # On Windows, verify native background HWND capture returns real non-black frame without stealing focus
+        if sys.platform == "win32":
+            import ctypes
+            hwnd = int(ctypes.windll.user32.GetForegroundWindow())
+            if hwnd:
+                cap = cortex.capture_window_bg(hwnd)
+                self.assertIsNotNone(cap, "Native Win32 background HWND capture failed")
+                assert cap is not None
+                arr, meta = cap
+                self.assertEqual(arr.ndim, 3)
+                self.assertGreater(float(arr.std()), 1.0, "Captured HWND frame was blank/solid")
+                print(f"[NATIVE WIN32 BG CAPTURE] hwnd={hwnd} size={meta['w']}x{meta['h']} time={meta['capture_ms']}ms std={arr.std():.1f}")
+
 
 class NonBlockingCortexRuntimeTests(unittest.TestCase):
     """Prove CortexRuntime keeps ticking at 40+ Hz WHILE System 2 thinks and hot-swaps state+code with 0 freeze."""

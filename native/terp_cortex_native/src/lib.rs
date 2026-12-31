@@ -412,3 +412,169 @@ pub unsafe extern "C" fn tp_grid_stats(
     }
     1
 }
+
+// ---- Native Win32 Background Window Capture (zero focus/mouse steal, works on occluded windows) ---
+
+#[cfg(windows)]
+mod win_bg_capture {
+    use core::ffi::c_void;
+    use core::slice;
+
+    type HWND = *mut c_void;
+    type HDC = *mut c_void;
+    type HBITMAP = *mut c_void;
+    type HGDIOBJ = *mut c_void;
+    type BOOL = i32;
+    type UINT = u32;
+    type DWORD = u32;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct RECT {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct BITMAPINFOHEADER {
+        bi_size: DWORD,
+        bi_width: i32,
+        bi_height: i32,
+        bi_planes: u16,
+        bi_bit_count: u16,
+        bi_compression: DWORD,
+        bi_size_image: DWORD,
+        bi_x_pels_per_meter: i32,
+        bi_y_pels_per_meter: i32,
+        bi_clr_used: DWORD,
+        bi_clr_important: DWORD,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct BITMAPINFO {
+        bmi_header: BITMAPINFOHEADER,
+        bmi_colors: [u32; 3],
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowRect(hwnd: HWND, lp_rect: *mut RECT) -> BOOL;
+        fn IsWindow(hwnd: HWND) -> BOOL;
+        fn GetDC(hwnd: HWND) -> HDC;
+        fn ReleaseDC(hwnd: HWND, hdc: HDC) -> i32;
+        fn PrintWindow(hwnd: HWND, hdc_blt: HDC, n_flags: UINT) -> BOOL;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateCompatibleDC(hdc: HDC) -> HDC;
+        fn DeleteDC(hdc: HDC) -> BOOL;
+        fn CreateCompatibleBitmap(hdc: HDC, cx: i32, cy: i32) -> HBITMAP;
+        fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
+        fn DeleteObject(ho: HGDIOBJ) -> BOOL;
+        fn GetDIBits(
+            hdc: HDC,
+            hbm: HBITMAP,
+            start: UINT,
+            c_lines: UINT,
+            lpv_bits: *mut c_void,
+            lpbmi: *mut BITMAPINFO,
+            usage: UINT,
+        ) -> i32;
+    }
+
+    /// Query window pixel dimensions `(w, h)` for any HWND without activating or focusing it.
+    #[no_mangle]
+    pub unsafe extern "C" fn tp_hwnd_size(hwnd_val: usize, out_w: *mut i32, out_h: *mut i32) -> i32 {
+        let hwnd = hwnd_val as HWND;
+        if hwnd.is_null() || IsWindow(hwnd) == 0 {
+            return 0;
+        }
+        let mut rc = RECT::default();
+        if GetWindowRect(hwnd, &mut rc) == 0 {
+            return 0;
+        }
+        let w = (rc.right - rc.left).max(0);
+        let h = (rc.bottom - rc.top).max(0);
+        if !out_w.is_null() { *out_w = w; }
+        if !out_h.is_null() { *out_h = h; }
+        if w > 0 && h > 0 { 1 } else { 0 }
+    }
+
+    /// Capture any background/occluded Windows HWND directly into caller's RGB24 buffer (`h * w * 3`)
+    /// using `PrintWindow(PW_RENDERFULLCONTENT)` + direct BGRA->RGB swizzle (0 focus/mouse steal!).
+    #[no_mangle]
+    pub unsafe extern "C" fn tp_capture_hwnd_rgb(
+        hwnd_val: usize,
+        out_rgb: *mut u8,
+        buf_h: i32,
+        buf_w: i32,
+    ) -> i32 {
+        let hwnd = hwnd_val as HWND;
+        if hwnd.is_null() || out_rgb.is_null() || buf_w <= 0 || buf_h <= 0 || IsWindow(hwnd) == 0 {
+            return 0;
+        }
+        let screen_dc = GetDC(core::ptr::null_mut());
+        if screen_dc.is_null() {
+            return 0;
+        }
+        let mem_dc = CreateCompatibleDC(screen_dc);
+        if mem_dc.is_null() {
+            ReleaseDC(core::ptr::null_mut(), screen_dc);
+            return 0;
+        }
+        let bmp = CreateCompatibleBitmap(screen_dc, buf_w, buf_h);
+        if bmp.is_null() {
+            DeleteDC(mem_dc);
+            ReleaseDC(core::ptr::null_mut(), screen_dc);
+            return 0;
+        }
+        let old = SelectObject(mem_dc, bmp);
+        // PW_RENDERFULLCONTENT = 2 (captures DirectComposition / Electron / Chrome / GPU windows cleanly)
+        let mut ok = PrintWindow(hwnd, mem_dc, 2);
+        if ok == 0 {
+            ok = PrintWindow(hwnd, mem_dc, 0);
+        }
+        let mut wrote = 0i32;
+        if ok != 0 {
+            let npix = (buf_w as usize) * (buf_h as usize);
+            let mut bgra = vec![0u8; npix * 4];
+            let mut bmi = BITMAPINFO::default();
+            bmi.bmi_header.bi_size = core::mem::size_of::<BITMAPINFOHEADER>() as DWORD;
+            bmi.bmi_header.bi_width = buf_w;
+            bmi.bmi_header.bi_height = -buf_h; // top-down DIB
+            bmi.bmi_header.bi_planes = 1;
+            bmi.bmi_header.bi_bit_count = 32;
+            bmi.bmi_header.bi_compression = 0; // BI_RGB
+            let lines = GetDIBits(
+                mem_dc,
+                bmp,
+                0,
+                buf_h as UINT,
+                bgra.as_mut_ptr() as *mut c_void,
+                &mut bmi,
+                0,
+            );
+            if lines > 0 {
+                let rgb = slice::from_raw_parts_mut(out_rgb, npix * 3);
+                for i in 0..npix {
+                    let s = i * 4;
+                    let d = i * 3;
+                    rgb[d] = bgra[s + 2];
+                    rgb[d + 1] = bgra[s + 1];
+                    rgb[d + 2] = bgra[s];
+                }
+                wrote = 1;
+            }
+        }
+        SelectObject(mem_dc, old);
+        DeleteObject(bmp);
+        DeleteDC(mem_dc);
+        ReleaseDC(core::ptr::null_mut(), screen_dc);
+        wrote
+    }
+}

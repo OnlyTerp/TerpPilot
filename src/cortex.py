@@ -102,6 +102,14 @@ def _load_native_lib() -> ctypes.CDLL | None:
                     ctypes.c_int32, ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p,
                 ]
                 lib.tp_grid_stats.restype = ctypes.c_int32
+                if sys.platform == "win32":
+                    try:
+                        lib.tp_hwnd_size.argtypes = [ctypes.c_size_t, ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_int32)]
+                        lib.tp_hwnd_size.restype = ctypes.c_int32
+                        lib.tp_capture_hwnd_rgb.argtypes = [ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32]
+                        lib.tp_capture_hwnd_rgb.restype = ctypes.c_int32
+                    except Exception:
+                        pass
                 return lib
             except Exception:
                 return None
@@ -280,6 +288,25 @@ def native_grid_stats(
     if not ok:
         return None
     return {"mean_rgb": means, "std": stds}
+
+
+def capture_window_bg(hwnd: int) -> tuple[np.ndarray, dict[str, Any]] | None:
+    """Capture any background/occluded Windows HWND directly into RGB uint8 numpy array (<10 ms, 0 focus steal)."""
+    if _NATIVE is None or sys.platform != "win32" or not hasattr(_NATIVE, "tp_capture_hwnd_rgb"):
+        return None
+    t0 = time.perf_counter()
+    w = ctypes.c_int32(0)
+    h = ctypes.c_int32(0)
+    if not _NATIVE.tp_hwnd_size(int(hwnd), ctypes.byref(w), ctypes.byref(h)):
+        return None
+    ww, hh = int(w.value), int(h.value)
+    if ww <= 0 or hh <= 0 or ww * hh > 16_000_000:
+        return None
+    buf = np.empty((hh, ww, 3), dtype=np.uint8)
+    ok = _NATIVE.tp_capture_hwnd_rgb(int(hwnd), buf.ctypes.data, hh, ww)
+    if not ok:
+        return None
+    return buf, {"source": "win32_bg", "hwnd": int(hwnd), "w": ww, "h": hh, "capture_ms": round((time.perf_counter() - t0) * 1000, 1)}
 
 
 # ---- 1. Incremental Streaming Token-to-Action Parser ---------------------------------------------
