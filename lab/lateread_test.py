@@ -60,7 +60,7 @@ class ClockProgram(Local):
         if leaving.last_look(cancelled):
             raise ConnectError("Stopped, so nothing was sent.")
         got = make()
-        self.clock_events.append((time.perf_counter(), self.app, text))
+        self.clock_events.append((time.perf_counter(), self.name, text))
         return got
 
     def new(self, text, *, cancelled, **opts):
