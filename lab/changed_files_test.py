@@ -141,6 +141,19 @@ class Changed(unittest.TestCase):
             s.host.said = s.host.terppilot.goal = "What was the last thing I saved?"
             self.assertIn("Found files", s.around())           # once this request has looked, the list is its own
 
+    def test_what_is_new_elsewhere_is_no_question_of_dates(self):
+        _, s = self.recent("what are my newest files")
+        opened = []
+        s.open = lambda path, app=None: opened.append(path)
+        for said, his in (("What is new in my mail? Open the file from it", False), ("Read me the latest message and open that file", False), ("what's new on this page", False), ("open the last email", False),
+                          ("What is new?", True), ("open the latest pdf", True), ("open the newest file from my mail", True), ("what\u2019s new in my downloads", True), ("the last file I got by mail", True)):
+            s.host.said = s.host.terppilot.goal = said
+            self.assertEqual(s.wants_newest(), his, said)
+            opened.clear()
+            if not his:
+                s.do_file(dict(do="sys", act="file", n=1, how="open"), None)
+                self.assertEqual(opened, s.every[:1], said)
+
     def test_three_files_are_three(self):
         _, s = self.recent("open my three newest files")
         opened = []

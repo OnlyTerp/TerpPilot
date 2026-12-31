@@ -83,7 +83,7 @@ def one_of_them():
     """What he hears when it was a single one: no "1 files"."""
     import media, obs, workers
     with zipfile.ZipFile(OUT / "single.zip", "w") as z: z.writestr("a.txt", "a")
-    s = system.System.__new__(system.System); s.found, s.fresh, s.files, s.newer = [str(OUT / "single.zip")], 0, Fake(dirty=set()), lambda: None
+    s = system.System.__new__(system.System); s.host = Fake(); s.found, s.fresh, s.files, s.newer = [str(OUT / "single.zip")], 0, Fake(dirty=set()), lambda: None
     zipped = s.do_file(dict(how="unzip"), None)
     m = media.Media.__new__(media.Media); m.swap = lambda *a: None; m.keep = lambda: None; m.kept = dict(renames=[[(str(OUT / "old.mp4"), str(put("new.mp4")))], [(str(OUT / "old.mp4"), str(put("new.mp4"))), (str(OUT / "b.mp4"), str(OUT / "not there.mp4"))]])
     named = [m.do_undo({}, None) for _ in range(2)]

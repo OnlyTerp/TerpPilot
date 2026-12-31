@@ -202,7 +202,7 @@ def offline():
         l.brain.answers[:] = answers; l.brain.asked.clear(); did.clear(); return l.run(goal, view, desktop=desk)
     did, desk = [], Fake(describe=lambda w: "", current=lambda: view, more=None)
     l = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Script(), lambda *a: False)
-    l.host, l.pointed, l.reflex = H, lambda g: "", lambda *a, **k: None
+    l.host, l.pointed, l.reflex, l.undated = H, lambda g: "", lambda *a, **k: None, lambda *a: ""          # H holds the classes of the parts and not the parts, so nobody can be asked about dates
     def serve(step, w):
         if failing: raise pilot.Stop(failing.pop())
         did.append(step); l.steps.append(dict(step, ms=1)); l.served += 1

@@ -184,7 +184,7 @@ async def case(kind):
     s.opened = s.counted = time.monotonic() - 80
     s.call = s.wake_generation = 1
     s.ringing = False
-    s.speech_cut = 0
+    s.speech_cut = s.transcript_revision = 0
     s.logs = Path(tmp) / kind
     s.host = NS(stop=noop, addons={})
     s.terppilot = NS(serving=None, brain=None, roll=NS(stop=noop), halted=False, been=['saved'])

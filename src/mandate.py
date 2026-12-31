@@ -38,6 +38,7 @@ NEW = {
     "hub": {LOOK: "news why review", OWN: "close hand merge notes"},
     "chore": {OWN: "paperwork"},
     "loop": {"loop": "back stop cancel"},
+    "sys": {LOOK: "recent"},
     "agent": {LOOK: "project unsure", "send": "ask send new compare brief"},
     "jobs": {LOOK: "list _"},
 }
