@@ -168,7 +168,7 @@ def renamed(edit, request, text, line=None, bounded=False):
         return NAMES if edit is None and call and re.search(rf'(?<!\w){call[1]}(?!\w)', text) else edit
     old, new, say = edit
     at = text.find(old)                         # its ends can stand within a word: rows and entries end with the same letter
-    left, right = re.search(r'\w*$', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
+    left, right = re.search(r'\w*\Z', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
     old, new = left + old + right, left + new + right
     at -= len(left)
     pair, hit, inside = swapped(old, new), call or TO.match(request, begins), one_function(text, request)
