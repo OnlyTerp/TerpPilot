@@ -7939,7 +7939,7 @@ class TerpPilot:
                     return finish("unproven", gap[1])
             if kind in ("fail", "ask", "answer") and not trouble and local and calls == 1 and not re.search(r"\balready\b", str(ending.get("say"))) and not (self.steps or acted or self.told or game or mode or went or begun or source or self.drafts) and (done := self.after_all(goal, str(ending.get("say") or ""), start, desktop)):
                 return dict(done, calls=calls)
-            if (kind in ("fail", "ask", "think", "answer") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+            if (kind in ("fail", "ask", "think", "answer") and not trouble and local and calls < turns and "look first" not in self.warned and not (kind == "think" and "think" in self.warned) and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
                 sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other

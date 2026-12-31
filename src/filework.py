@@ -129,6 +129,7 @@ A long file comes in parts: each says how much is missing and gives the step for
 {"do":"file","act":"count","path":"Documents/orders.csv","where":{"Status":"open","Amount":">100"},"sum":"Amount","by":"Region"}  a table (csv, xlsx, ods, json). Then look: the answer comes next turn.'''
 
     def __init__(self, host):
+        self.clean = set()                          # the texts in which nothing private was found, by length and hash
         self.parts = {}                             # of a file that was read: its bytes, how long its text is, and which letters of it the brain has had
         self.host, self.seen, self.made = host, {}, None         # what was read of a file, so that nothing is written over something nobody has looked at; what the jobs made, see ownwork.py
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
@@ -260,8 +261,10 @@ A long file comes in parts: each says how much is missing and gives the step for
         if not code:
             raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
         text = raw.decode(code)
-        if termflow.private(text):
+        same = len(raw), hash(raw), frozenset(privacy.typed | privacy.mine())          # looking through some 20 MB takes seconds, and one job reads and counts the same file again and again
+        if same not in self.clean and termflow.private(text):
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
+        self.clean.add(same)
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
