@@ -1,5 +1,6 @@
 package terp.core
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -61,6 +62,52 @@ class DescribeTest {
             assertFalse(Describe.proved(listOf(check), after, after))
             assertFalse(Describe.proved(listOf(check), before, after.copy(partial = true)))
         }
+    }
+
+    @Test fun `only fresh destination text or an address can prove a result in another window`() {
+        val shows = Step("shows" to "Saved")
+        val address = Step("address" to "/watch")
+        val local = listOf(Step("id" to 2, "value" to "Mia"), Step("id" to 3, "selected" to true),
+            Step("changed" to 2), Step("changed" to 0), Step("gone" to "Draft"))
+        for (page in listOf(after.copy(pack = "example.mail"), after.copy(key = before.key + 1))) {
+            for (check in local) {
+                assertFalse(check.toString(), Describe.proved(listOf(check), before, page))
+                assertFalse(check.toString(), Describe.proved(listOf(shows, check), before, page))
+            }
+            assertFalse(Describe.proved(listOf(Step("id" to 2, "shows" to "Saved")), before, page))
+            assertTrue(Describe.proved(listOf(shows), before, page))
+            assertTrue(Describe.proved(listOf(address), before, page))
+            assertFalse(Describe.proved(listOf(shows, address), after, page))
+        }
+        // A new URL in the same window still permits a row check.
+        for (check in local) assertTrue(check.toString(), Describe.proved(listOf(address, check), before, after))
+    }
+
+    @Test fun `a press opening another app cannot be proved by its recycled row number`() = runBlocking {
+        val phone = FakePhone(listOf(Row(1, Kind.BUTTON, "Next"))).apply {
+            onPress = {
+                pack = "example.mail"
+                app = "Mail"
+                title = app
+                key++
+                rows = listOf(Row(1, Kind.CHECKBOX, "Star", selected = true))
+            }
+        }
+        val planner = object : Brain {
+            override val name = "Prepared"
+            override val room = 9000
+            override fun fresh() {}
+            val replies = listOf(
+                """{"do":"click","id":1}{"do":"done","expect":[{"id":1,"selected":true}]}""",
+                """{"do":"fail","say":"I could not confirm it."}"""
+            ).iterator()
+            override suspend fun ask(text: String, picture: ByteArray?, onText: (String) -> Unit) = replies.next().also(onText)
+        }
+        val events = mutableListOf<Event>()
+        val result = Pilot(phone, phone, { planner }, { null }, { false }, { events += it }).run("Go on")
+        assertEquals(Status.FAIL, result.status)
+        assertTrue(events.any { it is Event.Repair })
+        assertEquals(listOf("press Next"), phone.did)
     }
 
     @Test fun `a false or malformed companion check cannot be ignored`() {
