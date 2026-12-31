@@ -190,6 +190,9 @@ def look(folder, args):
         try:
             text, _ = g.ask(str(repo), args, off)
         except look_.Cannot:
+            if args[0] == 'grep':
+                g.ask(str(repo), ['rev-parse', 'HEAD'], off)            # Git itself works here, so it ended with 1 because no line has that in it
+                return ['No line has that in it.']
             if args[0] != 'config':
                 raise
             return [f'{args[-1]} is not set.']
