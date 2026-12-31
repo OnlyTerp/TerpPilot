@@ -73,6 +73,8 @@ def path_of(text):
 
 def spoken_path(text):
     """The same separators for inferring a destination and checking a supplied one."""
+    if re.match(rf'(?i)(?:{USUAL}) *[/\\]', text):
+        return re.sub(r' *[/\\] *', '/', text)
     if re.match(rf'(?i)(?:{USUAL}) (?:forward |back ?)?slash ', text):
         return re.sub(r'(?i) (?:forward |back ?)?slash ', '/', text)
     return text
