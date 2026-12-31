@@ -313,7 +313,6 @@ ACTIONS = {"click", "set", "menu", "key", "point", "scroll", "type"}
 SWITCHES = {"CheckBox", "RadioButton", "Button", "MenuItem"}
 HOST = {"pc", "timer", "remember", "forget", "feedback", "undo"}        # done and read back by this program
 # What these tell comes from pages that everybody can read
-OF_HIS = {"file", "papers", "mail", "chat", "inbox", "pdf", "cells", "doc", "gsheet", "gdoc", "openfile", "agent", "tool", "callnotes", "obsidian"}
 OF_THE_WEB = {"gather", "results", "sift", "trail", "sitesearch", "checkout", "weather", "web", "listen", "undo", "wait", "look", "window", "tab", "open", "go", "pc", "timer"}
 KEEPS = dict(remember="Remember", feedback="Write down for whoever builds me")         # what is asked here. Lists, notes and routines ask for themselves
 FRAME = {"TitleBar", "MenuBar"}
@@ -3016,17 +3015,6 @@ class TerpPilot:
         named = known or any(len(x) > 3 and x in disguise.flat(spoken) for x in site[-2:-1])         # "hugging face"
         front = site[-2] if len(site) > 1 and "-" in site[-2] else ""          # "nqnxubzr-lamps.example"
         return (disguise.odd(f"{text} {front}", spoken) if not named else []) or (new if disguise.told(parts.hostname, seen) and (len(new) > 1 and not known or any(re.search(r"\d", x) for x in new)) else [])
-
-    def unsaid(self, url):
-        """What in an address that nobody showed is neither his word nor a usual one: a long number, or any of it when this job has been in his files, his mail or his clipboard. No step has to have told it: a brain sees more than that."""
-        parts = disguise.split(url)
-        text = " ".join([v or k for k, v in parse_qsl(parts.query, True)] + [unquote(parts.path), unquote(parts.fragment)] + (parts.hostname or "").split(".")[:-2])
-        said = {*re.findall(r"\w+", self.spoken.casefold()), *re.findall(r"\w+", " ".join(words.numbers(self.spoken)).casefold())}
-        new = [x for x in dict.fromkeys(re.findall(r"[^\W_]+", text.casefold())) if x not in said and x not in words.SMALL and x not in ("www", "search", "results", "home", "watch", "index", "html", "questions", "wiki", "en")]
-        digits = [x for x in new if re.search(r"\d{4,}", x) and not re.fullmatch(r"(?:19|20)\d\d", x) and x not in "".join(re.findall(r"\d", self.spoken))]
-        his = any(s.get("do") in OF_HIS or s.get("do") == "sys" and s.get("act") in ("find", "read", "clipboard", "file") for s in self.steps)
-        named = KNOWN.search(parts.hostname or "") or envelope.names_site(parts.hostname or "", self.spoken)
-        return new if any(len(x) > 6 for x in digits) or his and (digits or len(new) > 2 and not named) else []
 
     def lifts(self, step):
         """What this step would carry out of a private window of a browser: all it says, if words of it stand there that he did not say. Otherwise nothing."""
@@ -7975,8 +7963,6 @@ class TerpPilot:
                             url = disguise.usual(url)
                             return [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
                         new = carried(url)
-                        if not new and not self.guest and not self.was_there(url) and (url.partition("//")[2] or url).rstrip("/") not in "\n".join([seen, *(t for _, t in self.brought)]):
-                            new = self.unsaid(url)
                         if new and not self.guest and (own := self.own_search(url, goal)) and not carried(own):      # what it put into the search itself stays out of it, and then there is nothing to ask
                             self.emit("repair", why="searched with his own words alone")
                             url, new, ending = own, [], dict(ending, url=own)
