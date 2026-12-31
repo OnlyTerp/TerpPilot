@@ -563,6 +563,8 @@ class Gives(ledger_test.Lab):
         ("which of the deposits in my sheet are late", "answer", "I can't see the deposits in this window. Open the sheet and I'll take a look.", "deposits.ods"),
         ("Tag the last commit of the pond world as v1.0", "fail", "This window is an email inbox, so I can't tag a commit here.", "pond_world"),
         ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
+        ("In the pond world project, delete the branch old-frog, that one is merged.", "ask", "The window in front is a blank new tab, not the pond world project. Which repository or project page should I open?", "pond_world"),
+        ("In the pond world project, delete the branch old-frog, I think it is merged.", "think", "", "pond_world"),
         ("Put page numbers into the fee letter", "ask", "I don't see a fee letter open. Which document do you mean, and is it open anywhere?", "fee_letter.odt"),
         ("Crop the lighthouse photo to a square and save it", "think", "", "lighthouse.png"),
         ("The deposits have the wrong total, it should be 312, fix it", "fail", "I can't fix the deposits: the only thing I can see is an invoice from the water company in this window.", "deposits.ods"),
@@ -606,6 +608,17 @@ class Gives(ledger_test.Lab):
         self.assertIn("deposits.ods", prompts[1])                               # nothing to think about in the window in front
         for goal, needs in (("compare the two flats on this page and tell me which one is cheaper for a family of four", "window"), ("Fill in the Owed column in my deposits sheet from what the web says, then save it there", "web")):
             self.assertEqual(len(self.looks(goal, [dict(do="think", needs=needs)])[1]), 1, goal)
+
+    def test_his_papers_hold_no_log(self):
+        """Asked for the slowest line of a log it looked through his papers only, where no log is, and asked where the file lies."""
+        say = dict(do="ask", say="I couldn't find door.log in your files. Where is it, or can you open it so I can read it?")
+        def back(file, step):
+            p = SimpleNamespace(goal=f"Which visit in {file} took the longest?", steps=[step], inner=None, guest=None, read_up=("", "", set()),
+                                      host=SimpleNamespace(addons=dict(system=SimpleNamespace(look_for=lambda words: ([f"C:/Users/x/Documents/{file}"], True)))))
+            return onejob.look_first(say, p)
+        self.assertIn("door.log", back("door.log", dict(do="papers", ask="the longest visit")))
+        self.assertEqual(back("door.csv", dict(do="papers", ask="the longest visit")), "")
+        self.assertEqual(back("door.log", dict(do="sys", act="find", words="door")), "")
 
     def test_no_look_for_what_no_folder_can_tell(self):
         for goal, do, say in (("send the deposits sheet to Anna", "ask", "Which Anna do you mean?"), ("send the deposits sheet to Anna", "fail", "I can't see her e-mail address."), ("open my deposits", "fail", "Sign in first, then ask me again."),

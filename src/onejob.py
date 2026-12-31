@@ -241,12 +241,13 @@ PAUSE = re.compile(r"(?i)\b(?:ask me|check with me|wait for (?:me|my)|(?:stop|pa
 DECISION = re.compile(r"(?i)\b(?:send|publish|post|push|merg|delet|remov|replac|overwrit|pay|buy|install|upload|submit|discard|recipient|address|contact|approv)\w*\b|@|"
                       r"\b(?:who|whom|whose|sign in|log in|(?:found|there are|i see|i have) (?:two|both|several|multiple|[2-9])|(?:open|use|choose|pick|switch to) (?:another|a different))\b")
 WHERE = re.compile(r"(?i)\b(?:where|which|what)\b[^?.]{0,60}\b(?:folder|file|path|project|place|directory|repo\w*|document|sheet)\b|\b(?:path|folder)\b[^?.]{0,40}\?|\bbring\b[^?.]{0,60}\b(?:front|window)\b|\bopen (?:it|that|the \w+)\b[^?.]{0,60}\b(?:first|and leave|so (?:that )?i)\b")
-ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
+ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|(?<!\.)log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
 
 
 # "I can't find a deposits sheet open. Open the spreadsheet and ask me again": it could have looked for it
 OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
 THING = re.compile(r"(?i)\b(?:files?|csv|tsv|ics|levels?|posters?|labels?|timesheets?|columns?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
+WEB = re.compile(r"(?i)\b(?:tabs?|page|site|website)\b")
 PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
 
 
@@ -268,13 +269,17 @@ def look_first(ending, pilot):
     """For any order: it wants to end because it does not see a file, a folder or the program for it, and has not looked. Never for persons, secrets or signing in.
     Then it is looked for here, once, and it goes back with what lies there. Whoever only says that this window is the wrong one, or asks for the program, goes back only when something lies there."""
     say, git = str(ending.get("say") or ""), bool(GIT.search(pilot.goal))
-    if ending["do"] not in ("fail", "ask", "think", "answer") or getattr(pilot.inner, "status", "") == "declined" or ONLY_HIS.search(say) or any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "count", "file", None) for s in pilot.steps):
+    import papers
+    names = [m[0].rpartition(".")[2].casefold() for m in FILE.finditer(pilot.goal)]
+    blind = bool(names) and not any(x in papers.KINDS for x in names)          # his papers hold no log and no code, so not to find it there says nothing
+    if ending["do"] not in ("fail", "ask", "think", "answer") or getattr(pilot.inner, "status", "") == "declined" or ONLY_HIS.search(say) or any(s.get("do") in ("sys", "file", "pick") + ("papers",) * (not blind) and s.get("act") in ("find", "list", "read", "count", "file", None) for s in pilot.steps):
         return ""
     job = several(pilot.goal)
     if job and (PAUSE.search(pilot.goal) or ending["do"] == "ask" and (DECISION.search(say) or WHETHER.search(say))):          # let not_yet handle "shall I bring that window to the front?"
         return ""
     about = git or bool(THING.search(f"{say} {pilot.goal}"))
-    asks = about and not PERSON.search(say) and bool(OPEN_IT.search(say) or WHERE.search(say) or job and re.search(r"(?i)\bwhere (?:is it|are they)\b", say))
+    who = PERSON.search(WEB.sub("", say) if THING.search(say) and not WEB.search(pilot.goal) else say)          # "which repository or project page should I open?": the page is its own idea
+    asks = about and not who and bool(OPEN_IT.search(say) or WHERE.search(say) or job and re.search(r"(?i)\bwhere (?:is it|are they)\b", say))
     if ending["do"] == "answer":                # "I can't see the weather app in this window, open it" is no answer
         asks, may = False, bool(HERE.search(say)) and bool(CANNOT.search(say))
     elif ending["do"] == "fail":
