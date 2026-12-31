@@ -77,6 +77,8 @@ VIEWS = {"n", "t", "home", "z", "space"} | {f"shift+{x}" for x in ("z", "left", 
 def only_shows(step):
     """Do these keys change nothing but how the scene is shown?"""
     words = str(step.get("keys") or "").casefold().split()
+    if step.get("click") and not words:             # another page of the properties shows something else and changes nothing
+        return bool(re.search(r"(?i)\btab\b", str(step["click"]))) and not FILES.search(str(step["click"])) and not TAKES_AWAY.search(str(step["click"]))
     return bool(words) and step.get("id") is None and step.get("at") is None and all(x in VIEWS or x in PADS or x == "numpad/" for x in words)
 
 

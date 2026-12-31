@@ -64,6 +64,10 @@ class Rows(unittest.TestCase):
     def test_what_only_shows(self):
         for row in ('shift+z', 'numpad7', 'numpad0', 'n', 'space'):
             self.assertTrue(scenekeys.only_shows(dict(keys=row)), row)
+        self.assertTrue(scenekeys.only_shows(dict(click='the world tab', at=[1070, 500])))
+        for click in ('the camera icon in the row of Light', 'the tab that deletes it', 'Save tab'):
+            self.assertFalse(scenekeys.only_shows(dict(click=click, at=[1, 1])), click)
+        self.assertFalse(scenekeys.only_shows(dict(click='the material tab', at=[1, 1], keys='x enter')))
         for row in ('', 's 2 enter', 'x enter', 'shift+z x enter', 'tab', 'h', 'f3 "delete" enter'):
             self.assertFalse(scenekeys.only_shows(dict(keys=row)), row)
 
