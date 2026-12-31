@@ -222,6 +222,17 @@ class Typed(unittest.TestCase):
         r = e.put(self.NEW)
         self.assertEqual((r['ok'], r['text']), (False, codeput.LEFT))
 
+    def test_a_refused_key_is_told_as_that(self):
+        e = Editor(SCRIPT, len(SCRIPT))
+
+        def held(keys):
+            raise pilot.Stop('he is holding shift, ctrl or alt in this browser right now, so this was not pressed')
+        e.window.chord = held
+        r = e.put('a = (1)')
+        self.assertFalse(r['ok'])
+        self.assertIn('he is holding', r['text'])
+        self.assertEqual(e.text, SCRIPT)
+
     def test_no_text_there(self):
         e = Editor(SCRIPT, 13, words=False)
         self.assertIsNone(e.put(self.NEW))

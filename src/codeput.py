@@ -197,8 +197,8 @@ def put(me, window, text):
                 if got is None:
                     return None
             loose = False
-        except pc.Trouble:
-            return None
+        except pc.Trouble as e:
+            return answer(f"nothing was typed, because {str(e).removeprefix('nothing was typed, because ')}")       # a key that he holds, say. Not: no cursor
         try:
             has = checked(put_in)
             if has is not None and has.endswith(text):
