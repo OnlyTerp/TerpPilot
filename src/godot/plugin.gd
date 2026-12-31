@@ -27,12 +27,21 @@ func _enter_tree() -> void:
 		if f.ends_with(".say") or f.ends_with(".tmp"):
 			DirAccess.remove_absolute(PLACE + f)
 	DirAccess.remove_absolute(here + ".ask")
-	_write(here + ".here", {version = 1, pid = OS.get_process_id()})
+	do_version({})
 	for d in EditorInterface.get_base_control().find_children("*", "ScriptEditorDebugger", true, false):
 		if d.has_signal("breaked") and d.has_signal("stack_dump"):
 			d.connect("breaked", _broke.bind(d))
 			d.connect("stack_dump", _stack.bind(d))
 			d.connect("started", _begun.bind(d))
+
+
+# A live script reload does not call _enter_tree again. Identify the code
+# actually running, not the file another process just put on disk.
+func do_version(_a: Dictionary) -> Dictionary:
+	var source: String = get_script().get_source_code()
+	var stamp := {digest = source.replace("\r\n", "\n").sha256_text(), pid = OS.get_process_id()}
+	_write(here + ".here", stamp)
+	return stamp
 
 
 func _exit_tree() -> void:

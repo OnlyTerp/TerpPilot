@@ -87,6 +87,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Godot can update an older helper with your permission without closing the scene. Select a 2D character and try this: "I need a sprite and a collision shape on this."
 - A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
 - Before saying a button is missing, TerpPilot looks beyond the visible part of the window and puts a list it moved back where it was.
 - In an open Impress presentation, try this: "Add a slide called Next steps at the end, then export the whole deck as Review.pdf in Documents." Not yet tried in PowerPoint.

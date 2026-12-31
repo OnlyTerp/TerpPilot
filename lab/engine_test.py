@@ -33,7 +33,9 @@ class Godot:
     key_location = True
 
     def __init__(self):
-        self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); (self.box / f"{self.PID}.here").write_text("{}"); self.over = False
+        self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); self.over = False
+        self.marker = self.box / f"{self.PID}.here"
+        self.on_version({})
         body = lambda x, y, layer, mask: dict(position=P("position", [x, y], 5), scale=P("scale", [1.0, 1.0], 5), visible=P("visible", True, 1), modulate=P("modulate", [1, 1, 1, 1], 20), rotation=P("rotation", 0.0, 3), collision_mask=P("collision_mask", mask, 2), collision_layer=P("collision_layer", layer, 2))
         self.nodes = {".": dict(kind="Node2D", v={}), "Player": dict(kind="CharacterBody2D", script="res://scripts/player.gd", v=body(100, 280, 2, 1) | dict(speed=P("speed", 220.0, 3, own=True), jump_velocity=P("jump_velocity", -400.0, 3, own=True))),
                       "Player/Sprite2D": dict(kind="Sprite2D", v={}), "Player/CollisionShape2D": dict(kind="CollisionShape2D", v={}, shape="RectangleShape2D", off=False), "Enemy": dict(kind="CharacterBody2D", script="res://scripts/enemy.gd", v=body(420, 280, 4, 1) | dict(speed=P("speed", 60.0, 3, own=True))),
@@ -51,6 +53,10 @@ class Godot:
             self.asked.append(d); out = getattr(self, "on_" + d["act"], lambda d: dict(wrong="this helper is too old for that"))(d); new = self.box / "tmp"; new.write_text(json.dumps(out)); os.replace(new, self.box / f"{d['id']}.say")
 
     def did(self, back, **more): self.steps.append(back); return dict(history=1, step=len(self.steps), **more)
+    def on_version(self, d):
+        version = dict(pid=self.PID, digest=engine.helper_digest())
+        self.marker.write_text(json.dumps(version))
+        return version
     def on_look(self, d):
         nodes = []
         for path, n in self.nodes.items():
@@ -794,14 +800,37 @@ started = engine.Editor("godot", other, "godot.exe", Godot.PID)
 started.box = god.box
 def restart(argv, **opts):
     if engine.PLUGIN not in engine.read(other / "project.godot"): raise AssertionError("restart without the helper")
-    (god.box / f"{Godot.PID}.here").write_text("{}")
+    god.on_version({})
 yes[0] = True
 with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=prior), patch.object(engine.psutil, "pid_exists", return_value=False), patch.object(engine.subprocess, "Popen", restart):
     E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
 check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 funcs = re.findall(r"(?m)^(?:static )?func (\w+)", engine.HELPER.read_text("utf-8")); check("Godot refuses a script with the same function twice", len(funcs) == len(set(funcs)) > 20, sorted(f for f in set(funcs) if funcs.count(f) > 1))
-check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
-check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
+check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|set_source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
+# A live editor from an earlier release still has the old mailbox and a previous install answer.
+plugin = other / "addons/terppilot/plugin.gd"
+old_helper = b"@tool\nextends EditorPlugin\n## TerpPilot's helper\n"
+plugin.write_bytes(old_helper)
+god.marker.write_text(json.dumps(dict(pid=Godot.PID, version=1)))
+cards.clear()
+def renew_camera():
+    return tried(E.serve, step=dict(do="engine", act="add", kind="camera", name="My camera", to="root"), window=front)
+with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=started):
+    def changed(*args):
+        plugin.write_bytes(old_helper + b"# my change\n")
+        return True
+    with patch.object(host, "approve", changed):
+        why = renew_camera()
+    check("a changed helper is neither replaced nor used", isinstance(why, pc.Trouble) and plugin.read_bytes().endswith(b"# my change\n") and "MyCamera" not in god.nodes, why)
+    plugin.write_bytes(old_helper)
+    why = renew_camera()
+    check("a single update question and the original edit in the open scene", len(cards) == 1 and "Update" in cards[0] and "MyCamera" in god.nodes and "NewView" in god.nodes and plugin.read_bytes() == engine.HELPER.read_bytes(), (cards, why))
+    god.marker.write_text("unknown")
+    plugin.write_bytes(old_helper)
+    yes[0] = False
+    why = renew_camera()
+    again = renew_camera()
+    check("declining a helper update leaves it alone across requests", isinstance(why, pc.Declined) and isinstance(again, pc.Unmatched) and len(cards) == 2 and plugin.read_bytes() == old_helper and "MyCamera2" not in god.nodes, (cards, why, again))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")
 (log / "Editor.log").write_text("Refreshing\nNullReferenceException: Object reference not set to an instance of an object\n  at Enemy.Update () [0x00000] in <0>:0 \n  at Enemy.Update () (at Assets/Scripts/Enemy.cs:31)\n\nAssets/Scripts/Door.cs(12,9): error CS0103: The name 'opn' does not exist in the current context\n\n", "utf-8")
