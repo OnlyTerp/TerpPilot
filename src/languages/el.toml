@@ -746,6 +746,7 @@ blank = "κενό"
 "I could not see whether the step before that worked" = "Δεν μπόρεσα να δω αν πέτυχε το προηγούμενο βήμα"
 
 [el.cards]
+"Write this page and open it in your browser" = "Δημιουργία αυτής της σελίδας και άνοιγμά της στο πρόγραμμα περιήγησής σου"
 "The page and your words go to {}" = "Η σελίδα και τα λόγια σου πηγαίνουν στο {}"
 "Nothing leaves this PC" = "Τίποτα δεν φεύγει από αυτόν τον υπολογιστή"
 "Make a small game in a new folder and start it in your browser" = "Να μπει ένα μικρό παιχνίδι σε νέο φάκελο και να ανοίξει στον browser σου"
@@ -1123,6 +1124,7 @@ blank = "κενό"
 "Take a step out of {}" = "Αφαίρεση ενός βήματος από {}"
 
 [el.about]
+"I could not read all receivers. {}" = "Δεν μπόρεσα να διαβάσω όλους τους παραλήπτες. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Αποθήκευση αυτού του σεναρίου εισόδου στο έργο και σύνδεση μόνο με το νέο μοντέλο:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Αποθήκευση αυτού του σεναρίου εισόδου στο έργο και σύνδεση μόνο με το νέο μοντέλο"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Αντιγραφή της αποθηκευμένης σκηνής με τους ίδιους εξωτερικούς πόρους και άνοιγμα του αντιγράφου"

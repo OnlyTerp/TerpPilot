@@ -768,6 +768,7 @@ blank = "praznina"
 "I could not see whether the step before that worked" = "Ne vidi se je li prethodni korak uspio"
 
 [hr.cards]
+"Write this page and open it in your browser" = "Napisati ovu stranicu i otvoriti je u tvojem pregledniku"
 "The page and your words go to {}" = "Stranica i tvoje riječi idu na {}"
 "Nothing leaves this PC" = "Ništa ne napušta ovo računalo"
 "Make a small game in a new folder and start it in your browser" = "Staviti malu igru u novu mapu i pokrenuti je u pregledniku"
@@ -1145,6 +1146,7 @@ blank = "praznina"
 "Take a step out of {}" = "Izbaciti korak iz {}"
 
 [hr.about]
+"I could not read all receivers. {}" = "Nisam mogao pročitati sve primatelje. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Spremiti ovu ulaznu skriptu u projekt i priložiti je samo novom modelu:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Spremiti ovu ulaznu skriptu u projekt i priložiti je samo novom modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopirati spremljenu scenu s istim vanjskim resursima i otvoriti kopiju"

@@ -755,6 +755,7 @@ blank = "boşluk"
 "I could not see whether the step before that worked" = "Önceki adımın işe yarayıp yaramadığını göremedim"
 
 [tr.cards]
+"Write this page and open it in your browser" = "Bu sayfayı yaz ve tarayıcında aç"
 "The page and your words go to {}" = "Sayfa ve sözlerin şuraya gider: {}"
 "Nothing leaves this PC" = "Bu bilgisayardan hiçbir şey çıkmaz"
 "Make a small game in a new folder and start it in your browser" = "Yeni bir klasöre küçük bir oyun koyup tarayıcında başlatmak"
@@ -1132,6 +1133,7 @@ blank = "boşluk"
 "Take a step out of {}" = "{} içinden bir adım çıkarmak"
 
 [tr.about]
+"I could not read all receivers. {}" = "Tüm alıcıları okuyamadım. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kayıtlı sahneyi aynı dış kaynaklarla kopyala ve kopyayı aç"

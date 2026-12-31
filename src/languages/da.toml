@@ -697,6 +697,7 @@ blank = "tomt felt"
 "I could not see whether the step before that worked" = "Jeg kunne ikke se, om trinnet før lykkedes"
 
 [da.cards]
+"Write this page and open it in your browser" = "Skrive denne side og åbne den i din browser"
 "The page and your words go to {}" = "Siden og dine ord går til {}"
 "Nothing leaves this PC" = "Intet forlader denne pc"
 "Make a small game in a new folder and start it in your browser" = "Lægge et lille spil i en ny mappe og starte det i browseren"
@@ -1074,6 +1075,7 @@ blank = "tomt felt"
 "Take a step out of {}" = "Tage et trin ud af {}"
 
 [da.about]
+"I could not read all receivers. {}" = "Jeg kunne ikke læse alle modtagerne. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Gemme dette inputscript i projektet og kun knytte det til den nye model:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Gemme dette inputscript i projektet og kun knytte det til den nye model"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopiér den gemte scene med de samme eksterne ressourcer, og åbn kopien"

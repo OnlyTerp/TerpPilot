@@ -850,6 +850,7 @@ blank = "חסר"
 "I could not see whether the step before that worked" = "לא היה אפשר לראות אם הצעד הקודם הצליח"
 
 [he.cards]
+"Write this page and open it in your browser" = "לכתוב את הדף הזה ולפתוח אותו בדפדפן שלך"
 "The page and your words go to {}" = "הדף והמילים שלך עוברים אל {}"
 "Nothing leaves this PC" = "שום דבר לא יוצא מהמחשב הזה"
 "Make a small game in a new folder and start it in your browser" = "לשים משחק קטן בתיקייה חדשה ולהפעיל אותו בדפדפן"
@@ -1227,6 +1228,7 @@ blank = "חסר"
 "Take a step out of {}" = "להוציא שלב מתוך {}"
 
 [he.about]
+"I could not read all receivers. {}" = "לא הצלחתי לקרוא את כל הנמענים. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש:\n{}"
 "Save this input script in the project and attach it only to the new model" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש"
 "Copy the saved scene, sharing its external resources, and open the copy" = "להעתיק את הסצנה השמורה עם אותם משאבים חיצוניים ולפתוח את ההעתק"
