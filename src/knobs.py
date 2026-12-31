@@ -956,6 +956,9 @@ def menu(window, path, row=None, check=lambda: None):
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
                 if row is None and len(said) == 1 and not qt_thread:
+                    if opened is not None and state_of(opened) == 1:
+                        with contextlib.suppress(COMError):
+                            opened.Collapse()
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             if not left:

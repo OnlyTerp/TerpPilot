@@ -2005,7 +2005,7 @@ class TerpPilot:
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
-        self.saves, self.kept = {}, None    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
+        self.saves, self.kept, self.file_edits = {}, None, {}    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
         self.pressed, self.no, self.warned = None, "", set()        # the last press and how the window was before it, see proof.py; what came up after it; what was held back once already
         self.moving = []                    # uncertain presses in this job, without retaining their pictures
         self.draft = None                   # the last thing done, if that was typing into a page: window, box, text. Only that can be erased without a model
@@ -3194,6 +3194,16 @@ class TerpPilot:
                 flow.may = self.clean if getattr(self.brain, "knows", "") else None
         else:
             flow = None
+        if do == "type" and hasattr(window, "tap") and openfile.fits(window) and not getattr(self, "by_hand", None) and "\n" in str(step.get("text") or ""):
+            cur = window.read().cursor() if not window.blind else None
+            if (cur is None or codetyped.code(window, cur)) and (f := openfile.of(window)) and f.text.strip():
+                raise Stop(openfile.EDIT)
+        if do in ("set", "type"):
+            import pickers
+            if info := pickers.save_box(window, step, window.rows.get(step.get("id")) if do == "set" else None):
+                val = str(step.get("value" if do == "set" else "text") or "")
+                if why := pickers.save_name_reason(val, self.order or self.goal, existing=info[0], title=info[1], asked=getattr(self, "name_question", "") == "file"):
+                    raise Stop(f"nothing was typed: {val.strip()!r} is not a file name he asked for ({why}). Use the file name he gave, keep the document's own name, or ask him what to name it")
         if do in ("click", "set") or do == "menu" and step.get("id") is not None:
             row = window.rows.get(step.get("id"))
             if row is None:
@@ -3541,7 +3551,7 @@ class TerpPilot:
             if do in ("click", "set") or painted:
                 self.touch(window.rows.get(step.get("id")) or row, hwnd=outline_hwnd)
             held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
-            save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]]) if keeps and press else None
+            save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]], expect=self.file_expect(window)) if keeps and press else None
             if save:
                 self.emit("saving")                 # the bar says so from here on, however long it takes
             begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
@@ -3749,6 +3759,8 @@ class TerpPilot:
             gate.landing()
         if flow:
             step = dict(step, **{"value" if do == "set" else "text": flow.text})
+        if r["ok"] and do in ("set", "type") and not step.get("add") and not getattr(window, "term", None):
+            self.note_file_edit(window, str(step.get("value" if do == "set" else "text") or ""))
         self.emit("step", step=step, ok=r["ok"], ms=r["ms"], name=name, guarded=bool(consequential or what or keeps),
                   **(dict(saving=True) if save else {}))
         if do in ("set", "type"):               # also when it failed: a box that wrote it another way has it all the same
@@ -3866,6 +3878,32 @@ class TerpPilot:
         last = next((s for s in reversed(self.steps) if s["do"] != "type" and not (s["do"] == "key" and STAYS.fullmatch(s["keys"]))), {})
         return last.get("do") == "click" and last.get("id") == id or hasattr(self.window, "tap") and (cursor(self.window) or (None,))[0] == id
 
+    def _file_path(self, window):
+        if hasattr(window, "tap"):
+            return openfile.path_of(window) if openfile.fits(window) else None
+        return saves.of_title(native.title(saves.root(window.at["window_id"])) or getattr(window, "title", ""), window.at.get("pid"))
+
+    def note_file_edit(self, window, text):
+        """Record expected exact disk bytes for a multi-line file replacement so Save verifies and restores on mismatch."""
+        if not text or "\n" not in text:
+            return
+        path = self._file_path(window)
+        if not path:
+            return
+        key = os.path.normcase(path)
+        before_raw = self.file_edits[key][0] if key in self.file_edits else saves.raw_bytes(path)
+        if before_raw is None or b"\n" not in before_raw:
+            return
+        if want_raw := saves.expected_bytes(before_raw, text):
+            self.file_edits[key] = before_raw, want_raw
+
+    def file_expect(self, window):
+        """Expected (before_bytes, want_bytes) for the file in this window, if a line edit was tracked."""
+        if not self.file_edits:
+            return None
+        path = self._file_path(window)
+        return self.file_edits.get(os.path.normcase(path)) if path else None
+
     def keeps(self, step, window, meant=None):
         """What this step presses to save, or nothing."""
         at = next((window.rows.get(s.get("id")) for s in reversed(self.steps) if s["do"] in ("set", "type")), None)
@@ -3884,6 +3922,8 @@ class TerpPilot:
             self.kept = was
         if self.kept:
             self.kept.look(self.check)
+            if self.kept.file and self.kept.state in ("yes", "no"):
+                self.file_edits.pop(os.path.normcase(self.kept.file), None)
 
     def once_more(self, goal, meant=None):
         """The program refused to save, see Save.refused. If its file was only busy, the same is pressed once more, never twice: by itself where that can do no harm, else after his yes.
@@ -4322,7 +4362,8 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
-                window.write(str(step["text"]), bool(row) and window.lines(row))
+                many = (bool(row) and window.lines(row)) or (openfile.fits(window) and (row is None or codetyped.code(window, row)) and bool(openfile.box(window)))
+                window.write(str(step["text"]), many)
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
             elif do == "scroll" and step.get("to"):
@@ -8157,7 +8198,7 @@ class TerpPilot:
                     if hit.value.get("role") not in ("Edit", "Text", "ComboBox"):
                         self.learn(hit.value, page)
                 keeps = self.keeps(step, page) if press else ""
-                save = saves.Save(keeps, press, page) if keeps else None
+                save = saves.Save(keeps, press, page, expect=self.file_expect(page)) if keeps else None
                 if save:
                     self.emit("saving")
                 if hit.kind != "click":

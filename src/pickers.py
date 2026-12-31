@@ -54,6 +54,135 @@ THEN = re.compile(rf"(?:({READY}) )?(open|show|move|put|copy) (?:me )?(it|that|t
 NEWEST = re.compile(rf"(?:attach|upload|choose|pick|select|use|insert|add) (?:the |my )?(?:last|latest|newest|most recent) (?:(two|three|four|five|\d) )?({system.THINGS})s?(?: i (?:just )?(?:took|made|recorded|downloaded|saved))?{HERE}")
 FOUND = re.compile(rf"(?:attach|upload|choose|pick|select|use|insert) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one)?){HERE}")
 KEEP = re.compile(rf"save (?:it|this|that|the file|this file|the document|this document)(?: (?:as|under(?: the name)?) (?!(?:an?|the|my) )(.+?))?(?: (?:on|in|to|into) (?:the |my )?(?:({THERE})(?: folder)?|(.+?) folder))?")
+FILE_BOX = re.compile(r"(?i)^\s*(?:file\s*name|filename|save\s*as|dateiname|nom\s+du\s+fichier|nombre(?:\s+de\s+archivo)?|nome(?:\s+do\s+arquivo|\s+file)?|bestandsnaam|文件名|檔案名稱|ファイル名|파일\s*이름)\s*:?\s*$")
+SAVE_TITLE = re.compile(r"(?i)\b(?:save(?:\s+a\s+copy)?\s+as|save\s+(?:file|document|workbook|presentation)|speichern\s+unter|enregistrer\s+sous|guardar\s+como|salvar\s+como|salva\s+con\s+nome|opslaan\s+als)\b|^\s*save\s*$|保存|另存為|저장")
+INSTRUCTION_NAME = re.compile(
+    r"(?i)\b(?:change\s+(?:that|it|this)|instead\s+of|put\s+(?:that|it|this)\s+in|write\s+(?:that|it|this)|"
+    r"update\s+the|fix\s+the|delete\s+the|remove\s+the|replace\s+the|save\s+(?:it|this|that)\s+(?:as|in|to|on)|"
+    r"by\s+the\s+way|never\s*mind|could\s+you|can\s+you|would\s+you|don['’]?t|do\s+not|tell\s+me|show\s+me)\b"
+)
+NAME_CUE = re.compile(
+    r"(?i)(?:(?:\bsave\b[^.;\n]{0,40}?\b(?:as|under(?:\s+the\s+name)?)"
+    r"|\b(?:call|name)\s+(?:it|this|that|(?:the|this)\s+(?:file|document|doc|sheet|workbook|note))"
+    r"|\b(?:named|called)\b"
+    r"|\bfile\s*name(?:\s+(?:is|should\s+be|to))?\s*:?"
+    r"|\bspeicher\w*\b[^.;\n]{0,30}?\bunter"
+    r"|\benregistr\w*\b[^.;\n]{0,30}?\bsous"
+    r"|\b(?:guardar|salvar)\b[^.;\n]{0,30}?\bcomo"
+    r"|\bsalva\b[^.;\n]{0,30}?\bcon\s+nome"
+    r"|\bopslaan\s+als)\s+)"
+    r"(?:\"([^\"]+)\"|'([^']+)'|([^.;!?\n]+))"
+)
+
+
+def _doc_names(existing="", title=""):
+    """Document's own names from the save box and owning window title."""
+    out = []
+    if existing:
+        base = os.path.basename(str(existing).strip())
+        if base:
+            out.append(base)
+    if title:
+        clean = re.sub(r"^\s*[*●•]\s*|\s*[*●•]\s*$", "", str(title)).strip()
+        for part in re.split(r"\s+[-–—|]\s+", clean):
+            part = part.strip()
+            if part and ENDING.search(part) and not re.search(r'[<>:"/|?*\\]', part):
+                out.append(part)
+    return out
+
+
+def _word_match(candidate, text):
+    """Does candidate appear on word boundaries in text (tolerating / -> - sanitization)?"""
+    tokens = re.findall(r"\w+", candidate)
+    if not tokens:
+        return False
+    pat = r"(?<!\w)" + r"[\W_]+".join(map(re.escape, tokens)) + r"(?!\w)"
+    return bool(re.search(pat, text, re.I))
+
+
+def _quoted_after_cue(raw, stem, speech):
+    for m in NAME_CUE.finditer(speech):
+        q = (m[1] or m[2] or "").strip()
+        if q and (q.casefold() in (raw.casefold(), stem.casefold()) or named(raw, q)):
+            return True
+    return False
+
+
+def save_name_reason(name, speech, existing="", title="", asked=False):
+    """Empty string if name may be used in a save box (from his words for the name, the document's own name, or a question);
+    otherwise a plain reason why it must not become a file name."""
+    raw_in = str(name or "")
+    if re.search(r"[\r\n]", raw_in):
+        return "a file name cannot contain a line break"
+    base = os.path.basename(raw_in.strip())
+    if not base:
+        return ""
+    if ".." in base:
+        return "it looks like a sentence fragment rather than a file name"
+    clean = " ".join(base.split()).strip(" .")
+    if not clean:
+        return ""
+    sanitized = re.sub(r'[<>:"/|?*]', "-", clean)
+    stem = ENDING.sub("", sanitized).strip(" .")
+    if any(named(d, sanitized) or named(sanitized, d) or (stem and named(d, stem)) for d in _doc_names(existing, title)):
+        return ""
+    quoted = isinstance(speech, str) and _quoted_after_cue(clean, stem, speech)
+    if not quoted:
+        if re.search(r"[,;?!]", stem) or base.endswith(".") and not ENDING.search(base):
+            return "it looks like sentence text rather than a file name"
+        if INSTRUCTION_NAME.search(stem):
+            return "an instruction or spoken correction cannot be used as a file name"
+        if len(re.findall(r"\w+", stem)) > 6:
+            return "it is too long to be a file name he asked for"
+    if speech is None:
+        return ""
+    speech = str(speech).strip()
+    if not speech:
+        return "he did not name a file"
+    if quoted:
+        return ""
+    # A short bare answer to a naming question (or a short bare name reply)
+    if asked and _word_match(stem or sanitized, speech):
+        return ""
+    speech_clean = " ".join(speech.strip().rstrip(".!?").split())
+    if speech_clean and (named(sanitized, speech_clean) or named(speech_clean, sanitized) or stem and stem.casefold() == speech_clean.casefold()) and len(re.findall(r"\w+", speech_clean)) <= 5:
+        return ""
+    # Explicit naming cue in his words ("save as ...", "call it ...", "named ...")
+    for m in NAME_CUE.finditer(speech):
+        span = (m[1] or m[2] or m[3] or "").strip()
+        # Trim trailing folder phrase or "and save..."
+        span = re.split(r"(?i)\s+(?:(?:in|on|to|into)\s+(?:the|my)\s+|and\s+(?:save|put|keep|close|send)\b|with\s+)", span, maxsplit=1)[0].strip(" ,.;:!?\"'")
+        if span and (named(sanitized, span) or named(span, sanitized) or named(clean, span) or named(span, clean) or _word_match(stem or sanitized, span)):
+            return ""
+    # Explicit file name with extension spoken anywhere on word boundaries (e.g., "Make minutes.odt in Documents")
+    if stem:
+        ext_pat = r"(?<!\w)" + r"[\W_]+".join(map(re.escape, re.findall(r"\w+", stem))) + r"\.(?=\w*[a-z])\w{1,8}(?!\w)"
+        if re.search(ext_pat, speech, re.I):
+            return ""
+    return "it did not come from his words for the file name or the document's own name"
+
+
+def save_box(window, step, row=None):
+    """If step (set or type) writes into a Save dialog's file name box, return (existing_name, owner_title); else None."""
+    if step.get("do") not in ("set", "type") or hasattr(window, "tap"):
+        return None
+    hwnd = (getattr(window, "at", None) or {}).get("window_id")
+    target = row if step["do"] == "set" else next((r for r in window.rows.values() if r.get("focused")), None)
+    if hwnd and native.kind(hwnd) == "#32770" and (b := file_window(hwnd)) and b.kind == "save":
+        if target is None or target.get("role") in ("Edit", "ComboBox") and (not target.get("label") or FILE_BOX.match(str(target.get("label"))) or text(b.box) == str(target.get("value") or "")):
+            owner_h = owners(hwnd)[-1]
+            return os.path.basename(text(b.box)), native.title(owner_h) if owner_h != hwnd else ""
+        return None
+    title = str(getattr(window, "title", "") or "")
+    if not SAVE_TITLE.search(title):
+        return None
+    if target is None:
+        edits = [r for r in window.rows.values() if r.get("role") in ("Edit", "ComboBox") and FILE_BOX.match(str(r.get("label") or ""))]
+        target = edits[0] if len(edits) == 1 else None
+    if target and target.get("role") in ("Edit", "ComboBox") and FILE_BOX.match(str(target.get("label") or "")):
+        owner_h = owners(hwnd)[-1] if hwnd else 0
+        return os.path.basename(str(target.get("value") or "")), native.title(owner_h) if owner_h and owner_h != hwnd else ""
+    return None
 
 
 def named(path, want):
@@ -501,7 +630,20 @@ More: a folder, several or found files, move a download.'''
     def save(self, step, window):
         to = self.where(step["in"]) if step.get("in") else None
         b = self.open(step, window, "save")
-        was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")
+        was = os.path.basename(text(b.box))
+        given = str(step.get("name") or "")
+        if given.strip():
+            speech = getattr(self.host, "order", None)
+            if speech is None:
+                speech = getattr(self.host, "goal", None)
+            if speech is None:
+                speech = getattr(self.host, "said", None)
+            owner_h = owners(b.at)[-1]
+            owner_title = native.title(owner_h) if owner_h and owner_h != b.at else ""
+            asked = getattr(getattr(self.host, "terppilot", None), "name_question", "") == "file"
+            if why := save_name_reason(given, speech, existing=was, title=owner_title, asked=asked):
+                raise Trouble(f"I did not use {given.strip()!r} as the file name: {why}. Use the file name he gave, keep the document's own name, or ask him what to name it")
+        name = " ".join(given.split()).strip(" .")
         if re.search(r"\\|^\w:", name):
             raise Trouble('the name is only the name; the folder goes in "in"')
         name = re.sub(r'[<>:"/|?*]', "-", name) or was

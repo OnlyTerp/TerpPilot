@@ -124,9 +124,12 @@ def unseen(window):
     try:
         a, rows = page.client(), []
         root = a.ElementFromHandle(window.at["window_id"])
-        found = root.FindAll(4, a.CreatePropertyCondition(30012, "native-edit-context"))
-        for el in map(found.GetElement, range(found.Length)):
-            rows.append(dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName or "", value="", focused=bool(el.CurrentHasKeyboardFocus), unseen=True))
+        for cls in ("native-edit-context", "inputarea monaco-mouse-cursor-text"):
+            found = root.FindAll(4, a.CreatePropertyCondition(30012, cls))
+            for el in map(found.GetElement, range(found.Length)):
+                rows.append(dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName or "", value="", focused=bool(el.CurrentHasKeyboardFocus), unseen=True))
+            if rows:
+                break
         return rows
     except (page.comtypes.COMError, AttributeError):
         return []
@@ -161,7 +164,35 @@ def tab(root, el=None):
     if len(tabs) != 1:
         return "", None
     label = tabs[0].FindFirst(4, a.CreatePropertyCondition(page.KIND, 50026))
-    return there(label and label.CurrentName), "dirty" in (tabs[0].CurrentClassName or "").split()
+    path = there(label and label.CurrentName)
+    if not path:
+        for attr in ("CurrentHelpText",):
+            if got := there(getattr(tabs[0], attr, "") or ""):
+                path = got
+                break
+    if not path:
+        try:
+            path = there(tabs[0].GetCurrentPropertyValue(30159) or "")
+        except (page.comtypes.COMError, AttributeError, ValueError):
+            pass
+    return path, "dirty" in (tabs[0].CurrentClassName or "").split()
+
+
+def unique_path(window, name):
+    """When a preview tab omits the full path, accept a single unambiguous local file path shown in the Explorer."""
+    if not name:
+        return ""
+    low, hits = name.casefold(), set()
+    for r in getattr(window, "body", ()) or ():
+        if r.get("role") == "Group" and (p := there(r.get("label") or "")) and os.path.basename(p).casefold() == low and os.path.isfile(p):
+            hits.add(p)
+    return next(iter(hits)) if len(hits) == 1 else ""
+
+
+def path_of(window):
+    """The confirmed local path of the open VS Code file, or None."""
+    file = of(window) if fits(window) else None
+    return file.path if file and file.path and not file.private else None
 
 
 def on_disk(path):
@@ -181,14 +212,19 @@ def of(window):
     if not row:
         return None
     try:
-        doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
-        shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
+        if row.get("unseen"):
+            shown = ""
+        else:
+            doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
+            shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
         path, dirty = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)
     if row.get("unseen"):                       # what stands there is not its text and not its name
         name, shown = os.path.basename(path) or (window.title or "").split(" - ")[0].strip(f" {DOT}"), ""
+    if not path:
+        path = unique_path(window, name)
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
@@ -204,7 +240,7 @@ def of(window):
 def fill(file, disk, dirty):
     """What of the two is the file: what the window shows, or what is on disk."""
     shown = file.shown.rstrip("\n")
-    file.blind = not shown.strip() and bool(dirty or (disk or "").strip())
+    file.blind = bool(file.row.get("unseen")) or (not shown.strip() and bool(dirty or (disk or "").strip()))
     if file.blind and dirty:                    # what is typed and not saved nobody sees then
         file.text, file.saved = disk or "", False
         return file

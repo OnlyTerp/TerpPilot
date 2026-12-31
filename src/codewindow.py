@@ -875,6 +875,16 @@ class Editor:
             if now != self.target:
                 self.pasted = now != self.known
                 raise pc.Trouble('VS Code did not take the edit exactly. The file is as it was.')        # with a formatter that takes part in a paste, one step back is what was ordered: safely() finds that
+            if not discard and self.path and self.base is not None:
+                import saves
+                key = os.path.normcase(self.path)
+                edits = getattr(self.me, 'file_edits', None)
+                if isinstance(edits, dict):
+                    prior_raw = edits[key][0] if key in edits else saves.raw_bytes(self.path)
+                    base_raw = edits[key][1] if key in edits else prior_raw
+                    want_raw = saves.apply_lines(base_raw, [self.piece]) if base_raw is not None else None
+                    if prior_raw is not None and want_raw is not None:
+                        edits[key] = prior_raw, want_raw
             result = finish()
             if not discard:
                 if self.back_to(line) and not self.stopped():           # reading it all back went to the top. He used the window on the way: what stands there now?
@@ -969,14 +979,28 @@ class Editor:
             return self.safely(work)
 
     def save(self):
+        import saves
         if not self.path:
             return 'ask', 'Which file should I save?'
         self.known = openfile.on_disk(self.path) or ''
+        key = os.path.normcase(self.path)
+        edits = getattr(self.me, 'file_edits', None)
+        expect = edits.get(key) if isinstance(edits, dict) else None
         with borrow.Clip(self.window) as self.clip:
             before = self.safely(self.buffer)
             self.key('ctrl+s')
         if self.saved(before):
+            if expect:
+                ok, why = saves.verify_and_restore(self.path, *expect)
+                edits.pop(key, None)
+                if not ok:
+                    return 'fail', why[0].upper() + why[1:] + '.'
             return 'done', f'Saved {os.path.basename(self.path)}.'
+        if expect and saves.raw_bytes(self.path) != expect[0]:
+            ok, why = saves.verify_and_restore(self.path, *expect)
+            edits.pop(key, None)
+            if not ok:
+                return 'fail', why[0].upper() + why[1:] + '.'
         return 'unproven', 'I asked VS Code to save but could not verify the file on disk.'
 
     def saved(self, before):
