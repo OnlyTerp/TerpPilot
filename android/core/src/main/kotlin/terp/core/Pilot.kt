@@ -785,29 +785,51 @@ class Pilot(
 
         /** The highlight took a moment, and a clock or a video on the page never stands still. What is touched still has to be what was checked:
          * after a yes the whole page, but for a clock that went on, and without a question the same control where the gate still asks nothing. */
-        suspend fun still(step: Step, old: Seen?, w: Window, row: Row?, ms: Long): Boolean {
-            val new = w.seen ?: return false
-            if (old == null || row == null || step.act in gestures) return false
-            agreed?.let { return it.asked?.deed !in priced && Countdown.goesOn(old, new, ms) && question(step, w) == it }
-            return old.samePage(new) && !new.partial && old.focus == new.focus && old.selection == new.selection && old.hidden == new.hidden &&
-                new.row(row.id)?.let { Countdown.same(row, it, ms) } == true && besideTheSame(old, new, row, ms) && question(step, w) == null
+        suspend fun still(step: Step, old: Seen?, w: Window, row: Row?, ms: Long): Row? {
+            val new = w.seen ?: return null
+            if (old == null || row == null || step.act in gestures) return null
+            agreed?.let {
+                return if (it.asked?.deed !in priced && Countdown.goesOn(old, new, ms) && question(step, w) == it)
+                    new.row(row.id) else null
+            }
+            if (!old.samePage(new) || new.partial || old.focus != new.focus || old.selection != new.selection || old.hidden != new.hidden) return null
+            if (new.rows.any { it.secret } && new.rows.filter { it.secret } != old.rows.filter { it.secret }) return null
+            val direct = new.row(row.id)?.takeIf { Countdown.same(row, it, ms) }
+            val matched = direct ?: run {
+                if (new.rows.any { it.secret } || row.box.area <= 0L || row.label.isBlank() && row.code.isBlank()) return null
+                if (old.rows.singleOrNull { it.copy(id = row.id) == row } != row) return null
+                new.rows.singleOrNull { it.copy(id = row.id) == row }
+            } ?: return null
+            if (!besideTheSame(old, new, row, matched, ms)) return null
+            return if (question(step.atRow(matched), w) == null) matched else null
         }
 
         /** A list uses its rows again: the same "Select" can stand beside another file a moment later. Where several are called alike, all that stands between
          * it and the next one on both sides counts too. And what the user named has to stand there still. */
-        fun besideTheSame(old: Seen, new: Seen, row: Row, ms: Long): Boolean {
+        fun besideTheSame(old: Seen, new: Seen, row: Row, ms: Long): Boolean = besideTheSame(old, new, row, row, ms)
+
+        fun besideTheSame(old: Seen, new: Seen, beforeRow: Row, afterRow: Row, ms: Long): Boolean {
             val said = Gate.plain(goal)
-            if (old.rows.any { r -> r.id != row.id && (r.kind == Kind.TEXT || r.kind == Kind.ROW) && r.label.length > 2 && Gate.plain(r.label) in said && new.row(r.id)?.let { Countdown.same(r, it, ms) } != true }) return false
-            fun Row.alike() = kind == row.kind && label == row.label && code == row.code
+            val shifted = beforeRow.id != afterRow.id
+            if (old.rows.any { r ->
+                    r.id != beforeRow.id && (r.kind == Kind.TEXT || r.kind == Kind.ROW) &&
+                        r.label.length > 2 && Gate.plain(r.label) in said &&
+                        (if (!shifted) new.row(r.id)?.let { Countdown.same(r, it, ms) } != true
+                        else new.rows.none { it.kind == r.kind && it.box == r.box && Countdown.same(r.copy(id = it.id), it, ms) })
+                }) return false
+            fun Row.alike() = kind == beforeRow.kind && label == beforeRow.label && code == beforeRow.code
             if (old.rows.count { it.alike() } < 2 && new.rows.count { it.alike() } < 2) return true
-            fun Seen.around(): List<Row> {
-                val at = rows.indexOfFirst { it.id == row.id }
+            fun Seen.around(target: Row): List<Row> {
+                val at = rows.indexOfFirst { it.id == target.id }
+                if (at < 0) return emptyList()
                 val from = (at - 1 downTo maxOf(0, at - 12)).firstOrNull { rows[it].alike() } ?: maxOf(-1, at - 13)
                 val to = (at + 1..minOf(rows.size - 1, at + 12)).firstOrNull { rows[it].alike() } ?: minOf(rows.size, at + 13)
                 return rows.subList(from + 1, to)
             }
-            val (before, after) = old.around() to new.around()
-            return before.size == after.size && before.zip(after).all { (a, b) -> Countdown.same(a, b, ms) }
+            val (before, after) = old.around(beforeRow) to new.around(afterRow)
+            return before.size == after.size && before.zip(after).all { (a, b) ->
+                (!shifted || a.box == b.box) && Countdown.same(if (shifted) a.copy(id = b.id) else a, b, ms)
+            }
         }
 
         suspend fun permit(step: Step, w: Window, q: Question, box: Box?, again: Boolean) {
@@ -932,9 +954,18 @@ class Pilot(
                 emit(Event.Touch(box))
                 w = look()
                 if (page != w.seen) {
-                    if (!still(step, page, w, row, now() - since)) throw Blocked(changedLine)
+                    val kept = still(step, page, w, row, now() - since)
+                    if (kept == null) {
+                        if (usedModel && !restoring && !approved && agreed == null && latePress == null &&
+                            step.act !in gestures && w.seen != null && !phone.locked && w.seen.rows.none { it.secret }) {
+                            emit(Event.Released)
+                            heed()
+                            throw Trouble(changedLine)
+                        }
+                        throw Blocked(changedLine)
+                    }
                     page = w.seen
-                    row = page?.row(if (atCursor) page.focus else row?.id)
+                    row = if (atCursor) page?.row(page.focus) else kept
                 }
             }
             // The phone can change foreground while the last accessibility read
@@ -1065,7 +1096,10 @@ class Pilot(
                 before = page
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
-                if (step.act in presses || gesture || atCursor && step.act == "key") lastPress = step to page
+                if (step.act in presses || gesture || atCursor && step.act == "key") {
+                    val pressed = if (step.act in presses && target != null) step.atRow(target) else step
+                    lastPress = pressed to page
+                }
                 val first = landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
@@ -1476,6 +1510,10 @@ class Pilot(
                 pieces.cancel()
             }
         }
+
+    // The gate and repeat check must use the same row number as the phone after a refresh.
+    private fun Step.atRow(row: Row): Step = if ("id" !in raw || id == row.id) this
+        else Step(JsonObject(raw + ("id" to JsonPrimitive(row.id))))
 
     private fun Step.need(key: String, empty: Boolean = false): String {
         val field = raw[key] as? JsonPrimitive
