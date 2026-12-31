@@ -4760,15 +4760,18 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "took the message, but I cannot check that private chat"
-        self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text)
+        self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text,
+                  dispatch_turn=dispatch_turn)
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         if receipt.get("_direct_hermes"):
             receipt["_recovered"] = threading.Event()
-        self.follow(conv, receipt, answer, got, team, turn=turn)
+        followed = self.follow(conv, receipt, answer, got, team, turn=turn, dispatch_turn=dispatch_turn)
         if kept is not None:
             if got != "landed":
                 raise Uncertain(APPS[conv["app"]])
             kept["_landed"] = True
+        if followed is False:                    # already accepted: a retry must not send it again
+            return DispatchOnly("The request was handed over. I stopped following it here.")
         # OMP acknowledged the message. A busy card can be our own turn
         # before its user entry reaches disk, not proof of queue position.
         if isinstance(direct, _Direct) and conv["app"] == "omp" and got == "queued":
@@ -5026,10 +5029,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "The request was handed over. I stopped following that private chat."
-        self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
+        self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text,
+                  dispatch_turn=dispatch_turn)
         if fresh:
             fresh.remember(created, conv, stopped)
-        self.follow(conv, conv["receipt"], True, got, turn=turn)
+        if self.follow(conv, conv["receipt"], True, got, turn=turn, dispatch_turn=dispatch_turn) is False:
+            return "The request was handed over. I stopped following it here."
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."
         if prompt_chat:
@@ -6568,14 +6573,19 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return why or ("When Claude Code asks for a permission, I ask you here as well" if now else "Claude Code asks only in its own window now")
 
     # ---- waiting for answers ----------------------------------------------
-    def wait_for(self, conv, what, run, **more):
+    def wait_for(self, conv, what, run, *, dispatch_turn=None, **more):
         """One more thing to wait for. Several can be open in one chat: he asks again before the first answer is there."""
         with self.lock:
+            # Stop everything takes the same lock. A late receipt must not
+            # revive a wait or mark a newer request in this chat as superseded.
+            if dispatch_turn is not None and (dispatch_turn != self.turn or self.off.is_set()):
+                return False
             self.number += 1
             key = conv["app"], conv["id"], self.number
             for k, x in self.open.items():
                 x["later"] = x["later"] or (what != "Hermes free" and k[:2] == key[:2])
-            mine = self.open[key] = dict(dict(conv=conv, since=time.time(), what=what, gone=threading.Event(), later=False), **more)
+            mine = self.open[key] = dict(dict(conv=conv, since=time.time(), what=what, gone=threading.Event(), later=False,
+                                              dispatch_turn=self.turn), **more)
         self.save()
 
         def go():
@@ -6588,12 +6598,20 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                     self.open.pop(key, None)
                 self.save()
         threading.Thread(target=go, daemon=True).start()
+        return True
 
-    def follow(self, conv, receipt, answer, got, team=None, since=None, owed=None, turn=None):
+    def follow(self, conv, receipt, answer, got, team=None, since=None, owed=None, turn=None, *, dispatch_turn=None):
         """Stay with a message until it is there and, if he asked something, until the answer is complete. turn: what stands about it in agentlog.py."""
         turn = turn or self.book(conv, receipt["text"], answer, at=since)
         if got != "landed" or answer:
-            self.wait_for(conv, "answer" if answer else "arrival", lambda mine: self.stay(mine, answer, got), receipt=receipt, team=team, owed=owed, turn=turn, since=since or time.time())
+            started = self.wait_for(conv, "answer" if answer else "arrival", lambda mine: self.stay(mine, answer, got),
+                                    dispatch_turn=dispatch_turn, receipt=receipt, team=team, owed=owed, turn=turn, since=since or time.time())
+            if not started:
+                turn.end(why="stopped")
+                if signal := receipt.get("_recovered"):   # no watcher to release the Hermes queue
+                    signal.set()
+                return False
+        return True
 
     def stay(self, mine, answer, got):
         conv, receipt, ad, start = mine["conv"], mine["receipt"], self.hub[mine["conv"]["app"]], time.time()
@@ -6679,8 +6697,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         return
                     new_receipt = replacement.pop("receipt")
                     self._last_contact(replacement)
-                    self.push("sent", replacement, ok=True, why="", waiting=True, text="")
-                    self.follow(replacement, new_receipt, True, "pending")
+                    dispatch_turn = mine.get("dispatch_turn", self.turn)
+                    self.push("sent", replacement, ok=True, why="", waiting=True, text="", dispatch_turn=dispatch_turn)
+                    if self.follow(replacement, new_receipt, True, "pending", dispatch_turn=dispatch_turn) is False:
+                        return
                     receipt["_replacement"] = dict(replacement, _live_turn=new_receipt["id"])
                     pc.news(self.host, "That chat broke off, so I started a new one. I don't know if the earlier task finished.",
                             still=lambda: not gone() and not self.veiled(replacement))
@@ -6931,12 +6951,15 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.offer(conv, mine["since"])
 
     # ---- the UI -----------------------------------------------------------
-    def push(self, do, conv, **data):
+    def push(self, do, conv, *, dispatch_turn=None, **data):
         if conv["app"] in ("hermes", "t3", "omp", "tern"):
             displayed = self.displayed(conv["app"])
             view = displayed.get(conv["id"])
             data["view"] = view[1] if view and view[0][0] == self.digest_identity(conv) else ""
-        self.host.push(t="agent", do=do, app=APPS[conv["app"]], id=conv["id"], name="" if self.veiled(conv) else conv["title"], **data)
+        name = "" if self.veiled(conv) else conv["title"]
+        if dispatch_turn is not None and (dispatch_turn != self.turn or self.off.is_set()):
+            data.update(waiting=False, text="")  # acknowledge acceptance without promising a reply
+        self.host.push(t="agent", do=do, app=APPS[conv["app"]], id=conv["id"], name=name, **data)
 
     def displayed(self, app):
         if app == "hermes":
@@ -7443,9 +7466,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             names = [k["name"] for k in removed]
             if self.was is not None:
                 self.was = dict(open=[], kept=[], answers=self.was.get("answers", []))
-        for x in list(self.open.values()):
-            x["gone"].set()
-        with self.lock:
+            for x in list(self.open.values()):
+                x["gone"].set()
             saved = self.save()
             if (watched or names) and self.file and not saved and not self.off.is_set():
                 if watched:

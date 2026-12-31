@@ -40,6 +40,45 @@ class Race(support.Direct):
     def abort(self):
         self.s.epoch+=1
         self.a.stop()
+    def panel_stop(self,stage,everything=True):
+        # A panel send has no foreground cancellation predicate. Use the real
+        # receipt check, registration and saved file, with a fake T3 thread.
+        ad=self.apps['t3']
+        ad.chats=[ad.row()]
+        self.a.shown_t3=self.a.panel_views('t3',ad.chats)
+        request=dict(do='send',app='t3',id='abc',view=self.a.shown_t3['abc'][1],text='check the build')
+        self.a.file=self.h.data/'agents_open.json'
+        turn=self.a.book.return_value=support.agents.agentlog.Turn(windows=support.agents.agentlog.BEFORE[True])
+        self.a.seen.side_effect=type(self.a).seen.__get__(self.a)
+        self.follow.side_effect=type(self.a).follow.__get__(self.a)
+        ad.landed=lambda *_:'landed'
+        self.a.stay=lambda mine,*_:mine['gone'].wait(5)
+        ready,go=self.pause(ad,'landed') if stage=='poll' else self.pause(self.h,'push',after=True)
+        send=self.pool.submit(self.a.clicked,request)
+        self.assertTrue(ready.wait(3))
+        self.s.epoch+=1
+        if everything:self.a.stop()
+        else:self.a.letgo()
+        before=len(self.h.pushed)
+        go.set()
+        send.result(4)
+        self.assertEqual(self.sink,[('t3','abc','check the build')])
+        self.assertEqual([p['ok'] for p in self.h.pushed if p.get('do')=='sent'],[True])
+        self.assertEqual(len(self.a.open),int(not everything))
+        self.assertEqual(len(self.a.saved(self.a.file)['open']),int(not everything))
+        self.assertEqual(turn.over is None,not everything)
+        sent=[p for p in self.h.pushed[before:] if p.get('do')=='sent' and p.get('waiting')]
+        self.assertEqual(len(sent),int(not everything and stage=='poll'))
+        if not everything:
+            mine,=self.a.open.values()
+            self.assertFalse(mine['gone'].is_set())
+            self.a.stop()
+            self.assertTrue(mine['gone'].is_set())
+            with self.a.lock:
+                self.assertFalse(self.a.saved(self.a.file)['open'])
+    def test_stop_everything_during_panel_poll(self): self.panel_stop('poll')
+    def test_stop_everything_inside_panel_notification(self): self.panel_stop('sent')
+    def test_plain_stop_keeps_panel_wait(self): self.panel_stop('poll',everything=False)
     def test_single_use(self):
         step=self.a.direct_request(self.goal)
         gate=threading.Barrier(3)
