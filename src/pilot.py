@@ -7966,10 +7966,13 @@ class TerpPilot:
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
-                self.told, had, asked = [], len(self.steps), self.waited
+                self.told, had, asked, before = [], len(self.steps), self.waited, (self.doubt, self.pressed)
                 try:
                     self.serve(extra, page)
                 except (Stop, pc.Trouble) as e:
+                    if isinstance(e.__cause__ or e.__context__, pc.PutBack):       # itself, and not some part of it: what it opened to look is closed again
+                        del self.steps[had:]
+                        self.doubt, self.pressed = before
                     if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None

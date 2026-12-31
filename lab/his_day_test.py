@@ -297,7 +297,7 @@ class HandedOn(unittest.TestCase):
     """A quick path that does not know what he named gives the request to the brain. It never ends it, and it never does a part of it."""
     FILES = ("clip.mp4", "clip (1).mp4", "plan.txt", "plan (1).txt")
 
-    def folder(self, goal, *plan, step=None, error=None):
+    def folder(self, goal, *plan, step=None, error=None, keys=()):
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             for name in self.FILES:
@@ -314,7 +314,7 @@ class HandedOn(unittest.TestCase):
             sys_.do_explorer = lambda s, window: sys_.delete_files(s, s.resolve())
             sys_.noting = lambda *a, **k: contextlib.nullcontext([])
             if error:
-                r.host.addons["agents"].serve = lambda *a: (_ for _ in ()).throw(error)
+                r.host.addons["agents"].serve = lambda *a: r.L.steps.extend(keys) or (_ for _ in ()).throw(error)
             desk = Fake(describe=lambda w: "", current=lambda: w, known=lambda n: w, windows=list, rolling=lambda: False)
             with patch.object(system.carry, "shows", lambda *a, **k: (d, [])), patch.object(system.carry, "renaming", lambda h: False), \
                     patch.object(system.u, "IsWindowEnabled", lambda h: True), patch.object(system, "bin_takes", lambda p: None), patch.object(system, "recycle", side_effect=AssertionError("deleted")):
@@ -342,6 +342,15 @@ class HandedOn(unittest.TestCase):
         self.assertFalse(brain)
         self.assertEqual((len(asked), left, got["status"]), (1, sorted(self.FILES), "declined"))
         self.assertIn("plan (1).txt", asked[0][0])
+
+    def test_a_search_that_was_closed_again_does_not_end_his_request(self):
+        """Godot's search was opened and typed into, showed nothing and was closed: the brain still opens the scene another way. Any other key that was pressed stands for something done."""
+        go, keys = dict(do="agent", act="go", to=["harbor"]), [dict(do="key", keys="ctrl+shift+o"), dict(do="key", keys="ctrl+v")]
+        for error, on in ((system.pc.PutBack("not in the search"), True), (system.pc.Unmatched("not found"), False), (system.pc.Trouble("not found"), False)):
+            with self.subTest(error=type(error).__name__):
+                got, brain, asked, _ = self.folder("open the harbor scene", dict(do="answer", say="Here it is."), step=go, error=error, keys=keys)
+                self.assertEqual((brain, asked), (on, []), got)
+                self.assertEqual("ctrl+v" in str(got), not on, got)
 
     def test_a_message_goes_to_nobody_else(self):
         error = system.pc.Unmatched("I could not find 'garden'")
