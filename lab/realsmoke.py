@@ -31,7 +31,6 @@ PLACES, LIMIT, HIDE = ("Documents", "Desktop", "Downloads", "Pictures"), 165, 0x
 PARTS, ACTS = ("files", "office", "code", "game", "web"), []
 # Faults that are written down and not mended yet: the act, how it ends, and why. Any other end of it is news. Whoever mends one takes its line out.
 KNOWN = {
-    "move, folder not there": ("not done", "a folder that he names and that is not there yet is not made any more: Please choose a local folder of your own"),
     "open a file in it": ("FALSE DONE", "a .js file counts as a program that would run, also when he names an editor"),
     "open another scene": ("not done", "without the helper: Godot's search is open, but the main window has the front again before it is looked for"),
     "change the timer": ("FALSE DONE", "a second timer is set beside the one he means"),
