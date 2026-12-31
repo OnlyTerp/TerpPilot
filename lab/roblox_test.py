@@ -1072,7 +1072,7 @@ class World(Ground):
     """Map and menu jobs. The brain is scripted here, also where it is wrong; the ground, the review and the undo are the real commands on a stand-in."""
     def open(self, **options):
         import studio_map
-        self.yes, self.told, self.look, self.same = True, [], dict(missing=[], extra=[], sure=True), dict(same=True, why="")
+        self.yes, self.told, self.look, self.same = True, [], dict(missing=[], extra=[], sure=True), dict(ordered=[1, 2, 3], spoiled=None)
         self.run = studio_map.place(Studio, **options)
         self.addCleanup(self.run.close)
         self.host.addons["servers"].all["roblox"] = self.run
@@ -1090,7 +1090,7 @@ class World(Ground):
             self.prompts.append((text, picture))
             data = json.loads(text[text.rindex('\n{"said"') + 1:])
             if "place" not in data:
-                return dict(final=json.dumps(self.same if "would_do" in data else self.look))
+                return dict(final=json.dumps(self.same if "plan" in data else self.look))
             ids = {r["name"]: r["id"] for r in reversed(data["place"])} | {b["name"]: b["id"] for r in data["place"] for b in r.get("buttons", ()) if b.get("selected")}
             ids |= {r["name"]: r["id"] for r in data["place"] if r["kind"] == "way" and r.get("picked")}
 
@@ -1293,12 +1293,12 @@ class World(Ground):
         answer = self.order("Give every button here the look and the hover animation of the selected one",
                             [["order", "Give every button here the look"], ["cannot", "and the hover animation", "that is in the scripts"], ["order", "of the selected one"]],
                             ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, ["Give every button here the look", "of the selected one"]))
-        self.assertIn('Not done: "and the hover animation", that is in the scripts.', answer)
+        self.assertIn('Not done: "the hover animation", that is in the scripts.', answer)
 
     def test_the_nearest_act_is_not_his_act(self):
         self.open(sel="road", map="city")
         words = "Move the 8 street lamps along the road further out"
-        for same, said in ((dict(same=False, why="Moving lamps that stand there is nothing I can do."), "Moving lamps"), ({}, "I can't do that here.")):
+        for same, said in ((dict(ordered=[], spoiled=None), "did not ask for"), ({}, "did not ask for"), (dict(ordered=[1], spoiled="further out"), '"further out" is not possible')):
             before = self.run.state()
             real, self.cards = self.say, []
 

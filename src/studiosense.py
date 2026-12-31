@@ -91,11 +91,12 @@ untrue: [["his words","what is there instead"]], only if he says something about
 ask: one short question instead of changes if two things in place fit equally, if what he names is not there (name what comes closest), or if his final amounts contradict each other. Never for something you can read out of place, and never for permission.
 job false: he asks how something would be done, supposes, quotes, forbids it all, or wants scripts, game rules, another program or something new built.'''
 
-BEFORE = '''A program is about to change a Roblox Studio place for a user. "said" is his ONE spoken sentence, "would_do" what the program would do, measured, "left_out" what he will be told is not done.
-Is would_do the act he ordered, on the things he means? Answer with one JSON object and nothing else: {"same":true,"why":""}
-same false: he wants something else done with these things (he wants lamps that stand there moved, and would_do puts up new ones), or what is left out is the very point, so that the rest alone is not what he wants
-(arrows that blink, night for ten minutes only). why: one short sentence said to him, naming what cannot be done.
-same true: would_do is one of the things he ordered. What is left out is a wish of its own, or nothing is: "put up a fence and anchor the parts" with only the anchoring in would_do is true, because he hears that the fence is missing. How exactly things are placed, counted, anchored or spaced is not your question.'''
+BEFORE = '''A program is about to change a Roblox Studio place for a user. "said" is his ONE spoken sentence, "plan" a numbered list of what the program would do. Nothing of it is done yet.
+"left_out" is what he will be told is not done. Answer with one JSON object and nothing else: {"ordered":[1],"spoiled":null}
+ordered: the numbers of all entries of plan that are an act he ordered, on the things he means. Not in it: the nearest act instead of his (he wants lamps that stand there moved, and the plan puts up new ones).
+How exactly things are placed, counted, anchored or spaced is not your question, nor whether the plan does everything.
+spoiled: his words out of left_out that say how or how long a planned act itself has to be, so that without them it is not what he wants (arrows that BLINK, night FOR TEN MINUTES). Otherwise null.
+A second wish beside it spoils nothing: "put up a fence and anchor the parts" with only the anchoring in the plan is ordered [1], spoiled null, because he hears that the fence is missing.'''
 
 AFTER = '''You check finished work in Roblox Studio against ONE spoken sentence. "said" is his sentence, "orders" are the parts of it that order something, "done" is a numbered list of what was
 measured in the place afterwards, "told" what he will hear was not done. Everything that is not in done is proven unchanged, whatever the picture seems to show. The picture has before on the left and
@@ -114,6 +115,11 @@ def asked(text):
 
 def plain(text):
     return re.sub(r'\s+', ' ', re.sub(r"[^\w#%.']+", ' ', text.casefold().replace('’', "'"))).replace('. ', ' ').strip(" .'")
+
+
+def bare(piece):
+    """A piece of his sentence as he hears it again, without the "and" that led to the next one."""
+    return re.sub(r"^(?:and|then|also|but|so) | (?:and|then|also|but|so)$", '', piece)
 
 
 def words(text):
@@ -558,10 +564,10 @@ def left_out(reading):
     """What he said and what does not come true, told and never passed over."""
     rows = []
     for w, why in reading.cannot():
-        rows.append(f'Not done: "{w}"' + (f', {why.rstrip(".")}' if why else '') + '.')
+        rows.append(f'Not done: "{bare(w)}"' + (f', {why.rstrip(".")}' if why else '') + '.')
     done = [q for line in reading.lines for q in reading.quotes(line)]
     for w in dict.fromkeys(q for quotes, _ in reading.refused for q in quotes if q not in done):
-        rows.append(f'Not done: "{w}".')
+        rows.append(f'Not done: "{bare(w)}".')
     for w in reading.rest:
         rows.append(f'I did not understand "{w}".')
     for w, truth in reading.untrue:
@@ -576,7 +582,7 @@ def work(owner, window, conn, reading, guard):
     # "This", "these" and "the selected one" were read against what he had selected. Something else selected since is another sentence.
     held = dict(selected=reading.place['selection'])
     if not lines:
-        told += [f'Not done: "{w}".' for w in reading.unmet()]
+        told += [f'Not done: "{bare(w)}".' for w in reading.unmet()]
         return ' '.join([facts, *told, 'Nothing changed.'] if told else [facts])
     studiolive.require_studio(window, host.goal)
     if not reading.place['editable']:
@@ -599,11 +605,14 @@ def work(owner, window, conn, reading, guard):
             told.append(f"The letters are still {letters['letters']} on {letters['backing']}, which is faint. I left the colours alone, say so if you want them clearer.")
     # New things, lost things and half orders: is it his act at all, or only the nearest one that can be done here?
     if reading.cannot() or reading.refused or reading.unmet() or any(line['property'] in ('Row', 'Trail', 'ReplacedBy', 'Removed') for line in reading.lines):
-        told_ = told + [f'Not done: "{w}".' for w in reading.unmet()]
-        got = answer(host, BEFORE, dict(said=reading.said, would_do=notes, left_out=told_), guard)
-        if got.get('same') is not True:
-            why = ' '.join(str(got.get('why') or '').split())[:200]
-            return Outcome('nothing', "I can't do that here" + (f': {why.rstrip(".")}' if why and why.isprintable() else '') + '. Nothing changed.')
+        told_ = told + [f'Not done: "{bare(w)}".' for w in reading.unmet()]
+        got = answer(host, BEFORE, dict(said=reading.said, plan={i: n for i, n in enumerate(notes, 1)}, left_out=told_), guard)
+        ordered, spoiled = got.get('ordered'), got.get('spoiled')
+        # Only our own words go to him here: nothing is done yet, and a brain that says otherwise would be believed.
+        if isinstance(spoiled, str) and plain(spoiled) and plain(spoiled) in plain(reading.said):
+            return Outcome('nothing', f'I can\'t do that here: "{spoiled.strip(" .,")}" is not possible, and without it the rest is not what you asked for. Nothing changed.')
+        if not isinstance(ordered, list) or not set(range(1, len(notes) + 1)) <= {n for n in ordered if type(n) is int}:
+            return Outcome('nothing', "I can't do exactly that here, only something near it that you did not ask for. Nothing changed.")
     many = before['changes'] if before['changes'] > 200 else 0
     if many:
         host.say(f'That changes {many:,} things at once.')
@@ -656,6 +665,6 @@ def judged(host, reading, notes, told, before, after, guard):
     for w, why in rows('missing'):
         if isinstance(w, str) and plain(w) and any(plain(w) in o or o in plain(w) for o in orders_):
             if any(plain(w) in u or u in plain(w) for u in reading.unmet()):
-                told.append(f'Not done: "{w[:120]}".')
+                told.append(f'Not done: "{bare(w[:120])}".')
                 continue
             return False, f'"{w[:120]}": {" ".join(why.split())[:200].rstrip(".")}'
