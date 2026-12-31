@@ -64,6 +64,31 @@ h3{font-size:13px;font-weight:500;color:var(--dim);margin:16px 0 0;display:flex;
 .set>.picks{grid-column:1/3;margin:4px 0 2px 2px}.pick{display:grid;grid-template-columns:10px 1fr auto;gap:0 13px;align-items:center;padding:7px 0}.pick .use{padding:3px 0;border-radius:6px}.pick .use[aria-disabled=true]{color:var(--low)}.pick .use:not([aria-disabled=true]):hover .t{color:#fff}
 .pick .side{display:flex;gap:8px;align-items:center}.pick.two .side{grid-column:2/4;padding:2px 0 4px}.pick.two :is(select,input){flex:0 1 210px;min-width:0}.pick .r{grid-column:2/4;color:var(--dim);font-size:13px;padding:1px 0 3px;overflow-wrap:anywhere}.pick .r.no,.set p.no{color:var(--red)}.pick .r .yes{color:var(--lime)}.pick .r .b{margin:4px 0 2px 10px}.pick .r.ask{color:var(--amber)}
 .pick select,.pick input,.more input{height:32px;border:0;border-radius:10px;background:var(--soft);padding:0 10px;width:210px;color:var(--ink)}.pick option{background:var(--up)}.pick input::placeholder,.more input::placeholder{color:var(--low)}.more>.b{color:var(--ink)}.more{display:flex;gap:8px;padding:8px 0 4px 23px;align-items:center;color:var(--low);font-size:13px;flex-wrap:wrap}
+/* Provider cards keep the active route visible through a slow check. */
+.pick.route{position:relative;isolation:isolate;grid-template-columns:10px minmax(0,1fr) auto;padding:12px 14px;gap:0 11px;margin:8px 0;border:1px solid var(--hair);border-radius:15px;background:var(--up)}
+.route .use{min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.route .use[aria-disabled=true],.route .use[aria-pressed=true]{cursor:default}
+.route .use[aria-disabled=false]:not([aria-pressed=true]):after{content:"";position:absolute;inset:0;border-radius:14px}
+.route .side,.route .r,.route .voices{position:relative;min-width:0}
+.route .side:empty{display:none}
+.route .side{max-width:100%;flex-wrap:wrap}
+.route .side .ms{overflow-wrap:anywhere;max-width:100%}
+.route .side:has(select,input,.ms){grid-column:2/4;margin-top:8px}
+.route .side :is(select,input){flex:1 1 170px;min-width:0;max-width:100%}
+.route .r{padding:6px 0 0}
+.route .t{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.route .flag{display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:1px 8px;border-radius:8px;color:var(--dim);background:var(--soft);font-size:12px;font-weight:600}
+.route.active{border-color:color-mix(in srgb,var(--lime) 40%,var(--hair));background:color-mix(in srgb,var(--lime) 5%,var(--up))}
+.route.active .flag{color:var(--lime)}
+.route.checking{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 7%,var(--up))}
+.route.checking .flag{color:var(--amber)}
+.route.checking .dot{box-shadow:none;background:none;width:12px;height:12px;border:2px solid var(--amber);border-right-color:transparent}
+.route.failed{border-color:var(--red)}
+.route.failed .flag{color:var(--red)}
+.route:has(.use[aria-disabled=false]:hover):not(.checking){border-color:var(--dim)}
+.route:has(.use:focus-visible){outline:2px solid var(--lime);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.route.checking .dot{animation:pickSpin 1s linear infinite}@keyframes pickSpin{to{transform:rotate(360deg)}}}
+@media (forced-colors:active){.route.active,.route.checking,.route:has(.use:focus-visible){outline:2px solid Highlight}.route .flag{border:1px solid currentColor}.route.checking .dot{forced-color-adjust:auto}}
 #told{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .voices{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/3;margin-top:6px}.pick .voices{grid-column:2/4;margin:4px 0 6px}.voices .b{text-transform:capitalize}.voices .b[aria-pressed=true]{background:rgba(182,255,59,.16);color:var(--lime)}
 .sw{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.16);position:relative;transition:background .16s}.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;left:3px;top:3px;transition:transform .16s var(--ease)}
@@ -746,23 +771,77 @@ function fold(what,title,now,about,body,...notes){const o=open.has('set '+what),
  const e=el('div','set',el('div','',el('div','t',title),el('p','',ty(o?about:now)),...notes),b,o&&el('div','picks',...body()));e.dataset.words=now+' '+about;return e}
 const group=(what,title,now,about,body)=>fold(what,title,now,about,body,C.note&&C.at===what?el('p','',C.note):null);
 /* x: id, name, about, fix (why it cannot be used now), side (what stands on the right), now (its model and voice: what came of trying another one is not told of these) */
-const other=e=>C.doing||e.closest('.pick')?.querySelector('.r')?.remove();
-function pick(what,x,on,use,...side){const mark=what+' '+x.id,doing=C.doing&&C.doing.what===what&&C.doing.id===x.id,last=C.tried[mark],got=last&&last.of&&x.now&&last.of.some((m,i)=>m!==x.now[i]&&(m||x.again))?null:last,off=!!x.fix;
- const b=keyed(el('button','use',el('div','t',x.name),el('div','o',x.fix?x.fix+'. '+x.about:x.about)),mark);b.type='button';b.setAttribute('aria-pressed',on);b.setAttribute('aria-disabled',off);b.onclick=()=>{if(!off&&!C.doing&&(!on||x.again))use()};
- const said=got&&got.said?el('span','',el('span','yes','Works. '),'\u201c'+got.said+'\u201d  '+secs(got.ms)):null,take=said&&(!on||x.again)&&!off&&!C.doing?keyed(btn('Use it',use),'take '+mark):null;take&&take.setAttribute('aria-label','Use '+x.name);
- const r=doing||said?el('div','r',said,take,said&&doing?el('br'):null,doing?C.doing.say:null):got?el('div','r no',got.wrong):null;
- return el('div','pick',el('i',what==='addons'?'':'dot'+(on?' on':'')),b,el('div','side',...side),r)}
-function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same as planning',about:'The same source, with its stronger model where it has one',again:0},C.thinker==='same',()=>send({t:'choose',do:'use',what,id:'same'}))]:[];
+// The click is local. Only a choices reply can change the current route or report success.
+let pendingChoice=null,choiceTimer,choiceIssue=null;
+const sameChoice=(a,what,id)=>a?.what===what&&a.id===id;
+function chooseNow(d){
+ if(C.doing||pendingChoice)return;
+ const {what,id}=d,checking=id.startsWith('at ')||((what==='brain'||what==='thinker')&&id!=='same');
+ const say=checking?'Checking…':'Switching…';
+ const notify=text=>{$('told').textContent=text;showSettings()};
+ const issue=wrong=>{clearTimeout(choiceTimer);pendingChoice=null;choiceIssue={what,id,wrong};notify(wrong)};
+ if(ws?.readyState!==1)return issue('Not connected. Try again when the panel reconnects.');
+ choiceIssue=null;pendingChoice={what,id,say};
+ try{send(d)}catch{return issue('Could not send the change. Try again.')}
+ // A lost acknowledgement must not leave an unresponsive picker.
+ choiceTimer=setTimeout(()=>{if(sameChoice(pendingChoice,what,id)){
+   issue('No update received. Check the current choice before trying again.');send({t:'choose',do:'look'})
+ }},15000);
+ notify(say)
+}
+function choiceReply(m){
+ if(choiceIssue&&!m.doing)choiceIssue=null;
+ if(!pendingChoice)return;
+ const {what,id}=pendingChoice;
+ if(m.doing||m.at===what||m.slip?.what===what||m.last&&(m.last.id===id||!Object.keys(m.last).length)){
+  clearTimeout(choiceTimer);pendingChoice=null
+ }
+}
+const other=e=>{if(C.doing)return;const row=e.closest('.pick');row?.querySelector('.r')?.remove();
+ if(row?.classList.contains('route')){row.classList.remove('failed');row.querySelector('.flag')?.remove()}};
+function pick(what,x,on,use,...side){
+ const route=['brain','thinker','voice'].includes(what),mark=what+' '+x.id;
+ const busy=C.doing||(route&&pendingChoice),doing=sameChoice(busy,what,x.id);
+ const last=route&&sameChoice(choiceIssue,what,x.id)?choiceIssue:C.tried[mark];
+ const got=doing||last?.of&&x.now&&last.of.some((m,i)=>m!==x.now[i]&&(m||x.again))?null:last;
+ const off=!!x.fix,selected=on&&!x.again,failed=!!got?.wrong;
+ const state=doing?(busy.say==='Trying it'?'Checking…':busy.say):
+   failed?(selected?'In use · Check failed':'Check failed'):selected?'In use':got?.said?'Tested':null;
+ const flag=route&&state?el('span','flag',state):null;
+ const b=keyed(el('button','use',el('div','t',x.name,flag),el('div','o',x.fix?x.fix+'. '+x.about:x.about)),mark);
+ b.type='button';b.setAttribute('aria-pressed',route?selected:on);b.setAttribute('aria-disabled',off||!!(route&&busy));
+ b.onclick=()=>{if(!off&&!C.doing&&(!route||!pendingChoice)&&(!on||x.again))use()};
+ const said=got&&got.said?el('span','',el('span','yes','Works. '),'\u201c'+got.said+'\u201d  '+secs(got.ms)):null;
+ const take=said&&(!on||x.again)&&!off&&!busy?keyed(btn('Use it',use),'take '+mark):null;
+ take&&take.setAttribute('aria-label','Use '+x.name);
+ const current=route&&on&&x.again&&x.model?.[what]?'In use: '+x.model[what]:null;
+ const status=doing?(route?current:busy.say):got?.wrong||said;
+ const r=status||current?el('div',failed?'r no':'r',status||current,take,current&&status&&current!==status?el('div','',current):null):null;
+ const row=el('div','pick',el('i',what==='addons'?'':'dot'+(on?' on':'')),b,el('div','side',...side),r);
+ if(route){
+  row.classList.add('route');if(selected)row.classList.add('active');
+  if(doing)row.classList.add('checking');else if(failed)row.classList.add('failed');
+  b.setAttribute('aria-busy',doing);
+  for(const e of row.querySelectorAll('.side select,.side input'))e.disabled=!!busy;
+  if(busy)for(const e of row.querySelectorAll('.side button'))if(e.dataset.k==='try '+mark&&!sameChoice(C.doing,what,x.id))e.disabled=true
+ }
+ return row}
+function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same as planning',about:'The same source, with its stronger model where it has one',again:0},C.thinker==='same',()=>chooseNow({t:'choose',do:'use',what,id:'same'}))]:[];
  const rows=C.brains.filter(x=>!x.roles||x.roles.includes(what)).map(x=>{const on=C[what]===x.id,k=what+' '+x.id,at=x.model?x.model[what]:'',said=()=>typed.get(k)??at,go=how=>{
    // A choices update may be waiting for a text box to lose focus.
    // Never send a model from the old list while its buttons are visible.
    if(!C?.brains.includes(x)){showSettings();return}
-   send({t:'choose',do:how,what,id:x.id,model:said()})};let m;if(typed.get(k)===at||!x.types&&x.models?.length===1)typed.delete(k);
+   if(!x.fix)chooseNow({t:'choose',do:how,what,id:x.id,model:said()})};let m;
+  const options=on&&at&&!x.types&&x.models?.length&&!x.models.includes(at)?[at,...x.models]:x.models;
+  if(typed.get(k)===at||!x.types&&options?.length===1)typed.delete(k);
   if(x.types){m=keyed(el('input'),'model '+k);m.placeholder='Model name';m.value=said();m.setAttribute('list','l '+k);m.oninput=e=>{typed.set(k,e.target.value);other(e.target)};m.onfocus=()=>x.models.length||x.asked||(x.asked=1,send({t:'choose',do:'models',what,id:x.id}));m.onkeydown=e=>{if(e.key==='Enter'&&!C.doing)go('use')};
    const l=el('datalist');l.id='l '+k;for(const n of x.models){const o=el('option');o.value=n;l.append(o)}m=[m,l]}
-  else if(x.models&&x.models.length>1){m=keyed(el('select'),'model '+k);for(const n of !said()||x.models.includes(said())?x.models:[said(),...x.models]){const o=el('option','',n);o.value=n;o.selected=n===said();m.append(o)}m.onchange=e=>{typed.set(k,e.target.value);draw()};m=[m]}
+  else if(options?.length>1){m=keyed(el('select'),'model '+k);for(const n of !said()||options.includes(said())?options:[said(),...options]){const o=el('option','',n);o.value=n;o.selected=n===said();m.append(o)}m.onchange=e=>{
+    if(!C?.brains.includes(x)||C.doing||pendingChoice||x.fix){showSettings();return}
+    typed.set(k,e.target.value);if(on&&said()===at)draw();else go('use')
+   };m=[m]}
   else m=x.models&&x.models.length?[el('span','ms',x.models[0])]:[];
-  if(m[0]&&m[0].tagName!=='SPAN')m[0].setAttribute('aria-label','Model for '+x.name);
+  if(m[0]&&m[0].tagName!=='SPAN'){m[0].setAttribute('aria-label','Model for '+x.name);if(!x.types&&x.fix)m[0].disabled=true}
   const t=C.doing&&C.doing.what===what&&C.doing.id===x.id?keyed(btn('Stop',()=>send({t:'choose',do:'stop'})),'try '+k):x.fix?null:keyed(btn('Try',()=>C.doing||go('try')),'try '+k);t&&t.setAttribute('aria-label',t.textContent+' '+x.name);const s=x.fix&&/^Sign/.test(x.fix)?keyed(btn('Sign in',()=>send({t:'signin',who:x.id})),'sign '+k):/^No key/.test(x.fix)?place('keys','Open variables',x.name):/ is not on this PC$/.test(x.fix)?fetch_(x.id,x.name):null;
   return pick(what,{...x,about:x.usual?x.usual[what]+'. '+x.about:x.about,get again(){return said()!==at},now:[said()||'','']},on,()=>go('use'),...m,s||t)});
  const f=el('form','more',keyed(el('input'),'address '+what),el('button','b',C.doing&&C.doing.id===(typed.get('address')||'').trim()?'Looking':'Find')),i=f.firstChild;i.placeholder='http://other-pc:8080';i.setAttribute('aria-label','Address of a model server on another PC');i.value=typed.get('address')||'';i.oninput=()=>typed.set('address',i.value);f.onsubmit=e=>{e.preventDefault();i.value.trim()&&!C.doing&&send({t:'choose',do:'address',what:'brain',id:i.value.trim()})};
@@ -772,7 +851,7 @@ function load(what,id,size,name){const on=C.doing&&C.doing.what===what&&C.doing.
 const card=()=>C.card?el('div','more','Free on the graphics card: '+C.card[0]+' of '+C.card[1]+' GB'):null;
 /* Speech servers, for the ears or for the voice: a row for each, and the box to type an address. one: it has one model, whatever that is called */
 function server(what,no){const k='address '+what,typing=(typed.get(k)||'').trim(),a=C.tried[what+' '+typing],rows=[];
- for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>send({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});for(const f of ['model','speaker'])if(typed.get(key(f))===x[f])typed.delete(key(f));
+ for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>(what==='voice'?chooseNow:send)({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});for(const f of ['model','speaker'])if(typed.get(key(f))===x[f])typed.delete(key(f));
   const box=(f,list,now,hint)=>{const v=val(f,list,now);let e;if(list.length===1&&v===list[0])return el('span','ms',v);
    if(list.length){e=el('select');for(const n of list.includes(v)||!v?list:[v,...list]){const o=el('option','',n);o.value=n;o.selected=n===v;e.append(o)}e.onchange=()=>{typed.set(key(f),e.value);draw()}}
    else{e=el('input');e.placeholder=hint;e.value=v;e.oninput=()=>{typed.set(key(f),e.value);other(e)};e.onkeydown=e=>{if(e.key==='Enter'&&!C.doing&&!no)go('use')}}
@@ -781,10 +860,10 @@ function server(what,no){const k='address '+what,typing=(typed.get(k)||'').trim(
   rows.push(pick(what,{...x,about:x.about+(x.key?'. Key in '+x.key:''),fix:no||x.fix,get again(){return changed('model',x.models)||!!x.voices&&changed('speaker',x.voices)},now:[val('model',x.models,x.model),x.voices?val('speaker',x.voices,x.speaker):'']},x.on,()=>go('use'),x.fix||x.one&&!x.model?null:box('model',x.models,x.model,'Model'),x.voices&&!x.fix&&box('speaker',x.voices,x.speaker,'Voice'),t));if(x.voices)rows.at(-1).classList.add('two')}
  const f=el('form','more',keyed(el('input'),k),el('button','b',C.doing&&C.doing.what===what&&C.doing.id===typing?'Looking':'Find')),i=f.firstChild;i.placeholder='http://other-pc:8000';i.setAttribute('aria-label','Address of a speech server for the '+what);i.value=typed.get(k)||'';i.oninput=()=>typed.set(k,i.value);f.onsubmit=e=>{e.preventDefault();i.value.trim()&&!C.doing&&send({t:'choose',do:'address',what,id:i.value.trim()})};
  return {rows,more:[el('div','more',C.looking?'Looking at what is on this PC':'A speech server on this PC shows up here by itself',C.looking?null:keyed(btn('Look again',()=>send({t:'choose',do:'look',wide:true})),'again '+what)),card(),el('div','more','One on another PC, or at another address: anything that answers like OpenAI\u2019s speech service'),f,el('div','more','Needs a key? In data/setup.toml under ['+what+'], put key = "SPEECH_KEY" beside its address. Put the key itself only in that Windows variable. Use https:// on another PC.'),a&&a.wrong?el('div','more',el('span','',a.wrong)):null].filter(Boolean)}}
-function parts(){const has=n=>C.brains.some(b=>b.id===n),use=(what,id,more)=>send({t:'choose',do:'use',what,id,...more}),out={};
+function parts(){const has=n=>C.brains.some(b=>b.id===n),use=(what,id,more)=>(what==='voice'?chooseNow:send)({t:'choose',do:'use',what,id,...more}),out={};
  if(C.wrong)out.wrong=el('div','set',el('div','',el('div','t','The setup file has a mistake'),el('p','no',C.wrong),el('p','','Correct it there, or choose something here: then a new file is written, and this one stays beside it as setup.before.toml.')),el('div'));
- out.brain=group('brain','Planning',C.told.brain,'Plans every step on the screen, so fast matters most. A click tries it with a real question and then switches. Try only asks.',()=>mind('brain'));
- out.thinker=group('thinker','Hard questions',C.told.thinker,'Questions that need thought, diagrams, drawings and lessons.',()=>mind('thinker'));
+ out.brain=group('brain','Planning',C.told.brain,'Pick a provider or model to test it with one real question. It switches only if the check passes. Try tests without switching.',()=>mind('brain'));
+ out.thinker=group('thinker','Hard questions',C.told.thinker,'For complex questions, diagrams, drawings and lessons. Selecting a model tests it before switching. Try tests without switching.',()=>mind('thinker'));
  out.voice=group('voice','Voice',up(C.told.voice),'What you talk to. Changes with the next call.',()=>{const mine=localStorage.voice||'cove',names=el('select'),theirs=C.voice==='local'&&C.engine==='server',own=C.voice==='local'&&!theirs,here=C.ears!=='server'&&C.hears.find(h=>h.id===(C.ears==='off'?'auto':C.ears)).fix;const his=C.name&&C.voices.find(n=>n.toLowerCase().includes(C.name.toLowerCase()));for(const n of C.voices){const o=el('option','',n.replace(/ - .*$/,'').replace(/^Microsoft /,''));o.value=o.textContent;o.selected=n===his;names.append(o)}
   const name=()=>typed.get('voice')||names.value;if(typed.has('voice'))names.value=typed.get('voice');keyed(names,'voice name').setAttribute('aria-label','Which Windows voice');names.onchange=()=>{typed.set('voice',names.value);own?use('voice','local',{name:names.value}):draw()};
   const need=here&&C.hears.find(h=>h.id===(C.ears==='off'?'auto':C.ears)).size;const live=pick('voice',{id:'chatgpt',name:'ChatGPT live voice',about:'Sounds best. Goes to OpenAI, on your plan',fix:C.live},C.voice==='chatgpt',()=>use('voice','chatgpt'),/^Sign/.test(C.live)?keyed(btn('Sign in',()=>send({t:'signin',who:'chatgpt'})),'sign voice'):/missing$/.test(C.live)&&fetch_('chatgpt','Codex, for the live voice'));
@@ -854,7 +933,7 @@ function myJobs(){
   section.append(row)
  });return section
 }
-function chosen(m){const looked=C&&C.health&&C.health.busy&&!m.health.busy;C=m;if(m.slip){const{what,id}=m.slip;for(const k of id?[what+' '+id,'model '+what+' '+id,'speaker '+what+' '+id]:[what==='brain'?'address':'address '+what])typed.delete(k)}      // a key in the wrong box does not stay on the screen
+function chosen(m){choiceReply(m);const looked=C&&C.health&&C.health.busy&&!m.health.busy;C=m;if(m.slip){const{what,id}=m.slip;for(const k of id?[what+' '+id,'model '+what+' '+id,'speaker '+what+' '+id]:[what==='brain'?'address':'address '+what])typed.delete(k)}      // a key in the wrong box does not stay on the screen
  $('told').textContent=m.doing?m.doing.say:m.note||(m.last?m.last.wrong||m.last.kept||m.last.said||'Changed':looked?'Health check: '+found(m.health):'');if(m.last&&m.last.kept)for(const[k,v]of asSent.get(m.last.id)||[])if(JSON.stringify(typed.get(k))===v)typed.delete(k);showSettings()}
 /* Both windows share this PC's choice. Only the opaque id is kept. Listing speakers never opens a microphone. */
 let trialAudio,listing=0;
@@ -1087,6 +1166,8 @@ addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&
 addEventListener('keydown',e=>{const by={'+':.1,'=':.1,'-':-.1,'0':0}[e.key];if(by==null||!e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();own=by?Math.round(10*Math.min(2,Math.max(1,own+by)))/10:1;localStorage.size=own;sized()});sized();
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;releaseState();ask();if(page!=='agents')send({t:'work',do:'list'});usedNow()};const source=ws;ws.onmessage=e=>{if(source===ws&&source.readyState===1)on(JSON.parse(e.data))};
  ws.onclose=()=>{if(source!==ws)return;
+  clearTimeout(choiceTimer);pendingChoice=null;choiceIssue=null;
+  if(C){C.doing=null;showSettings()}
   checking(false);releaseState('Not connected. Try again.');
   if(linkView){resetLink();if(page==='agents')draw()}
   forgetTrial();if($('sentence')){$('sentence').value='';$('spelling').textContent=''}
