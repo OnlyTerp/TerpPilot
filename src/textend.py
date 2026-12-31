@@ -106,18 +106,18 @@ def cut(text):
 
 def one(goal, had, text, note):
     """What he can have meant by this text: one reading, or two."""
-    mine, meant = words(text), None
-    for start, end, said in sorted(quotes(goal)):
-        his = words(said)
-        if his and his == mine:                 # exactly that one, whatever else he quotes
-            meant = end, said
-            break
-        if his and his not in map(words, had):  # the last one is what comes in, and those before it name a place
-            meant = (end, said) if his == mine[:len(his)] or mine and mine == his[:len(mine)] else None
+    mine, his, bare = words(text), [q for q in sorted(quotes(goal)) if q[2] not in had], goal
+    for start, end, _ in quotes(goal):
+        bare = bare[:start] + '\n' * (end - start) + bare[end:]
+    place = spoken(bare, text)
+    meant = [q for q in his if q[2] == text] or [q for q in his if mine and words(q[2]) == mine]
+    if not meant and not place:                 # what stands in his order without quotes is his text, and then a quote only names a neighbour. Else the last one comes in
+        last = [q for q in his if words(q[2]) and words(q[2]) not in map(words, had)][-1:]
+        meant = [q for q in last if words(q[2]) == mine[:len(words(q[2]))] or mine and mine == words(q[2])[:len(mine)]]
     if meant:
-        end, said = meant
+        _, end, said = meant[-1]
         return [said[:-1], said] if said[-1] == ',' and re.match(r'\W*\w', goal[end:]) else [said]
-    place = spoken(goal, text)
+    place = place or spoken(goal, text)
     if not place:
         return [text]
     start, end = place
@@ -171,7 +171,7 @@ def question(names):
 
 
 ORDINAL = (r"first|former|short(?:er)?", r"second|latter|last|long(?:er)?|other|whole|full")
-NOT = r"not|no|without|don['’]?t|do not|leave|drop|skip|minus|except|never"
+NOT = r"not|no|nothing|neither|without|don['’]?t|do not|leave|drop|skip|minus|except|never"
 AGAIN = -1
 
 
@@ -191,7 +191,9 @@ def choice(goal, names):
         while his and his[-1] in ('please', 'thanks') and re.search(rf'\b(?:{"|".join(ORDINAL)})\b', ' '.join(his)):
             his = his[:-1]
         text = f' {" ".join(his)} '
-        no = bool(re.search(rf"(?<!\w)(?:{NOT})(?!\w)", text.replace(' don t ', " don't "))) and not re.search(r'\bleave\b.*\bin\b', text)
+        text = re.sub(r'^ please (?=(?:say|make|write|use|put|take|leave|keep|it)\b)', ' ', text)
+        nots = len(re.findall(rf"(?<!\w)(?:{NOT})(?!\w)", text.replace(' don t ', " don't ")))
+        no = nots > 0 and not re.search(r'\bleave\b.*\bin\b', text)
         rest, vote = text, None
         for n in (1, 0):
             if name := ' '.join((short, long)[n]):
@@ -206,6 +208,9 @@ def choice(goal, names):
         else:
             if vote is not None and len(other) > 4:
                 return None                     # a new order in which these words come up
+            if nots > 1 or vote == 0 and text.startswith(' please '):
+                votes.add(AGAIN)
+                continue
             if vote == 0 and not adds and not no and not re.search(r'\bwith\b', rest):
                 votes.add(0)
             elif vote == 1:

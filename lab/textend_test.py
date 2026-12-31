@@ -38,7 +38,12 @@ class Ends(unittest.TestCase):
         for a, b in (('Save', 'Save changes'), ('Save changes', 'Save'), ('Look', 'Look around'), ('Log in now', 'Log in'), ('Hello', 'Hello, world'), ('Yes, delete', 'Yes')):
             for goal in ('Change "{}" to "{}"', 'Replace “{}” with “{}”', "Change '{}' to '{}', please", 'It says "{}", make it "{}" please'):
                 self.one(goal.format(a, b), b, b, f'hint = "{a}"')
-        for goal, text in (('The button next to "Save" should say "Save all"', 'Save all'), ('In the menu "Game" call the first entry "Game settings"', 'Game settings'), ("Set the text under 'Sound' to 'Sound volume'", 'Sound volume')):
+        for a, b in (('Save', 'Save!'), ('Save!', 'Save'), ('Save', 'save'), ('OK', 'Ok'), ('Name', 'Name:'), ('Name:', 'Name'), ('Wait...', 'Wait'), ('10 %', '10%'), ('^x', '^x$'), ('a-b', 'a_b'), ('v1.2', 'v1.2.3')):
+            for goal in ('Change "{}" to "{}"', 'Replace “{}” with “{}”', 'It says "{}", make it "{}" please'):
+                self.one(goal.format(a, b), b, b, f'hint = "{a}"')
+        for goal, text in (('Make it say Look around, the same as "Look" in the other file', 'Look around'), ('Make it say Exit now, like the button "Exit"', 'Exit now'), ('Under the heading "Saved games" the text should be Saved', 'Saved'),
+                           ('In "Settings" the title should be Settings for sound', 'Settings for sound'), ("Don't touch 'Save', but make the hint say Save it here", 'Save it here'),
+                           ('The button next to "Save" should say "Save all"', 'Save all'), ('In the menu "Game" call the first entry "Game settings"', 'Game settings'), ("Set the text under 'Sound' to 'Sound volume'", 'Sound volume')):
             self.one(goal, text, text)
 
     def test_what_he_quotes_goes_in_exactly(self):
@@ -98,7 +103,8 @@ class Ends(unittest.TestCase):
                             ('What time is it?', None), ('never mind', None), ('Come in but with please', 1), ('The text come in please', 1), ('Not come in please, just come in', 0), ('Not the first one', 1), ('not the second', 0),
                             ('the first one, not the second', 0), ('the first one please', 0), ('the long one', 1), ('without please', 0), ('no please', 0), ('no, without', 0), ('no, with', 1), ('Come in without the please at the end', 0),
                             ('Come in with the please at the end', 1), ('leave the please out', 0), ('leave please in', 1), ('Come in and nothing more', 0), ('I was only being polite, come in', 0), ('please', 1), ('the whole thing', 1),
-                            ('Come in please, no wait, just come in', again), ('Come in here and change the color of the button to teal', None), ('Set the speed to 4 with a red border', None), ('Which one is on line 4?', None)):
+                            ('Come in please, no wait, just come in', again), ('Come in here and change the color of the button to teal', None), ('Set the speed to 4 with a red border', None), ('Which one is on line 4?', None),
+                            ('do not leave the please out', again), ('nothing with please', 0), ('please say come in', 0), ('please, come in', again), ("don't leave please out", again), ('leave it out', 0)):
             self.assertEqual(textend.choice(said, names), which, said)
         for said, which in (('closed', again), ('with the question mark', 1), ('without the question mark', 0), ('with', 1), ('no question mark', 0), ('closed with a question mark', 1), ('Closed without a question mark', 0), ('What time is it?', None)):
             self.assertEqual(textend.choice(said, ['Closed', 'Closed?']), which, said)
