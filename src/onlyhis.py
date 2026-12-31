@@ -139,16 +139,26 @@ class OnlyHis:
     def moment(self, began, ended=None):
         return next((m for m in reversed(list(self.moments)) if m.began == began and (ended is None or m.ended == ended)), None)
 
-    def independent(self, text):
+    def independent(self, text, some):
         """The only exception to proof for every piece: a question or shortcut that stands by itself.
         "Open the folder" may be an answer, "the folder" the end of a deletion. Neither may enter an unfinished job on its own merits."""
         s = self.s
         if not SHOWS.match(" ".join(words.clean(text))) or acts(text) or lifts(text) or brakes(text) or words.trails(text) or words.lacks(text):
             return False
-        said = words.clean(text)
+        readings = [words.clean(text)]
+        if len(some) > 1:
+            # Two spellings of one standalone shortcut are not two speakers. Keep it uncertain, and never apply this to an order, extra words or an answer.
+            heard = {m for m in some if m.text or m.got}
+            if len(heard) != 1:
+                return False
+            m = heard.pop()
+            if (m.who != "his" or len(words.clean(m.text)) != len(readings[0]) or not words.same_request(m.text, text)
+                    or acts(m.text) or lifts(m.text) or brakes(m.text)):
+                return False
+            readings.append(words.clean(m.text))
         return not (s.active or s.going or s.pending or s.address_open or s.address_doubt or s.address_sent
                     or (awaits := getattr(s.host, "awaits", None)) and awaits(text)
-                    or s.piece[0] and words.clean(s.piece[0]) != said or s.kept and words.clean(s.kept) != said or s.since and s.since != said
+                    or s.piece[0] and words.clean(s.piece[0]) not in readings or s.kept and words.clean(s.kept) not in readings or s.since and s.since not in readings
                     or s.recent and s.recent[-1][0] == "assistant" and s.recent[-1][1].rstrip().endswith("?")
                     or s.latest and time.perf_counter() - s.latest[1] < words.OPEN_END and words.goes_on(s.latest[0], text))
 
@@ -184,7 +194,7 @@ class OnlyHis:
             return False
         if len(some) <= 1 and LEARN.fullmatch(" ".join(words.clean(text))):
             return False
-        if len(some) <= 1 and self.independent(text):
+        if self.independent(text, some):
             self.standalone = text, time.perf_counter()
             return False
         if not ask or self.waiting and self.waiting[0] == text and time.perf_counter() - self.waiting[1] < WAITS:

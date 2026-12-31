@@ -130,6 +130,11 @@ if "pieces" in sys.argv or len(sys.argv) == 1:
             got = orders(s, .3)
             check(f"his addition does not authorise an uncertain start: {alone=} {first}", all(words.clean(x) == words.clean(first) for x in got) and not (s.going and s.going.added) and s.onlyhis.waiting and words.clean(s.onlyhis.waiting[0])[-len(words.clean(addition)):] == words.clean(addition), (got, s.going and s.going.added, s.told))
     s = session(False); s.ears.talking = False
+    says(s, HE, "Open the folders.")
+    deliver(s, "Open the folder.")
+    got = orders(s, .5)
+    check("a harmless standalone shortcut heard a little differently is not two orders", len(got) == 1 and "folder" in got[0] and not s.onlyhis.waiting, (got, s.told))
+    s = session(False); s.ears.talking = False
     s.onlyhis.moments.append(onlyhis.Moment(P() - 2, P() - 1, "Send the draft to Ben.", None, "his"))
     deliver(s, "Send the draft to Kim.")
     check("a different recipient needs evidence of its own", not orders(s, .2) and s.onlyhis.waiting, s.told)
