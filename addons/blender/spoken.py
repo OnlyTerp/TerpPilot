@@ -150,6 +150,15 @@ def handoff_name(text):
         return kit[1]
     if m := SUBJECT.search(text):
         name = m['name']
+        if re.fullmatch(r'(?:it|them)(?: only| alone)?', name):
+            # A pronoun can point back to a named selection or a topic
+            # set off by commas. Never pick up a place ("by the house, ...").
+            before = text[:m.start()]
+            earlier = (re.search(r'\bselected ([\w. -]{1,64}?) in blender\b', before)
+                       or re.fullmatch(r'(?:\w+,\s*)*(?:the|my|this|that) ([\w. -]{1,64}?),\s*(?:\w+,\s*)*', before))
+            if not earlier:
+                return ''
+            name = earlier[1]
     elif m := re.search(r'(?:^|[,!?] )(?:(?:make|the) )?([\w.-]+(?: [\w.-]+){0,3}?) (?:should |to )?(?:walk\w*|by|beside|along|next to|near)\b', text):
         name = m[1]
     else:

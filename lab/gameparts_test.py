@@ -205,6 +205,10 @@ class GameModel(Case):
                             ("Bring the West Sluice.002 into Godot beside the lamp", "west sluice.002"),
                             ("Put it in my level next to the crate", ""),
                             ("Put that model in the game by the tree", ""),
+                            ("Work with the selected Far Beacon in Blender. Put it only in Godot.", "far beacon"),
+                            ("Oh, the west dam, yes, put it in the level beside House", "west dam"),
+                            ("By the west dam, put it in my Godot level", ""),
+                            ("Export it only for Godot", ""),
                             ("Take Taxi.001 into my level", "taxi.001")):
             target = "Roblox" if "Roblox" in order else "Godot"
             with self.subTest(order=order):
