@@ -1,4 +1,4 @@
-"""The mail programs on this PC: Thunderbird and classic Outlook. The steps are those of mailweb.py, which hands them on when no web mail is in front.
+"""The mail programs on this PC: Thunderbird and classic Outlook. Everything on a page is done by mailweb.py, which knows nothing of these: see Mailweb at the end.
 
 Thunderbird is asked through its own index of the mails (mailstore.py) and works by its own links and keys: "mid:" opens a mail, "mailto:" begins one, and what stands in the window is read before it is sent.
 Outlook is asked through the interface that Microsoft documents for it (the Outlook object model).
@@ -25,13 +25,16 @@ import borrow
 import door
 import mailstore
 import mailweb
+import mailwords
 import mandate
 import native
+import pilot
 import privacy
+import reflex
 import undo
 import words
 from mailstore import Mail, Person, plain
-from pc import Trouble
+from pc import Trouble, Unmatched
 from pilot import Stop, Unsure
 
 WAITS = re.compile(r"(?i)\b(?:needs? (?:an? |my |your )?(?:answer|reply|response)|(?:have|need|should i|must i|got|left) (?:to |i )?(?:answer|reply|respond|get back)|answer(?:ed)? today|urgent|important|waiting (?:for|on) (?:me|my)|(?:owe|unanswered)|"
@@ -507,13 +510,13 @@ class Classic(Program):
         while item is not None and len(some) < 400:
             some.append((item, str(item.Subject), naive(item.Start), naive(item.End)))
             item = found.GetNext()
-        item, title, start, end = mailweb.which(some, step, now)
+        item, title, start, end = mailwords.which(some, step, now)
         if item.IsRecurring:
             raise Trouble("it comes again and again, and I do not move one of a series here. Open it and ask him whether only this one")
         others = [str(r.Name) for r in self.each(item.Recipients) if r.Type in (1, 2)] if item.MeetingStatus == self.MEETING else []          # olRequired, olOptional
         if item.MeetingStatus == self.THEIRS:
             raise Trouble(f"{item.Organizer} called that meeting, so only they can move it. A new time can be proposed in it")
-        new, until = mailweb.moved(step.get("when"), start, end, now)
+        new, until = mailwords.moved(step.get("when"), start, end, now)
         tell = bool(others) and step.get("tell") is True
         self.web.moving(title, start, end, new, until, others, tell, [(t, a, b) for _, t, a, b in some], now)
         item.Start, item.End = new, until
@@ -1041,13 +1044,13 @@ class Bird(Program):
     def move(self, step, now):
         """By the window for that entry, where day and time can be read back before it is saved."""
         got = self.store.entries(now, now + dt.timedelta(60))
-        entry, title, start, end = mailweb.which(got, step, now)
+        entry, title, start, end = mailwords.which(got, step, now)
         if entry["again"]:
             raise Trouble("it comes again and again, and I do not move one of a series here. Open it and ask him whether only this one")
         others, mine = [n for n, m in entry["who"] if m not in self.store.me()], entry["mine"]
         if others and not mine:
             raise Trouble(f"{entry['by']} called that meeting, so only they can move it")
-        new, until = mailweb.moved(step.get("when"), start, end, now)
+        new, until = mailwords.moved(step.get("when"), start, end, now)
         if new <= now:
             raise Trouble(f"{mailweb.said_day(new, now)} at {agenda.hour(new)} is already over")
         tell = bool(others) and step.get("tell") is True
@@ -1122,7 +1125,7 @@ class Bird(Program):
     def like(had, at, part):
         """Day and time as Windows writes them here."""
         if part == "time":
-            return mailweb.Mailweb.like(had, at, part)
+            return mailwords.like(had, at, part)
         sign = re.search(r"\D", had)[0]
         first = [int(n) for n in re.findall(r"\d+", had)]
         order = native_order()
@@ -1173,3 +1176,134 @@ def native_order():
     text = ctypes.create_unicode_buffer(20)
     ctypes.windll.kernel32.GetLocaleInfoEx(None, 0x1F, text, 20)          # LOCALE_SSHORTDATE
     return "".join(dict.fromkeys(x for x in text.value.casefold() if x in "dmy")) or "mdy"
+
+
+class Mailweb(mailweb.Mailweb):
+    """His mail and his calendar for the rest of TerpPilot. With one of these programs in front, or only one of them open and no web mail before him, it goes there.
+    All the rest is about pages, and mailweb.py does it alone: nothing of the programs' steps reaches a page."""
+    MOVE = ('\nAn entry that is there already goes to another time with {"do":"event","act":"move","title":"budget","at":"3 pm","day":"today","when":"tomorrow","tell":true}. title or at or both: which one; when: the new day, the new time or both; '
+            'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
+
+    def __init__(self, host):
+        super().__init__(host)
+        self.app = Apps(self)
+
+    def on_page(self, window):
+        """Is it a page of his web mail or his web calendar that he has before him?"""
+        return window is not None and hasattr(window, "tap") and bool(mailweb.site(getattr(window, "url", "") or "")[0] or mailweb.site(page.address(window.at["window_id"]) or "")[0])
+
+    def program(self, window):
+        return self.app.of(window) or not self.on_page(window) and self.app.running() or None
+
+    # ---- what the planner is told, and what needs no planner
+    def fits(self, goal):
+        goal, window = goal or "", getattr(self.terppilot, "window", None)
+        if not self.program(window):
+            return super().fits(goal)
+        mine = self.app.of(window)
+        here = mailwords.ENTERS.search(goal) and mine and mine.calendar_shows() or (mailwords.ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # with the calendar or his mail before him he does not say "in my calendar"
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if mailwords.MOVES.search(goal) else "") + self.app.hints(goal)
+
+    def quick(self, text, window):
+        if not (window is not None and self.app.of(window)):
+            return super().quick(text, window)
+        if mailweb.heard(text, dt.datetime.now()):
+            return super().quick(text, window)
+        step = self.sure(text)
+        return dict(step, do="mail", sure=True) if step else None      # sure: when nothing is found, the brain looks
+
+    def sure(self, text):
+        """What needs no model once a mail program is in front."""
+        if w := mailwords.wanted(text):
+            return dict(w, act="find", more=True)
+        if mailwords.SENDS.fullmatch(text):
+            return dict(act="send")
+        if m := mailwords.TO_ARCHIVE.fullmatch(text):
+            return dict(act="archive", **(dict(many=True) if m["all"] else {}))
+        if mailwords.UNREADS.fullmatch(text):
+            return dict(act="unread")
+        if (m := mailwords.KEEPS.fullmatch(text)) and len(m["to"].split()) < 5 and not reflex.JOINED.search(text):
+            return dict(act="files", to=self.as_said(m["to"]), more=True)
+        return None
+
+    LOOKS = {"window", "open", "tab", "go", "look", "scroll", "more", "peek", "answer", "think", "agenda", "wait"}
+    HANDS = {"click", "set", "type", "key", "menu", "select", "press"}
+
+    def owes(self, goal, steps, window):
+        """What he ordered in his calendar or his mail and nothing shows, in words for him, or nothing. It is asked before a request is called done.
+        A step of this part read back what it did, or it broke off. Finding and opening is no deed. What was pressed by hand counts when the calendar shows it."""
+        ours = self.app.of(window) if window is not None else None
+        if hasattr(window, "tap") or not (ours or self.app.running()):
+            return ""                           # on a page nothing is read back
+        now, deeds = dt.datetime.now(), [s for s in steps if s.get("do") not in self.LOOKS and not (s.get("do") == "mail" and s.get("act") == "find") and not (s.get("do") == "page" and s.get("find"))]
+        if not steps or any(s.get("do") not in self.HANDS for s in deeds) and any(s.get("do") == "event" or s.get("do") not in self.HANDS | {"mail"} for s in deeds) or not (want := mailwords.ordered(goal, now)):
+            return ""                           # some part that sees to its own work did it
+        kind, e = want
+        opened = self.outcome.replace("I opened it: ", "I only opened ").rstrip(".") + "." if any(s.get("do") == "mail" and s.get("act") == "find" for s in steps) and self.outcome.startswith("I opened it: ") else ""
+        if kind == "mail":
+            return "" if deeds or not any(s.get("do") == "mail" for s in steps) else f"That is not done yet. {opened}".strip()
+        if not ours and not re.search(r"(?i)\bcalendar\b", goal) and not any(s.get("do") == "mail" for s in steps):
+            return ""                           # "add the review to Friday" on a board of his
+        if deeds and any(s.get("do") == "mail" for s in deeds) and kind == "moved":
+            return ""
+        if [s for s in deeds if s.get("do") in self.HANDS] and self.shown(e, goal, ours, now):
+            return ""
+        return (mailwords.NOT_THERE if kind == "calendar" else "Nothing was moved in your calendar.") + (f" {opened}" if opened else " I do not see it there, so take it as not saved." if deeds else "")
+
+    def shown(self, e, goal, program, now):
+        """Does the calendar have it, in the program's own file?"""
+        words_ = [w for w in words.clean(e["title"] if e else goal) if len(w) > 3 and not mailwords.NAMES_DAY.fullmatch(w) and w not in ("calendar", "meeting", "move", "schedule", "please", "from", "with", "appointment", "event", "noon")]
+        fits = lambda title: bool(words_) and (all if e else any)(w in words.clean(title) for w in words_)
+        if program and hasattr(program, "store"):
+            try:
+                return any(fits(t) and (not e or not e["start"] or a == e["start"] or e["whole"]) for _, t, a, _ in program.store.entries(now - dt.timedelta(1), now + dt.timedelta(400)))
+            except Trouble:
+                return False
+        return False
+
+    # ---- the steps
+    def serve(self, step, window):
+        program = self.program(window)
+        if step["do"] == "event" and step.get("act") != "move":
+            return super().serve(step, window)          # its own page or file, and event() below for a program
+        if not program:
+            if step.get("act") == "move":
+                raise Unmatched("there is no step for that on a page. Do it by hand there")
+            return super().serve(step, window)
+        self.outcome = self.terppilot.report = ""
+        if getattr(self.terppilot, "guest", None):
+            raise Trouble("his mail and his calendar are not for other programs")
+        if step["do"] == "event":
+            return program.move(step, dt.datetime.now())
+        if mailwords.UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+            if step.get("act") == "send":
+                raise Trouble("he said not to send it, so it is still a draft")
+            marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
+            marks and step.__dict__.update(marks)          # what mandate.py says about it
+        return program.serve(step, window)
+
+    def event(self, step, window):
+        """A new entry. In the program that is in front, if it can take one with an hour; mailweb.py has the rest: his calendar's page, a file, and what is wrong with a step."""
+        program, now = self.app.of(window), dt.datetime.now()
+        title, place = pilot.whole(words.shown(step.get("title")), 120), pilot.whole(words.shown(step.get("where")), 160)
+        got = title and hasattr(program, "add") and not step.get("in") and mailweb.timed(step.get("when"), now, title)
+        long = str(step.get("minutes") or "")
+        if not got or got[2] or got[0] <= now or long and (not re.fullmatch(r"[1-9]\d{0,4}(?:\.0)?", long) or float(long) > 7 * 1440):
+            return super().event(step, window)
+        start, end = got[0], got[0] + dt.timedelta(minutes=float(long)) if long else got[1]
+        at = mailweb.said_time(start, end, False, now) + (f", at {place}" if place else "")
+        self.ask(f'Add "{title}" to your calendar in {program.NAME}', at)
+        program.add(dict(title=title, start=start, end=end, whole=False, where=place), now)
+        undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
+        return self.says(f'"{title}" is in your calendar: {at}.')
+
+    def moving(self, title, start, end, new, until, others, tell, entries, now):
+        """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
+        clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
+        people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
+        self.ask(f'Move the event "{agenda.title(title, 60)}"' + (f" and tell {people}" if tell else ""),
+                 f"It is now {mailweb.said_time(start, end, False, now)}. The new time is {mailweb.said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
+
+    def moved_it(self, title, start, end, new, until, told, now):
+        undo.note(self.host, "event", f'I moved "{title}" to {mailweb.said_time(new, until, False, now)}. It was {mailweb.said_time(start, end, False, now)}.')
+        return self.says(f'"{title}" is now {mailweb.said_time(new, until, False, now)}.' + (f" {undo.listed(told)} {'was' if len(told) == 1 else 'were'} told." if told else ""))

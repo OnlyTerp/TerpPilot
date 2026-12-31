@@ -31,6 +31,7 @@ import reflex
 import silent
 import tongue
 import voiceprint
+import undo
 import words
 from pc import Declined, Trouble
 from privacy import Sure
@@ -962,15 +963,24 @@ class Callnotes:
         if home := self.web_mail():
             google = mailweb.site(home)[0] == "google"
             url = home + (f"?view=cm&fs=1&su={quote(subject)}&body={quote(text)}" if google else f"deeplink/compose?subject={quote(subject)}&body={quote(text)}")
-            where = "Gmail" if google else "Outlook"
+            where = ""
         else:
-            url, where = f"mailto:?subject={quote(subject)}&body={quote(text)}", "your mail program"
+            url, where = f"mailto:?subject={quote(subject)}&body={quote(text)}", ""
             if len(url) > 2000:                 # Windows cuts longer ones off without a word
                 self.host.system.clip.text(text)
-                url, where = f"mailto:?subject={quote(subject)}", "your mail program, and its text is on your clipboard: it was too long to hand over"
+                url, where = f"mailto:?subject={quote(subject)}", ", and their text is on your clipboard, because it was too long to hand over"
+        there = self.showing(home)
         os.startfile(url)
+        if not undo.until(lambda: self.showing(home) - there, 8, .1):
+            return "I tried to open a new mail with your notes, and I could not see it. Nothing is sent."
         unsure = sum(not x["who"] for x in got["tasks"])
-        return f"The draft is in {where}. It is not sent, and nobody stands in To yet." + (f" {'One task has' if unsure == 1 else f'{unsure} tasks have'} no name, look for (who?)." if unsure else "")
+        return f"I opened a new mail with your notes{where}. Look at it, it is not sent." + (f" {'One task has' if unsure == 1 else f'{unsure} tasks have'} no name, look for (who?)." if unsure else "")
+
+    def showing(self, home):
+        """The windows that could be a new mail: with web mail the pages of it, by their address, else any window by its name."""
+        import native
+        mine = {(h, title) for h, pid, title in native.titles() if self.host.desktop.allowed(pid)}
+        return {(h, title) for h, title in mine if (at := page.address(h) or "").startswith(home) and re.search(r"compose|[?&]view=cm", at)} if home else mine
 
     def web_mail(self):
         """The address of his mailbox, if one is open in a browser."""

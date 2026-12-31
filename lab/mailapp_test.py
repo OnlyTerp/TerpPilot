@@ -4,11 +4,11 @@ Also classic Outlook, on a stand-in with the names of its documented object mode
     python lab/mailapp_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import datetime as dt, shutil, sqlite3, sys, tempfile
+import datetime as dt, hashlib, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import mailapp, mailstore, mailweb, pilot
+import mailapp, mailstore, mailweb, mailwords, pilot
 from pc import Trouble
 good = bad = 0
 NOW = dt.datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
@@ -145,7 +145,7 @@ def outlook():
     def approve(what, item="", many=()): asked.append(f"{what} | {item} | {' / '.join(many)}"); return yes[0](what) if callable(yes[0]) else yes[0]
     job = Fake(check=lambda: None, waited=0, report="", window=None); system = Fake(files=Fake(where=lambda n: [folder / n]), found=[], fresh=0)
     host = Fake(terppilot=job, approve=approve, system=system, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}); real = mailapp.undo.note; mailapp.undo.note = mailweb.undo.note = lambda *a, **k: None
-    web = mailweb.Mailweb(host); web.app.outlook.app = lambda: app; web.app.bird.there = lambda: False; w = Fake(app="OUTLOOK.EXE", at=dict(window_id=1))
+    web = mailapp.Mailweb(host); web.app.outlook.app = lambda: app; web.app.bird.there = lambda: False; w = Fake(app="OUTLOOK.EXE", at=dict(window_id=1))
     do = lambda **k: says(web.serve, dict(k, do="mail"), w)
     got = do(act="find", **{"from": "Lena", "words": "invoice"}); check("Outlook: the invoice is found and opened", world.shown[-1:] == ["Invoice 2026-118"] and "Lena Hofmann" in got, got)
     world.chosen.append(inbox[0])
@@ -172,20 +172,20 @@ def outlook():
 
 
 def times():
-    now = dt.datetime(2026, 12, 30, 10, 0); a, b = now.replace(hour=15), now.replace(hour=16); at = lambda t: says(mailweb.moved, t, a, b, now)
+    now = dt.datetime(2026, 12, 30, 10, 0); a, b = now.replace(hour=15), now.replace(hour=16); at = lambda t: says(mailwords.moved, t, a, b, now)
     for said, start, long in (("tomorrow", "2026-12-31 15:00", 60), ("at 4", "2026-12-30 16:00", 60), ("4 pm", "2026-12-30 16:00", 60), ("friday at 11", "2027-01-01 11:00", 60), ("tomorrow at 9:30", "2026-12-31 09:30", 60), ("an hour later", "2026-12-30 16:00", 60) if False else ("one hour later", "2026-12-30 16:00", 60),
                               ("half an hour earlier", "2026-12-30 14:30", 60), ("next week", "2027-01-06 15:00", 60), ("tomorrow from 2 to 4 pm", "2026-12-31 14:00", 120), ("2027-01-05 10:30", "2027-01-05 10:30", 60), ("friday", "2027-01-01 15:00", 60)):
         got = at(said); check(f"moved {said}", not isinstance(got, str) and f"{got[0]:%Y-%m-%d %H:%M}" == start and (got[1] - got[0]).seconds == long * 60, got)
     chips = {"3pm to 4pm, Budget review, Robin Vale, Accepted, Location: Room 4, December 30, 2026": (a, b), "11:30am to 1pm, Lunch, Robin Vale, No location, December 30, 2026": (now.replace(hour=11, minute=30), now.replace(hour=13)), "Budget review, 3:00 PM to 4:00 PM, Wednesday, December 30, 2026, Room 4, By Robin Vale, Busy": (a, b), "Create": None, "Today, Wednesday, December 30": None}
     for label, want in chips.items():
-        got = mailweb.entry(label); check(f"calendar page: {label[:40]}", got is None and want is None or got and got[1:] == want and (got[0].startswith(("Budget review", "Lunch"))), got)
+        got = mailwords.entry(label); check(f"calendar page: {label[:40]}", got is None and want is None or got and got[1:] == want and (got[0].startswith(("Budget review", "Lunch"))), got)
     some = [("x", "Stand-up", now.replace(hour=9), now.replace(hour=9, minute=15)), ("y", "Budget review", a, b), ("z", "Budget talk", a + dt.timedelta(1), b + dt.timedelta(1))]
-    one = lambda **k: says(mailweb.which, some, k, now)
+    one = lambda **k: says(mailwords.which, some, k, now)
     check("the 3 o'clock is today's", one(at="3 o'clock")[0] == "y", one(at="3 o'clock")); check("a name that fits two is asked about", "several entries fit" in one(title="budget"), one(title="budget")); check("nothing at that time is not the nearest one", "no such entry" in one(at="4 pm"), one(at="4 pm"))
 
 
 def said():
-    m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
+    m = mailapp.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
     for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": None, "unsubscribe from Nike": None,
                        "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
@@ -247,44 +247,24 @@ def same():
     mailapp.undo.note, mailapp.native.u = real, front
 
 
-def page_mail():
-    """The same on a mail website, for what is ticked or open."""
-    import door
-    real, mailweb.undo.note = mailweb.undo.note, lambda *a, **k: None
-    row = lambda id, label: dict(id=id, role="Button", label=label, enabled=True, web=True, at=(0, 0, 10, 10))
-    class Page:
-        def __init__(s, open_): s.url, s.who, s.about, s.ticked, s.pressed, s.open, s.has = "https://mail.google.com/mail/u/0/#inbox/a", "Shop News", "Weekly deals", ["Shop News, Weekly deals, 9:00 AM"], [], open_, True
-        def steady(s): return s
-        read = steady
-        body = property(lambda s: [row(1, "Archive")] * s.has + [row(2, "Reply")] * s.open)
-        def click(s, r): s.pressed.append((r["label"], s.who, list(s.ticked))); s.ticked = []
-    def turn(**k): return lambda w: w.__dict__.update(k)
-    for open_ in (True, False):
-        for how, then in {"nothing": None, "another mail opens": turn(url="https://mail.google.com/mail/u/0/#inbox/b", who="My Bank", about="Security"), "the next one of the same shop opens": turn(url="https://mail.google.com/mail/u/0/#inbox/c"), "others are ticked": turn(ticked=["Contract 7, signed"]),
-                          "one more is ticked": turn(ticked=["Shop News, Weekly deals, 9:00 AM", "Invoice"]), "the same shop of another hour": turn(ticked=["Shop News, Weekly deals, 8:00 AM"]), "another account": turn(url="https://mail.google.com/mail/u/1/#inbox/a"), "its button is gone": turn(has=False)}.items():
-            w, asked = Page(open_), []
-            m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None, report=""))); m.marked = lambda x: list(x.ticked); m.sender_of = lambda x: x.who; m.subject = lambda x: x.about; m.wait = lambda x, test, wait=0: test(x); m.says = lambda t: t
-            m.ask = lambda *a, **k: (asked.append((a, k)), then and then(w))
-            step = door.Given(do="mail", act="archive"); step.doubt = True; got = says(m.archive, step, w)
-            check(f"website, {'an open' if open_ else 'a ticked'} mail, while the card is open: {how}", len(asked) == 1 and (w.pressed == [("Archive", "Shop News", ["Shop News, Weekly deals, 9:00 AM"])] if not then else not w.pressed and got.startswith("NO: ")), (got, w.pressed))
-    m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None))); m.senders = lambda s: []; got = says(m.unsubscribe, {}, Page(True)); check("website: it unsubscribes only from senders that are named", got == "NO: say from which senders", got)
-    mailweb.undo.note = real
-
-
-def receivers():
-    """A page does not surely show everybody who gets it, so the mail steps never send there: only the page's own button does, with its question."""
-    for step in (dict(act="send"), dict(act="send", sure=True)):
-        did = []; row = lambda i, role, label, y: dict(id=i, role=role, label=label, value="", web=True, enabled=True, at=(0, y, 80, y + 20), focused=False, hint="")
-        w = Fake(body=[row(1, "Text", "Ada Finch <ada@work.example>", 0), row(2, "Edit", "Message Body", 40), row(3, "Button", "Send", 80)], title="Gmail", url="https://mail.google.com/mail/u/0/#inbox/x", at=dict(window_id=1), value_of=lambda r: "Hello", lines=lambda r: True, click=did.append); w.steady = lambda: w
-        m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None))); m.ask = lambda *a, **k: did.append(a)
-        try: m.send(step, w); got = None
-        except mailweb.Unmatched as e: got = str(e)
-        check("web mail: the step sends nothing, asks nothing and says which button does", got and "own Send button" in got and did == [], (got, did))
-        for text, says in (("Hello", "The draft is written, not sent. Check the recipients."), ("Something else", "I could not see the draft, please look.")): check(f"web mail, a draft that says {text!r}: only what is seen there, and no name", m.written(w, text) == says, m.written(w, text))
-        w.body = w.body[:1]
-        try: m.send(step, w); got = None
-        except mailweb.Unmatched as e: got = str(e)
-        check("web mail: without a draft it does not speak of one", got == "nothing is sent. I could not see the draft, please look" and m.written(w, "Hello") == "I could not see the draft, please look.", got)
+def pages():
+    """On a page of his mail or his calendar everything is done by mailweb.py, which is that of 0.5.3.1 to the letter. No step that came with the programs reaches a page."""
+    data = Path(mailweb.__file__).read_bytes().replace(b"\r\n", b"\n"); check("mailweb.py is the file of 0.5.3.1", hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == "ebbf53a43ee655d1ef393b5e91fdb377b7b132b4")
+    real = mailweb.page.address
+    for url in ("https://mail.google.com/mail/u/0/#inbox/x", "https://outlook.live.com/mail/0/inbox", "https://calendar.google.com/calendar/u/0/r/week"):
+        mailweb.page.address = lambda hwnd: url
+        try:
+            def touched(*a, **k): raise AssertionError("pressed")
+            w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, steady=touched); w.read = lambda: w
+            program = Fake(serve=lambda *a: "PROGRAM", move=lambda *a: "PROGRAM")
+            m = mailapp.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", approve=touched)); m.app = Fake(of=lambda w: None, running=lambda: program, hints=lambda goal: "PROGRAM")
+            for act in ("send", "write", "forward", "redo", "archive", "files", "unread"):
+                got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} is no step there", "PROGRAM" not in str(got) and ("a mail step has act" in str(got) or "no Gmail or Outlook mail page" in str(got)), got)
+            got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w); check(f"{url[8:22]}: no entry is moved, and none is made of that", "no step for that on a page" in str(got), got)
+            check(f"{url[8:22]}: the planner hears only of what mailweb.py has", m.fits("Move the budget meeting to 5 and send it to Tom") == mailweb.Mailweb.fits(m, "Move the budget meeting to 5 and send it to Tom") and m.seen(w) == mailweb.Mailweb.seen(m, w) and '"send"' not in m.seen(w))
+            for said in ("send it", "archive this", "save the attachments to invoices", "mark this unread"): check(f"{url[8:22]}: {said!r} is left to the brain", m.quick(said, w) is None, m.quick(said, w))
+        finally: mailweb.page.address = real
+    w = Fake(app="notepad.exe", url="", at=dict(window_id=2)); m.terppilot.window = w; check("no page before him: the open program does it", m.serve(dict(do="mail", act="archive"), w) == "PROGRAM" and "PROGRAM" in m.fits("send the mail"))
 
 
 def hints():
@@ -293,7 +273,7 @@ def hints():
     def ask(goal, front, private=False, open_=theirs):
         window = Fake(app="thunderbird.exe" if front else "notepad.exe", at=dict(window_id=9 if front else 5, pid=2), url="", title="x")
         me = Fake(goal=goal, check=lambda: None, window=window, guest=None); host = Fake(terppilot=me, said=goal, desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9, pid=2, title="Inbox")], shy=lambda h: private), addons={})
-        w = mailweb.Mailweb(host); b = w.app.bird; b.files_ = Fake(there=lambda: True, mails=lambda who="": [theirs, mine], people=lambda: [mailstore.Person("Dr Weber", "doc@clinic.example")]); b.open_mail = lambda: open_; b.draft_now = lambda: None; b.calendar_shows = lambda: False
+        w = mailapp.Mailweb(host); b = w.app.bird; b.files_ = Fake(there=lambda: True, mails=lambda who="": [theirs, mine], people=lambda: [mailstore.Person("Dr Weber", "doc@clinic.example")]); b.open_mail = lambda: open_; b.draft_now = lambda: None; b.calendar_shows = lambda: False
         return w.fits(goal)
     none = ["Tell me a joke", "Let me hear some jazz", "Write a haiku about snow", "Answer in French: what is a boiler?", "Make the title bold", "How do I let water out of the boiler?", "Send the coin to the left", "What's the weather?", "What time is it?", "Is it raining?", "What's new in Python 3.14?", "Why is sleep important?", "What is the most important river in Africa?",
             "Let the timer run for ten minutes", "Write a poem that rhymes", "Attach the camera to the player", "What's the outlook for tomorrow?", "Play some music", "Draft a plan for a birthday party", "Forward the video ten seconds", "Tell me the time in Tokyo", "How does it work when water freezes?", "Send the elf north"]
@@ -311,6 +291,6 @@ def hints():
 
 
 if __name__ == "__main__":
-    for part in (bird, outlook, times, said, same, page_mail, receivers, hints):
+    for part in (bird, outlook, times, said, same, pages, hints):
         print("==", part.__name__); part()
     print(f"mailapp: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))
