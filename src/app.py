@@ -815,7 +815,13 @@ class Session:
         if not local:
             ears = Ears(heard, want=s["ears"], tell=self.served, waited=lambda: self.mode == "hold" and words.returns)
         else:
-            ears = Ears(heard, whole=True, begins=self.begins, nothing=self.nothing, watch=lambda: self.speaking and not self.far(), partly=self.partly, want=s["ears"], tell=self.served)
+            def watch():
+                if self.ears is ears and self.speaking and not self.far():
+                    # Ears takes this callback before decoding. Neither the listener nor the reply may be borrowed from a later call.
+                    ears.partly = functools.partial(self.partly, capture=self.voice_capture(ears), ended=ears.at, playback=self.partial_playback())
+                    return True
+                return False
+            ears = Ears(heard, whole=True, begins=self.begins, nothing=self.nothing, watch=watch, partly=self.partly, want=s["ears"], tell=self.served)
         ears.approving = lambda: self.pending is not None or bool(self.room and self.room.busy)
         ears.whose = self.whose
         if local:                               # behind a voice service what he said is not written down by these ears
@@ -3453,13 +3459,78 @@ class Session:
         said = " ".join(words.clean(text))
         return words.is_stop(text) or words.has_order(text) or words.has_change(text) or words.is_goodbye(text) or words.mode(text) == "hush" or reflex.shaped(text) or words.QUESTION.match(said) or re.match(r"(?:(?:hey|okay|ok|yo) )?(?:terp ?pilot|terp)", said)
 
-    def partly(self, text):
-        """The first words while it talks itself. If they are his and more than a nod, it is quiet at once, and not only when he is done."""
-        left = words.not_own(text, self.saying, half=True)
-        if (self.speaking and left and not self.far() and not words.is_nod(left, True) and not words.is_um(left)
-                and (len(words.clean(left)) > 1 or words.is_stop(left) or words.says_no(left)) and not self.speakers.surely(self.ears.since, time.perf_counter())):
-            self.cut = time.perf_counter()
-            door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()
+    def partial_playback(self):
+        """A new sentence can replace the queue or join it before the window reports any change."""
+        voice = self.voice
+        # Keep no old queue of private replies and their callbacks on the listener.
+        return (id(voice), id(getattr(voice, "saying", None)), getattr(voice, "n", None),
+                self.epoch, self.speech_cut, self.mode, self.spoke, self.playing, id(self.saying))
+
+    def partly(self, text, *, capture=None, ended=None, playback=None):
+        """A partial may quiet just the reply it heard. Only the finished phrase can answer a question or give an order."""
+        if capture is None:                     # the live voice's local stand-in also calls this directly
+            instead = self.instead
+            capture = self.voice_capture(instead["ears"] if instead else self.ears)
+            ended = getattr(capture[0], "at", None)
+        voice, before = self.voice, playback or self.partial_playback()
+        batch = getattr(voice, "saying", None)
+        began = capture[2]
+
+        def current():
+            return (self.alone and self.state == "live" and self.speaking and self.current_phrase(capture)
+                    and self.voice is voice and self.partial_playback() == before
+                    and not (self.cut and (self.cut >= self.spoke or self.cut >= began)))
+
+        if not current() or self.far() or ended is not None and (ended < began or ended < max(self.spoke, self.playing)):
+            return
+        # A nearby "Stop" is his even when the reply mentions that word. Playback can still prove it was an echo.
+        close = getattr(capture[0], "peak", 0.) > .7 * self.near > 0 and (words.is_stop(text) or words.says_no(text))
+        left = words.not_own(text, self.saying, close, half=True)
+        if not left or words.is_nod(left, True) or words.is_um(left):
+            return
+        urgent = words.is_stop(left) or words.says_no(left)
+        if not urgent and len(words.clean(left)) < 2:
+            return
+        times = getattr(voice, "times", None)
+        if urgent and times and ended is not None and words.same_words(left, times.between(began, ended)):
+            return                              # Windows excludes our own voice from the loudspeaker track
+        if ended is None:                       # an untimed listener cannot compare an active track
+            echo = None if self.speakers.on else self.speakers.surely(began, time.perf_counter())
+        else:
+            echo = self.speakers.partial(began, ended, sure=urgent)
+        if echo or echo is None and not urgent or not current():
+            return
+
+        def quiet(player):
+            with lock or contextlib.nullcontext():
+                if current() and (batch is None or any(line[2] for line in batch)):
+                    self.cut = time.perf_counter()
+                    player.hush()
+
+        def hush():
+            if not current():
+                return
+            if self.mode != "count":
+                return quiet(voice)
+            name, what = self.taker("hush")
+
+            def count():
+                # The add-on can be busy. Check again on its thread, with the count's lock before the player's.
+                part = getattr(self.host, name, None)
+                owner = part.walk if part and what == "walk.hush" else part
+                if owner:
+                    with owner.lock:
+                        if owner.on and owner.voice is voice and not door.left():
+                            quiet(owner)
+            if current():
+                door.ask(self.host, name, "__call__", part=count)
+
+        # LocalVoice.hush reports the interrupted sentence to add-ons. Neither that nor the count's reply can hold up listening.
+        lock = getattr(voice, "lock", None)
+        if lock or self.mode == "count":
+            threading.Thread(target=hush, daemon=True).start()
+        else:
+            hush()
 
     def missing(self, head, step):
         """Check each proposed action, not the whole plan: draft now, submit only after quiet."""
