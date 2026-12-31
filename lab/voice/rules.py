@@ -3131,6 +3131,11 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
+def windows_own_questions_and_money_that_goes_out_ask():
+    import unittest
+    from safety_speed_guards_test import MoneyGoesOut, WindowsAsks
+    return all(unittest.defaultTestLoader.loadTestsFromTestCase(x).run(unittest.TestResult()).wasSuccessful() for x in (WindowsAsks, MoneyGoesOut))
+
 def current_location_waits_for_a_card():
     from guards_test import Page, act_decision, decision
     for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me",
@@ -3200,6 +3205,7 @@ TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_ca
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (windows_own_questions_and_money_that_goes_out_ask,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

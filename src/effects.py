@@ -1158,3 +1158,17 @@ def quoted(what):
     """The text that goes out with a press: Send: "Noon?"."""
     m = re.fullmatch(r'(?s).*?: "(.*)"', what)
     return m[1] if m else ""
+
+
+# Windows' own questions for more rights, a password or an unknown program. Known by the program that asks: its words stand in ordinary windows as well, "keychain" in a note and "make changes to your device" in a setup
+OS_ASKS = re.compile(r"(?i)(?:consent|credentialuibroker|smartscreen)(?:\.exe)?")
+OS_NO = re.compile(r"(?i)\W*(?:no|cancel|close|deny|dismiss|back|don['\u2019]?t (?:run|allow)|(?:more|fewer|less) (?:info|details|choices)|(?:show|hide) (?:more )?details|nein|abbrechen|schlie(?:\u00df|ss)en|nicht ausf\u00fchren|weitere informationen|"
+                   r"non|annuler|fermer|ne pas ex\u00e9cuter|cancelar|cerrar|fechar|no ejecutar|annulla|chiudi|non eseguire|nee|annuleren|sluiten)\W*")
+OS_KEYS = re.compile(r"(?i)\s*(?:esc|escape|alt\+f4|(?:shift\+)?tab|up|down|left|right)\s*")
+
+
+def security_prompt(window, label="", keys=""):
+    """The question before anything but a no is given to one of Windows' own security windows, or nothing. A word that is not known counts as a yes."""
+    if not OS_ASKS.fullmatch(str(getattr(window, "app", "") or "").strip()) or (OS_KEYS.fullmatch(keys) if keys else OS_NO.fullmatch(label)):
+        return None
+    return f"Press {keys or label[:60] or 'a button without a name'}: this answers a security question of Windows"
