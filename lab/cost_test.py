@@ -19,12 +19,12 @@ told, asked = cost.measure()
 for kind, most in dict(short=32_000, json=32_000, small=16_200).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
 # Every block has its own ceiling, a little above what it was on 2026-12-30, so that whoever makes one longer or adds one sees it here, and not somebody else later in the sum. Raise or add the line of your own block only, and say in the commit what every request gets for it.
 # Before you do: does it count for everybody, or in one program or for one kind of job? Then it belongs into around(), into IN_SHORT, or into a BRIEF, and costs nothing here
-OWN = dict(SYSTEM=2_800, DESK=5_700, MORE=300, fits=1_360, about=950)
+OWN = dict(SYSTEM=2_800, DESK=5_730, SOME=320, fits=1_360, about=950)
 BLOCKS = dict(jobs=70, quiz=115, playtest=265, formcheck=220, backup=95, callnotes=120, roblox=35, captions=100, skills=80, lesson=110, teach=205, pins=120, lists=125, draw=2_100, agents=3_050, workers=1_220, meetings=145, fixit=115, space=120, chores=120, system=2_750, follow=110, guide=1_070, pickers=1_070, bulk=760,
               surf=240, reader=450, redpen=80, papers=120, weather=105, privacy=285, agenda=70, tweaks=120, programs=120, tunes=120, ease=390, pdfform=120, trail=230, sitesearch=90, results=285, gather=270, sift=315, checkout=230, tabkeeper=325)
-SHORTS, FULL = dict(strokes=380, habits=630, media=450, listen=365), dict(strokes=2_400, habits=2_650, media=2_900, listen=1_470)       # what every request carries of these, and what one that is about them does
+SHORTS, FULL = dict(strokes=380, habits=630, media=460, listen=365), dict(strokes=2_400, habits=2_650, media=2_930, listen=1_470)       # what every request carries of these, and what one that is about them does
 brief = lambda text: len(cost.wording(text, True)); parts_ = cost.addons(); used = {n: brief(cost.cleandoc(a.PROMPT)) for n, a in parts_.items() if a.PROMPT and n not in SHORTS}
-used |= {n: brief(cost.cleandoc(parts_[n].SHORT)) for n in SHORTS}; own = dict(SYSTEM=brief(pilot.SYSTEM), DESK=brief(pilot.DESK), MORE=len(cost.host.MORE), fits=sum(len(line) + 3 for n, line in cost.host.FITS if n not in SHORTS), about=len(cost.parts.about(cost.parts.read("none"))))
+used |= {n: brief(cost.cleandoc(parts_[n].SHORT)) for n in SHORTS}; own = dict(SYSTEM=brief(pilot.SYSTEM), DESK=brief(pilot.DESK), SOME=len(cost.host.SOME), fits=sum(len(line) + 3 for n, line in cost.host.FITS if n not in SHORTS), about=len(cost.parts.about(cost.parts.read("none"))))
 check("the parts told in short are the ones listed here", set(SHORTS) == set(cost.host.IN_SHORT) == set(FULL), cost.host.IN_SHORT)
 long_ = {n: f"{size:,} of {(OWN | BLOCKS | SHORTS).get(n, 0):,}" for n, size in {**used, **own}.items() if size > (OWN | BLOCKS | SHORTS).get(n, 0)}
 check("no block is longer than its owner said", not long_, long_)

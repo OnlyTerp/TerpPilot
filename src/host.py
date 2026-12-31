@@ -47,6 +47,7 @@ FITS = [
 # In the cloud they are kept ready, and there the short form was slower: 59 ms in the middle of 100 sentences with Claude, asked in turns, and right just as often.
 # The parts in IN_SHORT are for one kind of job each and long, and an ordinary request paid for all of them. So a model in the cloud is told those in short too, and in full as soon as they may be meant, see Host.meant.
 IN_SHORT = "strokes", "habits", "media", "listen"
+SOME = """For some kinds of work you are told only the main steps here. All of them come along with a request that is about that. If you need one that stands behind "More:" and it is not there, write only {"do":"more","of":"habit"}, with the name in front of that line, and you get them at once."""          # the same for a model in the cloud: "ask" in MORE made it ask him back
 THAT = re.compile(r"(?i)\b(?:it|that|this|them|those|these|again|instead|same|other one|actually|rather|no)\b")          # words that go on with what he said before
 AFOOT = re.compile(r"(?m)^(?:Video work|Clips planned|The file made last|His newest recording|Your last diagram|You are reading|The reading of)\b|\bheld down there right now\b|\b(?:stopped|paused|broke off)\b")          # of what a part says about now: there is something of its own that he can go on with
 MORE = """More you can do. For what stands behind "More:" write only {"do":"more","of":"media"}: you get its exact steps. Never guess them; ask before you say it cannot be done. After these steps end with done and no expect, or with look where it says so."""
@@ -524,7 +525,7 @@ class Host:
             brief = {} if whole else {name: door.ask(self, name, "SHORT", part=a, right=door.text, other="", broke="") for name, a, _ in told if name in IN_SHORT}
             brief = {name: text for name, text in brief.items() if text}
             fits = ["- " + line for need, line in FITS if need in addons and need not in brief]
-            return "".join("\n\n" + p for p in [text for name, _, text in told if name not in brief] + (["\n".join([MORE, *brief.values()])] if brief else []) + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
+            return "".join("\n\n" + p for p in [text for name, _, text in told if name not in brief] + (["\n".join([SOME, *brief.values()])] if brief else []) + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
         short = {name: door.ask(self, name, "SHORT", part=a, right=door.text, other="", broke="") for name, a, _ in told if hasattr(a, "SHORT")}
         return "".join("\n\n" + x for x in (["\n".join([MORE, *filter(None, short.values())])] if any(short.values()) else []) + [text for name, _, text in told if not short.get(name)])
 

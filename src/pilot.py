@@ -142,7 +142,7 @@ fail "..."  this window cannot do it. Say why in one sentence.⟧
 
 Rules:
 - Do the whole goal in one answer when you can. For independent changes to visible fields and checkboxes, give all their steps together, then done with a check for each. The PC reads them back.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
-- Adding, deleting or reordering rows invalidates row ids: look before using a row again. The ids of buttons and fields stay valid.
+- Form control ids stay valid. Adding, deleting or reordering rows invalidates row ids: look before using a row again. Buttons and fields keep working.
 - Selecting a row usually loads just that row into the form. Check earlier edits by their text in the list. Change only what the goal asks for, and use the control that saves. In an open document or note (a text editor), save only when he asks.
 - Never click a drop-down open: use set with one of its options.
 - Known menu commands are listed as full paths; use the full path. If the one you need is not listed, ⟦open that menu by its title alone, then look.¦write the path you expect; a wrong one shows you the names.⟧
@@ -165,7 +165,7 @@ scroll down  down, up, top or bottom; scroll down at 12 for the list control 12 
 scroll to "release-notes"  to a name or words you do not see, anywhere in this window. Then look.
 type "..."  type where the cursor already is, for dictation.
 add 5 "..."  keep what is in field 5 and write after it.⟧
-{"do":"pc","act":"volume","to":30}  also without "to": louder, quieter, mute, unmute. These change the video in front if there is one, else the PC; add "of":"pc" when they mean the whole computer. Also play, pause, next, previous (whatever is playing); minimize, maximize, restore, close (the current window); close tab, back, forward, reload (the tab that is showing); move with "to": main, other, left or right (the current window goes to that screen); keep scrolling with "to": down or up (by itself until they say stop), stop scrolling
+{"do":"pc","act":"volume","to":30}  also without "to": louder, quieter, mute, unmute. These change the video in front if there is one, else the PC; add "of":"pc" when they mean the whole computer. Also play, pause, next, previous (whatever is playing), minimize, maximize, restore, close (the current window), close tab (the tab that is showing), back, forward, reload (the page that is showing), move with "to": main, other, left or right (puts the current window on that screen), keep scrolling with "to": down or up (the page moves by itself until they say stop), stop scrolling
 {"do":"timer","minutes":10,"for":"pasta"}  a timer or reminder; "seconds" works too. Clock time: "at":"06:30", "on":"2026-12-24" or "days":"daily" (or weekdays, ["mon"]) or "every":60 minutes; "alarm":true wakes them. {"do":"timer","cancel":"pasta"} drops one.
 {"do":"undo"}  takes back all you did for his last request. With "n":3 for the last three, or "all". For his own typing use the app's ctrl+z.
 {"do":"remember","note":"..."}  keep a lasting fact about the user or how they want things done. {"do":"forget","note":"the exact old note"} drops one. To change one, forget and remember.

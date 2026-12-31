@@ -185,8 +185,8 @@ def offline():
     cloud = host.instructions(PARTS, parts.read(said=dict(brain=dict(use="claude"))))
     brief = {n: PARTS[n] for n in host.IN_SHORT}
     check("a model in the cloud is told every ability in full, but those for one kind of job in short, with how to ask for the rest", all((inspect.cleandoc(a.PROMPT) in cloud) == (n not in brief) for n, a in PARTS.items() if a.PROMPT) and all(a.SHORT in cloud for a in brief.values())
-          and all((line in cloud) == (n not in brief) for n, line in host.FITS) and cloud.count(host.MORE) == 1, [n for n, a in PARTS.items() if a.PROMPT and (inspect.cleandoc(a.PROMPT) in cloud) == (n in brief)])
-    check("a planner that is told nothing later is told all of it at once", (whole := H.prompt(PARTS, whole=True)) and all(inspect.cleandoc(a.PROMPT) in whole for a in PARTS.values()) and all(line in whole for _, line in host.FITS) and host.MORE not in whole)
+          and all((line in cloud) == (n not in brief) for n, line in host.FITS) and cloud.count(host.SOME) == 1 and host.MORE not in cloud, [n for n, a in PARTS.items() if a.PROMPT and (inspect.cleandoc(a.PROMPT) in cloud) == (n in brief)])
+    check("a planner that is told nothing later is told all of it at once", (whole := H.prompt(PARTS, whole=True)) and all(inspect.cleandoc(a.PROMPT) in whole for a in PARTS.values()) and all(line in whole for _, line in host.FITS) and host.MORE not in whole and host.SOME not in whole)
     text = host.instructions(PARTS, HOME); plain = steps.wording(text, False)
     sent = max(len(plain), len(steps.wording(text, True)))
     check(f"{sent:,} characters, however it is told to write", sent < 18850, sent)          # with Studio, marked papers and notes of a call 18,818; was 29,500, and 18,478 before the loop for his own game (playtest.py). land.py watches what each change adds, this what they add up to
