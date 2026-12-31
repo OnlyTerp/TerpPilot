@@ -501,7 +501,7 @@ def goes_out(row, rows, title="", name=""):
         return None
     label = words.shown(row.get("label") or "").strip() or words.shown(name).strip()
     bare, says = not re.search(r"\w", label), OUT.search(label)
-    if label in ("+", "-", "\u2212", "<", ">") or not (bare or says or DOES_IT.fullmatch(label)) or LEAVES_IT.search(label):
+    if re.fullmatch(r"[-+\u2212<>\u00d7\u2715\u2716\u2261\u2630\u22ee\u2026?\u2190\u21bb]", label) or not (bare or says or DOES_IT.fullmatch(label)) or LEAVES_IT.search(label):
         return None
     said = [title] + [words.shown(r["label"]) for r in rows if r.get("role") == "Text" and r.get("label") and len(r["label"]) < 80]
     if any(PAST.fullmatch(x) for x in said) or not any(OUT.search(x) and not SPOKEN_OF.search(x) for x in said):

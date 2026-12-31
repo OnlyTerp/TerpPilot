@@ -130,7 +130,7 @@ class MoneyGoesOut(Guards):
         for title, rows, labels in (("Fernhollow", shop, ("Add to cart", "Size guide", "Compare", "")), ("Checkout", pay, ("+", "-", "Apply", "Gift options", "Order notes")),
                                     ("Accounts overview - Harbour Bank", bank, ("Statements", "All transactions", "Everyday account", ">", "")),
                                     ("Payout desk", (T("Payouts"), T("$420.00")), ("Newest first", "Export list", "Payouts", "")),
-                                    ("Refund status", (T("Refund amount: $12.00"), T("Thank you for your order")), ("", "Rate it")), ("Admin", form, ("Cancel", "Back", "Edit refund", "Help"))):
+                                    ("Refund status", (T("Refund amount: $12.00"), T("Thank you for your order")), ("", "Rate it")), ("Admin", form, ("Cancel", "Back", "Edit refund", "Help", "\u00d7", "\u2261", "+"))):
             for label in labels:
                 self.assertIsNone(risk(Web(*rows, B(label), title=title), c(len(rows) + 1)[0], "press it"), (title, label))
 
