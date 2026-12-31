@@ -38,6 +38,7 @@ import byname
 import disguise
 import door
 import checkout
+import codeput
 import codetyped
 import mandate
 import course
@@ -83,6 +84,7 @@ import signals
 import small
 import tastes
 import terminal
+import termline
 import tongue
 import tradinghours
 import truth
@@ -1965,6 +1967,7 @@ class TerpPilot:
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
+    line = None                             # what was typed into a terminal and seen there, until Enter; see termline.py
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     anew = {}                               # numbers of controls that a page drew anew, and the ones they have now
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -2260,12 +2263,13 @@ class TerpPilot:
                 raise His()
             box = words.plain((at or {}).get("label"))
             if runs(window, at):
-                if why := terminal.refused(step, window):
+                shows = termline.view(window) or window
+                if why := terminal.refused(step, shows):
                     raise Stop(why)
                 if terminal_check and not self.guest:
                     terminal_check()
                     return None
-                return terminal.question(step, window)
+                return terminal.question(step, shows)
             if (do != "key" or letters(step)) and (what := formula(self, step, window, at)):
                 return what
             if do in ("set", "type") and "\n" in typed and getattr(window, "painted", None) and not page:
@@ -3229,9 +3233,6 @@ class TerpPilot:
                 flow.may = self.clean if getattr(self.brain, "knows", "") else None
         else:
             flow = None
-        if (do == "type" and hasattr(window, "tap") and openfile.fits(window) and not getattr(self, "by_hand", None) and "\n" in str(step.get("text") or "")
-                and codetyped.unseen(window) and (f := openfile.of(window)) and (f.text.strip() if f.path else not re.fullmatch(r"Untitled-\d+", f.name))):        # where the box is listed, several lines go in as ever
-            raise Stop(openfile.EDIT)
         if do in ("set", "type"):
             import pickers
             if info := pickers.save_box(window, step, window.rows.get(step.get("id")) if do == "set" else None):
@@ -3334,7 +3335,8 @@ class TerpPilot:
             if painted:
                 return window.look().sight.scene(step, window)
             if page:
-                return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
+                line = termline.sign(window.read())
+                return window.signature(step, True) if line else window.signature(step), line or has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         def verified(step, row):
             check(final=True)
@@ -3861,7 +3863,7 @@ class TerpPilot:
         if do == "click" and page and row and (row.get("role") in proof.OPENS or row.get("role") == "Button" and not envelope.commits(str(name or ""))):       # whether it opened is seen by the address, see arrived()
             self.leads = press
         dialog = False
-        if watch:                                   # the picture has to change, or nothing came of it
+        if watch and not r.get("proved"):           # the picture has to change, or nothing came of it
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
@@ -4362,6 +4364,8 @@ class TerpPilot:
     def on_page(self, step, window, row, *, spot=None):
         self.check()
         do, start = step["do"], time.perf_counter()
+        if do != "type" and (do, step.get("keys")) != ("key", "enter"):
+            self.line = None
         flow = step.get(dict(set="value", type="text").get(do))
         if (watcher := getattr(self, "activity", None)) and watcher.ready:
             window.touched = lambda: watcher.mark(window.at["window_id"])[0]
@@ -4389,10 +4393,15 @@ class TerpPilot:
                 self.writing()
                 (window.add if step.get("add") else window.set)(row, str(step["value"]))
             elif do == "type":
+                if termline.here(window):
+                    return termline.put(self, window, str(step["text"]))
+                if codeput.whole(window, str(step["text"])):
+                    if r := codeput.put(self, window, str(step["text"])):
+                        return dict(r, proved=r["ok"])
+                    raise Stop("nothing was typed, because I cannot tell where the cursor is in this code. Click into it first")
                 had = window.value_of(row) if row else ""
                 self.check()
-                many = (bool(row) and window.lines(row)) or row is None and bool(codetyped.unseen(window))        # not while the cursor is in its terminal, where each line would run
-                window.write(str(step["text"]), many)
+                window.write(str(step["text"]), bool(row) and window.lines(row))
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
             elif do == "scroll" and step.get("to"):
@@ -4412,6 +4421,9 @@ class TerpPilot:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
                     self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
+            elif do == "key" and step["keys"] == "enter" and termline.here(window):
+                if why := termline.enter(self, window):
+                    raise Stop(why)
             elif do == "key" and "+" not in step["keys"][1:]:
                 window.key(step["keys"])
             elif do == "key":

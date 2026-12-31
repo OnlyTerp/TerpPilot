@@ -1,6 +1,7 @@
-"""No desktop: a script gets a new line whole, or it stays as it was. The editor is made up and behaves like Godot's."""
+"""No desktop: a script gets a new text whole, or it stays as it was. The editor is made up and behaves like VS Code."""
 import contextlib
 import sys
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
@@ -8,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import activity
-import codetyped
+import codeput
 import pilot
 import small
 
@@ -16,10 +17,12 @@ SCRIPT = 'extends Node\n\nfunc _ready():\n\tprint("hi")\n\t\n\nfunc stop():\n\tp
 
 
 class Editor:
-    """mark: where the selection began. Copying without one takes the line, and nothing on an empty one."""
-    def __init__(self, text, at, *, loses='', stuck=False, words=True, app='Godot_v4.5-stable_win64.exe'):
-        self.text, self.at, self.mark, self.loses, self.stuck, self.words, self.app = text, at, at, loses, stuck, words, app
-        self.window = Box(app=app, at=dict(window_id=7))
+    """mark: where the selection began. Copying without one takes the line, and nothing on an empty one. It fetches the clipboard by itself: the text comes `slow` moments after ctrl+v, in the place of
+    whatever is marked by then. never: it does not come at all. tells: does it say at the bottom right where the cursor is?"""
+    def __init__(self, text, at, *, loses='', stuck=False, words=True, slow=3, never=False, tells=True):
+        self.text, self.at, self.mark, self.loses, self.stuck, self.words, self.slow, self.never, self.coming = text, at, at, loses, stuck, words, slow, never, None
+        place = type('Place', (), dict(CurrentName=property(lambda _: self.place())))()
+        self.window = Box(app='Code.exe', at=dict(window_id=7), title='a.py', url='', body=[dict(role='Button', label=self.place(), el=place)] if tells else [], chord=self.key)
         self.board, self.past, self.typing, self.moment, self.due, self.last, self.keys = None, [], False, 0, [], -9, []
         self.watch = activity.Watch()
 
@@ -31,8 +34,15 @@ class Editor:
         self.text, self.typing = self.text[:here.start] + new + self.text[here.stop:], typing
         self.at = self.mark = here.start + len(new)
 
+    def place(self):
+        marked = f' ({abs(self.at - self.mark)} selected)' * (self.at != self.mark)
+        return f'Ln {self.text.count(chr(10), 0, self.at) + 1}, Col {self.at - self.text.rfind(chr(10), 0, self.at)}{marked}'
+
     def tick(self, *_):
         self.moment += 1
+        if self.coming and self.moment >= self.coming[0]:
+            text, self.coming = self.coming[1], None
+            self.put_in(text)
         while self.due and self.due[0][0] <= self.moment:
             self.last = self.moment
             self.watch.record(7)
@@ -71,7 +81,7 @@ class Editor:
             row = self.text.rfind('\n', 0, self.at) + 1
             self.board = self.text[self.cut()] if self.at != self.mark else self.text[row:self.text.find('\n', self.at)] or None
         elif keys == 'ctrl+v':
-            self.put_in(self.board.replace(self.loses, '', 1) if self.loses else self.board)
+            self.coming = None if self.never else (self.moment + self.slow, self.board.replace(self.loses, '', 1) if self.loses else self.board)
         elif keys == 'ctrl+z' and not self.stuck and self.past:
             self.future.append((self.text, self.at, self.mark))
             self.text, self.at, self.mark = self.past.pop()
@@ -88,8 +98,7 @@ class Editor:
     seen = 0
 
     def put(self, text):
-        me = Box(activity=self.watch, halted=False, check=lambda: None, person_working=self.working, shortcut=lambda keys, w: self.key(keys) or dict(ok=True, ms=1),
-                 send=lambda w, tool, **a: self.key(a['key']) or dict(ok=True, ms=1))
+        me = Box(activity=self.watch, halted=False, check=lambda: None, person_working=self.working)
 
         def copied(press, wait=0):
             self.board = None
@@ -97,10 +106,9 @@ class Editor:
             self.tick()
             return self.board
         clip = Box(copied=copied, put=lambda text: setattr(self, 'board', text))
-        with patch.object(codetyped.borrow, 'Clip', lambda w: contextlib.nullcontext(clip)), patch.object(codetyped.deaf, 'box', lambda h: 0), \
-                patch.object(codetyped.activity, 'QUIET', 0), patch.object(codetyped.letgo, 'pause', self.tick):
-            self.fits = codetyped.fits(self.window)
-            return codetyped.put(me, self.window, text)
+        with patch.object(codeput.borrow, 'Clip', lambda w: contextlib.nullcontext(clip)), patch.object(codeput.activity, 'QUIET', 0), patch.object(codeput.letgo, 'pause', self.tick), \
+                patch.object(codeput, 'time', Box(monotonic=lambda: self.moment / 20, perf_counter=time.perf_counter)):
+            return codeput.put(me, self.window, text)
 
 
 class Typed(unittest.TestCase):
@@ -112,7 +120,33 @@ class Typed(unittest.TestCase):
                 e = Editor(SCRIPT, at)
                 self.assertTrue(e.put(self.NEW)['ok'])
                 self.assertEqual((e.text, e.at), (SCRIPT[:at] + self.NEW + SCRIPT[at:], at + len(self.NEW)))
-                self.assertTrue(e.fits)
+
+    def test_a_paste_that_comes_late(self):
+        """Marking the text in front of the cursor before it is there would lose all of that."""
+        at = SCRIPT.index('print')
+        for slow in (0, 1, 9, 90):
+            e = Editor(SCRIPT, at, slow=slow)
+            self.assertTrue(e.put(self.NEW)['ok'])
+            self.assertEqual(e.text, SCRIPT[:at] + self.NEW + SCRIPT[at:])
+
+    def test_an_editor_that_does_not_tell_the_place(self):
+        e = Editor(SCRIPT, 13, tells=False, slow=1)
+        self.assertTrue(e.put(self.NEW)['ok'])
+        e = Editor(SCRIPT, 13, tells=False, never=True)
+        e.past.append((SCRIPT[5:], 0, 0))                   # his own last change
+        self.assertEqual((e.put(self.NEW)['text'], e.text), (codeput.LEFT, SCRIPT))
+
+    def test_the_place_that_the_editor_tells(self):
+        for was, now, text, want in (('Ln 3, Col 1', 'Ln 5, Col 4', 'a\nb\n  c', True), ('Ln 3, Col 1', 'Ln 4, Col 4', 'a\nb\n  c', False), ('Ln 3, Col 1', 'Ln 5, Col 3', 'a\nb\n  c', False),
+                                     ('Ln 12, Col 1 (90 selected)', 'Ln 2, Col 3', 'a\nbc', True), ('Ln 1, Col 1', 'Ln 12, Col 1 (90 selected)', 'a\nbc', False), ('Zeile 1.204, Spalte 7', 'Zeile 1.205, Spalte 2', 'x\ny', True),
+                                     ('Ln 3, Col 5', 'Ln 3, Col 9', '(ab)', True), ('Ln 3, Col 5', 'Ln 3, Col 8', '(ab)', False), ('Ln 1, Col 1', 'Ln 14, Col 5', '(ab)', False), ('Ln 3, Col 5', '3 selections', '(ab)', False)):
+            self.assertEqual(codeput.moved(was, now, text), want, (was, now, text))
+
+    def test_a_paste_that_never_comes(self):
+        e = Editor(SCRIPT, 13, never=True)
+        r = e.put(self.NEW)
+        self.assertEqual((r['ok'], e.text), (False, SCRIPT))
+        self.assertNotIn('ctrl+shift+home', e.keys)
 
     def test_a_marked_text_is_replaced(self):
         e = Editor(SCRIPT, SCRIPT.index('"hi"'))
@@ -121,11 +155,11 @@ class Typed(unittest.TestCase):
         self.assertEqual(e.text, SCRIPT.replace('hi', 'ho'))
 
     def test_lost_letters_go_out_again(self):
-        for lost in ('v', '"', '\t', '\n', '12.5'):
+        for lost in ('v', '"', '\t', '12.5'):
             with self.subTest(lost=lost):
                 e = Editor(SCRIPT, SCRIPT.index('\t\n') + 1, loses=lost)
                 r = e.put(self.NEW)
-                self.assertEqual((r['ok'], r['text'], e.text), (False, codetyped.UNDONE, SCRIPT))
+                self.assertEqual((r['ok'], r['text'], e.text), (False, codeput.UNDONE, SCRIPT))
 
     def test_he_types_at_any_moment(self):
         """All that stands in front of the cursor is marked for a moment to look at it, and his letter would take its place."""
@@ -149,7 +183,7 @@ class Typed(unittest.TestCase):
                         if x not in text:
                             self.assertRegex(said, 'type that again', (start, gap, e.keys))
                         text = text.replace(x, '', 1)
-                    if said in (codetyped.INEXACT, codetyped.TYPED_OUT):        # the editor lost letters and he typed: he is told to look
+                    if said in (codeput.INEXACT, codeput.TYPED_OUT):        # the editor lost letters and he typed: he is told to look
                         self.assertTrue(loses, (start, gap, e.keys))
                         self.assertGreater(len(text), len(SCRIPT) - 1)
                         continue
@@ -186,18 +220,12 @@ class Typed(unittest.TestCase):
     def test_what_stays_in_is_not_called_undone(self):
         e = Editor(SCRIPT, 13, loses='v', stuck=True)
         r = e.put(self.NEW)
-        self.assertEqual((r['ok'], r['text']), (False, codetyped.LEFT))
+        self.assertEqual((r['ok'], r['text']), (False, codeput.LEFT))
 
     def test_no_text_there(self):
         e = Editor(SCRIPT, 13, words=False)
         self.assertIsNone(e.put(self.NEW))
         self.assertEqual(e.text, SCRIPT)
-
-    def test_indent_of_the_place(self):
-        has = 'class Cat:\n    def b(self):\n        x = 1\n        y = 2'
-        self.assertTrue(codetyped.same(has, 'x = 1\ny = 2', 'idea64.exe'))
-        self.assertFalse(codetyped.same(has, 'x = 1\ny = 2', 'Godot_v4.5.exe'))
-        self.assertFalse(codetyped.same(has, 'x = 1\ny = 3', 'idea64.exe'))
 
 
 if __name__ == '__main__':

@@ -865,7 +865,7 @@ TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring 
 TESTS.append("spoken_files_test.py")
 TESTS.append("pictureproof_test.py")
 TESTS.append("ownway_test.py")
-TESTS.append("codetyped_test.py")
+TESTS += ["codeput_test.py", "termline_test.py"]
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")

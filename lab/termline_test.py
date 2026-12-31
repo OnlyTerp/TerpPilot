@@ -1,0 +1,230 @@
+"""No desktop: a command in the terminal of VS Code is seen before Enter, and a browser that waits for the end of a key loses no letter. The console and the browser are made up,
+and behave as the real ones were seen to on 31 Dec 2026 (VS Code 1.151)."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Box
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import native
+import page
+import terminal
+import termline
+
+HERE = 'PS C:\\shop> '
+
+
+class Console:
+    """loses: this many first letters of what is typed do not arrive. wide: so many letters fit into a row. asks: what stands there after Enter."""
+    def __init__(self, line=HERE, *, loses=0, wide=80, asks=HERE, hears=True):
+        self.above, self.line, self.loses, self.wide, self.asks, self.hears, self.ran, self.offers = [], line, loses, wide, asks, hears, [], False
+
+    def shown(self):
+        rows = [self.line[i:i + self.wide] for i in range(0, len(self.line), self.wide)] or ['']
+        return terminal.Shown('\n'.join([*self.above, *rows]))
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.consoles, self.typed, self.now = {7: Console()}, 7, 0.0
+        window = Box(at=dict(window_id=1), app='Code.exe', title='shop', write=self.write, key=self.key)
+        self.window, self.me = window, Box(check=lambda: None, steps=[], line=None, told=[])
+        for p in (patch.object(termline, 'shells', lambda w: []), patch.object(termline, 'look', lambda w, among=None: {pid: c.shown() for pid, c in self.consoles.items()}),
+                  patch.object(termline, 'time', Box(monotonic=lambda: self.now, perf_counter=lambda: self.now, sleep=self.sleep, time=lambda: self.now))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def sleep(self, s):
+        self.now += s
+
+    def write(self, text, many):
+        c = self.consoles[self.typed]
+        c.line += text[c.loses:] if c.hears else ''
+
+    def key(self, name):
+        self.assertEqual(name, 'enter')
+        c = self.consoles[self.typed]
+        if c.offers:                            # the list of suggestions takes it, and closes
+            c.offers = False
+            return
+        c.ran.append(c.line)
+        c.above, c.line = [*c.above, c.line], c.asks
+
+    def put(self, text):
+        return termline.put(self.me, self.window, text)
+
+    def test_typed_seen_and_run(self):
+        self.assertTrue(self.put('git status')['ok'])
+        self.assertEqual(self.consoles[7].ran, [])
+        self.assertEqual(termline.enter(self.me, self.window), '')
+        self.assertEqual(self.consoles[7].ran, [HERE + 'git status'])
+
+    def test_suggestions_take_enter(self):
+        self.put('git tag')
+        self.consoles[7].offers = True
+        self.assertIn('has not run', termline.enter(self.me, self.window))
+        self.assertEqual(self.consoles[7].ran, [])
+        self.assertEqual(termline.enter(self.me, self.window), '')         # he, or the brain, presses it again
+        self.assertEqual(self.consoles[7].ran, [HERE + 'git tag'])
+
+    def test_a_lost_letter_is_never_run(self):
+        self.consoles[7].loses = 1
+        for text in ('git status', 'git status\n'):
+            self.consoles[7].line = HERE
+            r = self.put(text)
+            self.assertFalse(r['ok'])
+            self.assertIn('it status', r['text'])
+            self.assertEqual(self.consoles[7].ran, [])
+
+    def test_a_lost_blank_is_seen(self):
+        for shows in ('gittag', 'git  tag', 'git tag ', 'Git tag'):
+            self.assertFalse(termline.stands(HERE, terminal.Shown(HERE + shows), 'git tag'), shows)
+        self.assertTrue(termline.stands(HERE, terminal.Shown(HERE + 'git tag'), 'git tag'))
+
+    def test_a_long_line_goes_on_in_the_next_rows(self):
+        long_ = 'python -c "' + 'print(1);  ' * 20 + '"'
+        for wide in (30, 41, 80, 117):
+            self.consoles[7] = Console(wide=wide)
+            self.assertTrue(self.put(long_)['ok'], wide)
+            self.consoles[7] = Console(wide=wide, loses=1)
+            self.assertFalse(self.put(long_)['ok'], wide)
+
+    def test_what_stands_there_already(self):
+        self.consoles[7].line += 'rest'
+        r = self.put('git tag')
+        self.assertIn('"rest" stands on that line already', r['text'])
+        self.assertEqual(self.consoles[7].line, HERE + 'rest')
+        self.consoles[7].line = HERE
+        self.assertTrue(self.put('git ')['ok'])             # in two pieces from here, that is the same line
+        self.assertTrue(self.put('tag')['ok'])
+        self.assertEqual(self.consoles[7].line, HERE + 'git tag')
+
+    def test_he_wrote_on_that_line_before_enter(self):
+        self.put('git status')
+        self.consoles[7].line += ' -s'
+        self.assertIn('nothing was run', termline.enter(self.me, self.window))
+        self.assertEqual(self.consoles[7].ran, [])
+
+    def test_what_the_shell_proposes_is_not_his(self):
+        self.put('git status')
+        with patch.object(Console, 'shown', lambda c: terminal.Shown('\n'.join([*c.above, c.line]), ' --short' * c.line.endswith('status'))):
+            self.assertEqual(termline.enter(self.me, self.window), '')
+
+    def test_letters_that_a_console_tells_in_its_own_way(self):
+        for text, shows in (('echo \u65e5\u672c', 'echo \u65e5\u65e5\u672c\u672c'), ('echo "ok \u2705 x"', 'echo "ok ?? x"'), ('echo a\u2013b', 'echo a\u2013b')):
+            self.assertTrue(termline.stands(HERE, terminal.Shown(HERE + shows), text), text)
+            self.assertFalse(termline.stands(HERE, terminal.Shown(HERE + shows[1:]), text), text)
+
+    def test_another_terminal_opened_meanwhile(self):
+        self.put('git status')
+        self.consoles[8], self.typed = Console(), 8
+        self.assertIn('another terminal', termline.enter(self.me, self.window))
+        self.assertEqual(self.consoles[8].ran, [])
+
+    def test_with_two_terminals_it_is_the_one_that_got_it(self):
+        self.consoles[8] = Console(HERE + 'draft of his')
+        self.assertTrue(self.put('git status\n')['ok'])
+        self.assertEqual((self.consoles[7].ran, self.consoles[8].ran), ([HERE + 'git status'], []))
+        self.typed = 8
+        self.assertFalse(self.put('git status\n')['ok'])
+        self.assertEqual(self.consoles[8].ran, [])
+
+    def test_lines_one_after_the_other(self):
+        self.assertTrue(self.put('cd src\r\ngit status\n')['ok'])
+        self.assertEqual(self.consoles[7].ran, [HERE + 'cd src', HERE + 'git status'])
+
+    def test_a_terminal_that_was_opened_just_now(self):
+        shell = Box(pid=7, create_time=lambda: self.now, children=lambda: [])
+        self.consoles[7].line = ''
+        with patch.object(termline, 'shells', lambda w: [shell]):
+            self.assertIn('nothing was typed', self.put('git status')['text'])
+            self.assertEqual(self.consoles[7].line, '')
+            wait, self.now = self.sleep, 0.0
+
+            def sleep(s):
+                wait(s)
+                if self.now > 9:
+                    self.consoles[7].line = self.consoles[7].line or HERE
+            with patch.object(termline.time, 'sleep', sleep):
+                self.assertTrue(self.put('git status')['ok'])
+            self.assertEqual(self.consoles[7].line, HERE + 'git status')
+
+    def test_a_command_that_goes_on_running(self):
+        self.consoles[7].asks = ''
+        r = self.put('npm start\ngit status\n')
+        self.assertIn('still running', r['text'])
+        self.assertEqual(self.consoles[7].ran, [HERE + 'npm start'])
+
+    def test_a_program_that_shows_nothing_of_it(self):
+        self.consoles[7] = Console('Token: ', hears=False)
+        self.assertTrue(self.put('abc')['ok'])
+        self.assertIn('cannot say whether it arrived', self.me.told[0])
+        self.assertFalse(self.put('abc\n')['ok'])
+        self.assertEqual(self.consoles[7].ran, [])
+
+    def test_no_console_to_look_at(self):
+        consoles, self.consoles = self.consoles, {}
+        with patch.object(self, 'typed', 7), patch.object(self.window, 'write', lambda *a: None):
+            self.assertTrue(self.put('ls')['ok'])
+            self.assertIn('cannot read', self.put('ls\n')['text'])
+        self.assertEqual(consoles[7].ran, [])
+
+
+class Browser:
+    """page: does it keep the next letter, because the key before it is not up yet? keys: what the window believes is held; what he did elsewhere is taken over with the first key it looks at."""
+    def __init__(self):
+        self.waits, self.behind, self.state, self.got = True, True, [0] * 256, []
+
+    def SendMessageTimeoutW(self, hwnd, message, key, *_):
+        if message in (0x100, 0x101) and self.behind:
+            self.behind, self.state = False, [0] * 256
+        if message in (0x100, 0x101):
+            self.waits = False
+        if message == 0x100:
+            self.got.append(('ctrl+' if self.state[17] else '') + chr(key).lower())
+        if message == 0x102:
+            if not self.waits:
+                self.got.append(chr(key))
+            self.waits = False
+        return 1
+
+    def SetKeyboardState(self, keys):
+        self.state = list(keys)
+        return 1
+
+    def GetKeyboardState(self, keys):
+        keys[:] = self.state
+        return 1
+
+    AttachThreadInput = IsWindow = MapVirtualKeyW = GetWindowThreadProcessId = lambda self, *_: 1
+    GetForegroundWindow = GetAsyncKeyState = lambda self, *_: 0
+
+
+class Tab(page.Page):
+    fox = False
+
+    def __init__(self):
+        self.at, self.fed_in = dict(window_id=5), ''
+    stir = aimed = lambda self: None
+    lit = in_front = made_it = lambda self, *a, **k: True
+    had_stop = disturbed = let_go = lambda self, *a: False
+
+
+class Letters(unittest.TestCase):
+    """He pressed ctrl+alt+K in VS Code and let go of it in the bar: alt never came up there."""
+    def do(self, work):
+        b = Browser()
+        with patch.object(page, 'u', b), patch.object(native, 'u', b):
+            work(Tab())
+        return b.got
+
+    def test_the_first_letter_arrives(self):
+        self.assertEqual(''.join(self.do(lambda t: t.chars('git status', True))), 'git status')
+
+    def test_ctrl_is_held(self):
+        self.assertEqual(self.do(lambda t: t.chord('ctrl+c')), ['ctrl+c'])
+
+
+if __name__ == '__main__':
+    unittest.main()

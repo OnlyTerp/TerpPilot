@@ -229,21 +229,13 @@ class VSCodeMultilineTypeGuard(unittest.TestCase):
             patch.object(openfile, "steers", return_value=""),
             patch.object(pilot, "runs", return_value=False),
         ):
-            with self.assertRaises(pilot.Stop) as ctx:
-                tp.act(step, win)
-            self.assertIn("openfile", str(ctx.exception))
-            self.assertEqual(written_calls, [])
-
-            # Where VS Code lists its box, several lines go to the cursor as they always did.
-            with patch.object(pilot.codetyped, "unseen", return_value=None), contextlib.suppress(Exception):
-                tp.act(step, win)
-            self.assertTrue(written_calls and written_calls.pop())
-
-            # Even when by_hand is explicitly set, on_page must preserve multi-line (many=True), never collapse \n to spaces.
-            tp.by_hand = tp.goal
-            tp.on_page(step, win, None)
-            self.assertEqual(len(written_calls), 1)
-            self.assertTrue(written_calls[0][1], "window.write called with many=False in VS Code, collapsing newlines to spaces")
+            # Several lines go in whole, whether VS Code lists its box or not, and never letter by letter.
+            for put in (dict(ok=True, ms=1, text=""), dict(ok=False, ms=1, text="not exactly"), None):
+                with patch.object(pilot.codeput, "put", return_value=put) as whole:
+                    r = tp.on_page(step, win, None)
+                self.assertEqual(whole.call_args.args[2], step["text"])
+                self.assertEqual(r["ok"], bool(put and put["ok"]))
+                self.assertEqual(written_calls, [])
 
 
 if __name__ == "__main__":

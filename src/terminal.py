@@ -673,7 +673,7 @@ def stands(hwnd, was, text):
 def comes(window):
     """For the question that follows refused(), once for each window: two tabs that say the same cannot be told apart from behind, so this one comes to the front."""
     hwnd = window.at["window_id"]
-    if getattr(window, "term", None) and native.kind(hwnd) not in ("", CLASSIC) and TOLD.get(hwnd) is not True and (hwnd in TOLD or window.lodger is None):
+    if getattr(window, "term", None) and (kind := native.kind(hwnd)) != CLASSIC and WINDOW.match(kind) and TOLD.get(hwnd) is not True and (hwnd in TOLD or window.lodger is None):
         TOLD[hwnd] = False
         return ", which comes to the front for a moment"
     return ""

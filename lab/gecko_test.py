@@ -779,7 +779,7 @@ def keys():
         if stay:
             stay()
         return contextlib.nullcontext()
-    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = held, lambda self: None, lambda h, message, a, b, *_: message and did.append((message, a)) or 1
+    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = held, lambda self: None, lambda h, message, a, b, *_: message and a != page.NO_KEY and did.append((message, a)) or 1
     page.u.SendNotifyMessageW = page.u.PostMessageW = page.u.SendMessageTimeoutW
     try:
         for whose, own in (("Firefox", True), ("Chrome", False)):

@@ -110,7 +110,7 @@ def names():
         out, state = [], {}
         def get(buf): buf[17] = buf[0xA2] = 0x80; return 1          # ctrl hangs there from when he left the window
         def take(h, m, a, *_):
-            if m:
+            if m and a != page.NO_KEY:
                 out.append((m, a, dict(state)))
             return 1
         page.u = keyboard(DE, GetKeyboardState=get, SetKeyboardState=lambda buf: state.update(ctrl=buf[17], left=buf[0xA2], shift=buf[16]), SendMessageTimeoutW=take, SendNotifyMessageW=take)
