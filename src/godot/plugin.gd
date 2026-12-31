@@ -899,6 +899,8 @@ func do_when(a: Dictionary) -> Dictionary:
 	var target := _node(a.target) if a.get("target", "") else null
 	if root == null or under == null or (a.get("node", "") and from == null) or (a.get("target", "") and (target == null or str(target.get_instance_id()) != a.uid)):
 		return {wrong = "that node is not there any more"}
+	if a.get("source_uid", "") and (from == null or str(from.get_instance_id()) != a.source_uid):
+		return {wrong = "the node that triggers this has changed"}
 	var fresh := target == null
 	var stream: AudioStream = null
 	if a.streams.size() == 1:
@@ -989,13 +991,17 @@ func do_when(a: Dictionary) -> Dictionary:
 	var ok: bool = target.is_inside_tree() and (not stream or target.stream != null)
 	if a.get("signal", ""):
 		ok = ok and from.is_connected(a.signal, call)
+	var body := ""
 	if a.get("script", ""):
 		ok = ok and target.get_script() != null
+		if ok and a.exports.has("when"):
+			body = str(target.get("body"))
+			ok = body == str(target.get_path_to(from)) and target.get("when") == int(a.exports.when)
 	if not ok:
 		u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 		return {wrong = "Godot did not keep that; I took it back"}
 	_choose([target])
-	return _with(_after(root), {target = _name(target)})
+	return _with(_after(root), {target = _name(target), body = body})
 
 
 ## Takes one connection away again that do_when had made.

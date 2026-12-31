@@ -5,7 +5,7 @@
     do_when    a sound or an animation on an event of the game: a button, a touch, a key, a jump, or a signal of his own scripts
     settle     size, ground and neighbour of a model, measured in the scene
 """
-import hashlib
+import filecmp
 import os
 import re
 import shutil
@@ -14,6 +14,7 @@ import time
 import wave
 from pathlib import Path
 
+import door
 import enginewords as say
 import made
 import native
@@ -192,7 +193,13 @@ class Parts:
         return out
 
     def bring(self, e, name, sort):
-        """The path in the project of the file he means. One from outside is copied in, next to others of its kind."""
+        copies = {}
+        inside = self.prepare(e, name, sort, copies)
+        self.copy_in(e, copies)
+        return inside
+
+    def prepare(self, e, name, sort, copies):
+        """Resolve a project path without changing the project. Plans, including trial plans, can still fail or be superseded."""
         import engine
         ends, name = engine.SORTS[sort], str(name or "").strip().replace("\\", "/")
         every = engine.files(e.folder)
@@ -228,9 +235,17 @@ class Parts:
             if len(like) == 1 and not Path(leaf).suffix:
                 return "res://" + like[0]
             raise Trouble(f"I find no {sort} called {leaf} in the project, in what this job made or in his folders." + (f" In the project: {', '.join(like[:5])}." if like else "") + " Look with sys find, and use the exact name")
-        if len({hashlib.sha256(p.read_bytes()).digest() for p in hits[:6]}) > 1:
+        if any(not filecmp.cmp(hits[0], other, shallow=False) for other in hits[1:]):
             raise Trouble(f"there are {len(hits)} files called {leaf}: {', '.join(p.parent.name for p in hits[:4])}. Which one?")
-        return self.copied(e, hits[0], sort, every)
+        return self.destination(e, hits[0], sort, every, copies)
+
+    def do_check_media(self, e, s):
+        """An internal read step, before committing to a file while speech can still be arriving."""
+        if not getattr(s, "sources", None):
+            raise Trouble("Use when, set stream or add with a file name")
+        copies = {}
+        checked = [self.prepare(e, name, sort, copies) for name, sort in s.sources]
+        return "Checked the files for " + e.folder.name + ": " + ", ".join(Path(x).name for x in checked) + ". Nothing imported yet."
 
     def media(self, e):
         """The pictures, sounds and models that such a job can be about, by name: those of the project, those he has marked, and in his folders the ones that his words speak of."""
@@ -270,14 +285,17 @@ class Parts:
             except OSError:
                 continue
 
-    def copied(self, e, path, sort, every):
+    def destination(self, e, path, sort, every, copies):
         import engine
-        if path.stat().st_size > LARGEST:
+        stamp = path.stat()
+        if stamp.st_size > LARGEST:
             raise Trouble(f"{path.name} is too large to copy")
-        raw = path.read_bytes()
+        for inside, (source, *_) in copies.items():
+            if source == path:
+                return inside
         same = [f for f in every if f.rsplit("/", 1)[-1].casefold() == path.name.casefold() or os.path.splitext(f)[1] == path.suffix and re.sub(r"\W+", "", Path(f).stem.casefold()) == re.sub(r"\W+", "", path.stem.casefold())]
         for f in same:
-            if (e.folder / f).read_bytes() == raw:
+            if filecmp.cmp(e.folder / f, path, shallow=False):
                 return "res://" + f
         beside = {}
         for f in every:
@@ -288,10 +306,35 @@ class Parts:
         to = e.folder / folder / path.name
         n = 2
         model = any(x.get("model") == "Godot" for x in self.job().file(path.name))
-        while to.exists() or model and Path(str(to) + ".import").exists():
+        while to.exists() or "res://" + to.relative_to(e.folder).as_posix() in copies or model and Path(str(to) + ".import").exists():
             to, n = to.with_name(f"{path.stem}_{n}{path.suffix}"), n + 1
-        if self.halt:
-            raise Trouble("you stopped me, and I took nothing in")
+        inside = "res://" + to.relative_to(e.folder).as_posix()
+        copies[inside] = path, stamp, sort, model
+        return inside
+
+    def copy_in(self, e, copies):
+        if not copies:
+            return
+        def unchanged(a, b):
+            return a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+        for inside, (path, stamp, _, _) in copies.items():
+            if not unchanged(path.stat(), stamp):
+                raise Trouble(f"{path.name} changed before the import")
+            if not (e.folder / inside.removeprefix("res://")).resolve().is_relative_to(e.folder.resolve()):
+                raise Trouble("That folder leads outside the project")
+        for inside, (path, stamp, sort, model) in copies.items():
+            to = e.folder / inside.removeprefix("res://")
+            with path.open("rb") as source:
+                raw = source.read(stamp.st_size + 1)
+                if len(raw) != stamp.st_size or not unchanged(os.fstat(source.fileno()), stamp):
+                    raise Trouble(f"{path.name} changed during the import")
+            door.before_effect(self.host.terppilot)
+            if self.halt:
+                raise Trouble("you stopped me before the import")
+            self.copied(e, to, inside, path, raw, sort, model)
+            del raw
+
+    def copied(self, e, to, inside, path, raw, sort, model):
         fresh = not to.parent.exists()
         to.parent.mkdir(parents=True, exist_ok=True)
         # Godot 4.5's default GLB importer extracts a PNG while importing
@@ -304,12 +347,13 @@ class Parts:
                 f.write('[remap]\nimporter="scene"\ntype="PackedScene"\n\n[params]\ngltf/naming_version=2\ngltf/embedded_image_handling=3\n')
         try:
             with open(to, "xb") as f:
+                if sort in ("sound", "model"):
+                    self.job().copies[to] = inside
                 f.write(raw)
         except OSError:
             if model:
                 card.unlink(missing_ok=True)
             raise
-        inside = "res://" + to.relative_to(e.folder).as_posix()
         try:
             if not e.ask("scan", 30, wait_for=inside, any=True).get("imported"):
                 raise Trouble(f"{to.name} is in the project now, but Godot could not read it")
@@ -321,8 +365,7 @@ class Parts:
         if not model:
             self.job().used(path)
             self.job().used(inside)
-        self.took = f" I put a copy of {path.name} into {folder or 'the project'}."
-        return inside
+        self.took = f" I put a copy of {path.name} into {to.parent.name}."
 
     took = ""                                   # what bring() copied in, for the answer of this step
 
@@ -374,11 +417,11 @@ class Parts:
         return *seen, "" if (cols, rows) == seen[:2] else f" The sheet has {seen[0]} columns and {seen[1]} rows."
 
     # ---- when something happens ------------------------------------------------------
-    def level(self, e, s, paths):
+    def level(self, e, s, paths, copies=None):
         if s.get("peak") is not None:
             if type(s["peak"]) not in (int, float) or not -60 <= s["peak"] <= 0:
                 raise Trouble("peak is a level in dB, from -60 to 0")
-            tops = [loudest(e.folder / p.removeprefix("res://")) for p in paths]
+            tops = [loudest(copies[p][0] if copies and p in copies else e.folder / p.removeprefix("res://")) for p in paths]
             if not tops or None in tops:
                 raise Trouble("I could not measure how loud that recording is. Set volume_db instead")
             return round(s["peak"] - max(tops), 1)
@@ -410,8 +453,8 @@ class Parts:
                 raise Trouble('which sound? {"act":"when","on":...,"event":...,"play":"sound.ogg"}')
         if target:
             self.only_his(look, [target])
-        paths = [self.bring(e, p, "sound") for p in plays]
-        volume = self.level(e, s, paths)
+        if plays and target and "AudioStreamPlayer" not in target["kind"]:
+            raise Trouble("Use a sound player for a recording, not an animation")
         action = str(s.get("action") or "")
         script, exports, signal = "", {}, ""
         if event in STARTS and not action:
@@ -429,6 +472,13 @@ class Parts:
             if "CharacterBody" not in on["kind"]:
                 bodies = [n for n in look["nodes"] if "CharacterBody" in n["kind"]]
                 raise Trouble(f"{self.title(on, look)} is no character that can jump." + (f" {self.title(bodies[0], look)} is one." if bodies else ""))
+            bodies = [n for n in look["nodes"] if "CharacterBody" in n["kind"]]
+            if len(bodies) > 1:
+                said = made.spoken_of(self.words_())
+                matches = [n for n in bodies if set(made.cut(self.title(n, look))) <= said]
+                if matches != [on]:
+                    import small
+                    raise small.Which("Which character: " + ", ".join(n["path"] for n in bodies[:8]) + "?")
             exports, told = dict(when=1 if BODY[event] == "jumps" else 2), f"{self.title(on, look)} {BODY[event]}"
         else:
             signal = "pressed" if event in PRESSED else "body_entered" if event in TOUCHED else event.replace(" ", "_")
@@ -447,16 +497,23 @@ class Parts:
         animation = str(s.get("animation") or "")
         if exports:
             if target and target.get("script"):
+                if re.fullmatch(r"plays_when\d*\.gd", Path(target["script"]).name, re.I):
+                    raise Trouble(f"{target['path']} is already wired. To replace only the recording use set stream on that player, then save. Do not edit the shared script")
                 raise Trouble(f"{self.title(target, look)} has a script of its own. Leave \"of\" out for a new sound player")
             if target and target["kind"] != "AudioStreamPlayer":
                 raise Trouble("On a key, a jump or a touch by one body I can start a sound of an AudioStreamPlayer. For an animation or a player in space change the script of the body: file read, then file change")
-            script = self.event_script(e)
+        under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
+        copies = {}
+        paths = [self.prepare(e, p, "sound", copies) for p in plays]
+        volume = self.level(e, s, paths, copies)
         trigger = f"{on['path'] if on else ''} {event or action}"
         mine = [x for x in self.job() if x["kind"] == "node" and x.get("trigger") and x["name"] in by and (x["trigger"] == trigger or paths and x.get("sounds") == paths) and self.again(x)]
-        under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
         name = say.named(str(s.get("name") or "")) and self.nice(s["name"]) if s.get("name") else self.nice(Path(paths[0]).stem if paths else "Sound")
         olds = [(dict(x), x["name"]) for x in mine]
-        d = e.ask("when", node=on["path"] if on else "", signal="" if exports else signal, start=event in STARTS and not action, target=target["path"] if target else "", uid=target.get("uid", "") if target else "", under=under["path"], name=name,
+        self.copy_in(e, copies)
+        if exports:
+            script = self.event_script(e)
+        d = e.ask("when", node=on["path"] if on else "", source_uid=on.get("uid", "") if on else "", signal="" if exports else signal, start=event in STARTS and not action, target=target["path"] if target else "", uid=target.get("uid", "") if target else "", under=under["path"], name=name,
                   streams=paths, volume=volume, animation=animation, script=script, exports=exports, loop=s.get("loop"))
         self.keep(e, d, f"what happens when {told}")
         self.changed(e, look)
@@ -474,7 +531,8 @@ class Parts:
         for p in paths:
             self.job().used(p)
         what = f"{'one of ' if len(paths) > 1 else ''}{', '.join(p.rsplit('/', 1)[-1] for p in paths)}" if paths else animation or path
-        return f"{path} plays {what}{f' at {volume:g} dB' if volume is not None else ''}{' in a loop' if s.get('loop') else ''} each time {told}." + self.taken_in()
+        binding = f" Its Body is {d['body']} in the scene, not the shared script's default. To change just the recording use set stream on {path}, then save." if d.get("body") else ""
+        return f"{path} plays {what}{f' at {volume:g} dB' if volume is not None else ''}{' in a loop' if s.get('loop') else ''} each time {told}." + binding + self.taken_in()
 
     def taken_in(self):
         said, self.took = self.took, ""

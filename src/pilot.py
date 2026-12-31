@@ -5379,6 +5379,8 @@ class TerpPilot:
                 if REVIEW_JOBS:
                     lastlook.over(self, wish, done := lastlook.truthful(self, done))
                 if done:
+                    if not self.guest and isinstance(getattr(self, "made", None), made.Made):
+                        self.made.disclose(done)
                     if not (self.guest or more.get("quick") or self.project_context):
                         self.pages_read.saw(self.window)
                     self.more_page = None
@@ -5397,6 +5399,8 @@ class TerpPilot:
                 done = None if self.shy or more.get("quick") or len(given) > 5 and given[5] else dict(
                     status="stopped", say=self.report, steps=self.steps, calls=0, repairs=0, first_action_ms=self.first,
                     total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0, **(dict(report=True) if self.report else {}))
+                if done and not self.guest and isinstance(getattr(self, "made", None), made.Made):
+                    self.made.disclose(done)
                 return done
             finally:
                 self.nearby = None
@@ -6529,6 +6533,9 @@ class TerpPilot:
                     and (why := fileproof.missing(self, goal, window))):
                 status, say = "fail" if status == "fail" else "unproven", why
                 extra.pop("proof", None)
+            if status in ("done", "answer") and not self.guest and (job := made.of(self)).copies and job.unsaved and not made.holds(goal):
+                status, say = "unproven", f"{job.unsaved} still has unsaved changes."
+                extra.pop("proof", None)
             say = with_receipts(status, say, extra)
             if status == "done" and not self.guest:
                 say = " ".join(filter(None, (taste.answered(goal, say), made.behind(self))))
@@ -7564,6 +7571,23 @@ class TerpPilot:
                         if why := self.ledger.before(step, None, agrees):
                             raise Hint(why)
                         try:
+                            if late and not self.guest and step["do"] == "engine" and (sources := made.media_sources(step)):
+                                # Resolve the candidates while he's talking, but don't import them on the first half of his order.
+                                check_files = door.Given(do="engine", act="check_media")
+                                check_files.sources = sources
+                                checked = self.serve(check_files, self.window)
+                                if checked.final or not checked.done:
+                                    self.drop()
+                                    return finish(*checked.end())
+                                self.upcoming = step
+                                heard, self.upcoming = late(), None
+                                if heard:
+                                    more, fresh, kept = heard, True, self.drop()
+                                    continue
+                                if heard is None:
+                                    late = None
+                                check_direction()
+                                self.check()
                             stood = self.past.count
                             result = self.serve(step, self.window)
                             if result.final:              # it settled the whole request, or asked for what is missing

@@ -82,6 +82,20 @@ class Made(list):
         self.said = 0                   # how much he had said when a thing was made, in letters of his order: see since()
         self.edits = []                 # what was changed in Blender itself: when, and the object by its name if Blender said it
         self.ranges = set()             # the sheets for which the planner was told once that a later range replaces the first
+        self.copies = {}                # new project files only, including imports that Godot refused
+
+    def disclose(self, result):
+        """Last of all, even when the final review replaces the planner's words."""
+        if not self.copies:
+            return
+        names = [uri.removeprefix("res://") for path, uri in self.copies.items() if path.is_file()]
+        if names:
+            receipt = "Copies in the project: " + ", ".join(names) + "."
+            say = result.get("say") or ""
+            if receipt not in say:
+                result["say"] = (receipt + " " + say if result.get("status") == "ask" else say + " " + receipt).strip()
+            if result.get("status") == "stopped":
+                result["report"] = True
 
     def with_summary(self, say, completed=()):
         """A handoff ends with its receipt. Other parts of a job can add to it."""
@@ -178,6 +192,24 @@ def begin(pilot, goes_on, goal="", window=None):
     engine = (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("engine")
     if goal and asked != goal and not pilot.guest and hasattr(engine, "scan"):       # another part had the first word on it, and then nobody has looked
         engine.scan(goal, window)
+
+
+def media_sources(step):
+    """Explicit model and sound inputs of a pending editor step. Read-only lookup needs no guessed names."""
+    sources = []
+    for item in step["steps"] if step.get("act") == "each" else [step]:
+        act = item.get("act")
+        if act == "when":
+            play = item.get("play") or item.get("sound") or []
+            if not isinstance(play, list):
+                play = [play]
+            if len(play) <= 32:
+                sources.extend((name, "sound") for name in play)
+        elif act == "set" and item.get("of") == "stream" and str(item.get("to")).casefold().endswith((".wav", ".ogg", ".mp3")):
+            sources.append((item["to"], "sound"))
+        elif act == "add" and item.get("scene") and str(item.get("kind")).lower().endswith((".gltf", ".glb")):
+            sources.append((item["kind"], "model"))
+    return sources
 
 
 def meant(pilot, step):

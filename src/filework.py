@@ -240,6 +240,11 @@ After list, read and run write look: the answer comes next turn. change and writ
     @staticmethod
     def not_in_godot(path):
         """A scene that is open in Godot is changed there. Asked before the card, and again right before the disk is touched: he can open it while the card waits."""
+        if re.fullmatch(r"plays_when\d*\.gd", path.name, re.I) and path.is_file():
+            import engine
+            import gameparts
+            if engine.read(path) == gameparts.SCRIPT:
+                raise Trouble("This shared script is not a scene setting. Use engine when, or set stream on the existing player, then save the scene")
         if path.suffix.casefold() == ".tscn":
             import engine
             if engine.open_there(path):

@@ -72,6 +72,84 @@ class Case(unittest.TestCase):
         return engine.Engine(Fake(terppilot=pilot, order=order, goal=order, asked=order, addons={}, desktop=None)), pilot
 
 
+class Imports(Case):
+    def setUp(self):
+        super().setUp()
+        self.eng, self.pilot = self.parts("Play chime when the Sparrow jumps in the game, through Speaker")
+        root = self.dir / "game"
+        root.mkdir()
+        for name in ("chime.wav", "bird.glb"):
+            (self.dir / name).write_bytes(b"from outside the project")
+        self.calls = []
+        self.look = dict(root="Park", scene="res://Park.tscn", actions=[], chosen=[],
+                         nodes=[node("."), node("Sparrow", "CharacterBody2D"), node("Speaker", "AudioStreamPlayer")])
+        self.editor = Fake(folder=root, pid=143, ask=self.ask)
+        self.eng.helped = lambda e: e
+        self.eng.look = lambda e: self.look
+        self.eng.marked = lambda: []
+        self.eng.own_folders = lambda: [self.dir]
+        self.eng.kinds = {143: dict(kinds=[], own={})}
+        self.eng.halt = False
+        self.eng.it = []
+
+    def ask(self, act, *args, **kw):
+        self.calls.append(act)
+        return dict(imported=not getattr(self, "scan_failed", False), target="Speaker", signals=["pressed"])
+
+    def test_no_copy_on_a_bad_trigger_a_missing_second_sound_or_bad_gain(self):
+        for step in (dict(event="jump", on="Speaker", play="chime.wav"),
+                     dict(event="start", play=["chime.wav", "gone.wav"]),
+                     dict(event="start", play="chime.wav", volume_db=100)):
+            with self.subTest(step=step), self.assertRaises(Trouble):
+                self.eng.do_when(self.editor, step)
+            self.assertEqual(list(self.editor.folder.iterdir()), [])
+
+    def test_a_trial_model_or_an_invalid_place_does_not_import(self):
+        add = dict(act="add", scene=True, kind="bird.glb")
+        self.assertTrue(self.eng.fits(self.editor, add, self.look))
+        self.assertEqual(list(self.editor.folder.iterdir()), [])
+        with self.assertRaises(Trouble):
+            self.eng.do_add(self.editor, dict(add, beside="Missing"))
+        self.assertEqual(list(self.editor.folder.iterdir()), [])
+
+    def test_change_of_mind_at_the_copy_boundary_leaves_no_script_or_sound(self):
+        def change():
+            raise Trouble("other file instead")
+        self.pilot.live_task = Fake(before_effect=change)
+        with self.assertRaisesRegex(Trouble, "other file instead"):
+            self.eng.do_when(self.editor, dict(event="jump", on="Sparrow", play="chime.wav"))
+        self.assertEqual(list(self.editor.folder.iterdir()), [])
+
+    def test_a_failed_scan_names_the_remaining_copy_and_leaves_the_original_alone(self):
+        self.scan_failed = True
+        with self.assertRaisesRegex(Trouble, "could not read"):
+            self.eng.do_when(self.editor, dict(event="start", play="chime.wav"))
+        copy = self.editor.folder / "audio/chime.wav"
+        self.assertEqual(copy.read_bytes(), (self.dir / "chime.wav").read_bytes())
+        for status in ("done", "unproven", "fail", "ask", "stopped"):
+            reply = dict(status=status, say="What now?")
+            self.eng.job().disclose(reply)
+            self.assertIn("audio/chime.wav", reply["say"])
+            self.assertIn("What now?", reply["say"])
+        copy.unlink()
+        reply = dict(status="stopped", say="")
+        self.eng.job().disclose(reply)
+        self.assertEqual(reply["say"], "")
+
+    def test_no_guess_between_two_bodies_and_no_rewrite_of_their_shared_script(self):
+        self.look["nodes"].append(node("Finch", "CharacterBody2D"))
+        self.eng.host.order = self.eng.host.goal = self.eng.host.asked = "Play chime when a bird jumps"
+        import small
+        with self.assertRaisesRegex(small.Which, "Which"):
+            self.eng.do_when(self.editor, dict(event="jump", on="Sparrow", play="chime.wav"))
+        self.assertEqual(list(self.editor.folder.iterdir()), [])
+        import filework
+        script = self.editor.folder / "plays_when.gd"
+        script.write_text(gameparts.SCRIPT, encoding="utf-8")
+        with self.assertRaisesRegex(Trouble, "shared"):
+            filework.Filework.not_in_godot(script)
+
+
 class Sheets(Case):
     def test_the_grid_is_read_off_the_picture(self):
         for cols, rows, filled, want in ((6, 2, None, (6, 2, 12)), (4, 4, 14, (4, 4, 14)), (5, 1, None, (5, 1, 5)), (3, 3, 7, (3, 3, 7))):

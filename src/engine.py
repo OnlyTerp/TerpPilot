@@ -1261,7 +1261,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble(f"{listed([self.title(n, look) for n, _, _ in far][:4])} all have a {of}. Say whose, or select it")
         raise pc.Unmatched(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
 
-    def turned(self, e, p, part, s):
+    def turned(self, e, p, part, s, copies):
         """What the value becomes, as the helper takes it."""
         now, kind = p["now"], p["type"]
         to = s.get("to")
@@ -1330,7 +1330,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     spoken = re.sub(r" (?:sound|sfx|music|track)$", "", say.named(name))
                     matches = [path for path in audio if flat(Path(path).stem) == spoken]
                 if not matches and len(paths) < MOST and Path(name).suffix:
-                    return self.bring(e, str(to), "sound")
+                    return self.prepare(e, str(to), "sound", copies)
                 if len(matches) != 1 or len(paths) >= MOST:
                     raise pc.Unmatched(f"I need one sound named {to} in this project")
                 return "res://" + matches[0]
@@ -1340,9 +1340,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return "res://" + hits[0][1]
         raise Trouble(f"{flat(p['name'])} is nothing I can set by voice. It is in the Inspector")
 
-    def plan_changes(self, e, steps, look):
+    def plan_changes(self, e, steps, look, copies=None):
         """Resolve the entire sentence against one tree before changing any property."""
         changes, details = {}, {}
+        if copies is None:
+            copies = {}
         for step in steps:
             s = dict(step)
             move = s["act"] == "move"
@@ -1389,7 +1391,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     src = hit[0]
                     to = changes.get((other["path"], src["name"]), {}).get("to", src["now"])
                 else:
-                    to = self.turned(e, dict(p, now=now), part, s)
+                    to = self.turned(e, dict(p, now=now), part, s, copies)
                 change["to"] = to
                 details[key] = name, s, moved if key not in details else ""
         if not changes or len(changes) > 128:
@@ -1417,6 +1419,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         order = self.direct_order()
         expected = scene_value(order)
         previous = self.current_edit(e)
+        copies = {}
         if expected and expected[2]:
             scene, final, _ = expected
             if (len(steps) != 1 or steps[0]["act"] != "set" or steps[0].get("file")
@@ -1424,12 +1427,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     or not look.get("truncated") and len(self.named(final["on"], look, loose=False)) != 1):
                 raise pc.Unmatched("I need the named scene and a single target for that correction")
             proposed, _ = self.plan_changes(e, steps, look)
-            changes, details = self.plan_changes(e, [final], look)
+            changes, details = self.plan_changes(e, [final], look, copies)
             if len(changes) != 1 or proposed.keys() != changes.keys():
                 raise pc.Unmatched("The proposed edit does not match the corrected node and property")
         else:
-            changes, details = self.plan_changes(e, steps, look)
+            changes, details = self.plan_changes(e, steps, look, copies)
         self.only_his(look, [n for n in look["nodes"] if n["path"] in {path for path, _ in changes}])
+        if copies:
+            self.copy_in(e, {c["to"]: copies[c["to"]] for c in changes.values() if c["property"] == "stream" and c["to"] in copies})
         if len(changes) == 1:
             d = e.ask("set", **next(iter(changes.values())))
             results = [d]
@@ -1492,7 +1497,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return " ".join(f"{self.title(n, look)}: {flat(p['name'])} is {figure(p['now'] if part is None else p['now'][part])}." for n, p, part in self.place(e, s, look))
 
     # ---- nodes -------------------------------------------------------------------
-    def kind(self, e, s, look):
+    def kind(self, e, s, look, copies=None):
         """(class or "", scene or "", script or "", its name) for what he wants added."""
         raw = str(s["kind"])
         t = say.named(raw)
@@ -1523,7 +1528,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         scenes = [f for f in every if f.endswith((".tscn", ".scn"))]
         if s.get("scene"):
             if raw.casefold().endswith((".glb", ".gltf")):
-                path = self.bring(e, raw, "model")
+                path = self.prepare(e, raw, "model", {} if copies is None else copies)
                 return dict(scene=path, name=pascal(flat(Path(path).stem)))
             exact = [f for f in scenes if flat(Path(f).stem).replace(" ", "") == flat(raw).replace(" ", "")]
             if len(exact) != 1 or len(every) >= MOST:
@@ -1633,12 +1638,17 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         for s in steps:
             if s.get("scene"):
                 self.fresh_enough(s.get("kind"))
-        plans = [self.plan_add(e, s, look, initial) for s in steps]
+        copies = {}
+        plans = [self.plan_add(e, s, look, initial, copies) for s in steps]
         for s, (request, _, _) in zip(steps, plans, strict=True):
             self.spot(s, look, request["scene"] or "")
         old = self.older(e, look, plans[0][0]) if len(plans) == 1 and not initial else None
         if old and not self.host.approve(f"Put the new {self.title(old, look)} in place of the older one in {Path(look['scene']).stem or 'this scene'}", f"{Path(old['scene']).name} goes out of this scene. The file stays in the project."):
             raise Declined("I left the older one as it is")
+        self.copy_in(e, copies)
+        for request, _, _ in plans:
+            if (model := request.get("model")) and model["walk"]:
+                model["control"] = self.event_script(e, "walk_input", model["control"])
         if len(plans) == 1:
             d = e.ask("add", **plans[0][0])
             groups = [d]
@@ -1695,11 +1705,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             told.append(f"Added {names}{place}" + (f" ({settings})" if settings else "") + f".{note}")
         return " ".join(told) + self.taken_in()
 
-    def plan_add(self, e, s, look, initial):
+    def plan_add(self, e, s, look, initial, copies):
         more = self.model_options(e, s, look)
-        what = self.kind(e, s, look)
-        if more and more["model"]["walk"]:
-            more["model"]["control"] = self.event_script(e, "walk_input", more["model"]["control"])
+        what = self.kind(e, s, look, copies)
         by = {n["path"]: n for n in look["nodes"]}
         if s.get("to"):
             under = self.which(s["to"], look)
@@ -1734,7 +1742,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             kind = defaults.get("kind") or what["kind"]
             self.it = self.first = ["."]
             preview = dict(nodes=[dict(path=".", kind=kind)], root=name, chosen=["."], defaults={".": defaults["properties"]})
-            changes, _ = self.plan_changes(e, initial, preview)
+            sounds = {}
+            changes, _ = self.plan_changes(e, initial, preview, sounds)
+            copies.update((c["to"], sounds[c["to"]]) for c in changes.values() if c["property"] == "stream" and c["to"] in sounds)
             more["initial"] = list(changes.values())
         request = dict(under=under["path"], uid=under.get("uid", ""), kind=what.get("kind", ""), scene=what.get("scene", ""), script=script, name=name,
                        count=int(s.get("count") or 1), shape=s.get("shape") or "", text=s.get("text") or what.get("text") or "", **more)
