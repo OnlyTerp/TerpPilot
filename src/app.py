@@ -5940,11 +5940,12 @@ class Session:
             return f"Should I {what[0].lower() + what[1:]}?"
         return f"{what}{': ' + below(item) if item else ''}. Should I?"
 
-    def approve(self, what, chosen="", who="", many=(), *, expiry=None, literal_lines=False):
+    def approve(self, what, chosen="", who="", many=(), *, expiry=None, literal_lines=False, picture=None):
         """Blocks the job until the user says or clicks yes. Anything unclear, late or missing is a no.
         Work in the background may ask as well, so one question waits for the one before it. who: the other program that wants it.
         many: a list this one yes is for. All of it is on the card, the first few are said.
-        literal_lines: the caller supplied the final labels and data. Still check the display text."""
+        literal_lines: the caller supplied the final labels and data. Still check the display text.
+        picture: a data: address with what he has to see of the window. Only the bar shows it, and it is kept nowhere."""
         while not self.asking.acquire(timeout=.2):
             if door.left():
                 return False
@@ -5952,7 +5953,7 @@ class Session:
             if p and p.get("lent"):                 # that one can wait, and is open somewhere else as well
                 self.answer(False, "later", p)
         try:
-            return not door.left() and self.ask_him(what, chosen, who or getattr(extras.ASKING, "who", ""), many, own=who.startswith("The add-on "), expiry=expiry, literal_lines=literal_lines) and not door.left()       # a step that nobody waits for any more gets no yes
+            return not door.left() and self.ask_him(what, chosen, who or getattr(extras.ASKING, "who", ""), many, own=who.startswith("The add-on "), expiry=expiry, literal_lines=literal_lines, picture=picture) and not door.left()       # a step that nobody waits for any more gets no yes
         finally:
             self.asking.release()
 
@@ -5993,7 +5994,7 @@ class Session:
         job = who and self.outside.now
         return self.outside.about(job) if job and job.who == who else ""
 
-    def ask_him(self, what, chosen, who="", many=(), lent=None, own=False, *, expiry=None, literal_lines=False):
+    def ask_him(self, what, chosen, who="", many=(), lent=None, own=False, *, expiry=None, literal_lines=False, picture=None):
         of = what, chosen
         item = "\n".join(map(words.shown, many)) or (chosen if isinstance(chosen, str) else ", ".join(filter(None, map(words.shown, chosen))))        # the card shows all of it, the voice the beginning
         room = 30000 if many else 6000
@@ -6049,6 +6050,8 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if picture and not who:
+            p["card"]["picture"] = picture
         if p["switch"] and not self.active:
             p["card"]["offer"] = True           # nobody asked for it, so the key to write puts it away
         if p["switch"] and lent and lent["press"]:

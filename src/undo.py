@@ -51,7 +51,7 @@ AGE, DAY = 600, 86400           # after ten minutes "undo that" is about his own
 LOUDNESS, MEDIA = {"volume", "louder", "quieter", "mute", "unmute"}, {"play": "pause", "pause": "play", "next": "previous", "previous": "next"}
 FRAMES = {"minimize", "maximize", "restore", "move", "full screen"}
 # After these nothing is different, so they are not what he means. None: whatever the step says.
-QUIET = {"sys": {"find", "clipboard", "read", "pc", "power", "undo"}, "media": {"info", "stop", "undo"}, "obs": {"status"}, "agent": {"read", "status", "go", "which", "show", "watch", "drop", "waiting", "more", "yet"}, "work": {"open", "status"}, "habit": {"run", "once", "list", "timers"}, "pick": {"download"}, "web": {"find"}, "privacy": {"have", "where", "list"}, "hello": None, "narrate": None,
+QUIET = {"sys": {"find", "recent", "clipboard", "read", "pc", "power", "undo"}, "media": {"info", "stop", "undo"}, "obs": {"status"}, "agent": {"read", "status", "go", "which", "show", "watch", "drop", "waiting", "more", "yet"}, "work": {"open", "status"}, "habit": {"run", "once", "list", "timers"}, "pick": {"download"}, "web": {"find"}, "privacy": {"have", "where", "list"}, "hello": None, "narrate": None,
          "drag": {"pan", "zoom", "hover", "undo", "redo", "double", "right"}, "pc": {"reload", "keep scrolling", "stop scrolling"}, "guide": None, "follow": None, "listen": None, "cells": None, "doc": None, "openfile": None, "gsheet": None, "gdoc": None, "peek": None, "fill": None, "count": None, "space": None, "undo": None, "fix": None, "timer": None, "weather": None, "list": None, "remember": None, "forget": None, "recall": None, "page": None, "check": None, "papers": None, "tools": None, "tool": None, "teach": None, "rest": None, "agenda": None, "tweak": None, "skill": None, "pin": {"list", "there"}, "program": {"updates", "stop"}}
 QUIET["drag"] |= {"middle", "pick", "let go"}
 LOOSE = {"files", "files window", "window", "sound", "setting", "clipboard", "timer", "note", "list", "habit", "addon"}      # what goes back by itself, whatever was pressed after it
@@ -479,8 +479,8 @@ def whose(past, step, jobs):
 
 def asks(me, step):
     """Does taking this back only ask him, so that no card is needed before that question?"""
-    past = me.past
-    return bool(whose(past, step, past.within(step.get("what"), None)))
+    past = getattr(me, "past", None)
+    return bool(past and whose(past, step, past.within(step.get("what"), None)))
 
 
 def take(me, step):

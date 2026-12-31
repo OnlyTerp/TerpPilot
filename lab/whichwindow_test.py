@@ -102,10 +102,10 @@ class ItsOwnWindow(unittest.TestCase):
         self.assertEqual(twice, [])
 
     def test_a_window_that_names_no_file(self):
-        """Nothing shows that it has this file: it is not claimed, and that window is not pulled in front of his."""
+        """It is brought up, for he waits for it. Nothing shows that it has this file, so that is not claimed."""
         for row in ((9, 3, "viewer.exe", "Viewer"), (9, 3, "OpenWith.exe", "How do you want to open this file?")):
             said, front = self.opened((.01, [row]))
-            self.assertEqual((said.status, front), ("unsure", []))
+            self.assertEqual((said.status, front), ("unsure", [9]))
             self.assertIn("Do not open it again", said)
 
 

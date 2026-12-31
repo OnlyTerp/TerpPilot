@@ -61,7 +61,7 @@ CAN = {
     "pick": {OWN: "file folder draft", "edit": "save download", "*": "attach"},
     "media": {LOOK: "info", "view": "stop", "undo": "undo", OWN: "upload", "*": "edit"},
     "chore": {"edit": "small smaller pdf png jpg jpeg", OWN: "paperwork set assets", "*": "set"},
-    "sys": {LOOK: "find read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space mark_files", "edit": "copy paste shot screenshot", "undo": "undo put_back", OWN: "mic microphone", "record": "record",
+    "sys": {LOOK: "find recent read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space mark_files", "edit": "copy paste shot screenshot", "undo": "undo put_back", OWN: "mic microphone", "record": "record",
             "tidy": "tidy", "power": "power", "close": "force_close kill", "*": "set"},
     "check": {"*": LOOK}, "page": {"*": LOOK}, "papers": {"*": LOOK}, "formcheck": {"*": LOOK}, "count": {"*": LOOK}, "quiz": {"*": LOOK},
     # ---- people
@@ -519,7 +519,7 @@ def asks(me, step, part=None, window=None):
         if what in LISTS and isinstance(step, door.Given):          # the mail programs show which ones, unless it is the one he means
             step.doubt = not his_kind(me, what, kinds) or bool(MANY.search(order)) or bool(WHICH.search(order)) and order
             continue
-        if what == "send":
+        if what == "send" and isinstance(step, door.Given):
             step.doubt = hisorder.sends(order) is False         # a message to another agent is shown with all its words once set, see agents.py
         if what == "press":
             labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]

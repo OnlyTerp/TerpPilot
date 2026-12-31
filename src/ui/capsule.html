@@ -574,6 +574,7 @@ function on(m){counted(m);
   /* the headline is TerpPilot's own (effects.py). What the window or he himself wrote stands in the box, and in front of it in grey what it is */
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':m.among?'':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&(m.paste||m.item!==q&&!h.includes(m.item))?m.item:'',...lines].filter(Boolean).join('\n');
+  if(/^data:image\/jpeg;base64,[\w+/=]+$/.test(m.picture||'')){const g=document.createElement('img');g.src=m.picture;g.alt='The part of the window this is about';g.style.cssText='display:block;max-width:100%;margin:0 0 6px;border-radius:4px';$('item').prepend(g)}
   of_=m.of;dwell=m.dwell||'';manual=!!m.manual||A.answer!=='usual';$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
   say(h,'');holding=true;waits_();aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;

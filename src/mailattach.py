@@ -218,7 +218,7 @@ class Delivery:
         if not undo.until(there, 20, .15):
             raise Trouble('A file is missing, is the wrong size or is still uploading. The draft was not sent.')
 
-    def approve(self, send, warning=''):
+    def approve(self, send, warning='', **more):
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
@@ -229,7 +229,7 @@ class Delivery:
         if old and self.previous is not self.batch:
             lines.insert(2, 'Replace: ' + ', '.join(f.name for f in old))
         what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
-        self.web.ask(what + warning, lines=lines)
+        self.web.ask(what + warning, lines=lines, **more)
         self.verify(old)
         if self.previous is not self.batch:
             while old:

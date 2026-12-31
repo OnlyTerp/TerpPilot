@@ -17,6 +17,7 @@
 
 What a mail says is other people's text. No password, no key and no setting of his is touched.
 """
+import base64
 import datetime as dt
 import os
 import re
@@ -751,11 +752,11 @@ class Mailweb:
                                        "attach": mailattach.specs(step), "send": step.get("send") is True})
         return self.says(servers.serve(action, window))
 
-    def ask(self, what, item="", lines=()):
-        """Blocks until he answered. The clock does not count this against the request."""
+    def ask(self, what, item="", lines=(), picture=None):
+        """Blocks until he answered. The clock does not count this against the request. picture: what of the page he has to see beside it."""
         self.terppilot.check()
         since = time.perf_counter()
-        yes = self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {}))
+        yes = self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {}), **(dict(picture=picture) if picture else {}))
         self.terppilot.waited += time.perf_counter() - since
         self.terppilot.check()
         if not yes:
@@ -1064,6 +1065,21 @@ class Mailweb:
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.says("The draft has the new text. It is not sent.")
 
+    def above(self, window):
+        """The lines above the text of the draft as he sees them, as a picture for the card. Nothing if the window gives none."""
+        import cv2
+        import sight
+        try:
+            image, (x, y), k, _ = sight.capture(window)
+            l, t, r, _ = (round((v - (x, y)[i % 2]) / k) for i, v in enumerate(self.editor(window)["at"]))
+            part = image[max(0, t - 180):max(0, t) + 12, max(0, l - 90):max(0, r)]
+            if min(part.shape[:2]) < 8 or part.min() == part.max():
+                return None
+            small = cv2.resize(part, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if (f := 900 / part.shape[1]) < 1 else part
+            return "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 85])[1]).decode()
+        except (OSError, RuntimeError, AttributeError, KeyError, TypeError, cv2.error, comtypes.COMError):
+            return None
+
     def send(self, step, window, delivery=None):
         """One yes, for these people, this subject and this text. If anything of it is another a moment later, nothing is sent."""
         who, about, text = draft = self.draft(window.steady())
@@ -1079,12 +1095,13 @@ class Mailweb:
         delivery = delivery or mailattach.existing(self, step, window)
         body = " ".join(text.split())
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
+        shows = None if whole else self.above(window)          # those that it could not read as well
         with ticket.approval():
             if delivery:
-                delivery.approve(True, ticket.warning + ". I could not read all receivers" * (not whole))
+                delivery.approve(True, ticket.warning + ". I could not read all receivers" * (not whole), **(dict(picture=shows) if shows else {}))
             else:
                 to, all_ = mailstore.addressed(who)
-                self.ask(f"Send your email to {to}" + ticket.warning, "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}')
+                self.ask(f"Send your email to {to}" + ticket.warning, "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}', picture=shows)
         before = self.among_sent(window, sent)
         now = window.steady()
         if base(now.url) != here or self.draft(now) != draft or self.whole != whole:

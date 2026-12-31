@@ -127,7 +127,7 @@ def pretend():
     app.NOW = "Friday, January 2, 2026, 09:14 AM"
     pc.player.glance, pc.volume, native.popups, native.kind = lambda: dict(title="Harbour Lights", by="The Slow Tide", playing=True), lambda: (35, False), lambda h: [], lambda h: ""
     native.options, native.home, native.under_mouse, native.table = lambda *a: {}, lambda h: None, lambda h: None, lambda h: 0
-    page.tabs = lambda h: [dict(id=700 + i, label=x) for i, x in enumerate(TABS)] if h == 2 else []; desktop.privacy.names.shut = lambda *a: False; desktop.privacy.names.hides = lambda **k: False
+    page.tabs = lambda h: [dict(id=700 + i, label=x) for i, x in enumerate(TABS)] if h == 2 else []; desktop.privacy.names.shut = lambda *a: False; desktop.privacy.names.hides = lambda *a, **k: False
 
 
 def measure():

@@ -34,7 +34,7 @@ TURNS, STEPS = 3, 6             # a job is long after so many answers in which s
 KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of them in one question
 NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
-READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
+READS = {"status", "waiting", "read", "more", "find", "recent", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
 

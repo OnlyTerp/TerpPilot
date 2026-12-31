@@ -100,24 +100,24 @@ def find(name, pids=(), folders=None, seconds=.6):
     want, tail = os.path.basename(name.replace("\\", "/")).casefold(), name.replace("\\", "/").casefold()
     out, end, left = lately(os.path.basename(name)), time.perf_counter() + seconds, MOST
     first = [x for pid in pids for x in beside(pid)]
-    for top in dict.fromkeys([*(folders or ()), *first, *usual()]):
-        level = [str(top)]
-        for deep in range(DEEP):
-            below = []
-            for folder in level:
-                if left <= 0 or time.perf_counter() > end:
-                    break
-                try:
-                    with os.scandir(folder) as found:
-                        for x in found:
-                            left -= 1
-                            if x.name.casefold() == want and x.is_file():
-                                out.append(Path(x.path))
-                            elif deep + 1 < DEEP and not x.name.startswith((".", "$", "node_modules", "__pycache__")) and x.is_dir(follow_symlinks=False):
-                                below.append(x.path)
-                except OSError:
-                    continue
-            level = below
+    # Each folder itself comes before what lies deeper in any of them: a program that was started in a large one must not use up the time for his desktop
+    level = list(dict.fromkeys(map(str, [*(folders or ()), *first, *usual()])))
+    for deep in range(DEEP):
+        below = []
+        for folder in level:
+            if left <= 0 or time.perf_counter() > end:
+                break
+            try:
+                with os.scandir(folder) as found:
+                    for x in found:
+                        left -= 1
+                        if x.name.casefold() == want and x.is_file():
+                            out.append(Path(x.path))
+                        elif deep + 1 < DEEP and not x.name.startswith((".", "$", "node_modules", "__pycache__")) and x.is_dir(follow_symlinks=False):
+                            below.append(x.path)
+            except OSError:
+                continue
+        level = below
     seen = {}
     for p in out:
         try:

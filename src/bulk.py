@@ -213,7 +213,7 @@ More: specific ids, per-item buttons, columns, skip.'''
         # Only a form can resume unstarted rows from its submission record. A list
         # that stopped at an obstruction has a final report, not a request to replan.
         # Check this try before settle brings back misses from earlier lists.
-        resume = rows and len(self.done) > had and not self.half and any(entry is None for _, entry, _ in self.missed)
+        resume = self.filling and len(self.done) > had and not self.half and any(entry is None for _, entry, _ in self.missed)
         self.settle()
         L.report = self.report()
         text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])

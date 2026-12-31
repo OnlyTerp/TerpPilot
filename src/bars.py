@@ -80,7 +80,7 @@ def kinds(step, window, keeps="", what=""):
 
 # These change nothing: they only look, or bring something to the front. A habit starts the parts, and each of them passes here itself
 LOOKS = {"habit", "look", "scroll", "window", "tab", "answer", "ask", "fail", "done", "peek", "wait", "think", "read"}
-READS = {"find", "read", "list", "show", "status", "search", "folder"}
+READS = {"find", "recent", "read", "list", "show", "status", "search", "folder"}
 
 
 def about(step, window, what, some):

@@ -34,7 +34,7 @@ CORRECTS = re.compile(r"(?i)^\W*(?:(?:oh|ah|sorry|wait|hm+)\W+)*(?:no|nope|not|a
 FAR = re.compile(r"(?i)\b(?:before|earlier|previous(?:ly)?|ago|last time|back|again|still|finish|after all|undo|redo|retry|try|once more|resume|continue|old|the first|never ?mind)\b")          # not only the last one
 CLAUSE = re.compile(r"(?i)[.,;:!?]\s|\b(?:and|then)\b")
 FIELDS = ("text", "value", "new", "name", "title", "to", "for", "note", "path", "command", "item", "items", "words", "app", "url", "file", "target", "request", "ask", "at", "rows", "subject", "body")
-READS = {"status", "waiting", "read", "more", "find", "list", "show", "check", "where", "timers", "tell", "missed"}
+READS = {"status", "waiting", "read", "more", "find", "recent", "list", "show", "check", "where", "timers", "tell", "missed"}
 WORK = {"timer", "remember", "forget", "list", "habit", "event", "mail", "chat", "agent", "work", "pin", "feedback", "tool"}
 
 
