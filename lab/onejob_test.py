@@ -99,6 +99,7 @@ class Words(unittest.TestCase):
                 ("Add the hours of june.csv and july.csv into summer.csv", {"summer.csv"}),
                 ("Change the title of index.html and the total in cart.js", {"index.html", "cart.js"}),
                 ("Write costs.csv ordered as in menu.json", {"costs.csv"}),
+                ("Add up the paid sums for each club in clubs.xlsx in the Money folder and put them into sums.csv next to it", {"sums.csv"}),
                 ("In Documents/Rates, go through the requests in open.xlsx and put the ones over 40 in a new file called over.csv. Then run check.py.", {"over.csv"})):
             wants = onejob.Checklist(goal).wants
             self.assertEqual({x.partition(" ")[2] for x in wants if x.startswith("write ")}, writes, list(wants))

@@ -7056,6 +7056,9 @@ class TerpPilot:
                     if step.get("do") == "think" and self.near and WRITES.search(tongue.en(goal)) and "think" not in self.warned:       # whoever thinks can only answer, and the job would end there with nothing written
                         self.warned.add("think")
                         raise Hint("think only answers a question. Here something has to be written into a window, so go on with the steps yourself")
+                    if step.get("do") == "think" and "think" not in self.warned and (files_kept.wanted(goal) or allofit.COUNTS.search(goal) and onejob.FILE.search(goal)):       # nor does it see a file or write one
+                        self.warned.add("think")
+                        raise Hint("think only answers a question from what is in front. It reads no file and writes none, and here he means a file. So go on with the steps yourself: sys find, then file or sys read, then the work")
                     if mode == "sessions" and step.get("do") == "agent" and step.get("act") == "watch":
                         # The standing order already watches these sessions.
                         # Never start a second watcher or run a step after it.

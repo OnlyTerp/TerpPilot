@@ -439,8 +439,8 @@ def more_tries(goal, fell):
 FILE = re.compile(r"(?i)(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.[a-z][a-z0-9]{0,8}\b")
 READ = {"find", "list", "read", "open", "use", "take", "extract", "pull", "combine", "check"}
 ITS_OWN = {"run", "test", "commit", "push", "open", "close", "start", "stop", "send", "mail", "attach", "upload", "download", "install", "print", "press", "click", "submit", "enter", "paste", "play", "call", "save", "export", "zip", "unzip", "compile", "build"}       # in a job with named files the other clauses say what is to stand in them
-OUTPUT = re.compile(r"(?i)\b(?:add|append|build|change|copy|create|edit|export|generate|make|new file|output|produce|put|replace|save|set|update|write)\b")
-INPUT = re.compile(r"(?i)\b(?:read|find|check|use|combine|from|look at|based on|using|according to|refer to|go(?:ing)? through|compar(?:e|ing)|across|against|taking|appears?|(?:all|every|each|the) rows? (?:of|in)|order (?:of|in)|i have in|i['\u2019]ve got|there['\u2019]s)\b")
+OUTPUT = re.compile(r"(?i)\b(?:add(?! up\b)|append|build|change|copy|create|edit|export|generate|make|new file|output|produce|put|replace|save|set|update|write)\b")
+INPUT = re.compile(r"(?i)\b(?:read|find|check|add(?:ing)? up|sum up|total up|use|combine|from|look at|based on|using|according to|refer to|go(?:ing)? through|compar(?:e|ing)|across|against|taking|appears?|(?:all|every|each|the) rows? (?:of|in)|order (?:of|in)|i have in|i['\u2019]ve got|there['\u2019]s)\b")
 DROP = re.compile(r"(?i)^(?:drop|skip|scrap|scratch|forget(?: about)?|hold off on|leave|(?:don['\u2019]?t|do not) (?:change|make|create|write|touch)) (?:the )?(.+?)(?: alone| untouched| as (?:it is|it was)| for now)?$")
 # "Scratch the trip_cost.json idea, I only need the other one", "hold off on the waitlist file": a whole result taken back, by its name or by what it is called after
 NO_MORE = re.compile(r"(?i)^(?:(?:please|just|let['\u2019]s|you can)\s+)*(?:(?:drop|skip|scrap|scratch|cancel|ditch|omit|forget(?: about)?|hold off on|never ?mind|leave out|no need for|(?:(?:don['\u2019]?t|do not) (?:make|create|write|bother with)))|i (?:don['\u2019]?t|do not|no longer) (?:need|want))\s+(.+)$")

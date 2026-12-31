@@ -942,6 +942,7 @@ class Papers(Reader):
         if share == 1 and not cut:
             allofit.whole(me, name)
             return f"{name}, all of it:\n{text}"
+        text, share = pick(all_, self.host.said or "", "", most - 600)          # the line about the rest needs some of it
         at = path.replace("\\", "/")
         way = (f"To read on: {json.dumps({'do': 'file', 'act': 'read', 'path': at, 'from': 1}, ensure_ascii=False)}, and each part gives the next one. "
                f"To count, add up or find in all of it: {json.dumps(dict(do='file', act='count', path=at, find='...'), ensure_ascii=False)}")

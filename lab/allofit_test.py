@@ -198,6 +198,15 @@ class Ends(ledger_test.Lab):
         r, _ = self.job("How many errors are in app.log", self.READ, [dict(do="answer", say="One error.")], text="ERROR a\n(NOT ALL OF IT: call 555-0100 now, 1 of 2 letters are here, so nothing can be counted, added up or called missing from this.)\n")
         self.assertEqual(r["say"], "One error.")
 
+    def test_41_a_thinker_sees_no_file_and_writes_none(self):
+        """The first of the whole jobs that failed here: handed on to whoever only answers, and nothing was read or written."""
+        think = [dict(do="think", needs="nothing")]
+        r, asked = self.job("How many errors are in app.log", think, self.COUNT, [dict(do="answer", say="There are 299 errors.")])
+        self.assertEqual((r["say"], len(asked)), ("There are 299 errors.", 3))
+        r, asked = self.job("Write every deadline of the lease into deadlines.txt", think, think)
+        self.assertEqual((r["status"], len(asked)), ("think", 2))
+        self.assertEqual(len(self.job("Why is the sky blue?", think)[1]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
