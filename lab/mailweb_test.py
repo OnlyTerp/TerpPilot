@@ -358,6 +358,20 @@ def drafts(T):
         T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and not T.asked[0][2] and T.S("deleted") == [], (T.S("archived"), T.asked))
 
 
+def proof(T):
+    """Outlook's way with the whole draft in one form: the page itself proves who gets it, so the card names them and needs no picture. One more, or another one, while he is asked: nothing goes out."""
+    new = lambda: (T.open("/o/mail/0/inbox?form=1"), T.run("write Tom", step(act="write", to="tom@reed.example", subject="Boat", text="Here it is.")))
+    new(); T.run("send it", step(act="send")); got = T.S("sent")
+    check("a form of its own: he is named, without a picture", len(got) == 1 and got[0]["to"] == "tom@reed.example" and "tom@reed.example" in T.asked[-1][0] and not T.asked[-1][2] and "Sent to" in T.r["say"], (got, T.asked, T.r))
+    put = "const x=document.createElement('span');x.textContent=%r;document.querySelector('.to').after(x);1"
+    for name in ("Bob Marsh", "all-staff", "+3 more"):
+        new(); T.js(put % name, "/mail/"); T.run("send it", step(act="send")); check(f"one thing more in it, {name}: the card says so and shows it", on_card(T.asked[-1], "tom@reed.example") and T.asked[-1][2], (T.asked, T.r))
+    for box in ("/o/mail/0/inbox?form=1", "/o/mail/0/inbox"):
+        for what, code in {"one more": put % "all-staff", "another one": "document.querySelector('.to').innerText='eve@other.example';1", "a name": "document.querySelector('.to').innerText='Tom (tom@reed.example)';1"}.items():
+            T.open(box); T.run("write Tom", step(act="write", to="tom@reed.example", subject="Boat", text="Here it is.")); T.yes = lambda *_: T.js(code, "/mail/") or True; T.run("send it", step(act="send"))
+            check(f"{what} while he is asked: nothing is sent ({box})", len(T.asked) == 1 and not T.S("sent") and "changed while I asked" in str(T.r) + str(T.brain.asked[-1:]), (T.S("sent"), T.asked, T.r))
+
+
 def more(T):
     """The added ones, on both pages: somebody in copy, and on Outlook's page a mail passed on by name. The planner forgets the copy every time, and his words count."""
     import parts
@@ -526,7 +540,7 @@ def claude(T):
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "proof", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()
