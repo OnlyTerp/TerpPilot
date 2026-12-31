@@ -156,6 +156,11 @@ PLACE = re.compile(r'\b(?:next to|beside|near|by|along|alongside|down|lining|lin
 WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
 
 
+def without_places(text):
+    """His words without where it goes: in "put it on the table" the table is no subject."""
+    return re.sub(r'\b(?:on top of|on|in|into|inside|onto|to|under|at|from|off|behind|between|above|below|of) (?:the |my |a |that |this )?[a-z]\w*\b', ' ', PLACE.sub(' ', text))
+
+
 def transfer(order):
     """Only a hand-off of something already there; 'make a tree' is a different job."""
     t = order.casefold().replace('’', "'")
@@ -214,7 +219,7 @@ def selection_copy(order, words):
         clips = ['Walk']
     # A landmark is not the subject. Pass only a name from his own words,
     # never an object name invented by a planner or a preparatory select.
-    subject = PLACE.sub(' ', re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
+    subject = without_places(re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
     if not named:
         named = re.search(r'\b(?:model|object|mesh) (?:called|named) ([\w. -]{1,60}?)(?=\s+(?:in|into|for|to|from|and)\b|[,!?]|$)', subject.strip())
     expected = named[1].strip() if named and not re.search(r'\bselected\b', named[1]) else ''
@@ -230,8 +235,7 @@ def selection_copy(order, words):
 def of_scene(order, listing):
     """The objects of the open scene that his words name, by what Blender answers to "list the objects": (exact ones, those that share a word). A place is none of them."""
     rows = re.findall(r'(?:Objects: |; )(.+?)(?: \(selected\))?, [\d.e+-]+ m wide', listing)
-    t = re.sub(r'\b(?:on|in|into|onto|to|under|at|from|off|inside|behind|between|above|below|of) (?:the |my |a |that |this )?[a-z]\w*\b', ' ', PLACE.sub(' ', order.casefold()))
-    said = {x for w in re.findall(r'[a-z]+', t) for x in (w, w.rstrip('s'))}
+    said = {x for w in re.findall(r'[a-z]+', without_places(order.casefold())) for x in (w, w.rstrip('s'))} - {'model', 'mesh', 'object', 'copy', 'game', 'scene', 'level', 'the', 'and'}
     parts = {n: set(re.findall(r'[a-z]+', re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', n).casefold())) for n in rows}
     whole = [n for n, w in parts.items() if w and w <= said]
     return whole, [n for n, w in parts.items() if w & {x for x in said if len(x) > 2} and n not in whole]
@@ -242,6 +246,9 @@ def game_copy(raw):
     for k, v in FACTORS.items():                # "a third of its size", "half its size"
         raw = re.sub(rf"(?i) (?:{k}) (?:(?:of )?(?:its |the |the original )?size|as (?:big|large|tall|high))\b", f" {v:.4f} times its size", raw)
     raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
+    # "... as glb, keep its colour and stand it on the ground": the copy does that anyway. A new colour in there would be lost
+    if (tail := re.fullmatch(r'(?i)(.+? as glb(?: for godot)?(?: in (?!its\b|the\b|his\b)[\w-]{1,48})?)[,;]? +(?!in\b|for godot\b)(.+)', raw)) and (re.search(r'(?i)\b(?:keep\w*|same|own)\b', tail[2]) or not shade(tail[2], loose=True)) and not re.search(rf'(?i){N} ?{UNIT}\b|\bscale|\btimes\b', tail[2]):
+        raw = tail[1]
     m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
                      rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
                      r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) or re.search(r'(?i)\b(?:half|thirds?|quarter)\b', raw) else raw)

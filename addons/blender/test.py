@@ -296,6 +296,16 @@ assert [c["action"] for c in seen[-2:]] == ["select", "scale"] and seen[-2]["nam
 host.order = "Drop my crate into the game level and make it dark green"
 assert addon.serve(dict(do="blender", words="export a dark green copy of Crate as glb"), window) and seen[-1]["color"] == "dark green"
 assert addon.serve(dict(do="blender", words="export a copy of Crate as glb"), window).endswith("If he wants Crate green, export it again as a green copy.")
+host.order = "Put the teddy on the table in my game scene and keep the same brown colour"
+assert addon.serve(dict(game), window) and seen[-1]["expected"] == "Teddy", seen[-1]
+assert addon.serve(dict(do="blender", words="export a copy of Teddy as glb, keep its brown colour and stand it on the table"), window) == "Read from Blender"
+assert seen[-1]["name"] == "Teddy" and not seen[-1]["color"]
+try:
+    addon.serve(dict(do="blender", words="export a copy of Teddy as glb, make it dark blue"), window)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("a colour behind it was dropped")
 host.order = "Drop my crate and the barrel into the game level"
 assert addon.serve(dict(do="blender", words="export a copy of Crate as glb"), window) == "Read from Blender"
 seen.clear()

@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import COLOR, OBJECT, PLACE, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer
+from .spoken import COLOR, OBJECT, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer, without_places
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -81,12 +81,14 @@ class Addon:
                 whole, near = of_scene(order, self.exchange(window.at, dict(action='list')).get('say') or '')
                 if len(whole) == 1:
                     command.update(expected=whole[0], exact_name=True)
+                elif not whole and len(near) == 1:
+                    command.update(expected=near[0], exact_name=True)
                 elif some := whole or near:
                     raise RuntimeError(f'His words fit {", ".join(some[:6])}. For each one he means: export a copy of {some[0]} as glb, with the size and colour he said.')
             named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
             # A new colour, a share of its size, several objects or one that is no word of ours: the hand-off of one selection has no words for these
             if named and (named['action'] in ('list', 'inspect') or named['action'] == 'gamecopy' and named.get('name') and (
-                    named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order) or not OBJECT.search(PLACE.sub(' ', order.casefold())))):
+                    named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order) or not OBJECT.search(without_places(order.casefold())))):
                 command = named
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))
@@ -127,7 +129,7 @@ class Addon:
         elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
             self.back = None                # a new local file is not part of Blender's undo stack
         say = reply['say']
-        if command['action'] == 'gamecopy' and command.get('name') and not command['color'] and (said := re.findall(rf"(?i)\b(?:{COLOR})\b", order)):
+        if command['action'] == 'gamecopy' and command.get('name') and not command['color'] and (said := [m[0] for m in re.finditer(rf"(?i)\b(?:{COLOR})\b", order) if not re.search(r"(?i)\b(?:keep\w*|same|own|stays?|already)\b", order[max(0, m.start() - 40):m.end() + 20])]):
             say += f" It keeps its own colour. If he wants {command['name']} {said[-1].lower()}, export it again as a {said[-1].lower()} copy."
         return self.host.result("done", say, command['action'])
 
