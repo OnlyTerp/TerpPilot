@@ -443,7 +443,8 @@ def speech_keys(s):
 
 def ears(s):
     import hisvoice
-    row("Knows your voice from others", not hisvoice.lacks(), hisvoice.lacks()[:160], "Until this works, whatever you say that changes something waits for 'Hey Terp' or a click. Run update.cmd, it brings the file again", needed=False)
+    if why := hisvoice.lacks():
+        row("Knows your voice from others", False, why[:160], "Until this works, whatever you say that changes something waits for 'Hey Terp' or a click. Run update.cmd, it brings the file again", needed=False)
     want, engine = s["ears"]["use"], "parakeet" if s["ears"].get("engine") == "parakeet" and s["ears"]["use"] != "server" else ""
     if want == "off" or s["voice"]["use"] == "none":
         return

@@ -947,6 +947,8 @@ class Wake:
         said = self.mode == "said" and (began, ended)
         plays = began - getattr(getattr(s, "speakers", None), "sounding", -1e9) < 2
         only = getattr(s, "onlyhis", None)      # a stand-in has none
+        if only:
+            only.woke = ""
         if only and said and self.sounded[self.lead_in:] and self.caller:
             if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
                 s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")

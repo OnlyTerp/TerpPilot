@@ -1,6 +1,6 @@
 """Only he gives orders: whose voice it was, what is learned from whom, and what is done with a phrase in another voice. No microphone and no real voice: the numbers of each phrase are given, as the network would
 make them. Once the network itself runs, on made sound. python lab/onlyhis_test.py [open]      open: orders="anyone", as before there was any of this. Then the checks about other voices have to fail"""
-import sys, tempfile, time
+import sys, tempfile, threading, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -199,6 +199,20 @@ def behind(who, plays):
     try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran
     finally: hisvoice.place = real
 check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  his own words behind it are one, and with nothing playing anybody's", behind(HE, True) and behind(SHE, False))
+
+# ---- words without a voice to judge are never surely his, whatever is missing
+def bare(alone=False, words_="Don't send it!"):
+    s = session(alone); s.active = "Save it and send the budget to Ben"; s.terppilot.bars = bars.Bars(); s.terppilot.halted = False; s.terppilot.hold = lambda *a, **k: True; s.terppilot.release = lambda *a: None; s.bar(words_, P() - 3); return s
+def passes_on(s, text): SAYS.update(now=None); s.on_voice("heard", dict(text=text, final=True)); s.on_voice("handoff", dict(id="1", text=text, talk=[]))
+for why in ("no sound", "no network", "sound of nobody"):
+    hisvoice.fault = "gone" if why == "no network" else ""; loud = [(P(), np.full(512, 900, "<i2").tobytes()) for _ in range(40)]
+    s = bare(); s.usual = [] if why == "no sound" else loud; passes_on(s, "Now send it."); check(f"the service is first, {why}: 'Now send it.' lifts nothing", set(s.terppilot.bars.held) == {"send"} and orders(s, 1) == [], s.terppilot.bars.held)
+    s = session(False); s.usual = [] if why == "no sound" else loud; passes_on(s, "Delete the last paragraph."); check("  an order waits and he is asked", orders(s, 1.5) == [] and s.told, s.told)
+    s = session(False); s.usual = [] if why == "no sound" else loud; passes_on(s, "What time is it in Tokyo?"); check("  a question does not", orders(s) != [])
+    s = bare(True); s.forbid("Now send it.", P()); check("  nor lifts it here without a phrase of the ears", set(s.terppilot.bars.held) == {"send"}); s.onlyhis.woke = "unsure"; s.forbid("Now send it.", P(), who="phrase"); check("  nor behind the start phrase in a voice not surely his", set(s.terppilot.bars.held) == {"send"})
+    s.forbid("Now send it.", P(), who="typed"); check("  typed it does", not s.terppilot.bars.held, s.terppilot.bars.held)
+hisvoice.fault = ""; s = bare(); s.ears.talking = False; late = threading.Timer(.5, lambda: s.onlyhis.moments.append(onlyhis.Moment(P() - 1.5, P(), "Now send it.", (by(HE), 1.5), "his"))); late.start(); passes_on(s, "Now send it."); check("this PC reads it half a second later, and it was he: lifted", not s.terppilot.bars.held, s.terppilot.bars.held)
+s = bare(True); says(s, HE, "Hey Terp, go on.", like=.38); check("the start phrase in a voice not surely his lifts nothing: a click does", set(s.terppilot.bars.held) == {"send"}, s.terppilot.bars.held)
 
 # ---- the network itself
 import importlib; importlib.reload(hisvoice); t = np.arange(32000) / 16000

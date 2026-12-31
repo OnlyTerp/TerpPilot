@@ -4261,13 +4261,13 @@ class Session:
             self._stop_doubt = None
         self.terppilot.release(state["owner"])
 
-    def forbid(self, text, began, *, preview=False):
+    def forbid(self, text, began, *, preview=False, who=""):
         """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.
-        If it is done already he is told so, and offered the way back where there is one. "Now save it" lifts it again."""
+        If it is done already he is told so, and offered the way back where there is one. "Now save it" lifts it again. who: where the words came from, see OnlyHis.surely."""
         kinds, wants, _ = words.forbids(text)
         if preview and wants:
             wants &= kinds                      # "now send it" can still become "now send it?"
-        if wants and self.terppilot.bars.held and not self.onlyhis.surely(text, began):
+        if wants and self.terppilot.bars.held and not self.onlyhis.surely(text, began, who):
             wants = set()
         if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
                 or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
@@ -6310,7 +6310,7 @@ class Session:
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
         if self.mode or not words.forbids(text)[2]:
             return False
-        self.forbid(text, time.perf_counter())
+        self.forbid(text, time.perf_counter(), who="phrase" if getattr(getattr(self, "wake", None), "spoken", False) else "typed")
         with self.lane:
             if not self.active or self.terppilot.halted:
                 return False

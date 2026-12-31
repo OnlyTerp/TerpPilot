@@ -29,6 +29,7 @@ HOLDS = 30                                      # a job is held on the word of a
 AGAIN = 20                                      # for so long he can hold it anew by saying such words once more
 NAGS = 60                                       # he is asked aloud once in so many seconds. In between a line in the bar says it
 PAUSE = 20                                      # frames of quiet, .64 s, between two things that were said
+PATIENCE = 1.0                                  # seconds that words of the voice service wait for this PC's ears
 LATELY = 15                                     # seconds in which the voice service still sends the words of a phrase
 ASKS = "Do what was just said"                  # the card about such an order
 GOES_ON = "Go on with everything"               # and the one about a step that was left out
@@ -81,6 +82,12 @@ class Moment:
 
     def __init__(self, began, ended, text, got, who):
         self.began, self.ended, self.text, self.got, self.who, self.spent = began, ended, text, got, who, False
+        self.sure = who == "his"                # by the voice alone. "Hey Terp" makes any voice's order count, but lifts nothing that was forbidden
+
+
+def lifts(text):
+    """Would these words let go what was held or forbidden?"""
+    return bool(words.forbids(text)[1] or words.doubt_continue(text))
 
 
 class OnlyHis:
@@ -91,6 +98,7 @@ class OnlyHis:
     def __init__(self, session, voices=None):
         self.s, self.voices, self.lock = session, voices, threading.RLock()
         self.moments, self.called, self.waiting, self.reading, self.passed, self.nagged, self.noted = collections.deque(maxlen=24), None, None, None, "", -99.0, -99.0
+        self.patience, self.sounded, self.woke = ("", 0.0), 0.0, ""      # until when words of the voice service wait for this PC's ears; when somebody last talked; whose the start phrase was
 
     @property
     def on(self):
@@ -145,6 +153,7 @@ class OnlyHis:
         if not self.on:
             return
         got = hisvoice.place(sound)
+        self.woke = self.who(got)               # before it is learned from
         if got and not aside and hands:
             self.voices.learn(got)
         if got and not self.voices.known():
@@ -166,8 +175,6 @@ class OnlyHis:
         if not self.on or s.mode:
             return False
         if not (m := self.moment(began, ended)):
-            if not self.moments:
-                return False                    # these ears never say whose a phrase was
             m = Moment(began, ended, text, None, "unsure")
             self.moments.append(m)
         if self.reading and self.reads(m):
@@ -262,13 +269,18 @@ class OnlyHis:
         if held:
             held[2].set()
 
-    def surely(self, text, began):
-        """Is it certain that these words are his? Typed ones are."""
-        if not self.on:
+    def surely(self, text, began, who=""):
+        """Is it certain that these words are his? who: where they came from, "typed", "clicked", "phrase" for those behind the start phrase, or "" for any others that were spoken. Spoken ones without a voice to judge are never certain."""
+        if not self.on or who in ("typed", "clicked"):
             return True
+        if who == "phrase":
+            end = time.perf_counter() + PATIENCE
+            while not self.woke and time.perf_counter() < end and not hisvoice.fault:
+                time.sleep(.02)
+            return self.woke == "his"
         m = self.moment(began)
         some = [m] if m else [] if self.s.alone else self.service(text)
-        return all(x.who == "his" for x in some)
+        return bool(some) and all(x.sure for x in some)
 
     def goes_on(self):
         s = self.s
@@ -307,7 +319,7 @@ class OnlyHis:
     def phrased(self, text, m):
         """In a call his start phrase says that these words are for this PC."""
         import wake                             # it needs the ears, and they are loaded later than this
-        s = self.s
+        s, was = self.s, m.who
         m.who = "his"
         rest = wake.behind(text, self.named())
         with self.lock:
@@ -332,10 +344,15 @@ class OnlyHis:
             return True
         if s.alone and s.piece[0] and not words.clean(rest):
             return True
-        if s.terppilot.bars.held and words.doubt_continue(rest):
-            self.goes_on()
-            return True
-        if held and time.perf_counter() - held[1] < WAITS and (not words.clean(rest) or words.verdict(rest) is True and words.only_answer(rest)):
+        if s.terppilot.bars.held and (words.doubt_continue(rest) or held and was != "other" and lifts(held[0]) and (not words.clean(rest) or words.verdict(rest) is True)):
+            if m.sure:
+                self.goes_on()
+            else:
+                self.lets_go_on()               # what somebody forbade is let go by him alone: his voice, a click, or his keyboard
+                self.note("Click Yes to let it go on. I am not sure that this was your voice.")
+            if words.doubt_continue(rest) or not m.sure:
+                return True
+        if held and was != "other" and time.perf_counter() - held[1] < WAITS and (not words.clean(rest) or words.verdict(rest) is True and words.only_answer(rest)):
             self.goes(held)
             return True
         return False
@@ -346,9 +363,9 @@ class OnlyHis:
             self.passed = ""
             return False
         who = self.turn(began, ended)
-        if who in ("", "his"):
+        if who == "his":
             return False
-        return self.asks(text, who, [m.got for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"])
+        return self.asks(text, who or "unsure", [m.got for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"])
 
     def asks(self, text, who, some):
         s, gone = self.s, threading.Event()
@@ -357,7 +374,7 @@ class OnlyHis:
                 self.waiting[2].set()
             self.waiting = held = text, time.perf_counter(), gone, hisvoice.one(some)
         s.log("not sure", who=who)
-        say = f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"I can't tell voices apart on this PC right now. Say {self.named()}, and I do it." if hisvoice.fault else f"Was that you? Say {self.named()}, and I do it."
+        say = f"I don't know your voice yet. Say {self.named()}, and I do it." if who == "new" else f"I can't tell voices apart on this PC right now. Say {self.named()}, and I do it." if hisvoice.fault or not s.ears else f"Was that you? Say {self.named()}, and I do it."
         if time.monotonic() - self.nagged > NAGS:
             self.nagged = time.monotonic()
             s.speak(say)
@@ -372,6 +389,8 @@ class OnlyHis:
                 mine = yes and self.waiting is held
                 self.waiting = None if self.waiting is held and yes is not None else self.waiting         # a no as well
             if mine:
+                if s.terppilot.bars.held and lifts(text):
+                    self.goes_on()
                 self.goes(held)
         if not s.pending:
             threading.Thread(target=by_click, daemon=True).start()
@@ -398,8 +417,18 @@ class OnlyHis:
 
     # ---- with a voice service ----------------------------------------------
     def service(self, text):
-        """The moments that these words of the voice service are from. By the words, where this PC has written them down; else by the sound itself, where it is still reading; else all since the last request."""
-        now, said = time.perf_counter(), " ".join(words.clean(text))
+        """The moments that these words of the voice service are from, never none: what this PC did not hear is uncertain. An order waits a second for its ears."""
+        said = " ".join(words.clean(text))
+        if self.patience[0] != said or time.perf_counter() > self.patience[1] + LATELY:
+            self.patience = said, time.perf_counter() + (PATIENCE if (acts(text) or lifts(text)) and self.s.ears and not hisvoice.fault else 0)
+        while not (some := self.evidence(said)) and time.perf_counter() < self.patience[1]:
+            time.sleep(.04)
+        now = time.perf_counter()
+        return some or [Moment(now - 1, now, "", None, "unsure")]
+
+    def evidence(self, said):
+        """By the words, where this PC has written them down; else by the sound itself, where it is still reading."""
+        now = time.perf_counter()
         lately = [m for m in list(self.moments) if now - m.ended < LATELY]
         def close(m):
             one = " ".join(words.clean(m.text))
@@ -407,13 +436,14 @@ class OnlyHis:
         fits = [m for m in lately if close(m)]
         fits = [m for m in fits if not m.spent] or fits[-1:]
         busy = getattr(self.s.ears, "talking", False) is True
-        if fits and not (fits[-1].spent and busy):
+        sound = self.just_said()
+        if fits and not (fits[-1].spent and (busy or self.sounded > fits[-1].ended + .5)):         # the same words again, and somebody has talked since: those are not the old ones
             return fits
         if not busy and (long := [m for m in lately if not m.spent and not m.text]):
             return long
-        if got := hisvoice.place(self.just_said()):
+        if got := hisvoice.place(sound):
             return [Moment(now - 1, now, "", got, self.who(got))]       # still being read, or this PC could make nothing of it
-        return fits or [m for m in lately if not m.spent][-1:]
+        return fits if all(m.who == "other" for m in fits) else []
 
     def just_said(self):
         """The sound of the last thing that somebody said and finished. The voice service can be faster than a slow PC, which has not read that yet, but its microphone has it."""
@@ -428,6 +458,8 @@ class OnlyHis:
         parts = [p for p in np.split(on, np.flatnonzero(np.diff(on) > PAUSE) + 1) if len(p) > 5]
         if len(parts) > 1 and n - parts[-1][-1] < 8 and n - parts[-2][-1] < 80:
             parts.pop()                         # somebody has begun to say something else
+        if parts:
+            self.sounded = time.perf_counter() - (n - parts[-1][-1]) * .032
         return got[max(0, parts[-1][0] - 2) * 512:(parts[-1][-1] + 3) * 512] if parts else got[:0]
 
     def theirs(self, text):
@@ -461,7 +493,9 @@ class OnlyHis:
         some = [m for m in self.service(text) if m.who != "other"]
         for m in list(self.moments):
             m.spent = True
-        if not some or any(m.who == "his" for m in some):
+        if not some:
+            return True                         # all of it was another voice
+        if any(m.who == "his" for m in some) and all(m.who == "his" or not acts(m.text) for m in some):
             return False
         who = self.who(hisvoice.one([m.got for m in some]))
         return who != "his" and self.asks(text, who, [m.got for m in some])
@@ -471,14 +505,14 @@ class OnlyHis:
         if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
             return False
         m = self.moment(began, ended) if began is not None else next(reversed(list(self.moments)), None)
-        return bool(m and m.who != "his")
+        return not m or m.who != "his"
 
     def now(self, text):
         """Is the one who talks at this moment surely he? For what is begun before he is done talking."""
         if not self.on or not acts(text):
             return True
         got = hisvoice.sound(b"".join(d for at, d in list(self.s.usual) if at > getattr(self.s.ears, "since", 0.0) - .1))
-        return not len(got) or self.who(hisvoice.place(got)) == "his"
+        return bool(len(got)) and self.who(hisvoice.place(got)) == "his"
 
     # ---- learning and forgetting, by voice ---------------------------------
     def asked(self, text):
@@ -493,7 +527,7 @@ class OnlyHis:
                 threading.Thread(target=self.chooses, daemon=True).start()
                 return "Click Yes, and I take orders from anyone."
             self.s.choose_orders("me")
-            return f"I can't tell voices apart on this PC right now. Until I can, whatever changes something waits for {self.named()} or a click." if hisvoice.lacks() else "Only your voice gives orders now."
+            return f"I can't tell voices apart on this PC right now. Until I can, whatever changes something waits for {self.named()} or a click." if hisvoice.lacks() or not self.s.ears else "Only your voice gives orders now."
         if LEARN.fullmatch(said):
             return self.begins("")
         if m := LETS.fullmatch(said):
