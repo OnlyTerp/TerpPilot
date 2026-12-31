@@ -80,7 +80,7 @@ class CloseAppTest {
             """{"do":"fail","say":"The card is still in Recents."}"""
         )
         val events = mutableListOf<Event>()
-        val result = Pilot(phone, phone, { brain }, { null }, { false }, { events += it }).run("Close Spotify")
+        val result = Pilot(phone, phone, { brain }, { null }, { true }, { events += it }).run("Close Spotify")
 
         assertEquals(listOf("dismiss Spotify"), phone.did)
         assertEquals(1, events.count { it is Event.Repair })
@@ -95,7 +95,7 @@ class CloseAppTest {
             """{"do":"fail","say":"The card is still in Recents."}"""
         )
         val events = mutableListOf<Event>()
-        val result = Pilot(phone, phone, { brain }, { null }, { false }, { events += it }).run("Close Spotify")
+        val result = Pilot(phone, phone, { brain }, { null }, { true }, { events += it }).run("Close Spotify")
 
         assertEquals(listOf("dismiss Spotify"), phone.did)
         assertTrue(phone.rows.any { it.label == "Spotify" })
@@ -120,7 +120,7 @@ class CloseAppTest {
             "One UI Home",
             "com.sec.android.app.launcher"
         ).apply { title = "Recents" }
-        assertNull(Gate.riskPrompt(Step("do" to "dismiss", "id" to 1), recents))
+        assertNotNull(Gate.riskPrompt(Step("do" to "dismiss", "id" to 1), recents))
 
         // Gated on Close all button
         assertNotNull(Gate.riskPrompt(Step("do" to "dismiss", "id" to 2), recents))
