@@ -80,7 +80,7 @@ CAN = {
     "roblox": {LOOK: "find script focus error prove where inspect values watch panel", "send": "publish fix", "game": "play multiplayer", "undo": "undo", "view": "stop", "*": "edit"},
     "loop": {LOOK: "why show status changed inspect", "note": "keep use", "loop": "back stop cancel", OWN: "fix", "*": "run"},
     "fault": {LOOK: "cause", "*": OWN}, "tool": {"*": OWN}, "tools": {"*": LOOK},
-    "each": {"*": "press"}, "react": {"play": "play", "*": "press"}, "rest": {LOOK: "show", "view": "pick", "*": "press"},
+    "each": {"*": "press"}, "react": {LOOK: "tell", "play": "play", "*": "press"}, "rest": {LOOK: "show", "view": "pick", "*": "press"},
     "drag": {LOOK: "hover pan zoom", "view": "let_go pick double right middle", "undo": "undo redo", "*": "edit"}, "sketch": {"undo": "undo redo", "*": "edit"},
     "openfile": {"*": "edit"}, "blender": {"*": "edit"},
     # ---- the add-ons that come with the program

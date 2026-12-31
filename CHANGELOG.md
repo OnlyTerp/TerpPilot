@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **It watches, and tells you.** A build, an export, an upload or a word in the window in front: it looks without a model, presses nothing, and tells you word for word how it ended, also when it failed. Buttons that matter work the same way: it waits, and asks you the moment they can be pressed. Try this: "Tell me when the build is done." or "Press Buy ticket as soon as it is enabled."
 - **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
 - **A folder you just made.** You can use it by name even while TerpPilot is starting. It checks that each file arrived, and tells you which ones it couldn't verify. Try this: "Move both invoices into Taxes."
 - **The whole folder name.** If you have both Cut and Cut and Paste, you don't have to choose between them when you said the whole name. Try this: "Copy pines.txt to Downloads/Cut and Paste."

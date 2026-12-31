@@ -254,6 +254,8 @@ class Job:
         for i in range(self.seen, len(steps)):
             step = steps[i]
             e, sending = self.coming.pop(i, None) or (self.entry(step, None), None)
+            if e["do"] != step["do"]:           # a part did this one on the way, and the step that was announced comes behind it
+                e = self.entry(step, None)
             if step["do"] in NONE:
                 continue
             if step["do"] in ("set", "type"):
