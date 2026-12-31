@@ -302,8 +302,9 @@ def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like:
     chat = {1: dict(role="Document", label="WhatsApp"), 2: dict(role="Group", label="", parent_index=1), 3: dict(role="Edit", label="Type a message", parent_index=2), 4: dict(role="Button", label="Send", parent_index=2)}
     editor = {1: dict(role="Document", label="Text editor"), 2: dict(role="Button", label="Settings"), 3: dict(role="Edit", label="Find")}; letter = {1: dict(role="Document", label="Letter"), 2: dict(role="Edit", label="Page 1 content", parent_index=1)}
     win = lambda rows: Fake(app="x.exe", at=dict(pid=1, window_id=5), rows=rows, options={}, text="", title="x", snapshot=1)
-    T = Fake(goal="", listy=lambda *a: False, guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True); two = dict(do="type", text="Hi Sam\nsee you at 7")
-    try: ask = [TerpPilot.risk(T, two, win(r)) for r in (chat, editor, letter)]; early = [TerpPilot.pours(T, two, win(r)) for r in (chat, editor)]
+    T = TerpPilot(None, None, None); two = dict(do="type", text="Hi Sam\nsee you at 7")
+    T.order = T.spoken = two["text"]
+    try: ask = [T.risk(two, win(r)) for r in (chat, editor, letter)]; early = [T.pours(two, win(r)) for r in (chat, editor)]
     finally: native.kind = real
     return (bool(ask[0]) and "send it" in ask[0], ask[1:], early) == (True, [None, None], [False, True]) or print("   ", ask, early)
 
@@ -947,7 +948,8 @@ def terminal_needs_a_yes():
     inside, terminal.inside = terminal.inside, lambda window_id: None   # and nothing is at work in them
     win = lambda app, kind, label: Fake(app=app, at=dict(pid=1, window_id=kind), rows={1: dict(role="Edit", label=label)})
     typing, key = dict(do="set", id=1, value="dir"), dict(do="key", keys="ctrl+v")
-    held = {name: [bool(TerpPilot.risk(Fake(guest=None, shields=TerpPilot.shields), s, w)) for s in (typing, key)] for name, w in dict(
+    planner = TerpPilot(None, None, None)
+    held = {name: [bool(planner.risk(s, w)) for s in (typing, key)] for name, w in dict(
         tab=win("WindowsTerminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", ""), console=win("pwsh.exe", "ConsoleWindowClass", ""),
         editor=win("Code.exe", "Chrome_WidgetWin_1", "Terminal 1, pwsh"), notes=win("Notepad.exe", "Notepad", "Text editor"),
         form=win("pwsh.exe", "WindowsForms10.Window.8.app.0.1", "Quantity")).items()}
@@ -2491,7 +2493,7 @@ def a_guest_cannot_answer_in_a_terminal_agent():
     import outside, pilot
     planner = pilot.TerpPilot.__new__(pilot.TerpPilot)
     planner.guest = outside.Outside.__new__(outside.Outside)
-    window = lambda app: Fake(app=app, rows={1: dict(label="Next", role="Button")})
+    window = lambda app: Fake(app=app, at=dict(window_id=0), rows={1: dict(label="Next", role="Button")})
     return all(app in (pilot.TerpPilot.risk(planner, step, window(app)) or "") for app in ("omp.exe", "tern.exe") for step in (dict(do="click", id=1), dict(do="key", keys="enter"), dict(do="type", text="yes")))
 def hermes_shows_the_folder_and_message_even_for_a_direct_request():
     import agents, pc
@@ -2543,7 +2545,7 @@ def a_guest_cannot_answer_in_hermes_or_t3_code():
     planner = pilot.TerpPilot.__new__(pilot.TerpPilot)
     planner.guest = outside.Outside.__new__(outside.Outside)
     for app in ("Hermes.exe", "T3 Code (Nightly).exe"):
-        window = Fake(app=app, rows={1: dict(label="Next", role="Button")})
+        window = Fake(app=app, at=dict(window_id=0), rows={1: dict(label="Next", role="Button")})
         for step in (dict(do="click", id=1), dict(do="key", keys="enter"), dict(do="type", text="yes")):
             if app not in (pilot.TerpPilot.risk(planner, step, window) or ""): return False
     return True

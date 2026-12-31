@@ -153,6 +153,24 @@ class Rules(unittest.TestCase):
         self.assertFalse(o.left(self.NOTES, None, "Change the deadline back to Friday"))
         self.assertFalse(o.left(dict(self.NOTES, new="Deadline: Sunday"), None, "Now make it Sunday"))
 
+    def test_clearing_a_box_is_not_filling_it_again(self):
+        goal = "Put Ada into the Name box, then Rome into the City box and 555 into the Phone box"
+        boxes = (("City", "Rome", ("Skip the City", "Empty the City", "Leave the City out", "No City please", "Take the City out",
+                                  "Without the City", "Clear the City box", "The City should be empty", "City blank", "Undo the City")),
+                 ("Phone", "555", ("Drop the phone number",)), ("Name", "Ada", ("Remove the name",)))
+        for label, value, words in boxes:
+            for said in words:
+                with self.subTest(said=said):
+                    row = dict(label=label, value="", role="Edit")
+                    window = Fake(rows={1: row}, title="Order", app="chrome.exe", url="", at=dict(window_id=1))
+                    orders, fill = earlier.Orders(), dict(do="set", id=1, value=value)
+                    self.assertFalse(orders.left(fill, window, goal))
+                    row["value"] = value
+                    orders.note(goal, "unproven", window=window)
+                    self.assertFalse(orders.left(dict(fill, value=""), window, said))
+                    row["value"] = ""
+                    self.assertTrue(orders.left(fill, window, "Add milk to the shopping list"))
+
     def test_a_correction_may_do_the_old_thing_once_more(self):
         """"No, make the timer fifteen minutes": the old one has to go first, and that step was held as a step of the order before."""
         ten = dict(do="timer", minutes=10, **{"for": "check the van booking"})
