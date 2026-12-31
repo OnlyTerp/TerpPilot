@@ -634,6 +634,16 @@ class Seen(unittest.TestCase):
         self.assertNotIn('I saw all of it', answer)
         self.assertFalse(gamesure.proven('gargoyles', plan, p))
 
+    def test_a_name_is_not_a_request_for_another_picture(self):
+        for actual, animal, substitute in [('fox', 'fox', False), ('bat', 'gargoyle', True)]:
+            wish = f'a little {animal} called Scout'
+            plan = gameplan.compile({'kind': 'platformer', 'hero': {'name': 'Scout', 'look': actual}}, wish)
+            made = gamebuild.Made(plan, proof=proof(plan), wanted=[gameseen.Want(wish, 'Scout', gameseen.YES)])
+            said = gamebuild.message(made)
+            self.assertNotIn('no picture for scout', said.casefold())
+            self.assertEqual('no picture for ' + animal in said, substitute)
+            self.assertEqual('I saw all of it' in said, not substitute)
+
     def test_a_figure_and_its_deed_are_two_different_questions(self):
         race = gameplan.compile({'kind': 'racing', 'hero': {'name': 'parrot', 'with': {'name': 'glider', 'how': 'rides'}},
                                  'things': [{'is': 'enemy', 'name': 'bus', 'does': 'race'}]}, 'a parrot on a glider dodges buses')

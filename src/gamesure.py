@@ -61,6 +61,7 @@ def unlike(names, plan, proof):
     """[(his word, the figure it got)] where the figure is of another thing: a sled that looks like a skateboard."""
     out = {}
     said = ' '.join(names).casefold()
+    words = {gamelooks.stem(w) for w in re.findall(r'[a-z]+', said)}
     # The cover is drawn even when that thing never appears during play.
     # It counts for a picture mismatch, never as proof of a game mechanic.
     rows = figures(plan, proof)
@@ -68,8 +69,12 @@ def unlike(names, plan, proof):
         rows.append((cover, 'title'))
     for row, _ in rows:
         name, look = str(row['name']).casefold(), row['look']
+        # When the form keeps only a proper name, compare the drawing
+        # with the figure he named, not with its nickname.
+        if name and (called := re.search(rf'\b([a-z]+) (?:named|called) ["“\']?{re.escape(name)}\b', said)):
+            name = called[1]
         nouns_ = [gamelooks.singular(w) for w in re.findall(r'[a-z]+', name)]
-        if not nouns_ or not re.search(rf'\b{re.escape(nouns_[-1])}', said) or UNSEEN.search(name) or nouns_[-1] in gamelooks.VAGUE | LOOSE:
+        if not nouns_ or gamelooks.stem(nouns_[-1]) not in words or UNSEEN.search(name) or nouns_[-1] in gamelooks.VAGUE | LOOSE:
             continue
         if SHOWN_AS.get(look) in nouns_:
             continue
