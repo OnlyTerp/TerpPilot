@@ -71,6 +71,22 @@ def dialog(words):
     return {'install from disk', 'user repository', 'user default', 'enable add-on', 'cancel'} <= lines
 
 
+COVERED = "My own bar lies over Blender there. Move it aside and say it again. Nothing was put in, and I didn't send the edit."
+
+
+def over(hand, inside):
+    """The mouse over Blender, where nothing of our own bar shows: the middle, or a place further up and to the left. Blender takes a package anywhere in its window."""
+    left, top, right, bottom = inside
+    for across, down in ((.5, .5), (.3, .3), (.12, .45), (.5, .2)):
+        point = left + round(across * (right - left)), top + round(down * (bottom - top))
+        try:
+            hand.move(*point, True)
+            return point
+        except physical.Covered:
+            pass
+    raise pc.Trouble(COVERED)
+
+
 def install(window, code, current):
     import carry
     hwnd, pid = window.at['window_id'], window.at['pid']
@@ -99,9 +115,7 @@ def install(window, code, current):
                 if native.untouched() < .5:
                     raise pc.Trouble('Pause the mouse and keyboard first. Nothing was installed.')
                 original = hand.where()
-                x, y, right, bottom = native.inside(hwnd)
-                point = ((x + right) // 2, (y + bottom) // 2)
-                hand.move(*point, True)
+                point = over(hand, native.inside(hwnd))
                 hand.pause(.15)
                 single(hwnd, pid)
 
