@@ -472,7 +472,7 @@ class Backup:
 
     def registration(self, key, restore=None):
         """Read the actual definition. The list of next runs can omit a task that Windows still has."""
-        with self.tasks.there(make=True) as folder:
+        with self.tasks.there() as folder:
             for one, task in self.tasks.mine(folder):
                 if one == key:
                     text, enabled = task.Xml, bool(task.Enabled)

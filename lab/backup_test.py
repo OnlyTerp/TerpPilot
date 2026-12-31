@@ -3,7 +3,6 @@
     python lab/backup_test.py [part ...]      parts: words called files verify halves plan kept overlaps windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace as Fake
 os.environ["TERPPILOT_LAB"] = f"{os.environ.get('TERPPILOT_LAB') or 'lab'} backup {os.getpid()}"          # two runs at once never see each other's tasks
@@ -54,14 +53,24 @@ class List:
     class Row(dict):
         Xml = property(lambda r: r["text"])
         Enabled = property(lambda r: r["on"], lambda r, value: r.update(on=value))
-    def __init__(s): s.rows, s.ran, s.broken = {}, [], ""
-    def there(s, make=False): return nullcontext(s.rows)
-    def mine(s, folder): return folder.items()
+    def __init__(s): s.rows, s.ran, s.broken, s.folder = {}, [], "", False
+    def there(s, make=False):
+        if make: s.folder = True
+        folder = s.rows if s.folder else None
+        class Box:
+            def __enter__(_): return folder
+            def __exit__(_, *a):
+                if folder is not None and not make and not s.rows: s.folder = False
+        return Box()
+    def mine(s, folder): return folder.items() if folder else ()
     def put(s, id, text):
         if s.broken == "put": raise OSError("Windows' scheduler said 0x80070005")
+        s.folder = True
         s.rows[str(id)] = s.Row(on=True, next=dt.datetime.now() + dt.timedelta(1), last=None, running=False, trouble="", text=text)
     def list(s): return {} if s.broken == "forgets" else dict(s.rows)
-    def drop(s, id): s.rows.pop(str(id), None)
+    def drop(s, id):
+        s.rows.pop(str(id), None)
+        if not s.rows: s.folder = False
     def run(s, id): s.ran.append(str(id)); return str(id) in s.rows
 
 
@@ -497,7 +506,7 @@ def plans():
     twin = put(top / "Work/Documents/a.txt", b"work").parent; h.ask("and these", what=str(twin), to=to, days="daily"); check("two folders of one name, from two plans, do not end up in one, and the question says which is meant", b.plans[max(b.plans)]["from"] == [[str(twin), "Documents 2"]] and f"From {twin}" in h.cards[-1][1] and "From " not in h.cards[0][1], (b.plans, h.cards[-1])); b.drop(dict(what="work"))
     n = len(h.cards); h.ask("run the documents backup now"); h.ask("back up my documents"); check("one that is set up runs at once when he says so", W.ran == ["1", "1"] and len(h.cards) == n, W.ran)
     check("stop all my backups", (h.ask("stop all my backups"), not W.rows and not b.plans)[1])
-    for broken in ("put", "forgets"): W.broken = broken; check(f"Windows does not take it ({broken}): said, and nothing half is left", refuses(lambda: h.ask("back up my documents", **step), "scheduler") and not b.plans and not W.rows and not list((top / "data/backups").glob("*.json")))
+    for broken in ("put", "forgets"): W.broken = broken; check(f"Windows does not take it ({broken}): said, and nothing half is left", refuses(lambda: h.ask("back up my documents", **step), "scheduler") and not b.plans and not W.rows and not W.folder and not list((top / "data/backups").glob("*.json")))
     W.broken = ""; W.rows.clear(); n = len(h.cards)
     for says, more in (("in one another", dict(to=docs + "\\in it")), ("in one another", dict(what=[to], to=str(top))), ("no folder", dict(to=str(top / "nowhere"))), ("belongs to Windows", dict(to=os.environ["SystemRoot"])), ("more than a backup of files", dict(what="C:\\")), ("days of the week", dict(every=60, at=None, days=None)), ("days of the week", dict(days=["someday"])), ("already over", dict(days=None, on="2020-01-01")), ("not a date", dict(days=None, on="soon")), ("a time, such as", dict(at="25:00")), ("do not know a folder", dict(what="taxes"))):
         if more.get("to") == docs + "\\in it": (Path(docs) / "in it").mkdir()
