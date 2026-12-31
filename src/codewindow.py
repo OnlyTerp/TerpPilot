@@ -46,18 +46,23 @@ def opened(me, window, *, refreshed=False):
     return active(me, window)
 
 
-def unhinted(me, window, client, root, focus):
-    """While he types, a list of words and snippets can hang at the cursor. The keyboard counts as in that list then, and enter would take one of them: escape puts only the list away."""
+def hints(client, root, focus):
+    """While he types, a list of words and snippets can hang at the cursor. For UI Automation the keyboard is in that list then, and not in the file."""
     el = root.FindFirst(4, focus)
     if not el or el.CurrentClassName in openfile.BOXES:
         return False
     up = el
     for _ in range(12):
         if 'suggest-widget' in (up.CurrentClassName or '').split():
-            break
+            return True
         if not (up := client.RawViewWalker.GetParentElement(up)):
             return False
-    else:
+    return False
+
+
+def unhinted(me, window, client, root, focus):
+    """Enter would take one of that list: escape puts only the list away."""
+    if not hints(client, root, focus):
         return False
     window.chord('esc', stay=me.check)
     until = time.monotonic() + .8
@@ -249,13 +254,14 @@ def apart(before, after):
 
 
 def carried(before, after, now):
-    """The same change in a text that another program has changed meanwhile, or nothing: his yes was for these lines, so they and the three around them have to stand there as they did, once."""
+    """The same change in a text that another program has changed meanwhile, or nothing: his yes was for these lines, so they and the three around them have to stand there as they did, once.
+    If they stood in two places before, the one that is left can be the other one."""
     line, old, new = apart(before, after)
     rows, count = rows_of(before), len(rows_of(old))
     above, below = ''.join(rows[max(0, line - 4):line - 1]), ''.join(rows[line - 1 + count:line + 2 + count])
     whole = '\n' + above + old + below
     at = ('\n' + now).find(whole)
-    if not old or at < 0 or ('\n' + now).find(whole, at + 1) >= 0 or whole[-1:] != '\n' and at + len(whole) <= len(now):
+    if not old or at < 0 or ('\n' + before).count(whole) != 1 or ('\n' + now).find(whole, at + 1) >= 0 or whole[-1:] != '\n' and at + len(whole) <= len(now):
         return None
     at += len(above)
     return now[:at] + new + now[at + len(old):]
@@ -484,11 +490,11 @@ class Editor:
                     return True
         return False
 
-    def again(self, e):
+    def again(self, e, before):
         """What stands there after another program or he came in between, for one more try. Nothing if that cannot be told."""
         from pilot import UserInput             # it imports this
         try:
-            return self.afresh() and self.known if isinstance(e, Outside) else self.read_buffer()
+            return self.afresh() and self.known if isinstance(e, Outside) else self.read_buffer(before)
         except UserInput as x:                  # what the brain is told then is no sentence for him
             raise small.Which(HELD) from x
 
@@ -552,6 +558,9 @@ class Editor:
             self.boxed = True
             self.key('escape', self.free)
             letgo.pause(.1)
+        elif hints(self.uia, self.root, self.focus):
+            self.key('escape', self.free)
+            letgo.pause(.1)
         el = self.root.FindFirst(4, self.focus)
         return self.path == self.file() and (not el or el.CurrentClassName in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'))
 
@@ -559,16 +568,18 @@ class Editor:
         """The text from before was never read in the editor. Did what he typed take its place? Else all of it is there."""
         typed = self.inputs() - self.seen
         best = self.known if self.known.strip() else self.got if len(self.got.strip()) > 3 * typed else ''        # what was copied meanwhile can also be a line that he had just put there
-        rows = {x.strip() for x in best.split('\n') if len(x.strip()) > 3}
-        return typed > 0 and (not any(x.strip() in rows for x in text.split('\n')) if rows else len(text.strip()) <= 3 * typed)
+        lines = lambda x: collections.Counter(y.strip() for y in x.split('\n') if len(y.strip()) > 3)
+        rows = lines(best)                      # he can have pasted lines that stood there as well
+        left = rows & lines(text)
+        return typed > 0 and (2 * left.total() < rows.total() or 2 * len(left) < len(rows) if rows else len(text.strip()) <= 3 * typed)
 
     def mend(self, back=False):
         """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
         back: the ordered one is not wanted any more."""
-        end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
+        end, undone, first, last, misses, same = time.monotonic() + (10 if back else 60), 0, None, None, 0, 0
         self.unproven, self.mended, taken = UNKNOWN, None, False
         self.cleared |= {'escape'}
-        if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
+        if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen) and not self.wiped(self.got):
             self.known, self.sure, taken = self.got, True, True         # it was copied whole while he typed, and his first letters can be in it already
         with letgo.through():
             while undone <= UNDOS and misses < 40 and time.monotonic() < end:
@@ -612,8 +623,9 @@ class Editor:
                             self.loose = False
                             return 'kept', 0
                     self.unproven = OTHER if self.sure else UNKNOWN
-                    if (text, self.inputs()) == last:           # there is nothing left to take back
-                        undone -= 1
+                    same = same + 1 if (text, self.inputs()) == last else 0
+                    if same > 2:                # there is nothing left to take back. Once or twice it can be the same text that he pasted again
+                        undone -= same
                         break
                     last = text, self.inputs()
                     self.key('ctrl+z', self.free)
@@ -738,16 +750,17 @@ class Editor:
             time.sleep(.02)
 
     # ---- reading and writing it
-    def fresh(self, known):
-        """Another look or change begins. known: the text as far as it can be told without asking the editor itself."""
-        self.known, self.sure, self.got, self.piece = known, False, '', ('', '')
+    def fresh(self, known, sure=False):
+        """Another look or change begins. known: the text as far as it can be told without asking the editor itself. sure: it was read there just now."""
+        self.known, self.sure, self.got, self.piece = known, sure, '', ('', '')
         self.loose = self.had = self.pasted = self.either = False
         self.target = self.start = self.mended = None
         self.disk_was = known if known and openfile.on_disk(self.path) == known else None
 
-    def read_buffer(self):
+    def read_buffer(self, known=None):
+        """known: what stood there a moment ago, if that is known better than from the disk."""
         self.guard()
-        self.fresh(openfile.on_disk(self.path) or '')
+        self.fresh(known or openfile.on_disk(self.path) or '')
         typed = self.inputs() > 0               # in this request, before
         try:
             with borrow.Clip(self.window) as self.clip:
@@ -761,27 +774,27 @@ class Editor:
         """The one way in which a text gets into the editor: only the lines that differ are written over, or all of it where these cannot be marked.
         What is not saved stays so. restore: the last look before his changes are thrown away for the saved copy."""
         from pilot import UserInput             # it imports this
-        self.more, typed = '', self.inputs() > 0          # in this request, also before
+        self.more, typed, read = '', self.inputs() > 0, False          # in this request, also before
         for again in (not restore, False):
-            self.fresh(before)
+            self.fresh(before, read)
             try:
                 self.guard()
                 with borrow.Clip(self.window) as self.clip:
                     done = self.safely(lambda: self.exchange(before, after, restore))
                 break
             except Outside as e:                # an agent, git or a formatter: its lines come first, and the same lines are changed in what it wrote
-                fresh = again and self.again(e)
+                fresh = again and self.again(e, before)
                 if not fresh and e.args:        # a file in another encoding never becomes equal, and nobody else wrote it
                     raise pc.Trouble(str(e)) from e
                 if not fresh or not (after := after if fresh == before else carried(before, after, fresh)):
                     self.show_again()
                     raise small.Which(f'Another program changed {os.path.basename(self.path)} at the same moment, so I left my change out. Its work is not lost. Say it again when that program is done.') from e
-                before = fresh
+                before, read = fresh, self.sure
             except UserInput as e:              # he typed before anything was done, and has stopped since. The same lines are changed in what stands there now
-                fresh = again and self.again(e)
+                fresh = again and self.again(e, before)
                 if not fresh or not (after := after if fresh == before else carried(before, after, fresh)):
                     raise small.Which(HELD) from e
-                before, typed = fresh, True
+                before, typed, read = fresh, True, self.sure
             except small.Which as e:
                 self.show_again()
                 if typed or self.mended is not None and self.inputs() != self.mended:          # he typed on after the file was right again, or before we wrote, and that stays
@@ -814,8 +827,12 @@ class Editor:
         if not restore and self.foreign():
             raise Outside()
         if text != before:
-            if not restore and not self.inputs() and before == self.base == openfile.on_disk(self.path):
-                raise Outside(OLDER)            # it was written before the first look, and VS Code has not loaded that yet
+            if not restore and not self.inputs():
+                disk = openfile.on_disk(self.path)
+                if before == self.base == disk:
+                    raise Outside(OLDER)        # it was written before the first look, and VS Code has not loaded that yet
+                if text == disk:
+                    raise Outside()             # it has loaded what another program wrote
             raise pc.Trouble('The editor changed. I did not paste.')
         line, *self.piece = apart(before, after)
         self.target, self.restoring = after, bool(restore)

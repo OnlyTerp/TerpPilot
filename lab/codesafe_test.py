@@ -2,6 +2,7 @@
 
 The editor is made up: it marks, copies, pastes, takes back and reloads like Monaco, and it shows its text to nobody, which is VS Code as it comes. No window, no network.
 """
+import collections
 import contextlib
 import sys
 import threading
@@ -51,6 +52,7 @@ class Code:
         self.watch, self.halted, self.keys, self.last = activity.Watch(), False, [], -9
 
     # ---- the editor itself
+    hinting = hints = False     # does a list of words open when he types, and is it open
     ate = False                 # did a letter of his take the place of something, or go into the box for lines
 
     def put(self, new, typing=False):
@@ -82,6 +84,8 @@ class Code:
             return
         if keys not in ('ctrl+c', 'escape'):
             self.typing = False
+        if keys not in ('ctrl+c', 'ctrl+z'):
+            self.hints = False
         if keys == 'ctrl+a':
             self.a, self.b = 0, len(self.text)
         elif keys == 'left':
@@ -121,6 +125,7 @@ class Code:
     def types(self, letter):
         self.last = self.moment
         self.watch.record(1)
+        self.hints = self.hinting and self.quick is None
         if self.quick is not None:
             self.quick += letter
             self.ate = True
@@ -188,11 +193,13 @@ class Code:
         quick = Box(CurrentClassName='input', CurrentIsPassword=False, CurrentControlType=50004, GetCurrentPropertyValue=lambda k: code.quick)
         it = object.__new__(codewindow.Editor)
         it.me, it.window, it.hwnd, it.path, it.focus = me, window, 1, PATH, 'focus'
-        it.uia = Box(CreatePropertyCondition=lambda kind, value: value)
-        it.root = Box(FindFirst=lambda n, what: (quick if code.quick is not None else focus) if what == 'focus' else what if what == code.label() else None,
+        shown = Box(CurrentClassName='editor-widget suggest-widget visible')
+        listed = Box(CurrentClassName='monaco-list-row show-file-icons string-label focused', CurrentIsPassword=False, CurrentControlType=50007, up=shown)
+        it.uia = Box(CreatePropertyCondition=lambda kind, value: value, RawViewWalker=Box(GetParentElement=lambda el: getattr(el, 'up', None)))
+        it.root = Box(FindFirst=lambda n, what: (quick if code.quick is not None else listed if code.hints else focus) if what == 'focus' else what if what == code.label() else None,
                       FindAll=lambda n, what: Box(Length=int(code.quick is not None), GetElement=lambda i: quick))
         it.file = lambda: PATH
-        it.base, it.dirty, it.focused = code.disk, code.dirty, lambda: focus
+        it.base, it.dirty, it.focused = code.disk, code.dirty, lambda: None if code.hints else focus
         it.marked = lambda: ''
 
         def of(w, **kw):
@@ -292,6 +299,40 @@ class Moments(unittest.TestCase):
                         self.assertNotIn('NOT as it was', say)
                     ends[status] = ends.get(status, 0) + 1
             self.assertGreater(ends.get('fail', 0), 5, kind)
+
+    def test_he_pastes_twice(self):
+        """Several lines each time, also ones that stand in his file already. A paste is one key, however much it brings."""
+        for kind, more, edit in self.KINDS[:4]:
+            old = self.text(kind)
+            new = old.replace(*edit, 1)
+            for paste in ('total = 1\nrest = 2\nmore = 3\n', old[:old.index('def step_4')] * (kind != 'many lines') or MANY):
+                for start in range(1, self.moments(kind, more, edit) + 1):
+                    for gap in (3, 7, 12, 20):
+                        code = Code(old, **more)
+
+                        def pastes():
+                            code.last = code.moment
+                            code.watch.record(1)
+                            if code.quick is None:
+                                code.put(paste)
+                        code.due += [(start, pastes), (start + gap, pastes)]
+                        (status, say), _ = code.change(edit)
+                        with self.subTest(kind=kind, start=start, gap=gap, say=say, keys=code.keys):
+                            rows = lambda x: collections.Counter(y for y in x.split('\n') if y)
+                            lost = min(((rows(x) - rows(code.text)).total(), len(x) - len(code.text)) for x in (old, new))
+                            self.assertLessEqual(lost, (2, 0), code.text)         # a paste within a line parts it
+
+    def test_a_list_of_words_opens_while_he_types(self):
+        """In the mode for screen readers the keyboard counts as in that list. The marked line comes back all the same."""
+        for start in range(1, self.moments('one line', {}, LINE) + 1):
+            code = Code()
+            code.hinting = True
+            code.due += [(start + i, lambda x=x: code.types(x)) for i, x in enumerate('zqxj')]
+            (status, say), _ = code.change()
+            rest, _ = without(code.text, 'zqxj')
+            with self.subTest(start=start, say=say, keys=code.keys):
+                self.assertIn(rest, (OLD, OLD.replace(*LINE)))
+                self.assertNotIn(codewindow.UNKNOWN, say)
 
     def test_he_clicks(self):
         """Somewhere else in the same file, or he drags over a word."""

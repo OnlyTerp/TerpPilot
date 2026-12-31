@@ -18,12 +18,28 @@ class Ends(unittest.TestCase):
         self.assertEqual(ways(goal, text, old), [f'hint = "{right}"'], goal)
 
     def test_the_end_of_his_sentence_stays_out(self):
-        for tail in (', would you?', ', please.', ', thanks a lot.', ', if you can.', ', okay?', ', cheers.', ', when you get a chance.', '. That would be perfect.', ', I think that sounds right for the intro.',
-                     ', because it reads better.', ', my boss likes it short.', ', please and thanks.', ", that's it.", ', instead.', ", don't touch the rest."):
+        for tail, sure in ((', would you?', 1), (', please.', 1), (', thanks a lot.', 1), (', if you can.', 1), (', cheers.', 1), (', please and thanks.', 1), (', okay?', 0), (', when you get a chance.', 0), ('. That would be perfect.', 0),
+                           (', I think that sounds right for the intro.', 0), (', because it reads better.', 0), (', my boss likes it short.', 0), (", that's it.", 0), (', instead.', 0), (", don't touch the rest.", 0)):
             for text in ('Good to see you', 'Here we go'):
                 goal = f'Change the hint so it says {text}{tail}'
-                self.one(goal, text + tail.rstrip('.'), text)
-                self.one(goal, text, text)
+                self.one(goal, text, text)      # the model has left it out as well
+                if sure:
+                    self.one(goal, text + tail.rstrip('.'), text)
+                else:                           # it has not, and that is a voice for it
+                    self.assertEqual(ways(goal, text + tail.rstrip('.')), [f'hint = "{text}"', f'hint = "{text}{tail.rstrip(".")}"'], goal)
+
+    def test_a_whole_text_is_never_cut_without_a_question(self):
+        for text in ('Hello, everyone who plays this', 'Danger, do not touch', "Watch out, don't touch the wire", 'Shop closed, everyone is on holiday', 'Sorry, I think we are lost', 'Careful, that looks hot', 'Yes, I would like news',
+                     'Eat, sleep, code, and done', 'Well done, that was great', 'Run, because the bridge falls', "Go away, I'm busy", 'Try again, if you want', 'Pick a name and save it', 'Loading, please wait', 'Hurry up, my friend is here'):
+            for goal in (f'Make the hint say {text}', f'Change the hint to {text}.'):
+                self.assertIn(f'hint = "{text}"', ways(textend.saves(goal)[0] if textend.saves(goal)[1] is True else goal, text), goal)
+
+    def test_of_two_quotes_the_one_that_comes_in(self):
+        for a, b in (('Save', 'Save changes'), ('Save changes', 'Save'), ('Look', 'Look around'), ('Log in now', 'Log in'), ('Hello', 'Hello, world'), ('Yes, delete', 'Yes')):
+            for goal in ('Change "{}" to "{}"', 'Replace “{}” with “{}”', "Change '{}' to '{}', please", 'It says "{}", make it "{}" please'):
+                self.one(goal.format(a, b), b, b, f'hint = "{a}"')
+        for goal, text in (('The button next to "Save" should say "Save all"', 'Save all'), ('In the menu "Game" call the first entry "Game settings"', 'Game settings'), ("Set the text under 'Sound' to 'Sound volume'", 'Sound volume')):
+            self.one(goal, text, text)
 
     def test_what_he_quotes_goes_in_exactly(self):
         for goal in ('Set the hint to "{}", please.', 'The hint should say “{}” if you can', "Make the hint say '{}' thanks", 'Make it say quote {} unquote, would you?'):
@@ -69,13 +85,26 @@ class Ends(unittest.TestCase):
             self.assertEqual(textend.saves(goal), (rest, True))
         for goal in ('Make the button say Check and save', 'Set the hint to "Look and save it"', 'Save the file name in a variable'):
             self.assertEqual(textend.saves(goal), (goal, False))
+        for goal in ('The step should be Download the picture and save it', 'Change the hint to Mind the step and save it please'):
+            rest, store = textend.saves(goal)
+            self.assertEqual(store, textend.PERHAPS)
+            short = rest.rstrip('.').split(' be ')[-1].split(' to ')[-1]
+            self.assertEqual([name for name, _ in textend.settle(goal, OLD, f'hint = "{short}"')], [short, short + ' and save it' + ' please' * goal.endswith('please')])
         self.assertEqual(len(ways('Make the button say Look and save', 'Look and save')), 2)
 
     def test_his_answer(self):
-        names = ['Come in', 'Come in please']
+        names, again = ['Come in', 'Come in please'], textend.AGAIN
         for said, which in (('Come in', 0), ('Just come in.', 0), ('Come in please', 1), ('It should say come in, please', 1), ('the first one', 0), ('the second', 1), ('without', 0), ('with the please', 1),
-                            ('What time is it?', None), ('never mind', None)):
+                            ('What time is it?', None), ('never mind', None), ('Come in but with please', 1), ('The text come in please', 1), ('Not come in please, just come in', 0), ('Not the first one', 1), ('not the second', 0),
+                            ('the first one, not the second', 0), ('the first one please', 0), ('the long one', 1), ('without please', 0), ('no please', 0), ('no, without', 0), ('no, with', 1), ('Come in without the please at the end', 0),
+                            ('Come in with the please at the end', 1), ('leave the please out', 0), ('leave please in', 1), ('Come in and nothing more', 0), ('I was only being polite, come in', 0), ('please', 1), ('the whole thing', 1),
+                            ('Come in please, no wait, just come in', again), ('Come in here and change the color of the button to teal', None), ('Set the speed to 4 with a red border', None), ('Which one is on line 4?', None)):
             self.assertEqual(textend.choice(said, names), which, said)
+        for said, which in (('closed', again), ('with the question mark', 1), ('without the question mark', 0), ('with', 1), ('no question mark', 0), ('closed with a question mark', 1), ('Closed without a question mark', 0), ('What time is it?', None)):
+            self.assertEqual(textend.choice(said, ['Closed', 'Closed?']), which, said)
+        for said, which in (('line 9', 1), ('not line 9', 0), ('9', 1), ('the first one', 0), ('not 4, 9', 1), ('4 and 9', again), ('not in line 4', 1), ('What time is it?', None), ('the second', 1)):
+            self.assertEqual(textend.line(said, [4, 9]), which, said)
+        self.assertEqual(textend.line('not line 9', [4, 7, 9]), again)
 
 
 if __name__ == '__main__':

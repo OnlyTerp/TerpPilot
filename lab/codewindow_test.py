@@ -505,6 +505,15 @@ class Fallback(unittest.TestCase):
                 self.run_order(goal, shown=text)
                 self.assertEqual(reads, looks)
 
+    def test_of_two_places_alike_the_other_one_is_never_changed(self):
+        block = '  a\n  b\n  c\n  speed = 5\n  d\n  e\n  f\n'
+        before = 'A {\n' + block + '}\nB {\n' + block + '}\n'
+        at = before.rindex('speed = 5')
+        after = before[:at] + 'speed = 9' + before[at + 9:]
+        for now in ('// new\n' + before, before[:at] + 'speed = 7' + before[at + 9:], before[:before.index('B {')], before[:at] + before[at:].replace('  d\n', '  dd\n')):
+            self.assertIsNone(codewindow.carried(before, after, now))
+        self.assertEqual(codewindow.carried(block, block.replace('= 5', '= 9'), '// new\n' + block), '// new\n' + block.replace('= 5', '= 9'))
+
     def test_have_the_hint_say_is_an_order(self):
         for goal, question in (('Have the hint say Hold the line, because it reads better.', False), ('Have the changes been saved?', True), ('Have you changed the hint?', True), ('What does the hint say?', True)):
             self.assertEqual(bool(codeintent.asks(goal)), question, goal)

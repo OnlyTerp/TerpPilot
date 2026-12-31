@@ -251,7 +251,7 @@ def global_scope(goal, scope):
             and re.search(rf'(?<!\w){re.escape(scope.casefold())}(?!\w)', words))
 
 
-def resolve(editor, action, *, edit_only=False, goal=''):
+def resolve(editor, action, *, edit_only=False, goal='', store=False):
     me = editor.me
     if (not editor.path or openfile.private(editor.path) or not openfile.focused(editor)
             or os.path.splitext(editor.path)[1].casefold() not in bugmate.PROJECT_SOURCE):
@@ -261,7 +261,8 @@ def resolve(editor, action, *, edit_only=False, goal=''):
     if action is None or action == 'edit':
         goal, store = textend.saves(goal)
         if store:
-            return saved(editor, resolve(editor, action, edit_only=True, goal=goal))
+            done = resolve(editor, action, edit_only=True, goal=goal, store=store)
+            return done if done and done[0] == 'ask' else saved(editor, done)
     file = None
     if isinstance(action, tuple):
         file = openfile.snapshot(editor)
@@ -390,13 +391,14 @@ def resolve(editor, action, *, edit_only=False, goal=''):
         return 'fail', 'The proposed change did not match the file. I left it alone.', calls
     if not file.whole:
         return 'fail', 'I could not verify the entire file. I left it alone.', calls
+    told = me.goal if store == textend.PERHAPS else goal
     if kind == 'one' and (ask := question(text, old)):
         if ext != 'py' or not (assignment := named_literal(text, goal, old, new)):
             spots = [m.start() for m in re.finditer(re.escape(old), text)]
-            return ask_him(editor, text, ask, calls, [(str(text.count('\n', 0, at) + 1), text[:at] + new + text[at + len(old):]) for at in spots] if len(textend.settle(goal, old, new)) == 1 else [])
+            return ask_him(editor, text, ask, calls, [(str(text.count('\n', 0, at) + 1), text[:at] + new + text[at + len(old):]) for at in spots] if len(textend.settle(told, old, new)) == 1 else [], store)
         old, new = assignment
     ways = []
-    for words, new in textend.settle(goal, old, new):
+    for words, new in textend.settle(told, old, new):
         if kind == 'all':
             after = codepatch.swapped(text, old, replacement(old, new))
         else:
@@ -408,7 +410,7 @@ def resolve(editor, action, *, edit_only=False, goal=''):
             return 'fail', 'I could not verify the syntax of the proposed change. I left the file alone.', calls
         ways.append((words, after))
     if len(ways) == 2:
-        return ask_him(editor, text, textend.question([words for words, _ in ways]), calls, ways)
+        return ask_him(editor, text, textend.question([words for words, _ in ways]), calls, ways, store)
     if ways[0][1] == text:
         return 'answer', 'It says that already.', calls
     return *editor.apply(text, ways[0][1]), calls
@@ -422,10 +424,10 @@ def saved(editor, result):
     return status, f'{result[1]} {say}', *result[2:]
 
 
-def ask_him(editor, text, ask, calls, ways):
-    """One question. ways: (his answer, all of the text then). reply() takes the answer."""
+def ask_him(editor, text, ask, calls, ways, store=False):
+    """One question. ways: (his answer, all of the text then). store: is the file saved afterwards. reply() takes the answer."""
     if ways:
-        editor.me.code_question = editor.path, hashlib.sha256(text.encode('utf-8')).digest(), ways, time.monotonic() + 180, editor.me.past.job
+        editor.me.code_question = editor.path, hashlib.sha256(text.encode('utf-8')).digest(), ways, time.monotonic() + 180, editor.me.past.job, ask, store
     return 'ask', ask, calls
 
 
@@ -434,18 +436,18 @@ def reply(me, window, goal):
     asked, me.code_question = getattr(me, 'code_question', None), None
     if not asked or asked[4] != me.past.job - 1 or time.monotonic() > asked[3] or not source(window, goal):
         return None
-    path, was, ways, *_ = asked
-    lines = all(name.isdigit() for name, _ in ways)
-    if lines:
-        named = [n for n, (name, _) in enumerate(ways) if re.search(rf'\b{name}\b', goal)]
-        which = named[0] if len(named) == 1 else textend.choice(goal, ['line one', 'line two']) if len(ways) == 2 else None
-    else:
-        which = textend.choice(goal, [name for name, _ in ways])
+    path, was, ways, _, _, ask, store = asked
+    names = [name for name, _ in ways]
+    which = textend.line(goal, [*map(int, names)]) if all(x.isdigit() for x in names) else textend.choice(goal, names)
     if which is None:
         return None
+    if which == textend.AGAIN:                  # "come in please, no, just come in"
+        me.code_question = path, was, ways, time.monotonic() + 180, me.past.job, ask, store
+        return 'ask', ask, 0
     import codewindow
     editor = codewindow.opened(me, window)
     text = openfile.snapshot(editor).text
     if editor.path != path or codewindow.fingerprint(text) != was:
         return 'fail', 'The file changed since I asked, so I left it alone. Say the whole change again.', 0
-    return *editor.apply(text, ways[which][1]), 0
+    done = *editor.apply(text, ways[which][1]), 0
+    return saved(editor, done) if store is True or store and which == 0 else done          # with "and save it" as a part of the text it was no order

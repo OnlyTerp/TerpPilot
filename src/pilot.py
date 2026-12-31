@@ -5714,6 +5714,8 @@ class TerpPilot:
                 return isinstance(step, dict) and step.get("act") == "edit"         # its own script editor, by the helper in there
             import codeintent
             action = deskwork.intent(app, goal)
+            if app in codeapps.MONACO and not (quick or getattr(self.window, "url", "")) and hasattr(self.window, "tap"):
+                self.window.read()              # before that nobody knows that it is the editor and no page in it
             return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.owns(self.window, goal, action))
 
         def quickly(goal):
