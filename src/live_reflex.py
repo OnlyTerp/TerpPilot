@@ -1945,7 +1945,7 @@ STRATEGIST_TOOLS = [
                             "properties": {
                                 "type": {
                                     "type": "string",
-                                    "enum": ["click_el", "click", "fill_el", "select_el", "key", "key_hold", "type_text", "scroll", "wait_ms"],
+                                    "enum": ["click_el", "click", "fill_el", "fill_verify", "edit_inline_cell", "choose", "select_el", "close_modals", "key", "key_hold", "type_text", "scroll", "wait_ms"],
                                 },
                                 "uid": {"type": "string"},
                                 "x": {"type": "number"},
@@ -2127,7 +2127,7 @@ CLAUDE_JSON_PROTOCOL_SUFFIX = """
 ### Response Format (STRICT JSON ONLY)
 Respond with ONLY a single valid JSON object (no markdown outside the JSON object) choosing ONE tool:
 1. Direct action batch:
-   {"thought": "brief reasoning", "tool": "act", "args": {"actions": [{"type": "click_el", "uid": "e12"}, {"type": "fill_el", "uid": "e15", "value": "100", "submit": false}, {"type": "select_el", "uid": "e16", "value": "Option"}, {"type": "click", "x": 400, "y": 300}, {"type": "key", "key": "ArrowRight", "ms": 30}, {"type": "key_hold", "key": "ArrowLeft", "ms": 250}, {"type": "scroll", "x": 640, "y": 450, "dy": 400}, {"type": "wait_ms", "ms": 200}]}}
+   {"thought": "brief reasoning", "tool": "act", "args": {"actions": [{"type": "click_el", "uid": "e12"}, {"type": "fill_el", "uid": "e15", "value": "100", "submit": false}, {"type": "fill_verify", "uid": "e15", "value": "100"}, {"type": "edit_inline_cell", "uid": "e17", "value": "42"}, {"type": "choose", "uid": "e18", "value": "OptionRegex"}, {"type": "select_el", "uid": "e16", "value": "Option"}, {"type": "close_modals"}, {"type": "click", "x": 400, "y": 300}, {"type": "key", "key": "ArrowRight", "ms": 30}, {"type": "key_hold", "key": "ArrowLeft", "ms": 250}, {"type": "scroll", "x": 640, "y": 450, "dy": 400}, {"type": "wait_ms", "ms": 200}]}}
 2. Deploy sandboxed high-Hz reflex script (`def run(api):`):
    {"thought": "brief reasoning", "tool": "deploy_reflex", "args": {"label": "short name", "max_seconds": 60, "code": "def run(api):\\n    ..."}}
 3. Zoom into a screen crop at 1:1 resolution + RGB palette:
@@ -2209,8 +2209,16 @@ class LiveAgent:
                 r = self.browser.click(float(act["x"]), float(act["y"]))
             elif t == "fill_el":
                 r = self.browser.fill_el(str(act["uid"]), str(act.get("value", "")), submit=bool(act.get("submit", False)))
+            elif t == "fill_verify":
+                r = self.browser.fill_verify(str(act["uid"]), str(act.get("value", "")), blur=True, submit=bool(act.get("submit", False)))
+            elif t == "edit_inline_cell":
+                r = self.browser.edit_inline_cell(str(act["uid"]), str(act.get("value", "")))
+            elif t == "choose":
+                r = self.browser.choose_option(str(act["uid"]), str(act.get("value", "")))
             elif t == "select_el":
                 r = self.browser.select_el(str(act["uid"]), str(act.get("value", "")))
+            elif t == "close_modals":
+                r = self.browser.key("Escape", hold_ms=35)
             elif t == "key":
                 r = self.browser.key(str(act["key"]), hold_ms=int(act.get("ms", 45)))
             elif t == "key_hold":
@@ -2495,11 +2503,25 @@ class LiveAgent:
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
                     if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
+                        def _make_world_asker(_wi: int) -> Any:
+                            def _ask(prompt_w: str) -> str:
+                                s_w = ClaudeStreamSession(
+                                    model=self.fast_model,
+                                    system_prompt="Return ONLY one valid JSON object.",
+                                    effort="low",
+                                    shared_stats=self.client,
+                                )
+                                try:
+                                    return s_w.ask(prompt_w, timeout=65.0)
+                                finally:
+                                    s_w.close()
+                            return _ask
+
                         r_res = _rehearsal.rehearse_prelude(
                             task_prompt,
                             prelude_code,
                             solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
-                            world_ask_fn=lambda p: self._claude_fast.ask(p, timeout=60.0),  # type: ignore[union-attr]
+                            world_ask_factory=_make_world_asker,
                             extract_json_fn=_extract_json_object,
                             validate_ast_fn=validate_reflex_ast,
                             safe_builtins_fn=_make_safe_builtins,
@@ -2555,11 +2577,25 @@ class LiveAgent:
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
                     if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
+                        def _make_world_asker(_wi: int) -> Any:
+                            def _ask(prompt_w: str) -> str:
+                                s_w = ClaudeStreamSession(
+                                    model=self.fast_model,
+                                    system_prompt="Return ONLY one valid JSON object.",
+                                    effort="low",
+                                    shared_stats=self.client,
+                                )
+                                try:
+                                    return s_w.ask(prompt_w, timeout=65.0)
+                                finally:
+                                    s_w.close()
+                            return _ask
+
                         r_res = _rehearsal.rehearse_prelude(
                             task_prompt,
                             prelude_code,
                             solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
-                            world_ask_fn=lambda p: self._claude_fast.ask(p, timeout=60.0),  # type: ignore[union-attr]
+                            world_ask_factory=_make_world_asker,
                             extract_json_fn=_extract_json_object,
                             validate_ast_fn=validate_reflex_ast,
                             safe_builtins_fn=_make_safe_builtins,

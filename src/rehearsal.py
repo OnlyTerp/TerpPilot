@@ -490,7 +490,8 @@ def rehearse_prelude(
     initial_prelude: str,
     *,
     solver_ask_fn: Callable[[str], str],
-    world_ask_fn: Callable[[str], str],
+    world_ask_fn: Callable[[str], str] | None = None,
+    world_ask_factory: Callable[[int], Callable[[str], str]] | None = None,
     extract_json_fn: Callable[[str], dict[str, Any] | None],
     validate_ast_fn: Callable[..., ast.Module],
     safe_builtins_fn: Callable[..., dict[str, Any]],
@@ -502,29 +503,50 @@ def rehearse_prelude(
 ) -> RehearsalResult:
     """Cross-model synthetic self-play rehearsal from `task_text` alone before Start.
 
-    `world_ask_fn` (second model, e.g. Sonnet) generates diverse practice worlds; `solver_ask_fn`
-    (primary model, e.g. Opus) mends `prelude_code` against failing episodes across all worlds.
+    When `world_ask_factory` is supplied, all `n_worlds` independent practice worlds generate in
+    parallel across threads (~2x faster setup); `solver_ask_fn` mends `prelude_code` against
+    failing episodes across all worlds.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     t0 = time.monotonic()
+    nw = max(1, int(n_worlds))
     env_classes: list[Any] = []
     world_errors: list[str] = []
-    for wi in range(max(1, int(n_worlds))):
+
+    def _build_one(wi: int) -> tuple[Any | None, list[str]]:
+        errs: list[str] = []
         hint = VARIANT_HINTS[wi % len(VARIANT_HINTS)]
         prompt = WORLD_GEN_PROMPT.format(task_text=task_text, variant_hint=hint)
+        ask_fn = world_ask_factory(wi) if world_ask_factory is not None else world_ask_fn
+        if ask_fn is None:
+            return None, [f"w{wi}:no_world_ask_fn"]
         for _attempt in range(2):
             try:
-                raw = world_ask_fn(prompt)
+                raw = ask_fn(prompt)
                 obj = extract_json_fn(raw)
                 ecode = str((obj or {}).get("env_code") or "").strip()
                 if not ecode:
-                    world_errors.append(f"w{wi}:empty_env_code")
+                    errs.append(f"w{wi}:empty_env_code")
                     continue
                 cls = _compile_practice_env(ecode, validate_ast_fn, safe_builtins_fn)
-                env_classes.append(cls)
-                break
+                return cls, errs
             except Exception as exc_w:
-                world_errors.append(f"w{wi}:{type(exc_w).__name__}:{str(exc_w)[:140]}")
-                continue
+                errs.append(f"w{wi}:{type(exc_w).__name__}:{str(exc_w)[:140]}")
+        return None, errs
+
+    if world_ask_factory is not None and nw > 1:
+        with ThreadPoolExecutor(max_workers=min(nw, 4)) as pool:
+            for cls, errs in pool.map(_build_one, range(nw)):
+                world_errors.extend(errs)
+                if cls is not None:
+                    env_classes.append(cls)
+    else:
+        for wi in range(nw):
+            cls, errs = _build_one(wi)
+            world_errors.extend(errs)
+            if cls is not None:
+                env_classes.append(cls)
 
     if not env_classes:
         return RehearsalResult(
