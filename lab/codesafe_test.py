@@ -52,7 +52,10 @@ class Code:
         self.watch, self.halted, self.keys, self.last = activity.Watch(), False, [], -9
 
     # ---- the editor itself
+    ate = False                 # did a letter of his take the place of something, or go into the box for lines
+
     def put(self, new, typing=False):
+        self.ate = self.ate or typing and self.a != self.b
         if not (typing and self.typing and self.a == self.b):
             self.past.append((self.text, self.a, self.b))
         self.future.clear()
@@ -121,6 +124,7 @@ class Code:
         self.watch.record(1)
         if self.quick is not None:
             self.quick += letter
+            self.ate = True
         else:
             self.put(letter, True)
 
@@ -268,9 +272,12 @@ class Moments(unittest.TestCase):
                     with self.subTest(kind=kind, start=start, gap=gap, later=later, say=say):
                         code.types('Y')                 # his next letter must not find anything marked
                         rest, gone = without(code.text.replace('Y', '', 1), letters)
+                        rest = rest.replace('7_00', '700')          # what the formatter does to a change is no matter of his
                         self.assertIn(rest, (old, new), code.keys)
                         self.assertIsNone(code.quick)
                         self.assertEqual(status == 'done', rest == new)
+                        if gone and kind != 'a formatter':
+                            self.assertTrue(code.ate, 'nothing had to go for what he typed, and it was taken out all the same')
                         if gone:
                             self.assertRegex(say, 'type that again|type it again|look whether what you typed is there')
                         if 'as before' in say and getattr(codewindow, 'AFTER', '-') not in say:
@@ -294,7 +301,7 @@ class Moments(unittest.TestCase):
                     code.due.append((start, clicks))
                     (status, say), _ = code.change(edit)
                     with self.subTest(kind=kind, start=start, wide=wide, say=say, keys=code.keys):
-                        self.assertEqual(code.text, old.replace(*edit, 1) if status == 'done' else old)
+                        self.assertEqual(code.text.replace('7_00', '700'), old.replace(*edit, 1) if status == 'done' else old)
                         self.assertNotIn('NOT as it was', say)
 
     def test_he_says_stop(self):

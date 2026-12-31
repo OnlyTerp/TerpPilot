@@ -154,6 +154,17 @@ UNKNOWN = 'Something came in between while I was writing, and I could not look a
 SAVED = ' The saved copy on disk is different, so look at it before you save.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
+STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
+BOXED = ' What you typed just then went into the Go to Line box of VS Code, so type that again.'
+
+
+def grown(text, was):
+    """Is all of that text still there, in one or two pieces, and only something of his with it?"""
+    if len(text) <= len(was):
+        return False
+    first = len(os.path.commonprefix((text, was)))
+    last = len(os.path.commonprefix((text[first:][::-1], was[first:][::-1])))
+    return was[first:len(was) - last] in text[first:len(text) - last]
 
 
 class Broken(Exception):
@@ -367,18 +378,21 @@ class Editor:
                 raise letgo.Halt() from e
             if how == 'new':
                 result = self.finish()
-                if result and his:
-                    result = result[0], result[1] + (WITHOUT if undone else AFTER), *result[2:]
-                elif his:
-                    self.me.emit('note', text=(WITHOUT if undone else AFTER).strip())
+                more = (WITHOUT if undone else BOXED if self.boxed else AFTER) if his else ''
+                if result and more:
+                    result = result[0], result[1] + more, *result[2:]
+                elif more:
+                    self.me.emit('note', text=more.strip())
                 return result
+            if how == 'grown':
+                raise small.Which(STAYED + (WITHOUT if undone else BOXED if self.boxed else '') + self.on_disk()) from e
             if how == 'kept':
                 self.me.person_working(self.window)
                 raise small.Which('You used the window while I was reading, so I stopped. Nothing was changed.') from e
             if not how:
                 raise small.Which(self.unproven) from e
             if his:
-                raise small.Which((TYPED if undone else USED) + self.on_disk()) from e
+                raise small.Which((TYPED if undone else 'You used the window while I was writing, so I stopped. Your file is as before.' + BOXED if self.boxed else USED) + self.on_disk()) from e
             if isinstance(e, Broken):
                 raise pc.Trouble('Something came in between while I was writing. The file is as it was.') from e
             raise
@@ -395,6 +409,7 @@ class Editor:
     def here(self):
         """Do our keys still go into this file? With another program in front no box has the cursor, and VS Code keeps to the one that had it."""
         if self.box():
+            self.boxed = True
             self.key('escape', self.free)
             letgo.pause(.1)
         el = self.root.FindFirst(4, self.focus)
@@ -411,7 +426,7 @@ class Editor:
         """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
         back: the ordered one is not wanted any more."""
         end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
-        self.unproven, self.mended = UNKNOWN, None
+        self.unproven, self.mended, self.boxed = UNKNOWN, None, False
         self.cleared |= {'escape'}
         if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
             self.known, self.sure = self.got, True          # it was copied whole before his letter came
@@ -438,6 +453,14 @@ class Editor:
                     if text == self.target and (self.either or not back):
                         self.loose = False
                         return 'new', undone
+                    if self.sure and self.inputs() != self.start:       # he typed, and nothing that stood there had to go for it
+                        both = [x for x in (self.known, self.target if self.pasted or self.either else None) if x is not None and grown(text, x)]
+                        if both:
+                            ours = max(both, key=len) is self.target        # the longer one: the change itself can look like something more in the other
+                            self.loose = False
+                            if back and ours:
+                                self.me.report = 'My change is in the file, and so is what you typed.'
+                            return 'new' if ours else 'grown', undone
                     if first is None:
                         first = text
                         if not self.sure and not self.wiped(text):
@@ -473,6 +496,7 @@ class Editor:
             time.sleep(.05)
         return ''
 
+    boxed = False               # did his letters go into the Go to Line box
     mended = None               # how often he had used the window when the file was found right again
     stored = None               # the saved copy, if it was the same as what stood in the editor
 
@@ -539,7 +563,7 @@ class Editor:
     def back_to(self, line):
         """Only for his eyes and his next words: what was done stands without it. Gives what he has to hear if he used the window meanwhile."""
         from pilot import Stop                  # it imports this
-        was = self.inputs()
+        was, self.boxed = self.inputs(), False
         if line > 1:
             try:
                 self.go(line)
@@ -548,12 +572,13 @@ class Editor:
                 try:
                     with letgo.through():
                         if self.box():
+                            self.boxed = True
                             self.cleared = frozenset({'escape'})
                             self.key('escape', self.free)
                 except Exception:
                     pass
             self.loose = False
-        return AFTER if self.inputs() != was else ''
+        return '' if self.inputs() == was else BOXED if self.boxed else AFTER
 
     def at(self, *labels):
         """The status bar says so. Some versions write a line as 3804 and others as 3,804."""

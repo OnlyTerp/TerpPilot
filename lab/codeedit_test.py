@@ -39,7 +39,7 @@ class Answers(unittest.TestCase):
         self.assertIn("    amount = 0\n    return amount\n", got)
 
     def test_a_function_that_is_not_certain_is_asked_about(self):
-        for within in ([6, 8], ["def total(items):", "    return amount"], ["def total(rows):", "    return amount + FEE"], ["", ""], ["def total(items):"], "def total(items):"):
+        for within in ([6, 8], ["def total(items):", "    return amount"], ["def total(rows):", "    return amount + FEE"], ["", ""], ["def total(items):"], "def total(items):", ["def total(items):", "def total(items):"]):
             with self.subTest(within=within):
                 self.assertEqual(answer("amount", "summe", every=True, within=within), codepatch.BOUNDS)
         twice = "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, n):\n        return n\n"
