@@ -110,7 +110,7 @@ class Tries:
     def __init__(self, brain, where):
         self.brain, self.where, self.once, self.since, self.waited = brain, where[:1].upper() + where[1:], False, None, 0.0
         self.disconnects, brain.cuts = getattr(brain, "cuts", 0), 0          # what the same question lost before it had to wait for the line
-        self.unmet = 0
+        self.unmet = False
 
     def rest(self, seconds):
         """Waits, and says whether somebody still wants the answer."""
@@ -127,15 +127,15 @@ class Tries:
             return False
         if cut(e) or late(e) and not self.brain.slow:
             if unmet(e):
-                if self.unmet >= 2:             # whoever asked waits until somebody answers there again, see line.py
+                if self.unmet:                  # whoever asked waits until somebody answers there again, see line.py
                     self.brain.cuts = self.disconnects
                     return False
-                self.unmet += 1
+                self.unmet = True
             elif self.disconnects + self.once >= 2:
                 return False
             else:
                 self.disconnects += 1
-            wait = random.uniform(.40, .55) * (self.disconnects + self.unmet)
+            wait = random.uniform(.40, .55) * (self.disconnects or 1)
             tell(f"Lost the connection to {self.where}. Trying again in {wait:.1f} seconds. Say stop to cancel.")
             return self.rest(wait)
         if n in (0, 503) and LOADING.search(text):
