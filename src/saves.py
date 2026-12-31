@@ -16,6 +16,7 @@ import chords
 import effects
 import knobs
 import native
+import openfile
 import proof
 import tongue
 import webstate
@@ -199,6 +200,49 @@ def holds(path, text):
     return False
 
 
+def raw_bytes(path):
+    """Exact bytes of a local file up to 4 MB, or None."""
+    try:
+        if not path or os.path.getsize(path) > 4_000_000:
+            return None
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def plain(raw):
+    """What an editor shows of these bytes, or nothing if they are no UTF-8."""
+    try:
+        return None if raw is None or b"\0" in raw else raw.decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeError:
+        return None
+
+
+def apply_lines(raw, old, new):
+    """The bytes of a file after these whole lines became those, with every other byte as it was. Nothing if the lines do not stand there exactly once."""
+    at = [m.span() for m in re.finditer(rb"\r?\n".join(map(re.escape, old.encode().split(b"\n"))), raw)] if raw and old else []
+    if len(at) != 1:
+        return None
+    first, last = at[0]
+    end = b"\r\n" if b"\r\n" in raw[first:last] or b"\n" not in raw[first:last] and b"\r\n" in raw else b"\n"
+    return raw[:first] + new.encode().replace(b"\n", end) + raw[last:]
+
+
+def besides(path, before, want):
+    """What is different in the saved file besides the lines that he ordered, as a sentence for him, or nothing. It is only told and never put back: a formatter, another program,
+    an agent, git or he himself can have written it, nothing in the file says who it was, and what is written over their work is lost."""
+    now = raw_bytes(path)
+    if now is None or now in (before, want):
+        return ""
+    if plain(now) is not None and plain(now) == plain(want):
+        return " The words are right, but its line ends or its first bytes were changed too."
+    have, meant = (x.replace(b"\r\n", b"\n").split(b"\n") for x in (now, want))
+    odd = [str(n) for n, (a, b) in enumerate(zip(have, meant), 1) if a != b] if len(have) == len(meant) else []
+    where = f"line{'s' * (len(odd) > 1)} {', '.join(odd[:5])}{' and more' * (len(odd) > 5)}" if odd else "it has more or fewer lines"
+    return f" But the saved file is not just my change ({where}). I left it as it is, so look at it."
+
+
 def root(hwnd):
     """The window that a dialog, or a box over a dialog, belongs to in the end. Windows' own answer to that leaves out dialogs that are drawn as normal windows."""
     for _ in range(9):
@@ -224,9 +268,13 @@ class Gone(Exception):
 
 class Save:
     """One press that saves, from right before it until it is known what came of it. state: yes, no, asks (a window came up and wants an answer) or open."""
+    code = False
+    expect, odd = None, ""
 
-    def __init__(self, name, press, window, filled=()):
+    def __init__(self, name, press, window, filled=(), expect=None):
         self.name, self.press, self.window, self.page = name, press, window, hasattr(window, "tap")
+        self.code = self.page and openfile.fits(window)
+        self.expect = expect                     # the bytes before and after a change of ours in this file; odd: what else is different in it, see besides()
         self.hwnd, self.state, self.why, self.how, self.told, self.mixed, self.place = press.window, "open", "", "", False, False, None       # mixed: good and bad news at once; place: the page it has to stay on, once he may go on himself
         self.alone, self.working = True, False                           # can only this press have changed the window, or is he at it again; does a box of its own say that it is saving
         self.top = root(self.hwnd)       # the window that this dialog belongs to
@@ -234,9 +282,9 @@ class Save:
         self.filled = [(label, text) for label, text in filled if text]
         self.pid = window.at.get("pid")
         self.process = None if self.page else native.k.OpenProcess(0x1000, False, self.pid or 0)      # how it ended can only be asked by who held on to it
-        self.title = title = native.title(self.top)
-        self.star = not self.page and bool(STAR.search(title))
-        file = None if self.page else of_title(title, self.pid)
+        self.title = title = native.title(self.top) or getattr(window, "title", "")
+        self.star = (not self.page or self.code) and bool(STAR.search(title))
+        file = (openfile.path_of(window) if self.code else None) if self.page else of_title(title, self.pid)
         self.other = file if self.hwnd != self.top and any(r["role"] in BOXES for r in window.rows.values()) else None      # "Save as" asks for a name: the file in the title is the old one then, and it stays as it is
         self.file = None if self.other else file
         self.was, self.text = self.file and stamp(self.file), None if self.page else written(self.top)
@@ -295,7 +343,7 @@ class Save:
 
     def on_disk(self):
         """True: the file holds what was to be saved. False: it is still the old one. Nothing: no file is known."""
-        file = self.file or not self.page and of_title(native.title(self.top), self.pid)        # a new text has its name only now
+        file = self.file or (not self.page and of_title(native.title(self.top), self.pid))        # a new text has its name only now
         if not file or file == self.other:
             return None
         now = stamp(file)
@@ -356,11 +404,12 @@ class Save:
             now = time.perf_counter()
             if self.asked():
                 return self.state
-            if not self.page:
+            if not self.page or self.code:
                 disk = self.on_disk()
                 if disk:
+                    self.odd = besides(self.file, *self.expect) if self.expect and self.file else ""
                     return self.set("yes", how="the file")
-                if not (native.u.IsWindow(self.hwnd) and native.u.IsWindowVisible(self.hwnd)):      # it closed. Without a file that is all there is to see of it
+                if not self.page and not (native.u.IsWindow(self.hwnd) and native.u.IsWindowVisible(self.hwnd)):      # it closed. Without a file that is all there is to see of it
                     shut = shut or now
                     if disk is None and self.crashed():
                         self.why = "the program ended with an error"
@@ -381,7 +430,7 @@ class Save:
                 else:
                     if self.place not in (None, getattr(self.window, "url", "")):
                         raise Gone
-                    if self.page and (no := webstate.save_error(self.window, self.press.new(self.window).values(), self.press.typed)):
+                    if self.page and not self.code and (no := webstate.save_error(self.window, self.press.new(self.window).values(), self.press.typed)):
                         return self.set("no", no)
                     if no := self.press.complaint(self.window, "loud" if self.press.picks else ""):
                         if self.asked():        # a box, and it knows best what that wants

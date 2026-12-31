@@ -17,6 +17,7 @@ import mandate
 import openfile
 from letgo import clock as time
 import pc
+import saves
 import small
 import undo
 
@@ -851,11 +852,15 @@ class Editor:
             raise pc.Trouble('The editor changed. I did not paste.')
         line, *self.piece = apart(before, after)
         self.target, self.restoring = after, bool(restore)
+        if restore:
+            getattr(self.me, 'file_edits', {}).pop(os.path.normcase(self.path), None)
+        raw = None if restore else saves.raw_bytes(self.path)          # before the paste: the editor may save by itself right after it
         rows = len(rows_of(self.piece[0]))
         if not (0 < rows <= ROWS and self.goes_to(line) and self.write(self.piece[1], restore, rows)):
             self.write(after, restore)
         if not after:
             self.loose = False
+            getattr(self.me, 'file_edits', {}).pop(os.path.normcase(self.path), None)
             return self.emptied()
         now, came = self.written(), None if restore else openfile.on_disk(self.path)
         if came is not None and came != self.base and came.count(self.piece[0]) == 1 and now == came.replace(*self.piece, 1):
@@ -870,7 +875,20 @@ class Editor:
         if not restore and self.foreign():
             self.loose = True
             raise Outside()
+        if not restore:
+            self.expects(raw, text)
         return True
+
+    def expects(self, raw, text):
+        """Keep what the file has to be on disk once it is saved, if every byte of it is known. raw: the file before this change. text: what stood in the editor then.
+        With something of his that was not saved the two differ, and then nobody knows it."""
+        key, edits = os.path.normcase(self.path), self.me.__dict__.setdefault('file_edits', {})
+        before, base, _ = edits.pop(key, (None, None, None))
+        if base is None or saves.plain(base) != text:
+            before = base = raw
+        want = saves.apply_lines(base, *self.piece) if base is not None and saves.plain(base) == text else None
+        if want is not None:
+            edits[key] = before, want, self.inputs()
 
     def emptied(self):
         """Copy with no selection can return a whole line, and an unreadable control says nothing as well. Only an actual empty range counts."""
@@ -1119,6 +1137,7 @@ class Editor:
     def back(self):
         """The last edit made here goes back, unless something else changed since."""
         was, now = self.changed
+        getattr(self.me, 'file_edits', {}).pop(os.path.normcase(self.path), None)
 
         def work():
             if self.buffer() != now:
@@ -1173,15 +1192,17 @@ class Editor:
         except OSError:
             stamp = None
         self.fresh(openfile.on_disk(self.path) or '')
+        old, want, _ = getattr(self.me, 'file_edits', {}).pop(os.path.normcase(self.path), (None, None, None))
         with borrow.Clip(self.window) as self.clip:
             before = self.safely(self.buffer)
             store()
             done = self.saved(before, stamp)
             if done is None:
                 done = self.saved(self.safely(self.buffer))
+        more = saves.besides(self.path, old, want) if want is not None and saves.plain(want) == before else ''        # else he went on writing
         if done:
-            return 'done', f'Saved {os.path.basename(self.path)}.'
-        return 'unproven', 'I asked the editor to save but could not verify the file on disk.'
+            return 'done', f'Saved {os.path.basename(self.path)}.{more}'
+        return 'unproven', 'I asked the editor to save but could not verify the file on disk.' + more
 
     def saved(self, before, stamp=None):
         """stamp: when the file was written before. None as an answer: it was written since, with something else in it."""

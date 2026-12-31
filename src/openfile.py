@@ -275,6 +275,12 @@ def tab(root, el, client, title):
     return identify(tabs[0]) if len(tabs) == 1 else ("", None)
 
 
+def path_of(window):
+    """The confirmed local path of the file that is open in the editor, or None."""
+    file = of(window) if fits(window) else None
+    return file.path if file and file.path and not file.private else None
+
+
 def on_disk(path):
     """The saved file the way the editor counts its lines, or nothing."""
     try:

@@ -1067,6 +1067,9 @@ def menu(window, path, row=None, check=lambda: None):
                 # Only the opener was invoked. Never try another route if
                 # a Qt popup appeared but its contents couldn't be read.
                 if row is None and len(said) == 1 and (not qt_thread or not any(h not in before for h in tops(window.at["pid"]))):
+                    if opened is not None and state_of(opened) == 1:
+                        with contextlib.suppress(COMError):
+                            opened.Collapse()       # what came up and could not be read does not stay open behind it
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             # Some installations open the full shell menu directly. Only
