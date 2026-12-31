@@ -1,8 +1,9 @@
-"""Line edits on disk: openfile resolves blind/preview VS Code tabs, multi-line type does not mangle lines,
-and saves verify exact byte-for-byte readback on disk, restoring original bytes and reporting on mismatch.
+"""What a save leaves on disk in VS Code: it is looked at byte by byte and told, and never written over. Several lines that are typed stay several lines, in every program.
 No window, no network.
 """
 import sys
+import contextlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,11 +11,16 @@ from types import SimpleNamespace as Box
 from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
+import codewindow
+import knobs
+import letgo
+import native
 import openfile
 import page
 import pilot
 import proof
 import saves
+from savename_test import FakeDriver, FakeWin
 
 REQ_BEFORE = (
     b"flask==3.0.3\r\n"
@@ -35,172 +41,129 @@ REQ_WANT = (
 )
 
 
-class OpenfileBlindPreview(unittest.TestCase):
-    def test_blind_preview_tab_without_text_pattern_still_resolves_unique_explorer_path(self):
-        """Reproduces c07: VS Code in non-screen-reader mode with preview tab 'requirements.txt, preview'."""
+class WhichFile(unittest.TestCase):
+    def test_a_name_alone_is_no_file(self):
+        """VS Code without its mode for screen readers, and a tab that tells no path. The list of files shows one requirements.txt, and that need not be the open one."""
         with tempfile.TemporaryDirectory() as folder:
-            req = Path(folder) / "requirements.txt"
-            req.write_bytes(REQ_BEFORE)
-            el = Box(
-                CurrentName="The editor is not accessible at this time.",
-                CurrentHasKeyboardFocus=False,
-                GetCurrentPattern=lambda pid: None,  # no TextPattern in non-accessible mode
-            )
-            win = Box(
-                app="Code.exe",
-                url=openfile.INSIDE + "workbench.html",
-                title="requirements.txt - shop-api - Visual Studio Code",
-                at=dict(window_id=55, pid=99),
-                body=[
-                    dict(id=52, role="TreeItem", label="requirements.txt", focused=True),
-                    dict(id=53, role="Group", label=str(req)),
-                    dict(id=83, role="TabItem", label="requirements.txt, preview"),
-                    dict(id=84, role="Group", label="requirements.txt"),
-                    dict(id=113, role="Button", label="Ln 1, Col 1"),
-                ],
-                monaco=lambda r: False,
-            )
-            with (
-                patch.object(openfile, "unseen", return_value=[dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName, value="", focused=False, unseen=True)]),
-                patch.object(openfile, "tab", return_value=("", False)),
-                patch.object(page, "client", return_value=Box(ElementFromHandle=lambda h: object())),
-            ):
-                f = openfile.of(win)
-                self.assertIsNotNone(f, "openfile.of returned None for non-accessible VS Code preview tab")
-                self.assertEqual(f.path, str(req))
-                self.assertTrue(f.saved)
-                self.assertTrue(f.whole)
-                self.assertTrue(f.blind)
-                self.assertIn("requests==2.31.0", f.text)
-                note = openfile.note(win)
-                self.assertIn('{"do":"openfile"}', note)
-
-    def test_duplicate_explorer_paths_are_never_guessed(self):
-        with tempfile.TemporaryDirectory() as folder:
-            a, b = Path(folder) / "a", Path(folder) / "b"
-            a.mkdir()
-            b.mkdir()
-            ra, rb = a / "requirements.txt", b / "requirements.txt"
-            ra.write_bytes(REQ_BEFORE)
-            rb.write_bytes(REQ_BEFORE)
+            other = Path(folder) / "requirements.txt"
+            other.write_bytes(REQ_BEFORE)
             el = Box(CurrentName="The editor is not accessible at this time.", GetCurrentPattern=lambda pid: None)
-            win = Box(
-                app="Code.exe",
-                url=openfile.INSIDE + "workbench.html",
-                title="requirements.txt - shop-api - Visual Studio Code",
-                at=dict(window_id=55, pid=99),
-                body=[
-                    dict(id=1, role="Group", label=str(ra)),
-                    dict(id=2, role="Group", label=str(rb)),
-                ],
-                monaco=lambda r: False,
-            )
-            with (
-                patch.object(openfile, "unseen", return_value=[dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName, value="", focused=False, unseen=True)]),
-                patch.object(openfile, "tab", return_value=("", False)),
-                patch.object(page, "client", return_value=Box(ElementFromHandle=lambda h: object())),
-            ):
-                f = openfile.of(win)
-                self.assertIsNotNone(f)
-                self.assertEqual(f.path, "")
+            row = dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName, value="", focused=True, unseen=True)
+            win = Box(app="Code.exe", url=openfile.INSIDE + "workbench.html", title="requirements.txt - shop-api - Visual Studio Code", at=dict(window_id=55, pid=99), monaco=lambda r: False,
+                      body=[dict(id=1, role="TreeItem", label="requirements.txt"), dict(id=2, role="Group", label=str(other)), dict(id=3, role="TabItem", label="requirements.txt, preview"), dict(id=4, role="Button", label="Ln 1, Col 1")])
+            with patch.object(openfile, "unseen", return_value=[row]), patch.object(openfile, "tab", return_value=("", False)), patch.object(page, "client", return_value=Box(ElementFromHandle=lambda h: object())):
+                file = openfile.of(win)
+                self.assertEqual((file.name, file.path, file.text), ("requirements.txt", "", ""))
+                self.assertFalse(file.whole)
+                self.assertIn('{"do":"openfile"}', openfile.note(win))
 
 
-class ExactLineDiskReadback(unittest.TestCase):
-    def test_apply_lines_preserves_eol_and_untouched_bytes(self):
-        want = saves.apply_lines(
-            REQ_BEFORE,
-            [
-                ("requests==2.31.0", "requests==2.32.4"),
-                ("urllib3==2.2.1", "urllib3==2.5.0"),
-                ("gunicorn==22.0.0", "gunicorn==23.0.0"),
-            ],
-        )
-        self.assertEqual(want, REQ_WANT)
+def later(file, raw):
+    """Somebody writes the file a second after it was looked at. Without that a text of the same length can have the same time as well."""
+    was = file.stat().st_mtime_ns
+    file.write_bytes(raw)
+    os.utime(file, ns=(was + 10 ** 9,) * 2)
 
-    def test_verify_and_restore_accepts_exact_and_restores_every_mismatch(self):
+
+@contextlib.contextmanager
+def saving(path, expect, **more):
+    """A press of ctrl+s in VS Code with this file in front. Gives the window and the saving."""
+    win = Box(at=dict(window_id=7, pid=0), app="Code.exe", url=openfile.INSIDE + "workbench.html", title=f"\u25cf {path.name} - shop-api - Visual Studio Code",
+              rows={}, body=[], text="", labels=(), tap=1, read=lambda: win)
+    u = Box(IsWindow=lambda h: True, IsWindowVisible=lambda h: True, IsWindowEnabled=lambda h: True, EnumWindows=lambda *a: None)
+    fake = Box(u=u, c=native.c, w=native.w, PROC=lambda f: f, k=Box(OpenProcess=lambda *a: 0), popups=lambda h: [], home=lambda h: 0, title=lambda h: win.title, message=lambda h: ("", []), says=lambda h: False)
+    with patch.object(saves, "native", fake), patch.object(proof, "native", fake), patch.object(openfile, "of", return_value=openfile.File(path.name, str(path), "", {})):
+        yield win, saves.Save("ctrl+s", proof.Press(dict(do="key", keys="ctrl+s"), "ctrl+s", win), win, expect=expect, **more)
+
+
+class NothingOfHisIsLost(unittest.TestCase):
+    """Between our reading and our look at the saved file anybody can have written it. Whatever stands there then stays, byte for byte."""
+    BEFORE, WANT = REQ_BEFORE, REQ_WANT
+    OTHERS = dict(
+        his_line=REQ_WANT + b"rich==13.9.4\r\n", his_line_and_not_ours=REQ_BEFORE + b"rich==13.9.4\r\n", formatter=REQ_WANT.replace(b"==", b" == "), git_checkout=b"flask==2.0.0\r\n",
+        an_agent=REQ_WANT.replace(b"pillow==11.3.0", b"pillow==12.0.0"), line_ends=REQ_WANT.replace(b"\r\n", b"\n"), a_bom=b"\xef\xbb\xbf" + REQ_WANT, utf_16=REQ_WANT.decode().encode("utf-16"),
+        no_last_line_end=REQ_WANT.rstrip(), emptied=b"", large=REQ_WANT * 40000)
+
+    def test_what_others_wrote_stays(self):
+        for who, theirs in self.OTHERS.items():
+            with self.subTest(who=who), tempfile.TemporaryDirectory() as folder:
+                file = Path(folder) / "requirements.txt"
+                file.write_bytes(self.BEFORE)
+                with saving(file, (self.BEFORE, self.WANT)) as (win, save):
+                    later(file, theirs)
+                    win.title = win.title[2:]
+                    state = save.look(wait=.5)
+                self.assertEqual(file.read_bytes(), theirs)
+                self.assertNotEqual(state, "no")            # it is saved: only what is in it is not just ours
+                if who not in ("emptied", "large"):
+                    self.assertRegex(save.odd, "look at it|line ends")
+
+    def test_gone_renamed_or_read_only(self):
         with tempfile.TemporaryDirectory() as folder:
-            req = Path(folder) / "requirements.txt"
+            file = Path(folder) / "requirements.txt"
+            file.write_bytes(self.BEFORE)
+            with saving(file, (self.BEFORE, self.WANT)) as (win, save):
+                file.rename(file.with_name("old.txt"))
+                self.assertNotEqual(save.look(wait=.05), "yes")
+            self.assertEqual([x.name for x in Path(folder).iterdir()], ["old.txt"])         # a file that he took away does not come back
+            file.write_bytes(self.WANT + b"his")
+            os.chmod(file, 0o444)
+            self.assertIn("look at it", saves.besides(str(file), self.BEFORE, self.WANT))
+            os.chmod(file, 0o666)
 
-            # Exact wanted lines differ; untouched lines & CRLF byte-for-byte identical.
-            req.write_bytes(REQ_WANT)
-            ok, why = saves.verify_and_restore(str(req), REQ_BEFORE, REQ_WANT)
-            self.assertTrue(ok, why)
-            self.assertEqual(why, "")
-            self.assertEqual(req.read_bytes(), REQ_WANT)
-
-            # c07 failure 1: mangled onto one line (newlines turned into spaces).
-            mangled = b"flask==3.0.3 requests==2.32.4 pillow==11.3.0 urllib3==2.5.0 python-dateutil==2.9.0 gunicorn==23.0.0 "
-            req.write_bytes(mangled)
-            ok, why = saves.verify_and_restore(str(req), REQ_BEFORE, REQ_WANT)
-            self.assertFalse(ok)
-            self.assertIn("put", why.casefold())
-            self.assertEqual(req.read_bytes(), REQ_BEFORE)
-
-            # c07 failure 2: an untouched line (pillow) was also modified.
-            wrong_line = REQ_WANT.replace(b"pillow==11.3.0", b"pillow==10.3.0")
-            req.write_bytes(wrong_line)
-            ok, why = saves.verify_and_restore(str(req), REQ_BEFORE, REQ_WANT)
-            self.assertFalse(ok)
-            self.assertEqual(req.read_bytes(), REQ_BEFORE)
-
-            # c07 failure 3: CRLF silently rewritten to LF on untouched lines.
-            lf_only = REQ_WANT.replace(b"\r\n", b"\n")
-            req.write_bytes(lf_only)
-            ok, why = saves.verify_and_restore(str(req), REQ_BEFORE, REQ_WANT)
-            self.assertFalse(ok)
-            self.assertEqual(req.read_bytes(), REQ_BEFORE)
-
-            # c07 failure 4: extra unasked library added.
-            extra_line = b"django==5.1.4\r\n" + REQ_WANT
-            req.write_bytes(extra_line)
-            ok, why = saves.verify_and_restore(str(req), REQ_BEFORE, REQ_WANT)
-            self.assertFalse(ok)
-            self.assertEqual(req.read_bytes(), REQ_BEFORE)
-
-    def test_save_object_verifies_vscode_file_on_disk_and_restores_on_mismatch(self):
-        """saves.Save must verify VS Code files on disk (not skip them as web pages) and restore on wrong lines."""
+    def test_ours_alone_is_saved_without_a_word(self):
         with tempfile.TemporaryDirectory() as folder:
-            req = Path(folder) / "requirements.txt"
-            req.write_bytes(REQ_BEFORE)
-            win = Box(
-                at=dict(window_id=7, pid=0),
-                app="Code.exe",
-                url=openfile.INSIDE + "workbench.html",
-                title="● requirements.txt - shop-api - Visual Studio Code",
-                rows={},
-                body=[],
-                text="",
-                labels=(),
-                tap=1,
-                read=lambda: win,
-            )
-            fake_u = Box(IsWindow=lambda h: True, IsWindowVisible=lambda h: True, IsWindowEnabled=lambda h: True, EnumWindows=lambda *a: None)
-            fake_native = Box(u=fake_u, c=saves.native.c, w=saves.native.w, PROC=lambda f: f, k=Box(OpenProcess=lambda *a: 0), popups=lambda h: [], home=lambda h: 0, title=lambda h: win.title, message=lambda h: ("", []), says=lambda h: False)
-            file_obj = openfile.File("requirements.txt", str(req), "", {})
-            with (
-                patch.object(saves, "native", fake_native),
-                patch.object(proof, "native", fake_native),
-                patch.object(openfile, "of", return_value=file_obj),
-            ):
-                press = proof.Press(dict(do="key", keys="ctrl+s"), "ctrl+s", win)
-                s = saves.Save("ctrl+s", press, win, expect=(REQ_BEFORE, REQ_WANT))
-                self.assertEqual(s.file, str(req))
-                # Simulate VS Code writing wrong lines (mangled single line) and clearing the dot.
-                req.write_bytes(b"flask==3.0.3 requests==2.32.4 pillow==11.3.0 urllib3==2.5.0 ")
-                win.title = "requirements.txt - shop-api - Visual Studio Code"
-                state = s.look(wait=0.05)
-                self.assertEqual(state, "no")
-                self.assertEqual(req.read_bytes(), REQ_BEFORE)
-                self.assertIn("put", s.why.casefold())
+            file = Path(folder) / "requirements.txt"
+            file.write_bytes(self.BEFORE)
+            with saving(file, (self.BEFORE, self.WANT)) as (win, save):
+                later(file, self.WANT)
+                win.title = win.title[2:]
+                self.assertEqual((save.look(wait=.5), save.how, save.odd), ("yes", "the file", ""))
+            self.assertEqual(saves.besides(str(file), self.BEFORE, self.WANT), "")
+            file.write_bytes(self.OTHERS["an_agent"])
+            self.assertIn("(line 3)", saves.besides(str(file), self.BEFORE, self.WANT))
 
-                # Now simulate exact wanted bytes written to disk.
-                win.title = "● requirements.txt - shop-api - Visual Studio Code"
-                s2 = saves.Save("ctrl+s", press, win, expect=(REQ_BEFORE, REQ_WANT))
-                req.write_bytes(REQ_WANT)
-                win.title = "requirements.txt - shop-api - Visual Studio Code"
-                self.assertEqual(s2.look(wait=0.05), "yes")
-                self.assertEqual(s2.how, "the file")
-                self.assertEqual(req.read_bytes(), REQ_WANT)
+
+class WhatIsExpected(unittest.TestCase):
+    def test_every_other_byte_stays(self):
+        got = saves.apply_lines
+        self.assertEqual(got(b"a\r\nb\nc\r\nd", "b\n", "x\ny\n"), b"a\r\nx\ny\nc\r\nd")            # mixed line ends, none at the end
+        self.assertEqual(got(b"\xef\xbb\xbfa\r\nb\r\n", "b\n", "\u00e4\n"), b"\xef\xbb\xbfa\r\n\xc3\xa4\r\n")
+        self.assertEqual(got(b"a\r\nb", "b", "b\nc"), b"a\r\nb\r\nc")
+        self.assertIsNone(got(b"b\nb\n", "b\n", "c\n"))
+
+    def editor(self, path):
+        e = object.__new__(codewindow.Editor)
+        e.me, e.hwnd, e.path = Box(file_edits={}), 7, str(path)
+        return e
+
+    def test_two_changes_in_a_row_and_what_he_had_not_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.txt"
+            file.write_bytes(b"one\r\ntwo\r\n")
+            e, kept = self.editor(file), lambda: next(iter(e.me.file_edits.values()), None)
+            e.piece = "one\n", "1\n"
+            e.expects(file.read_bytes(), "one\ntwo\n")
+            e.piece = "two\n", "2\n"
+            e.expects(file.read_bytes(), "1\ntwo\n")
+            self.assertEqual(kept()[:2], (b"one\r\ntwo\r\n", b"1\r\n2\r\n"))
+            e.piece = "2\n", "3\n"
+            e.expects(file.read_bytes(), "1\nhis own line\n2\n")          # that line is in no file yet, so nobody knows what the saved one will look like
+            self.assertIsNone(kept())
+
+
+class SeveralLinesInOtherPrograms(unittest.TestCase):
+    def test_lines_that_he_wants_at_the_end_are_kept(self):
+        """"Write milk and bread below it" in Notepad, and then ctrl+s: what is typed at the cursor is not all of the file."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "shopping.txt"
+            file.write_bytes(b"eggs\r\nrice\r\n")
+            win = FakeWin(f"{file} - Notepad", "notepad.exe", [dict(id=1, role="Edit", label="Text Editor", value="eggs\nrice\n", focused=True)])
+            me = pilot.TerpPilot(FakeDriver(win), Box(), lambda *a, **k: True)
+            me.goal = me.order = "write milk and bread below it"
+            with patch.object(knobs, "put", return_value=False), patch.object(letgo, "during", lambda *a: contextlib.nullcontext()), patch.object(native, "title", lambda h: win.title):
+                me.act(dict(do="type", text="milk\nbread\n"), win)
+                self.assertIsNone(me.file_expect(win))
 
 
 class VSCodeMultilineTypeGuard(unittest.TestCase):
@@ -271,28 +234,16 @@ class VSCodeMultilineTypeGuard(unittest.TestCase):
             self.assertIn("openfile", str(ctx.exception))
             self.assertEqual(written_calls, [])
 
+            # Where VS Code lists its box, several lines go to the cursor as they always did.
+            with patch.object(pilot.codetyped, "unseen", return_value=None), contextlib.suppress(Exception):
+                tp.act(step, win)
+            self.assertTrue(written_calls and written_calls.pop())
+
             # Even when by_hand is explicitly set, on_page must preserve multi-line (many=True), never collapse \n to spaces.
             tp.by_hand = tp.goal
             tp.on_page(step, win, None)
             self.assertEqual(len(written_calls), 1)
             self.assertTrue(written_calls[0][1], "window.write called with many=False in VS Code, collapsing newlines to spaces")
-
-    def test_note_file_edit_tracks_multiline_replacement_for_save_verification(self):
-        with tempfile.TemporaryDirectory() as folder:
-            req = Path(folder) / "requirements.txt"
-            req.write_bytes(REQ_BEFORE)
-            win = Box(
-                at=dict(window_id=9, pid=0),
-                app="Code.exe",
-                url=openfile.INSIDE + "workbench.html",
-                title="requirements.txt - shop-api - Visual Studio Code",
-                tap=1,
-            )
-            tp = pilot.TerpPilot(Box(call=lambda *a, **k: dict(ok=True, ms=1, text="")), Box(), lambda *a, **k: True)
-            with patch.object(openfile, "path_of", return_value=str(req)):
-                tp.note_file_edit(win, "flask==3.0.3\nrequests==2.32.4\npillow==11.3.0\nurllib3==2.5.0\npython-dateutil==2.9.0\ngunicorn==23.0.0\n")
-                expect = tp.file_expect(win)
-            self.assertEqual(expect, (REQ_BEFORE, REQ_WANT))
 
 
 if __name__ == "__main__":
