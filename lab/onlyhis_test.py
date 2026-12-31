@@ -7,6 +7,16 @@ import numpy as np
 import speakers_test as st
 from speakers_test import P, Fake
 import hisvoice, native, onlyhis, words
+if "installed" in sys.argv:                 # the network, Windows' own lock and the way to the file, as they are on this PC: how long and how much memory
+    import agenda, psutil
+    rss = lambda: psutil.Process().memory_info().rss / 2 ** 20
+    was, at = rss(), P(); lacks = hisvoice.lacks(); load = P() - at; print("lacks:", lacks or "nothing", f"| loaded in {1000 * load:.0f} ms, {rss() - was:.0f} MB more", flush=True)
+    x = [np.random.default_rng(i).normal(0, .05, 27200).astype(np.float32) for i in range(40)]; ms = []
+    for one in x: at = P(); got = hisvoice.place(one); ms.append(1000 * (P() - at))
+    print(f"40 orders of 1.7 s: median {np.median(ms[1:]):.0f} ms, most {max(ms[1:]):.0f} ms, first {ms[0]:.0f} ms | {rss() - was:.0f} MB more than before", flush=True)
+    with tempfile.TemporaryDirectory() as d:
+        v = hisvoice.Voices(d, agenda.locked); v.learn(got); raw = (Path(d) / hisvoice.FILE).read_bytes(); w = hisvoice.Voices(d, agenda.locked); kept = w.says(got) == "his" and b"people" not in raw; w.forget(); gone = not list(Path(d).iterdir())
+    print("kept locked, read again:", kept, "| deleted:", gone, "| last touched, s:", round(native.untouched(), 1)); sys.exit(bool(lacks) or not (kept and gone))
 from whose import Whose
 
 bad = 0
@@ -196,4 +206,6 @@ def vowel(high, forms): return sum(np.sin(2 * np.pi * high * k * t + k) * sum(np
 a, b, c = (hisvoice.place(x) for x in (vowel(110, (600, 1100, 2500)), vowel(112, (610, 1090, 2480)), vowel(230, (850, 1900, 3100)))); check("the file is there and runs: two alike sounds are nearer than two that are not", a and a[0].shape == (192,) and a[0] @ b[0] > a[0] @ c[0], a and (a[0] @ b[0], a[0] @ c[0]))
 check("a click is no voice", hisvoice.place(np.r_[np.zeros(4000), np.ones(100), np.zeros(4000)].astype(np.float32) * .5) is None)
 at = P(); [hisvoice.place(vowel(110, (600, 1100, 2500))) for _ in range(5)]; print(f"INFO 2 s of voice: {200 * (P() - at):.0f} ms")
+real = hisvoice.SHA; hisvoice.SHA = "0" * 64; hisvoice.network.cache_clear(); hisvoice.lacks.cache_clear(); s = session(True)
+check("another file in its place is not used: it says so, and orders are as they were before", "not the file" in hisvoice.lacks() and not s.only.on); hisvoice.SHA = real; hisvoice.network.cache_clear(); hisvoice.lacks.cache_clear(); check("  with the right one it is on", s.only.on)
 print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))

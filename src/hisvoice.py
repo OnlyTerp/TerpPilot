@@ -7,6 +7,7 @@ He is learned only from what surely is his: "Hey Terp" said while his hand is on
 speak first, and never from a phrase only because it was let through. Two voices that both were learned so stay two, and the one with more behind it is he.
 """
 import functools
+import hashlib
 import json
 from pathlib import Path
 import threading
@@ -19,6 +20,7 @@ import pc
 import voiceprint
 
 FILE = "his-voice.bin"
+SHA = "26a8a3dc09c2373b29051d9fc1f72203333455c00da2a39634e35fa6be86ac5c"
 RATE = 16000
 LEAST, MOST = .35, 3.0                          # seconds of a voice: less says nothing, and more does not say more
 LENGTH = .06                                    # a short phrase is less alike than a long one, also his own
@@ -37,11 +39,24 @@ KEEP, LATELY = 24, 24                           # samples that were surely his, 
 def network():
     """sound -> its place among all voices. One thread is enough: 30 ms for an order of 1.7 s on a rented PC."""
     import onnxruntime as ort
+    data = Path(__file__).with_name("his_voice.onnx").read_bytes()
+    if hashlib.sha256(data).hexdigest() != SHA:
+        raise OSError("his_voice.onnx is not the file that belongs here")
     how = ort.SessionOptions()
     how.intra_op_num_threads, how.inter_op_num_threads, how.log_severity_level = 1, 1, 3
-    run = ort.InferenceSession(str(Path(__file__).with_name("his_voice.onnx")), how, providers=["CPUExecutionProvider"])
+    run = ort.InferenceSession(data, how, providers=["CPUExecutionProvider"])
     name = run.get_inputs()[0].name
     return lambda sound: run.run(None, {name: voiceprint.features(sound)[None]})[0][0]
+
+
+@functools.cache
+def lacks():
+    """Why voices cannot be told apart here, or nothing. Then all is as it was before there was any of this, and doctor.py says so."""
+    try:
+        network()
+    except Exception as e:                      # no onnxruntime, a file that is missing or another one
+        return str(e)[:200] or type(e).__name__
+    return ""
 
 
 def sound(data):
@@ -63,10 +78,9 @@ def place(sound):
     long = voiced(sound)
     if long < LEAST:
         return None
-    try:
-        got = network()(sound[:int(MOST * RATE)])
-    except Exception:                           # no onnxruntime, a file that is missing: then all is as it was before there were voices
+    if lacks():
         return None
+    got = network()(sound[:int(MOST * RATE)])
     size = float(np.linalg.norm(got))
     return (got / size, min(long, MOST)) if size else None
 

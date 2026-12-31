@@ -20,6 +20,9 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
                                             MIT             (licences/Icon sets.txt)
       Material Design Icons, Pictogrammers' Material Design Icons, Carbon Icons
                                             Apache-2.0
+    src/his_voice.onnx: tells whose voice gives orders. CAM++, speech_campplus_sv_zh_en_16k-common_advanced by the 3D-Speaker project
+      (Alibaba), turned into an ONNX file by the sherpa-onnx project. Changed here: its weights are kept as 8 bit numbers
+                                            Apache-2.0      (licences/CAM++ speaker model.txt)
     lab/glyphs_test.npz: small pictures of the Heroicons and Gravity UI Icons, for the test
                                             MIT             (licences/Icon sets.txt)
     src/agent_connect/                      by the same author; the Antigravity part is also published as agy-connect, MIT
@@ -57,8 +60,6 @@ Nothing below is included in this repository. You install it yourself, under its
     distil-large-v3, base.en                MIT
     Parakeet Ultra (optional)               CC BY 4.0       by Moondream, from parakeet-tdt-0.6b-v3 by NVIDIA. Turned into ONNX files with
                                                             8 bit weights by the sherpa-onnx project. Neither of them endorses TerpPilot
-    CAM++ (src/his_voice.onnx)              Apache-2.0      speech_campplus_sv_zh_en_16k-common_advanced by the 3D-Speaker project, modelscope.cn/models/iic, turned into
-                                                            an ONNX file by the sherpa-onnx project. Comes with TerpPilot, with 8 bit weights. Tells whose voice gives orders
     wespeaker-voxceleb-campplus-LM (optional)  Apache-2.0  by the WeSpeaker project. Tells voices apart in the notes of a call, fetched after a yes
 
   addons/define shows shortened texts from Wiktionary, by its authors       CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0

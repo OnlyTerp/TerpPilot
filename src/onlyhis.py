@@ -94,7 +94,7 @@ class OnlyHis:
 
     @property
     def on(self):
-        return self.voices is not None and wants["orders"] != "anyone"
+        return self.voices is not None and wants["orders"] != "anyone" and not hisvoice.lacks()
 
     def over(self):
         """The call has ended."""
