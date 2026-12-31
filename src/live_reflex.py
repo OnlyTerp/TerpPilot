@@ -2422,6 +2422,7 @@ class LiveAgent:
                 self._trace("preflight_prelude_skip", {"reason": str(exc)[:180], "tide": True})
             # NOW start Tide streaming eye (sends first POST /look {} and starts the episode clock!)
             tide_b.start_eye(timeout_s=25.0)
+            deadline = time.monotonic() + self.max_seconds
             initial_dom = self.browser.sense_dom()
             if initial_dom.get("canvas"):
                 try:
@@ -2492,6 +2493,8 @@ class LiveAgent:
                 )
                 if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
                     break
+            # Reset episode deadline now that the real task clock has actually started (pre-flight is t=0.0s!)
+            deadline = time.monotonic() + self.max_seconds
 
         summary = ""
         ended_reason = "max_turns"
@@ -2669,8 +2672,9 @@ class LiveAgent:
                         f"(prelude={prelude_fns}) on Frame-0/DOM-0. Motor Cortex response: {raw[:900]}]"
                     )
                     self._trace("fast_spine_turn1", {"model": self.fast_model, "fns": prelude_fns, "visual_canvas": is_visual_canvas})
-                    # Launch async Prefrontal Opus 5.6 analysis of Frame 0 IN PARALLEL while Motor Cortex runs its reflex!
-                    if is_visual_canvas and self._claude_main is not None and next_img is not None:
+                    # Launch async Prefrontal Opus 5.6 analysis of Frame 0 IN PARALLEL while Motor Cortex runs its reflex
+                    # (only when Pre-Flight didn't already run on _claude_main, so Turn 2 never stalls behind it!).
+                    if is_visual_canvas and (not prelude_fns) and self._claude_main is not None and next_img is not None:
                         _pf_text = (
                             "PARALLEL PREFRONTAL ANALYSIS (Motor Cortex is ALREADY executing Phase 1 live right now!): "
                             "Study Frame 0 + SoMO below and reply with a 4-bullet terse tactical endgame blueprint "
@@ -2678,17 +2682,18 @@ class LiveAgent:
                             + next_text
                         )
                         _pf_img = next_img
-                        bg_prefrontal_box = {"done": False, "text": ""}
+                        _box: dict[str, Any] = {"done": False, "text": ""}
+                        bg_prefrontal_box = _box
 
-                        def _run_bg_pf() -> None:
+                        def _run_bg_pf(box: dict[str, Any] = _box) -> None:
                             try:
                                 assert self._claude_main is not None
                                 out_pf = self._claude_main.ask(_pf_text, image_b64=_pf_img, timeout=35.0)
-                                bg_prefrontal_box["text"] = out_pf
+                                box["text"] = out_pf
                             except Exception as exc_pf:
-                                bg_prefrontal_box["error"] = str(exc_pf)[:180]
+                                box["error"] = str(exc_pf)[:180]
                             finally:
-                                bg_prefrontal_box["done"] = True
+                                box["done"] = True
 
                         bg_prefrontal_thread = threading.Thread(target=_run_bg_pf, name="tp-prefrontal-bg", daemon=True)
                         bg_prefrontal_thread.start()
