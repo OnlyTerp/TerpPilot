@@ -101,7 +101,7 @@ AFTER = '''You check finished work in Roblox Studio against ONE spoken sentence.
 measured in the place afterwards, "told" what he will hear was not done. Everything that is not in done is proven unchanged, whatever the picture seems to show. The picture has before on the left and
 after on the right, seen from above and, underneath, from the front; new things are orange. Trust the measurements over the picture.
 Answer with one JSON object and nothing else: {"missing":[["his words","what is missing, in a few words said to him"]],"extra":[[1,"why, in a few words said to him"]],"sure":true}
-missing: words of an order that neither done nor told covers. extra: the number of an entry of done that as a whole none of his words asks for, or that goes against his words.
+missing: words of an order that neither done, also_true nor told covers. To check, test or be careful is no order of its own once the thing is measured. extra: the number of an entry of done that as a whole none of his words asks for, or that goes against his words.
 How an ordered thing was put there is never extra: anchored, on the ground, facing the road, one or both sides, the colour of new arrows, steps left empty.
 changed_things are what was changed: a group with the name he said is the whole district, building or area of that name, a menu with the selected button is "this menu" and "this set".
 What an order needs is not extra: the letters of a sign grow with it, a menu moves so that it fits. Both lists are empty if all is well. sure is false if you only suspect it.'''
@@ -647,7 +647,7 @@ def judged(host, reading, notes, told, before, after, guard):
     done = {i: n for i, n in enumerate(notes, 1)}
     ids = {line['thing'] for line in reading.lines}
     things = [{k: v for k, v in r.items() if k in ('name', 'kind', 'count', 'picked', 'inside')} for r in shown(reading.place) if r['id'] in ids]
-    got = answer(host, AFTER, dict(said=reading.said, orders=orders_, done=done, told=told, changed_things=things), guard, picture)
+    got = answer(host, AFTER, dict(said=reading.said, orders=orders_, done=done, also_true=['all of it is one step that one undo takes back, Studio confirmed it', 'nothing else in the place changed'], told=told, changed_things=things), guard, picture)
     def rows(key):
         return [r for r in got.get(key) or () if isinstance(r, list) and len(r) == 2 and isinstance(r[1], str) and r[1].strip() and r[1].isprintable()] if isinstance(got.get(key), list) else []
     for n, why in rows('extra'):

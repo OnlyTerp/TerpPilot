@@ -1017,8 +1017,9 @@ function handlers.trail(l)
     table.sort(names)
     extra += #poses
     table.insert(made,('%d arrows in a new folder Arrows to %s'):format(#poses,to.Name))
-    say('%d arrows lie on the ground from %s to %s, one about every %d studs along a way of %d studs that I checked step by step%s%s%s%s. Each points along the way. They are bright yellow, 3 studs wide, anchored, and nobody trips over them.',
+    say('%d arrows lie on the ground from %s to %s, one about every %d studs along a way of %d studs%s that I checked step by step%s%s%s%s. Each points along the way. They are bright yellow, 3 studs wide, anchored, and nobody trips over them.',
         #poses,from.Name,to.Name,math.floor(length/#poses+.5),length,
+        if hops==0 and path[#path].at.Y-path[1].at.Y>4 then (', %d up by steps or stairs'):format(path[#path].at.Y-path[1].at.Y+.5) else '',
         if #names>0 then ' over '..table.concat(names,' and ') else '',
         if crossings>0 then (if bare>0 then (', past %d crossings, %d of them without an arrow'):format(crossings,bare) else (', with an arrow at each of the %d crossings'):format(crossings)) else '',
         if hops>0 then (', with %d jumps'):format(hops) else '',
