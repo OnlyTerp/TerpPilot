@@ -24,6 +24,7 @@ import studiojob
 import studiolive
 import undo
 from outcome import Outcome
+import words
 import workwords
 from wordsense import Meaning, match, phrase
 
@@ -532,12 +533,16 @@ KEYS = {"publish": "alt+p", "play": "f5", "stop": "shift+f5", "undo": "ctrl+z", 
 PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|[^\s@]+@[^\s@]+|https?://|[A-Za-z0-9_/-]{36,}")
 
 
+LOOKS = ("values", "inspect", "where", "error", "play", "stop", "panel", "find", "focus", "script")          # the place stays as it is
+BIG = ("build", "adjust", "prove", "edit", "job", "service", "move", "panel", "settings", "multiplayer")
+
+
 class Roblox:
     DO = {"roblox"}
     PROOF = "Studio answered how it is now"
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent (or reflectance); set material to neon; set color to red (one plain color); turn off cast shadow (or on; also massless, can touch); put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent (or reflectance); set material to neon; set color to red (one plain color); turn off cast shadow (or on; also massless, can touch); put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; where is Lobby Door; move the camera to it; move these into the folder Props; open the Output panel (or Explorer, Properties; or close); test with two players; build a five-jump obby (or a door with a button, a coin, a shop pad, a round clock, a patrol); a change of what the scripts do or of the open script: his own words for it, whole; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
     # Most people have not set up Studio's own connection. Then the sentences above would all end in a refusal
     ALONE = '''Roblox Studio is in front, and its own connection is not set up. {"do":"roblox","words":"play"} works all the same, and so do: stop the test; group these as Arena; undo; publish. Everything else goes as in any program: the list of properties if it is given to you, the menus, the buttons and what you see in the picture.'''
@@ -819,10 +824,13 @@ class Roblox:
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if (not data or data["act"] in ("build", "adjust", "prove", "move", "service", "multiplayer", "panel", "settings", "inspect", "where", "repair", "edit", "job")
-                    or "parent" in data or data["act"] == "property" and "half" in (data.get("properties") or {"": data.get("value")}).values()):
+            if not data or "act" not in data or data["act"] in ("repair", "wish", "change"):          # a repair is his own sentence, for the error that stands there
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
-            if data["act"] in OWN and not OWN[data["act"]].search(h.order) or data["act"] == "property" and hisorder.looks(h.order):
+            sentence = str(step.get("words") or "")
+            foreign, told = words.strange(sentence, h.order)
+            looks = data["act"] in LOOKS
+            if (data["act"] in OWN and not OWN[data["act"]].search(h.order) or not looks and hisorder.looks(h.order)
+                    or data["act"] in BIG and (not told or len(foreign) * 2 > told)):         # whole builds and script edits are made of what he said
                 raise pc.Trouble("he did not ask for that")
             if data.get("key") == "CanCollide" and not data["value"] and re.search(r"(?i)\b(?:back on|collisions? on|turn on|solid)\b", h.order):
                 raise pc.Trouble("he wants collisions on: turn on can collide")
@@ -844,9 +852,9 @@ class Roblox:
                 raise pc.Unmatched("I cannot edit the script without Studio's local connection.")
             if (said := self.listed(data, window)):
                 return said
-            if act in ("build", "adjust", "prove", "error", "fix"):
-                raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
-            raise pc.Unmatched("Studio's own connection is not set up, so use what is in the window: the list of properties, the menus and the buttons")       # nothing was done yet
+            # Nothing was done yet
+            raise pc.Unmatched("Studio's own connection is not set up, so use what is in the window: the list of properties, the menus and the buttons" +
+                               (". Building a whole game or reading its scripts and errors from here needs that connection: Studio's Assistant settings, MCP Servers. Say so if the window has no way" if act in ("build", "adjust", "prove", "error", "fix", "job", "multiplayer") else ""))
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
         if act in ("play", "stop"):
@@ -882,8 +890,6 @@ class Roblox:
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
         if act in ("job", "multiplayer"):
-            if h.order != h.goal:
-                raise pc.Trouble("Say the whole request directly with Studio in front.")
             if act == "multiplayer":
                 return self.multiplayer(window, conn, data.get("watch_round", False))
             return studiojob.run(self, window, conn, **data)
@@ -898,8 +904,6 @@ class Roblox:
                 raise pc.Trouble("Check the details in Studio instead.")
             return ("In Explorer: " if act == "where" else "Selected part: ") + text
         if act == "edit":
-            if h.order != h.goal:
-                raise pc.Trouble("Ask for just the edit with the script open in Studio.")
             studiolive.require_studio(window,h.goal)
             if studiolive.ECONOMY.search(h.goal):
                 raise pc.Trouble("Ask for just the edit with the script open in Studio.")

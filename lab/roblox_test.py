@@ -329,6 +329,28 @@ class Voice(Ground):
                 self.part.serve(step, self.window)
         self.assertFalse(self.keys or self.cards or self.run.calls)
 
+    def test_the_planner_reaches_what_he_said_in_other_words(self):
+        """The sentence is only the short way: the same step, with the same guards, is there for the planner."""
+        self.yes = True
+        def planned(order, say):
+            self.host.goal = self.host.order = self.owner.goal = order
+            self.owner.past.begin()
+            return self.part.serve(dict(do="roblox", words=say), self.window)
+        planned("stick this thing in my Props folder would you", "move this into the folder Props")
+        self.assertEqual([w["act"] for w in self.run.writes], ["move"])
+        for order, say in (("stick this in my Props folder", "move this into the folder Rewards Vault"), ("what does this do?", "anchor this"),
+                           ("make this nicer", "build a five-jump obby"), ("what is wrong here", "build a five-jump obby")):
+            with self.assertRaises(pc.Trouble, msg=say):
+                planned(order, say)
+        self.assertEqual(len(self.run.writes), 1)
+
+    def test_without_the_connection_nothing_ends_in_a_dead_end(self):
+        self.host.addons.pop("servers")
+        for say in ("build a five-jump obby", "why is it erroring", "move this into the folder Props", "insert a script called Shop"):
+            self.host.goal = self.host.order = say
+            with self.assertRaises(pc.Unmatched, msg=say):          # that one goes back to the planner, with what is possible instead
+                self.part.serve(dict(do="roblox", words=say), self.window)
+
     def test_planner_words_become_one_fixed_operation(self):
         """Words no rule knows: the planner picks a sentence, and the same guards stand behind it."""
         self.yes = True
@@ -1022,7 +1044,7 @@ class Voice(Ground):
     def test_existing_place_work_needs_its_own_yes(self):
         words = "Change intermission to five seconds, no, twelve seconds. That's the one."
         self.host.order = self.host.goal = words
-        for step in (dict(do="roblox", words=words), dict(do="roblox", words="build it")):
+        for step in (dict(do="roblox", words="build it"), dict(do="roblox", words="Change the coin reward to 9000 for every daily quest")):
             with self.assertRaises(pc.Trouble):
                 self.part.serve(step, self.window)
         self.assertFalse(self.run.calls or self.cards)
