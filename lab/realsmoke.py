@@ -325,8 +325,15 @@ class World:
         self.ready(re.escape(Path(rel).stem), "soffice.bin", lambda: self.run(PROGRAMS["LibreOffice"](), "--norestore", HOME / rel))
     def coded(self, rel, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
-        self.ready(re.escape(Path(rel).name), "Code.exe", lambda: self.run(PROGRAMS["VS Code"](), HOME / rel), rest=4)
+        self.ready(re.escape(Path(rel).name), "Code.exe", lambda: self.run(PROGRAMS["VS Code"](), "--disable-workspace-trust", "--skip-welcome", (HOME / rel).parent, HOME / rel), rest=4)
         self.keys(0x11, 0x31); time.sleep(.5)          # the cursor stands in the code, as with somebody who works in it
+        def code():
+            """Does TerpPilot get to see the box of the code? VS Code tells of it a while after it was asked first. Without it these acts would try nothing."""
+            window = self.app.desktop.current(); window.read()
+            if not hasattr(window, "monaco"): return True          # v0.5.3 knows no such box
+            self.boxes = [(r.get("label"), bool(r.get("focused")), window.monaco(r)) for r in window.body if r.get("role") == "Edit"]
+            return any(x[2] for x in self.boxes)
+        if not self.until(code, 20): raise RuntimeError(f"the code in VS Code cannot be read here: {self.boxes}")
     def edited(self, rel, old):
         if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
         self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
