@@ -1,5 +1,4 @@
 """The local user's words name an operation, or the planner's sentence for them, from the same small set. Blender owns the scene and its undo stack."""
-import ctypes
 import hashlib
 import json
 import os
@@ -138,8 +137,8 @@ class Addon:
         if not slot.is_dir():
             raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
         hwnd = int(at['window_id'])
-        until = time.monotonic() + 1
-        while ctypes.windll.user32.GetForegroundWindow() & 0xffffffff != hwnd & 0xffffffff and time.monotonic() < until and not self.halt.wait(.02):
+        until, desktop = time.monotonic() + 1, getattr(self.host, 'desktop', None)
+        while desktop and desktop.front != hwnd and time.monotonic() < until and not self.halt.wait(.02):
             pass                                # after a yes by key the bar is still on its way out of the front
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
