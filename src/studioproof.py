@@ -61,7 +61,7 @@ Rules for a good script
 - He can only do what a player can do. Never read the scripts' own numbers when something can be seen instead.
 - The smallest thing that is really what he said. Nothing beside it: no coins, reward, sound, glow, camera shake, message, sign, timer, reset or second player, unless he speaks of it or his wish cannot be seen without it. Each extra is one more thing that can go wrong, and he did not ask for it. "Make the chest shake before it opens" is a chest that shakes and then opens, and no more.
 - Two to six THINGS, all of them things of his game. Nothing that is there only for the test. One thing, one name.
-- Whatever your script needs to know stands in THINGS, exactly: names as in the script, key, seconds, amount. The builder sees THINGS, MUST, NOT and the script. Do not invent more things than needed, nothing just for measuring, and ask for no exact place, size, colour or wording that he did not say, unless it stands in THINGS.
+- Whatever your script needs to know stands in THINGS, exactly: names as in the script, key, seconds, amount. The builder sees THINGS, MUST, NOT and the script. Do not invent more things than needed, nothing just for measuring. Places are at least 14 studs away from the spawn pad and from each other. Ask for no exact place, size, colour or wording that he did not say, unless it stands in THINGS.
 - Allow a second of slack in every time. Things that he touches react within a moment. After touch he still stands there.
 - Sounds: only that the right one plays at the right moment. How it sounds, how it feels and what is pretty can't be tested here.
 - Real money, his friends list, saving between visits and pictures from the store can't be had here. Music: a looping built-in sound stands in for his track.
@@ -130,7 +130,7 @@ Rules for scripts:
   - A zone that he walks into (water, a portal, a trigger) has CanCollide = false and is at least 6 studs high. The middle of his HumanoidRootPart is 3 studs above his feet: compare only X and Z with the zone.
   - The server decides, the client shows. Client tells server through a RemoteEvent in shared, and the server checks it again: who sent it, how far away he is, how often. Values that only a LocalScript changes don't count.
   - What moves for everyone is moved by the server. Camera, ScreenGui and keys only on the client. Text on a screen lives in a ScreenGui that the build section makes in game.StarterGui with ResetOnSpawn = false; a LocalScript finds it with player:WaitForChild("PlayerGui"):WaitForChild("ThatGui"). The one in StarterGui is only the template.
-  - A Tool is made in game.StarterPack with a Handle part (Anchored = false, CanCollide = false). Each player gets a copy, so its code goes into the tool itself: === server Hit in Sword, local tool = script.Parent, tool.Activated. Its other parts are unanchored, stand around the Handle and are welded to it with weld(handle, part).
+  - A Tool is made in game.StarterPack with a Handle part (Anchored = false, CanCollide = false). Each player gets a copy, so its code goes into the tool itself: === server Hit in Sword, local tool = script.Parent, tool.Activated, which the server hears by itself: no RemoteEvent and no FireServer in it. Its other parts are unanchored, stand around the Handle and are welded to it with weld(handle, part).
   - Something to pick up and carry: either a Tool made in root with a Handle part (Anchored = false, CanCollide = true, lying on a table or the ground); whoever walks over the Handle has it in his hand, and earlier tools go into his Backpack. Or a plain part whose Touched hides it and counts it for that player. Never in StarterPack: then everybody has it from the start.
   - Numbers of a player: an IntValue in a Folder named leaderstats in the player, made by the server when he joins.
   - Something that follows a player's body (trail, glow, thing on his back): the server puts it into his Character on CharacterAdded. A Trail needs Attachment0 and Attachment1, two Attachments on the HumanoidRootPart some studs apart; switch Enabled.
@@ -243,7 +243,7 @@ Is this what he asked for? Go through his sentence piece by piece:
 - each cause and its effect: does the log show the effect right after the cause, and not without it?
 - each comparison (faster, longer, instead of, before, after, only): does the log show both sides?
 - whose it is: does it happen to the player who did it, and not to another? Something marked "(only on Player1's own screen)" is seen by nobody else: fine for his own hints and camera, wrong for what others should see (a wave, a trail, a thing in the world).
-- does it still work the second time, if it is a thing that happens again and again? What is meant to happen once (a chest that is opened, a cutscene, a reward) is right when it happens once.
+- if the log has a second try at something that is used all the time (a button, a locked door, a dash), it has to work again. A chest that opens, a cutscene, a reward: once is right, and that nothing comes a second time is no fault.
 - everything in a list of his: each one, not most of them. In a game: can it be played from its beginning to its end by what the players do themselves?
 What he takes for granted may be simple. More than he asked for is fine if it does not get in the way. Do not ask for looks, sounds or feelings: a log can't show them, and they are said to him separately. Why he wants it ("so it feels fair") is not a thing to check. Do not demand a test of every variation; one clear case of each is enough. "People", "players", "you" mean whoever plays: shown for Player1 is enough. Player2 is only a body here, without keys and without a screen, so what he would see or press can't be in the log and is no fault.
 
@@ -299,7 +299,6 @@ class Result:
     agreed: bool = False
     asked: int = 0
     rewritten: int = 0                          # how often the script itself was mended
-    struck: tuple = ()                          # lines of the script that were wrong themselves: every MUST and NOT was found in the log
     notes: tuple = ()                           # how it went, for our own eyes
 
     @property
@@ -308,7 +307,7 @@ class Result:
 
     @property
     def green(self):
-        return bool(self.tree) and not self.faults and not self.played.broken and all(c.get("ok") or c["text"] in self.struck for c in self.played.checks) and self.proven
+        return bool(self.tree) and not self.faults and self.played.ok and self.proven
 
 
 def understood(text, reply):
@@ -570,7 +569,24 @@ def tidy(found):
     """A section that only says "(no change)" is no section, and a remark after the code is no code."""
     said = re.compile(r"(?is)\W*(?:\w+ ){0,4}?(?:no changes?|unchanged|same|not changed|nothing)\b.*")
     found = {k: v and ("" if len(v) < 160 and said.fullmatch(v.strip()) else trimmed(v)) for k, v in found.items()}
-    return {k: v for k, v in found.items() if v or v is None}
+    return {k: v and equipped(k[0], v) for k, v in found.items() if v or v is None}
+
+
+MAKE = '''local function make(class, parent, props)
+    local x = Instance.new(class)
+    if x:IsA("BasePart") then x.Anchored = true end
+    for key, value in props or {} do x[key] = value end
+    x.Parent = parent
+    return x
+end
+'''
+
+
+def equipped(kind, code):
+    """A script that uses make like the build section gets one of its own."""
+    if kind == "build" or not re.search(r"(?<![\w.:])make\(", code) or re.search(r"function\s+make\b|\bmake\s*=", code):
+        return code
+    return MAKE + code
 
 
 def score(x):
@@ -612,21 +628,15 @@ def judged(ask, proof, p):
 
 
 def weighed(ask, now, outline=""):
-    """What a played version is worth. A line of the script that failed may be struck, but only a must, at most a third of all lines, and
-    only if one who does not know that it failed finds every MUST and every NOT in the log. The second reader decides after that.
+    """What a played version is worth. A line of the script that failed is never forgiven: somebody who does not know that it failed looks for every
+    MUST and NOT in the log, and if all of them are there the line itself is mended and played again. When all lines hold, the second reader decides.
     -> the result, what is missing, what the play leaves out, whether the script's own lines are at fault"""
-    got, missing, play = now.played, [], ""
+    got = now.played
     if not now.tree or now.faults or got.broken or not got.checks:
         return now, [], "", False
-    failed = [c for c in got.checks if not c.get("ok")]
-    if failed:
+    if not got.ok:
         missing, play = judged(ask, now.proof, got)
-        now = replace(now, asked=now.asked + 1)
-        if missing or play:
-            return now, [f"- {x}" for x in missing], play, False
-        if any(c.get("kind") != "must" for c in failed) or 3 * len(failed) > len(got.checks):
-            return now, [], "", True
-        now = replace(now, struck=tuple(c["text"] for c in failed))
+        return replace(now, asked=now.asked + 1), [f"- {x}" for x in missing], play, not missing and not play
     if now.green:
         agreed, short = read_by_another(ask, now.proof, got, outline)
         now = replace(now, agreed=agreed, reader=short, asked=now.asked + 1)
@@ -653,13 +663,13 @@ def attempt(ask, text, outline, others, origin, game, rounds=5, news=lambda x: N
         now, bad, play, wrong_lines = weighed(ask, now, outline)
         asked = now.asked
         now = replace(now, asked=asked)
-        notes.append(f"round {turn}: " + ("DONE" if now.done else f"reader: {now.reader}" if now.green else "; ".join([*bad[:3], *([f"PLAY {play}"] if play else [])] or [*outcome(got)[:3], *faults[:2]]))[:500] + (f" [struck: {'; '.join(now.struck)}]" if now.struck else ""))
+        notes.append(f"round {turn}: " + ("DONE" if now.done else f"reader: {now.reader}" if now.green else "; ".join([*bad[:3], *([f"PLAY {play}"] if play else [])] or [*outcome(got)[:3], *faults[:2]]))[:500])
         if best is None or score(now) >= score(best):
             best = now
         if now.done or turn == rounds:
             break
         news(now)
-        if wrong_lines and lines < 3:            # the build does it, so it is the script's turn
+        if wrong_lines and lines < 4:            # the build does it, so it is the script's turn
             lines += 1
             fresh, why = rewritten(proof, ask(LINES.format(wish=text, proof=proof.shown(), log=story(got, 130), faults="\n".join(outcome(got, short=True)), verbs=VERBS)), others, strict=True)
             asked += 1
@@ -667,7 +677,7 @@ def attempt(ask, text, outline, others, origin, game, rounds=5, news=lambda x: N
             if fresh is not proof:
                 proof, scripts = fresh, scripts + 1
                 continue
-        bad += [x for x in outcome(got, short=bool(bad)) if not (now.struck and x.startswith("- at "))] + [f"- {f}" for f in faults if not f.startswith("script error")]
+        bad += outcome(got, short=bool(bad)) + [f"- {f}" for f in faults if not f.startswith("script error")]
         if now.reader:
             bad = ["- Somebody who knows only his sentence and the log below says this is not it yet: " + now.reader,
                    "- Change the build so that it really does what he asked for. If the players have to do more to show it, write the whole script anew under === play."]
@@ -740,7 +750,7 @@ def changed(ask, old, words, others, strayed, rounds=4):
             if now.done:
                 again = played(was.proof, [*others, tree], soft=True)
                 kept = {c["text"] for c in got.checks if c.get("ok")}
-                lost = tuple(c["text"] for c in again.checks if not c.get("ok") and c.get("kind") and c["text"] not in kept and c["text"] not in was.struck)
+                lost = tuple(c["text"] for c in again.checks if not c.get("ok") and c.get("kind") and c["text"] not in kept)
                 return as_made(now, old.origin), names, lost
             wrong = [*missing, *([play] if play else []), *faults, *([now.reader] if now.reader else []), *outcome(got, short=True)]
         if turn < rounds - 1:
@@ -756,7 +766,7 @@ def as_made(x, origin=(0, 0, 0)):
 
 def short(x):
     """What is not right yet, in one line."""
-    bad = [c["text"] for c in x.played.checks if not c.get("ok") and c.get("kind") and c["text"] not in x.struck]
+    bad = [c["text"] for c in x.played.checks if not c.get("ok") and c.get("kind")]
     return (x.reader or "; ".join(bad[:2]) or "; ".join(x.faults[:2]) or "the play did not come to its end").rstrip(".") + "."
 
 

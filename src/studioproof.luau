@@ -248,7 +248,10 @@ local function record(firstTime)
         if f.seen ~= old.seen then
             if f.seen and x:IsA('GuiObject') then say(`{f.name_} becomes visible: {describe(x, f)}`) else step_(x, f.name_, 'seen', old.seen, f.seen) end
         end
-        for k in WORD do if k ~= 'seen' and f[k] ~= old[k] and not (f.seen == false and k == 'text') then step_(x, f.name_, k, old[k], f[k]) end end
+        if f.solid == false and old.solid then      -- the board gives way and the band on it does not: then nobody gets through
+            for _, p in x:GetDescendants() do if p:IsA('BasePart') and p.CanCollide then say(`{f.name_} can be walked through, but {p.Name} on it is still solid`) f.half_ = true break end end
+        end
+        for k in WORD do if k ~= 'seen' and not (k == 'solid' and f.half_) and f[k] ~= old[k] and not (f.seen == false and k == 'text') then step_(x, f.name_, k, old[k], f[k]) end end
         for _, k in {'pos', 'turn', 'size', 'wide', 'volume', 'bright', 'rate', 'health', 'speed', 'jumpheight'} do
             if (f[k] ~= nil or old[k] ~= nil) and differ(old[k], f[k]) then step_(tostring(k) .. f.name_ .. tostring(x:GetDebugId()), f.name_, k, old[k], f[k], x) end
         end

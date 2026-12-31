@@ -97,7 +97,6 @@ class Proofs(unittest.TestCase):
         now, *_ = end(DOOR, BUILD)
         self.assertEqual([], [c for c in now.played.checks if not c["ok"]])
         self.assertTrue(now.done, now.faults)
-        self.assertFalse(now.struck)
 
     def test_no_broken_build_is_done_whatever_the_brain_says(self):
         for name, pairs in BROKEN.items():
@@ -150,22 +149,19 @@ for _, player in Players:GetPlayers() do add(player) end
         play = 'must("the door is there", function() return solid("FinalDoor") end)'
         self.assertFalse(end(p.replace(DOOR, play=play), BUILD)[0].done)
 
-    def test_what_may_be_struck(self):
-        late = 'local seen_ = watch(function() return playing("LockedSound") end)\nme:touch("FinalDoor")\nmust("it is heard", seen_)\nmust("the key is there", function() return seen("Key") end)\nstays("shut", function() return solid("FinalDoor") end, 1)\n'
-        wrong = 'must("still heard much later", function() return playing("LockedSound") end, .3)\n'
-        now, _, _, line, ask = end(p.replace(DOOR, play=late + "wait(3)\n" + wrong), BUILD)
-        self.assertEqual(("still heard much later",), now.struck)          # one must of four, and all of his is in the log
-        self.assertTrue(now.done)
+    def test_a_failed_line_is_never_forgiven(self):
+        play = 'local n = heard("LockedSound")\nme:touch("FinalDoor")\nmust("it is heard", function() return heard("LockedSound") == n + 1 end)\nstays("shut", function() return solid("FinalDoor") end, 1)\nwait(3)\n'
+        now, missing, _, line, ask = end(p.replace(DOOR, play=play + 'must("still heard much later", function() return playing("LockedSound") end, .3)'), BUILD)
+        self.assertFalse(now.done or missing)
+        self.assertTrue(line)                                              # all of his is in the log, so the line itself is mended
         judge = next(q for q in ask.asked if "Go through every MUST" in q)
         self.assertIn("still heard much later", judge)                     # among the others: the judge does not learn that it failed
         self.assertNotRegex(judge, r"(?i)\bfailed\b")
+        self.assertFalse(any("VERDICT" in q for q in ask.asked))
+        now, *_, ask = end(p.replace(DOOR, play=play), BUILD)
+        self.assertTrue(now.done)
         reader = next(q for q in ask.asked if "VERDICT" in q)
         self.assertNotIn(DOOR.must[0], reader)                             # the second reader does not learn what was promised
-        now, _, _, line, _ = end(p.replace(DOOR, play=late + 'stays("open", function() return not solid("FinalDoor") end, 1)'), BUILD)
-        self.assertFalse(now.done or now.struck)                           # never what must not happen
-        self.assertTrue(line)
-        now, _, _, line, _ = end(p.replace(DOOR, play=late + "wait(3)\n" + wrong + wrong.replace("still", "yet")), BUILD)
-        self.assertFalse(now.done or now.struck)                           # two of five are more than a third
 
     def test_the_log_tells_what_happened(self):
         code = '''=== build
