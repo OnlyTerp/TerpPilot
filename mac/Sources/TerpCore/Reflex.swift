@@ -48,8 +48,8 @@ public enum Reflexes {
 
     // A spoken restart is not part of the task. The caller must recognize
     // the replacement as a complete local command before using it.
-    private static let restart = Rule(#"\b(?:scratch that|cancel that|never mind(?: that)?|nevermind(?: that)?)\s*[,.:;!—-]\s*"#, .caseInsensitive)
-    private static let startOver = Rule(#"^(?:open|start|launch|ask|run|play|kick off|build|render|archive|export|show|check|add|pop|make|create|give|press|click|pause|resume|read|tile|maximize)\b"#)
+    private static let restart = Rule(#"\b(?:(?:scratch|cancel|forget|skip|disregard) that|never ?mind(?: that)?)\s*[,.:;!—-]\s*"#, .caseInsensitive)
+    private static let startOver = Rule(#"^(?:open|close|start|launch|ask|run|play|kick off|build|render|archive|export|show|check|add|pop|make|create|give|press|click|pause|resume|read|tile|maximize|minimize|minimise|maximise|snap|move|put|pull|push|count|switch)\b"#)
     private static let restricted = Rule(#"\b(?:if|unless|until|don't|do not|never (?!mind)|type|write|dictate|paste|quote|message saying|says|called|named|titled)\b"#, .caseInsensitive)
     static func revised(_ text: String) -> String? {
         guard let match = restart.all(text).last, !text.contains(where: { "\"“”‘`|\n".contains($0) }) else { return nil }

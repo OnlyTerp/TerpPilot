@@ -524,7 +524,10 @@ public final class Pilot: @unchecked Sendable {
         var request = goal
         if direct, !guest, !more, fix == nil, marked == nil, let replacement = Reflexes.revised(goal) {
             if quick { return nil }
-            if FrontCommand.heard(replacement, desktop.current()) != nil || Project.job(replacement) != nil {
+            let local = Knacks.asked(replacement)
+            if FrontCommand.heard(replacement, desktop.current()) != nil || Project.job(replacement) != nil ||
+                local?["do"] == "place" || local?["do"] == "browse" && local?["act"] == "count tabs" ||
+                local?["do"] == "notes" && local?["how"] == "new" {
                 request = replacement
             }
         }

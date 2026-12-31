@@ -23,6 +23,15 @@ import Testing
         #expect(s.did == ["menu Shell/New Tab"] && s.rows.last?.selected == true)
     }
 
+    @Test func aCorrectionCannotCloseTabsBeforeCountingThem() async {
+        let s = Fake([Row(id: 1, kind: .tab, label: "News", selected: true), Row(id: 2, kind: .tab, label: "Search")])
+        s.isBrowser = true; s.bundle = "com.apple.Safari"; s.app = "Safari"; s.url = "https://example.org/"
+        let (p, brain) = pilot(Desk(s), [], MacServices(store: temporary(), practice: true))
+        let reply = await p.run("Close all tabs, forget that, count the open tabs in this browser window.", direct: true)
+        #expect(brain.asked.isEmpty && s.did.isEmpty)
+        #expect(reply?.say.contains("2") == true && s.rows.count == 2)
+    }
+
     @Test func onlyBuildNotRunOrArchive() async {
         for consent in [false, true] {
             let s = Fake([])
