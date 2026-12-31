@@ -126,6 +126,7 @@ class Plans(unittest.TestCase):
         self.assertTrue(any('40 levels' in m for m in plan.misses))
         made = gamebuild.Made(plan, left=list(plan.misses))
         self.assertRegex(gamebuild.message(made), 'Not in it: .*40 levels')
+        self.assertNotIn('I won', gamebuild.message(made))
 
     def test_text_from_outside_stays_text(self):
         evil = '"\n[node name="X" type="Node"]\nscript = ExtResource("1")\n'
@@ -300,9 +301,10 @@ class Craft(unittest.TestCase):
         made = self.craft(lambda files, plan: proof(plan), ask=lambda text, picture=None: reader(text))
         self.assertFalse(made.left)
         said = gamebuild.message(made)
-        self.assertIn('Acorn Run is ready', said)
-        self.assertIn('hedgehogs', said)
-        self.assertNotIn('Not ', said)
+        self.assertIn('collect acorns', said)
+        self.assertIn('avoid hedgehogs', said)
+        self.assertIn('I won, lost and tried again.', said)
+        self.assertNotIn('Not in it:', said)
 
     def test_a_piece_that_is_never_seen_is_taken_out_and_named(self):
         def trial(files, plan):
@@ -312,7 +314,7 @@ class Craft(unittest.TestCase):
         made = self.craft(trial, ask=lambda text, picture=None: reader(text))        # even a reader who says yes to all of it
         self.assertNotIn('spikes', [t['name'] for t in made.plan['things']])
         self.assertEqual(made.left, ['avoids spikes'])
-        self.assertRegex(gamebuild.message(made), r'You can play Acorn Run: .*\. Not in it: spikes\.')
+        self.assertIn('Not in it: spikes.', gamebuild.message(made))
 
     def test_what_his_words_bring_back_does_not_go_on_for_ever(self):
         """Shooting comes from his sentence, the test never sees a shot, and taking it out of the form changes nothing."""
@@ -349,7 +351,7 @@ class Craft(unittest.TestCase):
         self.assertIn('Q key', said)
         made.proof['seen']['extra'] = {'OtherRule': 1}
         self.assertNotIn('Q key', gamebuild.message(made))
-        self.assertIn('could not verify: a grappling hook', gamebuild.message(made))
+        self.assertRegex(gamebuild.message(made), r'could not verify: [^.]*a grappling hook')
 
     def test_a_new_rule_counts_only_when_it_was_seen_and_judged(self):
         code = json.dumps(dict(name='grappling hook', key='Q', how='Q pulls you up', code=Rules.GOOD))
@@ -429,7 +431,7 @@ class Voice(unittest.TestCase):
     def test_built_changed_and_taken_back(self):
         self.yes = True
         said = self.part.serve(self.order(WISH), self.window)
-        self.assertIn('Acorn Run is ready', said)
+        self.assertIn('You can play Acorn Run', said)
         self.assertIn('in the folder AcornRun', said)
         self.assertEqual(self.ran, ['res://AcornRun/AcornRun.tscn'])        # one yes, and it runs in his editor
         self.assertEqual(len(self.cards), 1)
@@ -480,7 +482,7 @@ class Voice(unittest.TestCase):
             said = self.part.serve(self.order(WISH), self.window)
         self.assertIn('pictures', said)
         self.assertNotIn('ready', said)
-        self.assertIn('played it through', said)
+        self.assertIn('I won', said)
         self.assertEqual(passes, [False, True, True])
         self.assertEqual(self.ran, ['res://AcornRun/AcornRun.tscn'])
         self.assertTrue((self.root / 'AcornRun/AcornRun.tscn').is_file())
@@ -637,12 +639,28 @@ class Seen(unittest.TestCase):
             self.assertTrue(gameseen.same(his, gone), his)
         self.assertFalse(gameseen.same('jumps over logs', 'frogs'))
 
-    def test_ready_is_said_only_of_what_was_seen(self):
-        some = lambda *states: [gameseen.Want(f'thing {i}', f'thing {i}', s) for i, s in enumerate(states)]
-        self.assertIn('is ready', gameseen.told('X', some('yes', 'yes')))
-        for states in (('yes', 'no'), ('yes', 'open'), ('open',)):
-            self.assertNotIn('ready', gameseen.told('X', some(*states)))
-        self.assertEqual(gameseen.told('X', some('yes', 'no')), 'You can play X: thing 0. Not in it: thing 1.')
+    def test_only_the_running_game_can_name_a_rule(self):
+        words = 'frog catches drops with its tongue'
+        plan = gameplan.compile({'kind': 'falling things', 'hero': {'name': 'frog'}, 'things': [
+            {'is': 'pickup', 'name': 'drop'}, {'is': 'hazard', 'name': 'hail'}]}, words)
+        p = proof(plan)
+        p['seen'] = {'take': {'drop': 4}, 'hurt': {'hail': 1}, 'win': {'': 1}}
+        for verdict in ('yes', 'no'):
+            reply = json.dumps({'seen': [dict(n=1, line=2, shows='the tongue catches drops', verdict=verdict)]})
+            got = gameseen.look(words, [gameseen.Want(words, words)], plan, p, lambda *_: reply)
+            for change in (True, False):
+                said = gamebuild.message(gamebuild.Made(plan, proof=p, wanted=got, change=change))
+                self.assertIn('collect drops', said)
+                self.assertIn('avoid hail', said)
+                self.assertIn('I won.', said)
+                self.assertNotIn('lost', said)
+                self.assertNotIn('ready', said)
+                self.assertNotIn('I saw all', said)
+                self.assertNotIn('Not in it:', said)
+                self.assertNotIn('tongue', said.split('could not verify')[0])
+                self.assertIn('could not verify', said)
+        del p['seen']['take']
+        self.assertNotIn('collect drops', gamebuild.message(gamebuild.Made(plan, proof=p)))
 
     def test_the_reader_hears_what_happened_and_not_what_was_promised(self):
         plan = gameplan.compile({'kind': 'platformer', 'title': 'Ghost Tide', 'things': [{'is': 'friend', 'name': 'owl', 'says': 'The tide rises!'}], 'extras': {'faster_every': 20, 'story': 'A tide rises.'}}, 'x')
@@ -693,7 +711,7 @@ class Seen(unittest.TestCase):
             said = gamebuild.message(made)
             self.assertNotIn('no picture for scout', said.casefold())
             self.assertEqual('no picture for ' + animal in said, substitute)
-            self.assertEqual('I saw all of it' in said, not substitute)
+            self.assertNotIn('I saw all of it', said)
 
     def test_a_figure_and_its_deed_are_two_different_questions(self):
         race = gameplan.compile({'kind': 'racing', 'hero': {'name': 'parrot', 'with': {'name': 'glider', 'how': 'rides'}},

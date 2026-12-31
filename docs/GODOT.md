@@ -29,7 +29,7 @@ Then change it, also while the game runs in front: “Make it faster.” “More
 
 Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors, a shop, things to do like feeding or mining, a minimap, a hint key, a fuel gauge, rain or snow, day and night, a stopwatch, a high score list, a hat for the hero, a tide or lava that rises, fog that thins as you walk, a ghost of your best time, a pet that comes along, slimes that wander at random, a dungeon with twelve rooms, or a town that grows while you click. Every game has a title screen, settings, pause, sounds and music.
 
-**It tells you what became of everything you named.** “You can play Pirate Cat: parrot, ship masts, coins. Not in it: the grappling hook.” It says “ready” only when each thing you named was seen in the test, doing what you said. A name or a line of text on the screen does not count. If one thing could not be settled, it says “not sure”. If it cannot make out your wish at all, it builds nothing and asks for it again, instead of making some other game. For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
+**It tells you what it played.** “You can play Pirate Cat: collect coins, avoid crabs, 2 levels. Not in it: the grappling hook.” A picture alone cannot prove a rule. If the test cannot settle part of your wish, you hear “I could not verify” and the part in question. If it cannot make out your wish at all, it builds nothing and asks for it again, instead of making some other game. For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it ran in the test.
 
 **Good to know**
 

@@ -24,6 +24,7 @@ class Want:
     state: str = OPEN
     proof: str = ''         # the second or the picture that shows it
     shaky: bool = False     # the reader said yes, and in the same breath that something of it is not there
+    certain: bool = False   # established locally, never by the picture reader
 
 
 # ---- his sentence, cut -------------------------------------------------------------------------
@@ -403,9 +404,9 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
     for w in wanted:
         # What was drawn and what happened is known here. Nobody is asked about that, and nobody can doubt it
         if line := '' if change else gamesure.proven(w.words, plan, proof):
-            w.state, w.proof = YES, line
+            w.state, w.proof, w.certain = YES, line, True
         elif any(same(w.words, m) for m in missing):
-            w.state, w.proof = NO, 'taken out'
+            w.state, w.proof, w.certain = NO, 'taken out', True
         elif impossible(w.words, proof):
             w.state, w.proof = NO, 'it never happened in the test'
         else:
@@ -450,19 +451,43 @@ def listed(names):
     return ', '.join(names)
 
 
-def told(title, wanted, extra=(), change=False, substitutes=(), no_pictures=False):
-    """What he hears. "Ready" only when all he named was seen."""
-    has = lambda state: [w.name for w in wanted if w.state == state]
-    out = [*dict.fromkeys([*has(NO), *extra])]
-    if change:
-        return ' '.join(f'{what}: {listed(names)}.' for what, names in ((f'{title}, changed', has(YES)), ('Not done', out), ('Not sure', has(OPEN))) if names) + (' I did not see that in the test.' if has(OPEN) else '')
-    if not out and not has(OPEN) and not substitutes and not no_pictures:
-        return f'{title} is ready' + (f': {listed(has(YES))}. I saw all of it in the test.' if wanted else '.')
-    text = f'You can play {title}' + (f': {listed(has(YES))}.' if has(YES) else '.')
+def played(plan, seen):
+    """A rule needs both the right role in the scene and the event for that same object."""
+    rules = []
+    for thing in plan['things']:
+        name, role = thing['name'], thing['role']
+        if role == 'pickup' and seen.get('take', {}).get(name):
+            action = 'collect'
+        elif role in ('hazard', 'foe', 'boss') and seen.get('hurt', {}).get(name):
+            action = 'avoid'
+        elif role in ('foe', 'boss') and seen.get('beat', {}).get(name):
+            action = 'beat'
+        else:
+            continue
+        what = name if name in ('hail', 'water', 'lava', 'rain', 'snow', 'fish', 'sheep', 'fruit', 'honey', 'bread', 'gold') else gameplan.many(name)
+        rules.append(f'{action} {what}')
+    for item in plan.parts.get('shop', ()):
+        if seen.get('buy', {}).get(item['name']):
+            rules.append('buy ' + gameplan.many(item['name']))
+    if not rules:
+        for event, action in (('lap', 'finish laps'), ('solved', 'solve the puzzle'), ('fire', 'shoot'), ('jump', 'jump'), ('click', 'click')):
+            if seen.get(event):
+                rules.append(action)
+                break
+    rules.append(gameplan.some(plan['levels'], 'level'))
+    return rules
+
+
+def told(title, wanted, extra=(), change=False, substitutes=(), rules=()):
+    """The reader can narrow a doubt, never certify a rule or declare it missing."""
+    out = [w.name for w in wanted if w.certain and w.state == NO]
+    out.extend(extra)
+    unsure = [w.name for w in wanted if not w.certain and w.words not in out and w.name not in out]
+    text = f'You can play {title}' + (f': {listed(rules)}.' if rules else '.')
     for name, look in substitutes:
         text += f' I had no picture for {name}, so you see {gameplan.many(look)} there.'
     if out:
-        text += f' Not in it: {listed(out)}.'
-    if has(OPEN):
-        text += f' I could not verify: {listed(has(OPEN))}.'
+        text += (' Not done: ' if change else ' Not in it: ') + listed(out) + '.'
+    if unsure:
+        text += f' I could not verify: {listed(unsure)}.'
     return text

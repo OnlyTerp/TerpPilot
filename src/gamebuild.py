@@ -432,9 +432,10 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
     first(made)
     if plain:                               # every word of it was understood here, and each piece was seen in the test
         # A change that left the game as it was is none
-        moved = not was or made.plan.facts != was.facts or made.plan['title'] != was['title']
+        moved = not was or made.plan != was
         for w in wanted:
             w.state = gameseen.NO if not moved or any(gameseen.same(w.words, g) for g in gone) else gameseen.YES
+            w.certain = True
         made.wanted = wanted
     else:
         built = [wish for wish, _ in made.new]
@@ -446,17 +447,19 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
 
 
 def message(made):
-    """What he hears: what is in it, what is not, and what nobody saw. "Ready" only when all he named was seen."""
+    """Only the actual playthrough can establish what worked."""
     plan = made.plan
-    n = plan['levels']
-    done = f'I played it through, ' + (f'all {n} levels.' if n > 1 else 'from the title to the end.')
+    events = made.proof.get('seen', {})
+    if not events.get('win'):
+        return 'I could not verify a win.' + (f' Not in it: {gameseen.listed(made.left)}.' if made.left else '')
+    done = 'I won, lost and tried again.' if events.get('lost') and events.get('retry') else 'I won.'
     wanted, new = made.wanted, ''
     if made.new:
         # done() reports the actual scene node. A different rule's event, or the writer's description, proves nothing.
         nodes = re.findall(r'(?m)^\[node name="([^"]+)" parent="Extras" ', made.files[plan['folder'] + '.tscn'])
         seen = made.proof['seen'].get('extra', {})
         for i, (wish, key) in enumerate(made.new):
-            if any(w.state == gameseen.NO and gameseen.same(wish, w.words) for w in wanted):
+            if any(w.certain and w.state == gameseen.NO and gameseen.same(wish, w.words) for w in wanted):
                 continue
             if not seen.get(nodes[i]):
                 wanted = [w for w in wanted if w.words != wish] + [gameseen.Want(wish, wish)]
@@ -467,9 +470,9 @@ def message(made):
     # The game knows best what it draws. What has the figure of something else is said, whoever thought it looked right
     near = [] if made.change else gamesure.unlike([w.words for w in made.wanted], plan, made.proof)
     # Seeing the ducks does not mean the missing rescue was done.
-    more = [w for w in made.left if not any(w == x.words or x.state != gameseen.YES and gameseen.same(w, x.words) for x in wanted)]
+    more = [w for w in made.left if not any(x.certain and x.state == gameseen.NO and gameseen.same(w, x.words) for x in wanted)]
     missed = made.proof.get('no_pictures', False)
-    told = gameseen.told(plan['title'], wanted, more, made.change, near, missed)
+    told = gameseen.told(plan['title'], wanted, more, made.change, near, gameseen.played(plan, events))
     return f'{told} {done}{new}' + (' I couldn’t check the pictures.' if missed else '')
 
 
