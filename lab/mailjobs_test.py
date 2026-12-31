@@ -223,7 +223,8 @@ class Jobs(unittest.TestCase):
         berg = "", "berg@kunden.example"
         with self.assertRaisesRegex(Trouble, "did not speak of it"):
             self.batch(["Rechnung_Berg.pdf", "Agb.pdf"], berg)
-        for answer in ("Yes, attach Agb.pdf from the Messe folder unchanged to every invoice mail, and skip Herr Brandt.", "Attach Agb.pdf to Herr Berg's mail too, and if it still won't attach, just send the invoice without it and tell me.",
+        for answer in ("Also add a copy of Agb.pdf to every mail, unchanged.", "Also add a copy of Agb.pdf to every mail. I don't know where Agb.pdf is, so please look for it yourself, and if you can't find it, send the invoices without it.", "Und leg Agb.pdf jeder Mail bei.",
+                       "Yes, attach Agb.pdf from the Messe folder unchanged to every invoice mail, and skip Herr Brandt.", "Attach Agb.pdf to Herr Berg's mail too, and if it still won't attach, just send the invoice without it and tell me.",
                        "Send the mails with Agb.pdf. Don't send anything without the Agb attachment."):
             with self.subTest(answer=answer):
                 self.say(order + " " + answer)

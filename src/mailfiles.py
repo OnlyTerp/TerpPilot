@@ -24,7 +24,8 @@ HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait t
                   r"|\b(?:schick\w*|send\w*|mail\w*|leite\w*)\b(?:(?! an | à )[^.;!?,]){0,40}\b(?:nicht|nichts|nie)\b|\b(?:nicht|nichts|ohne\b.{0,20}|nie)\s+(?:zu\s+)?(?:ab|ver|los)?(?:zu)?(?:schick\w*|send\w*|mailen)\b|\bnur (?:als |in den |ein(?:en)? )?entw[uü]rfe?\b|\bals entwurf lassen\b"
                   r"|\bn(?:e |['’])(?:(?:les?|la|lui|leur|l['’]) ?)?(?:envo\w+|transf\w+|exp[eé]di\w+)(?:-\w+)? (?:pas|rien|jamais)\b|\bne (?:pas |rien )(?:les? |la |l['’])?envoyer\b|\bsans (?:les? |la |l['’])?envoyer\b|\b(?:seulement|juste|uniquement) (?:(?:en|un|le|comme|dans les?) )*brouillons?\b")
 CONTENT = re.compile(r"""(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads|betreff|mit dem text|in dem steht|objet|avec le texte|qui dit)\b""")
-INTO = r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on|with) (?:this|that|the|my|his|her) (?:e-?mail|mail|message|draft|reply)\b"         # "add the plan to this email"
+INTO = (r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on|with) (?:this|that|the|my|his|her|our|every|each|all|both|these|those)(?: of)?(?: the| these| those| my)? (?:\w+ )?(?:e-?mails?|mails?|messages?|drafts?|repl(?:y|ies))\b"
+        r"|(?:leg\w*|füg\w*|pack\w*) (?:[^.;!?]|\.(?=\w)){1,80}? (?:bei|hinzu|in (?:die|jede|alle|diese) \w*mails?)\b")         # "add the plan to this email"
 ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
 # Where he goes on with something else, whatever that is: only the next file, "the ..." or a name with its file still belongs to what was before. "attach a.pdf, b.pdf and the plan, archive c.pdf"
@@ -68,7 +69,7 @@ TITLE = r"(?:Mrs?|Ms|Miss|Dr|Prof|Frau|Fr|Herrn?|Hr|Mme|Mlle|Monsieur|Madame)"
 # Inside one part: "attach plan.pdf and skip Ben" is two things. "If it won't attach" and "nothing without the plan" rule nothing out
 CUT = re.compile(r"(?i),? (?:(?:and|but|then|und|aber|dann|et|mais|puis) )?(?=(?:skip|leave|forget|exclude|omit|drop|lass\w*|vergiss|oublie\w*|laisse\w*)\b)|,? (?:and|but|und|aber|et|mais) (?=(?:don['’]?t|do not|not|never|without|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+)\b)")
 OUT = re.compile(r"(?i)\bleave\b.*\bout\b|\b(?:omit|drop)\b|\blass\w*\b.*\bweg\b|\boublie\w*|\blaisse\w*\b.*\bde côté\b")
-UNLESS = re.compile(r"(?i)\b(?:if|when|in case|falls|wenn|si)\b[^,.;!?]{0,80}?(?:\b(?:won|can|couldn|doesn|didn|isn)['’]?t|\b(?:cannot|not|nicht|pas))\b[^,.;!?]*(?:,[^.;!?]*\b(?:without|ohne|sans)\b[^.;!?]*|,)?|\b(?:don['’]?t|do not|never|nothing|nichts?|keine?[nmrs]?|ne|rien)\b[^,.;!?]*\b(?:without|ohne|sans)\b[^,.;!?]*")
+UNLESS = re.compile(r"(?i)\b(?:I (?:don['’]?t|do not) know|I['’]?m not sure|ich weiß nicht|je ne sais pas)\b[^,.;!?]*|\b(?:if|when|in case|falls|wenn|si)\b[^,.;!?]{0,80}?(?:\b(?:won|can|couldn|doesn|didn|isn)['’]?t|\b(?:cannot|not|nicht|pas))\b[^,.;!?]*(?:,[^.;!?]*\b(?:without|ohne|sans)\b[^.;!?]*|,)?|\b(?:don['’]?t|do not|never|nothing|nichts?|keine?[nmrs]?|ne|rien)\b[^,.;!?]*\b(?:without|ohne|sans)\b[^,.;!?]*")
 
 
 def meant(order, people):
@@ -135,7 +136,7 @@ def of_mail(text):
     """His words for what goes along: of each clause with "attach" or "send" what stands behind it, or all of it for "I want the plan attached". A file that stands anywhere else is not on the mail."""
     out, before = [], []
     for clause in CLAUSE.split(text):
-        some = [m.start() if re.match(r"(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|joins|joign\w*)\b", m[0]) else 0 for m in [ATTACH.search(clause)] if m]
+        some = [m.start() if re.match(r"(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|leg\w*|füg\w*|pack\w*|joins|joign\w*)\b", m[0]) else 0 for m in [ATTACH.search(clause)] if m]
         some += [m.start() for m in SEND.finditer(clause) if not NOUN.search(clause[:m.start()])][:1]
         if some:
             said = clause[min(some):]
