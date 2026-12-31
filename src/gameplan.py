@@ -738,6 +738,8 @@ def walk(plan, frame, form, floor, misses):
     if shape == 'track':
         goal['kind'] = 'laps'
         goal['count'] = min(5, goal['count'] or 3) if plan.said_laps and goal['count'] else 3 if plan['levels'] == 1 else 2
+        if m := re.findall(rf'\b(\d+|{"|".join(list(NUMBERS)[1:])}) laps?\b', plan.said):
+            goal['count'] = min(9, max(1, int(m[-1]) if m[-1].isdigit() else NUMBERS[m[-1]]))
     if shape == 'pier':
         # What he fishes for is a thing to do, not one to pick up
         if not any(t.get('verb') == 'fish' for t in things):

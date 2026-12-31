@@ -334,7 +334,7 @@ For each of these:
 Answer with JSON only, one entry for each of the {len(wanted)}, in their order: {{"seen":[{{"n":1,"words":"the person's words, copied","line":12,"picture":"","shows":"what that line or picture shows, in a few words","does":true,"verdict":"yes","missing":""}}]}} ("missing": only with "no", those of the person's words, copied, that are not true; "does": do the person's words say that it does something?)''', n
 
 
-def verdicts(answer, wanted, many, pictures, lines=()):
+def verdicts(answer, wanted, many, pictures, lines=(), compared=False):
     """Puts what the reader found on the wants. A yes without a line that exists, or a deed that only a picture shows, stays open."""
     rows = {}
     bare = lambda text: ' '.join(re.findall(r'\w+', str(text).casefold()))
@@ -358,9 +358,9 @@ def verdicts(answer, wanted, many, pictures, lines=()):
             gone = gameplan.line(r.get('missing'), 80).strip(' .,"')
             if len(gone) > 3 and re.search(rf'(?<!\w){re.escape(gone.casefold())}(?!\w)', w.words.casefold()):
                 w.name = short(gone)
-        elif said == 'yes' and (line or shot and (r.get('does') is not True or plain(w.words))):
+        elif said == 'yes' and (line or compared and r.get('shows') or shot and (r.get('does') is not True or plain(w.words))):
             when = re.match(r'([\d.]+) s:', lines[line - 1]) if line and len(lines) >= line else None
-            w.state, w.proof = YES, (f'{when[1]} s' if when else f'line {line}' if line else f'picture {shot}') + ': ' + gameplan.line(r.get('shows'), 120)
+            w.state, w.proof = YES, (f'{when[1]} s' if when else f'line {line}' if line else f'picture {shot}' if shot else 'compared with before') + ': ' + gameplan.line(r.get('shows'), 120)
     return wanted
 
 
@@ -415,7 +415,7 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
         if some:
             text, many = prompt(order, some, plan, proof, bool(picture), change, second, before)
             try:
-                verdicts(ask(text, picture), some, many, bool(picture), lines)
+                verdicts(ask(text, picture), some, many, bool(picture), lines, change and bool(before))
             except (ValueError, RuntimeError, OSError):
                 pass                        # nobody answers, or nothing that can be read: these stay open
     for w in left:

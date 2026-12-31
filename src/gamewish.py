@@ -179,7 +179,7 @@ def adjust_one(form, text):
             if tint := gamelooks.color(called.split()[0], ''):
                 rows[0]['color'] = tint
             return new
-    if m := re.fullmatch(r'(?:make )?(?:it|the game|this) (?:is )?(?:too )?(harder|easier|hard|easy|more difficult|less difficult|difficult)', words):
+    if m := re.fullmatch(r'(?:make )?(?:it|the game|this) (?:is )?(?:too )?(?:a (?:bit|little|lot) |much |way )?(harder|easier|hard|easy|more difficult|less difficult|difficult)', words):
         harder = m[1] in ('harder', 'more difficult') or 'too easy' in words
         foes = [t for t in things if t.get('is') == 'enemy']
         if not foes:
