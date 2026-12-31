@@ -3689,6 +3689,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
+        launched = time.time()                  # a fast process may already exist by the time start() returns
         try:
             start()
         except (OSError, page.comtypes.COMError) as e:
@@ -3746,7 +3747,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 opening.target = hit[0], hit[1]
             return bool(opening.target)
         was_open = not app and any(shows(path, x[2], x[3]) for x in was)
-        coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
+        idle = False
         until(take, 2.5, .08)
         if not opening.target and not was_open:
             # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
@@ -3761,10 +3762,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)
-        while not opening.target and coming():
+        while not opening.target and not was_open and time.time() < since + SLOW:
+            if not self.host.desktop.starting(launched):
+                idle = not program and not opening.folder
+                break
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
-            pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
+            pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening, idle=idle)
         if not opening.target:
             return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 

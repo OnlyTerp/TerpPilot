@@ -521,6 +521,78 @@ class Slow(ledger_test.Lab):
         titles.start()
         self.addCleanup(titles.stop)
 
+    def test_a_quiet_look_during_a_job_is_not_a_minute_of_polling(self):
+        for request, patient in ((BUILD, False), ("Wait until the upload finishes, then " + BUILD, True)):
+            clock, asked = ledger_test.Fast(), []
+            clock.perf_counter = clock.monotonic
+            def plan(text, p):
+                asked.append(clock.monotonic())
+                return [dict(do="look", wait=True)] if len(asked) == 1 else [dict(do="fail", say="Not available.")]
+            w = Form(fields=FIELDS)
+            p = self.start(w, plan)
+            with patch.object(pilot, "time", clock), patch.object(pilot.horizon, "time", clock):
+                self.say(p, request, w)
+            self.assertFalse(w.sets or w.sent)
+            elapsed = asked[1] - asked[0]
+            if patient:
+                self.assertGreaterEqual(elapsed, 60)
+            else:
+                self.assertLess(elapsed, 2)
+
+    def test_a_busy_window_still_waits_for_the_result(self):
+        clock, asked, w = ledger_test.Fast(), [], Form(fields=FIELDS)
+        clock.perf_counter = clock.monotonic
+        label = w.rows[max(w.rows)]
+        label["label"] = "Exporting 20%"
+        def read():
+            if asked and clock.monotonic() - asked[0] >= 12:
+                label["label"] = "Export finished"
+            return w
+        def plan(text, p):
+            asked.append(clock.monotonic())
+            return [dict(do="look", wait=True)] if len(asked) == 1 else [dict(do="fail", say="Not available.")]
+        w.read = read
+        p = self.start(w, plan)
+        with patch.object(pilot, "time", clock), patch.object(pilot.horizon, "time", clock):
+            self.say(p, BUILD, w)
+        self.assertTrue(12 <= asked[1] - asked[0] < 15)
+        self.assertIn("Export finished", p.brain.prompts[1])
+
+    def test_a_file_that_finished_starting_gets_one_last_check_not_a_second_timeout(self):
+        import system
+        clock = ledger_test.Fast()
+        clock.perf_counter = clock.monotonic
+        for updating in (False, True):
+            p = self.start(Form(fields=FIELDS), lambda text, p: [])
+            p.goal = BUILD
+            s = system.System.__new__(system.System)
+            s.windows, s.host = lambda: [], p.host
+            p.host.terppilot, p.host.desktop = p, self.desk
+            self.desk.starting = lambda since: False
+            begin = clock.monotonic()
+            target = Form(title="parts.txt - Notepad", fields=FIELDS)
+            def windows(*a):
+                if not updating:
+                    return []
+                if clock.monotonic() - begin < 40:
+                    return [dict(window_id=3, pid=7, app_name="Office.exe", title="Office Updater")]
+                return [dict(window_id=4, pid=8, app_name="notepad.exe", title=target.title)]
+            self.desk.windows, self.desk.front_of = windows, lambda x: target
+            with patch.object(pilot, "time", clock), patch.object(system, "time", clock), \
+                    patch.object(system.os, "startfile") as launch, patch.object(system, "starts", return_value=False), \
+                    patch.object(system, "registered", return_value=""), patch.object(system, "born", return_value=[]), \
+                    patch.object(system.terminal, "owner", return_value=8), patch.object(system.native.u, "IsWindow", return_value=True), \
+                    patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"):
+                s.open("parts.txt")
+                told = p.arrives(self.desk, lambda: False, lambda text: None)
+            launch.assert_called_once_with("parts.txt")
+            if updating:
+                self.assertIs(p.window, target)
+                self.assertIn("is open now", told)
+            else:
+                self.assertIn("has not come up", told)
+                self.assertLess(clock.monotonic() - begin, 10)
+
     def test_a_matching_process_can_still_be_loading_a_file(self):
         import system
         with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \

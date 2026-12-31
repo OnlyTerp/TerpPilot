@@ -1962,6 +1962,13 @@ def open_lines(words):
 
 VAIN = 90                                       # seconds that a job may wait in all while nothing changes, if he did not ask it to wait
 PATIENT = re.compile(r"\b(?:wait|until|till|when|whenever|once|as soon as|after|keep|watch|monitor|let me know|tell me if)\b", re.I)
+
+
+def idle_job(goal):
+    """A long job with no request to wait. A repetition count is not a time condition."""
+    return onejob.several(goal) and not PATIENT.search(re.sub(r"(?i)\bonce\s+(?=and\b|then\b)", "", goal)) and not horizon.watching(goal)
+
+
 WRITES = re.compile(r"\b(?:put|write|enter|type|paste|copy|add|save|fill|change|update|move|send|reply|answer (?:it|them|the))\b", re.I)
 
 
@@ -8284,6 +8291,9 @@ class TerpPilot:
                 pending = pending_press()
                 waits, looked_at, since = quiet and not pending and (ending or {}).get("wait") is True and not horizon.waiting(self.window, False), horizon.scene(self.window, True), time.monotonic()
                 shut = self.missing(goal, was_open, now_open := titles()) if waits else []
+                # A planner's wait alone is not evidence of work in flight. Take the
+                # ordinary fresh look; still() keeps its full budget for live progress.
+                refresh = waits and local and not shut and idle_job(goal) and not any(STARTS.search(t) for t in now_open.values())
                 gone_for = lambda: finish("fail", (f"{' and '.join(json.dumps(x, ensure_ascii=False) for x in shut or told_closed)} is closed, so I cannot go on. " if shut or told_closed else f"I waited {round(vain)} seconds and nothing changed, so I stopped. ")
                                           + ("What I did before that stays." if self.steps else "Nothing was changed."))
                 if shut and shut == told_closed:
@@ -8297,7 +8307,7 @@ class TerpPilot:
                     if observer is None:
                         observer = horizon.Progress(self.window, goal)
                     view = observer.still(self.window, cancelled_wait, look,
-                                          (ending or {}).get("wait") is True or game and observer.idle, game,
+                                          not refresh and ((ending or {}).get("wait") is True or game and observer.idle), game,
                                           wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60)
                     if view is None:
                         return finish("stopped", "")
@@ -8317,6 +8327,8 @@ class TerpPilot:
                         vain, vainly = vain + time.monotonic() - since, vainly + waits
                         if not patient and (vainly > 1 or vain >= VAIN):
                             return gone_for()
+                        if refresh:
+                            view += "\nThe window still looks the same and shows no progress. Check the result directly, not by waiting again. Never repeat an uncertain action."
                 if game and not game.launching:
                     # A narrow layout can briefly put a history panel where
                     # the board was. Wait locally, never play on that panel.
@@ -9489,6 +9501,7 @@ class TerpPilot:
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
         a, spoke, busy = self.awaited, False, self.awaited["at"]
         opening = a.get("opening")
+        idle = a.get("idle") and idle_job(self.goal)
         while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
             if stopped():
                 raise Halt()
@@ -9524,7 +9537,12 @@ class TerpPilot:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")
             if any(STARTS.search(t) for t in [*(t for _, _, t in native.titles()), *(x["title"] for x in desktop.windows())]):
-                busy = time.monotonic()
+                busy, idle = time.monotonic(), False
+            elif idle:
+                # System.open already watched the launch through to inactivity.
+                # This last pass found neither the document nor a startup window.
+                self.awaited = None
+                return f"{a['name']} has not come up. No startup activity is visible. Check the open windows or read the file directly; do not open it twice."
             time.sleep(.25)
         self.awaited = None
         took = round(time.monotonic() - a["at"])
