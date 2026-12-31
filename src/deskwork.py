@@ -377,7 +377,7 @@ def keep(text, buttons, ext):
     text = ' '.join(text.casefold().split())
     if not ext or re.search(r'\b(?:overwrite|replace|password|security|macro[s]?|trust|permission|read.only|already exists|enable)\b', text):
         return None
-    labels = [b.replace('&', '').casefold().strip() for b in buttons]
+    labels = [b.replace('&', '').casefold().strip(' !') for b in buttons]
     if 'format' not in text or not re.search(r'non-standard|may (?:lose|contain)|cannot be saved|not (?:be )?supported|keep (?:using )?(?:the |this )?current|compatibility', text):
         return None
     choices = {'keep current format', 'keep existing format', 'use current format', 'keep this format'}

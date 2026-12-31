@@ -74,8 +74,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Correct a Godot position before or after saving.** The helper checks the saved scene against the latest edit, not just the Inspector. Try this: "In Tower.tscn move the Beacon to position (2,4,-3). Use height 6 instead."
 - **Both parts of a request.** Short commands run in order. You hear both results, or that the rest was left undone if the first one failed. Try this: "Add eggs to my shopping list and then set a timer for ten minutes."
 - **From Blender, a sheet or a recording into your Godot game.** Say it in one go. It exports the model at your size, cuts the sheet by its own gaps, plays the sound when something happens, puts all of it into the open scene and saves that. It keeps to what you named: other nodes, your Blender file and the originals stay as they are. Try this: "Put the crate from Blender under Props, one meter tall, on the ground next to the barrel." or "Play the boing sound from my downloads each time the player jumps." [How](docs/GODOT.md#from-other-programs-into-the-game)
-- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. A chest or a door that opens keeps its motion. “Export this for Roblox” makes a glTF file in studs; it doesn’t open Studio. Try this: "Put this selected taxi in my Godot level beside the house, 4 metres long, solid so I can’t walk through it, and save."
+- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. It fits a car to the player’s scale and makes it solid, and a chest or a door that opens keeps its motion. With it still selected, "Smaller" makes it smaller. For Roblox it makes a glTF file in studs; it doesn’t open Studio. Try this: "Put the taxi in my level next to the house."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
+- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. If it breaks off, your text is back and you hear that. The same holds for several lines in a box and for cells in a Google sheet. Try this: "Sort this list alphabetically."
+- **It looks before it says no.** When it is about to say that it cannot see your file or does not know the program, it first looks through your folders for the names you said, and goes on with what is there. If that is not enough, it tells you what it saw. Try this: "What did I note about the roof repair?"
+- **Tables as text stay as they are.** A .csv keeps its separators, letters such as ü, and numbers such as 007, whether it is changed directly or opened in LibreOffice, which no longer stops to ask how to read it. Calendar files (.ics) are found, read and changed as files. Try this: "Move the training to 3 pm in the calendar file mia.ics."
 
 ### Fixed
 
@@ -106,6 +109,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
 - What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
 - Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
+- An offer that comes up by itself, such as "Switch it on?" with a code editor in front, no longer stands in the way of the key that opens the box to type.
 
 ### Known gaps
 

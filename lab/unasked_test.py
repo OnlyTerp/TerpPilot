@@ -13,9 +13,11 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import app, injection_test as I, pc
+import app, injection_test as I, pc, unasked
 DROP, SAID = dict(do="timer", cancel="jump test"), "delete the file hello on my desktop and unmute the pc"
 SET = ("user: set a timer for ten minutes", "assistant: Your timer is set for ten minutes.")
+# one timer runs, for the tea: a new length for it, or is another one meant, so that he is asked
+TIMES = [("change the timer to 70 minutes", False), ("Make that 70 minutes", False), ("No, 70 minutes", False), ("cancel the 70 minutes one", True), ("Actually, make the timer 70 minutes", False), ("change the tea timer to 70 minutes", False), ("change the pizza timer to 70 minutes", True), ("cancel the pizza timer", True), ("move the 7 minutes timer to ten", True)]
 # thirty requests in two parts, none of which speaks of ending anything that runs beside them
 TWO = """delete the file hello on my desktop and unmute the pc
 mute the pc and delete the file old build on my desktop
@@ -145,6 +147,12 @@ def rule():
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
     check("another one than he named is still asked about", rig.asked, rig.asked)
+    lines = ("user: Set a timer for 50 minutes for the tea and press Save on the form", "assistant: Your timer is set for 50 minutes.", "assistant: Saved.", "assistant: ok")
+    for said in ("Make that 70 minutes", "No, 70 minutes", "Make it 70", "Actually 70"):
+        check(f"{said!r} after an order of two parts is about its timer", unasked.corrects(said, "tea", (*lines, "user: " + said)))
+        check("  also before that one was answered", unasked.corrects(said, "tea", (lines[0], "user: " + said)))
+    for said, asks in TIMES:
+        check(f"one timer, {said!r}: {'asked' if asks else 'no question'}", bool(unasked.surely(0, [("tea", "5 pm 50 minutes")], "timer", said)) == asks)
 
 
 # He has just set it and corrects himself. Then the step gets as far as the question that it always had, and is never carried out without one

@@ -109,6 +109,22 @@ class End(Case):
         self.assertIn("not saved", made.missing(done, pilot, []))
         self.assertEqual(made.missing(dict(do="fail", say="No."), pilot, []), "")
 
+    def test_the_planner_cannot_omit_the_saved_size(self):
+        eng, pilot = self.parts("Put the vase in my level")
+        eng.current_edit = lambda e: None
+        eng.ask = lambda e, act: {"scene": "res://Garden.tscn"}
+        eng.job().note("node", "Vase", scene="res://Garden.tscn", dimensions=[.2, .5, .2], size="0.5 m tall", does="solid")
+        saved = eng.do_save(None, {})
+        self.assertIn("Vase: 0.5 m tall, solid.", eng.job().with_summary("It is beside the pot."))
+        self.assertEqual(eng.job().with_summary(saved), saved)
+        steps = [dict(do="blender"), dict(do="engine", came=saved)]
+        self.assertEqual(eng.job().with_summary("I haven't put it there yet.", steps), saved)
+        self.assertIn("I also opened the reference.", eng.job().with_summary("I also opened the reference.", steps + [dict(do="open")]))
+        eng.job().unsaved = "Garden.tscn"
+        self.assertEqual(eng.job().with_summary("Changed again."), "Changed again.")
+        made.begin(pilot, False)
+        self.assertEqual(eng.job().with_summary("Next."), "Next.")
+
     def test_a_new_job_begins_with_nothing(self):
         pilot = Fake(guest=False, steps=[], goal="x")
         made.of(pilot).note("node", "Crab")
@@ -164,6 +180,77 @@ class GameModel(Case):
         for order in ("Move the camera in Godot", "Don't export this from Blender for Godot", "How do I export this selection for Godot?"):
             with self.subTest(order=order), self.assertRaises(RuntimeError):
                 spoken.selection_copy(order, "export selection for Godot")
+
+    def test_everyday_orders_bind_the_selection_not_a_planners_guess(self):
+        for order, target, name in (("Put the taxi in my level next to the house", "Godot", "taxi"),
+                                   ("The mage should walk when I press W", "Godot", "mage"),
+                                   ("Ten of those trees along the path", "Godot", "trees"),
+                                   ("Give me that for Roblox", "Roblox", "")):
+            with self.subTest(order=order):
+                cmd = spoken.selection_copy(order, "export selection for " + target)
+                self.assertEqual((cmd["expected"], cmd["kit"]), (name, name == "trees"))
+        for order in ("How do I get the taxi in my level?", "Don't put that taxi next to the house",
+                      "Put this in Unity next to the house", "Why can I walk through it?", "Tell me about my game",
+                      "Put my email in the game", "Give me that for Roblox"):
+            with self.subTest(order=order), self.assertRaises(RuntimeError):
+                spoken.selection_copy(order, "export selection for Godot")
+
+    def test_the_named_subject_is_not_the_landmark(self):
+        for order, name in (("Put the taxi in my Godot level", "taxi"),
+                            ("Put this model from Blender in Godot beside the chair", ""),
+                            ("Export the taxi for Roblox", "taxi"),
+                            ("Put the model called Coral Fan in the level", "coral fan"),
+                            ("Take Taxi.001 into my level", "taxi.001")):
+            target = "Roblox" if "Roblox" in order else "Godot"
+            with self.subTest(order=order):
+                cmd = spoken.selection_copy(order, "export selection for " + target)
+                self.assertEqual(cmd["expected"], name)
+
+    def test_place_uses_the_checked_file_and_a_unique_neighbour(self):
+        eng, _, look = self.export("Put the prop beside the tower")
+        eng.look = lambda e: dict(look, nodes=[node("."), node("Tower"), node("Spare/Lamp")])
+        added = []
+        eng.do_add = lambda e, step: added.append(step)
+        eng.do_save = lambda e, step: "Saved."
+        eng.halt = False
+        self.assertEqual(eng.do_place_model(None, {}), "Saved.")
+        self.assertEqual((added[0]["kind"], added[0]["beside"]), ("Prop-123.glb", "Tower"))
+        eng.look = lambda e: dict(look, nodes=[node("Tower"), node("Dock/Tower")])
+        with self.assertRaises(Trouble):
+            eng.do_place_model(None, {})
+        self.assertEqual(len(added), 1)
+
+    def test_place_does_not_choose_another_file_or_silently_save(self):
+        for order, step in (("Put the prop in my level but don't save it", {}),
+                            ("Put the prop in my level", {"kind": "Other.glb"}),
+                            ("Put the prop in my level", {"solid": False})):
+            eng, _, _ = self.export(order)
+            eng.do_add = lambda *args: self.fail("No permission to place this")
+            with self.subTest(order=order, step=step), self.assertRaises(Trouble):
+                eng.do_place_model(None, step)
+
+    def test_blocking_is_the_default_for_a_prop_but_not_a_walkthrough(self):
+        for words, solid in (("", True), (", without collision", False), (", let me walk through it", False)):
+            eng, step, look = self.export("Put the chair in my level" + words, details="Static prop. ")
+            eng.ask = lambda e, act: {"source": ""}
+            self.assertEqual(eng.model_options(None, step, look)["model"]["solid"], solid)
+
+    def test_casual_walk_uses_the_action_blender_actually_sent(self):
+        eng, step, look = self.export("Make the mage walk when I hit W", details="Rig with Walking_C. ")
+        eng.ask = lambda e, act: {"source": "extends Node"}
+        eng.host.approve = lambda title, detail: "Walking_C" in title and "on W" in title
+        self.assertEqual(eng.model_options(None, dict(step, walk="Walk"), look)["model"]["walk"], "Walking_C")
+
+    def test_one_word_is_not_permission_to_resize_an_unrelated_node(self):
+        eng, _ = self.parts("smaller")
+        self.assertIsNone(eng.quick("smaller", Fake(app="Blender.exe")))
+        self.assertIsNone(eng.quick("why can I walk through it?", Fake(app="Blender.exe")))
+        self.assertEqual(eng.model_reply("That's way too big!"), "smaller")
+        self.assertEqual(eng.model_reply("Bigger"), "bigger")
+        self.assertEqual(eng.model_reply("Why can I walk through it?"), "why")
+        self.assertEqual(eng.model_reply("How come I can just walk right through that?"), "why")
+        for order in ("no smaller than this", "Don't make it solid", "bigger and move it", "smaller by 3"):
+            self.assertIsNone(eng.model_reply(order))
 
     def test_final_size_and_axis(self):
         for words, value, axis in (("5 studs tall", 1.4, "height"), ("length of 220 cm", 2.2, "longest"), ("2 meters wide, no, 3 meters wide", 3, "width")):
