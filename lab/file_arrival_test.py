@@ -14,13 +14,17 @@ from here import ROOT, LAB
 sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
+import exactfile
 import fileproof
+import filework
 import mandate
+import media
 import pc
 import native
 import pickers
 import pilot
 import reflex
+import small
 import system
 import tidy
 
@@ -112,6 +116,132 @@ class Arrival(unittest.TestCase):
         goal = "Copy the most recent picture in this folder over to the desktop, whatever it's called."
         self.assertEqual(self.quick(goal)['status'], 'done')
         self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
+
+    def test_transfer_before_the_index_reaches_the_destination(self):
+        folder = self.desktop / 'Accounts' / 'Taxes'
+        folder.mkdir(parents=True)
+        self.r.L.order = self.r.L.spoken = 'Put pines.txt with my taxes'
+        self.s.do_file(dict(how='move', to='taxes'), self.w)
+        self.assertEqual((folder / self.file.name).read_bytes(), b'forest')
+        self.assertFalse(self.file.exists())
+
+    def test_a_missing_folder_is_not_a_completed_transfer(self):
+        reply = self.execute('Put pines.txt with my taxes', I.sys_('file', how='move', n=1, to='taxes'),
+                             dict(do='done', say='All done.'))
+        self.assertNotIn(reply['status'], ('answer', 'done'), reply)
+        self.assertIn('taxes', reply['say'].lower())
+        self.assertTrue(self.file.exists())
+
+    def test_a_stale_index_is_not_a_list_of_choices(self):
+        ghost = self.desktop / 'Backup'
+        self.s.files.dirs[str(ghost)] = []
+        here = self.source / 'Backup'
+        here.mkdir()
+        self.assertEqual(self.s.files.where('backup'), [here])
+        there = self.desktop / 'Projects' / 'Backup'
+        there.mkdir(parents=True)
+        with self.assertRaises(system.Trouble) as why:
+            self.s.files.where('backup')
+        self.assertIn(str(here), str(why.exception))
+        self.assertIn(str(there), str(why.exception))
+        self.assertNotIn(str(ghost), str(why.exception))
+
+    def indexed(self):
+        with patch.object(system.Files, 'warm', lambda *args: None):
+            files = system.Files(self.s.files.places, used=self.source / 'Recent')
+        self.addCleanup(files.close)
+        files.ask = lambda sql: []
+        for root in files.roots:
+            files.walk(root, root)
+            files.ready[root].set()
+        return files
+
+    def test_only_names_still_on_disk_are_offered(self):
+        other = self.desktop / self.file.name
+        other.write_bytes(b'other')
+        self.s.found = [str(self.file), str(other)]
+        other.unlink()
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Desktop'
+        self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual(other.read_bytes(), b'forest')
+
+    def test_a_partial_hit_cannot_hide_the_file_just_named(self):
+        (self.source / 'winter draft.txt').write_bytes(b'older')
+        self.s.files = self.indexed()
+        actual = self.source / 'winter.txt'
+        actual.write_bytes(b'new')
+        self.s.do_find({'words': 'winter', 'in': 'downloads'}, self.w)
+        self.assertEqual(self.s.found, [str(actual)])
+
+    def test_new_file_below_a_folder_listed_before_it_arrived(self):
+        files = self.indexed()
+        new = self.desktop / 'Pictures' / 'Winter' / 'cabin.txt'
+        new.parent.mkdir(parents=True)
+        new.write_bytes(b'new')
+        self.assertEqual(files.find('cabin', where='downloads', looking=True)[1], 0)
+        self.assertEqual([Path(p) for p, *_ in files.find('cabin', where='desktop', looking=True)[0]], [new])
+        self.assertEqual(files.where('winter'), [new.parent])
+
+    def test_the_front_project_and_cloud_are_searched_for_names_only(self):
+        files = self.indexed()
+        home = self.desktop.parent
+        front, project, cloud = (home / name for name in ('Open', 'Projects', 'OneDrive'))
+        files.nearby = lambda: ([front], [project], home, [cloud])
+        for root in (front, project, cloud):
+            folder = root / 'Clients' / ('April ' + root.name)
+            folder.mkdir(parents=True)
+            report = folder / (root.name + '.txt')
+            report.write_bytes(b'words inside')
+            self.assertEqual(files.where(folder.name), [folder])
+            self.assertEqual([Path(p) for p, *_ in files.find(report.name, looking=True)[0]], [report])
+        self.assertFalse(files.find('words inside', looking=True)[0])
+        self.assertFalse(files.find('OneDrive.txt', names_only=True)[0])
+
+    def test_a_sleeping_drive_does_not_hold_the_order(self):
+        entered, release = threading.Event(), threading.Event()
+        def stuck(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return []
+        try:
+            with patch.object(self.s.files, 'scan', stuck):
+                before = time.monotonic()
+                with self.assertRaisesRegex(pc.Unmatched, 'unlisted'):
+                    self.s.files.where('unlisted')
+                self.assertLess(time.monotonic() - before, 2)
+                self.assertTrue(entered.is_set())
+                self.assertEqual(self.s.files.where(str(self.desktop)), [self.desktop])
+        finally:
+            release.set()
+
+    def test_recheck_every_file_after_the_last_one_arrives(self):
+        second = self.source / 'second.txt'
+        second.write_bytes(b'second')
+        self.s.found = [str(self.file), str(second)]
+        carry = self.s.carry
+        def changed(a, b, *args, **kw):
+            result = carry(a, b, *args, **kw)
+            if Path(a) == second:
+                self.dest.write_bytes(b'x')
+            return result
+        with patch.object(self.s, 'carry', changed):
+            reply = self.execute('Copy both files to Desktop', I.sys_('file', how='copy', n=[1, 2], to='desktop'),
+                                 dict(do='done', say='All done.'))
+        self.assertEqual((self.desktop / second.name).read_bytes(), b'second')
+        self.assertNotIn(reply['status'], ('done', 'answer'), reply)
+        self.assertIn(self.file.name, reply['say'])
+
+    def test_two_copies_both_have_to_still_be_there_at_done(self):
+        host = self.r.host
+        job = host.terppilot
+        job.file_results = {}
+        one = self.desktop / 'first.txt'
+        two = self.desktop / 'second.txt'
+        for path in (one, two):
+            path.write_bytes(b'text')
+            fileproof.record(host, 'copy', [path], sizes=[4])
+        one.unlink()
+        self.assertIn(one.name, fileproof.missing(job, 'Copy both files to Desktop', self.w))
 
     def test_a_folder_in_another_one_is_found_by_both_names(self):
         for goal, how, there in (('Put a copy of pines.txt into the Guests folder on my desktop', 'copy', True), ('Move pines.txt from my downloads to the Winter folder on my desktop', 'move', False)):
@@ -359,6 +489,337 @@ class Arrival(unittest.TestCase):
         self.assertEqual((list(self.desktop.iterdir()), list((self.source / 'Desktop').iterdir())), ([], []))
         self.assertTrue(self.file.exists())
 
+    def test_a_number_in_the_middle_of_a_job_is_not_permission_to_copy_its_neighbour(self):
+        goal = 'In this form change the City to Rome, then copy Salt and Pepper.pdf to Desktop and add milk to my shopping list'
+        wanted, other = self.source / 'Salt and Pepper.pdf', self.source / 'Pepper.pdf'
+        wanted.write_bytes(b'right')
+        other.write_bytes(b'wrong')
+        self.s.found = [str(wanted), str(other)]
+        for n in (2, 'all'):
+            self.execute(goal, I.sys_('file', how='copy', to='Desktop', n=n))
+            self.assertEqual(list(self.desktop.iterdir()), [])
+        self.execute(goal, I.sys_('file', how='copy', to='Desktop', n=1))
+        self.assertEqual((self.desktop / wanted.name).read_bytes(), b'right')
+        self.assertFalse(self.r.asked)
+
+    def test_a_parent_in_the_spoken_folder_name_counts_before_the_index(self):
+        wrong, right = self.desktop / 'Taxes', self.desktop / 'Old' / 'Taxes'
+        wrong.mkdir()
+        right.mkdir(parents=True)
+        goal = 'Copy pines.txt to my old taxes'
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Taxes'))
+        self.assertFalse((wrong / self.file.name).exists())
+        self.assertFalse(self.r.asked)
+        self.r.host.approve = lambda *args: True
+        for indexed in (False, True):
+            if indexed:
+                self.s.files.dirs = {str(p): [] for p in (wrong, right, right.parent)}
+            with self.subTest(indexed=indexed):
+                self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old/Taxes'))
+                self.assertEqual((right / self.file.name).read_bytes(), b'forest')
+                (right / self.file.name).unlink()
+        exact = self.desktop / 'Old Taxes'
+        exact.mkdir()
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old/Taxes'))
+        self.assertFalse((right / self.file.name).exists())
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old Taxes'))
+        self.assertEqual((exact / self.file.name).read_bytes(), b'forest')
+
+    def test_a_copy_between_other_actions_cannot_end_at_the_clipboard(self):
+        self.s.clip.files = lambda paths: self.fail('A named transfer overwrote the clipboard')
+        for name in ('Cut and Paste', 'Back to School', 'Rock and Roll'):
+            target = self.desktop / name
+            target.mkdir()
+            goal = f'In this form change the City to Rome, then copy pines.txt to the {name} folder and add milk to my list'
+            with self.subTest(name=name):
+                self.execute(goal, I.sys_('file', how='copy', n=1), dict(do='done', say='Copied.'))
+                self.assertEqual((target / self.file.name).read_bytes(), b'forest')
+
+    def test_a_shorter_folder_is_not_the_destination_even_when_it_exists(self):
+        for name in ('Cut and Paste', 'Save and Close', 'Copy then Move', 'Draft and Send', 'Research and Save Notes', 'Back to School'):
+            short, whole = self.source / name.split()[0], self.source / name
+            for folder in (short, whole):
+                folder.mkdir()
+                self.s.files.dirs[str(folder)] = None
+            self.r.L.order = self.r.L.spoken = f'Copy pines.txt to the {name} folder'
+            with self.subTest(name=name), self.assertRaisesRegex(small.Which, name):
+                self.s.do_file(dict(how='copy', to=short.name), self.w)
+            self.assertFalse(list(short.iterdir()))
+            self.s.do_file(dict(how='copy', to=whole.name), self.w)
+            self.assertEqual((whole / 'pines.txt').read_bytes(), b'forest')
+
+    def test_shortened_paths_are_checked_at_the_parent_even_without_an_index(self):
+        short, whole = self.source / 'Cut', self.source / 'Cut and Paste'
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads/Cut and Paste'
+        step = I.sys_('file', how='copy', n=1, to='Downloads/Cut')
+        for state in ('neither', 'whole', 'both'):
+            if state == 'whole':
+                whole.mkdir()
+            if state == 'both':
+                short.mkdir()
+            with self.subTest(state=state):
+                reply = self.execute(self.r.L.order, step.copy())
+                self.assertFalse((short / self.file.name).exists())
+                self.assertEqual(short.exists(), state == 'both')
+                if state == 'both':
+                    self.assertEqual(reply['status'], 'ask', reply)
+                    self.assertIn(str(short), reply['say'])
+                    self.assertIn(str(whole), reply['say'])
+                if state == 'neither':
+                    self.assertNotIn('1. ', reply['say'])
+                self.assertFalse(self.r.asked)
+        whole.rmdir()
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads/Cut and set a timer for ten minutes'
+        self.s.do_file(step, self.w)
+        self.assertEqual((short / self.file.name).read_bytes(), b'forest')
+
+    def test_later_names_do_not_extend_an_earlier_destination(self):
+        other = self.source / 'Taxes'
+        other.mkdir()
+        self.s.files.dirs[str(other)] = []
+        for more in ('and open the Taxes folder', 'and make a new folder', 'because the Downloads folder is full'):
+            with self.subTest(more=more):
+                self.execute('Copy pines.txt to my desktop ' + more, I.sys_('file', how='copy', to='Desktop', n=1))
+                self.assertEqual(self.dest.read_bytes(), b'forest')
+                self.dest.unlink()
+        for target, first, second in [('Desktop and then to the Taxes folder', 'Desktop', 'Taxes'),
+                                      ('the Taxes folder and to my desktop', 'Taxes', 'Desktop')]:
+            with self.subTest(target=target):
+                self.execute('Copy pines.txt to ' + target, *(I.sys_('file', how='copy', to=t, n=1) for t in (first, second)))
+                for copy in (self.dest, other / self.file.name):
+                    self.assertEqual(copy.read_bytes(), b'forest')
+                    copy.unlink()
+
+    def test_a_second_file_inherits_the_verb_not_the_first_destination(self):
+        other = self.source / 'photo.jpg'
+        other.write_bytes(b'picture')
+        taxes = self.source / 'Taxes'
+        taxes.mkdir()
+        for more in ('put photo.jpg in the Taxes folder', 'the photo to the Taxes folder'):
+            goal = 'Move pines.txt to my desktop and ' + more
+            with self.subTest(more=more):
+                self.s.found = [str(self.file), str(other)]
+                self.execute(goal, I.sys_('file', how='move', to='Desktop', n=2))
+                self.assertTrue(other.exists())
+                self.assertFalse(self.r.asked)
+                reply = self.execute(goal, I.sys_('file', how='move', to='Taxes', n=2))
+                self.assertTrue((taxes / other.name).exists(), reply)
+                self.assertEqual((taxes / other.name).read_bytes(), b'picture')
+                (taxes / other.name).rename(other)
+                self.r.asked.clear()
+
+    def test_a_longer_name_in_another_action_is_not_the_source(self):
+        other = self.source / 'pines final.txt'
+        other.write_bytes(b'other')
+        self.execute('Copy pines to my desktop and open pines final', I.sys_('file', how='copy', to='Desktop', n=1))
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_an_unmatched_transfer_does_not_say_all_done(self):
+        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Downloads', n=1),
+                             dict(do='done', say='All done.'))
+        self.assertNotIn('All done', reply['say'])
+        self.assertFalse(self.dest.exists())
+
+    def test_only_a_folder_on_disk_can_make_more_words_another_choice(self):
+        for tail in ('because I need it for Ana', 'while I get coffee', 'real quick', 'as well', 'too'):
+            self.s.found = [str(self.file)]
+            with self.subTest(tail=tail):
+                self.execute(f'Copy pines.txt to my desktop {tail}', I.sys_('file', n=1, how='copy', to='Desktop'))
+                self.assertEqual(self.dest.read_bytes(), b'forest')
+                self.dest.unlink()
+        self.assertFalse(self.r.asked)
+
+    def test_a_shorter_word_at_the_end_is_not_the_full_stem(self):
+        for whole, short, order in (('Salt and Pepper', 'Pepper', 'Delete Salt and Pepper'),
+                                    ('report final', 'report', 'Delete the final report')):
+            file = self.source / f'{short}.txt'
+            file.write_text('keep')
+            (self.source / f'{whole}.txt').write_text('other')
+            self.s.found = [str(file)]
+            self.execute(order, I.sys_('file', n=1, how='delete'))
+            self.assertFalse(self.r.asked)
+            self.assertEqual(file.read_text(), 'keep')
+
+    def test_a_name_cannot_lose_its_last_words_even_when_the_index_is_empty(self):
+        for name in ('Reports 2026', 'Photos old', 'Clients A-M', 'Projects (new)'):
+            short = name.split()[0]
+            short_file = self.source / f'{short}.txt'
+            short_file.write_text('mine')
+            for target in (short, name):
+                (self.source / target).mkdir()
+            (self.source / f'{name}.txt').write_text('theirs')
+            with self.subTest(name=name):
+                self.s.found = [str(self.file)]
+                self.execute(f'Move pines.txt to Downloads/{name}, please', I.sys_('file', n=1, how='move', to=f'Downloads/{short}'))
+                self.assertEqual(self.file.read_bytes(), b'forest')
+                self.assertFalse(list((self.source / short).iterdir()))
+                self.s.found = [str(short_file)]
+                self.execute(f'Copy {name} to Desktop', I.sys_('file', n=1, how='copy', to='Desktop'))
+                self.assertFalse(list(self.desktop.iterdir()))
+                self.assertFalse(self.r.asked)
+
+    def test_namesakes_need_the_folder_before_the_first_action(self):
+        other = self.source / 'Archive' / self.file.name
+        other.parent.mkdir()
+        other.write_bytes(b'other')
+        self.s.found = [str(other), str(self.file)]
+        step = I.sys_('file', how='copy', n=1, to='desktop')
+        reply = self.execute('Copy pines to Desktop', step)
+        self.assertEqual(reply['status'], 'ask', reply)
+        for path in (other, self.file):
+            self.assertIn(str(path), reply['say'])
+        self.assertFalse(self.dest.exists())
+        self.execute('Copy pines from Downloads to Desktop', step)
+        self.assertFalse(self.dest.exists())
+        self.execute('Copy pines from Downloads to Desktop', dict(step, n=2))
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_choice_belongs_to_the_last_request_and_keeps_the_shown_order(self):
+        other = self.source / 'Archive' / self.file.name
+        other.parent.mkdir()
+        other.write_bytes(b'other')
+        old = self.source / 'earlier.txt'
+        old.write_bytes(b'old')
+        self.s.found = [str(old), str(self.file), str(other)]
+        host = self.r.host
+        with self.assertRaises(small.Which) as q:
+            fileproof.guard(host, 'delete', [other], order='Delete pines.txt')
+        self.assertIn(f'1. {self.file} or 2. {other}', str(q.exception))
+        order = 'The second one user: Move earlier.txt to Old user: Delete pines.txt user: Yes'
+        for wrong in (old, self.file):
+            with self.assertRaises(pc.Unmatched):
+                fileproof.guard(host, 'delete', [wrong], order=order)
+        fileproof.guard(host, 'delete', [other], order=order)
+        self.s.found = [str(other), str(old), str(self.file)]
+        with self.assertRaises(small.Which):
+            fileproof.guard(host, 'delete', [other], order=order)
+        other.write_bytes(b'new contents')
+        with self.assertRaises(pc.Unmatched):
+            fileproof.guard(host, 'delete', [other], order=order)
+
+    def test_description_constrains_open_delete_and_rename_before_their_cards(self):
+        other = self.source / 'June invoice.txt'
+        other.write_bytes(b'invoice')
+        self.s.found = [str(self.file), str(other)]
+        with patch.object(self.s, 'open') as opened:
+            for how in ('open', 'delete', 'rename'):
+                self.r.L.order = self.r.L.spoken = f'Set a timer and {how} the invoice' + (' to paid.txt' if how == 'rename' else '')
+                with self.subTest(how=how), self.assertRaisesRegex(pc.Trouble, 'June invoice'):
+                    self.s.do_file(dict(how=how, n=1, to='paid.txt' if how == 'rename' else ''), self.w)
+            self.assertFalse(self.r.asked)
+            opened.assert_not_called()
+            self.r.L.order = 'Open the invoice'
+            self.s.do_file(dict(how='open', n=2), self.w)
+            opened.assert_called_once_with(str(other), None)
+
+    def test_a_planner_cannot_rename_the_wrong_file_to_the_right_name(self):
+        self.r.L.order = self.r.L.spoken = 'Send a reminder, rename Missing.txt to pines.txt and tell me the time'
+        with self.assertRaises(pc.Trouble):
+            self.s.do_file(dict(how='rename', n=1, to='pines.txt'), self.w)
+        self.assertFalse(self.r.asked)
+        self.assertEqual(self.file.read_bytes(), b'forest')
+
+    def test_copy_and_write_cannot_substitute_another_project_file(self):
+        other = self.source / 'needles.txt'
+        other.write_bytes(b'branch')
+        self.r.host.data = self.source / 'data'
+        part = filework.Filework(self.r.host)
+        part.roots = lambda: dict(downloads=self.source, desktop=self.desktop)
+        self.s.found = [str(self.file), str(other)]
+        self.r.L.order = 'Copy pines.txt to forest.txt'
+        for source, target in ((other, 'forest.txt'), (self.file, 'woods.txt'), (self.file, 'Desktop/forest.txt')):
+            with self.subTest(source=source, target=target), self.assertRaises(pc.Unmatched):
+                part.copy(dict(to=target), source, self.source)
+        self.r.L.order = 'Change forest to meadow in pines.txt'
+        with self.assertRaises(pc.Unmatched):
+            part.put(other, self.source, 'branch', 'meadow', b'branch')
+        self.assertFalse(self.r.asked)
+        self.assertEqual(other.read_bytes(), b'branch')
+        self.r.L.order = 'Copy pines.txt to forest.txt'
+        self.r.host.approve = lambda *args: True
+        part.copy(dict(to='forest.txt'), self.file, self.source)
+        self.assertEqual((self.source / 'forest.txt').read_bytes(), b'forest')
+
+    def test_a_wrong_upload_or_save_over_never_reaches_the_chooser_or_card(self):
+        other = self.source / 'needles.txt'
+        other.write_text('wrong')
+        self.s.found = [str(self.file), str(other)]
+        picker = pickers.Pickers(self.r.host)
+        picker.open = lambda *args: self.fail('opened a chooser for the wrong upload')
+        self.r.L.order = self.r.L.spoken = 'Upload pines.txt'
+        with self.assertRaises(pc.Unmatched):
+            picker.file(dict(do='pick', n=2), self.w)
+        for request in ('Replace pines.txt', 'Save needles.txt as pines.txt and replace the old copy',
+                        'Save as needles.txt on my desktop and replace it'):
+            self.r.L.order = self.r.L.spoken = request
+            with self.subTest(request=request), self.assertRaises(pc.Unmatched):
+                exactfile.Exactfile(self.r.host).free(other)
+        self.assertFalse(self.r.asked)
+
+    def test_media_jobs_must_use_the_named_input(self):
+        other = self.source / 'needles.txt'
+        other.write_text('wrong')
+        self.s.found = [str(self.file), str(other)]
+        self.r.host.data = self.desktop
+        part = media.Media(self.r.host)
+        part.job = lambda *args: self.fail('started a job with the wrong input')
+        for act in ('zip', 'copy', 'rename'):
+            self.r.L.order = self.r.L.spoken = f'{act} pines.txt'
+            with self.subTest(act=act), self.assertRaises(pc.Unmatched):
+                getattr(part, 'do_' + act)(dict(file=str(other), name='Result'), self.w)
+        self.assertFalse(self.r.asked)
+        self.assertEqual(other.read_text(), 'wrong')
+
+    def test_writing_the_minutes_by_path_cannot_change_the_open_notes(self):
+        self.r.host.data = self.source / 'data'
+        part = filework.Filework(self.r.host)
+        self.r.L.order = 'Add a line to my minutes: Paul to bring the sign.'
+        with self.assertRaises(pc.Unmatched):
+            part.put(self.file, self.source, 'forest', 'Paul', b'forest')
+        self.assertFalse(self.r.asked)
+        self.assertEqual(self.file.read_bytes(), b'forest')
+
+    def test_results_must_fit_even_when_the_planner_searched_for_too_little(self):
+        for name, request in (('Pepper.pdf', 'Copy Salt and Pepper.pdf'), ('invoice 42.pdf', 'Copy invoice 142'),
+                              ('report.pdf', 'Copy Pictures/Downloads/report.pdf')):
+            path = self.source / name
+            path.write_bytes(b'wrong')
+            self.s.found = [str(path)]
+            self.r.L.order = self.r.L.spoken = f'Write milk on the list and {request} to Desktop and tell me the time'
+            with self.subTest(name=name), self.assertRaises(pc.Trouble):
+                self.s.do_file(dict(how='copy', to='Desktop'), self.w)
+            self.assertFalse((self.desktop / name).exists())
+
+    def test_a_description_needs_a_better_match_to_contradict_a_choice(self):
+        bill = self.source / 'bill.pdf'
+        bill.write_bytes(b'bill')
+        invoice = self.source / 'May invoice.pdf'
+        invoice.write_bytes(b'invoice')
+        self.s.found = [str(bill), str(invoice)]
+        self.r.L.order = self.r.L.spoken = 'Write milk on the list and copy the invoice to Desktop'
+        with self.assertRaisesRegex(pc.Trouble, 'May invoice'):
+            self.s.do_file(dict(how='copy', n=1, to='Desktop'), self.w)
+        self.assertFalse((self.desktop / bill.name).exists())
+        self.s.found = [str(bill)]
+        self.s.do_file(dict(how='copy', n=1, to='Desktop'), self.w)
+        self.assertEqual((self.desktop / bill.name).read_bytes(), b'bill')
+
+    def test_a_kind_and_a_list_position_are_choices_too(self):
+        pdf = self.source / 'report.pdf'
+        pdf.write_bytes(b'right')
+        self.s.found = [str(self.file), str(pdf)]
+        for description in ('all PDFs', 'the newest PDF', 'the second one'):
+            self.r.L.order = self.r.L.spoken = f'Copy {description} to Desktop'
+            with self.subTest(description=description), self.assertRaises(pc.Trouble):
+                self.s.do_file(dict(how='copy', to='Desktop', n=1), self.w)
+            self.assertFalse(self.dest.exists())
+            self.s.do_file(dict(how='copy', to='Desktop', n=2), self.w)
+            dest = self.desktop / pdf.name
+            self.assertEqual(dest.read_bytes(), b'right')
+            dest.unlink()
+            self.s.found = [str(self.file), str(pdf)]
+        self.assertFalse(self.r.asked)
+
     def test_all_includes_the_unlisted_files_without_an_extra_question(self):
         for i in range(7):
             (self.source / f'cone{i}.txt').write_bytes(bytes([i]))
@@ -588,7 +1049,10 @@ class Arrival(unittest.TestCase):
 
 class SeveralParts(unittest.TestCase):
     """A file order beside something else, or beside another one. Each file goes where he sent that one."""
-    HOME = Path(tempfile.gettempdir()).resolve() / "nobody"
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.HOME = Path(temp.name).resolve()
 
     def tried(self, order, how, name, to, at="Downloads"):
         from types import SimpleNamespace
@@ -629,6 +1093,7 @@ class SeveralParts(unittest.TestCase):
 
     def test_joins_in_file_and_folder_names(self):
         for name in ("Salt and Pepper", "Back to School", "Now then Later", "Arts and Crafts", "Road to Rome"):
+            (self.HOME / name).mkdir()
             for file, folder in ((name + ".pdf", "Desktop"), ("report.pdf", name)):
                 target = f'"{folder}"' if " to " in folder else folder
                 move = f"move {file} to {target}"
