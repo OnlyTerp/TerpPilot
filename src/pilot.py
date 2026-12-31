@@ -3706,7 +3706,7 @@ class TerpPilot:
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
             chosen = [e.get("label") for e in window.rows.values() if e.get("selected") and e["role"] in ("ListItem", "DataItem", "TreeItem")]
-            if page and do == "click" and effects.effect(row.get("label")) == "delete":
+            if (page or sentproof.native_mail(window)) and (do == "click" and effects.effect((row or {}).get("label")) == "delete" or do == "key" and not page and re.fullmatch(r"(?i)(?:shift *\+ *)?del(?:ete)?", str(step.get("keys") or "").strip())):
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
             term = getattr(window, "term", None) or native.kind(window.at["window_id"]) == terminal.MINTTY
             was, of, mark, which, before = None, [], {}, None, None if page or painted or term else (as_it_was(window), not has() and contents(window))
