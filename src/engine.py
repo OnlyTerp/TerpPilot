@@ -254,14 +254,29 @@ def editors(engine="godot"):
 
 
 def open_there(path):
-    """Is this scene open in an editor where our helper answers? Written on the disk, his unsaved work in it and the change would be against each other."""
+    """Is this scene open in any editor where our helper answers? Written on the disk, his unsaved work in it and the change would be against each other.
+    All of them are asked: the same project can stand open twice, and one project can lie in another. A file is told by what it is on the disk, or by its path without regard to case."""
     path = Path(path).resolve()
+    plain = lambda p: str(p).replace("\\", "/").casefold()
     for e in editors():
-        if e.ready() and path.is_relative_to(home := Path(e.folder).resolve()):
-            try:
-                return "res://" + path.relative_to(home).as_posix() in e.ask("look", 3).get("opened", ())
-            except Trouble:                     # it stands there and does not answer: it may well be open
+        if not e.ready():
+            continue
+        home = Path(e.folder).resolve()
+        try:
+            opened = e.ask("look", 3).get("opened", ())
+        except Trouble:                         # it stands there and does not answer: a scene of its project may well be open
+            if plain(path).startswith(plain(home).rstrip("/") + "/"):
                 return True
+            continue
+        for name in opened:
+            if not name.startswith("res://"):   # a new scene has no file yet
+                continue
+            there = home / name[6:]
+            try:
+                if plain(there.resolve()) == plain(path) or there.samefile(path):
+                    return True
+            except OSError:                     # one of the two is not on the disk
+                continue
     return False
 
 

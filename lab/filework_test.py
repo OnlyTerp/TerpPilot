@@ -276,6 +276,48 @@ class Files(unittest.TestCase):
             self.do(act, path, **words)
         self.assertIn("Top", scene.read_text("utf-8"))
 
+    def test_every_editor_is_asked_and_asked_again_before_the_write(self):
+        import engine
+        scene = self.shop / "Field.tscn"
+        words = dict(old="Root", new="Top")
+        def editor(folder, *names):
+            return Fake(folder=folder, ready=lambda: True, ask=lambda act, wait=8: dict(opened=list(names)))
+        def silent(act, wait=8):
+            raise Trouble("Godot does not answer")
+        mine = editor(self.shop, "res://Field.tscn")
+        cases = dict(second=[editor(self.shop, "res://Other.tscn"), mine], nested=[editor(self.docs, "res://Other.tscn"), mine], outer=[editor(self.shop, "res://Other.tscn"), editor(self.docs, "res://shop-page/Field.tscn")],
+                     case=[editor(self.shop, "res://field.TSCN")], silent=[Fake(folder=self.shop, ready=lambda: True, ask=silent)])
+        for name, some in cases.items():
+            scene.write_text("Root\n", "utf-8")
+            with self.subTest(name), unittest.mock.patch.object(engine, "editors", lambda: some):
+                self.refused("open in Godot", "change", "Documents/shop-page/Field.tscn", **words)
+                self.assertEqual((self.cards, scene.read_text("utf-8")), ([], "Root\n"))
+        away = Fake(folder=self.home / "elsewhere", ready=lambda: True, ask=silent)          # another project that does not answer is no reason
+        with unittest.mock.patch.object(engine, "editors", lambda: [away]):
+            self.do("change", "Documents/shop-page/Field.tscn", **words)
+        self.assertEqual(scene.read_text("utf-8"), "Top\n")
+
+        for act, path, more in (("change", "Field.tscn", words), ("write", "Fresh.tscn", dict(text="Top\n"))):         # he opens it while the card waits
+            scene.write_text("Root\n", "utf-8")
+            some, asked = [editor(self.shop)], []
+            def yes(*a, **k):
+                asked.append(a[0])
+                some[:] = [editor(self.shop, "res://" + path)]
+                return True
+            with self.subTest(act), unittest.mock.patch.object(engine, "editors", lambda: some), unittest.mock.patch.object(self.host, "approve", yes):
+                self.refused("open in Godot", act, f"Documents/shop-page/{path}", **more)
+                self.assertEqual((len(asked), scene.read_text("utf-8"), (self.shop / "Fresh.tscn").exists()), (1, "Root\n", False))
+
+        register = __import__("register")                       # and once more right before the new bytes take the place of the old
+        scene.write_text("Root\n", "utf-8")
+        some, real = [editor(self.shop)], register.replace
+        def late(path, raw, same):
+            some[:] = [mine]
+            return real(path, raw, same)
+        with unittest.mock.patch.object(engine, "editors", lambda: some), unittest.mock.patch.object(register, "replace", late):
+            self.refused("open in Godot", "change", "Documents/shop-page/Field.tscn", **words)
+        self.assertEqual(scene.read_text("utf-8"), "Root\n")
+
     def test_what_never_runs(self):
         for line in ("del cart.js", "powershell -c ls", "cmd /c dir", "python test.py && del x", "node a.js | more", "python a.py > b.txt", "python -c 'print(1)'", "node -e 1", "curl http://x.invalid", "",
                      "git push", "git push --force", "git reset --hard", "git clean -fd", "git checkout -- cart.js", "git -c core.pager=x log", "git commit --amend -m x", "git merge --abort", "git config user.name x",
