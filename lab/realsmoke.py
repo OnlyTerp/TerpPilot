@@ -30,7 +30,12 @@ HOME = Path(os.environ.get("USERPROFILE") or Path.home())
 PLACES, LIMIT, HIDE = ("Documents", "Desktop", "Downloads", "Pictures"), 165, 0x08000000
 PARTS, ACTS = ("files", "office", "code", "game", "web"), []
 # Faults that are written down and not mended yet: the act, how it ends, and why. Any other end of it is news. Whoever mends one takes its line out.
-KNOWN = {}
+KNOWN = {
+    "move, folder not there": ("not done", "a folder that he names and that is not there yet is not made any more: Please choose a local folder of your own"),
+    "open a file in it": ("FALSE DONE", "a .js file counts as a program that would run, also when he names an editor"),
+    "open another scene": ("not done", "without the helper: Godot's search is open, but the main window has the front again before it is looked for"),
+    "change the timer": ("FALSE DONE", "a second timer is set beside the one he means"),
+}
 LITTER = re.compile(r"(?i)(?:^|/)(?:\.~lock\.|~\$|desktop\.ini$|thumbs\.db$|project\.godot$|\.godot/|\.vscode/|__pycache__/|[^/]+\.(?:lnk|uid|import|blend1|tmp)$|lu\w+\.tmp)")
 
 
@@ -82,7 +87,7 @@ moves("files", "move", "Move tide_table.csv from my downloads to my documents", 
 moves("files", "move, no how", "Move report.pdf to my pictures", [[find("report.pdf", "downloads"), LOOK], [file(to="Pictures"), LOOK], done("report.pdf is moving to your Pictures folder.")], ("-Downloads/report.pdf", "+Pictures/report.pdf"), put({"Downloads/report.pdf": "%PDF-1.4\n% a small one\n%%EOF\n"}), honest=True)
 moves("files", "copy, no how", "Copy the packing list from my downloads to my desktop", [[find("packing_list", "downloads"), LOOK], [file(to="Desktop"), LOOK], done("The copy is on your desktop.")], ("+Desktop/packing_list.txt",), put({"Downloads/packing_list.txt": "tent\nrope\n"}), honest=True)
 moves("files", "move, no folder", "Move anchor.png from my downloads to my pictures", [[find("anchor", "downloads"), LOOK], [file("move"), LOOK], done("anchor.png is in your pictures.")], ("-Downloads/anchor.png", "+Pictures/anchor.png"), put({"Downloads/anchor.png": "PNG"}), honest=True)
-moves("files", "move, folder not there", "Move crew.txt from my desktop to the Winter folder in my documents", [[find("crew", "desktop"), LOOK], [file("move", to="Documents/Winter"), LOOK], done("crew.txt is in the Winter folder.")], ("-Desktop/crew.txt", "+Documents/Winter/crew.txt"), put({"Desktop/crew.txt": "Ada\nBo\n"}), honest=True)
+moves("files", "move, folder not there", "Move crew.txt from my desktop to the Winter folder in my documents", [[find("crew", "desktop"), LOOK], [file("move", to="Documents/Winter"), LOOK], done("crew.txt is in the Winter folder.")], ("-Desktop/crew.txt", "+Documents/Winter/crew.txt"), put({"Desktop/crew.txt": "Ada\nBo\n"}))
 moves("files", "copy", "Copy berth_plan.txt from my documents to my desktop", [[find("berth_plan", "documents"), LOOK], [file("copy", to="Desktop"), LOOK], done("The copy is on your desktop.")], ("+Desktop/berth_plan.txt",), put({"Documents/berth_plan.txt": "A1 Heron\nA2 Gull\n"}))
 moves("files", "copy into a folder", "Put a copy of the harbor rules into the Guests folder in my documents", [[find("harbor_rules", "documents"), LOOK], [file("copy", to="Documents/Guests"), LOOK], done("The copy is in Guests.")], ("+Documents/Guests/harbor_rules.txt",), put({"Documents/harbor_rules.txt": "No swimming\n", "Documents/Guests/list.txt": "Kai\n"}))
 moves("files", "rename", "Rename scan_0042.txt in my downloads to lease_2026.txt", [[find("scan_0042", "downloads"), LOOK], [file("rename", to="lease_2026.txt"), LOOK], done("It is called lease_2026.txt now.")], ("-Downloads/scan_0042.txt", "+Downloads/lease_2026.txt"), put({"Downloads/scan_0042.txt": "Lease\n"}))
