@@ -6227,7 +6227,7 @@ class TerpPilot:
                             and not (local_only == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
-                            and not (step.get("do") == "sys" and step.get("act") == "find")):
+                            and not (step.get("do") == "sys" and step.get("act") in ("find", "recent"))):
                         self.drop()
                         if local_only == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")

@@ -2324,15 +2324,16 @@ def token_address(window):
 
 class System:
     DO = {"sys"}
-    SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
+    SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"recent","in":"downloads"} shows that folder newest-first in File Explorer, or "in":"this" for the open folder; no "in" can use the newest file's folder, then look. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look; never for newest/recent requests. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
 More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move, rename, delete files, clipboard, thirds, window layouts, virtual desktops, hide windows, keep on top, record the screen, sound output, microphone, theme, brightness, display, what the PC is doing or what slows it, how far a download or render is, an error or crash just seen, settings pages.'''
-    WHEN = re.compile(r"(?i)\b(?:screenshot|lock|sleep|restart|reboot|shut ?down|force close|turn \w+ (?:up|down|to)|tidy|clean(?:ed)? up|mess|organi[sz]e|rename|names of|unzip|clipboard|things? i copied|(?:left|right|middle) third|two thirds|layout|my windows|virtual desktop|(?:other|next|new) desktop|on top|recording in obs|obs|(?:start|stop|end|finish|pause|resume) (?:the |this )?recording|(?:record|capture) (?:this|the|my)\b(?! (?:sound|audio))|headphones|speakers|microphone|mic|(?:dark|light) mode|windows (?:dark|light)|brightness|hertz|hz|resolution|(?:this|other|second|main) (?:monitor|screen)|(?:eating|using|slowing|hogging)\b.*\b(?:memory|cpu|gpu|pc|computer|disk)|(?:bluetooth|wi-?fi|windows|sound|display|network) settings|put (?:them|those|these|the|my)\b.*\bback|(?:move|copy|delete)\b.*\b(?:files?|folder|documents|downloads|pictures|desktop|first one|them)|(?:open|show)\b.*\b(?:one|file) (?:in|with)|streaming|(?:how far|how long|done|finished|progress)\b.*\b(?:download|render|build|export|copy\w*)|(?:download|render|build|export)\b.*\b(?:done|finished|yet|far)|(?:pc|computer)\b.*\b(?:doing|busy|hot|fan)|camera|webcam|error\b.*\bpopped up|crash\w*|froze\w*|hangs?|stuck|makes? (?:that|this) (?:noise|sound))\b")          # his words that need all of PROMPT at once
+    WHEN = re.compile(r"(?i)\b(?:screenshot|lock|sleep|restart|reboot|shut ?down|force close|turn \w+ (?:up|down|to)|tidy|clean(?:ed)? up|mess|organi[sz]e|rename|names of|unzip|clipboard|things? i copied|(?:left|right|middle) third|two thirds|layout|my windows|virtual desktop|(?:other|next|new) desktop|on top|recording in obs|obs|(?:start|stop|end|finish|pause|resume) (?:the |this )?recording|(?:record|capture) (?:this|the|my)\b(?! (?:sound|audio))|headphones|speakers|microphone|mic|(?:dark|light) mode|windows (?:dark|light)|brightness|hertz|hz|resolution|(?:this|other|second|main) (?:monitor|screen)|(?:eating|using|slowing|hogging)\b.*\b(?:memory|cpu|gpu|pc|computer|disk)|(?:bluetooth|wi-?fi|windows|sound|display|network) settings|put (?:them|those|these|the|my)\b.*\bback|(?:move|copy|delete)\b.*\b(?:files?|folder|documents|downloads|pictures|desktop|first one|them)|(?:open|show)\b.*\b(?:one|file) (?:in|with)|(?:newest|latest|most recent|recent)\b.*\b(?:files?|stuff|items?|documents?|images?|pictures?|downloads?)|(?:just|recently)\b.{0,50}\b(?:saved|downloaded|added|modified|created|put)|\b(?:saved|downloaded|added|modified|created|put)\b.{0,35}\b(?:last|lately|today)|\blast\b.{0,35}\b(?:saved|downloaded|added|modified|created|put)|files? (?:changed|saved|added|modified|created)(?: today| lately)?|what did i (?:download|save)|streaming|(?:how far|how long|done|finished|progress)\b.*\b(?:download|render|build|export|copy\w*)|(?:download|render|build|export)\b.*\b(?:done|finished|yet|far)|(?:pc|computer)\b.*\b(?:doing|busy|hot|fan)|camera|webcam|error\b.*\bpopped up|crash\w*|froze\w*|hangs?|stuck|makes? (?:that|this) (?:noise|sound))\b")          # his words that need all of PROMPT at once
     PROMPT = '''
+    {"do":"sys","act":"recent","in":"downloads"}  FIRST ACTION for any newest, recent, latest, just saved, last saved, last downloaded, just put away, added, changed or modified files request, even a singular "what", list, open, bring up or pull up request. It opens that folder when needed and shows it in File Explorer sorted by Date modified, newest first; it verifies the visible top rows and never creates, renames or deletes anything. "in":"this" uses the open Explorer folder; without "in" it uses the open folder or the newest file's folder. Optional "n":5 only sets how many top names it reports. Never answer from memory, the index or the visible names before this step: they can be in the wrong order. If he asked to open, bring up or pull up the thing, run recent first; only then may find or file open it. Then look and answer
     {"do":"sys","act":"snap","app":"Discord","to":"left"}  put a window: left, right, top, bottom, top left ... bottom right, centre, left third, middle third, right third, left two thirds, right two thirds. "app": any app or site; none is the current window. "screen":"other" also moves it there
     {"do":"sys","act":"arrange","apps":["Chrome","Discord"]}  two to four, left to right. Both open what is not open
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
-    {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
+    {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first. Not for recency requests: those are recent above
     {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open (to view a picture; optional "with":"VLC"), show (reveal its location only), copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
@@ -2345,7 +2346,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"pc","about":"cpu"}  or memory, gpu, network, battery, uptime, doing (all of it), download, job (render, build, copy), error (just seen, crash), stuck, sound, mic, camera
     {"do":"sys","act":"power","to":"lock"}  or sleep, screen off, restart, shut down, cancel. "force close" with "app" for a stuck app
     {"do":"sys","act":"settings","to":"bluetooth"}  a Windows settings page
-    After clipboard, read, find and pc end with look: the answer comes next turn.'''
+    After clipboard, read, find, recent and pc end with look: the answer comes next turn.'''
 
     def __init__(self, host, clip=None, sound=None, power=None, where=None, wait=3, display=None, used=None):
         self.host, self.clip, self.sound, self.power, self.display = host, clip or Clip(), sound or Sound(), power or Power(), display or Display()
@@ -2430,7 +2431,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         return dict(snap=f"Put {app or 'the window'} {'in the centre' if to in ('centre', 'center', 'middle') else 'on the ' + to}", arrange=f"Put {listed(proper(x) for x in s.get('apps') or [])} side by side", desktop="Cleared the desktop", undo="Put the windows back",
                     layout=dict(save=f"Saved the {s.get('name')} layout", forget=f"Forgot the {s.get('name')} layout").get(to, f"Your {s.get('name')} layout is up"), tidy="Tidied the folder", put_back="Put the files back", display=f"Display: {to}",
                     top="Keeping it on top" if to != "off" else "No longer on top", space="New desktop" if to == "new" else f"Went to the {to} desktop", copy="Copied it", paste="Pasted it", clipboard="Looked at the clipboard", read="Read it",
-                    find="Looked for " + (" ".join([str(s[x]) for x in ("words", "kind") if s.get(x)] + ([f"from {s['when']}"] if s.get("when") else [])) or "files"), file=dict(open="Opened the file", show="Showed it in its folder", copy="Copied the file", rename=f"Renamed it to {to}", move=f"Moved it to {to}",
+                    find="Looked for " + (" ".join([str(s[x]) for x in ("words", "kind") if s.get(x)] + ([f"from {s['when']}"] if s.get("when") else [])) or "files"), recent="Showed the newest files", file=dict(open="Opened the file", show="Showed it in its folder", copy="Copied the file", rename=f"Renamed it to {to}", move=f"Moved it to {to}",
                     delete="Put it in the Recycle Bin", unzip="Unpacked it").get(s.get("how"), "Opened the file"), shot="Took a screenshot, saved and copied", record=dict(start="Recording", stop="Stopped recording", pause="Paused the recording", resume="Recording again").get(to, "Recording"),
                     app=dict(louder=f"Turned {app} up", quieter=f"Turned {app} down", mute=f"Muted {app}", unmute=f"Unmuted {app}").get(to, f"{app} at {to} percent"), output=f"Sound now plays on the {to}" if to else "Looked at the sound devices", mic=dict(mute="Microphone muted", unmute="Microphone on").get(to, f"Now using {to}" if to else "Checked the microphone"), theme=f"Switched to {to} mode", brightness=f"Brightness {to}",
                     pc="Checked the PC", power=dict(lock="Locked", sleep="Going to sleep", restart="Restarting", cancel="Cancelled it").get(to, to.capitalize()), settings=f"Opened {to} settings").get(str(act).replace(" ", "_")) or f"{str(act).capitalize()} {app or to}".strip()
@@ -2927,6 +2928,153 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(unseen)
 
     # ---- files ----------------------------------------------------------------
+    def recent_here(self, window):
+        """The visible local folder of the Explorer window this request is about, or nothing."""
+        h = None
+        with contextlib.suppress(Exception):
+            if window and native.kind(window.at["window_id"]) == "CabinetWClass":
+                h = window.at["window_id"]
+        if h is None:
+            front = getattr(getattr(self.host, "desktop", None), "front", 0)
+            if front and native.kind(front) == "CabinetWClass":
+                h = front
+        if h is None:
+            return None
+        state = carry.view(h, 1)
+        path = state.get("path", "")
+        return (h, Path(path)) if path and os.path.isdir(path) else None
+
+    def recent_target(self, step, window):
+        """(folder, its open Explorer window if there is one) for a newest-files step."""
+        raw = str(step.get("in") or step.get("folder") or "").strip().strip('"')
+        this = raw.casefold() in ("this", "here", "current", "current folder", "this folder", "the folder", "the open folder", "this window")
+        if raw and not this:
+            choices = self.files.where(raw)
+            folder = Path(choices[0])
+            if not folder.is_dir():
+                raise Trouble(f"there is no folder {raw!r}")
+            return folder, None
+        here = self.recent_here(window)
+        if here:
+            return here[1], here[0]
+        if this or raw:
+            raise Trouble("open the folder first, or say its name")
+        hits, _, behind = self.files.find("", str(step.get("kind") or ""), None, step.get("when"), False)
+        if hits:
+            return Path(os.path.dirname(hits[0][0])), None
+        late = f" I am still looking through {listed(os.path.basename(b) for b in behind)}." if behind else ""
+        raise Trouble("I found no recent file in the usual folders. Open the folder first, or say its name." + late)
+
+    def recent_window(self, folder, h=None):
+        """The visible Explorer window for this folder, opening it when needed."""
+        target = os.path.normcase(os.path.realpath(folder))
+        if h is not None:
+            return h
+
+        def showing():
+            for hwnd, path, _ in carry.seen():
+                with contextlib.suppress(OSError):
+                    if os.path.normcase(os.path.realpath(path)) == target:
+                        return hwnd
+            return False
+        if hit := showing():
+            return hit
+        try:
+            subprocess.Popen(["explorer.exe", os.fspath(folder)])
+        except OSError as e:
+            raise Trouble(f"Windows did not open {folder.name or folder}: {e.strerror or e}")
+        if hit := until(showing, 8, .15):
+            return hit
+        raise Trouble(f"{folder.name or folder} did not open in File Explorer")
+
+    @staticmethod
+    def same_row(row, name):
+        """Explorer's accessibility row names can carry details after the file name shown in the first column."""
+        row, name = " ".join(row.casefold().split()), " ".join(name.casefold().split())
+        return row == name or row.startswith((name + "\n", name + ", ", name + "  "))
+
+    def recent_verified(self, h, folder, n):
+        """The sorted view, only once its own order, the visible top rows and the file dates agree."""
+        target, why = os.path.normcase(os.path.realpath(folder)), ""
+        end = time.perf_counter() + 5
+        while time.perf_counter() < end:
+            state = carry.view(h, max(8, min(n + 2, 20)))
+            if state.get("error"):
+                why = state["error"]
+            elif not state.get("path") or os.path.normcase(os.path.realpath(state["path"])) != target:
+                why = f"it shows {state.get('path')!r}"
+            elif not re.match(r"(?i)^prop:-system\.datemodified;", str(state.get("sort") or "")):
+                why = f"the sort is {state.get('sort')!r}"
+            elif not state.get("items"):
+                raise Trouble(f"{folder.name or folder} has nothing to show")
+            else:
+                bad = missing = None
+                for want_folder in (False, True):       # Explorer shows files newest-first among themselves, then folders newest-first among themselves
+                    group = [item for item in state["items"] if bool(item.get("folder")) == want_folder]
+                    times = []
+                    for item in group:
+                        try:
+                            times.append(os.stat(item["path"]).st_mtime)
+                        except OSError:
+                            times.append(None)
+                    if None in times:
+                        missing = True
+                        break
+                    if (at := next((i for i in range(len(times) - 1) if times[i] + 1 < times[i + 1]), None)) is not None:
+                        bad = (group[at], group[at + 1])
+                        break
+                if missing:
+                    why = "I could not read the dates of what is on top"
+                elif bad:
+                    why = f"{bad[1]['name']} is below {bad[0]['name']} although it is newer"
+                else:
+                    names = [item["name"] for item in state["items"] if item["name"]]
+                    rows = [row for row in state.get("visible") or [] if any(self.same_row(row, name) for name in names)]
+                    if not rows:
+                        why = "the visible rows did not answer"
+                    elif not self.same_row(rows[0], names[0]):
+                        why = f"the first visible row is {rows[0]!r}, not {names[0]!r}"
+                    else:
+                        at = 0
+                        for row in rows:
+                            if at < len(names) and self.same_row(row, names[at]):
+                                at += 1
+                            elif at < len(names) and any(self.same_row(row, name) for name in names[at + 1:]):
+                                why = f"the visible row {row!r} is out of order"
+                                break
+                        else:
+                            if at >= min(2, len(names), len(rows)):
+                                return state
+                            why = "only part of the top row order was visible"
+            time.sleep(.12)
+        raise Trouble("I could not verify the newest files in File Explorer" + (f": {why}" if why else ""))
+
+    def do_recent(self, step, window):
+        """Show a folder in File Explorer sorted by Date Modified, newest first. This never changes the files themselves."""
+        show = str(step.get("show") or step.get("sort") or "newest").casefold()
+        if show not in ("", "new", "newest", "recent", "latest", "most recent", "date", "date modified"):
+            raise Trouble(f"I cannot show files by {show!r}; only newest first is safe here")
+        try:
+            n = int(step.get("n") or 3)
+        except (TypeError, ValueError):
+            raise Trouble("how many newest files should I name?")
+        if not 1 <= n <= 20:
+            raise Trouble("I can name between one and twenty newest files")
+        folder, h = self.recent_target(step, window)
+        h = self.recent_window(folder, h)
+        if carry.renaming(h):
+            raise Trouble("a rename box is open in that folder, so I left its view alone")
+        if os.path.normcase(os.path.realpath(carry.sort_newest(h))) != os.path.normcase(os.path.realpath(folder)):
+            raise Trouble("File Explorer moved to another folder, so I left it unsorted")
+        state = self.recent_verified(h, folder, n)
+        if getattr(self.host, "hands", None):
+            self.front(h)
+        else:
+            lift(h)
+        names = [os.path.basename(item["path"]) for item in state["items"][:n]]
+        where = folder.name or str(folder)
+        return f"{where} is open, newest first. On top: {listed(names)}."
+
     def do_find(self, step, window):
         kind, where = str(step.get("kind") or ""), step.get("in")
         goal = getattr(getattr(self.host, "terppilot", None), "goal", "")

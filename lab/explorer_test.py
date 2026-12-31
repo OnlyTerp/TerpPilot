@@ -221,6 +221,49 @@ def folder_jobs():
             system.until(lambda: not native.u.IsWindow(h), 5, .1)
 
 
+def newest_files():
+    """The planner's read-only newest-files step really sorts the visible Explorer view and changes no file."""
+    import carry
+    with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+        root = Path(os.path.realpath(d))
+        now = time.time()
+        for name, hours in (("alpha.txt", 9), ("zeta.txt", 0), ("mango.txt", 1), ("beta.txt", 7), ("gamma.txt", 4), ("omega.txt", 2)):
+            p = root / name
+            p.write_text(name + "\n")
+            os.utime(p, (now - hours * 3600, now - hours * 3600))
+        for name, hours in (("dir-new", .5), ("dir-old", 8)):
+            p = root / name
+            p.mkdir()
+            os.utime(p, (now - hours * 3600, now - hours * 3600))
+        before = {p.name: b"<dir>" if p.is_dir() else p.read_bytes() for p in root.iterdir()}
+        host = Fake(hands=None, approve=lambda *a, **k: False)
+        s = system.System(host, clip=Fake(), sound=Fake(), power=Fake(), display=Fake(), where={"documents": [root]})
+        h = 0
+        try:
+            answer = s.serve(dict(do="sys", act="recent", **{"in": str(root)}, n=4), None)
+            mine = [x for x, p, _ in windows() if os.path.normcase(p) == os.path.normcase(str(root))]
+            check("newest files: one folder window", len(mine) == 1, windows())
+            if not mine:
+                return
+            h = mine[0]
+            state = carry.view(h, 8)
+            want = ["zeta", "mango", "omega", "gamma", "beta", "alpha", "dir-new", "dir-old"]
+            check("newest files: visible view is date-sorted",
+                  str(state.get("sort", "")).casefold().startswith("prop:-system.datemodified;")
+                  and [x.get("name") for x in state.get("items", [])] == want
+                  and state.get("visible") == want, state)
+            check("newest files: answer names the top files", all(x in answer for x in ("zeta.txt", "mango.txt", "omega.txt", "gamma.txt")), answer)
+            check("newest files: no file was created, renamed or changed", {p.name: b"<dir>" if p.is_dir() else p.read_bytes() for p in root.iterdir()} == before)
+            window = Fake(at=dict(window_id=h), app="explorer.exe")
+            again = s.serve(dict(do="sys", act="recent", **{"in": "this"}, n=2), window)
+            check("newest files: this folder uses the open window", "zeta.txt" in again and "mango.txt" in again, again)
+        finally:
+            if h:
+                native.u.PostMessageW(h, 0x10, 0, 0)
+                system.until(lambda: not native.u.IsWindow(h), 5, .1)
+
+
+newest_files()
 folder_jobs()
 print("all good" if not bad else f"{bad} failed")
 os._exit(bool(bad))

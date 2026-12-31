@@ -703,6 +703,118 @@ def shows(h, name, *, selection=False, select=""):
     return out[0] if out else ("", [])
 
 
+def sort_newest(h):
+    """Sort the visible tab of this Explorer window by Date Modified, newest first. Gives the folder it happened in."""
+    import pythoncom
+    out = []
+
+    def go():
+        pythoncom.CoInitialize()
+        try:
+            if not (x := tab(h)):
+                out.append(("", "the visible tab is not certain"))
+                return
+            try:
+                x.Document.SortColumns = "prop:-System.DateModified;"
+                out.append((str(x.Document.Folder.Self.Path), ""))
+            except Exception as e:
+                out.append(("", str(e)[:200]))
+        finally:
+            pythoncom.CoUninitialize()
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(5)
+    if not out:
+        raise Trouble("File Explorer does not answer")
+    path, error = out[0]
+    if error:
+        raise Trouble("File Explorer did not sort by Date Modified: " + error)
+    return path
+
+
+def view(h, count=8):
+    """What the visible tab of an Explorer window shows: folder, sort, the first entries in the view's own order, and the rows visibly on top.
+    The row order is read through UI Automation as well because Folder.Items() alone cannot prove what he can see. Explorer's visible tab has
+    to be asked in a single-threaded COM room, while UI Automation here lives in a multithreaded one, so the two readers use separate threads."""
+    import pythoncom
+    shell, uia = [], []
+
+    def rows_of(el, a):
+        kinds = None
+        for kind_ in (50007, 50024, 50029):         # list item, tree item, data item
+            one = a.CreatePropertyCondition(30003, kind_)
+            kinds = a.CreateOrCondition(kinds, one) if kinds else one
+        found = el.FindAll(4, a.CreateAndCondition(kinds, a.CreatePropertyCondition(30022, False)))
+        rows = []
+        for i in range(found.Length):
+            e = found.GetElement(i)
+            try:
+                r, name = e.CurrentBoundingRectangle, e.CurrentName or ""
+                if name and r.right > r.left and r.bottom > r.top:
+                    rows.append((float(r.top), float(r.left), name))
+            except comtypes.COMError:
+                continue
+        return sorted(rows)
+
+    def look():
+        if not (x := tab(h)):
+            return dict(error="the visible tab is not certain")
+        try:
+            doc = x.Document
+            path = str(doc.Folder.Self.Path)
+            items = doc.Folder.Items()
+            first = []
+            for i in range(min(count, items.Count)):
+                try:
+                    item = items.Item(i)
+                    first.append(dict(name=str(item.Name), path=str(item.Path), folder=bool(item.IsFolder)))
+                except Exception:
+                    first.append(dict(name="", path="", folder=False))
+            return dict(path=path, sort=str(getattr(doc, "SortColumns", "")), count=items.Count, items=first)
+        except Exception as e:
+            return dict(error=str(e)[:200])
+
+    def rows():
+        try:
+            a = pages.client()
+            root = a.ElementFromHandle(h)
+            lists = root.FindAll(4, a.CreateAndCondition(a.CreatePropertyCondition(30003, 50008), a.CreatePropertyCondition(30022, False)))       # the list of files
+            visible, scroll, area = [], None, -1
+            for i in range(lists.Length):
+                el = lists.GetElement(i)
+                try:
+                    r = el.CurrentBoundingRectangle
+                    found = rows_of(el, a)
+                    space = max(0, r.right - r.left) * max(0, r.bottom - r.top)
+                    if len(found) > len(visible) or not visible and space > area:
+                        visible, area = found, space
+                        scroll = None
+                        try:
+                            pattern = el.GetCurrentPattern(10004).QueryInterface(pages.U.IUIAutomationScrollPattern)
+                            scroll = pattern.CurrentVerticalScrollPercent if pattern.CurrentVerticallyScrollable else 0.0
+                        except (comtypes.COMError, AttributeError, ValueError):
+                            pass
+                except comtypes.COMError:
+                    continue
+            uia.append(dict(visible=[name for _, _, name in visible], scroll=scroll))
+        except Exception as e:
+            uia.append(dict(visible=[], scroll=None, uiaerror=str(e)[:200]))
+
+    def go_shell():
+        pythoncom.CoInitialize()
+        try:
+            shell.append(look())
+        finally:
+            pythoncom.CoUninitialize()
+
+    one, two = threading.Thread(target=go_shell, daemon=True), threading.Thread(target=rows, daemon=True)
+    one.start(); two.start()
+    one.join(6); two.join(6)
+    out = shell[0] if shell else dict(error="File Explorer does not answer")
+    out.update(uia[0] if uia else dict(visible=[], scroll=None, uiaerror="UI Automation does not answer"))
+    return out
+
+
 def real(items, name):
     """Where the entry of this name in one of Explorer's lists lies on the disk. Nothing if there are two, if it is not there, or if it lies in the Recycle Bin."""
     if items.Count > 2000:                      # each has to be asked, and he waits
