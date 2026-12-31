@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 PLACES = (HERE.parent / "addons", HERE.parent / "data" / "addons")       # shipped ones, and his own
 # What an add-on can ask for, in the words he reads, and what it gets for it.
 MAY = dict(
-    windows=("read your open windows and work in them", {"desktop", "screens", "step"}),
+    windows=("read your open windows and work in them", {"desktop", "screens", "bar_bounds", "step"}),
     words=("know what you and TerpPilot said", {"said", "order", "talk"}),
     speak=("say things out loud", {"say", "know", "live", "waiting"}),
     show=("show things in the bar and on the screen", {"push", "shell", "draw"}),

@@ -403,7 +403,7 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
         return (not getattr(s, 'gone', False) and s.epoch == epoch and not s.practising
                 and native.locked() is False and not s.from_phone() and not s.terppilot.guest
                 and (not hwnd or s.desktop.front == hwnd and owner(hwnd) == pid and not privacy.names.shut(hwnd))
-                and (not blender or native.title(hwnd) == scene)
+                and (not blender or not getattr(s, 'drafting', False) and native.title(hwnd) == scene)
                 and (not (s.terppilot.gone() or s.terppilot.halted) if direct else quiet(s, hwnd)))
     if not current():
         return False
@@ -420,11 +420,18 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
     details = ''
     if blender:
         import blender_setup
+        # Enter can submit the request before our typing bar gives focus back.
+        # Wait for the same window before offering, just as after his yes.
+        def check():
+            if not current():
+                raise pc.Trouble('The Blender request changed.')
         try:
-            blender_setup.single(hwnd, pid)
+            blender_setup.single(hwnd, pid, check)
         except pc.Trouble:
             return current()                    # two Blender windows: no offer now, and his request goes the old way
         code = blender_setup.source()
+        if not current():
+            return False
         details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
         line = Question((line + ' ' if stamp else '') + 'Blender needs my small helper for that. Shall I put it in?')
     yes = s.wanted(line, details, ask=line, once=True, gone=Left())

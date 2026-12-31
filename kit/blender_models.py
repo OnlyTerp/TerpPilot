@@ -15,16 +15,10 @@ from mathutils import Matrix, Vector
 
 STUD = .28                     # metres; Studio Importer's Scale Unit = Studs
 
-# Starting dimensions in a human-scale world. Use the actual object name,
-# never a size or identity supplied by a planning step. Unknowns keep units.
-PROPS = {
-    'taxi': ('longest', 4.6), 'car': ('longest', 4.5), 'truck': ('longest', 5.5),
-    'tree': ('height', 3.6), 'chair': ('height', .95), 'sofa': ('width', 2.1),
-    'bed': ('longest', 2.1), 'bench': ('width', 1.6), 'table': ('height', .78),
-    'crate': ('height', 1), 'barrel': ('height', .9), 'rock': ('height', 1.2),
-    'house': ('height', 5), 'wall': ('height', 2.6), 'fence': ('height', 1.2),
-}
-OTHER = {'sword': ('longest', 1.1), 'axe': ('longest', 1), 'lantern': ('height', .4)}
+# Identity and collision defaults only. The model itself supplies the size.
+PROPS = {'taxi', 'car', 'truck', 'tree', 'chair', 'sofa', 'bed', 'bench', 'table',
+         'crate', 'barrel', 'rock', 'house', 'wall', 'fence'}
+OTHER = {'sword', 'axe', 'lantern'}
 ALIASES = dict(cab='taxi', armchair='chair', couch='sofa', pine='tree', oak='tree', boulder='rock', wizard='mage')
 
 
@@ -123,9 +117,10 @@ def named_model(ctx, expected, exact):
             continue
         root = obj.find_armature() or obj
         # A taxi's wheels are part of the taxi, not four other taxis.
-        while (root.type == 'MESH' and root.parent and root.parent.type == 'MESH'
+        while (root.type == 'MESH' and not root.get('terppilot_model') and root.parent and root.parent.type == 'MESH'
                and not root.parent.hide_render and root.parent.visible_get()
-               and kind(root.name) and kind(root.name) == kind(root.parent.name)):
+               and (root.get('terppilot_set') and root.get('terppilot_set') == root.parent.get('terppilot_set')
+                    or kind(root.name) and kind(root.name) == kind(root.parent.name))):
             root = root.parent
         groups.setdefault(root, []).append(obj)
 
@@ -143,7 +138,9 @@ def named_model(ctx, expected, exact):
         label = os.path.commonprefix([o.name for o in meshes]).rstrip(' _-.') if rig else root.name
         if wanted in (flat(root.name), flat(label)):
             matches.append((root, meshes))
-        elif not exact and not numbered and (category and category == kind(label) or rig and expected == 'character'):
+        elif not exact and not numbered and (wanted == flat(root.get('terppilot_model', ''))
+                or category and ALIASES.get(wanted.rstrip('s'), wanted.rstrip('s')) == category == kind(label)
+                or rig and expected == 'character'):
             similar.append((root, meshes))
     hits = matches or similar
     if len(hits) != 1:
@@ -160,7 +157,7 @@ def named_model(ctx, expected, exact):
 
 def export(ctx, cmd, helper):
     require = helper.require
-    helper.exact(cmd, 'action target axis value kit atlas clip forward expected exact_name', 'Selected model')
+    helper.exact(cmd, 'action target axis value kit atlas clip forward expected exact_name whole', 'Selected model')
     require(cmd['target'] in ('roblox', 'godot') and cmd['axis'] in ('height', 'width', 'depth', 'longest')
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
@@ -172,10 +169,18 @@ def export(ctx, cmd, helper):
             return dict(unavailable=why)
     else:
         sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
+        # "It" can be just the root of a prop he clicked or renamed. An
+        # explicit selection still exports only what he selected.
+        if cmd.get('whole') is True and len(sources) == 1 and sources[0].get('terppilot_model'):
+            root = sources[0]
+            sources.extend(o for o in root.children if o.type == 'MESH' and not o.get('terppilot_model')
+                           and o.get('terppilot_set') == root.get('terppilot_set') and o.visible_get() and not o.hide_render)
     if cmd['target'] == 'godot' and ctx.mode == 'OBJECT' and any(o.animation_data and o.animation_data.action for o in sources) and not any(o.find_armature() for o in sources):
-        # A lid or a door that moves by itself: its hinge and its motion are only right in the file as it stands.
-        require(not (cmd['value'] or cmd['kit'] or cmd['atlas'] or cmd['clip']), 'This model has parts that move. Set its size in Blender first, then export it as it stands.')
-        return dict(say=f"{helper.title(sources)} with its motion. {helper.roundtrip(ctx, sources, 'godot', 'glb', True)} Kept the original.")
+        # Keep a moving prop's hierarchy, and identify the checked file for
+        # place_model just as for a static mesh. Godot supplies collision.
+        require(not (cmd['kit'] or cmd['atlas'] or cmd['clip']), 'Export the moving model on its own.')
+        report = helper.roundtrip(ctx, sources, 'godot', 'glb', True, handoff=cmd)
+        return dict(say=f"{report} Kept the original.")
     require(ctx.mode == 'OBJECT' and sources and all(o.data.polygons and not o.data.shape_keys and not o.animation_data for o in sources),
             'Select the visible meshes in Object Mode, without shape keys or object animation.')
     rigs = {o.find_armature() for o in sources}
@@ -196,11 +201,6 @@ def export(ctx, cmd, helper):
     if expected and cmd['kit']:
         require(model and kind(expected) == model and all(kind(o.name) == model for o in sources),
                 'Select only the named kit pieces in Blender first. I did not change the selection.')
-    human = rig and (model in ('mage', 'barbarian', 'knight', 'hero', 'character') or cmd['clip'].casefold() == 'walk')
-    default = ('height', 1.8) if human else PROPS.get(model) or OTHER.get(model)
-    auto = not cmd['value'] and default
-    if auto:
-        cmd = dict(cmd, axis=default[0], value=default[1])
     folder = helper.exports()
     with tempfile.TemporaryDirectory(dir=folder) as temp, helper.studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
@@ -279,8 +279,6 @@ def export(ctx, cmd, helper):
         os.link(path, final)
     w, d, h = (high - low) * (STUD if roblox else 1)
     note = f'Copy of {title}, {h:.4g} metres tall, {w:.4g} wide, {d:.4g} deep. Y up, -Z forward, bottom centre. '
-    if auto:
-        note += 'Sized for a 1.8 metre player. '
     if not rig and model in PROPS:
         note += 'Static prop. '
     if clips:

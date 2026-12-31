@@ -137,6 +137,7 @@ class Addon:
         if not slot.is_dir():
             raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
         hwnd = int(at['window_id'])
+        bar = self.host.bar_bounds() if command['action'] == 'install' else None
         # front remembers his target while he types. Blender checks the
         # actual foreground, so don't post the request until both agree.
         until, desktop = time.monotonic() + 3, getattr(self.host, 'desktop', None)
@@ -150,6 +151,8 @@ class Addon:
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
         request = dict(id=tag, hwnd=hwnd, until=expiry, command=command)
+        if bar:
+            request['bar'] = bar
         try:
             # Atomic handoff on Windows. Blender claims by renaming the whole file, never by reading a partial write.
             out.write_text(json.dumps(request), encoding='utf-8')

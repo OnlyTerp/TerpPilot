@@ -636,8 +636,9 @@ class Parts:
                 raise pc.Declined("I left the game alone")
             if order != self.direct_order() or self.halt:
                 raise Trouble("The request changed before import")
+        # Also tell helpers already running in an open project not to resize.
         return dict(model=dict(solid=solid, kit=kit, walk=walk, beside=beside, along=bool(along and kit),
-                               auto=files[0].get("auto", False), control=source if walk else ""))
+                               auto=False, control=source if walk else ""))
 
     def settle(self, e, path, s):
         """Size, ground, neighbour. Gives what it measures afterwards."""
