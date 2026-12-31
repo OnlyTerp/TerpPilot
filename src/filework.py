@@ -486,7 +486,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{"".join(self.told(*x) for x in code.items())}"):
+        seen = "".join(self.told(*x) for x in code.items())
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{seen}"):
             raise Declined("he does not want that run")
         pilot.check()
         if self.script(argv) != code:
