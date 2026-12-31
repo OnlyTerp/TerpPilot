@@ -115,15 +115,16 @@ def same(old, goal):
 
 
 def payload(step, window):
-    """What the step would put, change or open, without what stands there already."""
+    """What the step would put, change or open, without what stands there already. What it takes out has a minus: emptying the box is not filling it in once more."""
+    swap = lambda now, was: (marks(now) - marks(was)) | {"-" + x for x in marks(was) - marks(now)}
     do, rows = step.get("do"), getattr(window, "rows", None) or {}
     row = rows.get(step.get("id")) if isinstance(step.get("id"), int) else None
     if do in ("set", "type"):
         was = str((row or {}).get("value") or "") if do == "set" else ""
         now = step.get("value", step.get("text"))
-        return (marks(now) - marks(was)) or (marks(was) - marks(now) if not step.get("add") else set()) if isinstance(now, (str, int, float)) and not isinstance(now, bool) else set()
+        return (marks(now) - marks(was)) or (swap(now, was) if not step.get("add") else set()) if isinstance(now, (str, int, float)) and not isinstance(now, bool) else set()
     if do == "file" and step.get("act") == "change":
-        return marks(step.get("new")) ^ marks(step.get("old"))
+        return swap(step.get("new"), step.get("old"))
     if do in ("click", "point", "menu"):
         return marks(f"{(row or {}).get('label') or ''} {step.get('name') or ''} {step.get('target') or ''} {step.get('path') or ''}")
     if do == "timer":
@@ -132,6 +133,10 @@ def payload(step, window):
     if do == "file" and step.get("text"):
         return marks(step["text"])
     return marks(" ".join(json.dumps(step[k], ensure_ascii=False) if isinstance(step[k], (list, dict)) else str(step[k]) for k in FIELDS if step.get(k) not in (None, "", True)))
+
+
+def bare(p):
+    return {x.lstrip("-") for x in p}
 
 
 def file_of(step, window):
@@ -198,26 +203,28 @@ class Orders:
         """Why this step is left, for the brain, or nothing."""
         if str(step.get("act") or "").casefold() in READS and not step.get("open") or step.get("do") in ("look", "done", "ask", "fail", "answer", "think", "more", "scroll", "key", "undo", "window", "tab") or tongue.code != "en" or not isinstance(goal, str) or not goal:
             return ""
-        p, much = payload(step, window), heavy(step, window)
+        signed, much = payload(step, window), heavy(step, window)
+        p = bare(signed)
         at, file = place(step, window), file_of(step, window)
         rows = self.before(goal)
         if rows and (p or file):
             own, leans, repeats, far = marks(goal), back(goal, talk), REPEATS.search(goal) or not EXTENDS.search(goal) or CORRECTS.search(goal), FAR.search(goal)
-            near = marks(rows[-1]["goal"]).union(*(q for _, q in rows[-1]["tried"]))
+            near = marks(rows[-1]["goal"]).union(*(bare(q) for _, q in rows[-1]["tried"]))
             if leans and p & own and p - own <= near:
                 rows = []                       # what the last one was about, with what he has just named: "the same for April"
             for n, r in enumerate(rows):
                 his, last = r["his"], n == len(rows) - 1
-                again = much and p and not p <= own and any(at == where and len(p & q) >= .8 * len(p) for where, q in r["tried"])
+                again = much and p and not p <= own and any(at == where and len(signed & q) >= .8 * len(signed) for where, q in r["tried"])
                 if leans and (last or far and (his & own or not own) or len(his & own) > 1) and (repeats or p & own or not again or r["status"] not in OVER):
                     continue                    # his words lean on that one
-                strange = 2 * len(p & (his - own)) - len(p)         # more than half of it only stands in the order from before
-                rest = r["status"] not in OVER and (WRITES.search(r["goal"]) or back(r["goal"])) and (p and (strange >= bool(p & own) or p <= his and not p <= own) or not p & own and file & his and not file & own)
+                wants = signed if step.get("do") in ("set", "type") else p          # to empty a box is no rest of an order to fill it in
+                strange = 2 * len(wants & (his - own)) - len(p)         # more than half of it only stands in the order from before
+                rest = r["status"] not in OVER and (WRITES.search(r["goal"]) or back(r["goal"])) and (p and (strange >= bool(p & own) or wants <= his and not p <= own) or not p & own and file & his and not file & own)
                 key = json.dumps(at, default=str)
                 if again or rest and (much or key not in self.warned):
                     self.warned.add(key)
                     return (f"that belongs to an order from before, {json.dumps(r['goal'][:140], ensure_ascii=False)}, and that one is over. This step was left. Do only what Goal says. "
                             + ("If Goal cannot be done without it, end with ask" if much else "If Goal needs it, write the step again"))
         if much and p:
-            self.now.append((at, p))
+            self.now.append((at, signed))
         return ""

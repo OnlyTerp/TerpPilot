@@ -162,6 +162,24 @@ class Rules(unittest.TestCase):
                 self.assertFalse(o.left(step, None, goal), (goal, step))
         self.assertTrue(o.left(ten, None, "And the same for the kettle"))
 
+    def test_taking_out_is_not_putting_in_again(self):
+        """"Skip the City" right after the form was filled in: the step that empties the box was held as a repeat."""
+        page = lambda v: Fake(rows={1: dict(label="City", value=v)}, title="Order", app="", url="", at=dict(window_id=5))
+        fill, empty = dict(do="set", id=1, value="Rome"), dict(do="set", id=1, value="")
+        for status in ("done", "stopped", "fail"):
+            o = earlier.Orders()
+            self.assertFalse(o.left(fill, page(""), "Put Ada into the Name box and then put Rome into the City box"))
+            o.note("Put Ada into the Name box and then put Rome into the City box", status)
+            for goal in ("Skip the City", "Leave the City out", "Empty the City", "Clear the City box", "Remove Rome from the City box"):
+                o.begin()
+                self.assertFalse(o.left(empty, page("Rome"), goal), (status, goal))
+            self.assertTrue(o.left(fill, page(""), "Add oat milk to the shopping list"), status)
+        o = self.orders(("Change the deadline from Monday to Friday in my notes", "done", [self.NOTES]))
+        self.assertFalse(o.left(dict(self.NOTES, old="Deadline: Friday", new="Deadline: Monday"), None, "Restore the former deadline in my notes"))
+        o = earlier.Orders(); o.left(empty, page("Rome"), "Empty the City"); o.note("Empty the City", "done")
+        self.assertTrue(o.left(empty, page("Rome"), "Add oat milk to the shopping list"))
+        self.assertFalse(o.left(empty, page("Rome"), "Remove Rome from the City box"))
+
     def test_looking_is_never_held(self):
         o = self.orders(("Add a line to minutes.txt: next meeting in April, room 2.", "ask", []), ("Put milk on the shopping list", "done", []))
         for step in (dict(do="sys", act="find", words="minutes"), dict(do="file", act="read", path="Documents/minutes.txt")):
