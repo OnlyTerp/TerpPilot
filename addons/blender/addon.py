@@ -137,9 +137,15 @@ class Addon:
         if not slot.is_dir():
             raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
         hwnd = int(at['window_id'])
-        until, desktop = time.monotonic() + 1, getattr(self.host, 'desktop', None)
-        while desktop and desktop.front != hwnd and time.monotonic() < until and not self.halt.wait(.02):
-            pass                                # after a yes by key the bar is still on its way out of the front
+        # front remembers his target while he types. Blender checks the
+        # actual foreground, so don't post the request until both agree.
+        until, desktop = time.monotonic() + 3, getattr(self.host, 'desktop', None)
+        while desktop and (desktop.look() != hwnd or desktop.front != hwnd):
+            left = until - time.monotonic()
+            if left <= 0:
+                raise RuntimeError('Keep Blender in front. I did not send the edit.')
+            if self.halt.wait(min(.02, left)):
+                raise RuntimeError('Stopped before sending the Blender request.')
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
