@@ -571,7 +571,7 @@ function on(m){counted(m);
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':m.among?'':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&(m.paste||m.item!==q&&!h.includes(m.item))?m.item:'',...lines].filter(Boolean).join('\n');
   of_=m.of;dwell=m.dwell||'';manual=!!m.manual||A.answer!=='usual';$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
-  say(h,'');holding=true;waits_();aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
+  say(h,'');holding=true;waits_();if(here&&typing&&$('box').value.trim())noting=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;if(noting){noting=false;typing=!!$('box').value.trim()}mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
@@ -780,7 +780,7 @@ function wordsUnder(on,v){noting=on;if(on){paint();return $('box').focus()}
  aim(true)}
 let keys=false,hand=false,asking=0,past=[],at=0,draft='',seeded=false,wanted='',wrote='',mine=false,answer=null,late=null,leaving=0,gone=false;const down=new Set(),has=()=>document.hasFocus()&&!gone,tooSoon=()=>now()-asking<700;
 function keepIt(t){if(/(?:webcals?|https?):\S*(?:\.ics\b|\/ical\/|\/published\/2\/)/i.test(t))return at=past.length;past=past.filter(x=>x!==t).slice(-49);past.push(t);at=past.length}
-function grab(el){clearTimeout(leaving);leaving=0;gone=false;Promise.resolve(host.typing(true)).then(()=>setTimeout(()=>el.focus(),30))}
+function grab(el){clearTimeout(leaving);leaving=0;gone=false;Promise.resolve(host.typing(true)).then(()=>setTimeout(()=>(noting?$('box'):el).focus(),30))}
 /* The keyboard goes back once every key is up: an Enter held a little too long would otherwise land in the chat he was in. */
 function back(){clearTimeout(leaving);leaving=0;gone=true;if(over==='tab')over=false;if(down.size)leaving=setTimeout(()=>{down.clear();back()},1200);else host.typing(false)}
 function byKey(){const here=has();if(holding){const on=!(here&&keys);aim(on);if(!on)back()}else write(!(typing&&here&&!cur))}
@@ -788,7 +788,7 @@ function byKey(){const here=has();if(holding){const on=!(here&&keys);aim(on);if(
 let manual=false;
 const HOW={key:()=>'Press '+A.press+' when your answer is marked',rest:()=>'Rest the mouse on your answer',buttons:()=>'\u2066'+(keys||!writeKey?'':writeKey+' → ')+answerKeys+'\u2069'};
 function answerHint(){return HOW[A.answer]?.()||(manual?HOW.buttons():'')}
-function aim(on,why){keys=on;text[1]=[facts,why||answerHint()||(hand==='practice'?'This one is real. Click your answer'+(on||!writeKey?'':', or press '+writeKey+', then Alt + Y or Alt + N'):hand&&!A.mode?(hand==='live'?'You are live':'Somebody else can be heard')+', so press "'+$('yes').firstChild.nodeValue+'"'+(on||!writeKey?'':' or '+writeKey+', then Alt + Y'):on||live()&&!hand&&facts?'':live()&&!hand?'Say yes or no':writeKey?writeKey+', then Alt + Y or Alt + N':'')].filter(Boolean).join('\n');paint();if(on){$('ask').focus();grab($('ask'))}}
+function aim(on,why){keys=on;text[1]=[facts,why||answerHint()||(hand==='practice'?'This one is real. Click your answer'+(on||!writeKey?'':', or press '+writeKey+', then Alt + Y or Alt + N'):hand&&!A.mode?(hand==='live'?'You are live':'Somebody else can be heard')+', so press "'+$('yes').firstChild.nodeValue+'"'+(on||!writeKey?'':' or '+writeKey+', then Alt + Y'):on||live()&&!hand&&facts?'':live()&&!hand?'Say yes or no':writeKey?writeKey+', then Alt + Y or Alt + N':'')].filter(Boolean).join('\n');paint();if(on){const at=noting?$('box'):$('ask');at.focus();grab(at)}}
 function earlier(e,by){const b=$('box'),same=b.value===past[at];if(b.clientHeight>40&&!same&&b.selectionEnd)return;if(by<0?!at:at===past.length)return;
  e.preventDefault();at+=by;b.value=at===past.length?draft:past[at];b.setSelectionRange(b.value.length,b.value.length);if(earlyType)cancelType()}
 $('box').oninput=()=>{draft=$('box').value;at=past.length;if(earlyType)return cancelType();grow()};
@@ -801,7 +801,7 @@ addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();r
   if(is('y','KeyY')){e.preventDefault();if(!tooSoon())send({t:'answer',yes:true,of:of_})}else if(is('n','KeyN')||e.key==='Escape'&&!noting){e.preventDefault();send({t:'answer',yes:false,of:of_})}
   else if(noting&&e.key==='Escape'){e.preventDefault();wordsUnder(false)}
   else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(noting?e.target===$('box'):keys&&e.target===$('ask')&&$('box').value.trim())){e.preventDefault();if(!e.repeat){noting=true;$('type').requestSubmit()}}
-  else if(!noting&&keys&&e.target===$('ask')&&e.key?.length===1&&!e.ctrlKey&&!e.altKey&&!e.metaKey)wordsUnder(true);return}
+  else if(keys&&e.target===$('ask')&&e.key?.length===1&&!e.ctrlKey&&!e.altKey&&!e.metaKey)wordsUnder(true);return}
  if(ringer&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat){const k=e.key.toLowerCase(),b={o:'okay',s:'later',KeyO:'okay',KeyS:'later'}[k>'\x7f'?e.code:k];if(b){e.preventDefault();return $(b).click()}}
  if(e.key==='Escape')return earlyType?cancelType():cur?close():typing?write(false):ringer?send({t:'rung'}):busy||play||yours?send({t:'stop'}):0;
  if(e.target!==$('box')||e.isComposing)return;

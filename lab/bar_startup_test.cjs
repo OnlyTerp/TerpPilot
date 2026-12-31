@@ -39,7 +39,7 @@ function element() {
   }
 }
 function bar(voice = 'chatgpt', firstOffer) {
-  const controls = {}, events = {}, sent = [], mics = [], peers = []
+  const controls = {}, events = {}, sent = [], mics = [], peers = [], timers = []
   const $ = id => controls[id] ||= element()
   let clock = 10000
   class Peer {
@@ -62,7 +62,7 @@ function bar(voice = 'chatgpt', firstOffer) {
     } },
     performance: { now: () => clock }, location: { search: '?preview' }, URLSearchParams,
     matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} },
-    setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop,
+    setTimeout: fn => timers.push(fn), setInterval: noop, clearTimeout: noop, clearInterval: noop,
     localStorage: {}, RTCPeerConnection: Peer, addEventListener: (name, fn) => { events[name] = fn },
     wire: { readyState: 1, send(data) { if (typeof data === 'string') sent.push(JSON.parse(data)) } }
   })
@@ -80,7 +80,7 @@ function bar(voice = 'chatgpt', firstOffer) {
     events.keydown({target: $('box'), code, key: code, preventDefault: noop})
     events.keyup({code})
   }
-  return { $, run, mics, peers, push, key, events, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
+  return { $, run, mics, peers, push, key, events, timers, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
 }
 test('opening Practice never mistakes the submitted command for a draft of the first lesson', () => {
   const { $, run, push, enter, sent } = bar()
@@ -194,18 +194,21 @@ test('after such words the box is closed, so the next question gets its keys as 
   b.run('byKey()')
   assert.equal(b.run('keys'), true)
 })
-test('a question that comes up in the middle of a word keeps the word', () => {
+test('a question that comes up in the middle of a word keeps the word', async () => {
   const b = bar('none')
   b.push({ t: 'job', text: 'Make names.csv' })
   b.run('write(true)')
   b.$('box').value = 'put B'
   b.$('box').oninput()
+  b.run('document.hasFocus=()=>true;gone=false')
+  let at = ''
+  for (const id of ['box', 'ask']) b.$(id).focus = () => { at = id }
   b.push({ t: 'hold', what: 'Save it as names.csv in Press', of: 7 })
-  b.run('aim(true)')
-  b.later(100)
-  b.events.keydown({ target: b.$('ask'), code: 'KeyO', key: 'o', preventDefault: noop })
+  assert.deepEqual([at, b.$('type').hidden], ['box', false])      // he writes on in the same box, and no letter goes to the card
+  await drain()
+  b.timers.forEach(f => typeof f === 'function' && String(f).includes('noting') && f())
+  assert.equal(at, 'box')
   assert.equal(b.$('box').value, 'put B')
-  assert.equal(b.$('type').hidden, false)
   b.push({ t: 'held', yes: false })
   assert.equal(b.$('box').value, 'put B')
   assert.equal(b.$('type').hidden, false)
