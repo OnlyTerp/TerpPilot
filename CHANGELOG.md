@@ -48,7 +48,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
-- **Lines in another order** change all at once or not at all. A list in Writer or Word that you have sorted, turned around or moved about never ends up half old and half new, and if it breaks off, your text is back and you hear that. The same holds for a text of several lines in a box and for cells in a Google sheet. Try this in Writer: "Sort this list alphabetically."
+- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. The same holds for cells in a Google sheet. In a text box, if writing breaks off, TerpPilot tells you, and Ctrl+Z brings your text back. Try this in Writer: "Sort this list alphabetically."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
@@ -112,8 +112,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - With the program in another language than English, your AI can still end a timer or something it watches for without asking, though you did not mention it.
-- The text of a draft in Thunderbird is not made shorter or warmer by voice yet. Change it yourself before you say "send it".
-- Sending, passing on, archiving, saving attachments and moving an entry have steps of their own only in Thunderbird and Outlook on this PC. In Gmail, Outlook and calendars in the browser it presses the buttons of the page and asks as in 0.5.3.1. An entry on a calendar page can be called done although it was not saved. Please check.
+- An entry on a calendar page can be called done although it was not saved. Please check.
 - Marking text far below what is in sight does not work yet. TerpPilot tells you when it could not.
 - In Firefox, a long text with many emoji can lose one of them. Read it over before you send it.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
