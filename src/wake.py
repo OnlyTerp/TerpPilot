@@ -139,6 +139,29 @@ def behind(text, phrase):
     return rest[:1].upper() + rest[1:]
 
 
+def calls_agent(text, phrase):
+    """What would be dispatched after removing the local wake phrase?"""
+    if not addressed.mentions(text):
+        return False
+    from agents import _addressed
+    body = behind(text, phrase)
+    return bool(addressed.wake_target(body) or _addressed(recall.called_again(body)))
+
+
+def same_destination(text, destination):
+    """A forced reading cannot add a recipient or correct the address to another app."""
+    if addressed.wake_target(text) != destination:
+        return False
+    if not addressed.mentions(addressed.parts(text)[1]):
+        return True
+    # Use the same rules as dispatch. A name in the task alone does not change the recipient.
+    goal = addressed.plain(recall.called_again(addressed.plain(text)))
+    if addressed.wake_target(goal) != destination or addressed.TO_BOTH.fullmatch(goal.strip()):
+        return False
+    back = recall.within(goal)
+    return not back or back[2] not in recall.APPS or back[2] == destination
+
+
 class Phrase:
     """The speech model, asked one thing: does this sound begin with his phrase?"""
 
@@ -226,11 +249,15 @@ class Phrase:
         """Does it begin with "Hey" and the name of an app, though the model wrote something else?"""
         app, self.head, self.lead = self.fits(taken, said, self.wide)
         if self.lead > NAMED and (loose := addressed.loosely(said)):
+            if addressed.wake_target(loose) != app:
+                return ""                       # a score for one name says nothing about another
             self.head = addressed.parts(loose)[0]
-            return addressed.wake_target(loose)
+            return app
         if self.slow and app and SURE[app] >= self.lead > SURE[app] - CLOSE:      # with all of its room the model hears a little better, and that is rarely needed
-            app, self.head, more = self.fits(*self.writes(sound, 3000), 3000)
-            self.lead = (self.lead + more) / 2
+            found, head, more = self.fits(*self.writes(sound, 3000), 3000)
+            if found != app:
+                return ""
+            self.head, self.lead = head, (self.lead + more) / 2
         if app and self.lead > SURE[app]:
             return app
         self.again = self.lead > (MAYBE - 5 if HEYISH.match(said) else MAYBE)
@@ -246,14 +273,16 @@ class Phrase:
         enough = [all(x > y for x, y in zip(fits, limits)) for limits in (CERTAIN, PERHAPS)]
         return self.address if enough[1] else "", enough[0]
 
-    def request(self, sound, first):
-        """All of it, read behind the address that fitted the start, for when the model writes something else in its place. Nothing if that does not fit after all. first: its first seconds."""
+    def request(self, sound, first, destination=None):
+        """Read the request behind the address that fitted the first seconds. A wake retry must name the same app, even if it spells the name differently."""
         if not self.lead:                       # it was written down plainly the first time, and now it is not: it has to fit as well
             found, head, lead = self.fits(*self.writes(first, self.wide), self.wide)
-            if not found or lead <= SURE[found]:
+            if not found or (destination is not None and found != destination) or lead <= SURE[found]:
                 return ""
             self.head, self.lead = head, lead
         said = self.reads(sound, self.head)
+        if destination is not None:
+            return said if same_destination(said, destination) else ""
         return said if addressed.wake_target(said) else ""
 
     def reads(self, sound, head):
@@ -426,6 +455,7 @@ class Wake:
         self.former, self.stale = "", False     # what was read in the first pause behind his last loud word; is there more sound since
         self.softly, self.unread, self.room = 0, 0, 0.0      # frames since his last loud one; those that came after his words were read; how loud it was before he began
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
+        self.conflict = self.forced = False
         self.extra_name = self.opened = self.lead = 0
         self.behind = self.faint = self.calm = 0        # frames far below his loudest word, and how many of them were quiet in a row; and those that may be a voice, but not a loud one, since his words were read
         self.wrote = [], 0, 0                   # what was read in his last pause, how much of a voice there was by then, and where that pause began
@@ -697,7 +727,7 @@ class Wake:
         final = self.words_of(text)
         said = words.clean(final)
         if not said:
-            return self.former
+            return text if self.conflict and self.answer(self.former) != "stop" else self.former
         # Two readings of one breath disagree. A stop takes precedence over
         # either answer, and a refusal over a yes, whichever came first.
         early = self.answer(self.former)
@@ -711,6 +741,10 @@ class Wake:
 
     def heard(self):
         """What he has said so far, all of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""
+        if not self.parts:
+            self.conflict = self.forced = False
+        elif self.conflict:                      # a later piece cannot supply a task for a disputed address
+            return ""
         sound, calling = np.concatenate(self.kept), self.mode == "said" and self.first and self.address and not self.parts
         voiced = sum(not x for x in self.still)
         goes_on = calling and (self.loud > 7 or voiced > NAMELY[self.address])        # a short request is often over before it wakes, and loud counts from there
@@ -719,16 +753,26 @@ class Wake:
         text = "" if calling and 0 > self.judge.lead > PLAIN else ears.read(self.s.ears.model, sound, self.s.names)        # the name was written down as something else before, and will be again
         if not calling:
             text = unglued(text, self.called) if self.mode == "said" and self.first else text
-            if self.mode == "said" and self.first and not self.address and not self.parts and (not begins(text, self.called) if text else voiced > ALONE_FRAMES):
-                text = self.judge.rest(sound) or text       # "Hey, Kurt, send the invoice": the sound was his phrase, and only what is behind it is what he wants. Or it was too unsure of all of it
+            if self.mode == "said" and self.first and not self.address and not self.parts:
+                self.conflict = bool(addressed.wake_target(text))
+                if not self.conflict and (not begins(text, self.called) if text else voiced > ALONE_FRAMES) and not calls_agent(text, self.called):
+                    again = self.judge.rest(sound)       # "Hey, Kurt, send the invoice": the sound was his phrase
+                    self.conflict = calls_agent(again, self.called)
+                    text = again or text
+                if self.conflict:
+                    return ""                   # a retry of his own phrase cannot give a task to an app
             return text
-        if not addressed.wake_target(text) and addressed.wake_target(loose := addressed.loosely(text)) == self.address:
-            text = loose
         named = addressed.wake_target(text)
-        if named and named != self.address:
+        own = not named and addressed.mine(self.s, text)
+        if not named and not own:
+            text = addressed.loosely(text) or text
+            named = addressed.wake_target(text)
+        if own or named and named != self.address:
+            self.conflict = True
             text = ""                           # two different names in the same words: he is asked
         elif not named or goes_on and addressed.salutation(text):
-            again = self.judge.request(sound, self.tight(0)[:5 * RATE // 2])
+            again = self.judge.request(sound, self.tight(0)[:5 * RATE // 2], self.address)
+            self.forced, self.conflict = True, not again
             head, body = addressed.parts(again)
             text = (again if self.loud or self.said_so(body, voiced) else head) or (text if named else "")
         return addressed.plain(text) if text else addressed.HEADS[self.address][0]
@@ -795,7 +839,12 @@ class Wake:
             return
         if halt or self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
             self.said, self.handing = self.parts, True
-            text = self.read() if self.parts else self.surest(self.read())
+            if self.parts:
+                text = self.read()
+                if self.forced and not same_destination(text, self.address):       # a second address can span the join
+                    text = addressed.HEADS[self.address][0]
+            else:
+                text = self.surest(self.read())
             if self.first and not self.address:
                 text = behind(text, self.called)
             if not text and not self.first and (wrote := ears.vague(self.s.ears.model)):       # behind the request, and no call is up yet
