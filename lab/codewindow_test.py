@@ -331,7 +331,8 @@ class Fallback(unittest.TestCase):
         for goal in ('Change small to none.', 'Change "all" to "none".'):
             _, result = self.run_order(goal, intent=intent, shown=text, answer=answer)
             self.assertEqual(result['status'], 'ask')
-        for goal in ('Replace every occurrence of "all" with "none".', 'In this file, every spot that says all needs to say none instead, yeah.', 'Wherever it says all, put none.'):
+        for goal in ('Replace every occurrence of "all" with "none".', 'In this file, every spot that says all needs to say none instead, yeah.', 'Wherever it says all, put none.',
+                     'Anywhere it says all, swap it to none, all of them please.'):
             writes = []
             _, result = self.run_order(goal, intent=intent.replace('"scope":"all"', '"scope":"the word"'), shown=text, answer=answer, approve=lambda *a: True,
                                        write=lambda a, b: writes.append(b) is None)
@@ -413,6 +414,19 @@ class Fallback(unittest.TestCase):
         reads = []
         self.run_order('When the text is done, what does this function return in this file?', reads=reads)
         self.assertTrue(reads)
+
+    def test_the_mark_that_ends_his_sentence_is_not_written(self):
+        for goal, new, right in (('So um, the hint, could it just say Look around? Perfect.', 'hint = "Look around?"', 'hint = "Look around"'),
+                                 ('Can the hint be "Look around?"', 'hint = "Look around?"', 'hint = "Look around?"'),
+                                 ('The hint should say Are you sure?', 'hint = "Are you sure?"', 'hint = "Are you sure?"'),
+                                 ('The hint should be Look around.', "hint = 'Look around.'", "hint = 'Look around'"),
+                                 ('Make the hint Look around, I like that.', 'hint = "Look around,"', 'hint = "Look around"'),
+                                 ('Change the hint so it says Look around, would you?', 'hint = "Look around, would you?"', 'hint = "Look around"'),
+                                 ('It should say Here we go, I think that sounds right for the intro.', 'hint = "Here we go, I think that sounds right for the intro."', 'hint = "Here we go"'),
+                                 ('The hint must be "Come in, would you?"', 'hint = "Come in, would you?"', 'hint = "Come in, would you?"'),
+                                 ('The hint should say Hello, traveler.', 'hint = "Hello, traveler"', 'hint = "Hello, traveler"')):
+            self.assertEqual(codeintent.spoken_end(goal, 'hint = "Find the keys"', new), right, goal)
+        self.assertEqual(codeintent.spoken_end('Could the hint say Really? Thanks.', 'hint = "Sure?"', 'hint = "Really?"'), 'hint = "Really?"')
 
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
         text = 'header = "Initial"\nother = "Initial"\n'
