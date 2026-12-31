@@ -146,9 +146,11 @@ class Desktop054ParityTest {
 
         val phone = FakePhone().apply { onServe = { "Done." } }
         val asked = mutableListOf<Event.Hold>()
-        val pilot = Pilot(phone, phone, { null }, { null }, { asked.add(it); true })
+        var time = 0L
+        val pilot = Pilot(phone, phone, { null }, { null }, { asked.add(it); true }, now = { time })
         pilot.run("Remember that my gate code is blue")
         assertEquals(1, phone.served.size)
+        time += 180_000L
         val forgot = pilot.run("Forget that")
         assertEquals(Status.DONE, forgot.status)
         assertEquals("forget", phone.served.last().act)
@@ -161,5 +163,46 @@ class Desktop054ParityTest {
         val unsure = undoPilot.run("And do that")
         assertEquals(Status.ASK, unsure.status)
         assertEquals(Line.Key.MEANT_UNDO.english, unsure.english)
+        assertEquals(Status.DONE, undoPilot.run("Yes").status)
+        assertEquals(listOf("phone", "undo"), undoPhone.served.map { it.act })
+    }
+
+    @Test fun declinedExpiredAndStoppedUndoQuestionsDoNotAct() = runBlocking {
+        var time = 0L
+        val phone = FakePhone()
+        val pilot = Pilot(phone, phone, { null }, { null }, { false }, now = { time })
+        pilot.run("Volume up")
+        assertEquals(Status.ASK, pilot.run("And do that").status)
+        assertEquals(Line.Key.DECLINED_ALONE.english, pilot.run("No thanks!").english)
+        pilot.run("Yes")
+        assertEquals(Status.ASK, pilot.run("And do that").status)
+        time += 180_001L
+        pilot.run("Yes")
+        assertEquals(Status.ASK, pilot.run("And do that").status)
+        pilot.halt()
+        pilot.run("Yes")
+        assertEquals(listOf("phone"), phone.served.map { it.act })
+    }
+
+    @Test fun forgetThatRequiresFreshNote() = runBlocking {
+        var time = 0L
+        val phone = FakePhone()
+        val asked = mutableListOf<Event.Hold>()
+        val pilot = Pilot(phone, phone, { null }, { null }, { asked.add(it); true }, now = { time })
+        pilot.run("Remember that the garden opens at noon")
+        time += 180_001L
+        pilot.run("Forget that")
+        pilot.run("Remember that the cafe opens at noon")
+        pilot.run("Volume up")
+        pilot.run("Forget that")
+        pilot.run("Remember that the park opens at noon")
+        pilot.halt()
+        pilot.run("Forget that")
+        pilot.run("Remember that the library opens at noon")
+        pilot.run("What is 2 plus 2?")
+        pilot.run("Forget that")
+        assertEquals(4, phone.served.count { it.act == "remember" })
+        assertTrue(asked.isEmpty())
+        assertTrue(phone.served.none { it.act == "forget" })
     }
 }

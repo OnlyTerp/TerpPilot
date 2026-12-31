@@ -42,7 +42,8 @@ class Pilot(
     private var unanswered: Unanswered? = null
     private var edits = mutableListOf<Edit>()
     private var serviceUndo = false
-    private var lastRemembered: String? = null
+    private data class Remembered(val note: String, val epoch: Long, val at: Long)
+    private var lastRemembered: Remembered? = null
     private var lastWasTimer = false
     internal var silenceMs = 90_000L
     internal var idleMs = 10_000L
@@ -281,11 +282,18 @@ class Pilot(
             return true
         }
 
+        private fun fresh(epoch: Long, at: Long) = now() - at in 0L..180_000L && epoch == stops.get()
+
         /** What a short answer means. It goes through the gate like a request in full. */
         suspend fun answered(last: Unanswered): Move? {
-            if (now() - last.at !in 0L..180_000L || last.epoch != stops.get()) return null
+            if (!fresh(last.epoch, last.at)) return null
             fun phone(act: String, vararg more: Pair<String, Any?>) = Move.Do(listOf(Step("do" to "phone", "act" to act, *more)))
             return when (last.key) {
+                Line.Key.MEANT_UNDO -> when (goal.flat.lowercase().trimEnd('.', '!')) {
+                    "yes", "yes please" -> Move.Undo
+                    "no", "no thanks" -> Move.Tell(Line(Line.Key.DECLINED_ALONE))
+                    else -> null
+                }
                 Line.Key.CLARIFY_VOLUME -> if (!Answers.phoneVolume(goal)) null
                     else Gate.numberAmount(last.goal)?.takeIf { it in 0..100 }?.let { phone("volume", "to" to it) }
                 Line.Key.TORCH_WHICH -> Answers.switched(goal)?.let { phone(if (it) "flashlight on" else "flashlight off") }
@@ -300,6 +308,8 @@ class Pilot(
         }
 
         suspend fun local(): Outcome? {
+            val remembered = lastRemembered
+            lastRemembered = null
             val asking = unanswered
             unanswered = null
             val offered = choice?.takeIf { it.epoch == stops.get() }
@@ -330,8 +340,8 @@ class Pilot(
                 }
             }
             if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
-            if (allowed == null && forgetThat.matches(goal.flat) && lastRemembered != null) {
-                act(Step("do" to "forget", "note" to lastRemembered!!))
+            if (allowed == null && forgetThat.matches(goal.flat) && remembered != null && fresh(remembered.epoch, remembered.at)) {
+                act(Step("do" to "forget", "note" to remembered.note))
                 return localResult()
             }
             if (allowed == null && andDoThat.matches(goal.flat) && (edits.isNotEmpty() || serviceUndo)) {
@@ -1041,8 +1051,8 @@ class Pilot(
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
             if (step.act == failedStepAct || step.act in textEntryActs && failedStepAct in textEntryActs) failedStepAct = null
             activeStepAct = null
-            if (step.act == "remember") lastRemembered = step.string("note")
-            if (step.act == "forget" && step.string("note") == lastRemembered) lastRemembered = null
+            lastRemembered = if (step.act == "remember")
+                step.string("note")?.let { Remembered(it, epoch, now()) } else null
             if (step.act == "timer" || step.act == "alarm") sawTimer = true
             if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
