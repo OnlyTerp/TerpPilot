@@ -4,8 +4,9 @@ import AppKit
 enum FilesMac {
     static let hand: FilesHand = {
         let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser
+        let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads")
         return FilesHand(
-            home: home, downloads: fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home.appendingPathComponent("Downloads"),
+            home: home, downloads: downloads,
             front: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" },
             selected: { try selected($0) }, place: { try place($0) },
             open: { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) },
