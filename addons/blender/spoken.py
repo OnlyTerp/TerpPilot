@@ -281,6 +281,22 @@ def selection_copy(order, words):
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 
 
+def scene_subject(order, command):
+    """Look up an opening description or a subject that ran into a place. Direct names go intact to Blender."""
+    if command['exact_name'] or command['kit'] or re.search(r'(?i)\b(?:this|these|those|select\w*)\b', order):
+        return ''
+    name = command['expected']
+    if not name:
+        return order
+    if re.search(r'\.\d+\b', name):
+        return ''
+    text = order.casefold().replace('’', "'")
+    subject = without_places(name).strip()
+    if subject != name or (m := SUBJECT.search(text)) and name in text[:m.start()]:
+        return subject
+    return ''
+
+
 def of_scene(order, listing):
     """The objects of the open scene that his words name, by what Blender answers to "list the objects": (exact ones, those that share a word). A place is none of them."""
     rows = re.findall(r'(?:Objects: |; )(.+?)(?: \(selected\))?, [\d.e+-]+ m wide', listing)

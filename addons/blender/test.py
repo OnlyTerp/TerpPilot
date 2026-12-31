@@ -374,6 +374,18 @@ assert (seen[-1]["expected"], seen[-1]["exact_name"], seen[-1]["value"]) == ("Te
 for words in ("list the objects", "export a copy of Teddy 1.5 meters tall as glb"):
     assert addon.serve(dict(do="blender", words=words), window)
 assert seen[-1]["name"] == "Teddy"
+for order, name in (("Put the west cone in my level", "west cone"),
+                    ("Put Teddy.023 in my game", "teddy.023"),
+                    ("Put First Parcel in my level beside Teddy", "first parcel")):
+    host.order = order
+    assert addon.serve(dict(game), window) and seen[-1]["expected"] == name, seen[-1]
+host.order = "The west cone is lovely, put it into my game level"
+try:
+    addon.serve(dict(game), window)
+except RuntimeError:
+    assert seen[-1]["action"] == "list"
+else:
+    raise AssertionError("the selected Cone is no West Cone")
 host.order = "The lion is lovely, put it into my game level"
 count = len(seen)
 try:

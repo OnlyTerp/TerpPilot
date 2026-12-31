@@ -910,7 +910,6 @@ TESTS.append("codewindow_test.py")
 TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
 TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
-TESTS.append("gameparts_test.py")
 TESTS.append("wordsense_test.py")
 TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here

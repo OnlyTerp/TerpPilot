@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import COLOR, check_copy, copy_request, hued, measured, of_scene, parse, selection_copy, transfer, SAME
+from .spoken import COLOR, check_copy, copy_request, hued, measured, of_scene, parse, scene_subject, selection_copy, transfer, SAME
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -78,14 +78,12 @@ class Addon:
                     raise RuntimeError('His words name no selection for a game. For one object "list the objects", then "export a copy of NAME 1.5 meters tall as glb".')
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
-            if command and not command['expected'] and not re.search(r'(?i)\b(?:this|these|those|select\w*)\b', order):
-                # He names a thing that is no word of ours, and what is selected may be something else
-                whole, near = of_scene(order, self.exchange(window.at, dict(action='list')).get('say') or '')
-                if len(whole) == 1:
-                    command.update(expected=whole[0], exact_name=True)
-                elif not whole and len(near) == 1:
-                    command.update(expected=near[0], exact_name=True)
-                elif some := whole or near:
+            if command and (subject := scene_subject(order, command)):
+                whole, near = of_scene(subject, self.exchange(window.at, dict(action='list')).get('say') or '')
+                some = whole or near
+                if len(some) == 1 and (not command['expected'] or whole and re.match(rf'{re.escape(some[0].casefold())}\b', subject)):
+                    command.update(expected=some[0], exact_name=True, whole=False)
+                elif some:
                     raise RuntimeError(f'His words fit {", ".join(some[:6])}. For each one he means: export a copy of {some[0]} as glb, with the size and colour he said.')
             named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
             # A copy of an object by its name goes where the hand-off of one selection has no words for it. What walks, comes as a kit or has to block goes by the hand-off
