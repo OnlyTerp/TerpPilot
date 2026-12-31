@@ -298,7 +298,8 @@ class Desk:
 
     def look_at(self, weak):
         """What he should read again himself: weak pages, and headlines that may say more than his notes."""
-        said = [x for x in self.reading.said if "read as a sentence" not in x and "is not in the notes:" not in x or x.partition(":")[0] in self.stay]           # the others are put right
+        mended = {n for n, _ in self.reading.better}
+        said = [x for x in self.reading.said if not ("says more than" in x and x.partition(":")[0] in mended) and ("read as a sentence" not in x and "is not in the notes:" not in x or x.partition(":")[0] in self.stay)]           # the others are put right
         weak = sorted({*weak, *(m[1] for x in said if (m := re.match(r"page (\d+):", x)))}, key=int)
         over = ["The title may say more than your notes."] if any(x.startswith("the top:") for x in said) else []
         return " ".join([f"Look at page {' and '.join(weak)} before you send it."] * bool(weak) + over + [f"In your own words: {'; '.join(self.put)}."] * bool(self.put))
