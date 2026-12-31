@@ -3198,6 +3198,8 @@ class TerpPilot:
             row = window.rows.get(step.get("id"))
             if row is None:
                 raise Stop(f"there is no control with id {step.get('id')}")
+            if do == "set" and hasattr(window, "tap") and codetyped.code(window, row):        # with add as well, and before any card or key
+                raise Stop(openfile.EDIT)
             if self.unfolded and do != "menu" and not hasattr(window, "tap"):       # "Save" once pressed the window's System button that way
                 fresh = [r["label"] for r in window.rows.values() if r["role"] == "MenuItem" and r.get("label") and ("MenuItem", r["label"]) not in {tuple(x[:2]) for x in self.saw[1].values()}]
                 if fresh and row.get("label") not in fresh:
@@ -3287,8 +3289,6 @@ class TerpPilot:
                 return window.title, [(r["role"], r.get("label")) for r in window.rows.values()], window.term and window.term.sign()
             if painted:
                 return window.look().sight.scene(step, window)
-            if do == "type" and codetyped.fits(window):
-                return codetyped.Seen(window)
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
@@ -3660,8 +3660,7 @@ class TerpPilot:
                 entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
                 settled.enter(self, window, entered)
             stood = str(box["value"]) if box and self.listy(window, box) else ""
-            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else (
-                codetyped.fits(window) and len(str(step["text"])) > 1 and codetyped.put(self, window, str(step["text"])) or self.type_out(window, str(step["text"])))
+            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if r["ok"] and stood:         # the words are there, but where?
                 def amiss(goal=self.goal):
                     now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)
@@ -4226,8 +4225,8 @@ class TerpPilot:
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
-        if step["do"] == "type" and codetyped.fits(window) or codetyped.code(window, box or step["do"] == "type" and codetyped.unseen(window)):
-            return False                            # it goes in as one piece
+        if page and openfile.fits(window) and openfile.steers(window):
+            return False                            # the card for a file that steers agents shows all of it
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
         if step.get("late") and (window.value_of(box) if page else box.get("value")):
@@ -4323,8 +4322,6 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
-                if len(str(step["text"])) > 1 and codetyped.code(window, row or codetyped.unseen(window)) and (r := codetyped.put(self, window, str(step["text"]))):
-                    return r
                 window.write(str(step["text"]), bool(row) and window.lines(row))
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))

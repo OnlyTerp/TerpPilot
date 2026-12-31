@@ -243,6 +243,8 @@ def same():
         twice = one_box([A, letter("a@x", where="imap://robin@mail.example/All"), LAST]); got, gone, _ = twice(act); check(f"{act}: one mail in two folders of one account goes", gone == ["a@x"], (got, gone))
         odd = one_box([letter("", text="x"), LAST]); got, gone, _ = odd(act); check(f"{act}: one without a number is left alone", not gone and got.startswith("NO: "), (got, gone))
     go = one_box([A, B, C, D, LAST], given=False); got, gone, asked = go("archive"); check("archive at his own word: no card, and it goes", gone == ["a@x"] and not asked, (got, gone, asked))
+    b = mailapp.Bird(Fake(host=Fake(), terppilot=Fake(check=lambda: None))); pressed = []; b.key = lambda *a: pressed.append(a); b.writing = lambda: pressed.append("window"); got = says(b.serve, dict(do="mail", act="redo", text="Thursday works!"), None)
+    check("Thunderbird: another text for a draft is refused before any key, and the planner is not offered that step", "nothing was changed" in got and not pressed and '"act":"redo"' not in mailapp.steps(b) and '"act":"send"' in mailapp.steps(b) and '"act":"redo"' in mailapp.steps(mailapp.Classic), (got, pressed))
     b = mailapp.Bird(Fake(host=Fake(), terppilot=Fake())); got = says(b.serve, dict(do="mail", act="unsubscribe"), None); check("Thunderbird has no step to unsubscribe", got.startswith("NO: a mail step has act"), got)
     mailapp.undo.note, mailapp.native.u = real, front
 

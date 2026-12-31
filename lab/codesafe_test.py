@@ -3,6 +3,7 @@
 The editor is made up: it marks, copies, pastes, takes back and reloads like Monaco, and it shows its text to nobody, which is VS Code as it comes. No window, no network.
 """
 import contextlib
+import inspect
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ import codepatch
 import codewindow
 import letgo
 import openfile
+import page
 import pilot
 import small
 import undo
@@ -352,6 +354,15 @@ class Moments(unittest.TestCase):
         code.change()
         at = code.keys.index('ctrl+v')
         self.assertEqual(code.keys[at - 2:at], ['shift+down', 'ctrl+c'])
+
+    def test_a_set_never_goes_into_the_code(self):
+        """It would mark all of the file. It is refused before any key, and the planner hears which step is for that."""
+        for app in ('Code.exe', 'Code - Insiders.exe', 'Cursor.exe', 'Windsurf.exe'):
+            keys = []
+            window = Box(app=app, url=openfile.INSIDE + 'x', monaco=lambda r: True, aim=keys.append, key=keys.append, chord=keys.append)
+            with self.assertRaisesRegex(pilot.Stop, '^nothing was changed.*"do":"openfile"'):
+                inspect.unwrap(page.Page.set)(window, dict(id=1, value=OLD), 'x')
+            self.assertEqual(keys, [])
 
     def test_undo_that_knows_the_edit(self):
         """Whichever way the order came: the newest thing to take back is this edit, and not his timer from before. And it goes only while the text is still ours."""

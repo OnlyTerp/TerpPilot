@@ -57,6 +57,10 @@ STEERS = re.compile(r"(?i)(?:^|[\\/])(?:(?:agents|claude|gemini|copilot-instruct
                     r"\.(?:github|vscode|claude|codex|cursor|gemini|opencode|omp|windsurf|agents?|devcontainer|husky|githooks|git)[\\/].+|(?:hooks|skills)[\\/].+)$")
 
 
+EDIT = ('nothing was changed: the code in this editor takes no set. Use {"do":"openfile"} for a change in it, which finds the place in all of the file, writes it and checks it. '
+        'In an empty or new file type at the cursor instead')
+
+
 def steers(window):
     """The path of the open file, if it is one that tells agents or tools what to do. "" for any other."""
     import page
