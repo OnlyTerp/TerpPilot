@@ -22,6 +22,12 @@ def code(window, row):
     return bool(row) and openfile.fits(window) and window.monaco(row)
 
 
+def unseen(window):
+    """The cursor is in the code, and VS Code tells no other program so."""
+    box = openfile.fits(window) and openfile.box(window)
+    return box if box and box.get("unseen") and box["focused"] else None
+
+
 def fits(window):
     return not hasattr(window, "tap") and bool(PROGRAMS.fullmatch(getattr(window, "app", "") or "")) and not deaf.box(window.at["window_id"])
 

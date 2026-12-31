@@ -24,6 +24,8 @@ class File:
     def __init__(self, name, path, shown, row):
         self.name, self.path, self.shown, self.row = name, path, shown, row
         self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
+        self.marks = False                      # the status bar says that something is marked
+        self.blind = False                      # VS Code shows its text to other programs only where it takes one of them for a screen reader
 
     def state(self):
         said = f'The open file is {self.path or self.name}'
@@ -37,7 +39,7 @@ class File:
         if self.whole:
             return ""
         if self.saved is False and self.path and self.text != self.shown:
-            return f"{self.name} has unsaved changes, and VS Code shows me only the part around the cursor, so the rest is from the saved copy."
+            return f"{self.name} has unsaved changes, and VS Code shows me {'none of its text, so this is' if self.blind else 'only the part around the cursor, so the rest is'} from the saved copy."
         return f"I could only read the part of {self.name} around the cursor."
 
     def numbered(self, first=1, last=None):
@@ -102,8 +104,23 @@ def box(window):
     """The box of the code that he is in. When the cursor is in the terminal or the list of files, it is the only one there is."""
     if not fits(window):
         return None
-    boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
+    boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)] or unseen(window)
     return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+
+
+def unseen(window):
+    """The same boxes in a VS Code that has seen no screen reader, which is how nearly everybody has it: they have no size and no name there, and instead of their text
+    stands that the editor is not accessible. They take keys all the same, and copy."""
+    import page
+    try:
+        a, rows = page.client(), []
+        root = a.ElementFromHandle(window.at["window_id"])
+        found = root.FindAll(4, a.CreatePropertyCondition(30012, "native-edit-context"))
+        for el in map(found.GetElement, range(found.Length)):
+            rows.append(dict(id=None, el=el, web=True, role="Edit", label=el.CurrentName or "", value="", focused=bool(el.CurrentHasKeyboardFocus), unseen=True))
+        return rows
+    except (page.comtypes.COMError, AttributeError):
+        return []
 
 
 def there(label):
@@ -161,11 +178,14 @@ def of(window):
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)
+    if row.get("unseen"):                       # what stands there is not its text and not its name
+        name, shown = os.path.basename(path) or (window.title or "").split(" - ")[0].strip(f" {DOT}"), ""
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
     if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
         file.line = int(re.sub(r"\D", "", m[1]))
+        file.marks = "selected)" in m.string
     if file.private:
         file.text = file.shown = ""
         return file
@@ -175,6 +195,10 @@ def of(window):
 def fill(file, disk, dirty):
     """What of the two is the file: what the window shows, or what is on disk."""
     shown = file.shown.rstrip("\n")
+    file.blind = not shown.strip() and bool(dirty or (disk or "").strip())
+    if file.blind and dirty:                    # what is typed and not saved nobody sees then
+        file.text, file.saved = disk or "", False
+        return file
     first = not file.line or file.line <= PAGE
     if disk is not None and not dirty and shown in disk:
         file.text, file.saved, file.whole = disk, True, True
@@ -195,7 +219,7 @@ def note(window, by_hand=False):
         return ""
     if file.private:
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
-    if not file.shown.strip():
+    if not file.text.strip() and not file.blind:
         return ""
     if by_hand:
         return f"\n{file.state()} Its box above shows only the first letters. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."

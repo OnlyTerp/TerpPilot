@@ -56,7 +56,7 @@ class Range:
         self.editor, self.text = editor, text
 
     def GetText(self, _):
-        return self.text
+        return self.text if self.editor.shows else ""
 
     def FindText(self, old, *_):
         return Range(self.editor, old) if old in self.editor.text else None
@@ -68,7 +68,9 @@ class Range:
 
 
 class Editor:
-    """The keys and the clipboard of VS Code, as far as change() uses them."""
+    """The keys and the clipboard of VS Code, as far as change() uses them. shows: does it give its text to other programs?"""
+    shows = True
+
     def __init__(self, takes=True, spoils=False):
         self.text, self.takes, self.spoils, self.marked, self.told, self.board, self.had = TEXT, takes, spoils, "", "", "", None
 
@@ -88,22 +90,24 @@ class Editor:
 
 
 class Marks(unittest.TestCase):
-    def change(self, editor, old="FEE = 6", new="FEE = 8", path="C:\\demo\\price.py", yes=True):
+    def change(self, editor, old="FEE = 6", new="FEE = 8", path="C:\\demo\\price.py", yes=True, shows=True, saved=True):
         cards = []
         class Pattern:
-            DocumentRange = property(lambda _: Range(editor, editor.text))
+            DocumentRange = property(lambda _: Range(editor, editor.text + "\n" * (bool(editor.told) and editor.text.endswith(editor.told))))         # to the end marked, it has one more line
             GetSelection = lambda _: Box(Length=1, GetElement=lambda _: Range(editor, editor.told))
         pattern = Pattern()
         name = path.rsplit("\\", 1)[-1]
-        row = dict(id=1, label=name, role="Edit", el=Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern)))
-        window = Box(cursor=lambda: row, monaco=lambda r: True, url=openfile.INSIDE, app="Code.exe", at=dict(window_id=1), marked=lambda r: (editor.told, ""), holds_cursor=lambda r: True, chord=lambda keys, stay=None: (stay and stay(), editor.press(keys)))
+        row = dict(id=1, label=name if shows else "The editor is not accessible at this time.", role="Edit", focused=True, unseen=not shows, el=Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern)))
+        window = Box(cursor=lambda: row if shows else None, body=[], monaco=lambda r: True, url=openfile.INSIDE, app="Code.exe", at=dict(window_id=1), marked=lambda r: (editor.told, ""), holds_cursor=lambda r: True, chord=lambda keys, stay=None: (stay and stay(), editor.press(keys)))
         me = Box(emit=lambda *a, **k: None, goal="Change the fee", check=lambda: None, person_working=lambda w: None, more_to_come=lambda s: False, risk=lambda *a: None,
                  host=Box(private=lambda: None, approve=lambda *a: cards.append(a) or yes))
         it = object.__new__(codewindow.Editor)
-        it.me, it.window, it.path, it.pasted, it.guard = me, window, path, False, lambda: None
+        it.me, it.window, it.path, it.pasted, it.moved, it.guard = me, window, path, False, False, lambda: None
         it.key, it.go = lambda keys, stay=None: (stay and stay(), editor.press(keys)), lambda line: None
-        file = openfile.File(name, path, TEXT, row)
-        file.text, file.whole, file.line = TEXT, True, 1
+        editor.shows = shows
+        file = openfile.File(name, path, TEXT if shows else "", row)
+        file.line = 1
+        openfile.fill(file, TEXT if saved else "older\n", not saved)
 
         class Clip:
             owed = 0
@@ -114,7 +118,7 @@ class Marks(unittest.TestCase):
             text = lambda s: editor.board
             put = lambda s, t: setattr(editor, "board", t)
             copied = lambda s, press, wait=1: (press(), editor.board)[1]
-        with patch.object(borrow, "Clip", Clip), patch.object(openfile, "of", lambda w: file), patch.object(codepatch, "plan", lambda *a, **k: (old, new, "Changed the fee.")), \
+        with patch.object(borrow, "Clip", Clip), patch.object(openfile, "unseen", lambda w: [row]), patch.object(openfile, "of", lambda w: file), patch.object(codepatch, "plan", lambda *a, **k: (old, new, "Changed the fee.")), \
                 patch.object(codewindow, "SETTLES", 0), patch.object(codewindow.os.path, "basename", lambda p: p.rsplit("\\", 1)[-1]):
             return codewindow.change(me, it), me, cards
 
@@ -128,11 +132,21 @@ class Marks(unittest.TestCase):
             editor = Editor(takes)
             self.assertEqual(self.change(editor, old="FEE = 6\n", new="")[0][0], "done")
             self.assertEqual(editor.text, TEXT.replace("FEE = 6\n", ""))
+        editor, last = Editor(), "def subtotal(items):\n    amount = 0\n    return amount\n"
+        self.assertEqual(self.change(editor, old=last, new="")[0][0], "done")
+        self.assertEqual(editor.text, TEXT.replace(last, ""))
 
     def test_an_editor_that_passes_over_the_marking_is_changed_all_the_same(self):
         editor = Editor(takes=False)
         self.assertEqual(self.change(editor)[0][0], "done")
         self.assertEqual(editor.text, TEXT.replace("FEE = 6", "FEE = 8"))
+
+    def test_an_editor_that_shows_its_text_to_nobody(self):
+        """VS Code as it comes, without a screen reader."""
+        for saved in (True, False):
+            editor = Editor(takes=False)
+            self.assertEqual(self.change(editor, shows=False, saved=saved)[0][0], "done")
+            self.assertEqual(editor.text, TEXT.replace("FEE = 6", "FEE = 8"))
 
     def test_what_did_not_arrive_exactly_goes_out_again_and_the_brain_does_it(self):
         editor = Editor(spoils=True)

@@ -98,12 +98,15 @@ def terminal(me, window):
 
 def change(me, editor, *, discard=False):
     """The change he asked for, or nothing when this cannot make it and the file is as it was: then the brain does it with the keys, as in any other program."""
+    was = None if discard else getattr(openfile.of(editor.window), 'line', None)
     try:
         result = editor.change(discard=discard)
     except pc.Trouble as e:
         if discard or editor.pasted:
             raise
         result = 'fail', str(e)
+    if was and editor.moved and not (result and result[0] == 'done'):
+        editor.back_to(was)                     # reading all of it went to the top, and "this function" is where he was
     if result and result[0] == 'fail' and not discard:
         me.emit('repair', why=f'openfile: {result[1]}')
         me.by_hand = me.goal
@@ -120,9 +123,11 @@ TRIES = 3               # so often the old words alone are marked, then all of t
 
 
 class Editor:
+    pasted = moved = False  # did something of ours go in, and is his cursor somewhere else
+
     def __init__(self, me, window):
         import page
-        self.me, self.window, self.pasted = me, window, False
+        self.me, self.window = me, window
         self.hwnd = window.at['window_id']
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
@@ -153,6 +158,7 @@ class Editor:
         return text.replace('\r\n', '\n')
 
     def buffer(self):
+        self.moved = True
         self.key('ctrl+a')
         try:
             return self.selection()
@@ -195,6 +201,14 @@ class Editor:
         self.window.chord('enter', stay=holds(said))
         until(lambda: not box() and self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1'))
         self.guard()
+
+    def back_to(self, line):
+        """Only for his eyes and his next words: what was done stands without it."""
+        if line > 1:
+            try:
+                self.go(line)
+            except pc.Trouble:
+                pass
 
     def at(self, *labels):
         """The status bar says so. Some versions write a line as 3804 and others as 3,804."""
@@ -269,9 +283,11 @@ class Editor:
         import playtest
         me, window = self.me, self.window
         r = window.cursor()
+        if not r and (box := openfile.box(window)) and box.get('unseen') and box['focused']:
+            r = box
         if (not self.path or playtest.SECRET.search(self.path) or not r or not window.monaco(r)
                 or not window.url.startswith('vscode-file://vscode-app/')
-                or not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
+                or not r.get('unseen') and not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
             if discard:
                 return 'fail', 'I need the cursor in an open VS Code file to edit it.', 0
             return None
@@ -302,13 +318,22 @@ class Editor:
             # A tentative match may concern another app. Do not touch the cursor
             # or clipboard until there is an actual replacement to verify.
             file = openfile.of(window)
-            if not file or file.path != self.path or not file.shown.strip():
+            if not file or file.path != self.path or not (file.text.strip() or file.blind):
                 return None
+            picked_by_him = ''
+            if file.blind and (file.marks or not file.whole):
+                with borrow.Clip(window) as self.clip:
+                    if file.marks:
+                        picked_by_him = self.selection()
+                    if not file.whole:
+                        file.text, file.whole = self.buffer(), True
             # Only a part of a long file shows. The saved copy has the rest, if nothing in it is changed.
             text = file.text if file.whole else file.shown
             mark = window.marked(r)
             cursor = {}
-            if mark:
+            if file.blind:
+                cursor.update(selection=picked_by_him, line=file.line)
+            elif mark:
                 cursor.update(selection=mark[0], line=file.line)
                 if file.shown.endswith(mark[0] + mark[1]) and text == file.shown:
                     cursor.update(line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
@@ -334,6 +359,7 @@ class Editor:
                 return 'declined', 'I left the file alone.', calls
 
         document, far, whole = text if discard else file.shown, False, False
+        blind = bool(r.get('unseen')) or not discard and file.blind      # Windows cannot tell what stands or is marked there. What the editor copies can
 
         def same(now):
             # Of a long file there is one page, and its last line break comes and goes.
@@ -351,6 +377,8 @@ class Editor:
         def ready():
             if whole:                           # what is marked was all of it a moment ago, and of a long file Windows only sees one page
                 self.guard()
+                if discard and (self.disk() != disk or save and self.indexed() != new):
+                    raise pc.Trouble('The saved version changed, so I left the editor alone.')
                 if not window.holds_cursor(r) or new and (not self.clip.ours() or self.clip.text() != new):
                     raise pc.Trouble('The editor or the clipboard changed. I did not paste.')
                 self.pasted = True
@@ -363,7 +391,8 @@ class Editor:
             self.pasted = True
 
         with borrow.Clip(window) as self.clip:
-            unchanged()
+            if not blind:
+                unchanged()
             if discard:
                 # Monaco's UIA Select on DocumentRange can omit the final line break.
                 self.key('ctrl+a')
@@ -375,7 +404,7 @@ class Editor:
                 if text.count(old) != 1:            # only a part of it was known until now
                     return 'ask', 'That text occurs more than once in this file. Which one do you mean?', calls
                 line = text.count('\n', 0, text.index(old)) + 1
-                if far := text.count('\n') >= openfile.PAGE - 1:
+                if far := not blind and text.count('\n') >= openfile.PAGE - 1:
                     self.go(line)
 
                 def picked():
@@ -395,8 +424,12 @@ class Editor:
                         return False
                     match.Select()
                     self.await_selection(selected)
-                    return self.selection() == old
-                for _ in range(TRIES):
+                    if self.selection() != old:
+                        return False
+                    # Marked down to the end, the text has one more line for Windows than before.
+                    document = pattern.DocumentRange.GetText(-1)
+                    return document in (text, text + '\n') or same(document)
+                for _ in range(0 if blind else TRIES):
                     try:
                         if picked():
                             break
@@ -408,7 +441,11 @@ class Editor:
                     self.key('ctrl+a')
                     if self.selection() != text:
                         return 'fail', 'The editor changed. I did not paste.', calls
-            if discard:
+            if discard and blind:
+                whole = True
+                if self.selection() != old:
+                    return 'fail', 'The editor changed. I did not paste.', calls
+            elif discard:
                 self.await_selection(selected)
                 if self.selection() != old:
                     return 'fail', 'The selection changed. I did not paste.', calls
@@ -425,7 +462,7 @@ class Editor:
                 window.chord('backspace', stay=ready)       # it takes out just what he told it to: that needs no second question, as this key does elsewhere
             time.sleep(.08)
             result = text.replace(old, new, 1)
-            now = self.buffer() if new or not discard else pattern.DocumentRange.GetText(-1)
+            now = self.buffer() if new or not discard or blind else pattern.DocumentRange.GetText(-1)
             if now != result:
                 if discard:
                     return 'unproven', 'I could not verify the edit in VS Code.', calls
@@ -437,15 +474,12 @@ class Editor:
                 self.pasted = False
                 return 'fail', 'VS Code did not take the edit exactly. The file is as it was.', calls
             self.changed = text, result
-            if not discard and line > 1:
-                try:
-                    self.go(line)               # reading it all back went to the top
-                except pc.Trouble:              # the edit stands, and only the cursor is somewhere else
-                    pass
+            if not discard:
+                self.back_to(line)              # reading it all back went to the top
             if save:
                 def current():
                     self.guard()
-                    if (not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != new
+                    if (not window.holds_cursor(r) or not blind and pattern.DocumentRange.GetText(-1) != new
                             or self.disk() != disk or self.indexed() != new):
                         raise pc.Trouble('The file changed before I could save the restored copy.')
                 self.key('ctrl+s', current)
@@ -511,4 +545,4 @@ class Editor:
             except (OSError, UnicodeError):
                 break
             time.sleep(.08)
-        return False
+       

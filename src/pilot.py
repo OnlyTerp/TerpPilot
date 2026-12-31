@@ -4214,7 +4214,7 @@ class TerpPilot:
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
-        if step["do"] == "type" and codetyped.fits(window) or codetyped.code(window, box):
+        if step["do"] == "type" and codetyped.fits(window) or codetyped.code(window, box or step["do"] == "type" and codetyped.unseen(window)):
             return False                            # it goes in as one piece
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
@@ -4303,7 +4303,7 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
-                if len(str(step["text"])) > 1 and codetyped.code(window, row) and (r := codetyped.put(self, window, str(step["text"]))):
+                if len(str(step["text"])) > 1 and codetyped.code(window, row or codetyped.unseen(window)) and (r := codetyped.put(self, window, str(step["text"]))):
                     return r
                 window.write(str(step["text"]), bool(row) and window.lines(row))
                 if row and row["role"] == "Edit" and not row["is_password"]:

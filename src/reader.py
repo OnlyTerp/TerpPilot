@@ -310,7 +310,7 @@ class Reader:
             got.text = "\n".join(x for x in got.text.split("\n") if not any(y in x for y in inside if len(y) > 3))
             got.near = "\n".join(x for x in got.near.split("\n") if not any(y in x for y in inside if len(y) > 3))
             return
-        if not file or not whole or not file.shown.strip():
+        if not file or not whole or not file.text.strip():
             return
         rest, line = got.text.replace(tidy(file.shown), ""), file.line or 1
         parts = [file.state()]
