@@ -333,6 +333,22 @@ class Goes(ledger_test.Lab):
                     self.assertEqual(len(p.brain.prompts) - had, 2)
                     self.assertIn("I changed nothing", r["say"])
 
+    def test_his_answer_to_a_program_goes_on_with_the_rest(self):
+        """"Press Build and then set a timer": the press brought "Really build?", and after his yes the timer was forgotten."""
+        import asking
+        w, set_, once = Form(fields=FIELDS, button="Build"), [], iter(["The program asks: Really build? Should I press Yes or No?"])
+        plan = lambda text, p: [dict(do="click", id=3), dict(do="timer", minutes=20), dict(do="done", say="Built, and the timer is set.")] if len(p.brain.prompts) == 1 else [dict(do="timer", minutes=20)] * (not set_) + [dict(do="done", say="The timer is set.")]
+        p = self.start(w, plan)
+        p.services = dict(timer=lambda s, _: set_.append(s["minutes"]))
+        with patch.object(asking, "after", lambda *a, **k: next(once, "")):
+            r = self.say(p, "Press Build in this window and then set a timer for 20 minutes, please, for my tea", w)
+            self.assertEqual((r["status"], set_), ("ask", []), r)
+            self.assertRegex(r["say"], r"^Not done yet: .*timer for 20 minutes.*Should I press Yes or No\?$")
+            self.say(p, "Yes", w)
+        self.assertIn("timer for 20 minutes", p.brain.prompts[1])
+        self.assertIn("Really build?", p.brain.prompts[1])
+        self.assertEqual(set_, [20])
+
     def test_a_file_that_a_correction_names_only_to_keep_it(self):
         """"But still include it in limits.json" wants no other limits.json: it ended with "I couldn't verify: write limits.json"."""
         goal = "In Documents/Press, write limits.json with every route and write tiers.ini with the premium routes."

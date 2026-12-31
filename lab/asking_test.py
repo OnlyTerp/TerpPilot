@@ -5,6 +5,7 @@ the name he said. Pure: no window, no model, no program.
 """
 from here import ROOT          # noqa: F401
 import contextlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -154,6 +155,25 @@ class Answers(unittest.TestCase):
                     patch.object(asking, "sheet", lambda h: hello), patch.object(asking, "read", lambda h, wait=0: hello), patch.object(asking, "u", u):
                 self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
             self.assertEqual(posted, closed)
+
+    def test_what_stood_behind_a_question_did_not_run_and_he_hears_it(self):
+        """"Are you sure?" came after the press, and he never heard that no timer was set. The question is his, not the brain's: nothing behind it runs, and it is named."""
+        import injection_test as rig
+        goal = "Press Clear in this window and then set a timer for 20 minutes, please, for my tea"
+        for name in ("after", "before"):
+            heard, once = [], iter(['The program asks: Really clear? Should I press Yes or No?'])
+
+            class Twice(rig.Brain):
+                def ask(self, text, on_text=None, picture=None):
+                    heard.append(text)
+                    steps = [rig.click(2), dict(do="timer", minutes=20), dict(do="done", say="Cleared, and the timer is set.")] if len(heard) == 1 else [dict(do="answer", say="ok")]
+                    on_text("".join(json.dumps(s) + "\n" for s in steps))
+            page = rig.Page(rig.box("Name"), rig.button("Clear"), title="Order form")
+            with patch.object(asking, name, lambda *a, **k: next(once, "")):
+                made = rig.Rig(page, [], goal, brain=Twice([]))
+                self.assertEqual((made.reply["status"], len(heard)), ("ask", 1), made.reply)
+                self.assertNotIn("timer", made.did)
+                self.assertRegex(made.reply["say"], r"Not done yet: .*timer for 20 minutes.*Really clear\? Should I press Yes or No\?$")
 
     def test_two_buttons_alike_are_no_answer(self):
         self.assertIsNone(pressed(q("a.txt already exists. Replace it?", "Yes", "No", "No")))

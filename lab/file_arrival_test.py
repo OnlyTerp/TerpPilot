@@ -112,6 +112,18 @@ class Arrival(unittest.TestCase):
         self.assertEqual(self.quick(goal)['status'], 'done')
         self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
 
+    def test_a_folder_in_another_one_is_found_by_both_names(self):
+        for goal, how, there in (('Put a copy of pines.txt into the Guests folder on my desktop', 'copy', True), ('Move pines.txt from my downloads to the Winter folder on my desktop', 'move', False)):
+            folder = self.desktop / goal.split(' folder')[0].split()[-1]
+            if there:
+                folder.mkdir()
+            reply = self.execute(goal, dict(do='sys', act='file', n=1, how=how, to=f'Desktop/{folder.name}'), dict(do='done', say='It is there.'))
+            self.assertEqual(reply['status'], 'done', reply)
+            self.assertEqual((folder / 'pines.txt').read_bytes(), b'forest')
+        for said, to in (('Move crew.txt to the Salt and Pepper folder in my documents', 'documents/Salt and Pepper'), ('Copy crew.txt to the Winter folder', 'Winter'), ('Copy a.txt to a new folder called Old Letters in my documents', 'documents/Old Letters')):
+            self.assertEqual(fileproof.request(said).to, to)
+        self.assertEqual(fileproof.request('Rename a.txt in the Winter folder in my documents to b.txt').to, 'b.txt')
+
     def test_a_place_without_how_is_never_an_open(self):
         self.r.L.order = self.r.L.spoken = 'Move pines.txt to the desktop'
         with patch.object(self.s, 'open') as opened:

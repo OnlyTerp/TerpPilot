@@ -31,7 +31,7 @@ NEW = {
     "event": {OWN: "move"},
     "chat": {LOOK: "missed waiting read find", OWN: "send reply react status unread mute"},
     "callnotes": {LOOK: "about just decided tasks due recap open is none who file", "record": "on resume _", "view": "off pause", "note": "list before name", OWN: "delete mail model"},
-    "engine": {LOOK: "error open find get read uses selected why", "view": "back leave stop select", "run": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair duplicate_scene", "edit": "add animate when copy layers move rename script set size edit"},
+    "engine": {LOOK: "error open find get read uses selected why", "view": "back leave stop select", "run": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair duplicate_scene", "edit": "add animate when copy layers move place_model rename script set size edit"},
     "roblox": {"edit": "_"}, "blender": {"edit": "_"}, "openfile": {"edit": "_"},
     "editor": {"accept": "accept", "view": "new_terminal"},
     "hub": {LOOK: "news why review", OWN: "close hand merge notes"},

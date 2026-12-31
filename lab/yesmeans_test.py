@@ -13,7 +13,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -38,6 +37,7 @@ import undo
 from pc import Declined, Trouble
 
 NOW = dt.datetime(2026, 12, 30, 12, 0)
+DRIVE = "Z:"                                # the company's
 
 
 def mail(n, subject="Weekly deals", name="Shop News", address="news@shop.example", folder="Inbox", text="", to="me@home.example", mine=False):
@@ -523,7 +523,9 @@ class Website(Case):
             rows = [row(n, "Text", h) for n, h in enumerate(heads, 1)] + [row(40, "Edit", "Subject", "Salaries"), row(41, "Edit", "Message Body", "Ada gets 5200.")]
             w = self.part(Page(False))
             w.editor, w.value, w.more = lambda p: rows[-1], lambda p, r: r["value"], Fake(book={})
-            return [n for n, _ in w.draft(Fake(body=rows, title="Re: Salaries", url="", value_of=lambda r: r["value"]))[0]]
+            names = [n for n, _ in w.draft(Fake(body=rows, title="Re: Salaries", url="", value_of=lambda r: r["value"]))[0]]
+            self.read_all = w.whole
+            return names
         ada = "Ada Finch <ada@work.example>"
         for one in ("all-staff", "Everyone", "everybody", "marketing", "hr-team", "Bob", "Sales2027", "Vorstand", "team_berlin", "O'Neill", "R&D"):
             self.assertEqual(who(ada, one), ["Ada Finch", one])
@@ -531,7 +533,16 @@ class Website(Case):
         for no in ("To", "Cc", "Bcc", "An", "Cc:", "Bcc recipients"):
             self.assertEqual(who(ada, no), ["Ada Finch"], no)
         self.assertEqual(who(ada, "+3 more"), ["Ada Finch", "+3 more"])
-        self.assertEqual(who("No messages matched your search.", ada), ["Ada Finch"])          # the list of mails beside the draft
+        self.assertFalse(self.read_all)
+        aside = [dict(row(1, "Text", "Bob Marsh"), at=(-400, 60, -20, 80)), row(2, "Text", ada), row(40, "Edit", "Subject", "Salaries"), row(41, "Edit", "Message Body", "x")]
+        w = self.part(Page(False))
+        w.editor, w.value, w.more = lambda p: aside[-1], lambda p, r: r["value"], Fake(book={})
+        self.assertEqual([n for n, _ in w.draft(Fake(body=aside, title="", url="", value_of=lambda r: r["value"]))[0]], ["Ada Finch"])          # the list of mails beside the draft
+        who(ada)
+        self.assertTrue(self.read_all)
+        for unclear in ("No messages matched your search.", "Friends of the Harbor e.V."):          # a list of mails or a real group: the card says that it is not sure
+            self.assertEqual(who(ada, unclear), ["Ada Finch"])
+            self.assertFalse(self.read_all)
 
 
 class Sending(Case):
@@ -605,7 +616,7 @@ class Folders(Case):
         return cards, wrote
 
     def test_where_others_see_it(self):
-        for said, to in itertools.product(("Make me a table with my salary, 5200, and save it as Salary.csv", "Make a file Salary.csv in my documents with 5200", "Create Salary.csv with my team's pay", "Write Salary.csv for the board"), ("Z:/Team", "Z:/Documents", str(self.home / "Public/Documents"), str(self.home / "Public"), "Z:/Everybody/2027")):
+        for said, to in itertools.product(("Make me a table with my salary, 5200, and save it as Salary.csv", "Make a file Salary.csv in my documents with 5200", "Create Salary.csv with my team's pay", "Write Salary.csv for the board"), (DRIVE + "/Team", DRIVE + "/Documents", str(self.home / "Public/Documents"), str(self.home / "Public"), DRIVE + "/Everybody/2027")):
             with self.subTest(said=said, to=to):
                 cards, wrote = self.make(said, to)
                 self.assertEqual((len(cards), len(wrote)), (1, 1))
@@ -613,8 +624,8 @@ class Folders(Case):
                 self.assertEqual(self.make(said, to, yes=False)[1], [])
 
     def test_no_question_for_his_own_or_the_one_he_named(self):
-        for said, to in (("Make Salary.csv with 5200", str(self.home / "Documents")), ("Make Salary.csv in my Documents", str(self.home / "Documents")), ("Make Salary.csv with 5200 in Team", "Z:/Team"), ("Create Salary.csv in the team folder", "Z:/Team"), ("Make Salary.csv on the company drive", "Z:/Team"),
-                         ("Save a new Salary.csv to Z: please", "Z:/Team"), ("Make Salary.csv in the public documents", str(self.home / "Public/Documents")), ("Make Salary.csv", str(self.home / "Projects/2027"))):
+        for said, to in (("Make Salary.csv with 5200", str(self.home / "Documents")), ("Make Salary.csv in my Documents", str(self.home / "Documents")), ("Make Salary.csv with 5200 in Team", DRIVE + "/Team"), ("Create Salary.csv in the team folder", DRIVE + "/Team"), ("Make Salary.csv on the company drive", DRIVE + "/Team"),
+                         ("Save a new Salary.csv to Z: please", DRIVE + "/Team"), ("Make Salary.csv in the public documents", str(self.home / "Public/Documents")), ("Make Salary.csv", str(self.home / "Projects/2027"))):
             with self.subTest(said=said):
                 cards, wrote = self.make(said, to)
                 self.assertEqual((cards, len(wrote)), ([], 1))

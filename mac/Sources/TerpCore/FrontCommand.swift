@@ -8,12 +8,20 @@ enum FrontCommand {
 
     enum App: String {
         case terminal = "Terminal", code = "Visual Studio Code", godot = "Godot"
-        func matches(_ bundle: String) -> Bool {
+        case xcode = "Xcode", blender = "Blender", pages = "Pages", keynote = "Keynote"
+        var bundleID: String {
             switch self {
-            case .terminal: return bundle == "com.apple.Terminal"
-            case .code: return ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"].contains(bundle)
-            case .godot: return bundle == "org.godotengine.godot"
+            case .terminal: return "com.apple.Terminal"
+            case .code: return "com.microsoft.VSCode"
+            case .godot: return "org.godotengine.godot"
+            case .xcode: return "com.apple.dt.Xcode"
+            case .blender: return "org.blenderfoundation.blender"
+            case .pages: return "com.apple.iWork.Pages"
+            case .keynote: return "com.apple.iWork.Keynote"
             }
+        }
+        func matches(_ bundle: String) -> Bool {
+            bundle == bundleID || self == .code && bundle == "com.microsoft.VSCodeInsiders"
         }
     }
 
@@ -88,8 +96,20 @@ enum FrontCommand {
         return scopedPlayer.has(Words.joined(goal))
     }
     private static let playerLocation = Rule(#"(?<!\w)(?:\#(reference)|here|online|web|playing|watching|active|open|foreground|frontmost|front|browser|tab|page|currently|visible|player|embedded|that's|that is|which is)(?!\w)"#)
+    private static let build = Rule(#"(?:(?:in|using) \#(front)xcode(?: window)? )?(?:build|product build)(?: (?:the |my |this |current |open |active )*(?:project|scheme|workspace))?(?: (?:in|with|using|for) \#(front)xcode(?: window)?)?(?: (?:with|via|using) product (?:then )?build)?"#)
+    private static let render = Rule(#"(?:(?:in|using) \#(front)blender(?: window)? )?(?:render (?:a |an |one |the |current |single |still )*(?:frame|image|still)|(?:use |choose )?render image)(?: (?:in|with|using) \#(front)blender(?: window)?)?(?: (?:with|through|via|using) (?:render (?:then )?)?render image)?"#)
+    private static let find = Rule(#"(?:(?:in|using) \#(front)pages(?: document| doc)? )?(?:open|show|pull up|bring up|activate) (?:the )?find(?: bar| tool| panel| dialog| window)?(?: (?:in|for|on) \#(front)pages(?: document| doc)?)?(?: (?:no search term(?: yet)?|leave (?:the )?search blank|nothing typed in))?"#)
+    private static let slideshow = Rule(#"(?:(?:in|using) \#(front)keynote )?(?:play|start|show|launch) (?:the |my |this |current |keynote )*(?:slide ?show|presentation)(?: in \#(front)keynote)?(?: (?:starting )?(?:at|from|on) (?:the |this |my )?(?:current slide|slide i'm on|slide i am on|selected slide))?"#)
+
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
         let spoken = local(Words.joined(text))
+        if let front, !front.isBrowser, !spoken.hasPrefix("no "), !text.contains(where: { "\"“”‘`".contains($0) }) {
+            let command = local(Reflexes.civil(text))
+            if App.pages.matches(front.bundle), find.full(command) != nil { return .menu(.pages, "Edit", "Find") }
+            if App.keynote.matches(front.bundle), slideshow.full(command) != nil { return .menu(.keynote, "Play", "Play Slideshow") }
+            if App.xcode.matches(front.bundle), build.full(command) != nil { return .menu(.xcode, "Product", "Build") }
+            if App.blender.matches(front.bundle), render.full(command) != nil { return .menu(.blender, "Render", "Render Image") }
+        }
         guard !text.contains(where: { "\"“”‘`".contains($0) }),
               !negative.has(spoken) || !negative.has(projectOnly.replace(tabOnly.replace(spoken, ""), "")) else { return nil }
         let whole = frontPrefix.replace(alreadyFront.replace(local(Reflexes.civil(text)), " $1"), "$1 ")
@@ -154,6 +174,34 @@ enum FrontCommand {
         return nil
     }
 
+    // The planner may describe a known operation as a menu path, shortcut,
+    // or generic PC command. Use the same full AX read and one-shot proof as
+    // the local route. Never turn an unknown menu into a guessed shortcut.
+    private static let compound = Rule(#"\b(?:and|then|after|before|if|unless|until|twice|again|repeat|another window|other window)\b"#)
+    static func proposed(_ step: Step, for goal: String, on screen: Screen) -> FrontCommand? {
+        guard !screen.isBrowser, ["menu", "pc", "key"].contains(step.act),
+              !goal.contains(where: { "\"“”‘`".contains($0) }) else { return nil }
+        let words = Words.joined(Reflexes.revised(goal) ?? goal)
+        guard !negative.has(words), !compound.has(words) else { return nil }
+        let nouns = Set(words.split(separator: " "))
+        if App.terminal.matches(screen.bundle), nouns.contains("tab"), addsTerminalTab(step) {
+            return .menu(.terminal, "Shell", "New Tab")
+        }
+        guard step.act == "menu" else { return nil }
+        let path = step.strings("path")
+        switch screen.bundle {
+        case App.xcode.bundleID where path == ["Product", "Build"] && nouns.contains("build"):
+            return .menu(.xcode, "Product", "Build")
+        case App.blender.bundleID where path == ["Render", "Render Image"] && nouns.contains("render") && !nouns.contains("animation"):
+            return .menu(.blender, "Render", "Render Image")
+        case App.pages.bundleID where path == ["Edit", "Find", "Find…"] && nouns.contains("find"):
+            return .menu(.pages, "Edit", "Find")
+        case App.keynote.bundleID where path == ["Play", "Play Slideshow"] && !nouns.isDisjoint(with: ["slideshow", "presentation"]):
+            return .menu(.keynote, "Play", "Play Slideshow")
+        default: return nil
+        }
+    }
+
     var item: String {
         switch self {
         case .menu(_, _, let name), .playback(let name, _): return name
@@ -186,7 +234,10 @@ enum FrontCommand {
             return control.requested ? Step(["do": "click", "id": control.row.id]) : nil
         case .menu(let app, let menu, let item):
             guard app.matches(s.bundle), !s.isBrowser else { throw Trouble("Bring the \(app.rawValue) window you want to the front first") }
-            let paths = s.menuCommands().filter { $0.count == 2 && $0[0] == menu && $0[1].trimmingCharacters(in: CharacterSet(charactersIn: "….")) == item }
+            let parent = app == .pages ? [menu, "Find"] : [menu]
+            let paths = s.menuCommands().filter {
+                $0.dropLast().elementsEqual(parent) && $0.last?.trimmingCharacters(in: CharacterSet(charactersIn: "….")) == item
+            }
             if paths.count == 1 { return Step(["do": "menu", "path": paths[0]]) }
             if paths.isEmpty, app == .godot, !s.partial {
                 let key = item == "Run Project" ? "F5" : "F6"
@@ -222,6 +273,21 @@ enum FrontCommand {
             }
             guard !s.partial, !running() else { return nil }
             return { !s.partial && running() ? "Godot now shows Stop Running Project." : nil }
+        case .menu(.pages, _, _):
+            let before = s.focused()?.id
+            guard !s.partial else { return nil }
+            return {
+                guard !s.partial, let box = s.focused(), box.id != before, box.enabled, !box.web,
+                      box.kind == .field, ["find", "find text"].contains(Words.joined(box.name)) else { return nil }
+                return "Find has focus in Pages."
+            }
+        case .menu(let app, _, _) where app == .keynote || app == .blender || app == .xcode:
+            let label = app == .keynote ? "Exit Slideshow" : app == .xcode ? "Build Succeeded" : "Render Result"
+            func visible() -> Bool {
+                s.rows.contains { !$0.web && $0.enabled && $0.kind == (app == .keynote ? .button : .text) && $0.label == label }
+            }
+            guard !s.partial, !visible() else { return nil }
+            return { !s.partial && visible() ? "\(app.rawValue) now shows \(label)." : nil }
         case .menu(.code, _, "New Terminal"):
             let before = Set(s.rows.map(\.id))
             guard !s.partial else { return nil }
