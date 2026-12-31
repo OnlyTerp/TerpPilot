@@ -146,6 +146,16 @@
    "result": "not done"
   },
   {
+   "part": "code",
+   "act": "two edits by name",
+   "result": "not done"
+  },
+  {
+   "part": "code",
+   "act": "undo that",
+   "result": "not done"
+  },
+  {
    "part": "game",
    "act": "open a scene",
    "result": "FALSE DONE"
