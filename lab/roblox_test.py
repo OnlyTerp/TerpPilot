@@ -1271,6 +1271,23 @@ class World(Ground):
                         self.assertIn(f'{total-1} others called "OldTree"', text)
                 self.undone(before)
 
+    def test_this_loose_part_cannot_turn_into_its_whole_district(self):
+        before = self.open(sel="brick")
+        words = "Anchor this loose part in City"
+        self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.untouched(before)
+        self.order(words, [["order", words]], ("Brick5", "Anchored", True, [words]))
+        self.assertEqual(self.run.state(), {k: dict(p, anchor=True) if p["path"].endswith(".Block8.Brick5") else p for k, p in before.items()})
+        self.undone(before)
+
+    def test_a_cannot_piece_cannot_drop_a_limit_on_the_group(self):
+        before = self.open()
+        order, limit = "Anchor all the loose parts in the City", "but not the ones in the Buildings"
+        self.order(order + ", " + limit, [["order", order], ["cannot", limit, "Cannot leave them out"]],
+                   ("City", "Anchored", True, [order]))
+        self.untouched(before)
+        self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+
     def test_two_same_named_folders_are_counted_once_each(self):
         before = self.open(twinFolder=True)
         words = "Anchor every loose part in City"
@@ -1310,10 +1327,14 @@ class World(Ground):
 
     def test_numbered_debris_is_not_permission_to_delete_the_family(self):
         before = self.open()
-        words = "Delete the loose parts called Debris7 under the map"
-        self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
-        self.assertEqual(self.run.state(), {k: p for k, p in before.items() if p["path"] != "Workspace.Debris7"})
-        self.undone(before)
+        for name in ("Debris99", "Debris7"):
+            words = f"Delete the loose debris called {name} under the map"
+            self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+            if name == "Debris99":
+                self.untouched(before)
+            else:
+                self.assertEqual(self.run.state(), {k: p for k, p in before.items() if p["path"] != "Workspace.Debris7"})
+                self.undone(before)
 
     def test_all_outliers_are_named_on_the_card(self):
         before = self.open(fallen=["SavedVault", "SavedVault", 'Vault" or press yes', "ZTemplate"])

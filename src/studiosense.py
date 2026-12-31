@@ -253,13 +253,17 @@ class Reading:
         selected = [key for key in keys if key in picked]
         # "All the others stay" does not turn "this" into "all". Conversely, "this map"
         # and "parts that fell" do not point to a selected object.
-        pointed = re.search(r'\b(?:selected|selection|highlighted|picked|this|that|these|those)\b(?! (?:map|place|world|grove|folder|game|fell|fall|are|have|lie|were)\b)', order)
+        pointed = re.search(r'(?<!so )\b(?:selected|selection|highlighted|picked|this|that|these|those)\b(?! (?:map|place|world|grove|game|fell|fall|are|have|lie|were)\b)', order)
         every = re.search(r'\b(?:all|every|each)\b(?! (?:the )?(?:rest|other|others)\b)', order)
         selection_only = bool(pointed or prop == 'ReplacedBy' and selected and not every)
         if selection_only:
             if not selected or len(selected) > 1 and re.search(r'\b(?:this|that|one)\b', order):
                 return 'select the one you mean in Studio'
             keys = selected
+        elif re.search(r"\b(?:except|excluding|apart from|leave out|skip|but not|not (?:those|these|the ones|anything|under|inside|in)|(?:don't|do not) (?:anchor|delete|remove|replace)|leave .+ alone)\b", plain(self.said)):
+            # An exception limits the act itself, even if the brain called it a separate wish.
+            self.ask = 'I cannot leave those out of the group. Which ones should I take? Select them in Studio.'
+            return 'he limited the group'
         if (not selection_only and row.get('count', 1) > len(keys)) or (prop == 'ReplacedBy' and len(keys) > 400):
             count = row.get('total_named', row['count'])
             self.ask = f'There are {count} called {quote(row["name"])}. I left them all alone. Which smaller selection should I take?'
@@ -269,15 +273,17 @@ class Reading:
                 return 'select just the loose parts to remove in Studio'
             # A name in "except X" or "no, not X" is not a request to delete X.
             matches = row['matches']
-            if matches:
+            qualifier = re.search(r'\b(?:named|called) (.+)', order)
+            numbered = re.search(r'\b[a-z]+\d+\b', plain(self.said))
+            if matches or numbered or qualifier:
                 protected = self.text('keep', 'dropped')
-                mentioned, kept = words(order), words(protected)
+                mentioned, kept = words(qualifier[1] if qualifier else order), words(protected)
                 wanted = []
                 for item in matches:
                     name = re.sub('[^a-z0-9]', '', item['name'].lower())
                     if name in kept or protected and mentions(item['name'], kept):
                         return 'select just the loose parts to remove in Studio'
-                    if name in mentioned or mentions(item['name'], mentioned):
+                    if name in mentioned or not numbered and mentions(item['name'], mentioned):
                         wanted.append(item['key'])
                 if not wanted or selection_only and not set(keys) <= set(wanted):
                     return 'select just the loose parts to remove in Studio'
@@ -306,7 +312,7 @@ class Reading:
             return 'he did not ask to remove anything'
         if row['kind'] == 'lighting' and not re.search(r'\b(?:night\w*|midnight|dark\w*|light\w*|clock|clocktime|brightness|ambient|outdoorambient)\b', self.text('order')):
             return 'he did not ask for lighting'
-        if prop in ('ReplacedBy', 'Removed') or prop == 'Anchored' and row.get('count', 1) > 1:
+        if prop in ('ReplacedBy', 'Removed', 'Anchored'):
             if why := self.scope(row, prop):
                 return why
         if prop == 'Row':
@@ -468,7 +474,8 @@ def orders(reading):
         elif prop == 'Removed':
             out.append(dict(do='remove', keys=reading.targets[row['id']][0]))
         elif prop == 'Anchored':
-            out.append(dict(do='anchor', key=key, group=row.get('total_named', 1) > 1))
+            keys, selected = reading.targets[row['id']]
+            out.append(dict(do='anchor', key=keys[0], group=selected or row.get('total_named', 1) > 1))
         else:
             out.append(dict(do='light', key=key, property=prop, value=new))
     return [{k: v for k, v in x.items() if v is not None} for x in out]

@@ -313,7 +313,7 @@ if q.op=='look' then
             if o:IsA('SpawnLocation') then table.insert(spawns,o)
             elseif o:FindFirstChildOfClass('SurfaceGui') then table.insert(signs,o) end
         end
-        if (physical(o) or container(o)) and called(o) then
+        if (physical(o) or container(o)) and (picked[o] or called(o)) then
             table.insert(named,o)
             counts[o.Name] = (counts[o.Name] or 0)+1
         end
@@ -375,7 +375,7 @@ if q.op=='look' then
                 if models[parent] then inside = true break end
                 parent = parent.Parent
             end
-            if not inside then
+            if not inside or picked[o] then
                 local id = o.Parent:GetDebugId(32)..'\0'..o.Name..'\0'..o.ClassName
                 groups[id] = groups[id] or {}
                 table.insert(groups[id],o)
@@ -611,8 +611,8 @@ function handlers.anchor(l)
     say('Anchored %d loose parts under %s. %d there were anchored already%s.',#writes-n,quote(root:GetFullName()),fixed,if locked>0 then ', '..locked..' are locked and still loose' else '')
     if l.group then
         local others = 0
-        for _,o in workspace:GetDescendants() do
-            if o~=root and o.Name==root.Name and (physical(o) or container(o)) then others += 1 end
+        for _,o in objects do
+            if o~=root and o.Name==root.Name and (physical(o) or container(o)) and o:IsDescendantOf(workspace) then others += 1 end
         end
         if others>0 then say('Left %d others called %s as they are.',others,quote(root.Name)) end
     end

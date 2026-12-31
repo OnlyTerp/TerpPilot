@@ -261,6 +261,7 @@ else
         local a=add(buildings,'Model','Block'..i)
         for j=1,60 do
             local p=part(a,'Brick'..j,35+i,j,20,1,1,1);p.Anchored=j%3==0
+            if q.sel=='brick' and i==8 and j==5 then selected={p} end
         end
     end
     part(ws,'Boat',-33,0,20,6,2,6).Anchored=false
