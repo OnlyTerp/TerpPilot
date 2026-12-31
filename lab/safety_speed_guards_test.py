@@ -60,5 +60,31 @@ class Repeats(Guards):
         self.assertEqual((w.did, w.rows[1]["value"]), (["Add", "Add"], "Towel"))
 
 
+
+class Forms(Guards):
+    def test_his_address_goes_into_the_form_he_asked_for(self):
+        for said, label, value in (("fill in my name and address", "Street address", "Mill Lane 4"), ("change the street to Mill Lane 6", "Street address", "Mill Lane 6"),
+                                   ("find the shops near 10115", "ZIP code", "10115"), ("my birthday is the 4th of May 1990, put that in", "Date of birth", "1990-05-04")):
+            self.assertEqual(self.does(said, Web(E("Name"), E(label)), dict(do="set", id=2, value=value)).rows[2]["value"], value)
+
+    def test_a_box_that_he_clicked_or_reached_with_tab_is_typed_into(self):
+        """The cursor stands somewhere else than when the window was read, because TerpPilot itself put it there."""
+        say = dict(do="type", text="ada@example.com")
+        self.assertEqual(self.does("write ada@example.com into the email box", Web(E("Name", focused=True), E("Email")), *c(2), say).rows[2]["value"], "ada@example.com")
+        w = self.does("name Ada, then email ada@example.com", Web(E("Name"), E("Email")), *c(1), dict(do="type", text="Ada"), dict(do="key", keys="tab"), say)
+        self.assertEqual((w.rows[1]["value"], w.rows[2]["value"]), ("Ada", "ada@example.com"))
+
+    def test_card_details_still_leave_only_after_a_yes(self):
+        w = Web(E("Card number"), E("CVC"), B("Continue"), title="Billing")
+        r = play("fill in the note", w, lambda p, w, n: [dict(do="set", id=1, value="4111111111111111"), *c(3)] if n == 1 else [dict(do="answer", say="ok")])
+        self.assertTrue(r.asked)
+        self.assertNotIn("Continue", w.did)
+
+    def test_a_password_is_still_his_alone(self):
+        w = Web(E("Name"), E("Password", is_password=True))
+        with self.assertRaises(pilot.His):
+            risk(w, dict(do="set", id=2, value="hunter2"), "fill in the form")
+
+
 if __name__ == "__main__":
     unittest.main()
