@@ -37,6 +37,8 @@ GetActiveObject, CoGetObject, GetEvents, PumpEvents = (windows.only("comtypes.cl
 
 
 def GetModule(what):
-    """Only the one for accessibility, whose names are in comtypes.gen here."""
-    if str(what).lower() != "uiautomationcore.dll": raise windows.needs(f"comtypes.client.GetModule {what}")
-    from comtypes.gen import UIAutomationClient; return UIAutomationClient
+    """Only the two for accessibility, whose names are in comtypes.gen here."""
+    from comtypes.gen import Accessibility, UIAutomationClient
+    known = {"uiautomationcore.dll": UIAutomationClient, "oleacc.dll": Accessibility}
+    if (dll := str(what).lower()) not in known: raise windows.needs(f"comtypes.client.GetModule {what}")
+    return known[dll]
