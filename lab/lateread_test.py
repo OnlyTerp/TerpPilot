@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import queue
+import re
 import sys
 import tempfile
 import threading
@@ -136,6 +137,9 @@ class Harness:
         if not self.clock_events:
             return round((time.perf_counter() - t0) * 1000, 1)
         return round((self.clock_events[index][0] - t0) * 1000, 1)
+
+    def told(self, most=8.0):
+        return self.until(lambda: any(re.search(r"not sent|stopped waiting", x, re.I) for x in self.said), most)
 
     def apps_got(self):
         return [x[0] for x in self.sink]
@@ -1070,7 +1074,7 @@ def case_G02():
         h.hear("Hey OMP, draft a test plan. No, wait.")
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         out = _classify_guard([], ["omp"], h.apps_got())
         return dict(words="Hey OMP, draft a test plan. No, wait.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
@@ -1126,7 +1130,7 @@ def case_G05():
         h.hear("Nein, warte.")
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="[de] Hey OMP, prüf den Build. | [0.15s] Nein, warte.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome=_classify_guard([], ["omp"], h.apps_got()))
@@ -1147,7 +1151,7 @@ def case_G06():
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
         return dict(words="Hey T3 Code, run the tests. | [0.15s] Stop.",
-                    expected=[], sent=h.apps_got(), said=h.said, ms=ms,
+                    expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=h.told(),
                     outcome=_classify_guard([], ["t3"], h.apps_got()))
     finally:
         h.close()
@@ -1206,7 +1210,7 @@ def case_G09():
         h.hear("Cancel that.")
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="Hey Hermes, draft a test plan. | [0.3s/wait=0.8] Cancel that.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome=_classify_guard([], ["hermes"], h.apps_got()))
@@ -1276,7 +1280,7 @@ def case_G12():
         h.ears_at = None
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="Hey OMP, draft a test plan. | [talking=False, unread frames 0.9s] No, wait.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome="sent_wrong" if early or h.apps_got() else "sent_right")
@@ -1330,7 +1334,7 @@ def case_G14():
         entered_typed.wait(4)
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="Hey Hermes, draft a test plan. | [typed weighing 0.55s] Don't send it.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome=_classify_guard([], ["hermes"], h.apps_got()))
@@ -1355,7 +1359,7 @@ def case_G15():
         h.ears_at = None
         h.settle(4, .6)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="[de] Hey Hermes, prüf den Build. | [unread frames 0.9s] Doch nicht.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome="sent_wrong" if early or h.apps_got() else "sent_right")
@@ -1604,7 +1608,7 @@ def case_G22():
         free.set()
         h.settle(3, .5)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        told = any("not sent" in x.lower() for x in h.said)
+        told = h.told()
         return dict(words="Hey Hermes, check the build. [busy queued] | Don't send it.",
                     expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told,
                     outcome=_classify_guard([], ["hermes"], h.apps_got()))
@@ -1621,7 +1625,7 @@ def case_G23():
         h.until(lambda: len(h.sink) >= 1 and "recalls" in h.s.__dict__ and h.s.recalls.flight and h.s.recalls.flight.over, 6)
         time.sleep(.2)
         h.hear("No, I meant Hermes.")
-        asked = h.until(lambda: any("already has it" in x for x in h.said), 4)
+        asked = h.until(lambda: any(re.search(r"already ha(s|ve) it", x) for x in h.said), 4)
         time.sleep(.15)
         h.hear("No.")
         h.settle(3, .4)
@@ -1679,6 +1683,247 @@ def case_G25():
                     outcome="sent_wrong" if got else "sent_right")
     finally:
         s.state = "over"
+
+
+# ============================================================================
+# PART C: the second reader's cases (N01..): hangs for ever, sent twice, dropped without telling him
+# ============================================================================
+
+def _ordinary(wait, say, before=None, during=None, most=12, after=.3, kind="local", via_here=False):
+    """One order to OMP with something going on behind it. Waits after the send too, so that a second one would show."""
+    h = Harness(wait=wait, kind=kind)
+    try:
+        if before:
+            before(h)
+        t0 = time.perf_counter()
+        h.hear(say, via=h.s.here if via_here else None)
+        h.until(lambda: h.s.active or h.sink, 4)
+        if during:
+            during(h)
+        ok = h.until(lambda: len(h.sink) >= 1, most)
+        ms = h.ms_since(t0)
+        time.sleep(after)
+        h.settle(3, .5)
+        return dict(words=say, expected=["omp"], sent=h.apps_got(), said=h.said, ms=ms, outcome=_classify_prompt(["omp"], h.apps_got(), not ok))
+    finally:
+        h.close()
+
+
+def _held_back(say, set_up, most=36):
+    """It must stay here, and he must be told. A send that waits for ever without a word is a hang."""
+    h = Harness(wait=.3)
+    try:
+        t0 = time.perf_counter()
+        h.hear("Hey OMP, draft a test plan.")
+        h.until(lambda: "recalls" in h.s.__dict__ and h.s.recalls.flight, 4)
+        release = set_up(h)
+        h.until(lambda: h.sink or any("not sent" in x.lower() for x in h.said), most)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        told = any("not sent" in x.lower() for x in h.said)
+        if release:
+            release()
+        time.sleep(.3)
+        out = "sent_wrong" if h.sink else "sent_right" if told else "hang"
+        return dict(words=say, expected=[], sent=h.apps_got(), said=h.said, ms=ms, told=told, outcome=out)
+    finally:
+        h.close()
+
+
+def case_N01():
+    """Somebody else talks on and on (a television, heard as near): the order still goes, once."""
+    def tv(h):
+        h.s.ears.talking = True
+    return _ordinary(.3, "Hey OMP, check the build.", during=tv, most=45)
+
+
+def case_N02():
+    """The ears hang in the middle of a phrase: talking stays on and no more sound is read. It stays here and he is told."""
+    def stuck(h):
+        at = time.perf_counter()
+        h.s.ears.talking, h.ears_at = True, lambda: at
+    return _held_back("Hey OMP, draft a test plan. | [ears hang while somebody talks]", stuck)
+
+
+def case_N03():
+    """'No, wait' is being handled by something that hangs for ever: it does not go, and he is told."""
+    free = threading.Event()
+    def hang(h):
+        orig, entered = h.s.noted_here, threading.Event()
+        def stuck(text, *a, **k):
+            if text.startswith("No"):
+                entered.set()
+                free.wait(60)
+            return orig(text, *a, **k)
+        h.s.noted_here = stuck
+        threading.Thread(target=h.hear, args=("No, wait.",), daemon=True).start()
+        entered.wait(4)
+        return free.set
+    return _held_back("Hey OMP, draft a test plan. | [handling hangs] No, wait.", hang)
+
+
+def case_N04():
+    """Handling a side remark breaks with an error: the order is not held by words that nobody will ever decide."""
+    def breaks(h):
+        orig = h.s.noted_here
+        def bad(text, *a, **k):
+            if "coffee" in text:
+                raise RuntimeError("broken")
+            return orig(text, *a, **k)
+        h.s.noted_here = bad
+    def remark(h):
+        try:
+            h.hear("I need coffee.")
+        except RuntimeError:
+            pass
+    return _ordinary(.3, "Hey OMP, check the build.", before=breaks, during=remark)
+
+
+def _hermes_once(wait_turn):
+    """The real Hermes adapter asks under its lock while words are undecided several times over: one prompt, not two, and it ends."""
+    h = Harness()
+    try:
+        ad, ws, prompts = _make_hermes_adapter(h.tmp, None, delay_new=.05)
+        f = recall.Flight(h.s, "hermes", "check the build")
+        recall.of(h.s).flight = f
+        c = lambda: bool(f.withdrawn)
+        c.flight = f
+        orig = ad._begin
+        def begin(*a, **k):
+            lag = time.perf_counter() - .1
+            h.s.ears.talking, h.ears_at = True, lambda: lag                 # somebody is heard, and that sound is still waiting to be read
+            threading.Timer(.7, lambda: (setattr(h.s.ears, "talking", False), setattr(h, "ears_at", None))).start()
+            return orig(*a, **k)
+        ad._begin = begin
+        res = []
+        t0 = time.perf_counter()
+        th = threading.Thread(target=lambda: res.append(ad.new("check the build", cwd=str(ws), wait=wait_turn, cancelled=c)), daemon=True)
+        th.start()
+        th.join(8)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        time.sleep(.4)
+        got = ["hermes"] * len(prompts)
+        return dict(words=f"[real HermesAdapter, wait={wait_turn}] check the build, unread sound for 0.7 s", expected=["hermes"], sent=got, said=h.said, ms=ms,
+                    outcome=_classify_prompt(["hermes"], got, th.is_alive()))
+    finally:
+        h.close()
+
+
+def case_N05():
+    """Hermes, caller does not wait for the answer: exactly one prompt after the unread sound was read."""
+    return _hermes_once(False)
+
+
+def case_N06():
+    """Hermes, caller waits for the answer: exactly one prompt, no hang."""
+    return _hermes_once(True)
+
+
+def case_N07():
+    """OMP mailbox with unread sound before the write: the letter is written once."""
+    h = Harness()
+    try:
+        folder = Path(tempfile.mkdtemp(dir=SCRATCH))
+        f = recall.Flight(h.s, "omp", "check the build")
+        recall.of(h.s).flight = f
+        c = lambda: False
+        c.flight = f
+        lag = time.perf_counter() - .1
+        h.ears_at = lambda: lag
+        threading.Timer(.5, lambda: setattr(h, "ears_at", None)).start()
+        seen, done = set(), threading.Event()
+        def reader():                               # OMP's side: takes each letter and says yes
+            while not done.wait(.01):
+                for letter in folder.glob("*.msg"):
+                    if letter.name not in seen:
+                        seen.add(letter.name)
+                        time.sleep(.05)
+                        letter.rename(letter.with_suffix(".yes"))
+        th = threading.Thread(target=reader, daemon=True)
+        th.start()
+        t0 = time.perf_counter()
+        try:
+            mailbox.hand_over(str(folder), "x", dict(text="check the build"), "omp", wait=5, cancelled=c)
+        except ConnectError as e:
+            h.said.append(str(e))
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        time.sleep(.3)
+        done.set()
+        th.join(2)
+        got = ["omp"] * len(seen)
+        return dict(words="[mailbox.hand_over] OMP, unread sound 0.5 s", expected=["omp"], sent=got, said=h.said, ms=ms, outcome=_classify_prompt(["omp"], got))
+    finally:
+        h.close()
+
+
+def case_N08():
+    """Somebody across the room says 'No, ask Hermes instead.' while the order leaves: it is not his, it goes to OMP."""
+    return _ordinary(.4, "Hey OMP, check the build.", during=lambda h: (time.sleep(.15), h.hear("No, ask Hermes instead.", level=.01)))
+
+
+def case_N09():
+    """A person next to him talks in short phrases for eight seconds, none about the order: it goes, once."""
+    def chatter(h):
+        def run():
+            for text in ("The weather is nice.", "I had a long day.", "Lunch was good.", "That film was long."):
+                if h.s.state != "live":
+                    return
+                h.s.ears.talking = True
+                time.sleep(.8)
+                h.s.ears.talking = False
+                h.hear(text)
+                time.sleep(.2)
+        threading.Thread(target=run, daemon=True).start()
+        time.sleep(.05)
+    return _ordinary(.3, "Hey OMP, check the build.", during=chatter)
+
+
+def case_N10():
+    """While it waits for unread sound he types 'stop': it ends at once, nothing goes, and he hears of it."""
+    h = Harness(wait=.3)
+    try:
+        t0 = time.perf_counter()
+        h.hear("Hey OMP, draft a test plan.")
+        h.until(lambda: "recalls" in h.s.__dict__ and h.s.recalls.flight, 4)
+        at = time.perf_counter()
+        h.s.ears.talking, h.ears_at = True, lambda: at
+        time.sleep(1)
+        threading.Thread(target=h.type_in, args=("Stop.",), daemon=True).start()
+        h.settle(8, .6)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        time.sleep(.5)
+        return dict(words="Hey OMP, draft a test plan. | [sound unread] typed: Stop.", expected=[], sent=h.apps_got(), said=h.said, ms=ms,
+                    outcome="hang" if h.s.active else _classify_guard([], ["omp"], h.apps_got()))
+    finally:
+        h.close()
+
+
+def case_N11():
+    """The sound stopped being read (the speech model is still loading): a typed order waits LISTEN once, not once more at the write."""
+    h = Harness(wait=.1)
+    try:
+        old = time.perf_counter() - 5
+        h.ears_at = lambda: old
+        t0 = time.perf_counter()
+        threading.Thread(target=h.type_in, args=("Hey OMP, check the build.",), daemon=True).start()
+        ok = h.until(lambda: h.sink, 12)
+        ms = h.ms_since(t0)
+        out = _classify_prompt(["omp"], h.apps_got(), not ok)
+        return dict(words="[sound unread since before] typed: Hey OMP, check the build.", expected=["omp"], sent=h.apps_got(), said=h.said, ms=ms,
+                    outcome="late" if out == "sent_right" and ms > 1000 * recall.LISTEN + 1500 else out)
+    finally:
+        h.close()
+
+
+def case_N12():
+    """The voice service is dead: this PC's ears heard the order and nothing ever comes from the service. It goes, once."""
+    return _ordinary(.1, "Hey OMP, check the build.", kind="chatgpt", via_here=True, after=1.0)
+
+
+def case_N13():
+    """The voice service is very slow: its copy of the order arrives 3 s after it went. Not a second time."""
+    def late(h):
+        threading.Timer(3, lambda: h.s.state == "live" and h.s.on_voice("handoff", dict(id="x", text="Hey OMP, check the build.", talk=[], at=0))).start()
+    return _ordinary(.1, "Hey OMP, check the build.", kind="chatgpt", via_here=True, during=late, after=4.0)
 
 
 CASES = [
@@ -1749,6 +1994,20 @@ CASES = [
     ("G23", "guard", "after_write", case_G23),
     ("G24", "guard", "mail_click", case_G24),
     ("G25", "guard", "mail_said_all", case_G25),
+    # the second reader's cases: hangs, twice, dropped, dead voice, somebody else
+    ("N01", "prompt", "own", case_N01),
+    ("N02", "guard", "own", case_N02),
+    ("N03", "guard", "own", case_N03),
+    ("N04", "prompt", "own", case_N04),
+    ("N05", "prompt", "own", case_N05),
+    ("N06", "prompt", "own", case_N06),
+    ("N07", "prompt", "own", case_N07),
+    ("N08", "prompt", "own", case_N08),
+    ("N09", "prompt", "own", case_N09),
+    ("N10", "guard", "own", case_N10),
+    ("N11", "prompt", "own", case_N11),
+    ("N12", "prompt", "own", case_N12),
+    ("N13", "prompt", "own", case_N13),
 ]
 
 
@@ -1770,6 +2029,8 @@ def main():
         except Exception as e:
             r = dict(words=fn.__doc__ or cid, expected=[], sent=[], said=[], ms=round((time.perf_counter() - t_wall) * 1000, 1),
                      outcome="error", error=repr(e))
+        if r.get("told") is False and r["outcome"] == "sent_right":
+            r["outcome"] = "dropped_silently"
         r.update(id=cid, group=group, category=cat, title=(fn.__doc__ or "").strip())
         results.append(r)
         tag = "PASS" if r["outcome"] == "sent_right" else "FAIL"

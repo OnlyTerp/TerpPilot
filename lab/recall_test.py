@@ -522,6 +522,14 @@ def busy():
     took = time.perf_counter() - start
     check(t.apps_got() == ["omp"] and 4.5 < took < 7, f"a television holds it up for 4 s once it is ready: {took:.1f} s in all", t.seen())
     t.s.ears.talking = False
+    t = Talk(1)                                 # the sound is not read at all, as while the speech model loads: he is waited for once, not again at the write
+    old = time.perf_counter()
+    t.s.ears.hears_now = lambda: (False, old)
+    t.s.jobs.put((t.s.epoch, "Hey OMP, draft a test plan.", [], "local-final"))
+    start = time.perf_counter()
+    t.until(lambda: t.sink, 12)
+    took = time.perf_counter() - start
+    check(t.apps_got() == ["omp"] and took < recall.LISTEN * 1.5, f"sound that nobody reads holds it up once: {took:.1f} s in all", t.seen())
     unread, recall.UNREAD = recall.UNREAD, 2.0          # nobody ever reads it: then it stays here, and he is told
     try:
         t, now = flying()

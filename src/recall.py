@@ -277,6 +277,7 @@ class Flight:
         self.waits = None                       # how to withdraw it while it waits on disk
         self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
         self.until = float("inf")               # he may go on talking until then, by the sound, once it is ready to leave
+        self.stuck = None                       # up to where the sound had been heard when it last waited LISTEN for more in vain
         self.at = 0.0                           # when he took it back
         self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
@@ -300,7 +301,9 @@ class Flight:
             took = time.perf_counter() - start
             if not self.undecided():
                 talks, heard = s.hears_now()
-                if not 0 < heard < start or took > LISTEN:      # on a busy PC the sound of the last seconds may not have been heard yet
+                if not 0 < heard < start or heard == self.stuck or took > LISTEN:      # on a busy PC the sound of the last seconds may not have been heard yet
+                    if took > LISTEN:
+                        self.stuck = heard                      # if not a frame more is read, the write does not wait as long again
                     self.until = self.until if talks else float("inf")
                     return
             elif took > UNREAD and self.take("back"):
