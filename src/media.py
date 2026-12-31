@@ -1654,6 +1654,9 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         to = self.place(e["to"]) if e.get("to") else None
         if after is None and any(f.is_dir() for f in files):
             raise trouble("I copy files, not whole folders")
+        if to:
+            import mandate
+            mandate.moves(self.host, to, files)
         if to and not to.is_dir():
             to.mkdir()
 

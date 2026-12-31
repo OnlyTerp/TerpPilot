@@ -5,6 +5,7 @@
 import io, json, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
 import engine, enginewords, native, pc, undo
 bad = []
@@ -29,6 +30,7 @@ P = lambda name, now, kind, **k: dict(dict(name=name, now=now, type=kind, hint=0
 class Godot:
     """The helper's side. It keeps values and names, and every change is one step that can be taken back."""
     PID = 4242
+    key_location = True
 
     def __init__(self):
         self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); (self.box / f"{self.PID}.here").write_text("{}"); self.over = False
@@ -55,7 +57,7 @@ class Godot:
             x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off", "where") if k in n})
             if "collision_layer" in n["v"]: x.update(layer=n["v"]["collision_layer"]["now"], mask=n["v"]["collision_mask"]["now"])
             nodes.append(x)
-        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
+        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, key_location=self.key_location, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
     def on_kinds(self, d): return dict(kinds="Node Node2D Node3D Timer Button Label Camera2D Camera3D Sprite2D Sprite3D Area2D CollisionShape2D CollisionShape3D CharacterBody2D AudioStreamPlayer PointLight2D ProgressBar".split(), own={})
     def on_properties(self, d): return dict(of={p: list(self.nodes[p]["v"].values()) for p in d["nodes"] if p in self.nodes})
     def on_set(self, d):
@@ -103,7 +105,9 @@ class Godot:
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
-        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [x["key"] + " - Physical" for x in d["events"]]
+        def label(x): return ("", "Left ", "Right ")[x.get("location", 0)] + x["key"] + " - Physical"
+        off = {label(x) for x in d.get("off", [])}
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x not in off]) + [label(x) for x in d["events"]]
         return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
@@ -374,6 +378,78 @@ check("to his agent: the error, the lines and the right files", ask("Give this e
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
 before = dict(god.actions)
+host.order = "Add right control to jump."
+for god.key_location in (False, True):
+    past.begin()
+    answer = tried(E.serve, step=dict(do="engine", act="key", name="jump", keys=[dict(key="Ctrl")]), window=front)
+    if god.key_location:
+        check("one side of the keyboard, not both", god.actions == {**before, "jump": ["Space - Physical", "Right Ctrl - Physical"]} and "Right Ctrl" in str(answer), answer)
+    else:
+        check("an older helper cannot bind the opposite side too", isinstance(answer, pc.Trouble) and god.actions == before, answer)
+    if god.actions != before:
+        back()
+for order, action, key, label in (
+    ("Map jump to the Control key found on my left.", "jump", "Ctrl", "Left Ctrl"),
+    ("Put jump on Shift, the one on the right.", "jump", "Shift", "Right Shift"),
+    ("Bind jump to the Alt key over on the left.", "jump", "Alt", "Left Alt"),
+    ("Put jump on the right-hand Shift key right now.", "jump", "Shift", "Right Shift"),
+    ("Put jump on Shift right now.", "jump", "Shift", "Shift"),
+    ("Put jump on Shift right away.", "jump", "Shift", "Shift"),
+    ("Put jump on Shift, all right?", "jump", "Shift", "Shift"),
+    ("Alt for jump, that's right.", "jump", "Alt", "Alt"),
+    ("Put jump on Shift, that's the right key for it.", "jump", "Shift", "Shift"),
+    ("Bind jump to Control for going left.", "jump", "Ctrl", "Ctrl"),
+    ("Bind jump to the left or right Shift key.", "jump", "Shift", None),
+    ("Not the left Shift, put jump on the right one.", "jump", "Shift", None),
+    ("Give move left the RShift key.", "move_left", "Shift", "Right Shift"),
+    ("Bind move left to Alt.", "move_left", "Alt", "Alt"),
+    ("Bind jump to both left and right Shift.", "jump", "Shift", None),
+):
+    past.begin()
+    host.order = host.asked = order
+    answer = tried(E.serve, step=dict(do="engine", act="key", name=action, keys=[dict(key=key)]), window=front)
+    want = {**before, action: [*before[action], label + " - Physical"]} if label else before
+    check("distinguish action and key sides: " + order, god.actions == want and isinstance(answer, pc.Trouble) == (label is None), answer)
+    if god.actions != before:
+        back()
+for arrow in ("Left", "Right"):
+    host.order = f"Put jump on Ctrl and {arrow} arrow."
+    with patch.object(god, "on_action", wraps=god.on_action) as write:
+        _, answer = ask(host.order)
+    check("direction belongs to the arrow: " + host.order,
+          write.call_count == 1 and write.call_args.args[0]["events"] == [dict(key=arrow, ctrl=True)]
+          and god.actions["jump"] == [*before["jump"], arrow + " - Physical"], answer)
+    if god.actions != before:
+        back()
+god.actions["jump"] = ["Left Shift - Physical", "Right Shift - Physical"]
+host.order = "Take left shift off jump."
+_, answer = ask(host.order)
+check("take only one side off an action", god.actions["jump"] == ["Right Shift - Physical"] and "Right Shift" in answer, answer)
+god.actions = dict(before)
+
+
+# A helper can report a successful save while losing the key side.
+def refused_binding(what, order, step, reply):
+    past.begin()
+    host.order = host.asked = order
+    unexpected = dict(had=True, before=[], now=["A (Physical)"], saved=True)
+    with patch.object(god, "on_action", return_value=reply or unexpected) as write:
+        result = tried(E.serve, step=dict(do="engine", **step), window=front)
+    check(what + ": " + order, isinstance(result, pc.Trouble) and write.call_count == int(reply is not None), result)
+
+
+for side, opposite in (("left", "Right"), ("right", "Left")):
+    for modifier in ("Ctrl", "Shift", "Alt"):
+        step = dict(act="key", name="jump", keys=[dict(key=modifier)])
+        order = f"Bind jump to the {side}-hand {modifier} key."
+        for label in (modifier, f"{opposite} {modifier}"):
+            refused_binding("reject readback " + label, order, step,
+                            dict(had=True, before=[], now=["Space", label + " (Physical)"], saved=True))
+        refused_binding("reject another action", f"Bind jump to {modifier} on the {side}.",
+                        dict(step, name="move_left"), None)
+        refused_binding("reject an extra side", order, step,
+                        dict(had=True, before=[], now=["Space", f"Left {modifier}", f"Right {modifier}"], saved=True))
+host.order = ""
 _, answer = ask("Add K as a binding for the existing jump action in the input map.")
 check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
 if god.actions != before:
