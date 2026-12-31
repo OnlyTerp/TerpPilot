@@ -165,6 +165,8 @@ around = "Claro, tres cosas para probar, una tras otra. Primero: «{}»."
 example = "Por ejemplo: {}. O pregunta qué puedo hacer."
 easy = "Una fácil para empezar: «{}»."
 [es.hello.try]
+"open Notepad" = "abre Notepad"
+"make me a small game" = "hazme un juego pequeño"
 "open YouTube" = "abre YouTube"
 "play the second video" = "pon el segundo video"
 "search for lofi beats" = "busca lofi"
@@ -212,6 +214,8 @@ around = "Gern, drei Dinge zum Ausprobieren, eins nach dem anderen. Zuerst: „{
 example = "Zum Beispiel: {}. Oder frag, was ich kann."
 easy = "Etwas Leichtes für den Anfang: „{}“."
 [de.hello.try]
+"open Notepad" = "öffne Notepad"
+"make me a small game" = "mach mir ein Spiel"
 "open YouTube" = "öffne YouTube"
 "play the second video" = "spiel das zweite Video"
 "search for lofi beats" = "such nach Lofi"
@@ -259,6 +263,8 @@ around = "Bien sûr, trois choses à essayer, l'une après l'autre. D'abord : «
 example = "Par exemple : {}. Ou demande ce que je sais faire."
 easy = "Une facile pour commencer : « {} »."
 [fr.hello.try]
+"open Notepad" = "ouvre Notepad"
+"make me a small game" = "fais-moi un petit jeu"
 "open YouTube" = "ouvre YouTube"
 "play the second video" = "mets la deuxième vidéo"
 "search for lofi beats" = "cherche lofi"
@@ -306,6 +312,8 @@ around = "Claro, três coisas para experimentar, uma de cada vez. Primeiro: “{
 example = "Por exemplo: {}. Ou pergunte o que eu sei fazer."
 easy = "Uma fácil para começar: “{}”."
 [pt.hello.try]
+"open Notepad" = "abre o Notepad"
+"make me a small game" = "faz um jogo pequeno"
 "open YouTube" = "abre o YouTube"
 "play the second video" = "abre o segundo vídeo"
 "search for lofi beats" = "procura lofi"
@@ -353,6 +361,8 @@ around = "Certo, tre cose da provare, una alla volta. Per prima: “{}”."
 example = "Per esempio: {}. Oppure chiedi cosa so fare."
 easy = "Una facile per cominciare: “{}”."
 [it.hello.try]
+"open Notepad" = "apri Notepad"
+"make me a small game" = "fammi un piccolo gioco"
 "open YouTube" = "apri YouTube"
 "play the second video" = "apri il secondo video"
 "search for lofi beats" = "cerca lofi"
@@ -639,6 +649,7 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "play the first one" = ["(pon|reproduce|abre|ponme) (el primero|la primera|el primer video)"]
 "play the second one" = ["(pon|reproduce|abre|ponme) (el segundo|la segunda|el segundo video)"]
 "move it to the other screen" = ["(mueve|pasa|pon) (esto|la ventana|esta ventana) (a|en) la otra pantalla", "(muévelo|pásalo|ponlo) (a|en) la otra pantalla", "(mueve|pasa|pon|lleva) (la ventana|esta ventana) (a la|al) otra pantalla", "(mueve|pasa|pon|lleva) (la ventana|esta ventana) (al|en el) otro monitor"]
+"make me a small game" = ["(hazme|haz|crea|créame) un (juego pequeño|pequeño juego|juego sencillo|juego simple)"]
 "take a screenshot" = ["(haz|toma|saca|hacer|tomar) una captura [de pantalla]", "captura de pantalla", "(haz|toma|saca) (una captura|un pantallazo|una foto) (de la pantalla|de pantalla)", "captura [la pantalla]", "(haz|toma|saca) un pantallazo", "pantallazo"]
 "show the desktop" = ["(muestra|muéstrame|enseña) el escritorio", "minimiza todo", "(mostrar|enséñame|ve al) escritorio", "(muéstrame|enséñame) el escritorio"]
 "next page" = ["[(ve|pasa|vaya) a ][la ](siguiente página|página siguiente|próxima página)", "[(ve|pasa|vaya) a ]la (siguiente|próxima) página de resultados", "pasar [a la siguiente ]página", "pasa [de ]página"]
@@ -778,6 +789,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "every weekend" = ["los fines de semana", "cada fin de semana", "todos los fines de semana"]
 
 [es.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aquí tienes tu juego. Pulsa Espacio o haz clic para jugar. Para cambiarlo, di por ejemplo «haz las estrellas más rápidas»."
 "I can't take this back." = "Esto no lo puedo deshacer."
 "Should I save it under another name?" = "¿Lo guardo con otro nombre?"
 "Which name should I use?" = "¿Qué nombre uso?"
@@ -1185,6 +1197,11 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "I could not see whether the step before that worked" = "No he podido ver si el paso anterior ha funcionado"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Write this page and open it in your browser" = "Escribir esta página y abrirla en tu navegador"
+"The page and your words go to {}" = "La página y tus palabras van a {}"
+"Nothing leaves this PC" = "Nada sale de este PC"
+"Make a small game in a new folder and start it in your browser" = "Poner un juego pequeño en una carpeta nueva y abrirlo en tu navegador"
+"It is ready-made. Nothing leaves this PC." = "Ya está hecho. Nada sale de este PC."
 "Play {} on W in {}" = "Reproducir {} con W en {}"
 "Discard unsaved changes and restore the version on disk" = "Descartar los cambios sin guardar y recuperar la versión del disco"
 "Create {} beside {}" = "Crear {} junto a {}"
@@ -1559,6 +1576,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Take a step out of {}" = "Quitar un paso de {}"
 
 [es.about]           # what stands below such a question, if this program wrote it. Never his own words: those stay to the letter
+"I could not read all receivers. {}" = "No pude leer todos los destinatarios. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar la escena guardada, con los mismos recursos externos, y abrir la copia"
@@ -1814,6 +1832,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "play the first one" = ["(spiel|spiele|öffne|nimm) (das erste|das erste video|den ersten|die erste)"]
 "play the second one" = ["(spiel|spiele|öffne|nimm) (das zweite|das zweite video|den zweiten|die zweite)"]
 "move it to the other screen" = ["(schieb|verschieb|verschiebe|zieh|mach) (das|es|das fenster) auf den (anderen|zweiten) (bildschirm|monitor)", "(schieb|schiebe|verschieb|verschiebe|zieh|mach|setz|leg) (dieses fenster|das fenster) (auf|in) den anderen (bildschirm|monitor)"]
+"make me a small game" = ["(mach|mache|bau|baue|erstell|erstelle|schreib|schreibe) [mir |uns ]ein (kleines|einfaches) spiel", "(mach|mache|bau|baue) mir ein spiel"]
 "take a screenshot" = ["(mach|mache|erstell|erstelle) [einen |ein ](screenshot|bildschirmfoto)", "screenshot", "(mach|mache) nen screenshot", "[einen |nen ]screenshot machen"]
 "show the desktop" = ["(zeig|zeige) [mir ]den desktop", "alles minimieren", "(zeig|zeige) den desktop"]
 "next page" = ["[(geh|gehe|blätter|blättere) ](zur|auf die) nächsten seite", "[die |zeig mir die |zeig die ]nächste seite [der ergebnisse]", "nächste seite (anzeigen|öffnen)", "eine seite weiterblättern"]
@@ -1952,6 +1971,7 @@ every = ["jeden {d}", "{d}s"]
 "every weekend" = ["jedes wochenende", "an wochenenden", "an den wochenenden"]
 
 [de.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Hier ist dein Spiel. Drück die Leertaste oder klick, um zu spielen. Zum Ändern sag zum Beispiel „mach die Sterne schneller“."
 "I can't take this back." = "Das kann ich nicht zurücknehmen."
 "Should I save it under another name?" = "Soll ich es unter einem anderen Namen speichern?"
 "Which name should I use?" = "Welchen Namen soll ich nehmen?"
@@ -2359,6 +2379,11 @@ every = ["jeden {d}", "{d}s"]
 "I could not see whether the step before that worked" = "Ich konnte nicht sehen, ob der Schritt davor geklappt hat"
 
 [de.cards]
+"Write this page and open it in your browser" = "Diese Seite schreiben und im Browser öffnen"
+"The page and your words go to {}" = "Die Seite und deine Worte gehen an {}"
+"Nothing leaves this PC" = "Nichts verlässt diesen PC"
+"Make a small game in a new folder and start it in your browser" = "Ein kleines Spiel in einen neuen Ordner legen und im Browser starten"
+"It is ready-made. Nothing leaves this PC." = "Es ist schon fertig gebaut. Nichts verlässt diesen PC."
 "Play {} on W in {}" = "{} auf W in {} abspielen"
 "Discard unsaved changes and restore the version on disk" = "Nicht gespeicherte Änderungen verwerfen und die Fassung auf der Festplatte zurückholen"
 "Create {} beside {}" = "{} neben {} anlegen"
@@ -2732,6 +2757,7 @@ every = ["jeden {d}", "{d}s"]
 "Take a step out of {}" = "Einen Schritt aus {} nehmen"
 
 [de.about]
+"I could not read all receivers. {}" = "Ich konnte nicht alle Empfänger lesen. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Die gespeicherte Szene kopieren, mit denselben externen Ressourcen, und die Kopie öffnen"
@@ -2987,6 +3013,7 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "play the first one" = ["(mets|ouvre|lance|joue) (le premier|la première|la première vidéo)"]
 "play the second one" = ["(mets|ouvre|lance|joue) (le deuxième|la deuxième|la deuxième vidéo|le second|la seconde)"]
 "move it to the other screen" = ["(mets|déplace) (ça|la fenêtre|cette fenêtre) sur l'autre écran", "mets-la sur l'autre écran", "(mets|déplace|envoie|passe) (la|cette) fenêtre sur l'autre (écran|moniteur)"]
+"make me a small game" = ["(fais-moi|fais moi|fais|crée|crée-moi) un (petit jeu|jeu simple)"]
 "take a screenshot" = ["(fais|prends|faire|prendre) une capture [d'écran]", "capture d'écran", "(fais|prends|faire|prendre) un screenshot"]
 "show the desktop" = ["(montre|montre-moi|affiche) le bureau", "réduis tout", "(affiche|afficher|montre|montrer|montre-moi) le bureau"]
 "next page" = ["[(va|passe|allez|passez|aller|passer) à ][la ](page suivante|prochaine page)", "[(va|passe) à ]la page suivante des résultats", "page suivante des résultats"]
@@ -3126,6 +3153,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "every weekend" = ["le week-end", "tous les week-ends", "chaque week-end"]
 
 [fr.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Voici ton jeu. Appuie sur Espace ou clique pour jouer. Pour le changer, dis par exemple « rends les étoiles plus rapides »."
 "I can't take this back." = "Je ne peux pas revenir là-dessus."
 "Should I save it under another name?" = "Je l'enregistre sous un autre nom ?"
 "Which name should I use?" = "Quel nom j'utilise ?"
@@ -3533,6 +3561,11 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "I could not see whether the step before that worked" = "Je n'ai pas pu voir si l'étape d'avant a marché"
 
 [fr.cards]
+"Write this page and open it in your browser" = "Écrire cette page et l'ouvrir dans ton navigateur"
+"The page and your words go to {}" = "La page et tes mots vont à {}"
+"Nothing leaves this PC" = "Rien ne quitte ce PC"
+"Make a small game in a new folder and start it in your browser" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans ton navigateur"
+"It is ready-made. Nothing leaves this PC." = "Il est déjà prêt. Rien ne quitte ce PC."
 "Play {} on W in {}" = "Jouer {} avec W dans {}"
 "Discard unsaved changes and restore the version on disk" = "Abandonner les modifications non enregistrées et reprendre la version du disque"
 "Create {} beside {}" = "Créer {} à côté de {}"
@@ -3906,6 +3939,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Take a step out of {}" = "Retirer une étape de {}"
 
 [fr.about]
+"I could not read all receivers. {}" = "Je n'ai pas pu lire tous les destinataires. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copier la scène enregistrée, avec les mêmes ressources externes, et ouvrir la copie"
@@ -4161,6 +4195,7 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "play the first one" = ["(toca|coloca|abre|abra) (o primeiro|a primeira|o primeiro vídeo)"]
 "play the second one" = ["(toca|coloca|abre|abra) (o segundo|a segunda|o segundo vídeo)"]
 "move it to the other screen" = ["(move|mova|passa|coloca) (isso|a janela|essa janela|esta janela) (para a|pra|na) outra tela", "(move|mova|passa|coloca|põe) (a janela|esta janela|essa janela) (para a|pra|na) outra tela", "(move|mova|passa|coloca|põe) (a janela|esta janela) (para o|pro|no) outro (ecrã|monitor)"]
+"make me a small game" = ["(faz|faça|cria|crie|faz-me|me faz) um (jogo pequeno|pequeno jogo|jogo simples)"]
 "take a screenshot" = ["(tira|tire|faz|faça) (um print|uma captura) [da tela|de tela]", "captura de tela", "(tira|tire|faz|faça) (um print|uma captura) [da tela|de tela|do ecrã|de ecrã]", "(tira|tire|faz|faça) uma foto (da tela|de tela|do ecrã|de ecrã)", "captura de ecrã", "print [da tela]", "tirar um print [da tela]", "tira uma screenshot"]
 "show the desktop" = ["(mostra|mostre) a área de trabalho", "minimiza tudo", "(mostra|mostre|mostra-me|me mostra) (a área|o ambiente) de trabalho", "(vai|vá) para (a área|o ambiente) de trabalho"]
 "next page" = ["[(vai|vá|ir|passa|passe) para a ](próxima página|página seguinte)", "[a ](próxima página|página seguinte) [de resultados|dos resultados]", "passa de página"]
@@ -4301,6 +4336,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "every weekend" = ["aos fins de semana", "nos fins de semana", "todo fim de semana", "todos os fins de semana"]
 
 [pt.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aqui está o teu jogo. Carrega em Espaço ou clica para jogar. Para mudar, diz por exemplo «faz as estrelas mais rápidas»."
 "I can't take this back." = "Isto não posso desfazer."
 "Should I save it under another name?" = "Salvo com outro nome?"
 "Which name should I use?" = "Que nome uso?"
@@ -4708,6 +4744,11 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "I could not see whether the step before that worked" = "Não consegui ver se o passo anterior deu certo"
 
 [pt.cards]
+"Write this page and open it in your browser" = "Escrever esta página e abri-la no seu navegador"
+"The page and your words go to {}" = "A página e as tuas palavras vão para {}"
+"Nothing leaves this PC" = "Nada sai deste PC"
+"Make a small game in a new folder and start it in your browser" = "Colocar um jogo pequeno numa pasta nova e abri-lo no navegador"
+"It is ready-made. Nothing leaves this PC." = "Já está pronto. Nada sai deste PC."
 "Play {} on W in {}" = "Tocar {} com W em {}"
 "Discard unsaved changes and restore the version on disk" = "Descartar as alterações não guardadas e repor a versão do disco"
 "Create {} beside {}" = "Criar {} ao lado de {}"
@@ -5081,6 +5122,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Take a step out of {}" = "Tirar um passo de {}"
 
 [pt.about]
+"I could not read all receivers. {}" = "Não consegui ler todos os destinatários. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar a cena guardada, com os mesmos recursos externos, e abrir a cópia"
@@ -5334,6 +5376,7 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "play the first one" = ["(metti|apri|riproduci) (il primo|la prima|il primo video)"]
 "play the second one" = ["(metti|apri|riproduci) (il secondo|la seconda|il secondo video)"]
 "move it to the other screen" = ["(sposta|metti) (questo|la finestra|questa finestra) sull'altro schermo", "(spostalo|mettilo|spostala) sull'altro schermo", "(sposta|metti|passa|porta) (la|questa) finestra (sull'altro|nell'altro|all'altro) (schermo|monitor)"]
+"make me a small game" = ["(fammi|fai|crea|creami) un (piccolo gioco|gioco piccolo|gioco semplice)"]
 "take a screenshot" = ["(fai|fare) uno screenshot", "cattura [lo ]schermo", "screenshot", "(fai|fare|fammi) (uno screenshot|una schermata)", "cattura lo schermo", "schermata", "fai uno screen"]
 "show the desktop" = ["(mostra|mostrami) il desktop", "riduci tutto a icona", "(mostra|mostrami|vai al|fammi vedere il) desktop", "(mostrami|fammi vedere) il desktop"]
 "next page" = ["[(vai|passa|andare) alla ](prossima pagina|pagina successiva)", "la (prossima pagina|pagina successiva) [dei risultati]", "(prossima pagina|pagina successiva) dei risultati", "(pagina seguente|la pagina seguente|vai alla pagina seguente)"]
@@ -5473,6 +5516,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "every weekend" = ["nei weekend", "nei fine settimana", "ogni weekend", "ogni fine settimana"]
 
 [it.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ecco il tuo gioco. Premi Spazio o fai clic per giocare. Per cambiarlo, di' per esempio «rendi le stelle più veloci»."
 "I can't take this back." = "Questo non posso annullarlo."
 "Should I save it under another name?" = "Lo salvo con un altro nome?"
 "Which name should I use?" = "Che nome uso?"
@@ -5880,6 +5924,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "I could not see whether the step before that worked" = "Non ho potuto vedere se il passaggio precedente è riuscito"
 
 [it.cards]
+"Write this page and open it in your browser" = "Scrivere questa pagina e aprirla nel tuo browser"
+"The page and your words go to {}" = "La pagina e le tue parole vanno a {}"
+"Nothing leaves this PC" = "Niente lascia questo PC"
+"Make a small game in a new folder and start it in your browser" = "Mettere un piccolo gioco in una nuova cartella e aprirlo nel browser"
+"It is ready-made. Nothing leaves this PC." = "È già pronto. Niente lascia questo PC."
 "Play {} on W in {}" = "Riprodurre {} con W in {}"
 "Discard unsaved changes and restore the version on disk" = "Scartare le modifiche non salvate e ripristinare la versione sul disco"
 "Create {} beside {}" = "Creare {} accanto a {}"
@@ -6253,6 +6302,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Take a step out of {}" = "Togliere un passaggio da {}"
 
 [it.about]
+"I could not read all receivers. {}" = "Non sono riuscito a leggere tutti i destinatari. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiare la scena salvata, con le stesse risorse esterne, e aprire la copia"
@@ -6542,8 +6592,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
-"Connect ChatGPT or Claude" = "ChatGPT oder Claude verbinden"
-"For longer tasks, now or later" = "Für längere Aufgaben, jetzt oder später"
+"Connect ChatGPT or Claude" = "ChatGPT oder Claude"
+"For longer tasks, now or later" = "Für längere Aufgaben"
 "Call disconnected" = "Anruf getrennt"
 "Connected again" = "Wieder verbunden"
 "Please repeat anything I missed" = "Bitte wiederhole, was ich verpasst habe"

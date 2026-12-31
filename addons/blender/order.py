@@ -197,6 +197,8 @@ MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasi
 # A kind he named by its own word
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
+# Models that another model has in it: the stones around a fire, the door of a house
+WITHIN = dict(campfire=('rock',), pond=('rock',), house=('door',), windmill=('door',), clocktower=('door',))
 KINDS = dict(platform=dict(grass=r'(?:floating |hovering |mossy |grassy )*(?:rock|rocky|earth|island|grass|grassy|moss|mossy)', stone=r'(?:stone|marble) platforms?'), door=dict(arched=r'arched|rounded|round(?: top)?'), chest=dict(flat=r'flat (?:lid|top|topped|lidded)', wood=r'(?:domed?|rounded|round|curved|arched) (?:lid|top)'), pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'(?:double|twin|dual|multi) (?:bladed?|headed|sided|edged)'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
@@ -297,6 +299,10 @@ def trimmed(order, design):
         chest['options'] = {**(chest.get('options') or {}), 'front': f'gems{n}' if n in (1, 2, 4, 5) else 'gems1' if re.search(r'\ban? (?:(?!set|row)[a-z]+ ){0,3}(?:gem|jewel|gemstone|crystal)\b', text) else 'gems'}
         if re.search(r'\bglow\w* (?:[a-z]+ ){0,2}(?:gem|jewel|crystal)', text) and not re.search(r'\b(?:interior|inside|within|coins?)\b', text):
             chest['options'].pop('glow', None)         # the gem glows, not the chest
+    there, nouns = {i.get('model') for i in items}, dict(THINGS)
+    inside = {part for model in there for part in WITHIN.get(model, ()) if part in nouns and not counted(text, nouns[part])
+              and not re.search(rf'\b(?:big|large|huge|giant|massive|separate|loose|extra)\b(?: [a-z]+)?? (?:{nouns[part]})\b', text)}
+    items[:] = [i for i in items if i.get('model') not in inside]
     if design.get('arrange') == 'square' or len(items) < 2:
         return
     named = {model for *_, model, _ in said(text)}
@@ -425,7 +431,7 @@ def told(design, catalog):
         if item.get('build'):
             parts.append(item['build'])
         parts.append('with ' + ' '.join(catalog.get(item.get('model'), {}).get('colors', [])))
-        parts.append({'willow': 'drooping branches', 'shard': 'crystal'}.get(item.get('kind'), {'chest': 'hinged lid, bands, lock, studs, rivets, gold coins inside', 'tree': 'rounded canopy, canopies, crown, trunk, branches, foliage', 'crate': 'lid', 'lantern': 'glass', 'drone': 'rotors', 'sword': 'crossguard, hilt, arc', 'house': 'chimney, windows, cozy'}.get(item.get('model'), '')))
+        parts.append({'willow': 'drooping branches', 'shard': 'crystal'}.get(item.get('kind'), {'chest': 'hinged lid, bands, lock, studs, rivets, gold coins inside', 'tree': 'rounded canopy, canopies, crown, trunk, branches, foliage', 'crate': 'lid', 'lantern': 'glass', 'drone': 'rotors', 'sword': 'crossguard, hilt, arc', 'house': 'chimney, windows, cozy', 'campfire': 'logs, ring of little rocks and stones, flame'}.get(item.get('model'), '')))
         if item.get('on'):
             parts.append('on top of ' + ('everything else' if item['on'] == 'all' else item['on']))
         if item.get('action'):

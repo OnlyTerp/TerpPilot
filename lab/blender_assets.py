@@ -96,7 +96,35 @@ assert abs(hinge.z - low) < .02 and hinge.y > .2, 'the lid turns about its upper
 ctx.scene.frame_set(25)
 assert abs(math.degrees(lid.matrix_world.to_euler().x) + 110) < .1 and (lid.matrix_world.translation - hinge).length < 1e-5
 ctx.scene.frame_set(1)
-assert 'FBX' in request('export', engine='roblox', format='fbx')['say'] or True
+studio_export = request('export', engine='roblox', format='fbx')['say']
+fbx, = (Path(HOME.name) / 'TerpPilot Exports').glob('*.fbx')
+assert fbx.name in studio_export
+# Both the paint and the luminous inlay must travel with the file.
+textures = {n.image.name: n.image.packed_file.data for n in body.active_material.node_tree.nodes
+            if n.type == 'TEX_IMAGE' and not n.image.colorspace_settings.is_data}
+assert len(textures) == 2, list(textures)
+encoded = fbx.read_bytes()
+for name, png in textures.items():
+    assert png in encoded, f'Missing embedded texture: {name}'
+with bridge.studio(ctx) as reopened:
+    assert 'FINISHED' in bpy.ops.import_scene.fbx(filepath=str(fbx), use_image_search=False)
+    pieces = [o for o in reopened.objects if o.type == 'MESH']
+    lo, hi = bridge.measured(pieces, ctx.evaluated_depsgraph_get())
+    assert abs((hi.x - lo.x) * .28 - .8) < .001, ('Studio in studs', hi.x - lo.x)
+    assert abs(lo.z) < .001 and max(abs(lo[i] + hi[i]) for i in (0, 1)) < .001
+assert lid.parent == body and (lid.matrix_world.translation - hinge).length < 1e-5
+body.data.materials.append(bpy.data.materials.new('Other finish'))
+refused(lambda: request('export', engine='roblox', format='fbx'), 'one material')
+body.data.materials.pop(index=1)
+assert list(fbx.parent.glob('*.fbx')) == [fbx]
+maps = {img: img.filepath_raw for img in bridge.textures([body, lid])}
+request('export', engine='roblox', format='obj')
+obj, = fbx.parent.glob('*/*.obj')
+faces = [line.split() for line in obj.read_text().splitlines() if line.startswith('f ')]
+assert faces and all(len(face) == 4 for face in faces), 'Studio needs triangle faces'
+paint, = [line[7:] for line in obj.with_suffix('.mtl').read_text().splitlines() if line.startswith('map_Kd ')]
+assert Path(paint).name == paint and obj.with_name(paint).read_bytes().startswith(b'\x89PNG')
+assert all(img.filepath_raw == path for img, path in maps.items()), 'the source still owns its packed colors'
 original.select_set(True)
 refused(lambda: request('export', engine='roblox', format='fbx'), 'whole game asset')
 original.select_set(False)
@@ -185,6 +213,12 @@ with bridge.studio(ctx) as scene:
     refused(lambda: bridge.assemble(ctx, apart), 'touch nothing')
     row = [p for p in bridge.props.compose(dict(items=[dict(model='tree', kind='pine', count=4)], arrange='row', apart=6), bridge.props.Palette())]
     assert all(abs(b[1] - a[1] - 6) < .01 for a, b in zip(row, row[1:])), [p[1] for p in row]
+mill = dict(name='watermill', motion=['spin', 'X', 360, 1.3, 0, .6], parts=[['box', '8b919c', False, 0, 0, 0, 2.2, 2, .2], ['box', 'c98f63', False, 0, 0, .15, 2, 1.8, 2], ['cylinder', '7b4f34', True, 1.3, 0, -.3, .8, 1.8, 1.8]])
+wagon = dict(name='wagon', motion=['spin', 'X', 360, 0, 0, .3], parts=[['box', '7b4f34', False, 0, 0, .3, 1, 2, .5]] + [['box', '2b2a36', True, x, y, 0, .2, .6, .6] for x in (-.5, .5) for y in (-.7, .7)])
+with bridge.studio(ctx):
+    for thing, lowest in ((mill, 'body'), (wagon, 'wheels')):
+        body, wheels = (min(v.co.z for v in piece.bm.verts) for piece in bridge.props.assembled(thing, bridge.props.Palette()).pieces)
+        assert abs(body if lowest == 'body' else wheels) < 1e-4 and (wheels < -.2 if lowest == 'body' else body > .2), (thing['name'], body, wheels)
 print('PASS: loose, inward, doubled, unconnected and too heavy things are found')
 
 
@@ -266,6 +300,56 @@ with bridge.studio(ctx):
         for obj in made:
             bpy.data.objects.remove(obj)
 print('PASS: hover on a pedestal, swing, thrust, sails and lid move; GLB, FBX and OBJ open again with their colors')
+
+# The exported file, not the open scene: Godot makes collision and loop flags from names.
+with bridge.studio(ctx) as stage, tempfile.TemporaryDirectory() as folder:
+    stage.unit_settings.scale_length = .01
+    made = bridge.assemble(ctx, dict(items=[dict(model='tree', kind='oak', count=2, action=['sway'], seconds=1.5, size=dict(height=2), exact=True)]))
+    for obj in made:
+        obj.select_set(True)
+    ctx.view_layer.objects.active = made[0]
+    path = Path(folder) / 'Trees.glb'
+    bridge.roundtrip(ctx, made, 'godot', 'glb', False, path)
+    with path.open('rb') as f:
+        f.seek(12)
+        size = int.from_bytes(f.read(4), 'little')
+        assert f.read(4) == b'JSON'
+        doc = json.loads(f.read(size))
+    motion, = doc['animations']
+    assert motion['name'].lower() == 'sway-loop' and len({c['target']['node'] for c in motion['channels']}) == 2
+    for sampler in motion['samplers']:
+        times = doc['accessors'][sampler['input']]
+        assert times['min'] == [0] and times['max'] == [1.5]
+    nodes = [n['name'] for n in doc['nodes'] if 'mesh' in n]
+    assert len(set(nodes)) == 2 and all(n.endswith('-col') and '.' not in n for n in nodes)
+    with bridge.studio(ctx) as reopened:
+        reopened.unit_settings.scale_length = 1
+        assert 'FINISHED' in bpy.ops.import_scene.gltf(filepath=str(path))
+        reopened.frame_set(0)
+        graph = ctx.evaluated_depsgraph_get()
+        lo, hi = bridge.measured(reopened.objects, graph)
+        assert abs(lo.z) < .001
+        # The two root systems sink to slightly different depths in a grove.
+        for tree in (o for o in reopened.objects if o.type == 'MESH'):
+            bottom, top = bridge.measured([tree], graph)
+            assert abs(top.z - bottom.z - 2) < .001
+        assert max(abs(lo[i] + hi[i]) for i in (0, 1)) < .001
+    for obj in made:
+        obj.select_set(False)
+    mixed = bridge.assemble(ctx, dict(items=[dict(model='chest', action=['open']), dict(model='tree', action=['sway'])]))
+    for obj in mixed:
+        obj.select_set(True)
+    ctx.view_layer.objects.active = mixed[0]
+    path = Path(folder) / 'Grove.glb'
+    bridge.roundtrip(ctx, mixed, 'godot', 'glb', False, path)
+    with path.open('rb') as f:
+        f.seek(12)
+        size = int.from_bytes(f.read(4), 'little')
+        f.seek(20)
+        clips = json.loads(f.read(size))['animations']
+    assert sorted(c['name'] for c in clips) == ['Open', 'Sway-loop']
+    assert all(not o.animation_data or o.animation_data.action and not o.animation_data.nla_tracks for o in mixed)
+print('PASS: metre scale in a centimetre scene, ground pivot, both trees sway together for 1.5 seconds on a loop')
 
 for obj in ctx.selected_objects:
     obj.select_set(False)

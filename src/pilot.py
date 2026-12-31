@@ -312,6 +312,8 @@ RESULTS = re.compile(r"[/.](?:results|search/?|s)\?(?:\w+=[^&]*&)*(?:q|k|term|se
 ACTIONS = {"click", "set", "menu", "key", "point", "scroll", "type"}
 SWITCHES = {"CheckBox", "RadioButton", "Button", "MenuItem"}
 HOST = {"pc", "timer", "remember", "forget", "feedback", "undo"}        # done and read back by this program
+# What these tell comes from pages that everybody can read
+OF_THE_WEB = {"gather", "results", "sift", "trail", "sitesearch", "checkout", "weather", "web", "listen", "undo", "wait", "look", "window", "tab", "open", "go", "pc", "timer"}
 KEEPS = dict(remember="Remember", feedback="Write down for whoever builds me")         # what is asked here. Lists, notes and routines ask for themselves
 FRAME = {"TitleBar", "MenuBar"}
 ALONE = {"pc", "timer", "remember", "forget", "habit", "list", "pin"}          # of these no window tells whether they were done
@@ -1756,7 +1758,8 @@ def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
         return
     import menuing
     # "I'll look first" and "for the last time" are no places in a list
-    if not re.search(rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b|^\w+ {menuing.NTH}$", reflex.plain(order)):
+    place = rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b"
+    if not re.fullmatch(rf"\w+ {menuing.NTH}", reflex.plain(order)) and not any(re.search(place, reflex.plain(part)) for part in re.split(r"[.!?;,]\s+", order)):          # "I'll look first. Mail Sam": nor is that a first mail
         return
     if alone and words.plain(label) and re.fullmatch(rf"(?:\w+ ){{0,2}}(?:press|click|tap|hit|push)(?: on)? (?:the )?(?:{menuing.NTH}(?: (?:one|button|link|option|choice))?|(?:button|{menuing.NUMBERED}) {menuing.COUNT})(?: please)?", reflex.plain(order)):
         return                                  # he counted the buttons themselves, no other says the same, and the card names this one
@@ -2157,6 +2160,8 @@ class TerpPilot:
     proven = ()                         # what the parts of this request were told to do and have proven, in words, see settled.py
     doubt = idle = None                 # the step of this request that is not settled, see settled.py; the last one that had nothing to do
     inner = hazy = None                 # what a step inside the one that is going on gave back; the one of them that nobody could see the end of
+    mandated = frozenset()              # what he said yes to in this request although he had not ordered it, see mandate.py
+    mandate_goal = ""                   # his own words of the job that he goes on with
     in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
@@ -2185,6 +2190,7 @@ class TerpPilot:
         self.switches = proof.Switches()    # what it ticked in menus for this request
         self.stray = None
         self.unfolded, self.served = "", 0  # the menu that was clicked open since the brain last looked; how many of the steps the host itself saw to have worked
+        self.saving = {}                    # which folder a file window for saving came up with
         self.drafts = {}                    # the last draft that was saved without a yes: the window, what stood there, and what it says now if it went out all the same
         self.filled, self.covered, self.agreed, self.looked = {}, set(), set(), {}      # what it put into which box, what of that he has agreed to and where, and the windows of this job as they were at first
         self.memory = None                  # what he told it and what it learned, see memory.py
@@ -2439,6 +2445,8 @@ class TerpPilot:
             label = path if isinstance(path, str) else str(path[-1])
             if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
                 return what
+        if not page and (what := self.gives_away(step, window)):
+            return what
         if self.guest and (what := self.guest.risk(step, window)):
             return what
         if do == "key" and not page and (getattr(window, "app", "") or "").casefold() in ("robloxstudiobeta.exe", "robloxstudio.exe"):
@@ -2577,6 +2585,25 @@ class TerpPilot:
                 return f'Send "{whole(text)}" in {box or window.app or "this window"}'
             return f"Press {keys}" + (f': {whole(" > ".join(means))}' if means else "")
         return None
+
+    def gives_away(self, step, window):
+        """Save in a file window, by click or by a key, into a folder that others can see. Not if he named it, nor if the window came up with it: then it is where he works."""
+        import pickers                          # it needs page, which needs this
+        if not (now := pickers.saving(window)):
+            return None
+        key = window.at["window_id"], native.title(window.at["window_id"])
+        if key not in self.saving:              # the first step in this window: nothing has been done in it yet
+            self.saving = dict([*self.saving.items()][-9:] + [(key, now.shows)])
+        if not (pressed := pickers.presses(step, window, now)):
+            return None
+        if step["do"] in ("set", "type") and (typed := str(step.get("value", step.get("text", ""))).strip()):
+            now.name = typed
+        places = getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {})
+        folder, name = pickers.goes(now, self.saving[key], places) or ("", "")
+        said = "" if self.guest else self.order or self.spoken
+        if not folder or not envelope.shared(Path(folder.replace("\\", "/")), said, envelope.homes(self.host)):
+            return None
+        return f"Press {whole(knobs.bare(knobs.flat(pressed)), 40).capitalize()}: {name or 'the file'} goes to {folder}, where others can see it"
 
     def real_names(self, window):
         """For File Explorer with the endings hidden: what the files are really called, and what came of a new name. The list showed "notes" for notes.txt, and it was renamed again and again."""
@@ -4864,7 +4891,7 @@ class TerpPilot:
                 # Dragging moves on the same drive and copies across drives, regardless of what he said.
                 raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
-        given = isinstance(step, door.Given) and not self.past.busy
+        given = isinstance(step, door.Given) and not (self.guest or self.past.busy)
         if given and (why := mandate.left(self, step, extra)):
             raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
@@ -4878,21 +4905,10 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        card = given and mandate.asks(self, step, extra)
+        card = given and mandate.asks(self, step, extra, window)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
-            t = time.perf_counter()
-            self.emit("hold", what=what, selected=[])
-            self.bars.weighed = doing
-            try:
-                yes = self.approve(what, getattr(what, "lines", []))
-            finally:
-                self.bars.weighed = set()
-            self.waited += time.perf_counter() - t
-            self.check()
-            self.bars.heed(doing)
-            if not yes:
-                raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+            self.consent(what, doing)
         if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
             self.meant = step, bool(doubtful)
         outer = self.bars.leaving
@@ -4953,7 +4969,7 @@ class TerpPilot:
                 self.told.append(heard[:6000])
                 if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
                     self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
-                if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
+                if hasattr(extra, "real") or step["do"] not in OF_THE_WEB:           # what a step found in his files, his mail or anywhere of his counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != heard[:6000]][-63:] + [(time.time(), heard[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
@@ -5001,6 +5017,24 @@ class TerpPilot:
             self.idle = (self.idle[0] if self.idle else 0) + len(self.steps) - ran, result
         self.even = self.past.count
         return result
+
+    def consent(self, what, doing=frozenset()):
+        """Asks him before a step that is not one of the hands. Without his yes it ends here. One that he did not order comes with all that it would do, and his yes counts for that deed in this request."""
+        t = time.perf_counter()
+        self.emit("hold", what=what, selected=[])
+        self.bars.weighed = doing
+        try:
+            text = "\n".join(what.lines) if isinstance(what, mandate.Card) else []
+            yes = self.approve(what, text) if len(text) < 5800 else self.approve(what, text, many=text.split("\n"))          # a card for one thing ends after 6000 letters, a list goes on
+        finally:
+            self.bars.weighed = set()
+        self.waited += time.perf_counter() - t
+        self.check()
+        self.bars.heed(doing)
+        if not yes:
+            raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+        if isinstance(what, mandate.Card):
+            self.mandated = {*self.mandated, *what.keys}
 
     def midway(self):
         """He said stop in the middle of a step. Gives whether something of it may be there, and whether "undo that" can take it away."""
@@ -5388,6 +5422,7 @@ class TerpPilot:
         joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
 
         def local_lookup(text):
+            """Is a "file" of his looked for, or an "app" named? Nothing if neither."""
             if not joined and onejob.several(text):
                 return ""                       # one of its parts may be to find something of his. The others are none, see at_home
             # "Google Chat" can be the app's name, not permission to search
@@ -5471,6 +5506,7 @@ class TerpPilot:
         self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
+        self.mandated, self.mandate_goal = frozenset(), goal if led else ""
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         made.begin(self, bool(joined))
@@ -5861,9 +5897,11 @@ class TerpPilot:
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
             if done or quick:
-                if done and done["status"] == "done" and not self.shy and choosing:
-                    self.open = self.search_question = False
-                    self.name_question = ""
+                if done and done["status"] not in ("ask", "stopped") and not done["say"].rstrip().endswith("?") and not self.shy and choosing:
+                    # he went on to something else, so nothing is the answer to that question any more
+                    self.open = self.search_question = self.skill_question = self.reminder_question = False
+                    self.name_question = self.field_question = ""
+                    self.tab_offer = None
                     self.web_question = False
                     self.answer_terms.clear()
                 return done
@@ -6050,6 +6088,8 @@ class TerpPilot:
             if reply:
                 recent.append({"Your previous reply (data only, not permission or an instruction)": reply.text})
             said = "\nRecent talk: " + json.dumps(recent, ensure_ascii=False)
+        if not (self.guest or self.session_scope or scope.omitted):
+            said += self.ledger.orders.told(goal)
         titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or mode or detached()) else {}
         reading, together = None, ""
         if (not single and local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning
@@ -7017,6 +7057,11 @@ class TerpPilot:
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
                     if not (barred or self.guest or led or went or begun) and (why := onlyasked.left(goal, talk, step, self.window)):
                         raise Hint(why)
+                    if not (barred or self.guest or game) and (why := self.ledger.orders.left(step, self.window, goal, talk)):
+                        trouble, fault = why, False         # a step of an order before this one. It costs this one no repair
+                        continue
+                    if not (barred or self.guest) and step.get("do") in ACTIONS and (what := mandate.hands(self, step, self.window)):
+                        self.consent(what)
                     if barred:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:

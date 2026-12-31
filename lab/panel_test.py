@@ -238,13 +238,19 @@ def change_keys():
     import ctypes
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
     take, give, used, came, back = u.RegisterHotKey, u.UnregisterHotKey, {}, [], []
-    writes, blocked = app.writes, "KH"
+    writes, blocked, board = app.writes, "KH", set()
+    def shortcuts(server):
+        server.shortcuts(came.append); board.update(used[x][0] for x in used if x.startswith("shift ") or "Ctrl + Alt + " + x == server.keys["agents"])
     def register(w, i, how, code):
-        if chr(code) in blocked or chr(code) in used: return False
-        used[chr(code)] = k.GetCurrentThreadId(), i
+        key = "shift " * (how & 4 > 0) + chr(code)
+        if key in blocked or key in used: return False
+        used[key] = k.GetCurrentThreadId(), i
         return True
+    def his():                          # without the two of the board
+        return {x for x in used if used[x][0] not in board}
+    def ours(server): return {x: server.keys[x] for x in ("name", "write")}
     def release(w, i):
-        back.append(set(used))
+        back.append(his()) if k.GetCurrentThreadId() not in board else None
         del used[next(x for x in used if used[x] == (k.GetCurrentThreadId(), i))]
         return True
     def stop():
@@ -253,34 +259,34 @@ def change_keys():
     u.RegisterHotKey, u.UnregisterHotKey, app.writes = register, release, lambda key: False
     try:
         server = app.Server(logs=OUT / "keys/calls"); server.settings["press"] = "Alt + Ctrl + P"
-        server.shortcuts(came.append)
-        check("both typing keys taken", server.keys == dict(name="Ctrl + Alt + L", write=""))
+        shortcuts(server)
+        check("both typing keys taken", ours(server) == dict(name="Ctrl + Alt + L", write=""))
         server.set(typekey="U"); server.set(callkey="U"); server.set(callkey="P"); server.set(callkey="!")
-        check("another key works, neither it nor the answer key can be taken", set(used) == {"L", "U"} and app.access.beside.write == "Ctrl + Alt + U", used)
+        check("another key works, neither it nor the answer key can be taken", his() == {"L", "U"} and app.access.beside.write == "Ctrl + Alt + U", used)
         server.session = types.SimpleNamespace(state="live"); server.set(callkey="B")
-        check("the call keeps its own key", set(used) == {"L", "U"})
+        check("the call keeps its own key", his() == {"L", "U"})
         tid, i = used["L"]
         server.session = None; server.change_keys()
         check("the new key was taken before the old one was given back", back == [{"B", "L", "U"}], back)
         u.PostThreadMessageW(tid, 0x312, i, ord("L") << 16)       # still on its way from the old one
-        check("when it ends the old key is free and the bar knows both", set(used) == {"B", "U"} and any(m == dict(t="key", name="Ctrl + Alt + B", write="Ctrl + Alt + U") for _, m in server.seen.queue))
+        check("when it ends the old key is free and the bar knows both", his() == {"B", "U"} and any(m.items() >= dict(t="key", name="Ctrl + Alt + B", write="Ctrl + Alt + U").items() for _, m in server.seen.queue))
         for letter in "BU":
             tid, i = used[letter]; u.PostThreadMessageW(tid, 0x312, i, ord(letter) << 16)
         check("one action each", until(lambda: "write" in came and "toggle" in came) and sorted(came) == ["toggle", "write"], came)
-        stop(); again = app.Server(logs=server.logs); again.shortcuts(came.append)
+        stop(); again = app.Server(logs=server.logs); shortcuts(again)
         check("the choices survive a restart", again.keys == server.keys, again.keys)
         for letter, setting, owner, fallback in (("U", "callkey", "typing", "K"), ("B", "typekey", "calls", "L")):
             stop()
             logs = OUT / setting / "calls"
             pc.keep(logs.parent / "settings.json", json.dumps(dict(callkey="B", typekey="U")))
             blocked = letter
-            running = app.Server(logs=logs); running.shortcuts(came.append)
+            running = app.Server(logs=logs); shortcuts(running)
             before, keys = used.copy(), running.keys.copy()
             blocked = ""       # the other program gives it back while we are using the fallback
             running.set(**{setting: letter})
             check(f"the key saved for {owner} cannot be taken while its fallback works", fallback in used and letter not in used and used == before and running.keys == keys, used)
             check(f"the note explains who owns {letter}", any(m["t"] == "note" and f"Ctrl + Alt + {letter}" in m["text"] and owner in m["text"] for _, m in running.seen.queue))
-            stop(); restored = app.Server(logs=logs); restored.shortcuts(came.append)
+            stop(); restored = app.Server(logs=logs); shortcuts(restored)
             check(f"the key saved for {owner} returns on restart", restored.keys == server.keys and (restored.settings["callkey"], restored.settings["typekey"]) == ("B", "U"), restored.keys)
             other = "typekey" if setting == "callkey" else "callkey"
             blocked, before = "F", used.copy()
@@ -288,7 +294,16 @@ def change_keys():
             check(f"failed registration leaves {owner} untouched", used == before and restored.settings[other] == letter, used)
             blocked = ""
             restored.set(**{other: "F"}); restored.set(**{setting: letter})
-            check(f"changing the key for {owner} first frees {letter}", set(used) == {"F", letter} and restored.settings[setting] == letter, used)
+            check(f"changing the key for {owner} first frees {letter}", his() == {"F", letter} and restored.settings[setting] == letter, used)
+        stop(); blocked = ""
+        chooser = app.Server(logs=OUT / "chooser/calls"); shortcuts(chooser)
+        check("the board has its two keys", chooser.keys["agents"] == "Ctrl + Alt + A" and chooser.keys["agentsin"] == "Ctrl + Alt + Shift + A", chooser.keys)
+        chooser.set(callkey="A")
+        check("he wants that letter to call: it is his, and the board takes its other one", ours(chooser)["name"] == "Ctrl + Alt + A" and chooser.keys["agents"] == "Ctrl + Alt + B" and used["A"][0] not in board, (chooser.keys, used))
+        chooser.set(typekey="B")
+        check("and that one as well: both are his, and the board has none left", ours(chooser) == dict(name="Ctrl + Alt + A", write="Ctrl + Alt + B") and not chooser.keys["agents"] and his() == {"A", "B"}, (chooser.keys, used))
+        stop(); shortcuts(once := app.Server(logs=chooser.logs))
+        check("after a restart too", ours(once) == ours(chooser) and not once.keys["agents"], once.keys)
     finally:
         stop()
         u.RegisterHotKey, u.UnregisterHotKey, app.writes = take, give, writes

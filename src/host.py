@@ -15,6 +15,7 @@ import daywords
 import door
 import extras
 import gaming
+import mandate
 import pilot
 import parts
 import pc
@@ -366,6 +367,8 @@ class Host:
 
     def do(self, text, wait=900, window=None, **more):
         """One request, exactly as if he had said it. Gives what came of it. window: the one it is about, if that is not the one in front. More about both in app.py."""
+        if mandate.sealed():      # a page can talk a brain into a step, and no step of a brain speaks for him
+            raise pc.Trouble("only he starts a request in his name, so nothing was done")
         return self.s.errand(text, wait, window, **{"waits": True, **more})
 
     def said_all(self, gone):

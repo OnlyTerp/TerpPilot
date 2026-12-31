@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlsplit
 
 import accounts
+import ownpage
 import parts
 import rehearsal
 import reflex
@@ -53,6 +54,9 @@ ANYWHERE = [("draw", "draw me how a rocket flies"), ("workers", "have an agent c
 SURE = [("", "set a timer for ten minutes"), ("system", "take a screenshot"), ("", "turn it down a bit")]
 BROWSER = "open YouTube"
 FIRST = "open Notepad"      # what somebody new tries first: every Windows has it, he sees at once that it worked, and it needs no model, no account and no internet
+GAME = "make me a small game"         # the first whole job: ready-made, see ownpage.py, so it works at once on every PC, with a model and without
+FASTER = "make the stars faster"        # and the next step in that game, while it is in front: his model changes it
+GODOT = "make me a small Godot game"  # the same in his own engine, where that is on this PC
 LATER = {"what are my agents doing"}           # nothing to see for somebody who has just begun
 SAFE_APPS = [("spotify", "Spotify"), ("notepad", "Notepad"), ("calculator", "Calculator"), ("paint", "Paint")]          # to open one of these is no harm, and everybody sees at once that it worked
 
@@ -167,6 +171,7 @@ class Hello:
         self.host, self.file, self.closed = host, host.data / "hints.json", threading.Event()
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
+        self.engine = None                          # is Godot on this PC? Looked up once
         self.missed = 0                             # how many failed before anything worked
         self.did = False                            # has something worked in this call
         self.room = None                            # the practice window, see rehearsal.py
@@ -274,12 +279,27 @@ class Hello:
 
     def tip(self, window):
         """The one that is his now, in his language if it has words for it."""
-        if tongue.code == "en" and self.level() == 0:
-            return FIRST if self.place(window) != "notepad" else SURE[0][1]
-        if tongue.code == "en" and self.level() == 1 and "practice" not in (self.told_ or []):
+        if self.level() == 0 and his([FIRST]):
+            return his([FIRST if self.place(window) != "notepad" else SURE[0][1]])[0]
+        if self.level() == 1 and "game" not in (self.told_ or []) and "agents" in self.host.addons and his([self.game()]):
+            return his([self.game()])[0]
+        if tongue.code == "en" and self.playing(window):
+            return FASTER                       # this change needs no model, so everybody can have it
+        if tongue.code == "en" and self.level() and "practice" not in (self.told_ or []):
             return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
         return (his(three[n:n + 1]) or his([x for x in [BROWSER] * online() + self.sure() if x not in three[:n]]) or three[n:n + 1])[0]
+
+    def playing(self, window):
+        """Is the ready-made game in front, as he got it?"""
+        made = getattr(self.host.addons.get("agents"), "projects", None)
+        return bool(window is not None and made and made.mine(window) and made.untouched())
+
+    def game(self):
+        if self.engine is None:
+            import projectrun                   # it needs what only a desktop has
+            self.engine = bool(projectrun.godot())
+        return GODOT if self.engine and tongue.code == "en" else GAME
 
     def look(self, read=True):
         """The window in front, or nothing. Before the first call it is not read: which one it is has to do. Nor is an ordinary program ever:
@@ -322,7 +342,7 @@ class Hello:
         text = self.tip(window)
         if text != self.shown and self.teaching:
             self.shown = text
-            self.host.push(t="tip", text=text)
+            self.host.push(t="tip", text=text, **(dict(first=True) if text == FASTER else {}))
 
     def clicked(self, d):
         """The line is open. Once ever, and only if he does not talk first, it says who it is and one thing that works right here."""
@@ -451,8 +471,26 @@ class Hello:
                 "typing": "Explained how to type a request", "practice": "Practice window"}.get(step["act"], "Told you what fits here")
 
     # ---- after each request -----------------------------------------------
+    QUIET_VOICE = .035          # how loud a sentence is, see ears.py. A laptop's own microphone across the table stays below it, and then whole words are lost
+
+    def misheard(self, r):
+        """Somebody new says "open Notepad", and "open notes" is understood. Without a model he would only hear that he needs one, which is not what is wrong. So he hears what was understood, and with a quiet voice what helps against that."""
+        s = self.host.s
+        said = " ".join((s.active or "").split())
+        if tongue.code != "en" or not self.host.live or not self.teaching or not self.alone() or r.get("status") not in ("error", "fail") or r.get("steps") or not said or len(said.split()) > 6:
+            return r
+        heard = f"I heard \u201c{said.rstrip('.')}\u201d."
+        if getattr(getattr(s, "ears", None), "level", 1) >= self.QUIET_VOICE:
+            return dict(r, say=f"{heard} {r['say']}")
+        import access
+        key = access.beside.write
+        return dict(r, say=f"{heard} Not what you said? You are very quiet here: come closer to the microphone, or {f'press {key} and type' if key else 'click the keyboard on the bar and type'}.")
+
     def helped(self, r):
         """It had no idea what he meant. Then the question back comes with something that works here."""
+        was, r = r, self.misheard(r)
+        if r is not was:
+            return r
         if r.get("status") not in ("ask", "fail") or r.get("steps") or not LOST.search(r.get("say") or ""):
             return self.easier(r)
         window = self.host.terppilot.window
@@ -479,6 +517,8 @@ class Hello:
         # talk alone is no lesson, but the answer to something it offered itself is
         self.counts = not about and (r["status"] == "done" or r["status"] == "answer" and bool(self.shown) and words.same_start(words.clean(self.shown), words.clean(goal)))
         self.talked = time.time() if r["status"] == "answer" and not about else 0.0
+        if r["status"] == "done" and ownpage.small(tongue.en(goal)) and "game" not in (self.told_ or []):
+            self.keep("game")
         self.did = self.did or self.host.live and r["status"] in ("done", "answer")
         if self.told_ is None or self.teaching or about or r["status"] not in ("done", "answer"):
             return

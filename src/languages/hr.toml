@@ -182,6 +182,7 @@ words = ["nula", "jedan", "dva", "tri", "četiri", "pet", "šest", "sedam", "osa
 more = { "jedna" = 1, "jednu" = 1, "jedno" = 1, "jedne" = 1, "dvije" = 2, "sto" = 100, "stotinu" = 100, "dvadeset jedan" = 21, "dvadeset i jedan" = 21, "dvadeset dva" = 22, "dvadeset i dva" = 22, "dvadeset tri" = 23, "dvadeset i tri" = 23, "dvadeset četiri" = 24, "dvadeset i četiri" = 24, "dvadeset pet" = 25, "dvadeset i pet" = 25, "dvadeset šest" = 26, "dvadeset i šest" = 26, "dvadeset sedam" = 27, "dvadeset i sedam" = 27, "dvadeset osam" = 28, "dvadeset i osam" = 28, "dvadeset devet" = 29, "dvadeset i devet" = 29, "dvadeset jednu" = 21, "dvadeset dvije" = 22, "dvadeset i jednu" = 21, "dvadeset i dvije" = 22, "trideset" = 30, "trideset jedan" = 31, "trideset i jedan" = 31, "trideset dva" = 32, "trideset i dva" = 32, "trideset tri" = 33, "trideset i tri" = 33, "trideset četiri" = 34, "trideset i četiri" = 34, "trideset pet" = 35, "trideset i pet" = 35, "trideset šest" = 36, "trideset i šest" = 36, "trideset sedam" = 37, "trideset i sedam" = 37, "trideset osam" = 38, "trideset i osam" = 38, "trideset devet" = 39, "trideset i devet" = 39, "trideset jednu" = 31, "trideset dvije" = 32, "trideset i jednu" = 31, "trideset i dvije" = 32, "četrdeset" = 40, "četrdeset jedan" = 41, "četrdeset i jedan" = 41, "četrdeset dva" = 42, "četrdeset i dva" = 42, "četrdeset tri" = 43, "četrdeset i tri" = 43, "četrdeset četiri" = 44, "četrdeset i četiri" = 44, "četrdeset pet" = 45, "četrdeset i pet" = 45, "četrdeset šest" = 46, "četrdeset i šest" = 46, "četrdeset sedam" = 47, "četrdeset i sedam" = 47, "četrdeset osam" = 48, "četrdeset i osam" = 48, "četrdeset devet" = 49, "četrdeset i devet" = 49, "četrdeset jednu" = 41, "četrdeset dvije" = 42, "četrdeset i jednu" = 41, "četrdeset i dvije" = 42, "pedeset" = 50, "pedeset jedan" = 51, "pedeset i jedan" = 51, "pedeset dva" = 52, "pedeset i dva" = 52, "pedeset tri" = 53, "pedeset i tri" = 53, "pedeset četiri" = 54, "pedeset i četiri" = 54, "pedeset pet" = 55, "pedeset i pet" = 55, "pedeset šest" = 56, "pedeset i šest" = 56, "pedeset sedam" = 57, "pedeset i sedam" = 57, "pedeset osam" = 58, "pedeset i osam" = 58, "pedeset devet" = 59, "pedeset i devet" = 59, "pedeset jednu" = 51, "pedeset dvije" = 52, "pedeset i jednu" = 51, "pedeset i dvije" = 52, "šezdeset" = 60, "šezdeset jedan" = 61, "šezdeset i jedan" = 61, "šezdeset dva" = 62, "šezdeset i dva" = 62, "šezdeset tri" = 63, "šezdeset i tri" = 63, "šezdeset četiri" = 64, "šezdeset i četiri" = 64, "šezdeset pet" = 65, "šezdeset i pet" = 65, "šezdeset šest" = 66, "šezdeset i šest" = 66, "šezdeset sedam" = 67, "šezdeset i sedam" = 67, "šezdeset osam" = 68, "šezdeset i osam" = 68, "šezdeset devet" = 69, "šezdeset i devet" = 69, "šezdeset jednu" = 61, "šezdeset dvije" = 62, "šezdeset i jednu" = 61, "šezdeset i dvije" = 62, "sedamdeset" = 70, "sedamdeset jedan" = 71, "sedamdeset i jedan" = 71, "sedamdeset dva" = 72, "sedamdeset i dva" = 72, "sedamdeset tri" = 73, "sedamdeset i tri" = 73, "sedamdeset četiri" = 74, "sedamdeset i četiri" = 74, "sedamdeset pet" = 75, "sedamdeset i pet" = 75, "sedamdeset šest" = 76, "sedamdeset i šest" = 76, "sedamdeset sedam" = 77, "sedamdeset i sedam" = 77, "sedamdeset osam" = 78, "sedamdeset i osam" = 78, "sedamdeset devet" = 79, "sedamdeset i devet" = 79, "sedamdeset jednu" = 71, "sedamdeset dvije" = 72, "sedamdeset i jednu" = 71, "sedamdeset i dvije" = 72, "osamdeset" = 80, "osamdeset jedan" = 81, "osamdeset i jedan" = 81, "osamdeset dva" = 82, "osamdeset i dva" = 82, "osamdeset tri" = 83, "osamdeset i tri" = 83, "osamdeset četiri" = 84, "osamdeset i četiri" = 84, "osamdeset pet" = 85, "osamdeset i pet" = 85, "osamdeset šest" = 86, "osamdeset i šest" = 86, "osamdeset sedam" = 87, "osamdeset i sedam" = 87, "osamdeset osam" = 88, "osamdeset i osam" = 88, "osamdeset devet" = 89, "osamdeset i devet" = 89, "osamdeset jednu" = 81, "osamdeset dvije" = 82, "osamdeset i jednu" = 81, "osamdeset i dvije" = 82, "devedeset" = 90, "devedeset jedan" = 91, "devedeset i jedan" = 91, "devedeset dva" = 92, "devedeset i dva" = 92, "devedeset tri" = 93, "devedeset i tri" = 93, "devedeset četiri" = 94, "devedeset i četiri" = 94, "devedeset pet" = 95, "devedeset i pet" = 95, "devedeset šest" = 96, "devedeset i šest" = 96, "devedeset sedam" = 97, "devedeset i sedam" = 97, "devedeset osam" = 98, "devedeset i osam" = 98, "devedeset devet" = 99, "devedeset i devet" = 99, "devedeset jednu" = 91, "devedeset dvije" = 92, "devedeset i jednu" = 91, "devedeset i dvije" = 92 }
 
 [hr.do]
+"make me a small game" = ["(napravi|izradi) mi (malu|jednostavnu) igru"]
 "change {x} to {words} in this text" = ["(promijeni|promijenite|zamijeni|zamijenite|mijenjaj) {x} (u|na) {words} u ovom tekstu"]
 "replace {x} with {words}" = ["(zamijeni|zamijenite|promijeni|promijenite|mijenjaj) {x} (sa|s|u) {words}"]
 "press enter" = ["(pritisni|stisni) [tipku ]enter"]
@@ -359,6 +360,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Evo tvoje igre. Pritisni razmaknicu ili klikni za igru. Za promjenu reci na primjer „ubrzaj zvijezde“."
 "I can't take this back." = "Ovo ne mogu vratiti."
 "Should I save it under another name?" = "Da to spremim pod drugim imenom?"
 "Which name should I use?" = "Koje ime da upotrijebim?"
@@ -766,6 +768,10 @@ blank = "praznina"
 "I could not see whether the step before that worked" = "Ne vidi se je li prethodni korak uspio"
 
 [hr.cards]
+"The page and your words go to {}" = "Stranica i tvoje riječi idu na {}"
+"Nothing leaves this PC" = "Ništa ne napušta ovo računalo"
+"Make a small game in a new folder and start it in your browser" = "Staviti malu igru u novu mapu i pokrenuti je u pregledniku"
+"It is ready-made. Nothing leaves this PC." = "Već je gotova. Ništa ne napušta ovo računalo."
 "Play {} on W in {}" = "Reproducirati {} tipkom W u {}"
 "Discard unsaved changes and restore the version on disk" = "Odbaciti nespremljene promjene i vratiti verziju s diska"
 "Create {} beside {}" = "Stvoriti {} pokraj {}"
@@ -1479,6 +1485,8 @@ example = "Na primjer: {}. Ili pitaj što znam."
 easy = "Nešto lagano za početak: „{}”."
 
 [hr.hello.try]
+"open Notepad" = "otvori Notepad"
+"make me a small game" = "napravi mi malu igru"
 "open YouTube" = "otvori YouTube"
 "play the second video" = "pusti drugi video"
 "search for lofi beats" = "traži lofi"
