@@ -215,7 +215,7 @@ class Rules(unittest.TestCase):
         whole = "Do nothing else of it, and do not ask about it"
         self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, False])
         l.brain.cut = 1; self.assertIn(whole, l.overs("Add tea"))
-        l.brain = Fake(cut=1); self.assertIn(whole, l.overs("Add salt"))
+        l.brain = Fake(cut=1, name="another"); self.assertIn(whole, l.overs("Add salt"))
         l.ledger.orders = earlier.Orders(); self.assertEqual(l.overs("Add rice"), "")
 
     def test_a_secret_is_not_kept(self):
