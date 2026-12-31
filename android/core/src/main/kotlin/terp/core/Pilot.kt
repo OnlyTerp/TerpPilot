@@ -777,9 +777,7 @@ class Pilot(
                 new.rows.singleOrNull { it.copy(id = row.id) == row }
             } ?: return null
             if (!besideTheSame(old, new, row, matched, ms)) return null
-            val checkStep = if (matched.id == row.id || "id" !in step.raw) step
-                else Step(JsonObject(step.raw + ("id" to JsonPrimitive(matched.id))))
-            return if (question(checkStep, w) == null) matched else null
+            return if (question(step.atRow(matched), w) == null) matched else null
         }
 
         /** A list uses its rows again: the same "Select" can stand beside another file a moment later. Where several are called alike, all that stands between
@@ -930,6 +928,7 @@ class Pilot(
                         if (usedModel && !restoring && !approved && agreed == null && latePress == null &&
                             step.act !in gestures && w.seen != null && !phone.locked && w.seen.rows.none { it.secret }) {
                             emit(Event.Released)
+                            heed()
                             throw Trouble(changedLine)
                         }
                         throw Blocked(changedLine)
@@ -1061,7 +1060,10 @@ class Pilot(
                 before = page
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
-                if (step.act in presses || gesture || atCursor && step.act == "key") lastPress = step to page
+                if (step.act in presses || gesture || atCursor && step.act == "key") {
+                    val pressed = if (step.act in presses && target != null) step.atRow(target) else step
+                    lastPress = pressed to page
+                }
                 val first = landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
@@ -1470,6 +1472,10 @@ class Pilot(
                 pieces.cancel()
             }
         }
+
+    // The gate and repeat check must use the same row number as the phone after a refresh.
+    private fun Step.atRow(row: Row): Step = if ("id" !in raw || id == row.id) this
+        else Step(JsonObject(raw + ("id" to JsonPrimitive(row.id))))
 
     private fun Step.need(key: String, empty: Boolean = false): String {
         val field = raw[key] as? JsonPrimitive
