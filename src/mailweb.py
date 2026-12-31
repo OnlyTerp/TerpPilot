@@ -538,6 +538,9 @@ class Mailweb:
             'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
     EVENT = ('\nAn entry in his calendar: {"do":"event","title":"Dentist","when":"Thursday at 3 pm","minutes":45,"where":"Lindenweg 4"}. when: his words or those of the mail, "2027-01-05 10:30", or a day alone. '
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
+    IN_FILE, NEW_FILE = re.compile(r"(?i)\b(?:calendar|ics|ical) files?\b|\b(?:kalender|termin)dateien\b|\w\.ics\b"), re.compile(r"(?i)\b(?:as|into|make|makes|create|export|want|need) (?:me )?(?:an? |new )+(?:calendar|ics|ical) file")
+    FILES = ('\nThe calendar he speaks of here is a file (.ics), not his calendar program: {"do":"sys","act":"find","kind":"calendar","words":"..."} finds it (a word of its name or of an entry), {"do":"file","act":"read","path":"Documents/.../mia.ics"} shows who, when (DTSTART, DTEND) and where, '
+             '{"do":"file","act":"change","path":"...","old":"the exact old lines","new":"the new lines"} changes it. {"do":"file","act":"write","path":"...","text":"..."} makes a new text file. After find and read write look. Do not open it: a calendar program would take its entries in.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
     @property
@@ -564,6 +567,8 @@ class Mailweb:
     def fits(self, goal):
         import dayplan                          # on such a page its own description has the step to move an entry
         goal = goal or ""
+        if self.IN_FILE.search(goal) and not self.NEW_FILE.search(goal):
+            return self.FILES + self.app.hints(goal)
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()

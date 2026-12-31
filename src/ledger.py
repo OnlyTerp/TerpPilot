@@ -589,6 +589,9 @@ class Ledger:
         p = self.pilot
         goal = p.goal or (job.goal if job else "")
         self.just = None
+        if any(isinstance(s, dict) and s.get("do") == "habit" and s.get("act") == "long" for s in p.steps):
+            self.over = None                    # this run only shared the order out. Its parts end by themselves, and one that he stops must not come back with the whole order behind his next words
+            return
         if not goal or privacy.secret(goal) or self.shut():
             return
         job = job or Job(goal)                  # what needed no model has no job of its own
