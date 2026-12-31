@@ -111,7 +111,7 @@ class Filework:
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"remove","path":"Documents/shop/tmp.csv"}  only a file that a command of this job made and he does not want. In his folders he is asked first
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
-A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first. What is only a step in between lies beside the script, in os.path.dirname(__file__): scratch is emptied after the job, and in his folders stands nothing that he did not ask for.
+A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first. What is only a step in between lies beside the script, in os.path.dirname(__file__): what you wrote there goes after the job, and in his folders stands nothing that he did not ask for.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Only change and write plain text files here. For editing Office files use doc, cells or write.'''
 
     def __init__(self, host):
@@ -140,13 +140,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         return {**{k: Path(v) for k, v in out.items()}, "scratch": self.scratch()}
 
     def scratch(self):
-        """For scripts of the planner's own, away from his files. Emptied when the job is over."""
+        """For scripts of the planner's own, away from his files. What was written there with a step goes when the job is over, what a script left stays."""
         at = Path(self.host.data) / "scratch"
         at.mkdir(parents=True, exist_ok=True)
         return at.resolve()
 
     def own(self):
-        self.made = self.made or ownwork.Made(self.scratch())
+        self.made = self.made or ownwork.Made(Path(self.host.data) / "scratch")
         return self.made
 
     def job(self):
@@ -361,6 +361,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
         before = undo.mark(path) if had is not None else None
+        mine = base == self.scratch() and (had is None or bool((row := self.own().row(path)) and row["mine"]))          # not a file that he or a script put there
         if had is None:
             door.before_effect(pilot)
             self.parents(path, base)
@@ -375,7 +376,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         self.seen[key] = raw
         if base == self.scratch():
             self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
-            self.own().note(path, self.job(), had is None or any(r["path"] == str(path) and r["mine"] for r in self.own().rows))
+            self.own().note(path, self.job(), mine)
             return
         if len(self.lines(old, new, 10 ** 9)) > 3000:
             self.wrote[path] = raw              # the card of the change had only the beginning
@@ -693,22 +694,14 @@ After list, read and run write look: the answer comes next turn. change and writ
             out += f"\n{path.name}:\n{text[:most]}" + (f"\n... and {len(text) - most} more letters that you do not see here" if len(text) > most else "")
         return out
 
-    def left(self, own, before, after, began):
-        """Notes what a script made. A file of his that it moved, renamed or copied has a new path as well and is no work of this job: it keeps its time, or something of his is missing now.
-        Then nothing new is taken for a tool, and nothing in his folders is asked after."""
-        his = [at for at in before if at != own]
-        moved = any(len(before[at]) >= ownwork.MOST or before[at].keys() - after[at].keys() for at in his)
-        for at, there in after.items():
-            for x, how in there.items():
-                if x in before[at] and (at != own or before[at][x] == how) or Path(x).name in ("made.json", "made.part"):
-                    continue
-                old = moved or how[1] / 1e9 < began - 2
-                if at == own or own in Path(x).parents:
-                    # What was there and is not known was put there by him; one of its own that the script wrote anew is still its own
-                    if x not in before[at] or any(r["path"] == x and r["mine"] for r in self.own().rows):
-                        self.own().note(x, self.job(), not old)
-                elif not old and not ownwork.named(x, self.host.terppilot.goal):
-                    self.own().note(x, self.job(), False)
+    def left(self, before, after, began):
+        """Notes what a script left new in his folder, so that he hears of it. A file of his that it moved, renamed or copied has a new path as well: it keeps its time, or something of his is missing now, and then nothing is said.
+        What it left in the scratch folder is not noted: that stays."""
+        if len(before) >= ownwork.MOST or before.keys() - after.keys():
+            return
+        for x, how in after.items():
+            if x not in before and how[1] / 1e9 >= began - 2 and not ownwork.named(x, self.host.terppilot.goal):
+                self.own().note(x, self.job(), False)
 
     def run(self, step, path, base):
         import playtest
@@ -731,7 +724,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if "core.editor=true" not in argv:
             self.wrote.clear()
         own = self.scratch()
-        before = {at: ownwork.files(at, () if at == own else playtest.SKIP) for at in ((own, folder) if any(own in p.parents for p in code) else ())}         # only a script of its own makes things nobody asked for
+        before = ownwork.files(folder, playtest.SKIP) if folder != own and any(own in p.parents for p in code) else None         # only a script of its own makes things nobody asked for
         began = time.time()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
@@ -748,7 +741,8 @@ After list, read and run write look: the answer comes next turn. change and writ
                 sure = work.how == "ended" and work.code == 0
                 said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
                 undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
-            self.left(own, before, {at: ownwork.files(at, () if at == own else playtest.SKIP) for at in before}, began)
+            if before is not None:
+                self.left(before, ownwork.files(folder, playtest.SKIP), began)
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()

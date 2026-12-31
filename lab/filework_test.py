@@ -286,7 +286,7 @@ class Files(unittest.TestCase):
         self.f.tidy("another job")
         self.assertTrue((own / "cut.py").exists())
         self.f.tidy("one")
-        self.assertEqual(self.names(own), ["his.txt", "onset.py"])
+        self.assertEqual(self.names(own), ["his.txt", "notes.csv", "onset.py"])          # what a script made there stays: it could be a copy of his
         self.assertEqual(self.names(self.docs), sorted([*before, "menu_loop.ogg", "menu_loop_tmp.wav", "part1.png"]))
 
     def test_the_tools_of_a_job_that_was_cut_off_go_at_the_next_start(self):
@@ -358,6 +358,43 @@ class Files(unittest.TestCase):
         self.f.tidy("one")
         self.assertEqual((sorted(Path(x).name for x in self.binned), self.names(self.f.scratch())), (["job.py", "part.py", "tool.py"], []))
         self.assertTrue((self.f.scratch() / "his folder").is_dir())
+
+    def test_only_what_a_write_step_wrote_ever_goes(self):
+        """BreakSix, on a real PC: his only copy, taken out of another folder by a script, went to the Recycle Bin, and so did what he saved into the scratch folder meanwhile."""
+        other, own = self.docs / "Letters", self.f.scratch()
+        other.mkdir()
+        self.pilot.past.connect("one")
+        for n, line in enumerate(("shutil.move(str(p), str(to))", "to.write_bytes(p.read_bytes()); p.unlink()", "to.write_text('his only copy'); pathlib.Path(__file__).with_name('job0.py').write_text('anew')")):
+            (other / "letter.txt").write_text("his only copy")
+            self.do("write", f"scratch/job{n}.py", text=f"import pathlib, shutil\np = pathlib.Path('../Letters/letter.txt'); to = pathlib.Path(__file__).with_name('part{n}.txt')\n{line}\n")
+            self.do("run", "Documents/shop-page", command=f"python scratch/job{n}.py")
+        self.do("read", "scratch/part0.txt")
+        self.do("change", "scratch/part0.txt", old="only copy", new="one copy")          # a step that changes it does not make it a tool
+        self.f.tidy("one")
+        filework.Filework(self.host)
+        self.assertEqual(sorted(Path(x).name for x in self.binned), ["job1.py", "job2.py"])
+        self.assertEqual(self.names(own), ["job0.py", "part0.txt", "part1.txt", "part2.txt"])
+
+    def test_nothing_goes_through_a_link(self):
+        import ownwork
+        his = self.docs / "His"
+        his.mkdir()
+        data = self.home / "linked"
+        data.mkdir()
+        def link(at, to):
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(at), str(to)], check=True, capture_output=True)
+            else:
+                os.symlink(to, at, target_is_directory=True)
+        link(data / "scratch", his)
+        self.f.scratch()
+        link(self.f.scratch() / "sub", his)
+        for made, path in ((ownwork.Made(data / "scratch"), his / "a.py"), (ownwork.Made(data / "scratch"), data / "scratch/b.py"), (ownwork.Made(self.f.scratch()), self.f.scratch() / "sub/c.py")):
+            path.write_text("x")
+            made.note(path, "one", True)
+            made.sweep()
+            self.assertTrue(path.exists(), path)
+            self.assertEqual(self.binned, [])
 
     def test_an_old_list_takes_nothing_out_of_his_folders(self):
         import json
