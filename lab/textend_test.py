@@ -42,7 +42,7 @@ class Ends(unittest.TestCase):
             for goal in ('Change "{}" to "{}"', 'Replace “{}” with “{}”', 'It says "{}", make it "{}" please'):
                 self.one(goal.format(a, b), b, b, f'hint = "{a}"')
         for goal, text in (('Make it say Look around, the same as "Look" in the other file', 'Look around'), ('Make it say Exit now, like the button "Exit"', 'Exit now'), ('Under the heading "Saved games" the text should be Saved', 'Saved'),
-                           ('In "Settings" the title should be Settings for sound', 'Settings for sound'), ("Don't touch 'Save', but make the hint say Save it here", 'Save it here'),
+                           ('In "Settings" the title should be Settings for sound', 'Settings for sound'), ('Make the title below "Help" say Help!', 'Help!'), ("Don't touch 'Save', but make the hint say Save it here", 'Save it here'),
                            ('The button next to "Save" should say "Save all"', 'Save all'), ('In the menu "Game" call the first entry "Game settings"', 'Game settings'), ("Set the text under 'Sound' to 'Sound volume'", 'Sound volume')):
             self.one(goal, text, text)
 

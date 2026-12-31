@@ -7,11 +7,13 @@ It works on the box that has the cursor, in a call and in the middle of dictatio
   Place         the box as Windows tells it: reads it, marks in it, writes over what is marked, looks whether it is there, and can put it back
   spoken()      a phrase said while he dictates
 """
+import contextlib
 import re
 import time
 from types import SimpleNamespace as Plan
 
 import dictate
+import letgo
 import native
 import pilot
 import spelling
@@ -738,19 +740,25 @@ class Place:
             raise Trouble("That text can only be read")
         if p.new.strip():
             self.allowed(dict(do="type", text=p.new.replace("\n", " ")), ask)
+        self.seen, began = self.pressed(), False
         try:
             self.mark(p.a, p.b)
             self.mark_.held = old
             if old and self.mark_.linked(self.spot):
                 raise Trouble("There is a link or a picture in it, so I left it")
             self.ready()
-        except Trouble as e:
-            raise self.mended(st, p.a, p.b) or e
-        try:
+            began = True
             self.put(p.new, bool(old))
-        finally:                            # perhaps half of it stands there: the way back is kept all the same
-            ok = self.shows(st.text[:p.a] + p.new, st.text[p.b:])
-            self.keep(st.text[:p.a][-40:], old, p.new, st.text[p.b:][:40], p.a, own)
+        except Exception as e:
+            if getattr(self.host.terppilot, "halted", False):
+                self.let_go(st, p.b)
+            elif told := self.mended(st, p.a, p.b, p.new if began else ""):
+                raise told from e
+            if began:                           # perhaps half of it stands there: the way back is kept
+                self.keep(st.text[:p.a][-40:], old, p.new, st.text[p.b:][:40], p.a, own)
+            raise
+        ok = self.shows(st.text[:p.a] + p.new, st.text[p.b:])
+        self.keep(st.text[:p.a][-40:], old, p.new, st.text[p.b:][:40], p.a, own)
         if not ok:
             return "I changed it, but the box shows something else. Say undo that, or look at it"
         try:
@@ -760,29 +768,50 @@ class Place:
         Place.home = None
         return p.said
 
-    def mended(self, st, a, b):
-        """A letter that he types while a place is marked takes its place. What stood there comes back, and his letters stay behind it. Gives what he has to hear then."""
-        old, head, tail = st.text[a:b], st.text[:a], st.text[b:]
+    def pressed(self):
+        """How often he has used this window so far, or nothing where nobody counts that."""
+        watch = getattr(self.host.terppilot, "activity", None)
+        return watch.mark(self.id())[0] if watch else None
+
+    def let_go(self, st, at):
+        """After his stop nothing stays marked: his next letter would take its place."""
+        with letgo.through(), contextlib.suppress(Exception):
+            now = self.read()
+            if now.text == st.text and now.a < now.b:
+                self.part(at, at).Select()
+
+    def mended(self, st, a, b, ours=""):
+        """What he presses while a place is marked takes its place. What stood there comes back, and his letters stay behind it. Gives what he has to hear then, or nothing if it was not he.
+        ours: what may stand there half by now."""
+        old, flat = st.text[a:b], lambda x: x.replace("\xa0", " ")
+        head, tail = flat(st.text[:a]), flat(st.text[b:])
         if not old or any(st.cut):
             return None
         import activity
         watch, end = getattr(self.host.terppilot, "activity", None), time.monotonic() + 5
         while watch and time.perf_counter() - watch.mark(self.id())[1] < activity.QUIET and time.monotonic() < end:
             time.sleep(.05)
+        counted = self.pressed()
+        if counted is not None and counted == self.seen:
+            return None
+        gone = Trouble(f"You typed just then, and that took the place of {said_so(old, 60)}. Ctrl+Z brings it back")
         try:
-            now = self.read().text
-            his = now[a:len(now) - len(tail)]
-            if now != st.text and now.count(old) >= st.text.count(old):
-                return Trouble("The text changed just then, so I left it. Say that again")
-            if now == st.text or not his.strip() or not now.startswith(head) or not now.endswith(tail) or old.startswith(his):
+            now = flat(self.read().text)
+            if now == flat(st.text):
                 return None
+            if now.count(flat(old)) >= flat(st.text).count(flat(old)):
+                return Trouble("The text changed just then, so I left it. Say that again")
+            his = now[a:len(now) - len(tail)]
+            if ours and his.strip() and (ours.startswith(his) or ours in his):         # that can be ours
+                return gone if counted is not None else None
+            if not now.startswith(head) or not now.endswith(tail) or len(now) < len(head) + len(tail) or counted is None and (not his.strip() or old.startswith(his)):
+                return gone if counted is not None else None
             self.mark(a, a)
             self.put(old, False)
             back = undo.until(lambda: squeezed(self.read().text) == squeezed(head + old + his + tail), 1.5)
         except (Trouble, dictate.NoBox):
             back = False
-        return Trouble("You typed just then, so I changed nothing. Look whether what you typed stands where you want it" if back
-                       else f"You typed just then, and your letters took the place of {said_so(old, 60)}. Ctrl+Z brings that back")
+        return Trouble("You typed just then, so I changed nothing. Look whether what you typed stands where you want it") if back else gone
 
     def put_cursor(self, then, end):
         """The cursor stands behind what is new. Of a long text another piece can have been read by now, so the places are counted from there."""

@@ -110,7 +110,7 @@ def one(goal, had, text, note):
     for start, end, _ in quotes(goal):
         bare = bare[:start] + '\n' * (end - start) + bare[end:]
     place = spoken(bare, text)
-    meant = [q for q in his if q[2] == text] or [q for q in his if mine and words(q[2]) == mine]
+    meant = [q for q in his if q[2] == text] or not place and [q for q in his if mine and words(q[2]) == mine] or []
     if not meant and not place:                 # what stands in his order without quotes is his text, and then a quote only names a neighbour. Else the last one comes in
         last = [q for q in his if words(q[2]) and words(q[2]) not in map(words, had)][-1:]
         meant = [q for q in last if words(q[2]) == mine[:len(words(q[2]))] or mine and mine == words(q[2])[:len(mine)]]
