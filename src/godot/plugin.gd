@@ -1448,18 +1448,19 @@ func _event_name(e: InputEvent) -> String:
 func do_action(a: Dictionary) -> Dictionary:
 	var place: String = "input/" + a.name
 	var was = ProjectSettings.get_setting(place) if ProjectSettings.has_setting(place) else null
+	var events := _events(a.events)
+	var off := _events(a.get("off", []))
+	if events.size() != a.events.size() or off.size() != a.get("off", []).size():
+		return {wrong = "Godot did not recognize that key"}
 	if a.get("back", false):
-		ProjectSettings.set_setting(place, null if a.events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = _events(a.events)})
+		ProjectSettings.set_setting(place, null if events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = events})
 		return {saved = ProjectSettings.save() == OK}
 	var now: Array = was.events.duplicate() if was and not a.get("only", false) else []
-	for e in _events(a.get("off", [])):
+	for e in off:
 		var count := now.size()
 		now = now.filter(func(x): return not x.is_match(e) or (_location(e) != 0 and _location(x) != _location(e)))
 		if _location(e) != 0 and now.size() == count:
 			return {wrong = "That side of the keyboard isn't bound separately."}
-	var events := _events(a.events)
-	if events.size() != a.events.size():
-		return {wrong = "Godot did not recognize that key"}
 	for e in events:
 		if _location(e) != 0 and now.any(func(x): return _location(x) == 0 and x.is_match(e)):
 			return {wrong = "Both sides are already bound. Say whether to replace the existing binding."}
@@ -1507,7 +1508,8 @@ func _events(list: Array) -> Array:
 			else:
 				e.physical_keycode = code
 			if d.get("location", 0) != 0:
-				if not "location" in e or not d.location in [1, 2]:
+				# JSON numbers are floats; Array.has compares types too.
+				if not "location" in e or (d.location != 1 and d.location != 2):
 					return []
 				e.set("location", int(d.location))
 			e.shift_pressed = d.get("shift", false)
