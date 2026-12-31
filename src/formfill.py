@@ -166,6 +166,10 @@ class Form:
             raise
         except Stop as e:
             raise Trouble(str(e))
+        return self.collect()
+
+    def collect(self):
+        """Use the window's latest reading, including any renumbering done while asking for approval."""
         rows = self.whole()
         self.texts = [r for r in (self.window.body if self.page else rows) if r["role"] == "Text" and r.get("label") and place(r)]
         self.all = self.fields(rows)
@@ -284,6 +288,27 @@ class Form:
     # ---- one of them ------------------------------------------------------------
     def find(self, key):
         return next((f for f in self.all if f.key == key), None)
+
+    def destination(self):
+        """What he heard, without keeping any answers. A different page can reuse all the field ids."""
+        window = self.window
+        rows = window.body if self.page else window.rows.values()
+        # A different account can use the same page, section and control ids.
+        headings = tuple((r["role"], r["label"]) for r in rows
+                         if r["role"] in ("Text", "Heading", "Group") and r.get("label") and not r.get("is_password"))
+        location = horizon.target(window), getattr(window, "title", ""), headings
+        return location, tuple(
+            (f.key, f.kind, f.name, f.his, f.row.get("hint"), f.row.get("automation_id")) for f in self.all)
+
+    def choice_context(self, f):
+        """Include the whole group. Only a page keeps the same row numbers across reads."""
+        def members(group):
+            return tuple((r["id"] if self.page else None, r.get("parent_index") if self.page else None,
+                          r["role"], r.get("label"), r.get("hint"), r.get("automation_id")) for r in group.rows)
+        group = members(f)
+        if not self.page and any(g.key != f.key and g.name == f.name and members(g) == group for g in self.all):
+            return None                         # only the order would tell two identical groups apart
+        return self.destination(), group
 
     def at(self):
         """The field that has the keyboard, if one does."""
@@ -518,7 +543,8 @@ class Fields:
     outcome = ""
 
     def __init__(self, host):
-        self.host, self.walk, self.here, self.offered, self.mine = host, Walk(host, self), None, (0.0, 0, None, []), False
+        self.host, self.walk, self.here, self.offered, self.mine = host, Walk(host, self), None, None, False
+        self.serial = 0
         # here: the field he was brought to last, and which one had the keyboard then. offered: when and where he was told which choices, of which field
 
     # ---- his words ------------------------------------------------------------------
@@ -551,16 +577,21 @@ class Fields:
             return act("tick" if (m["how"] or m["how2"]) in ("tick", "check") else "untick", name=m["name"], more=text.endswith((" the box", " the checkbox", " the check box", " the tickbox", " the tick box")))         # "about marketing" may follow
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])
-        when, hwnd, _, names = self.offered
-        if names and time.time() - when < FRESH and window is not None and window.at["window_id"] == hwnd:
+        offer = self.offered
+        if offer and time.monotonic() - offer.when >= FRESH:
+            self.offered = None
+            return None
+        if offer and window is not None and window.at["window_id"] == offer.hwnd:
+            names = offer.names
+            choose = lambda name: act("choose", name=name, offer=offer.serial)
             if (one := nth(text, names)) is not None:
                 if one:
-                    return act("choose", name=one)
+                    return choose(one)
                 m = BY_NAME.fullmatch(text)
                 hit = next((n for n in names if flat(n) == flat(m[1] if m else text)), None)
-                return act("choose", name=hit) if hit else act("choices")
+                return choose(hit) if hit else act("choices")
             if (m := BY_NAME.fullmatch(text)) and any(flat(n) == flat(m[1]) for n in names):
-                return act("choose", name=next(n for n in names if flat(n) == flat(m[1])))
+                return choose(next(n for n in names if flat(n) == flat(m[1])))
         return None
 
     def around(self):
@@ -572,11 +603,13 @@ class Fields:
         self.outcome, act = "", step.get("act") or "next"
         if window is None:
             raise Trouble("no window is open in front")
+        if act != "choose":
+            self.offered = None
         self.mine = True
         self.host.private()                     # what stands in a form is his address and his number: it is said and shown, and stays out of the logs
         try:
             form = Form(window)
-            if not form.all:
+            if not form.all and act != "choose":
                 if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
                     raise Unsure("no form here")        # then the words were about something else
                 raise Trouble("I see no form here that can be filled in")
@@ -625,19 +658,26 @@ class Fields:
         spot = form.at()
         self.here = form.window.at["window_id"], f.key, spot and spot.key
         self.host.terppilot.touch(f.row)
-        self.offer(form, f)
-        return line + form.tell(f) + (" The cursor did not go there, though." if there is False else "")
+        return line + self.describe(form, f) + (" The cursor did not go there, though." if there is False else "")
+
+    def describe(self, form, f):
+        return form.tell(f, some=self.offer(form, f))
 
     def offer(self, form, f, said=False):
         """Remembers which choices he heard: "the third one" is about those."""
-        names = form.choices(f) if f.kind == "choice" or said and f.kind == "list" else []
-        self.offered = (time.time(), form.window.at["window_id"], f.key, names) if names and not f.his else (0.0, 0, None, [])
+        self.offered = None
+        names = tuple(form.choices(f)) if not f.his and (f.kind == "choice" or said and f.kind == "list") else ()
+        if names and (said or len(names) < 6):       # tell only reads out short groups on its own
+            self.serial += 1
+            self.offered = Bag(serial=self.serial, when=time.monotonic(), hwnd=form.window.at["window_id"],
+                               key=f.key, context=form.choice_context(f), names=names)
+        return names
 
     def do_next(self, form, step, by=1):
         now = self.current(form)
         at = form.all.index(now) + by if now else 0 if by > 0 else len(form.all) - 1
         if not 0 <= at < len(form.all):
-            return f"That was the {'last' if by > 0 else 'first'} field. {form.tell(now)}"
+            return f"That was the {'last' if by > 0 else 'first'} field. {self.describe(form, now)}"
         return self.to(form, form.all[at])
 
     def do_previous(self, form, step):
@@ -653,7 +693,7 @@ class Fields:
         return self.to(form, self.named(form, step["name"]))
 
     def do_what(self, form, step):
-        return form.tell(self.this(form))
+        return self.describe(form, self.this(form))
 
     def do_empty(self, form, step):
         return form.missing()
@@ -670,17 +710,46 @@ class Fields:
             raise Unsure("no field with choices has the keyboard")      # he can mean something else altogether
         if f.his:
             raise Trouble("that one is yours to fill in, so I do not read it out")
-        names = form.choices(f)
-        self.offer(form, f, True)
+        names = self.offer(form, f, True)
         now = form.value(f)
         return f"{f.name + ': ' if f.name else ''}{form.offer(names)}{f' Now it is {stop(short(now))}' if now else ''}" if names else f"{f.name or 'That list'} does not say its choices before it is opened. Say choose and the one you want."
 
     def do_choose(self, form, step):
-        f = form.find(self.offered[2])
-        if not f:
-            raise Trouble("that field is not there any more")
-        f = put(self.host, form, f, step["name"])
-        return f"{f.name + ': ' if f.name else ''}{stop(short(form.value(f)))}"
+        offer, value = self.offered, step.get("name")
+        changed = "the field or its choices changed. Ask for the choices again"
+        if not offer or step.get("offer") != offer.serial or value not in offer.names:
+            raise Trouble(changed)
+
+        def same(f):
+            return f and not f.his and f.key == offer.key and offer.context and form.choice_context(f) == offer.context
+
+        def check(f, resolved=None, *, readback=False):
+            if readback:                        # a list can close once he has chosen
+                if not same(f):
+                    raise Trouble("the field changed before I could check the result")
+                return
+            if (not same(f) or tuple(form.choices(f)) != offer.names
+                    or self.offered is not offer or time.monotonic() - offer.when >= FRESH):
+                raise Trouble(changed)
+            if resolved:
+                row = form.window.rows.get(resolved["id"])
+                if not row or step_for(form, f, value)["id"] != resolved["id"]:
+                    raise Trouble(changed)
+                return row
+
+        matches = sum(flat(n) == flat(value) for n in offer.names)
+        if matches != 1:
+            raise Trouble(f"there are {matches} choices called {value}, so I took none")
+        try:
+            f = form.find(offer.key)
+            if not same(f) or time.monotonic() - offer.when >= FRESH:
+                raise Trouble(changed)
+            f = put(self.host, form, f, value, check_choice=check)
+        except Trouble:
+            if self.offered is offer:
+                self.offered = None
+            raise
+        return f"{f.name + ': ' if f.name else ''}{stop(short(value))}"
 
     def do_clear(self, form, step):
         if name := step.get("name"):            # what is in the wrong one would be gone: so not simply the next one of that name, as when he only goes there
@@ -728,13 +797,14 @@ class Fields:
     def noted(self, goal, r):
         """Something else was asked in between, and "the third one" can be of that. Hearing it again is nothing else."""
         if not self.mine and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
-            self.offered = (0.0, 0, None, [])
+            self.offered = None
         self.mine = False
 
     def busy(self):
         return self.walk.on
 
     def stop(self):
+        self.offered = None
         self.walk.stop()
 
     def close(self):
@@ -753,9 +823,9 @@ def step_for(form, f, value):
     return dict(do="set", id=f.row["id"], value=value)
 
 
-def put(host, form, f, value, ask=None):
+def put(host, form, f, value, ask=None, check_choice=None):
     """Fills it in through TerpPilot.act, and gives the field as it reads afterwards. value: a text, the name of a choice, or for a tick box whether it is on.
-    ask: called first when he is going to be asked about it."""
+    ask: called first when he is going to be asked about it. check_choice: checks a spoken answer against its original question."""
     if f.his:
         raise Trouble("that one is yours to fill in")
     context = getattr(f, "context", None)
@@ -769,6 +839,8 @@ def put(host, form, f, value, ask=None):
         return box
 
     f, L = form.bring(f), host.terppilot
+    if check_choice:
+        check_choice(f)
     check_box(f)
     if f.his:                                   # it was drawn anew on the way there
         raise Trouble("that one is yours to fill in")
@@ -781,15 +853,30 @@ def put(host, form, f, value, ask=None):
     alone = f.kind == "tick" and f.name and len(alike()) == 1
     rest = lambda box: [(g.kind, flat(g.name)) for g in form.all if g.key != box.key]
     others = rest(f)
-    L.act(step, form.window)
+    if check_choice:
+        # Recheck after approval and again if the step verifier reads a new set of rows.
+        # Leave renumbering a classic window to that verifier.
+        def recheck(resolved, refresh=False):
+            now = form.read() if refresh and form.page else form.collect()
+            return check_choice(now.find(f.key), resolved)
+        L.act(step, form.window, before_press=lambda resolved: recheck(resolved, True), pair_ready=recheck)
+    else:
+        L.act(step, form.window)
     says = lambda g: flat(form.value(g))
     if f.kind == "tick":
         want = lambda g: form.ticked(check_box(g)) is value
-    elif f.kind == "choice":
-        want = lambda g: says(g) == flat(value)
+    elif f.kind == "choice" or check_choice:
+        def want(g):
+            if check_choice:
+                check_choice(g, readback=True)
+            return says(g) == flat(value)
     else:                                       # the page may write it in its own way
         want = lambda g: flat(value) in says(g) and bool(says(g)) == bool(flat(value))
     now = form.later(f.key, want, 1.2 if f.kind in ("tick", "choice") else .4)
+    if check_choice:
+        if not now or not want(now):
+            raise Trouble("I could not verify that choice. Check the field")
+        return now
     if now is None and alone and len(anew := alike()) == 1:         # the page drew it anew, and there is only one of that name
         now = form.later(anew[0].key, want)
     if now and (partly and form.ticked(now) is (not value) or not partly and f.kind == "tick" and form.ticked(now) is None):         # the first press went the other way or into partly ticked, so one more
@@ -993,17 +1080,6 @@ class Walk:
             text, raw = m[1], " ".join(words.clean(tongue.en(m[1])))        # "the answer is no", at a tick box
         getattr(self, "answer_" + f.kind)(f, text, raw)
 
-    def destination(self):
-        """What he heard, without keeping any answers. A different page can reuse all the field ids."""
-        window = self.form.window
-        rows = window.body if self.form.page else window.rows.values()
-        # A different account can use the same page, section and control ids.
-        headings = tuple((r["role"], r["label"]) for r in rows
-                         if r["role"] in ("Text", "Heading", "Group") and r.get("label") and not r.get("is_password"))
-        location = horizon.target(window), getattr(window, "title", ""), headings
-        return location, tuple(
-            (f.key, f.kind, f.name, f.his, f.row.get("hint"), f.row.get("automation_id")) for f in self.form.all)
-
     def fresh(self, correcting=False):
         """The field he is asked about, as it is now. Nothing, and it is over, when the form has gone."""
         keys, url = {f.key for f in self.form.all}, str(getattr(self.form.window, "url", "") or "").split("#")[0]
@@ -1011,7 +1087,7 @@ class Walk:
             self.form.read()
         except (Trouble, Stop) as e:
             return self.end(f"I cannot read the form any more: {plain.why(e).rstrip('.')}. Nothing was sent.")
-        location, fields = self.destination()
+        location, fields = self.form.destination()
         if location != self.location or ((correcting or self.correcting) and fields != self.prompt):
             return self.end("The form changed, so I stopped. I did not send it.")
         if f := self.form.find(self.now.key):
@@ -1036,7 +1112,7 @@ class Walk:
             except Trouble:
                 pass                                    # it can be filled in all the same, or that says why not
             self.host.terppilot.touch(f.row)
-            self.location, self.prompt = self.destination()
+            self.location, self.prompt = self.form.destination()
             self.correcting = False
         self.fields.here = None
         self.offered = tuple(self.form.choices(f)) if f.kind in ("choice", "list") and not f.his else ()

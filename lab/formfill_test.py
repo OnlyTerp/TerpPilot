@@ -154,7 +154,7 @@ def one_by_one():
     check("the third one means nothing yet", ask(f, w, "choose the third one") == "(nothing)")
     said = ask(f, w, "what are the choices"); check("its choices, without Please select", said == "Country: The choices are: Chile, Peru and New Zealand.", said)
     said = ask(f, w, "choose the third one"); check("the third of what he heard", said == "Country: New Zealand." and w.done == [("set", "Country", "New Zealand")], (said, w.done))
-    said = ask(f, w, "take Peru"); check("or by its name", said == "Country: Peru.", said); check("there is no ninth", "The choices are" in ask(f, w, "the ninth one"))
+    said = ask(f, w, "take Peru"); check("or by its name", said == "Country: Peru." and w.done == [("set", "Country", "New Zealand"), ("set", "Country", "Peru")], (said, w.done)); check("there is no ninth", "The choices are" in ask(f, w, "the ninth one"))
     said = ask(f, w, "next field"); check("a group of choices is one field, called by the words over it", said == "Size, 3 choices, nothing chosen. The choices are: Small, Medium and Large.", said)
     said = ask(f, w, "the second one"); check("chosen and read back", said == "Size: Medium." and w.row("Medium")["selected"], said); check("then it says so", "now Medium" in ask(f, w, "what's in this field"))
     said = ask(f, w, "next field"), ask(f, w, "tick it"), ask(f, w, "tick it"), ask(f, w, "untick it"); check("a tick box", said == ("Newsletter, tick box, not ticked.", "Newsletter is ticked now.", "Newsletter was ticked already.", "Newsletter is not ticked now."), said)
@@ -168,6 +168,91 @@ def one_by_one():
     p = Page((E, "Email"), (E, "Name"), (E, "Email")); g, *_ = desk(p); a = ask(g, p, "go to the email field"), p.focus, ask(g, p, "go to the email field"), p.focus; check("two of one name: the second time the next one", (a[1], a[3]) == (1, 3), a)
     p = Page((R, "Yes", dict(nth=1)), (R, "No", dict(nth=2)), (R, "Car", dict(nth=1)), (R, "Bus", dict(nth=2))); g, *_ = desk(p); check("two groups behind each other", [len(x.rows) for x in formfill.Form(p).all] == [2, 2])
     p = Page((E, "Total", dict(shut=True)), (E, "Name", dict(enabled=False)), (E, "City")); check("what cannot be written in is no field", [x.name for x in formfill.Form(p).all] == ["City"])
+
+
+def choice_recheck():
+    class Options(dict):
+        reads = 0
+        def get(self, key):
+            self.reads += 1
+            return super().get(key)
+
+    for change in ("tab at same URL", "role", "name", "hint", "order", "gone", "during scroll", "during approval"):
+        w = Page((D, "Country"), options=Options({1: ["Chile", "Peru"]}))
+        w.tabs, w.focus = [dict(id=1, selected=True)], 1
+        f, s, L = desk(w)
+        heard = ask(f, w, "what are the choices")
+        once = w.options.reads == 1 and heard == "Country: The choices are: Chile and Peru."
+        if change == "tab at same URL": w.tabs[0]["id"] += 1
+        if change == "role": w.body[0]["role"] = E
+        if change == "name": w.body[0]["label"] = "City"
+        if change == "hint": w.body[0]["hint"] = "Billing address"
+        if change == "order": w.options[1].reverse()
+        if change == "gone": w.body.clear()
+        bring = formfill.Form.bring
+        if change == "during scroll":
+            def scroll(form, field):
+                w.tabs[0]["id"] += 1
+                return bring(form, field)
+            formfill.Form.bring = scroll
+        if change == "during approval":
+            approve = L.approve
+            L.risk = lambda *a: "Set country"
+            def approve_after_change(*args):
+                w.options[1].reverse()
+                return approve(*args)
+            L.approve = approve_after_change
+        try:
+            said = ask(f, w, "take Peru" if change == "role" else "the second one")
+        finally:
+            formfill.Form.bring = bring
+        check(f"a spoken answer stays with its field: {change}",
+              once and "Ask for the choices again" in said and not w.done and not f.quick("take peru", w)
+              and len(f.asked_) == int(change == "during approval"), (heard, said, w.done, f.asked_))
+
+    w = signup(); f, s, L = desk(w); ask(f, w, "go to the size field")
+    w.row("Medium")["id"] = 99
+    said = ask(f, w, "the second one")
+    check("the group changed behind the same labels", "Ask for the choices again" in said and not w.done, (said, w.done))
+
+    w = Page((D, "Country"), options={1: ["Peru", "PERU"]}); f, s, L = desk(w); w.focus = 1
+    ask(f, w, "what are the choices")
+    said = ask(f, w, "take Peru")
+    check("two matching choices in the same list", "2 choices" in said and not w.done, (said, w.done))
+
+    for change in ("expired", "new offer", "stop"):
+        w = signup(); f, s, L = desk(w); w.focus = 5
+        ask(f, w, "what are the choices")
+        answer = f.quick("take peru", w)
+        if change == "expired": f.offered.when -= formfill.FRESH
+        if change == "new offer": ask(f, w, "what are the choices")
+        if change == "stop": f.stop()
+        try: said = f.serve(answer, w)
+        except Trouble as e: said = str(e)
+        check(f"a delayed answer is discarded: {change}", "Ask for the choices again" in said and not w.done, (said, w.done))
+
+    for summary in ("what is still empty", "what's wrong with the form"):
+        w = signup(); f, s, L = desk(w); w.focus = 5
+        ask(f, w, "what are the choices"); ask(f, w, summary)
+        check(f"no older choice after {summary}", ask(f, w, "the second one") == "(nothing)" and not w.done)
+
+    for change in ("new tab", "wrong value"):
+        w = Page((D, "Country"), options={1: ["Chile", "Peru"]}); f, s, L = desk(w)
+        w.tabs, w.focus = [dict(id=1, selected=True)], 1
+        ask(f, w, "what are the choices")
+        def after(row):
+            if change == "new tab": w.tabs[0]["id"] += 1
+            row["value"] = "Chile"
+        w.after = after
+        act, reads = L.act, []
+        def record(*args, **kwargs):
+            result = act(*args, **kwargs)
+            reads.extend(w.reads)       # act itself reads the old control for Undo
+            return result
+        L.act = record
+        said = ask(f, w, "take Peru")
+        check(f"no false readback or retry after {change}", w.done == [("set", "Country", "Peru")]
+              and said.startswith("Trouble:") and "Chile" not in said and (change != "new tab" or w.reads == reads), (said, w.reads, w.done))
 
 
 def tick_recheck():
@@ -318,6 +403,21 @@ def classic():
     said = ask(f, w, "untick the lunch box")
     check("an unreadable classic box is not confirmed off", not w.done and said.startswith("Trouble:"), (w.done, said))
 
+    def choose(step, window, before_press, pair_ready):
+        row = before_press(step)
+        window.read()       # the verifier can give the same control a new number
+        current = next(i for i, r in window.rows.items() if r["label"] == row["label"])
+        if pair_ready(dict(step, id=current)):
+            window.done.append(row["label"])
+            for r in window.kept:
+                if r["role"] == R: r["selected"] = r["label"] == row["label"]
+    for twin in (False, True):
+        w = Window(); f, s, L = desk(w); L.act = choose
+        if twin: w.kept.extend([dict(role="Group", label="Size"), dict(role=R, label="Small", selected=False, up=7), dict(role=R, label="Large", selected=True, up=7)])
+        ask(f, w, "next field"); said = ask(f, w, "the first one")
+        ok = not w.done and "Ask for the choices again" in said if twin else w.done == ["Small"] and said == "Size: Small."
+        check(f"renumbered classic choices, identical second group: {twin}", ok, (said, w.done))
+
 
 def his_alone():
     w = Page((E, "Card number", dict(value="4111 1111 1111 1111")), (E, "Expiry date", dict(value="09/31")), (E, "Security code"), (E, "PIN", dict(value="0420")), (E, "Password", dict(is_password=True, filled=True)), (E, "Account", dict(value="99", hint="cc-number")), (C, "I'm not a robot"), (E, "Name on card", dict(value="Ada")))
@@ -439,5 +539,5 @@ def by_itself():
 
 
 if __name__ == "__main__":
-    meanings(); names(); misheard(); correction_context(); one_by_one(); classic(); tick_recheck(); his_alone(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
+    meanings(); names(); misheard(); correction_context(); one_by_one(); choice_recheck(); classic(); tick_recheck(); his_alone(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); __import__("os")._exit(bool(bad))
