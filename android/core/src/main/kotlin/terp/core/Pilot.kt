@@ -928,6 +928,8 @@ class Pilot(
             }
             val s = w.screen
             val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
+            if (step.act == "type" && page?.run { rows.singleOrNull { it.id == focus } } == null)
+                throw Trouble(changedLine)
             val stepLine = when (step.act) {
                 "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
                 // A choice is bound to its package. Nobody should have to read that.
@@ -945,6 +947,7 @@ class Pilot(
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
             if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
+            var cursorReadback: Seen? = null
             try {
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
@@ -995,9 +998,13 @@ class Pilot(
                         }
                     }
                 }
+                // Verify before reporting success or allowing the next step in the plan.
+                if (step.act == "type") cursorReadback = cursorWritten(page!!, row!!, step.need("text"))
             } catch (e: Exception) {
-                if (e is Unsure) { seal(); doubt = stepLine }
+                if (e is Unsure || step.act == "type") { seal(); doubt = stepLine }
                 if (e !is CancellationException && e !is Halt) emit(Event.Did(shownStep, false, now() - started, step.act))
+                // Once typing starts, a failed call or read must not send the planner back to type again.
+                if (step.act == "type" && (e is Trouble || e is Unsure)) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
                 if (privateList && e !is CancellationException && e !is Halt) {
                     val fail = Line(Line.Key.PRIVATE_LIST_READ_FAILED)
                     throw LocalReply(Status.FAIL, says(fail), fail.toString())
@@ -1030,7 +1037,7 @@ class Pilot(
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
                 if (step.act in presses || gesture || atCursor && step.act == "key") lastPress = step to page
-                val first = landed()
+                val first = cursorReadback ?: landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
@@ -1086,15 +1093,42 @@ class Pilot(
         fun wanted(step: Step, old: Row) = (if (step.bool("add")) old.value else "") + step.need("value", true)
 
         /** An app can take a moment until it tells what stands in its field now. */
-        suspend fun written(step: Step, old: Row, first: Seen?): Seen? {
-            var page = first
+        suspend fun waitForWrite(first: Seen?, waiting: (Seen) -> Boolean): Seen? {
+            var page = first ?: return null
             repeat(8) {
-                val now = page?.row(old.id) ?: return page
-                if (now.secret || Words.stands(now.value, wanted(step, old))) return page
+                if (!waiting(page)) return page
                 delay(100)
-                page = look().seen
+                page = look().seen ?: return null
             }
             return page
+        }
+
+        suspend fun written(step: Step, old: Row, first: Seen?): Seen? = waitForWrite(first) { page ->
+            val now = page.row(old.id)
+            now != null && !now.secret && !Words.stands(now.value, wanted(step, old))
+        }
+
+        suspend fun cursorWritten(before: Seen, old: Row, text: String): Seen {
+            fun unsure(): Nothing = throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+            fun value(page: Seen): String {
+                if (phone.locked || page.partial || !before.samePage(page) || page.focus != old.id) unsure()
+                val field = page.rows.singleOrNull { it.id == old.id } ?: unsure()
+                if (field.secret || field.kind != old.kind || field.label != old.label || field.code != old.code) unsure()
+                return field.value
+            }
+            val after = waitForWrite(look().seen) { value(it) == old.value } ?: unsure()
+            if (!cursorEdit(old.value, value(after), before.selection.orEmpty(), text)) unsure()
+            return after
+        }
+
+        /** Only the selected text may disappear. The screen gives us the words but no cursor offset. */
+        fun cursorEdit(before: String, after: String, selected: String, text: String): Boolean {
+            val kept = before.length - selected.length
+            if (before == after || kept < 0 || after.length - text.length != kept) return false
+            // Both untouched ends must match, and exactly one position must explain the change.
+            val first = maxOf(0, kept - before.commonSuffixWith(after).length)
+            val last = minOf(kept, before.commonPrefixWith(after).length)
+            return (first..last).singleOrNull { before.startsWith(selected, it) && after.startsWith(text, it) } != null
         }
 
         /** A page is built anew when some switches change, such as the one for the dark theme. Then the only switch of that name on the same page tells how it went. */
