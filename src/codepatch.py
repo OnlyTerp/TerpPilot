@@ -123,6 +123,9 @@ def renamed(edit, request, text):
     if not isinstance(edit, tuple) or not hit or not (name := re.compile(rf'(?<!\w){hit[1]}(?!\w)')).search(text):
         return edit
     old, new, say = edit
+    at = text.find(old)                         # its ends can stand within a word: rows and entries end with the same letter
+    left, right = re.search(r'\w*$', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
+    old, new = left + old + right, left + new + right
     want = name.sub(hit[2], old)
     if want == old or name.sub(hit[2], new) != want:
         return BOUNDS

@@ -85,6 +85,9 @@ class Answers(unittest.TestCase):
         said = "Rename amount to summe in total"
         self.assertEqual(codepatch.renamed(("def total(", "def summe(", "Renamed it."), said, TEXT), codepatch.BOUNDS)
         self.assertEqual(codepatch.renamed(("amount = 0\n    return amount", "summe = 0\n    return amount", "Renamed it."), said, TEXT)[1], "summe = 0\n    return summe")
+        text = "def a(rows):\n    return rows\n"
+        got = codepatch.proposal(text, json.dumps(dict(old=text, new=text.replace("rows", "entries"), say="Renamed it.")))
+        self.assertEqual(applied(codepatch.renamed(got, "Rename rows to entries in a", text), text), text.replace("rows", "entries"))
         for said, edit in (("Rename the function total to whole", ("def total(", "def whole(", "x")), ("Rename this function to whole", ("def total(", "def whole(", "x")), ("Change the fee to 8", ("FEE = 6", "FEE = 8", "x")), ("Rename amount to summe", "Which one?"), ("Rename amount to summe", None)):
             self.assertEqual(codepatch.renamed(edit, said, TEXT), edit, said)
 
