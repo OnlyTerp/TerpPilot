@@ -1183,6 +1183,14 @@ class World(Ground):
                     self.assertFalse([p for p in arrows if abs(p["at"][0] - pad["at"][0]) < 8 and abs(p["at"][2] - pad["at"][2]) < 6], "on a moving platform")
                 self.undone(before)
 
+    def test_arrows_to_a_repeated_name_need_a_destination_not_the_first_key(self):
+        before = self.open()
+        words = "Lay arrows on the ground from spawn to the OldTree"
+        answer = self.order(words, [["order", words]], ("OldTree", "Trail", {"from": "Spawn"}, [words]))
+        self.untouched(before)
+        self.assertIn('12 called "OldTree"', answer)
+        self.assertEqual(answer.end()[0], "ask")
+
     def test_no_way_to_walk_means_no_arrows(self):
         before, answer, arrows = self.arrows(map="sky", void=True)
         self.assertEqual((answer.end()[0], arrows), ("ask", []))
@@ -1308,6 +1316,114 @@ class World(Ground):
                 answer = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
                 self.untouched(before)
                 self.assertIn(limit, answer.casefold())
+
+    def test_a_broad_proposal_cannot_ignore_one_word_of_the_order(self):
+        cases = [
+            ("Anchor most of the loose parts in City", "most", "City", "Anchored", True),
+            ("Anchor all loose parts in City above the ground", "above", "City", "Anchored", True),
+            ("Anchor every second loose part in City", "second", "City", "Anchored", True),
+            ("Anchor a loose part in City", "a", "City", "Anchored", True),
+            ("Anchor an unanchored part in City", "an", "City", "Anchored", True),
+            ("Anchor any loose part in City", "any", "City", "Anchored", True),
+            ("Clear the small junk under the map", "small", "loose parts falling under the map", "Removed", True),
+            ("Swap every crooked OldTree for NewTree", "crooked", "OldTree", "ReplacedBy", "NewTree"),
+            ("Make the dusty Shop buttons match the selected one", "dusty", "Shop", "Look", {"from": "Equip", "what": ["colors"]}),
+            ("Put 8 street lamps along the shady road", "shady", "Road", "Row", dict(model="StreetLamp", count=8)),
+            ("Put blinking arrows from spawn to the Depot", "blinking", "Depot", "Trail", {"from": "Spawn"}),
+            ("Fit the Shop menu on phones horizontally", "horizontally", "Shop", "Fits", True),
+        ]
+        for words, limit, name, prop, value in cases:
+            with self.subTest(words=words):
+                self.cards = []
+                before = self.open(sel="button" if prop == "Look" else "road", broken=True, goal="Depot")
+                answer = self.order(words, [["order", words]], (name, prop, value, [words.split(limit + " ", 1)[-1]]))
+                self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+                self.untouched(before)
+                self.assertEqual(answer.end()[0], "ask")
+                self.assertIn(f'"{limit}"', answer.casefold())
+
+    def test_cutting_out_an_adjective_does_not_allow_all_the_parts(self):
+        before = self.open()
+        for label in (None, "about", "always", "order", "cannot", "dropped", "keep"):
+            with self.subTest(label=label):
+                self.cards = []
+                tail = "loose parts in City"
+                pieces = [["order", "Anchor the"]] + ([[label, "speckled"]] if label else []) + [["order", tail]]
+                answer = self.order("Anchor the speckled " + tail, pieces, ("City", "Anchored", True, [tail]))
+                self.untouched(before)
+                self.assertIn("speckled", answer)
+                self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+
+    def test_a_range_is_not_just_the_two_ends_and_a_singular_is_not_a_grove(self):
+        before = self.open()
+        for words, change in [
+            ("Remove Debris1 through Debris4 under the map", ("loose parts falling under the map", "Removed", True)),
+            ("Replace the OldTree with NewTree", ("OldTree", "ReplacedBy", "NewTree")),
+        ]:
+            with self.subTest(words=words):
+                answer = self.order(words, [["order", words]], (*change, [words]))
+                self.untouched(before)
+                self.assertEqual(answer.end()[0], "ask")
+
+    def test_the_selected_button_can_be_the_destination_not_the_source(self):
+        before = self.open(sel="button")
+        words = "Make the selected button look like the Shop buttons"
+        self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        self.untouched(before)
+
+    def test_a_named_target_is_not_a_license_to_change_the_size(self):
+        before = self.open(sel="button")
+        words = "Make the Close button in Shop look like the selected one"
+        self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors", "size"]}, [words]))
+        self.untouched(before)
+
+    def test_keep_the_button_texts_does_not_block_the_requested_look(self):
+        before = self.open(sel="button")
+        change = "Make the Shop buttons look like the selected one"
+        keep = "but leave the texts alone"
+        self.order(change + " " + keep, [["order", change], ["keep", keep, ["text"]]],
+                   ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [change]))
+        donor = next(p["bg"] for p in before.values() if p["path"] == "StarterGui.HUD.Shop.Equip")
+        self.assertEqual(self.run.state(), {k: dict(p, bg=donor) if p["kind"] == "TextButton" else p for k, p in before.items()})
+        self.undone(before)
+
+    def test_one_named_button_and_no_other_even_inside_a_list(self):
+        for name in ("Close", "Sell", "Missing"):
+            with self.subTest(name=name):
+                self.cards = []
+                before = self.open(sel="button", list=True, neighbor=True)
+                words = f"Make the {name} button in the Shop look like the selected one"
+                answer = self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+                if name == "Missing":
+                    self.untouched(before)
+                    self.assertIn("missing", answer.casefold())
+                    continue
+                donor = next(p["bg"] for p in before.values() if p["path"] == "StarterGui.HUD.Shop.Equip")
+                changed = {k: dict(p, bg=donor) if ".Shop." in p["path"] and p["path"].endswith("." + name) else p for k, p in before.items()}
+                self.assertEqual(self.run.state(), changed)
+                self.assertIn(f'"{name}"', self.cards[-1][1])
+                self.assertNotIn("All 6 buttons", self.cards[-1][1])
+                self.undone(before)
+
+    def test_another_button_with_that_name_during_review_cancels_the_change(self):
+        self.open(sel="button")
+        words = "Make the Close button in the Shop look like the selected one"
+        after = []
+        def approve(what, item=""):
+            if what.startswith("Change") and not after:
+                result = self.run.send(dict(code="""local menu=game:GetService('Selection'):Get()[1].Parent
+                    local other=menu:FindFirstChild('Close'):Clone()
+                    other.Parent=menu
+                    return 'added'"""))
+                self.assertEqual(result, "added")
+                after.append(self.run.state())
+            return self.approve(what, item)
+        self.host.approve = approve
+        answer = self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        self.assertTrue(after)
+        self.untouched(after[0])
+        self.assertEqual(answer.end()[0], "ask")
+        self.assertIn("close", answer.casefold())
 
     def test_only_is_not_a_colour_limit_when_it_narrows_the_buttons(self):
         before = self.open(sel="button")
@@ -1571,10 +1687,18 @@ class World(Ground):
                             ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, ["Give every button here the look", "of the selected one"]))
         self.assertIn('Not done: "the hover animation".', answer)
 
+    def test_moving_existing_lamps_is_not_permission_to_create_new_ones(self):
+        before = self.open(sel="road", map="city")
+        words = "Move the 8 street lamps along the road further out"
+        answer = self.order(words, [["order", words]], ("Road", "Row", dict(model="StreetLamp", count=8), [words]))
+        self.assertIn('"move"', answer.casefold())
+        self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+        self.untouched(before)
+
     def test_the_nearest_act_is_not_his_act(self):
         self.open(sel="road", map="city")
-        words = "Move the 8 street lamps along the road further out"
-        for same, said in ((dict(ordered=[], spoiled=None), "did not ask for"), ({}, "did not ask for"), (dict(ordered=[1], spoiled="further out"), '"further out" is not possible')):
+        words = "Put 8 street lamps along the road"
+        for same, said in ((dict(ordered=[], spoiled=None), "did not ask for"), ({}, "did not ask for"), (dict(ordered=[1], spoiled="along the road"), '"along the road" is not possible')):
             before = self.run.state()
             real, self.cards = self.say, []
 

@@ -660,8 +660,15 @@ function handlers.look(l)
     for _,p in props do bind(donor,p,donor[p]) end
     -- Layout operates on direct children. Appearance also applies inside lists.
     local total, n, square = 0, 0, {}
+    local target = if l.target then pick(l.target) else nil
+    if l.target and not target then return end
     for _,b in frame:GetDescendants() do
         if not b:IsA('GuiButton') then continue end
+        if target then
+            local name = l.name:lower()
+            if b.Name:lower()~=name and not (b:IsA('TextButton') and b.Text:lower()==name) then continue end
+            if b~=target then return stop('Which button called '..quote(l.name)..' in '..quote(frame.Name)..' should I change?') end
+        end
         total += 1
         if b~=donor then
             if not b:IsA('TextButton') then return stop(quote(b.Name)..' is a picture button. Should I leave it as it is?') end
@@ -692,7 +699,12 @@ function handlers.look(l)
             end
         end)
     end
-    say('All %d buttons in %s match on %s: %d changed. Copied from %s, which stays as it was. Texts, positions and other menus as before.',total,quote(frame.Name),table.concat(l.what,', '),n,quote(donor.Name))
+    if target then
+        if total~=1 then return stop('Which button called '..quote(l.name)..' in '..quote(frame.Name)..' should I change?') end
+        say('Only %s in %s matches %s on %s. Texts, positions and all other buttons as before.',quote(l.name),quote(frame.Name),quote(donor.Name),table.concat(l.what,', '))
+    else
+        say('All %d buttons in %s match on %s: %d changed. Copied from %s, which stays as it was. Texts, positions and other menus as before.',total,quote(frame.Name),table.concat(l.what,', '),n,quote(donor.Name))
+    end
 end
 
 function handlers.fit(l)

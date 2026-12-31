@@ -26,15 +26,16 @@ from outcome import Outcome
 
 # Only which sentences are worth a look at the place. What they mean is for the brain, and "no such job" hands them back.
 LAMP = r'(?:street|lamp)[ -]?(?:lamps?|posts?|lights?)|lamps?|lanterns?'
+REMOVE = r'clean\w*|clear\w*|remov\w*|delet\w*|get rid|sweep|toss|purg\w*|wipe out|erase'
 TOPICS = (
     (LAMP, r'roads?|streets?|avenue|paths?|aisles?|bridge|way|walkway|corridor', r'\d+|(?:six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty)(?:[ -]\w+)?|count|total'),
-    (r'old[ _-]?[a-z]+', r'new[ _-]?[a-z]+', r'swap\w*|replac\w*|switch\w*|substitut\w*|trad\w+|convert\w*|exchang\w*|chang\w+'),
+    (r'old[ _-]?[a-z]+', r'new[ _-]?[a-z]+', r'swap\w*|replac\w*|switch\w*|substitut\w*|trad\w+|convert\w*|exchang\w*|chang\w+|turn\b.*\binto|in place of|update'),
     (r'\w*signs?', r'spawn\w*|players?', r'big\w*|larg\w*|read\w*|legib\w*|scal\w*|siz\w*|visible|small|tiny|enlarg\w*'),
     (r'arrows?|wayfinding|guid\w+|directions?', r'spawn\w*|players?|find|lost|nobody', r'ground|floor|path|lead\w*|point\w*|arrows?'),
     (r'mobile|phones?|iphones?|small screens?|tablets?', r'\w*(?:window|panel|frame|menu|dialog)s?|shop ui', r'fit\w*|cut\w*|off[ -]?screen|wide|overfl\w*|clip\w*|spill\w*|cramp\w*|resiz\w*|scal\w*|too big|unreachable|tiny'),
     (r'buttons?|textbuttons?', r'selected|selection|this one|this button|highlighted|picked', r'styl\w*|match\w*|looks?|same|copy|like|consistent'),
-    (r'below|underneath|under|beneath|through', r'map|world|baseplate|ground|floor', r'(?:stray|loose|fallen|dropped|random)?[ -]?(?:parts|debris|pieces|junk|blocks|bricks)', r'clean\w*|clear\w*|remov\w*|delet\w*|get rid|sweep|toss|purg\w*'),
-    (r'anchor\w*', r'unanchored|loose|everything|all|every|whole|entire|bunch', r'under|in|inside|across|district|building|area|section|folder|group'),
+    (r'below|underneath|under|beneath|through', r'map|world|baseplate|ground|floor', r'(?:stray|loose|fallen|dropped|random)?[ -]?(?:parts?|debris\d*|pieces|junk|blocks|bricks)', REMOVE),
+    (r'anchor\w*', r'unanchored|loose|everything|all|every|whole|entire|bunch|selected|this district', r'under|in|inside|across|within|district|building|area|section|folder|group'),
     (r'night(?:time)?|midnight', r'lighting|map|world|place|version|scene', r'clock ?time|brightness|lighting|version|turn|switch|make|feel|chang\w*|dark\w*'),
     (r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance', r'parts?|lights?|scripts?|counts?|numbers|workspace|map|place|world', r'why|what|check|counts?|numbers|how many|pull|look|figure'),
 )
@@ -53,6 +54,30 @@ COUNTS = dict(parts='parts', loose='loose parts', lights='lights', scripts='scri
 EXCLUSION = re.compile(r"\b(?:but )?(?:except\w*|exclud\w*|apart from|without|omit\w*|skip\w*|spare|avoid\w*|never|not|no other|don't|leave|leaving|untouched|unchanged|stays?|preserve|keep)\b")
 SUBSET = re.compile(r'\b(?:first|last|half|quarter|third|some|few|couple|several|subset|portion|fraction|outside|nearest|closest|farthest|between|at most|at least|no more|less than|more than|limit\w*)\b|%')
 LIMIT = re.compile(r'\b(?:only|just|solely|merely|exactly|single|one|this|that|these|those|selected|selection|picked|highlighted)\b')
+KEEP_TEXT = re.compile(r'\b(?:but |and )?(?:leave|keep) (?:the |their )?(?:button )?texts? (?:alone|unchanged|as is)\b')
+
+# A word must belong to the proposed operation, not merely occur somewhere in
+# the place or in another order. Names and amounts are supplied by measurement.
+SMALL = frozenset("please hey hi yo thanks thank you can could would will i want need like me my do go ahead now okay ok also then and the of for to on in at with from it them is are be that here there this these those quickly".split())
+ALL = "all every each everything whole entire single"
+PARTS = "loose unanchored parts part pieces piece"
+MAP = "map world place game workspace"
+MENU = "menu frame window panel ui buttons button"
+FIT = f"{MENU} fit fits fitting fix resize scale cut off clipped clipping visible show fully screen screens phone phones mobile tablet tablets iphone small too wide big make so shows on pixels tall height px"
+SIGN = "sign signs make needs bigger larger large big enough scale it up way so players people can read readable legible see visible from spawn size double triple times enlarge letters text board background color colour change set contrast"
+LIGHT = f"{MAP} lighting light lights clocktime clock time night nighttime midnight dark darker brightness ambient outdoor color colour set make change switch turn into version keep visible see easy still bright enough"
+ORDER_WORDS = {
+    'Anchored': f"anchor anchored anchoring {ALL} {PARTS} stuff inside under within across throughout district folder group area section building model called named make sure get gets set mark as",
+    'Removed': f"clean clear remove delete get rid sweep toss purge wipe erase up out away {ALL} {PARTS} {MAP} stray fallen falling fell dropped junk debris trash floor ground baseplate under underneath below beneath have has been down called named",
+    'ReplacedBy': f"swap replace switch change turn convert trade exchange substitute put update out into {ALL} {MAP} project across throughout over use instead its version ones tree trees model models instances objects copies copy called named including other others rest plus along",
+    'Look': f"make change give apply copy match matches matching look looks same style restyle styling appearance use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
+    'Fits': FIT, 'ButtonHeight': FIT,
+    'Row': "put add place line set up along beside down road street avenue path aisle bridge way walkway corridor evenly spaced space apart both sides side total new copies lamps lamp lights light",
+    'Trail': "put add place lay down lead leads leading point pointing guide show find players way path arrows directions along on ground floor spawn towards",
+    'Size': SIGN, 'LetterColor': SIGN, 'BoardColor': SIGN,
+    'ClockTime': LIGHT, 'Brightness': LIGHT, 'Ambient': LIGHT, 'OutdoorAmbient': LIGHT, 'Visible': LIGHT,
+}
+ORDER_WORDS = {prop: SMALL.union(text.split()) for prop, text in ORDER_WORDS.items()}
 
 # Words that point back and name nothing. A name among them is another thing, and that one is not there.
 BACK = set('the whole entire all of it its them that this these those one ones same just not only but a an and in under full everything district group folder area building section part parts menu window panel sign road street place thing there here again'.split())
@@ -83,10 +108,10 @@ every order piece belongs into the words of a change, also the general one ("mak
 - LetterColor, BoardColor, for a sign. new: "#rrggbb". Only if he speaks of colour or contrast.
 - Fits, for a menu. new: true. All of it shows on phone, tablet and PC.
 - ButtonHeight, for a menu. new: the number of pixels he says. Never without a number of his.
-- Look, for a menu. new: {"from":"id of the button to copy","what":["colors","font","corners","border"]}. All other buttons of this one menu take these over. "size" goes into what only if he wants the same size. Take the menu with the selected button if he says these, here, this menu or this set. More menus only if he says all menus or the whole game.
+- Look, for a menu. new: {"from":"id of the button to copy","what":["colors","font","corners","border"]}. Use the MENU id as thing even for a single button: if he names one destination button, only that button takes these over. Otherwise all other buttons of this one menu. "size" goes into what only if he wants the same size. Take the menu with the selected button if he says these, here, this menu or this set. More menus only if he says all menus or the whole game.
 - Anchored, for a group or thing. new: true. Every loose part in it.
 - ReplacedBy, for a thing or group. new: "id of a stored model". A row can represent many. "This", "these" or "all selected" take only the selection in that row (selected_count). "Every" takes them all. Same spots, same facing.
-- Removed, for the strays. new: true.
+- Removed, for the strays. new: true. If he names one piece, the program checks that name against every stray, even those not shown, and removes just that piece.
 - ClockTime, Brightness, for the lighting. new: his number. If he only says night, ClockTime 0 and no Brightness.
 - Ambient, OutdoorAmbient, for the lighting. new: "#rrggbb". Only if he names them.
 - Visible, for the lighting. new: true. If he wants things to stay visible or easy to see in the dark.
@@ -176,7 +201,7 @@ class Reading:
         self.only = {x for x in plan.get('only') or () if isinstance(x, str)} if isinstance(plan.get('only'), list) else None
         self.wrong, self.lines, self.refused = [], [], []
         self.pieces, self.rest = self.cut(plan.get('pieces'))
-        self.targets = {}
+        self.targets, self.buttons = {}, {}
         for line in plan.get('changes') if isinstance(plan.get('changes'), list) else ():
             why = self.refuse(line) if isinstance(line, dict) else 'not a line'
             if why:
@@ -206,7 +231,7 @@ class Reading:
             at = found + len(words_)
             out.append((p[0], words_, p[2] if len(p) > 2 else None))
         rest.append(text[at:])
-        small = set('a an the and or but so then to of in on at it is please okay ok hey um uh well now also for with i you can could would'.split())
+        small = set('the and or but so then to of in on at it is please okay ok hey um uh well now also for with i you can could would'.split())
         rest = [r.strip() for r in rest if set(re.findall(r"[\w']+", r)) - small]
         if rest:
             self.wrong.append('no piece covers: ' + '; '.join(rest))
@@ -249,9 +274,20 @@ class Reading:
             return
         return f"he neither named nor selected {row['name']}"
 
-    def scope(self, row, prop):
+    def ordered(self, line):
+        """The whole pieces behind a change. Its quoted words only identify the pieces."""
+        quotes = self.quotes(line)
+        return [w for kind, w, _ in self.pieces if kind == 'order' and any(q in w or w in q for q in quotes)]
+
+    @staticmethod
+    def location(text):
+        """Relative clauses describe location; 'that part' points to a selection."""
+        return re.sub(r"\b(?:that(?:'s| is| are| sit| sits)|located|sitting|lying) (?=(?:in|inside|within|under|underneath|beneath|below)\b)", '', text)
+
+    def scope(self, row, line):
         """A measurement row may stand for many objects. Its first key is not a selection."""
-        order = self.text('order')
+        prop, order = line['property'], self.location(' '.join(self.ordered(line)))
+        order = re.sub(r"\bthat (?:isn't|is not) (?:already )?anchored\b", 'unanchored', order)
         keys = row['keys'] if 'keys' in row else [row['key']]
         picked = set(self.place['selection'])
         selected = [key for key in keys if key in picked]
@@ -291,6 +327,14 @@ class Reading:
                 if not wanted or selection_only and not set(keys) <= set(wanted):
                     return 'select just the loose parts to remove in Studio'
                 if not selection_only:
+                    if len(wanted) > 1 and not every:
+                        seen = set()
+                        for item in matches:
+                            name = item['name'].casefold()
+                            if name in seen and re.search(rf'\b{re.escape(plain(name))}\b', order):
+                                self.ask = f'More than one loose part is called {quote(item["name"])}. Which one do you mean?'
+                                return 'more than one loose part has that name'
+                            seen.add(name)
                     keys = wanted
         # Count the objects being changed, not the replacement or a selected container.
         subject = re.split(r'\b(?:for|with|into|to)\b', order, maxsplit=1)[0] if prop == 'ReplacedBy' else order
@@ -319,12 +363,12 @@ class Reading:
         kinds = {'Row': ('way',), 'Look': ('menu',), 'Fits': ('menu',), 'ButtonHeight': ('menu',), 'Size': ('sign',), 'LetterColor': ('sign',), 'BoardColor': ('sign',)}.get(prop, ('group', 'thing', 'sign'))
         if why := self.meant(row, kinds, {'Row': 'way', 'Trail': 'goal'}.get(prop, 'menu' if row['kind'] == 'menu' else 'thing'), line.get('means')):
             return why
-        if prop == 'Removed' and not re.search(r'\b(?:clean\w*|clear\w*|remov\w*|delet\w*|get rid|sweep|toss|purg\w*)\b', self.text('order')):
+        if prop == 'Removed' and not re.search(rf'\b(?:{REMOVE})\b', self.text('order')):
             return 'he did not ask to remove anything'
         if row['kind'] == 'lighting' and not re.search(r'\b(?:night\w*|midnight|dark\w*|light\w*|clock|clocktime|brightness|ambient|outdoorambient)\b', self.text('order')):
             return 'he did not ask for lighting'
         if prop in ('ReplacedBy', 'Removed', 'Anchored'):
-            if why := self.scope(row, prop):
+            if why := self.scope(row, line):
                 return why
         if prop == 'Row':
             model = self.row(new.get('model')) if isinstance(new, dict) else None
@@ -340,6 +384,9 @@ class Reading:
                 return 'Trail starts at a spawn'
             if why := self.meant(spawn, ('spawn',), 'spawn'):
                 return why
+            if row.get('count', 1) > 1 and row.get('selected_count') != 1:
+                self.ask = f'There are {row["count"]} called {quote(row["name"])}. Which one should the arrows lead to? Select it in Studio.'
+                return 'more than one destination has that name'
         elif prop == 'ReplacedBy':
             model = self.row(new)
             if not model or model['kind'] != 'stored':
@@ -389,27 +436,116 @@ class Reading:
             used.append(len(self.targets[line['thing']][0]))
         return used
 
-    def just_selection(self, w, line):
-        """A selection proves only identity, not a further filter on its members."""
-        if not re.search(r'\b(?:selected|picked|highlighted|this|these|those)\b', w):
-            return False
-        prop = line['property']
-        if prop == 'Anchored':
-            return False
-        allowed = set('please only just solely merely exactly all this these those the one of selected picked highlighted selection and in under map loose parts part'.split())
-        if prop == 'ReplacedBy':
-            allowed.update('swap change replace switch turn for to into with out trees tree models model'.split())
-            donor = self.row(line['new'])['name']
-            allowed.update(words(donor))
-            allowed.update(tokens(donor))
+    def button(self, row, line, text):
+        """Remove the source phrase, then resolve a named destination within this menu only."""
+        source = next(b for r in self.place['rows'] for b in r.get('buttons', ()) if b['id'] == line['new']['from'])
+        if source['selected']:
+            donor = re.search(r"\b(?:selected|picked|highlighted|this|that) (?:one|button)\b", text)
+            if not donor:
+                return text, 'selected'
+            # "Make the selected button match ..." is the reverse of copying from it.
+            if not (re.search(r'\b(?:from|as|like|of|match|mirror|to|copy|use|with) (?:the )?$', text[:donor.start()])
+                    or re.match(r' (?:look|style|appearance|colou?rs?)\b.*\b(?:to|onto|on|for|across)\b', text[donor.end():])):
+                return text, donor[0]
+            text = text[:donor.start()] + text[donor.end():]
         else:
-            allowed.update('remove delete clean up clear debris fallen junk'.split())
-        row = self.row(line['thing'])
-        allowed.update(words(row['name']))
-        allowed.update(tokens(row['name']))
-        # Counts are checked separately against the real keys, including spoken numbers.
-        subject = EXCLUSION.split(w, maxsplit=1)[0]
-        return all(t in allowed or t.removesuffix('s') in allowed or numbers(t, self.spoken) for t in subject.split())
+            name = re.escape(plain(source['text']))
+            text = re.sub(rf'\b(like|as|from|of|match) (?:the )?{name}\b(?: button)?', r'\1', text)
+        # No arbitrary name or key from a proposed change can grant a destination.
+        hits = []
+        for b in row['buttons']:
+            for name in (b['name'], b['text']):
+                label = plain(name)
+                if label and (m := re.search(rf'\b{re.escape(label)}\b(?= button\b)', text)):
+                    hits.append((b, name, m))
+                    break
+        if len(hits) > 1:
+            return text, hits[0][1]
+        if hits:
+            b, name, m = hits[0]
+            self.buttons[row['id']] = (b['key'], name)
+            text = text[:m.start()] + text[m.end() + len(' button'):]
+        return text, None
+
+    def unknown(self, line, pieces):
+        """A broad plan is safe only when all the words of its own order are accounted for."""
+        row, prop, new = self.row(line['thing']), line['property'], line['new']
+        text = re.sub(r"'s\b|\b(?:real quick|right now)\b", '', self.location(' '.join(pieces)))
+        text = re.sub(r'\bany (?=(?:(?:loose|unanchored|stray|junk|fallen|or) )*(?:parts|pieces)\b)', '', text)
+        text = re.sub(r'\b(?:loose or unanchored|unanchored or loose)\b', 'loose', text)
+        names = [row['name']]
+        allowed = ORDER_WORDS[prop]
+        selected = self.targets.get(row['id'], (None, False))[1]
+        if selected or prop == 'Row' and row.get('picked'):
+            allowed = allowed.union('selected picked highlighted selection'.split())
+        if selected:
+            allowed = allowed.union('only just solely merely exactly'.split())
+            text = EXCLUSION.split(text, maxsplit=1)[0]
+            text = re.sub(r'\b(?:selected|this|that) one\b', '', text)
+        if prop == 'Anchored':
+            text = re.sub(r"\b(?:lock (?:down|in place)|by anchoring it|you find|so they stay put|so they're anchored|that (?:isn't|is not) (?:already )?anchored)\b", '', text)
+            if row['class'] not in ('Model', 'Folder'):
+                names.extend(row['path'].split('.')[1:-1])
+        elif prop == 'Removed':
+            names = {m['name'] for m in row['matches']}
+            text = re.sub(r'\bby deleting it\b|\bthrough (?=the (?:map|floor|ground|baseplate)\b)', '', text)
+        elif prop == 'ReplacedBy':
+            names.append(self.row(new)['name'])
+            if len(self.targets[row['id']][0]) > 1 and not re.search(r'\b(?:all|every|each|whole|entire|others|rest|these|those|models|trees|instances)\b', text):
+                name = plain(row['name'])
+                if re.search(rf'\b{re.escape(name)}\b', text) and not numbers(text, self.spoken):
+                    return name
+            text = re.sub(r'\b(for|with|into|to) (?:a|an) ', r'\1 ', text)
+            text = re.sub(rf'\bincluding (?:the )?(?:selected|picked|highlighted)(?: (?:one|{re.escape(plain(row["name"]))}))?\b', '', text)
+            text = re.sub(r'\bso (?:it becomes|they become)\b', '', text)
+            text = re.sub(r'\b(?:selected|picked|highlighted)\b(?= .*?\b(?:others|rest)\b)', '', text)
+        elif prop == 'Look':
+            text = KEEP_TEXT.sub('', text)
+            if 'size' in new['what'] and not re.search(r'\bsize\b', text):
+                return 'size'
+            text = re.sub(r'\bjust like\b', 'like', text)
+            text = re.sub(r'\bso they\b', '', text)
+            text = re.sub(r'\bincluding (?:the |its )?nested list\b', '', text)
+            text, ambiguous = self.button(row, line, text)
+            if ambiguous:
+                return ambiguous
+            if set(new['what']) == {'colors'}:
+                allowed = allowed.union(('only', 'just', 'solely', 'merely'))
+            if 'size' not in new['what']:
+                allowed = allowed.difference(('size',))
+        elif prop == 'Row':
+            if 'both' in text.split() and new.get('sides') != 'both':
+                return 'both'
+            names.append(self.row(new['model'])['name'])
+            allowed = allowed.union(('exactly',))
+            if new.get('sides') == 'one':
+                text = re.sub(r'\bone side\b', '', text)
+        elif prop == 'Trail':
+            names.append(self.row(new['from'])['name'])
+            if new.get('along'):
+                names.append(self.row(new['along'])['name'])
+        elif self.only:
+            allowed = allowed.union(('only', 'just'))
+        # A name is a unit, not permission to use its adjectives anywhere else.
+        for name in names:
+            spaced = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)
+            pattern = '|'.join(re.escape(plain(n)) for n in (name, spaced) if plain(n))
+            if pattern:
+                text = re.sub(rf'\b(?:{pattern})s?\b', '', text, count=1)
+        used = self.measured_amounts(line)
+        for word in re.findall(r"#[a-f0-9]{6}|\d+(?:\.\d+)?\b|[\w%']+", text):
+            if word in allowed or isinstance(new, str) and word.startswith('#') and new.lower() == word:
+                continue
+            if used and (self.spoken.fullmatch(word) or re.fullmatch(r'\d+\.\d+', word)) and (values := numbers(word, self.spoken)) and all(v in used for v in values):
+                continue
+            return word
+        # Singular targets cannot turn into a whole set even without an article.
+        if prop in ('Look', 'ButtonHeight', 'Fits') and re.search(r'\bbutton\b', text):
+            if not re.search(r'\b(?:each|every) (?:other )?button\b', ' '.join(text.split())):
+                return 'button'
+        if prop in ('Removed', 'Anchored') and not selected and not (prop == 'Removed' and len(self.targets[row['id']][0]) == 1):
+            if (m := re.search(r'\b(part|piece)\b', text)) and not re.search(r'\b(?:every|each)\b', text):
+                return m[0]
 
     def unused_limit(self):
         """Fail the entire request if a narrowing phrase was lost, even when the rest is possible."""
@@ -443,6 +579,10 @@ class Reading:
         # A reference to the untouched remainder is provable for one exact selection.
         target = self.targets.get(groups[0]['thing']) if len(self.lines) == 1 else None
         selected = target and target[1]
+        if all(line['property'] == 'Anchored' for line in groups):
+            said = re.sub(r'\bso they stay put\b', '', said)
+        if all(line['property'] == 'Look' for line in groups):
+            said = KEEP_TEXT.sub('', said)
         if cut := EXCLUSION.search(said):
             rest = said[cut.start():]
             if cut[0] in ('stay', 'stays', 'untouched', 'unchanged'):
@@ -473,7 +613,9 @@ class Reading:
                 for line in groups:
                     if line['property'] == 'Look' and colors and set(line['new']['what']) == {'colors'}:
                         continue
-                    if selected and self.just_selection(w, line):
+                    if line['property'] == 'Look' and w[limit.start():].startswith('just like '):
+                        continue
+                    if selected:
                         continue
                     if line['property'] == 'Removed' and re.search(r'\b(?:named|called)\b', w) and self.row(line['thing'])['matches']:
                         continue
@@ -495,6 +637,29 @@ class Reading:
                             return w
         if getattr(self, 'odd', None) is not None:
             return next(w for k, w, _ in self.pieces if k == 'order' and self.odd in numbers(w, self.spoken))
+
+    def unaccounted(self):
+        edits = [line for line in self.lines if line['property'] != 'Counts']
+        if not edits:
+            return
+        if self.rest:
+            return self.rest[0]
+        pieces = [w for kind, w, _ in self.pieces if kind == 'order']
+        for kind, w, _ in self.pieces:
+            if kind == 'cannot' and not re.match(r'^(?:and|also|then) ', w):
+                return w
+            if kind == 'dropped' and not re.search(r"\b(?:no|wait|scratch that|instead|i mean)\b", w):
+                return w
+            if kind == 'keep' and not (KEEP_TEXT.fullmatch(w) or EXCLUSION.search(w)
+                                       or re.fullmatch(r'(?:only|just) (?:the )?colou?rs?', w)):
+                return w
+            if kind in ('about', 'always') and not set(w.split()) <= SMALL:
+                if not (kind == 'about' and all(line['property'] == 'Trail' for line in edits)):
+                    return w
+        for line in edits:
+            if word := self.unknown(line, pieces if len(self.lines) == 1 else self.ordered(line)):
+                return word
+        return next((w for w in pieces if not any(w in self.ordered(line) for line in self.lines)), None)
 
     def amounts(self):
         """An amount in an order that no line uses was not understood. Two different ones for one line contradict each other."""
@@ -587,7 +752,8 @@ def orders(reading):
                 out.append(signs.setdefault(key, dict(do='sign', key=key, spawn=spawn['key'], stay=keep)))
             signs[key].update(dict(bigger=True, times=new.get('times') if isinstance(new, dict) else None) if prop == 'Size' else {'letters' if prop == 'LetterColor' else 'backing': new})
         elif prop == 'Look':
-            out.append(dict(do='look', key=key, donor=buttons[new['from']]['key'], what=[x for x in LOOKS if x in new['what']]))
+            target, name = reading.buttons.get(row['id'], (None, None))
+            out.append(dict(do='look', key=key, donor=buttons[new['from']]['key'], target=target, name=name, what=[x for x in LOOKS if x in new['what']]))
         elif prop == 'Row':
             out.append(dict(do='row', way=key, model=rows[new['model']]['key'], count=new['count'], sides=new.get('sides', 'any')))
         elif prop == 'Trail':
@@ -731,6 +897,8 @@ def run(owner, window, conn, spoken):
             return None
         if limit := reading.unused_limit():
             return question(f'I could not apply the limit "{limit}". Nothing changed. Which things should I take?')
+        if word := reading.unaccounted():
+            return question(f'I could not match {quote(word)} to that change. Nothing changed. What did you mean by {quote(word)}?')
         if reading.ask and not reading.lines:
             return question(reading.ask)
         if getattr(reading, 'odd', None) is not None:
