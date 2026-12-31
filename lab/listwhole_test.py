@@ -76,9 +76,6 @@ def plain():
     check("a tick goes with its words", m(["- [x] b", "- [ ] a"], ["a", "b"]) == ["- [ ] a", "- [x] b"], m(["- [x] b", "- [ ] a"], ["a", "b"]))
     check("one line is missing, new, or there twice: no", [m(["a", "b"], x) for x in (["a"], ["a", "c"], ["a", "a"], ["a", "b", "b"])] == [None] * 4)
     check("a point under a point: no", m(["- a", "  - b"], ["b", "a"]) is None)
-    w = undo.Whole.__new__(undo.Whole); w.old, w.step = "Shopping\n- butter\n- \u82f9\u679c", dict(value="Shopping\n- \u82f9\u679c\n- butter")
-    check("half written: ours, also cut short or right against an old word", not any(map(w.his, ("Shopping\n- \u82f9\u679c\n- but", "Shopping\n- butter\n- \u82f9\u679cShopping\n- \u82f9", "Shop"))), [w.his(x) for x in ("Shopping\n- butter\n- \u82f9\u679cShopping\n- \u82f9",)])
-    check("  and a word he typed is his", all(map(w.his, ("Shopping\n- butter\n- honey", "Shopping and more\n- but", "Shopping\n- butterscotch"))), [w.his(x) for x in ("Shopping\n- butter\n- honey", "Shopping and more\n- but", "Shopping\n- butterscotch")])
     his_own()
     kinds, worst = {"old": 0, "new": 0}, []
     for seed in range(500):
@@ -124,7 +121,7 @@ def his_own():
     try:
         said, now = go(False, (cut, True)); check("he takes a line out before we wrote anything: it stays out, and nothing is said about it", (said, now) == ("refused", cut), (said, now))
         said, now = go(True, (cut, True)); check("he takes a line out while we write: it stays out, and he is told to look", now == cut and said == undo.Whole.LEFT, (said, now))
-        said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: the old text is back", (said, now) == ("His text is back as it was", old), (said, now))
+        said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: nothing is written back, and he is told", (said, now) == (undo.Whole.LEFT, "bread\neg"), (said, now))
         said, now = go(True, ("bread\neg", True)); check("ours broke off halfway and he used the window: nothing is touched, and he is told", now == "bread\neg" and said == undo.Whole.LEFT, (said, now))
     finally: undo.native.kind = kind
     no_keys()
@@ -133,51 +130,41 @@ def his_own():
         def __init__(self): self.bars = types.SimpleNamespace(leaving=None, is_out=None)
     class Back:
         def __init__(self, *a): pass
-        def back(self): return "His text is back as it was"
+        def back(self): return undo_left
     def _act(self, *a, **k): raise self.e
-    real, undo.Whole, act, pilot.TerpPilot._act = undo.Whole, Back, pilot.TerpPilot._act, _act
+    undo_left = undo.Whole.LEFT; real, undo.Whole, act, pilot.TerpPilot._act = undo.Whole, Back, pilot.TerpPilot._act, _act
     try:
         for e in (pilot.Changed("The page changed", dict(do="set", id=7)), pilot.Stop("no"), pilot.His("admin"), pilot.UserInput("you typed")):
             t = T(); t.e = e
             try: t.act({}, None); got = None
             except pilot.Stop as x: got = x
-            check(f"{type(e).__name__} stays the same one, with its words and all it carries", got is e and str(got).endswith("His text is back as it was") and getattr(got, "step", {"id": 7})["id"] == 7, repr(got))
+            check(f"{type(e).__name__} stays the same one, with its words and all it carries", got is e and str(got).endswith(undo_left) and getattr(got, "step", {"id": 7})["id"] == 7, repr(got))
     finally: undo.Whole, pilot.TerpPilot._act = real, act
 
 
 def no_keys():
-    """In a page: his text goes back all at once or not at all, never by keys, and never over anything he did meanwhile."""
+    """In a page: after a break nothing is written back, whatever he does meanwhile, and what he hears is true."""
     import ctypes
-    old, half, new = "milk\nbread\nsecret\neggs", "bread\neg", "bread\neggs\nmilk\nsecret"; left, back = undo.Whole.LEFT, "His text is back as it was"; bad, ends = [], {}
+    old, half, new = "milk\nbread\nsecret\neggs", "bread\neg", "bread\neggs\nmilk\nsecret"; bad, ends = [], {}
     class Window:
         app, title, url, fox, tap = "chrome.exe", "Notes", "https://notes.test/", False, None; at = dict(window_id=ctypes.windll.user32.GetDesktopWindow(), pid=1)
-        def __init__(self, plain, refuses): self.text, self.keys, self.puts, self.refuses = old, [], 0, refuses; self.rows = {1: dict(role="Edit", label="Note", id=1, web=True, value=old, plain=plain)}; self.key = self.chord = self.set = self.keys.append
+        def __init__(self): self.text, self.did = old, []; self.rows = {1: dict(role="Edit", label="Note", id=1, web=True, value=old)}; self.key = self.chord = self.set = self.put = lambda *a: self.did.append(a)
         def read(self): return self
         def value_of(self, row): return self.text
-        def put(self, row, text):
-            self.puts += 1
-            if self.refuses: raise RuntimeError("it did not take the text")
-            self.text = text
-    keep = undo.native.kind, undo.full, undo.find, undo.until, undo.letgo.pause; undo.native.kind, undo.full, undo.find, undo.until = lambda h: "Chrome", lambda w, r: w.text, lambda w, r, i, u: (1, w.rows[1]), lambda f, wait, every=0: bool(f())
-    his = {"nothing": None, "types": lambda t: t + " number 8826", "pastes": lambda t: "Completed draft\nInvoice paid on Monday", "cuts": lambda t: "bread", "types a word of the list": lambda t: t + " milk", "takes it back": lambda t: old}
+    keep = undo.native.kind, undo.full, undo.find, undo.letgo.pause; undo.native.kind, undo.full, undo.find = lambda h: "Chrome", lambda w, r: w.text, lambda w, r, i, u: (1, w.rows[1])
+    his = {"nothing": lambda t: t, "types": lambda t: t + " number 8826", "pastes": lambda t: "Completed draft\nInvoice paid on Monday", "cuts": lambda t: "bread", "takes it back": lambda t: old}
     try:
-        for plain in (False, True):
-            for refuses in (False, True):
-                for what, does in his.items():
-                    for when in range(4 if does else 1):          # 0: before we are asked to put it back, 1 and 2: while we wait, 3: right after it went back
-                        me = Me(); me.activity = types.SimpleNamespace(n=0, mark=lambda h: (me.activity.n, 0.0)); w = Window(plain, refuses); n, wrote = [0], []
-                        def act(): me.activity.n += 1; w.text = does(w.text); wrote.append(w.text)
-                        def pause(s): n[0] += 1; n[0] == when and act()
-                        undo.letgo.pause = pause; put = w.put
-                        if when == 3: w.put = lambda row, text: (put(row, text), act())
-                        def write(): w.text = half; when or not does or act(); raise RuntimeError("refused")
-                        said = broken(me, dict(do="set", id=1, value=new), w, write); fine = not w.keys and not me.past.busy and (not wrote or w.text == wrote[-1])
-                        fine = fine and (said in (back, "refused") and w.text == old or said == left and w.text != old or said.startswith("His text is back, and he") and w.text.startswith(old))
-                        ends[said] = ends.get(said, 0) + 1
-                        if not fine or w.puts and (plain or wrote and when != 3): bad.append((plain, refuses, what, when, said, w.text, w.keys, w.puts))
-    finally: undo.native.kind, undo.full, undo.find, undo.until, undo.letgo.pause = keep
-    check("a box of a page: no key is pressed to put his text back, nothing of his is written over, and what he hears is true", not bad, bad[:3])
-    check("and where nobody touched it and it takes all of the text at once, his text is back", ends.get(back, 0) > 1 and ends[left] > 20 and set(ends) == {back, left, "refused", "His text is back, and he has written in it since"}, ends)
+        for what, does in his.items():
+            for when in range(7):               # 0: before anybody looks, then in each pause
+                me = Me(); me.activity = types.SimpleNamespace(n=0, mark=lambda h: (me.activity.n, 0.0)); w = Window(); n, stands = [0], [half]
+                def act(): me.activity.n += 1; w.text = stands[0] = does(w.text)
+                def pause(s): n[0] += 1; n[0] == when and act()
+                undo.letgo.pause = pause
+                def write(): w.text = half; when or act(); raise RuntimeError("refused")
+                said = broken(me, dict(do="set", id=1, value=new), w, write); ends[said] = ends.get(said, 0) + 1
+                if w.did or w.text != stands[0] or said != ("refused" if w.text == old else undo.Whole.LEFT) or me.past.busy or me.halted: bad.append((what, when, said, w.text, w.did))
+    finally: undo.native.kind, undo.full, undo.find, undo.letgo.pause = keep
+    check("a box of a page: after a break nothing is written there, what he does stays, and what he hears is true", not bad and min(ends.values()) > 3 and len(ends) == 2, (bad[:3], ends))
 
 
 def writer():
@@ -259,8 +246,8 @@ def notepad():
                     put("\n".join(lines[:i + 1] + (x.old[i + 1:] if seed % 2 else [])))
             me.halted = seed % 5 == 1; said = broken(me, dict(do="set", id=1, value=new), W, write); now = get()
             right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
-            if now.rstrip("\n") != right.rstrip("\n") or me.halted != (seed % 5 == 1) or me.past.busy: worst.append((seed, said, now, right))
-        check(f"Notepad: 500 lists broken off after each line: {seen['new']} new, {seen['old']} old, never a mixture", not worst, worst[:2])
+            if now.rstrip("\n") != right.rstrip("\n") and said != undo.Whole.LEFT or now == old and said == undo.Whole.LEFT or me.halted != (seed % 5 == 1) or me.past.busy: worst.append((seed, said, now, right))
+        check(f"Notepad: 500 lists broken off after each line: {seen['new']} new, {seen['old']} broken off, never a mixture without a word about it", not worst, worst[:2])
         me.halted = False; put("b\na\nc"); W.read()
         def his(): put("a\nb and what he typed himself"); raise RuntimeError("he was typing")
         said = broken(me, dict(do="set", id=1, value="a\nb\nc"), W, his); check("Notepad: he typed there meanwhile: his words stay, and he is told", "typed himself" in get() and said == undo.Whole.LEFT, (said, get()))
@@ -294,7 +281,7 @@ def web():
                 while undo.lines_of(undo.full(P, r := row(name))).strip("\n") != old and time.time() < end: time.sleep(.03)          # what a script puts into a page is told to other programs a moment later
                 left[0] = None if seed % 4 == 0 else seed * 7 % max(1, len(new))
                 said = broken(me, dict(do="set", id=r["id"], value=new), P, lambda: P.set(r, new)); left[0] = None; now = show(); right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
-                if now != right and (name == "Note" or said != undo.Whole.LEFT): worst.append((seed, said, now, right))
+                if now != right and said != undo.Whole.LEFT: worst.append((seed, said, now, right))
             check(f"web, {name}: {len(SEEDS) or count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} broken off, never a mixture without a word about it ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
     finally:
         tab and tab.close(); h.close(); lc.stop()
