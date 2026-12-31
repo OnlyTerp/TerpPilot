@@ -283,8 +283,8 @@ class Hello:
             return his([FIRST if self.place(window) != "notepad" else SURE[0][1]])[0]
         if self.level() == 1 and "game" not in (self.told_ or []) and "agents" in self.host.addons and his([self.game()]):
             return his([self.game()])[0]
-        if tongue.code == "en" and self.level() > 1 and not self.alone() and self.playing(window):
-            return FASTER
+        if tongue.code == "en" and self.playing(window):
+            return FASTER                       # this change needs no model, so everybody can have it
         if tongue.code == "en" and self.level() and "practice" not in (self.told_ or []):
             return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
@@ -342,7 +342,7 @@ class Hello:
         text = self.tip(window)
         if text != self.shown and self.teaching:
             self.shown = text
-            self.host.push(t="tip", text=text)
+            self.host.push(t="tip", text=text, **(dict(first=True) if text == FASTER else {}))
 
     def clicked(self, d):
         """The line is open. Once ever, and only if he does not talk first, it says who it is and one thing that works right here."""

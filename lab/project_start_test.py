@@ -165,13 +165,47 @@ class Projects(unittest.TestCase):
         self.a.serve(self.request('make me a small game'))
         game = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')
         self.assertEqual(tips.tip(game), hello.FASTER)
-        self.assertIsNotNone(self.changing(hello.FASTER, game))
-        self.h.s.limited = SimpleNamespace(text=lambda: '')
-        self.assertEqual(tips.tip(game), 'let me practise')
-        self.h.s.limited = None
+        self.h.s.limited = SimpleNamespace(text=lambda: 'Click Connect.')         # nobody is connected: this one works all the same
+        self.assertEqual(tips.tip(game), hello.FASTER)
         self.h.addons = {'agents': self.a}
         self.a.team_request(self.changing(hello.FASTER, game), game)
+        self.assertFalse(self.asked)
+        self.assertIn('Nothing leaves', self.h.asked[-1])
+        self.assertIn('const STAR_SPEED = 255;', self.got()[0])
+        self.assertIn('const ROCK_SPEED = 170;', self.got()[0])
         self.assertEqual(tips.tip(SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')), 'let me practise')
+
+    def test_speed_needs_no_model_and_anything_else_does(self):
+        import ownpage
+        page = ownpage.start('')[0][1].decode()
+        for wish, line in (('make the stars faster', 'STAR_SPEED = 255;'), ('Please make the rocks a bit slower.', 'ROCK_SPEED = 113;'), ('make the basket much faster', 'BASKET_SPEED = 1020;')):
+            new = ownpage.faster(wish, page)
+            self.assertIn(line, new)
+            self.assertEqual(sum(a != b for a, b in zip(new.split('\n'), page.split('\n'))), 1)
+        for wish in 'make it faster', 'make the stars pink', 'make the stars faster and pink', 'dont make the stars faster', 'add a boss':
+            self.assertIsNone(ownpage.faster(wish, page), wish)
+        self.assertIsNone(ownpage.faster('make the stars faster', self.PAGE))
+
+    def test_a_page_given_back_as_it_was_is_no_change(self):
+        self.alone([self.PAGE, self.PAGE])
+        self.a.serve(self.request('make me a game about cats'))
+        front = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7))
+        with self.assertRaisesRegex(pc.Trouble, 'as it was'):
+            self.a.serve(self.changing('make the cats faster', front))
+
+    def test_the_game_opens_beside_the_bar(self):
+        self.alone()
+        made, bar = self.a.projects, dict(work=dict(x=0, y=0, width=1280, height=752), most=dict(x=410, y=540, width=460, height=190), scale=1)
+        self.h.push = lambda **m: m.get('do') == 'where' and self.a.bar_at(bar)
+        box = made.seat()
+        self.assertFalse(projectstart.gameseat.hits(box, (410, 540, 460, 190)))
+        made.was = (20, 10, 700, 500)
+        self.assertEqual(made.seat(), made.was)          # he put it there, and it is free
+        made.was = (20, 10, 900, 680)
+        self.assertEqual(made.seat(), box)
+        self.h.push = lambda **m: None
+        with patch.object(made.told, 'wait', return_value=False):
+            self.assertIsNone(made.seat())
 
     def changing(self, raw, window):
         self.h.order = self.h.said = self.h.goal = raw

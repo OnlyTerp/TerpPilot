@@ -2028,6 +2028,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             raise self.unclear(rows, ["t3"] if "t3" in named else list(named))
         return rows[0]
 
+    def bar_at(self, d):
+        """The bar's window says where it stands, for a game that opens beside it."""
+        if getattr(self, "projects", None):
+            self.projects.bar_at(d)
+
     def told_of(self):
         """(when, which conversation) was spoken of last: the only one in an answer to him, the one he wrote to, or whose answer he heard. It can have a private name by now."""
         a = self.latest

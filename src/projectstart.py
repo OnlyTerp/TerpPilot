@@ -10,6 +10,7 @@ from pathlib import Path
 
 from agent_connect.core import ConnectError, DONE, IDLE
 
+import gameseat
 import native
 import ownpage
 import parts
@@ -180,6 +181,8 @@ class Projects:
         self.last = saved[0] if saved else None
         self.pending = self.preview = self.failure = None
         self.front = self.shown = None  # the window with his page, and the browser of its own that it is in
+        self.bar, self.told = None, threading.Event()          # where the bar is, as its window last said
+        self.was = None                 # where his page stood until a moment ago
         self.starting = threading.Lock()
 
     def starter(self, raw):
@@ -239,8 +242,10 @@ class Projects:
             return LEFT
         record = self.put(folder, ownpage.start(raw, bool(godot)), raw, stopped)
         self.show(record, stopped)
-        return ('Here is your game. ' + ('Press Space, then the arrow keys.' if godot else 'Press Space or click to play.') +
-                (f' It is yours, in Projects, {folder.name}.' if godot else ' To change it, say for example “make the stars faster”.'))
+        if godot:
+            return f'Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {folder.name}.'
+        # In English the bar suggests the change itself as soon as this is read. A short answer leaves the game more room.
+        return 'Here is your game. Press Space or click to play.' + (' To change it, say for example “make the stars faster”.' if tongue.code != 'en' else '')
 
     def write(self, raw, stopped):
         """No coding agent is here. One page is what his own model can write in one go."""
@@ -307,6 +312,8 @@ class Projects:
             url = f'http://127.0.0.1:{preview.port}/'
             window = self.frame(url) or self.tab(preview, url)
             self.front = window
+            if self.shown:
+                threading.Thread(target=gameseat.follow, args=(window, lambda: self.front == window and gameseat.where(window) is not None, lambda on: self.host.push(t='game', on=on)), daemon=True, name='game').start()
         self.forward(window)
         if loop := self.host.addons.get('playtest'):
             preview.handoff(loop, window, url)
@@ -326,6 +333,7 @@ class Projects:
         import workers
         if not (exe := playtest.browser()):
             return None
+        box = self.seat()
         home = Path(self.host.data) / 'preview'
         home.mkdir(parents=True, exist_ok=True)
         try:
@@ -339,10 +347,29 @@ class Projects:
         while time.monotonic() < until and self.shown.alive:
             pids = self.shown.pids()
             if found := next((h for h, pid, _ in native.titles() if pid in pids), None):
+                if box:
+                    gameseat.put(found, box)
                 return found
             time.sleep(.1)
         self.shown.stop(kindly=0)
         self.shown = None
+
+    def seat(self):
+        """The place for his page beside the bar: the one he gave the window himself, if the bar is not in the way there. None if nobody knows where the bar is."""
+        self.told.clear()
+        self.host.push(t='shell', do='where')
+        if not self.told.wait(.6):
+            return None
+        bar = self.bar
+        if self.was and not gameseat.hits(self.was, bar['most']):
+            return self.was
+        return gameseat.place(bar['work'], bar['most'], bar['scale'])
+
+    def bar_at(self, d):
+        """The bar's window answers. It is asked each time: he may have moved it, or made it bigger."""
+        box = lambda name: tuple(int(d[name][k]) for k in ('x', 'y', 'width', 'height'))
+        self.bar = dict(work=box('work'), most=box('most'), scale=float(d['scale']))
+        self.told.set()
 
     def tab(self, preview, url):
         from pilot import Stop
@@ -365,18 +392,22 @@ class Projects:
             return False
 
     def change(self, raw, stopped):
-        record, to = self.last, self.mind()
+        record = self.last
         folder = self.folder(record)
         file = projectrun.plan(folder).file
         was = file.read_bytes()
         text = was.decode('utf-8', 'replace')
+        easy = ownpage.faster(raw, text)
+        to = '' if easy else self.mind()
         if len(was) > ownpage.MOST or privacy.secret(text):
             raise pc.Trouble('I can’t hand this page to my model. Nothing was changed.')
         if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', tongue.card(f'The page and your words go to {to}' if to else 'Nothing leaves this PC')], literal_lines=True):
             return LEFT
-        new = self.asks(ownpage.change(raw, text), stopped, 'Changing your page').encode()
+        new = (easy or self.asks(ownpage.change(raw, text), stopped, 'Changing your page')).encode()
         if self.folder(record) != folder or file.read_bytes() != was:
             raise pc.Trouble('The page was changed meanwhile. I left it alone.')
+        if new.split() == was.split():
+            raise pc.Trouble('My model gave the page back as it was. Say it another way, for example what should be larger, faster or another colour.')
 
         def back():
             if self.folder(record) != folder or file.read_bytes() != new:
@@ -384,7 +415,7 @@ class Projects:
             file.write_bytes(was)
             self.show(record, lambda: False)
         file.write_bytes(new)
-        if fault := self.show(record, stopped, raw):
+        if fault := self.show(record, stopped, '' if easy else raw):
             back()
             return f'I tried, but then the page did not load: {fault}. It is as it was before.'
         undo.note(self.host, 'text', f'the change to {folder.name}', back)
@@ -631,6 +662,7 @@ class Projects:
         return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')
 
     def close(self):
+        self.was = gameseat.where(self.front) if self.shown and self.front else None
         if self.shown:
             self.shown.stop(kindly=.5)
         self.front = self.shown = None

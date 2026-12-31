@@ -8508,6 +8508,9 @@ class Server:
                         await asyncio.sleep(.01)
                     with contextlib.suppress(ConnectionError, RuntimeError):
                         await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
+            elif d["t"] == "bar at":
+                if role == "shell" and self.session:
+                    door.ask(self.session.host, "agents", "bar_at", d)
             elif d["t"] == "draw empty":        # nothing left on that screen, so its window goes away
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
