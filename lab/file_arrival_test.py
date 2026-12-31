@@ -595,14 +595,15 @@ class Arrival(unittest.TestCase):
         other.write_bytes(b'picture')
         taxes = self.source / 'Taxes'
         taxes.mkdir()
-        self.s.found = [str(self.file), str(other)]
         for more in ('put photo.jpg in the Taxes folder', 'the photo to the Taxes folder'):
             goal = 'Move pines.txt to my desktop and ' + more
             with self.subTest(more=more):
+                self.s.found = [str(self.file), str(other)]
                 self.execute(goal, I.sys_('file', how='move', to='Desktop', n=2))
                 self.assertTrue(other.exists())
                 self.assertFalse(self.r.asked)
-                self.execute(goal, I.sys_('file', how='move', to='Taxes', n=2))
+                reply = self.execute(goal, I.sys_('file', how='move', to='Taxes', n=2))
+                self.assertTrue((taxes / other.name).exists(), reply)
                 self.assertEqual((taxes / other.name).read_bytes(), b'picture')
                 (taxes / other.name).rename(other)
                 self.r.asked.clear()
