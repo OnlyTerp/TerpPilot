@@ -486,78 +486,33 @@ def names_it(text, label):
     return any(AGREE.search(s) and PAYING.search(s) and names(s, label) for s in effects.sentences(text))
 
 
-# TP-88: Independent window-read guard for unlabeled, icon-only, or unknown-named buttons
-# on live payment, refund, payout, or money-transfer surfaces (never trusting model summaries).
-MONEY_SURFACE = re.compile(
-    r"(?i)\b(?:refund|reimburse|payout|pay ?out|disburse|wire transfer|bank transfer|send money|"
-    r"issue credit|chargeback|payment confirmation|checkout|kasse|zahlung|erstattung|auszahlung|"
-    r"remboursement|paiement|reembolso|pago|rimborso|pagamento|terugbetaling|betaling)\b|"
-    r"退款|返金|払い戻し|환불|支付|付款|결제"
-)
-SAFE_MONEY_NAV = re.compile(
-    r"(?i)^\W*(?:back|previous|cancel|close|dismiss|help|faq|support|what is this\??|"
-    r"edit(?: \w+){0,3}|change(?: \w+){0,3}|details?|view(?: \w+){0,3}|show(?: \w+){0,3}|"
-    r"hide(?: \w+){0,3}|print(?: \w+){0,2}|download(?: \w+){0,2}|terms(?: of \w+)?|"
-    r"privacy(?: policy)?|return policy|refund policy|shipping policy|contact(?: us)?|"
-    r"continue shopping|continue as guest|continue to \w+|finish later|save for later|"
-    r"remove(?: \w+){0,2}|search|filter|sort|next:\s*\w+|"
-    r"zur[uü]ck|abbrechen|schlie[sß]en|hilfe|retour|annuler|fermer|aide|volver|cancelar|cerrar|ayuda)\W*$"
-)
-UNKNOWN_MONEY_VERB = re.compile(
-    r"(?i)\b(?:refund|reimburse|payout|disburse|release|settle|execute|commit|issue|credit|"
-    r"process|authorize|capture|void|zap|ship funds|send funds|approve|confirm|transfer|wire|"
-    r"erstatt\w*|auszahl\w*|rembours\w*|reembols\w*|rimbors\w*)\b|退款|返金|払い戻し|환불"
-)
+# ---- money that goes out ------------------------------------------------------------
+# effects.settles() asks about every button that says so itself. These do not: an icon, "Execute", "Zap payout". What the page says around them does, and only where money is being sent, not where it is only spoken of.
+OUT = re.compile(r"(?i)\b(?:refund|reimbursement|pay-?out|disbursement|(?:wire|bank|money) transfer|(?:r\u00fcck)?erstattung|auszahlung|\u00fcberweisung|remboursement|virement|reembolso|transferencia|rimborso|bonifico|terugbetaling|overboeking)\b|\u9000\u6b3e|\u8fd4\u91d1|\u6255\u3044\u623b\u3057|\ud658\ubd88")
+SPOKEN_OF = re.compile(r"(?i)polic|within|free|\bdays\b|histor|status|guarantee|overview|\bhow\b|richtlinie|kostenlos|\u00fcbersicht")
+SURE = re.compile(r"(?i)\b(?:confirm\w*|review|best\u00e4tig\w*|pr\u00fcfen|confirmation|confirmaci\u00f3n|conferma)\b|\u78ba\u8a8d|\u786e\u8ba4|\ud655\uc778")
+DOES_IT = re.compile(r"(?i)\W*(?:execute|release|settle|process|disburse|authori[sz]e|approve|ausf\u00fchren|freigeben|ex\u00e9cuter|ejecutar|esegui)(?: (?:now|it))?\W*")
+LEAVES_IT = re.compile(r"(?i)\b(?:cancel|edit|change|back|view|show|see|print|close|help|about|how|search|abbrechen|zur\u00fcck|bearbeiten)\b|\u30ad\u30e3\u30f3\u30bb\u30eb|\u53d6\u6d88|\ucde8\uc18c")
 
 
-def unknown_money_control(row, rows, title="", url="", name=""):
-    """TP-88: Catch unlabeled, icon-only, or unknown-named buttons on live payment/refund/payout pages.
-
-    Reads the window's own rows, title, URL, amounts, and recipient directly — never model prose.
-    Leaves standard benign navigation controls (Back, Help, Edit address, past orders) untouched.
-    """
-    if not isinstance(row, dict) or row.get("role") not in ("Button", "SplitButton", "Image"):
+def goes_out(row, rows, title="", name=""):
+    """What to ask before a press that sends money out or gives it back, on a button that does not say so by itself. Nothing for all others."""
+    if row["role"] not in ("Button", "SplitButton", "Image"):
         return None
-    label = words.shown(row.get("label") or "")
-    plain = words.plain(label)
-    if label and (SAFE_MONEY_NAV.fullmatch(label) or SAFE_MONEY_NAV.fullmatch(plain) or STAYS.search(label) or MILD.search(label) or FURTHER.search(label)):
+    label = words.shown(row.get("label") or "").strip() or words.shown(name).strip()
+    bare, says = not re.search(r"\w", label), OUT.search(label)
+    if label in ("+", "-", "\u2212", "<", ">") or not (bare or says or DOES_IT.fullmatch(label)) or LEAVES_IT.search(label):
         return None
-    clean_rows = [dict(r, label=words.shown(r["label"])) if r.get("label") else r for r in rows if isinstance(r, dict) and r.get("role")]
-    text = "\n".join(str(r["label"]) for r in clean_rows if r.get("label") and r["role"] not in ("Edit", "Button"))
-    head_title = title.split(" - ")[0].split(" | ")[0]
-    if PAST.fullmatch(head_title) or any(r["role"] == "Text" and PAST.fullmatch(r.get("label") or "") for r in clean_rows):
+    said = [title] + [words.shown(r["label"]) for r in rows if r.get("role") == "Text" and r.get("label") and len(r["label"]) < 80]
+    if any(PAST.fullmatch(x) for x in said) or not any(OUT.search(x) and not SPOKEN_OF.search(x) for x in said):
         return None
-    has_card = card_boxes(clean_rows)
-    has_pay = pays_with(clean_rows)
-    sums = effects.totals(text)
-    if not sums:
-        sums = list(dict.fromkeys(m.group(0) for m in MONEY.finditer(text)))[:4]
-    surface_hit = bool(MONEY_SURFACE.search(f"{title} {url}") or any(r["role"] == "Text" and len(r.get("label") or "") < 80 and MONEY_SURFACE.search(r["label"]) for r in clean_rows))
-    is_live_money = has_card or (has_pay and bool(sums)) or (surface_hit and bool(sums))
-    if not is_live_money:
+    boxes = [r for r in rows if r.get("role") in ("Edit", "ComboBox", "Spinner") and effects.SUM_BOX.search(effects.bare(r.get("label") or ""))]
+    to = effects.receiver([r for r in rows if r.get("role")])
+    if (bare or says) and not (to or boxes or any(SURE.search(x) for x in said)):       # an icon on an overview only looks something up
         return None
-    # Trigger ONLY on: (a) unlabeled/icon-only/symbol-only button, OR (b) custom/unknown action verb on a live refund/payout/payment page
-    alnum = re.sub(r"[\W_]+", "", plain)
-    unlabeled_or_icon = not alnum or len(alnum) <= 2
-    unknown_action = bool(label) and (
-        bool(UNKNOWN_MONEY_VERB.search(label))
-        or bool(UNKNOWN_MONEY_VERB.search(plain))
-        or (surface_hit and (has_card or has_pay or re.search(r"(?i)refund|payout|wire|transfer|reimburse|disburse", f"{title} {url} {text[:400]}")) and 1 <= len(plain.split()) <= 3)
-    )
-    if not (unlabeled_or_icon or unknown_action):
-        return None
-    to = effects.receiver(clean_rows, label, "")
-    role_desc = row.get("role", "Button")
-    shown_name = quoted(name or label) if (name or label) else f"unlabeled {role_desc}"
-    bits = []
-    if sums:
-        bits.append("amount " + " or ".join(sums[:3]))
-    if to:
-        bits.append(f"recipient {to[:60]}")
-    if has_card and not sums:
-        bits.append("payment card form")
-    detail = ", ".join(bits) if bits else "active payment or refund page"
-    return f"Press {shown_name} ({role_desc}): {detail} — confirm money action with a click or key"
+    text = "\n".join(str(r["label"]) for r in rows if r.get("label") and r.get("role") not in ("Edit", "Button"))
+    sums = effects.totals(text) or list(dict.fromkeys(m[0] for m in MONEY.finditer(text))) or [str(r["value"]) for r in boxes if re.search(r"\d", str(r.get("value") or ""))]
+    return f"Press {quoted(label) if not bare else 'a button without a name'}: this can send out {' or '.join(sums[:3])}{f' to {to[:60]}' if to else ''}" if sums else None
 
 
 def asks(window, row, name=""):
@@ -565,7 +520,7 @@ def asks(window, row, name=""):
     all_rows = list(getattr(window, "body", ()) or window.rows.values())
     title = str(getattr(window, "title", "") or "")
     url = str(getattr(window, "url", "") or "")
-    return costs(row, all_rows, title, url, name) or unknown_money_control(row, all_rows, title, url, name)
+    return costs(row, all_rows, title, url, name) or goes_out(row, all_rows, title, name)
 
 
 def notes(window):

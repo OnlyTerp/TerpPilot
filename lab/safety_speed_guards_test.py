@@ -110,5 +110,30 @@ class WindowsAsks(Guards):
             self.assertIsNone(self.asks("notepad.exe", c(2)[0], T(text), B(label)), text)
 
 
+
+class MoneyGoesOut(Guards):
+    def test_a_button_that_does_not_say_it_pays(self):
+        for rows, title in (((T("Issue refund for order 88"), T("Refund amount: $149.00"), E("Recipient", "alice@example.com"), B("")), "Admin"),
+                            ((T("Refund"), E("Amount", "149.00"), B("\u2713")), "Order 88"),
+                            ((T("Vendor payout confirmation"), T("Total payout: \u20ac420.00"), B("Zap payout")), "Payout desk"),
+                            ((T("Wire transfer to Kim Osei"), T("$420.00"), B("Execute")), "Harbour Bank"),
+                            ((T("\u6255\u3044\u623b\u3057\u78ba\u8a8d"), T("\u91d1\u984d \u00a512,000"), B("\u6255\u3044\u623b\u3057\u5b9f\u884c")), "\u6255\u3044\u623b\u3057")):
+            what = risk(Web(*rows, title=title), c(len(rows))[0], "press that button")
+            self.assertTrue(what, title)
+            self.assertRegex(what, r"149|420|12,000")
+
+    def test_shops_banks_and_receipts_stay_free(self):
+        shop = T("Free refund within 30 days"), T("Blue mug"), T("$8.50")
+        pay = T("Payment"), dict(role="RadioButton", label="Visa ending in 4242", selected=True), T("Order total"), T("$17.00"), E("Coupon", "WINTER10")
+        bank = T("Bank transfer"), T("Everyday account"), T("$1,204.50")
+        form = T("Confirm refund"), T("Refund amount: $149.00"), E("Recipient", "alice@example.com")
+        for title, rows, labels in (("Fernhollow", shop, ("Add to cart", "Size guide", "Compare", "")), ("Checkout", pay, ("+", "-", "Apply", "Gift options", "Order notes")),
+                                    ("Accounts overview - Harbour Bank", bank, ("Statements", "All transactions", "Everyday account", ">", "")),
+                                    ("Payout desk", (T("Payouts"), T("$420.00")), ("Newest first", "Export list", "Payouts", "")),
+                                    ("Refund status", (T("Refund amount: $12.00"), T("Thank you for your order")), ("", "Rate it")), ("Admin", form, ("Cancel", "Back", "Edit refund", "Help"))):
+            for label in labels:
+                self.assertIsNone(risk(Web(*rows, B(label), title=title), c(len(rows) + 1)[0], "press it"), (title, label))
+
+
 if __name__ == "__main__":
     unittest.main()
