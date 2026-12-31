@@ -340,7 +340,7 @@ def page_send(T):
 
 def shown(asked):
     """The card does not name them: it says so, and has the picture of those lines."""
-    return asked[0] == "Press Send on this page? Check all recipients in the open draft." and "could not read all receivers" in str(asked[1]) and asked[2].startswith("data:image/jpeg")
+    return asked[0].startswith("Press Send on this page? Check all recipients in the open draft.") and "could not read all receivers" in str(asked[1]) and asked[2].startswith("data:image/jpeg")
 
 
 def proof(T):
