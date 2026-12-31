@@ -17,6 +17,7 @@ import carry
 import exactfile
 import fileproof
 import filework
+import mandate
 import media
 import pc
 import native
@@ -720,7 +721,7 @@ class Arrival(unittest.TestCase):
         part = Fake(DO={'board'}, outcome='', unproven='', serve=complete)
         for app, kind in [('chrome.exe', I.Page), ('notepad.exe', I.Native)]:
             for goal in goals:
-                with self.subTest(app=app, goal=goal):
+                with self.subTest(app=app, goal=goal), patch.dict(mandate.TABLE, board={'*': 'edit'}):
                     window = kind(I.item('Pending'), app=app)
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
@@ -802,8 +803,9 @@ class Arrival(unittest.TestCase):
         def another_app(step, window):
             self.dest.unlink()
         self.r.host.addons['board'] = Fake(DO={'board'}, outcome='', unproven='', serve=another_app)
-        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
-                             dict(do='board'), dict(do='done', say='Copied it.'))
+        with patch.dict(mandate.TABLE, board={'*': 'edit'}):
+            reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
+                                 dict(do='board'), dict(do='done', say='Copied it.'))
         self.assertNotIn(reply['status'], ('done', 'answer'), reply)
         self.assertFalse(self.dest.exists())
         self.assertTrue(self.file.exists())
@@ -933,6 +935,34 @@ class SeveralParts(unittest.TestCase):
                 self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"), said)
                 self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures"), said)
                 self.assertFalse(self.tried(said, "copy", "report.pdf", "Desktop"), said)
+
+    def test_move_between_a_form_and_a_list(self):
+        milk = "and add milk to my shopping list"
+        orders = [f"{start} move report.pdf to my desktop {milk}" for start in (
+            "In the City box put Rome, then", "In the shop put Rome into the City box, then",
+            "In this form change the City to Rome, then", "In the shop change the total to 5, then",
+            "On this page change the City to Rome and")]
+        move = "then move report.pdf from my downloads to my desktop"
+        orders.append(f"In this form put Rome into the City box, {move} {milk}")
+        for start in ("Once you have put Rome into the City box", "When Rome is in the City box",
+                      "After that", "With this form open, put Rome into the City box"):
+            orders.extend(f"{start}, {move} {end}" for end in (milk, "then add call Ana to my to-do list"))
+        for said in orders:
+            with self.subTest(said=said):
+                self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop"))
+                self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"))
+                self.assertFalse(self.tried(said, "move", "report.pdf", "shopping list"))
+
+    def test_joins_in_file_and_folder_names(self):
+        for name in ("Salt and Pepper", "Back to School", "Now then Later", "Arts and Crafts", "Road to Rome"):
+            for file, folder in ((name + ".pdf", "Desktop"), ("report.pdf", name)):
+                target = f'"{folder}"' if " to " in folder else folder
+                move = f"move {file} to {target}"
+                for said in (move, f"In this form change the City to Rome, then {move} and add milk to my shopping list"):
+                    with self.subTest(said=said):
+                        self.assertTrue(self.tried(said, "move", file, folder))
+                        self.assertFalse(self.tried(said, "move", "other.pdf", folder))
+                        self.assertFalse(self.tried(said, "move", file, "Pictures"))
 
     def test_two_files_do_not_change_places(self):
         said = "Move report.pdf from my downloads to my desktop and then move photo.jpg from my downloads to my pictures"

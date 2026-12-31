@@ -1660,6 +1660,9 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         order = getattr(self.host, "order", "") or ""
         if not after:
             fileproof.guard(self.host, "copy", files, folder=to)
+        if to:
+            import mandate
+            mandate.moves(self.host, to, files)
 
         def work(job):
             import pc
