@@ -555,7 +555,7 @@ def compile(form, order='', seed=0):
                 continue                    # who gets back at once what he lost can never lose
             rule = dict(when=WHEN[when], then=THEN[then], amount=number(r.get('amount'), 0, 20, 1.0) or 1.0, seconds=number(r.get('seconds'), 1, 120, 5 if when != 'every' else 10))
             if THEN[then] == 'hurry':
-                if when == 'every' and options.get('hurry'):
+                if when == 'every' and (options.get('hurry') or options.get('hurry_by')):
                     continue                # it does so already
                 rule['amount'] = min(1.5, max(.6, rule['amount'] if rule['amount'] != 1 else 1.15))
             if THEN[then] == 'say':
@@ -1009,7 +1009,7 @@ def board(plan, frame, form, given, dice, misses, order):
         good = [p for p in ('wide', 'heal', 'shield', 'fast', 'slow') if p in [t['power'] for t in gifts]]
         ball = next((t for t in things if re.search(r'ball|puck|egg|orb', t['name'].casefold())), None)
         brick = next((t for t in things if t is not ball and t['role'] in ('foe', 'pickup', 'hazard') and not t['power']), None)
-        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), rows=4 if levels < 3 else 2, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=(good if len(good) > 2 else [*good, *(p for p in ('wide', 'heal', 'shield') if p not in good)][:3]) if gifts or frame['style'] == 'bricks' else [], speed=300.0)
+        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), floats=bool(re.search(r'\b(?:pool float|floatie|pool noodle|life ?buoy|inflatable)s?\b', order.casefold())), rows=4 if levels < 3 else 2, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=(good if len(good) > 2 else [*good, *(p for p in ('wide', 'heal', 'shield') if p not in good)][:3]) if gifts or frame['style'] == 'bricks' else [], speed=300.0)
         if ball:
             out.update(ball_look=ball['look'], ball_tint=ball['tint'], ball_name=ball['name'])
         said = re.search(r'\bbounc\w*\s+(?:an?|the)\s+([a-z ]+?)\s+(?:against|off|into|to|at|on|around|between|and)\b', order.casefold())

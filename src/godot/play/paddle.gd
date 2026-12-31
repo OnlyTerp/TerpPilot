@@ -23,6 +23,8 @@ var stuck := true
 var wide := 0.0
 var turns := 0.0
 @export var pastel := false
+## The paddle is a striped pool float
+@export var floats := false
 const COLORS := ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
 
 func setup(index: int):
@@ -153,6 +155,9 @@ func _draw():
 			continue
 		Art.figure(self, {"heal": "heart", "wide": "gem", "shield": "shield", "star": "star", "slow": "snail", "fast": "bolt"}.get(item.power, "star"), {"heal": "red"}.get(item.power, "gold"), item.at, 14, game.clock)
 	Art.plate(self, Rect2(hero.x - half(), 460, half() * 2, 20), Art.paint(game.hero.get("tint", "teal")), 10, 3)
+	if floats:
+		for i in 5:
+			draw_rect(Rect2(hero.x + half() * (.4 * i - .9), 463, half() * .2, 14), Color.WHITE)
 	Art.figure(self, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(hero.x, 488), 15, game.clock)
 	if ball_glows:
 		for i in 3:
