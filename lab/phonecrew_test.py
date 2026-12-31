@@ -114,7 +114,7 @@ class Android(unittest.TestCase):
         self.post(status=423)
 
     def test_glance(self):
-        self.crew.rows[0].update(extra=r'D:\private\Storefront', updated='2026-03-07T11:21:00Z')
+        self.crew.rows[0].update(extra=r'C:\private\Storefront', updated='2026-03-07T11:21:00Z')
         self.crew.rows[1].update(updated=1772877600000)
         self.crew.question = 'Which color for synthetic-secret?\nA second line'
         board = self.post()['rows']
@@ -148,7 +148,7 @@ class Android(unittest.TestCase):
         self.assertFalse(self.row('Checkout')['reply'])
 
     def test_failed_queue_job(self):
-        pack = dict(app='omp', root=r'D:\private\Checkout', jobs=[dict(task='Search', state='red', at=1772877600)])
+        pack = dict(app='omp', root=r'C:\private\Checkout', jobs=[dict(task='Search', state='red', at=1772877600)])
         self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), hidden=lambda p: False)
         failed = self.row('Agent 1 Search')
         self.assertEqual(failed['state'], 'failed')

@@ -99,3 +99,5 @@ class Store:
             return
         with self.open() as db:
             db.execute('delete from deeds where at>=?', (since,))
+        if not since:
+            self.path.unlink(missing_ok=True)       # "delete everything you have on me": not even an empty book stays
