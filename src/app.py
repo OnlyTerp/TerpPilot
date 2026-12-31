@@ -581,6 +581,8 @@ class Session:
     limited = None                  # there until the model is, when it could not be reached at the start. See offline.py
     instead = None                  # what this PC's own voice stands in for during this call, see spare_voice.py
     begun = None                    # what of the request he is saying right now is done already, see sooner()
+    queued_part = cancelled_part = part_revision = None
+    part_final = False
     phones = None                   # the phones he paired, if that is switched on: see phones.py
     room = None                     # the practice window, once he has opened it: see rehearsal.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
@@ -1415,9 +1417,13 @@ class Session:
         self.fired = self.covered = self.caught = 0.0                         # when early() last acted; everything he had said by then is done
         self.got, self.got_for = [], ("", 0)                    # the voice service's words for the claim, also after it is closed; the request they belong to, and how many words stand in front of it
         self.off, self.over, self.put_off = (0.0, ""), 0.0, []
-        if self.begun and self.begun.parts and not self.begun.busy:
-            self.let_go(self.begun)
-        self.begun = None
+        if b := self.begun:
+            with self.lane:
+                self.cancel_part(b)
+            if b.parts and not b.busy:
+                self.let_go(b)
+        self.begun = self.queued_part = self.cancelled_part = self.part_revision = None
+        self.part_final = False
         self.traced = collections.deque(maxlen=8)               # what this PC's ears heard last: when, the words, and whether they came out of the loudspeaker
         self.ear, self.speaking = None, False                   # since when the microphone is quiet; is the voice in the middle of a reply
         self.put_by = None                                      # what the voice service passed on before his longer time was over, see waits_too
@@ -1769,16 +1775,17 @@ class Session:
 
     def set_mode(self, to, line="", sub=None):
         """"" as always; hush: works, says nothing; hold: he is talking to somebody else; dictate: what he says is typed; practice: it goes to that window."""
-        was, self.mode, self.turned = self.mode, to, time.time()
+        with self.lane:
+            was, self.mode, self.turned = self.mode, to, time.time()
+            self.cancel_part()
+            self.since, self.taken, self.kept, self.owed, self.piece, self.claim, self.trying = [], len(self.turn), "", 0.0, ("", 0.0), None, ""
+            self.phrase, self.began = len(self.turn), None
+            self.no_head()
         self.log("mode", to=to, was=was)
         if to and self.alone:
             self.voice.hush()
         self.push(t="mode", to=to, text=line, sub=sub, **(dict(here=True) if to in ("hold", "practice") and getattr(self.ears, "model", None) else {}))      # here: this PC hears "I'm back", so nobody else has to listen
         self.loud = 0.0 if was in ("dictate", "count", "hold", "practice") else self.loud      # the voice service heard none of that, and is not deaf
-        with self.lane:                 # none of these words is a request
-            self.since, self.taken, self.kept, self.owed, self.piece, self.claim, self.trying = [], len(self.turn), "", 0.0, ("", 0.0), None, ""
-            self.phrase, self.began = len(self.turn), None
-            self.no_head()
         try:
             self.voice.know(dict(hush="The user wants quiet. Pass on requests as always, but say nothing at all until they say you can talk again.",
                                  hold="The user is talking to somebody else now. Say nothing and pass nothing on until told that they are back.",
@@ -2133,7 +2140,7 @@ class Session:
                 self.sooner(data["text"], data["final"], revision)
             except Exception as e:              # it is only a head start
                 self.survive("sooner", e)
-            if data["final"]:
+            if data["final"] and self.current_transcript(revision):
                 said = self.without(data["text"])
                 self.better(said)
                 if said and whole and self.caught <= before:
@@ -2185,6 +2192,8 @@ class Session:
             self.cut_short(data)
         elif kind == "handoff":
             with self.lane:
+                if self.queued_part and not self.part_matches(data["text"]):
+                    self.cancel_part()          # a revised handoff can precede the final transcript
                 if self.waits_too(data):
                     return
                 if self.trying:             # it is being tried this very moment; what came of it decides
@@ -2449,38 +2458,84 @@ class Session:
         kept = "(not kept)" if private else text
         self.log("here", text=kept, best=best, **details)
         return kept
+
+    def cancel_part(self, b=None):
+        """Under lane, withdraw only the unstarted part. Anything done belongs to the whole request."""
+        b = b or self.begun
+        if b:
+            b.held, b.next = True, None
+            if self.queued_part and self.queued_part.of is b:
+                self.queued_part = None
+                if b.busy:
+                    self.cancelled_part, b.busy = b, False
+                    b.parts = b.parts[:-1]
+
+    def part_matches(self, text):
+        # Compare whole clauses, not a run of words at the front. A name
+        # can grow, and a dot in an address can change the destination.
+        if tongue.code != "en":
+            text = tongue.tidy(text)
+        if len(text) > begun.LONG or begun.doubt(text):
+            return False
+        pieces, at = begun.cut(text)
+        prefix = [piece for piece, _ in pieces]
+        if self.part_final:
+            prefix.append(text[at:])
+        parts = self.queued_part.of.parts
+        return len(prefix) >= len(parts) and all(words.clean(p.text) == words.clean(piece) and reflex.spelled(p.text) == reflex.spelled(piece)
+                                                 for p, piece in zip(parts, prefix))
+
+    def update_parts(self, text, revision, final=False):
+        b = self.begun
+        if self.part_revision and revision[0] != self.part_revision[0]:
+            self.cancel_part()
+        self.part_revision, self.part_final = revision, final
+        b.hears(text)
+        if self.queued_part and not self.part_matches(text):
+            self.cancel_part()
+        if final:                               # no more parts, even on an exact match
+            b.held, b.next = True, None
+        return b.next
+
     def sooner(self, text, final, revision):
         """"Open Notepad, open Spotify, and then write my list": Notepad can be there before he is done saying it. See begun.py for which parts, and when one is over.
         Only the live voice writes his words down while he talks. This PC's own ears and the speech services have a phrase when he pauses, and then here() is as fast."""
-        if not self.current_transcript(revision):
-            return
-        b, key = self.begun, (self.turns - final, self.taken)
-        if final:                               # what he asked for is on its way now, with all of it
-            if b and b.key[0] == key[0]:
-                b.hears(words.tail(text, len(words.clean(text)) - b.key[1]))
-                b.held, b.next = True, None
-                if b.busy and begun.stops(text)[1]:
-                    self.stop(revision=revision)
-            return
-        if self.alone or self.state != "live" or (far := getattr(self.ears, "far", None)) and not far.failed:
-            return
         with self.lane:
-            if b and b.key != key and b.parts and not b.over:
-                b.held = True                   # some of these words are done with, or this is the next thing he says: first comes what has begun
+            if not self.current_transcript(revision):
                 return
-            if not b or b.key != key:
-                b = self.begun = begun.Begun(key)
-                b.held = bool(self.kept or self.since and time.perf_counter() - self.closed < AGAIN + 1)       # these go on with what he said before
-            b.held = b.held or bool(self.mode or self.active or self.pending or self.trying or self.head or self.claim or self.speaking or self.his_part()) or not (b.busy or self.jobs.empty())
-            text = words.tail(text, len(self.turn) - self.taken)
-            if b.hears(text) and not b.busy:
-                if self.host.doing(text) or self.routine() or self.played(text):
-                    b.held = True
-                else:
-                    self.jobs.put((self.epoch, "", self.recent[-8:], b.begins()))
-        if b.busy and begun.stops(text)[1]:     # as in hear(): freeze first, it may still become "stop the music"
+            b, key = self.begun, (self.turns - final, self.taken)
+            if final:                           # hear() has reset taken for the next turn
+                if not b or b.key[0] != key[0]:
+                    self.cancel_part()
+                    return
+                self.update_parts(words.tail(text, len(words.clean(text)) - b.key[1]), revision, final=True)
+            else:
+                if self.alone or self.state != "live" or (far := getattr(self.ears, "far", None)) and not far.failed:
+                    self.cancel_part()
+                    return
+                if b and b.key != key and b.parts and not b.over:
+                    self.cancel_part()          # another request owns these words
+                    return
+                if not b or b.key != key:
+                    b = self.begun = begun.Begun(key)
+                    self.queued_part = self.cancelled_part = self.part_revision = None
+                    b.held = bool(self.kept or self.since and time.perf_counter() - self.closed < AGAIN + 1)       # these go on with what he said before
+                if self.mode or self.active or self.pending or self.trying or self.head or self.claim or self.speaking or self.his_part() or not (b.busy or self.jobs.empty()):
+                    self.cancel_part()
+                text = words.tail(text, len(self.turn) - self.taken)
+                if self.update_parts(text, revision) and not b.busy:
+                    if self.host.doing(text) or self.routine() or self.played(text):
+                        b.held = True
+                    else:
+                        self.queued_part = b.begins()
+                        self.jobs.put((self.epoch, "", self.recent[-8:], self.queued_part))
+        if (b.busy or self.cancelled_part is b) and begun.stops(text)[1]:
+            if final:
+                self.stop(revision=revision)
+                return
+            # As in hear(): freeze first, it may still become "stop the music".
             with self.showing:
-                if not self.current_transcript(revision) or self.begun is not b or not b.busy:
+                if not self.current_transcript(revision) or self.begun is not b or not (b.busy or self.cancelled_part is b):
                     return
                 self.terppilot.hold("transcript", "unfinished stop", timeout=3)
 
@@ -2488,7 +2543,7 @@ class Session:
                 # "stop" can become "stop the music" and then "stop" again.
                 # Only the latest pause owns the hold, even with identical text.
                 try:
-                    if self.begun is b and b.busy and b.text == text:
+                    if self.begun is b and (b.busy or self.cancelled_part is b) and b.text == text:
                         self.stop(revision=revision)
                 finally:
                     self.release_transcript(revision)
@@ -2500,36 +2555,66 @@ class Session:
     def part(self):
         """What is being done right now although he is still talking, if anything."""
         b = self.begun
-        return b.parts[-1].text if b and b.busy else ""
+        parts = b and b.parts                  # cancellation replaces the list under lane
+        return parts[-1].text if parts and b.busy else ""
+
+    def ready_part(self, epoch, part, *, start=False):
+        b = part.of
+        with self.lane:
+            if self.queued_part is not part:
+                return False
+            owner = (b.key[0] + 1, 0) if self.part_final else b.key
+            if self.part_matches(b.text):
+                # A new transcript is published before hear() reaches sooner().
+                # Commit the start under that same short lock, never across I/O.
+                with self.showing:
+                    if (self.current_transcript(self.part_revision) and b is self.begun and not b.over and epoch == self.epoch and self.state == "live"
+                            and not (self.mode or self.pending or self.alone) and owner == (self.turns, self.taken)):
+                        if start:
+                            self.queued_part = None
+                        return True
+            self.cancel_part(b)
+            return False
 
     def first_parts(self, epoch, talk, part):
         """One finished part after the other, until he is done talking or something is in doubt. The bar shows each as it is done; the rest of it comes with the whole request, see carry_out."""
-        b, past = part.of, undo.past(self.host)
-        if len(b.parts) == 1:                   # from here on it is one request
-            b.earlier = getattr(past, "last", 0)
-            deck.left.clear()
-            deck.over[:] = None, []
-        while part:
+        b = part.of
+        while part and self.ready_part(epoch, part):
             r = page = None
+            started = False
             try:
-                if epoch == self.epoch and self.state == "live":
-                    self.terppilot.gone = lambda: epoch != self.epoch
-                    sent.BOOK.begin("")
-                    page = self.desktop.current()
-                    r = self.terppilot.run(part.text, page, 8, self.desktop, self.planner_talk(talk), "part", begun=b)
+                self.terppilot.gone = lambda: epoch != self.epoch
+                page = self.desktop.current()
+                context = self.planner_talk(talk)
+                if len(b.parts) == 1:           # from here on it is one request
+                    b.earlier = getattr(undo.past(self.host), "last", 0)
+                    deck.left.clear()
+                    deck.over[:] = None, []
+                sent.BOOK.begin("")
+                started = self.ready_part(epoch, part, start=True)
+                if not started:
+                    break
+                r = self.terppilot.run(part.text, page, 8, self.desktop, context, "part", begun=b)
             except (pc.Trouble, Stop) as e:
                 self.log("note", text=f"a first part: {plain.failed(e)}"[:300])
             except Exception as e:
                 sent.BOOK.note("fault", dict(error=e))
                 self.log("note", text=f"a first part broke off: {e!r}"[:300])
-            part.ends(r, self.terppilot)
-            b.front = b.front or str(getattr(page, "title", "") or "")[:80]
-            self.log("begun", text=part.text, done=part.done, ms=round(1000 * (time.perf_counter() - part.at)))
+            front = str(getattr(page, "title", "") or "")[:80]
             with self.lane:
-                more = b.next and not b.held and epoch == self.epoch and self.jobs.empty() and not self.pending
+                if not started:                 # the look failed, possibly after another request took over
+                    self.cancel_part(b)
+                    break
+                part.ends(r, self.terppilot)
+                b.front = b.front or front
+                finished = part
+                more = b is self.begun and b.next and not b.held and epoch == self.epoch and self.jobs.empty() and not self.pending
                 b.busy = bool(more)
                 part = b.begins() if more else None
-        if epoch != self.epoch:
+                if part:
+                    self.queued_part = part
+            self.log("begun", text=finished.text, done=finished.done, ms=round(1000 * (time.perf_counter() - finished.at)))
+        if epoch != self.epoch and b.parts:
             self.let_go(b, "stopped")
 
     def takes(self, goal, early):
@@ -5291,6 +5376,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
+            cut = self.speech_cut, self.transcript_revision
             self.usual.clear()
             self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
@@ -5302,6 +5388,7 @@ class Session:
             self.wake.hang_up()
         if feed := getattr(getattr(self, "ears", None), "feed", None):
             feed(None)
+        return cut
 
     def forget_chess(self, since=0):
         """A result already in flight must not restore a forgotten report."""
@@ -5336,8 +5423,10 @@ class Session:
         front = self.in_front()                 # asked before his voice is quiet: that counts as well
         handoff = not quiet and said and self.active and words.is_stop(said) and addressed.wake_target(self.active)
         everybody = everybody or bool(said) and self.means_all(said, front)
+        cut = None
         if not quiet:                           # finish() already did this when the microphone closed
-            if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
+            cut = self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision)
+            if cut is False:
                 return
         addressed.clear(self)
         self._stop_doubt = None
@@ -5357,6 +5446,18 @@ class Session:
             with self.jobs.mutex:                   # his requests that have not begun. Not what is only read ahead, another program's, or what started by itself
                 lined = self.taking_request() or any(j[0] == self.epoch and (j[1] or getattr(j[3], "text", "")) and not getattr(j[3], "waits", False) and not isinstance(j[3], outside.Job) for j in self.jobs.queue)
             self.epoch += 1             # invalidate work in flight before accepting another job
+            if (b := self.begun) and (self.queued_part or self.cancelled_part is b):
+                self.cancel_part()
+                # hear() may already have replaced the whole clause, even
+                # moved it to since, before sooner() gets the new words.
+                span = words.clean(self.raw)[b.key[1]:]
+                with self.showing:
+                    if self.current_transcript(cut):
+                        if b.key == (self.turns, self.taken):
+                            self.taken = self.phrase = len(self.turn)
+                        elif self.turns == b.key[0] + 1 and not self.turn and span and self.since[-len(span):] == span:
+                            self.since, self.kept = self.since[:-len(span)], ""
+                self.cancelled_part = None
             if not quiet:
                 self.chess_report = ""
             if self.alone or not quiet:
