@@ -139,7 +139,7 @@ def left_out(step, goal, pieces):
         return False
     if len(pieces) > 1:
         return True
-    if step.get("act") in ("each", "build"):
-        return False                        # the part understood all the steps together
+    if step.get("act") in ("each", "build") or getattr(step, "kind", "") == "changes":
+        return False                        # the part understood all of it together, as "which one finished and what changed?"
     # A time on a single calendar entry belongs to it.
     return shortcuts(goal, [goal]) != [goal] or step["do"] != "event" and qualified(goal)
