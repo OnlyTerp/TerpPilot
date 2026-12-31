@@ -6319,6 +6319,11 @@ class TerpPilot:
                         # Never start a second watcher or run a step after it.
                         ending = dict(do="look", wait=True)
                         continue
+                    # The planner may name the editor, never the replacement file. Only his own edit order goes through the usual checked step.
+                    if (step.get("do") == "set" and not (self.guest or step.get("add") or self.by_hand or self.steps)
+                            and openfile.fits(self.window) and (box := self.window.rows.get(step.get("id"))) and box.get("focused")
+                            and codetyped.code(self.window, box) and deskwork.intent("code.exe", goal) == "edit"):
+                        step = dict(do="openfile")
                     if mode and (reason := horizon.remit(mode, goal, step)):
                         raise Hint(reason)
                     if (mode == "sessions" and self.session_incomplete and step.get("do") == "agent"
