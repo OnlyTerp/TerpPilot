@@ -499,7 +499,7 @@ class Engine(gameparts.Parts):
 {"do":"engine","act":"open","name":"player script","line":20}  files only, NOT nodes. Opening a scene switches away from the current one. "act":"read" reads a named .gd or .tscn without switching. "act":"find" locates a file; "act":"uses" lists references
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
-{"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
+{"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. upon:"Table" instead of ground: on top of that node. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
 After Blender export selection for a level use {"do":"engine","act":"place_model"} alone. It uses his words and the checked model for the size, neighbour, count, collision and walk on W, then saves the level. Tell him the resulting size and whether it's solid. Not for a file-only export.
 Files for animate, when, set stream or a model may still lie in his folders or be marked in File Explorer: give the exact file name, a copy goes into the project by itself. No import step before.
 {"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  (fps as he said it, else leave it out and tell him the speed) cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
@@ -638,14 +638,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def scan(self, text, window):
         """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
-        if getattr(window, "hasty", False) or len(text.split()) < 8 or not made.OUTSIDE.search(text):
+        if getattr(window, "hasty", False) or len(text.split()) < 8 or not (made.OUTSIDE.search(text) or made.GAME.search(text)):
             return
         try:
             e = self.near(window) if window is not None else None
             look = e.ask("look", .5) if e and e.engine == "godot" and e.ready() else None
         except (Trouble, OSError):
             look = None
-        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [])
+        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None, goal=text)
 
     def local(self, e, some):
         """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
@@ -793,6 +793,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if step.get("act") in ("edit", "repair"):
             return self.edit(e, window, repair=step["act"] == "repair")
         some = step["steps"] if step.get("act") == "each" else [step]
+        for s in some:                          # the planner mixes the two up: "of" is the node for these, and "on" for a value of it
+            if s.get("act") in ("select", "remove", "copy", "rename", "move", "size") and s.get("on") and not s.get("of"):
+                s["of"] = s.pop("on")
         if e.engine == "godot" and step.get("act") in ("set", "get") and not step.get("file"):
             order = getattr(self.host, "order", "") or self.host.asked
             request = say.steps(order) if order and len(order) <= 400 else None
@@ -838,8 +841,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             e = self.now or e
         back = outcome.together(out, self.PROOF)
         step["came"] = str(back)
+        act = some[-1].get("act")
+        if e.engine == "godot" and self.it and self.it[0] != NEW and act in ("add", "animate", "when", "set", "size", "move"):
+            self.job().last = self.it[0], {"add": str(some[-1].get("kind") or ""), "animate": "AnimatedSprite2D", "when": "AudioStreamPlayer"}.get(act, self.sort)
         return back
 
+    sort = ""                                   # what kind of node the last change was about
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
 
@@ -1280,7 +1287,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if move or s["act"] == "size":
                 s.update(on=s["of"], of="position" if move else "scale")
             hits = self.place(e, s, look)
-            self.it = [n["path"] for n, _, _ in hits]
+            self.it, self.sort = [n["path"] for n, _, _ in hits], hits[0][0].get("kind", "") if hits else ""
             for n, p, part in hits:
                 path, prop = n["path"], p["name"]
                 key = (path, prop)
@@ -1395,12 +1402,24 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             told.append(self.do_save(e, {}))
             if look.get("playing") == look["scene"]:
                 told.append(self.do_run(e, dict(current=True)))
-        return " ".join(told) + self.taken_in()
+        return " ".join(told) + self.feet(e, {path for path, prop in details if prop in ("position", "scale", "size")}) + self.taken_in()
 
     def do_set(self, e, s):
         return self.saved(e, s) if s.get("file") else self.change(e, [s])
 
-    do_size = do_move = do_set
+    def do_size(self, e, s):
+        """A model that stands on the floor stays on it when it gets another size."""
+        if not s.get("stands"):
+            return self.change(e, [s])
+        was = e.ask("settle", node=s["of"], size={}, ground=False, beside="", position=None)
+        said = self.change(e, [s])
+        if not was.get("box"):
+            return said
+        now = e.ask("settle", node=s["of"], size={}, ground=abs(was["box"][1]) < .02, beside="", position=None)
+        self.keep(e, now, "its place")
+        return f"{s['of'].rsplit('/', 1)[-1]} is {figure(round(now['box'][4], 2))} m tall now, it was {figure(round(was['box'][4], 2))}."
+
+    do_move = do_set
 
     def do_get(self, e, s):
         if s.get("file"):
@@ -1530,7 +1549,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         self.it = d["made"]
         self.keep(e, d, "the animated sprite")
         self.changed(e, look)
-        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation)
+        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation, own=not into or before.get(into["path"], {}).get("own", False))
+        note += self.elsewhere(e, path, before) if alone else ""
         self.job().used(path)
         which = f", frames {', '.join(map(str, order_))}" if order_ else f", from frame {first}" if first > 1 else ""
         return f"{'Put' if into else 'Added'} {self.it[0]} with {count} frames of {animation}{which}{', forward and back' if reverse else ''} at {fps:g} fps, {'looping' if loop else 'once'}, {'set to autoplay' if not into or alone or into.get('frames') == 0 else 'beside the one that plays there'}." + ("" if s.get("fps") and s["fps"] in gameparts.said_numbers(self.words_()) else f" He named no speed: tell him that it is {fps:g} frames a second.") + note + self.taken_in()
@@ -1544,6 +1564,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not look["nodes"]:
             raise Trouble("no scene is open to put it in")
         plans = [self.plan_add(e, s, look, initial) for s in steps]
+        for s, (request, _, _) in zip(steps, plans, strict=True):
+            self.spot(s, look, request["scene"] or "")
         if len(plans) == 1:
             d = e.ask("add", **plans[0][0])
             groups = [d]
@@ -1575,11 +1597,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if len(plans) == 1 and group.get("uid"):
                     row.update(editor=(e.pid, str(e.folder)), uid=group["uid"], step=d["step"], history=d["history"])
                     self.recent_model = row
-            elif len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
+            elif len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("upon") or s.get("size")):
                 try:
-                    b = self.settle(e, group["made"][0], s)
+                    b = self.settle(e, group["made"][0], {**s, "ground": True} if self.stands(s, request["scene"], group["made"][0], look) else s)
                 except Trouble as why:
-                    if any(s.get(k) for k in ("ground", "beside", "size", "position")):
+                    if any(s.get(k) for k in ("ground", "beside", "upon", "size", "position")):
                         raise Trouble(f"{group['made'][0]} is in the scene now, but its place is not done: {why}")
                     b = {}                      # an older helper cannot measure, and nothing about its place was asked
                 self.keep(e, b, "its place")
@@ -1589,6 +1611,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     self.job().note("node", group["made"][0], size=f"{figure(round(y, 3))} m tall, {figure(round(x, 3))} wide, {figure(round(z, 3))} deep")
                     if b.get("near"):
                         note += f" It stands beside {b['near']}."
+                    if b.get("upon"):
+                        note += f" It stands on top of {b['upon']}."
             names = listed(p.rsplit("/", 1)[-1] for p in group["made"])
             settings = ", ".join(f"{flat(k)}: {figure(v)}" for k, v in group.get("values", {}).items())
             told.append(f"Added {names}{place}" + (f" ({settings})" if settings else "") + f".{note}")

@@ -85,7 +85,7 @@ assert addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall a
 assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="Loot")
 host.order = "Make a gold copy 90 cm tall, actually red and 50 cm tall, and export the GLB for Godot in Loot."
 for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb in Loot",
-                 "export a red copy 0.5 meters tall as glb in Other", "export a red copy 5 meters tall as glb in Loot",
+                 "export a red copy 5 meters tall as glb in Loot",
                  "export a gold copy 0.5 meters tall as glb in Loot", "export a red copy 50 cm tall as glb in ../Loot"):
     count = len(seen)
     try:
@@ -94,6 +94,17 @@ for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb 
         assert len(seen) == count
     else:
         raise AssertionError(sentence)
+addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall as glb in Other"), window)
+assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="")          # a folder he never named is left out
+host.order = "Put the soldier into the Godot scene, about two meters tall, and paint it bright red. Actually, make it one and a half metres tall instead, and paint it dark green rather than red."
+addon.serve(dict(do="blender", words="export a dark green copy of Soldier 1.5 meters tall as glb"), window)
+assert (seen[-1]["value"], seen[-1]["color"], seen[-1]["name"]) == (1.5, "dark green", "Soldier")
+for old in ("export a dark green copy of Soldier 2 meters tall as glb", "export a bright red copy of Soldier 1.5 meters tall as glb"):
+    try:
+        addon.serve(dict(do="blender", words=old), window)
+    except RuntimeError:
+        continue
+    raise AssertionError(old)
 host.order = 'Give these two rocks a dark slate finish and export them as GLB.'
 count = len(seen)
 try:

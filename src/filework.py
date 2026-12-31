@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import door
+import made
 import native
 import outcome
 import privacy
@@ -526,6 +527,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
+        if why := made.past_blender(self.host, argv, code) if Path(argv[0]).stem.casefold().startswith("blender") else "":
+            raise Trouble(why)
         card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
         what = f"Run {shown[:120]} in {folder.name}{warning}"
         if not (self.host.approve(what, card) if len(card) < 5800 else self.host.approve(what, card, many=card.split("\n"))):          # a card for one thing ends after 6000 letters, a list goes on

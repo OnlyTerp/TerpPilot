@@ -25,6 +25,8 @@ def cut(text):
 
 
 COMMON = set("main root floor ground level world scene label button timer table music sound sounds audio node stage camera light sprite player props items menu title text back home start game area body wall door".split()) - {"player"}
+away = False                        # is another program in front, such as Blender or a folder, while his one game editor stands behind it
+asked = ""                          # for which order that was looked up
 scene = set()                       # the names in the scene that is open in his game editor, each as its words. Engine keeps them, and they are only compared with
 
 
@@ -32,17 +34,31 @@ def crosses(goal):
     """Does this bring something of his into a game? Such a job is told the steps of the editor in whatever window it stands.
     "Use the bounce sound for when the Hero jumps" names no game, but Hero stands in the scene that is open."""
     goal = str(goal or "")
-    return bool(OUTSIDE.search(goal) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
+    return bool((away or OUTSIDE.search(goal)) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
 
 
-def opened(names):
-    """The scene that is open now, by the names of its nodes. Everyday words among them say nothing."""
-    global scene
+MIND = re.compile(r"(?i)\W*(?:oh |ah |hm+ |um+ |and |but )?(?:actually|no\b|wait|sorry|hold on|scratch that|on second thoughts?|make (?:it|that|the)|let['\u2019]?s make|instead|rather|change (?:it|that))\b")
+
+
+def corrects(goal, more):
+    """He went on while such a job runs, "Actually, make it 1.5 metres tall": that is his order now, as what he said first is.
+    What cannot be taken back is asked about, as words.adds has it."""
+    import words
+    return bool(MIND.match(more)) and not words.DEED.search(more) and crosses(goal)
+
+
+def opened(names, other=False, goal=""):
+    """The scene that is open now, by the names of its nodes. Everyday words among them say nothing. other: he is in another program."""
+    global scene, away, asked
+    asked = goal
+    away = other and bool(names)
     scene = {frozenset(w) for n in names if (w := [x for x in cut(n) if not x.isdigit()]) and not set(w) <= COMMON and len("".join(w)) > 3}
 
 
 class Made(list):
     """The things of one job, in the order in which they came."""
+    sent = False                        # was the planner sent from a script to the step of Blender already
+    last = None                         # the node the last change was about, and its kind
     unsaved = ""                        # the scene that was changed and not saved since
     summary = ""                        # a measured result from a part, after a verified save
 
@@ -90,9 +106,48 @@ def of(pilot):
     return pilot.made
 
 
-def begin(pilot, goes_on):
+class Before:
+    """The last thing the job before this one did: what "that" is when he says "that looks too big"."""
+    def __init__(self, step, node, kind):
+        self.do, self.node, self.kind = step.get("do"), node, kind
+        self.words = str(step.get("words") or "")
+        self.at = time.monotonic()
+        self.brief = " ".join(str(step.get("came") or {k: v for k, v in step.items() if k in ("do", "act", "words", "of", "on", "to", "name", "kind", "value", "text")}).split())[:300]
+
+
+LOOKS_ONLY = {"look", "scroll", "more", "peek", "window", "tab", "say", "plan", "sys", "web", "undo"}
+KEEPS_ONLY = {"save", "run", "stop", "get", "find", "list", "read", "uses", "layers", "error", "selected"}
+
+
+def over(pilot):
+    """A new request begins, and the steps of the one before are still there. One that only looked, asked or saved leaves "that" as it was."""
+    if pilot.guest:
+        return
+    did = [s for s in getattr(pilot, "steps", None) or () if s.get("do") not in LOOKS_ONLY and s.get("act") not in KEEPS_ONLY and not re.match(r"(?i)\s*(?:list|check)\b", str(s.get("words") or ""))]
+    if did:
+        last = getattr(of(pilot), "last", None) if did[-1].get("do") == "engine" else None
+        pilot.lastly = Before(did[-1], *(last or ("", "")))
+
+
+def before(pilot):
+    was = getattr(pilot, "lastly", None)
+    return was if was and time.monotonic() - was.at < 900 and not pilot.guest else None
+
+
+def begin(pilot, goes_on, goal="", window=None):
     if not goes_on or not isinstance(getattr(pilot, "made", None), Made):
         pilot.made = Made()
+    engine = (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("engine")
+    if goal and asked != goal and not pilot.guest and hasattr(engine, "scan"):       # another part had the first word on it, and then nobody has looked
+        engine.scan(goal, window)
+
+
+def meant(pilot, step):
+    """Our Blender half makes a file for a game only if he wants one. "Put it in the arena" says so just where an arena stands in the open scene, and Blender cannot know that.
+    The planner cannot claim it by itself."""
+    if step.get("do") == "blender" and isinstance(said := step.get("words"), str) and re.match(r"(?i)\s*export\b.*\bcopy\b.*\bas glb\b", said):
+        bare = re.sub(r"(?i) for godot\b", "", said)
+        step["words"] = re.sub(r"(?i)\bas glb\b", "as glb for godot", bare, count=1) if not pilot.guest and crosses(getattr(pilot, "goal", "")) else bare
 
 
 def heard(pilot, step, back):
@@ -119,13 +174,21 @@ def told(pilot):
     """For the planner, with every question of the job."""
     some = of(pilot)
     if not some:
-        return ""
+        import taste
+        return taste.planner(getattr(pilot, "goal", ""), (was := before(pilot)) and was.brief) if not pilot.steps else ""
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
     loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")
     tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and crosses(getattr(pilot, "goal", "")) else ""
     if loose and any(x.get("model") == "Godot" and not x["used"] for x in some):
         tip = ' For placement in his level use {"do":"engine","act":"place_model"} with no other arguments; it saves too.'
     return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + tip + (f" {some.unsaved} is not saved." if some.unsaved else "")
+
+
+def blind(pilot):
+    """Was all of it done inside Godot or Blender? Their windows draw themselves and show no text, so a check of what stands there can never hold. What the program answered is the proof."""
+    app = str(getattr(pilot.window, "app", "") or "").casefold()
+    did = [s["do"] for s in pilot.steps if s["do"] not in ("look", "scroll", "more", "peek", "window", "sys")]
+    return bool(did) and all(x in PROVEN for x in did) and app.startswith(("godot", "blender"))
 
 
 def missing(ending, pilot, sent_on):
@@ -145,6 +208,32 @@ def missing(ending, pilot, sent_on):
     return ""
 
 
+def blender_open(host):
+    """Does his Blender stand open, with our half reachable? Then what he sees there counts, not the file on the disk."""
+    if "blender" not in (getattr(host, "addons", None) or {}):
+        return False
+    try:
+        return any(str(x.get("app_name", "")).casefold() == "blender.exe" for x in host.desktop.windows())
+    except Exception:
+        return False
+
+
+def past_blender(host, args, script):
+    """Why this script for Blender without a window does not run in a job over two programs, or nothing. It would read the file on the disk, which may be older than what he sees,
+    and one that saves writes over the file he has open. The first try is sent to the step for it; what that step cannot do may still go by script."""
+    pilot = host.terppilot
+    if not any(str(a).startswith("--python") for a in args) or not crosses(getattr(pilot, "goal", "")) or not blender_open(host):
+        return ""
+    if re.search(r"\bsave(?:_as)?_mainfile\b", script):
+        return "that script writes over the file he has open in Blender. A copy is enough: " + COPY
+    some = of(pilot)
+    if not some.sent:
+        some.sent = True
+        return "Blender is open, and what counts is there. " + COPY
+    return ""
+
+
+COPY = 'with its window in front {"do":"blender","words":"export a green copy of NAME 1.5 meters tall as glb"}, colour and size as he said them'
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 
 

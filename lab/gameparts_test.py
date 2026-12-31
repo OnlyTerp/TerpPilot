@@ -89,6 +89,55 @@ class Names(Case):
         self.assertEqual(self.why("Put the boing sound into the game on the speaker", "Player/Voice"), "")
         self.assertIn("left alone", self.why("Put the model into the game under the lantern. Don't touch the player.", "Player"))
 
+    def test_a_node_of_the_open_scene_tells_that_it_is_about_the_game(self):
+        self.addCleanup(made.opened, [])
+        said = "Use the bounce sound I just marked for when the Hero jumps"
+        self.assertFalse(made.crosses(said))
+        made.opened(["Main", "Hero", "Table"])
+        self.assertTrue(made.crosses(said))
+        self.assertFalse(made.crosses("Put the files for the table on my desktop"))
+        made.opened(["Main"], other=True)
+        self.assertTrue(made.crosses("Make the teapot cream and put it on the floor in the scene"))          # Blender is in front
+        self.assertFalse(made.crosses("Make the teapot cream"))
+
+    def test_a_model_stands_on_the_floor_by_itself(self):
+        look = dict(nodes=[dict(path=".", kind="Node3D"), dict(path="World", kind="Node3D"), dict(path="Hero", kind="CharacterBody3D"), dict(path="Hero/Hand", kind="Node3D")])
+        part = Fake(words_=lambda: "Put the barrel from Blender into the level")
+        on = lambda path, scene="res://models/Barrel-1.glb", **s: gameparts.Parts.stands(part, s, scene, path, look)
+        self.assertTrue(on("Barrel") and on("World/Barrel") and on("World/Barrel", beside="Hero"))
+        self.assertFalse(on("Hero/Hand/Barrel") or on("Hero/Barrel") or on("Barrel", position=[0, 3, 0]) or on("Barrel", ground=False) or on("Barrel", "res://coin.tscn"))
+        part.words_ = lambda: "Hang the lantern from the ceiling in the level"
+        self.assertFalse(on("Lantern"))
+
+    def test_the_place_is_checked_before_anything_is_added(self):
+        job = made.Made()
+        job.note("file", "Skep-1.glb", size="0.9 metres tall, 0.7 wide, 0.7 deep")
+        part = Fake(job=lambda: job, sizes_said=lambda: [1.5], which=lambda name, look: dict(path=name))
+        spot = lambda s, scene="res://models/Skep-1.glb": gameparts.Parts.spot(part, s, {}, scene)
+        self.assertEqual(spot(dict(size=dict(height=1.5), upon="Table")), (dict(height=1.5), "", "Table", None))
+        step = dict(size=dict(height=.9))
+        self.assertEqual(spot(step)[0], {})          # that is how big it is anyway
+        self.assertNotIn("size", step)
+        with self.assertRaisesRegex(Trouble, "nothing was added"):
+            spot(dict(size=dict(height=2)))
+
+    def test_only_terppilot_says_that_a_copy_is_for_the_game(self):
+        self.addCleanup(made.opened, [])
+        pilot = Fake(guest=None, goal="The big saguaro in my Blender file, I want that standing in the arena as my cactus")
+        words = lambda said: (step := dict(do="blender", words=said), made.meant(pilot, step))[0]["words"]
+        self.assertEqual(words("export a copy of Saguaro as glb for godot in Props"), "export a copy of Saguaro as glb in Props")
+        made.opened(["Arena", "Cactus"])
+        self.assertEqual(words("export a copy of Saguaro as glb in Props"), "export a copy of Saguaro as glb for godot in Props")
+        self.assertEqual(spoken.parse(words("export a copy of Saguaro as glb in Props"))["folder"], "Props")
+
+    def test_a_change_of_mind_belongs_to_the_order(self):
+        first = "Put the soldier from Blender into the Godot scene, two metres tall."
+        for more in (" Actually, make it three metres tall", " no wait, three metres", " Make it green instead"):
+            self.assertTrue(made.corrects(first + more, more), more)
+        self.assertFalse(made.corrects(first + " Actually, delete the soldier", " Actually, delete the soldier"))          # that is asked about
+        self.assertFalse(made.corrects(first + " What time is it?", " What time is it?"))
+        self.assertFalse(made.corrects("Write Tom that I am late. Actually, delete the mail", " Actually, delete the mail"))
+
     def test_an_order_inside_the_editor_alone_is_as_before(self):
         self.assertEqual(self.why("Move it left", "Lantern"), "")
 
@@ -269,6 +318,27 @@ class Copies(unittest.TestCase):
         self.assertEqual(spoken.parse("export a copy of Crate as glb")["value"], 0)
         self.assertEqual(spoken.parse("export a blue copy 1.5 meters tall as glb in Props"), dict(action="gamecopy", color="blue", value=1.5, folder="Props"))
         self.assertIsNone(spoken.parse("export a sparkling copy of Crate as glb"))
+        self.assertEqual(spoken.parse("export a bronze #8a6a3a copy of Idol 2.4 meters tall as glb")["rgb"], spoken.shade("#8a6a3a"))
+        self.assertIsNone(spoken.parse("make this a silver spoon"))              # his own words go through this as well
+        self.assertIsNone(spoken.parse("make it slow"))
+
+    def test_sizes_as_people_say_them(self):
+        for said in ("make the vase about one and a half metres tall in the game", "the vase into the scene, 150 centimeters", "the vase into the scene, one point five meters high"):
+            with self.subTest(said=said):
+                spoken.check_copy(said, spoken.parse("export a copy of Vase about 1.5 meters tall as glb"))
+        spoken.check_copy("the vase into the scene, 2 metres tall. Actually 1.5 metres instead of 2 metres", spoken.parse("export a copy of Vase 1.5 meters tall as glb"))
+        third = "Drop the bird from Blender into the zoo scene, half the size. Actually, a third of the Blender size, and a darker bronze"
+        for words in ("0.333 times its size", "a third of its size"):
+            command = spoken.parse(f"export a dark bronze copy of Bird {words} as glb")
+            spoken.check_copy(third, command)
+            self.assertAlmostEqual(command["times"], 1 / 3, delta=.001)
+        with self.assertRaises(RuntimeError):
+            spoken.check_copy(third, spoken.parse("export a copy of Bird 0.4 times its size as glb"))
+        r, g, b = spoken.shade("pale sandy")
+        self.assertTrue(.95 > r > g > b > .3, (r, g, b))         # and not white
+        spoken.check_copy("the teapot into the scene, about a third of a metre tall", spoken.parse("export a copy of Teapot a third of a metre tall as glb"))
+        late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
+        self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
 
     def test_only_his_size_and_his_last_colour(self):
         order = "Put the sea rock into the game, tan, no, dark slate, and 90 centimeters wide"
