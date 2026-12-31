@@ -488,7 +488,7 @@ class Reading:
         label = rf'(?:{re.escape(plain(name))}|{re.escape(plain(spaced))})'
         target = rf'(?:{label}(?: {kind})?|{kind} (?:(?:called|named) )?{label})'
         if selected:
-            target = rf'(?:{target}|(?:this|that|selected|picked|highlighted) {kind})'
+            target = rf'(?:(?:this|that|selected|picked|highlighted) (?:{target}|{kind})|{target})'
         text = re.sub(rf'\b(?:(?:{where}) (?:the )?)?{target}\b', '', text, count=1)
         extra = re.search(rf'\b({where})\b(?: the)?(?: (\w+))?', text)
         return text, (extra[2] or extra[1]) if extra else None

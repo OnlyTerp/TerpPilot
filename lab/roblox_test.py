@@ -1325,6 +1325,13 @@ class World(Ground):
                 self.assertEqual(self.run.state(), {k: dict(p, anchor=True) if p["path"].startswith("Workspace.City.") and p["kind"] == "Part" else p for k, p in before.items()})
                 self.undone(before)
 
+    def test_the_selected_district_can_also_be_named(self):
+        before = self.open(sel="district")
+        words = "Anchor this district City"
+        self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.assertEqual(self.run.state(), {k: dict(p, anchor=True) if p["path"].startswith("Workspace.City.") and p["kind"] == "Part" else p for k, p in before.items()})
+        self.undone(before)
+
     def test_a_nested_panel_is_not_the_whole_menu(self):
         before = self.open(sel="button", list=True)
         words = "Make the buttons in the panel in Shop match the selected one"
