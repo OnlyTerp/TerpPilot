@@ -87,6 +87,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Press Talk after a long call. TerpPilot looks back only at the end of the conversation, without making you wait while it reads the whole call. Your saved history stays as it was.
 - A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
 - Before saying a button is missing, TerpPilot looks beyond the visible part of the window and puts a list it moved back where it was.
 - In an open Impress presentation, try this: "Add a slide called Next steps at the end, then export the whole deck as Review.pdf in Documents." Not yet tried in PowerPoint.

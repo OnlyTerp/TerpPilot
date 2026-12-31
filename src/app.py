@@ -1270,13 +1270,21 @@ class Session:
 
     def earlier(self):
         """The end of the last call, so a new one does not start from nothing."""
+        left = 256 * 1024            # Talk waits for this. Share one short look back across silent calls too.
         try:
             logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl") if not p.name.endswith("_typed.jsonl")), reverse=True)
             for at, p in logs:                  # the newest one is often no talk at all: what was done without a call, or a call that did not come up
-                if time.time() - at > RECENT:
+                if left <= 0 or time.time() - at > RECENT:
                     break
                 said = collections.deque(maxlen=10)
                 with p.open("rb") as log:
+                    size = log.seek(0, os.SEEK_END)
+                    if size > left:
+                        log.seek(size - left - 1)
+                        log.readline()          # a line cut at the start is no part of the conversation
+                    else:
+                        log.seek(0)
+                    left -= size
                     for x in log:
                         with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
                             d = json.loads(x)
