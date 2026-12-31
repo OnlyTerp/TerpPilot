@@ -32,6 +32,7 @@ import psutil
 
 import borrow
 import carry
+import codeapps
 import disguise
 import envelope
 import fileproof
@@ -151,7 +152,7 @@ def closed(page):
     return False
 
 
-SETTLES, SLOW = 1.2, 30         # seconds: how long a window stays that is no start picture; and how long a program may take that is still busy with starting
+SLOW = 30                       # seconds a program may take while still busy starting
 
 
 def until(test, wait, every=.008):
@@ -789,7 +790,7 @@ def shows(path, program, title):
     if not stem or folder != (program.casefold() == "explorer.exe"):
         return False
     alone = re.fullmatch(rf"[*\u25cf\u2022 ]*{re.escape(stem)}(?: and \d+ more tabs?)?(?: +[-\u2013\u2014] +(?:(?! [-\u2013\u2014] ).)+)?", title)
-    return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
+    return bool(ext and re.search(rf"(?:^| [–—|-] |[\\/*●•\[]){re.escape(stem + ext)}(?=$| [–—|-] |\]| \[| \(| \*| and \d+ more tabs?)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
 STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b.*\?$")
@@ -807,6 +808,7 @@ class Opening:
         self.name = os.path.basename(path)
         self.app = "explorer" if self.folder and EXPLORER.fullmatch(app or "") else meant(simple(app), []) if app else ""
         self.editor = self.app.removeprefix("visual studio ").removeprefix("vs ") if self.folder else ""
+        self.document = None if self.folder else codeapps.destination(app or "")
         self.processes = {}
         self.target = None
 
@@ -827,16 +829,19 @@ class Opening:
                     p = p.parent()
         return self.processes[pid]
 
-    def unnamed(self, h, pid, exe, title):
-        """A viewer that names no file, or a question of the program: a new window of its own, but no other document of an office that runs already."""
-        return h not in self.before and exe.casefold() not in MANY and not exe.casefold().startswith("gimp") and not (self.folder and self.app) and not native.passing(h, title) and not STARTUP.search(title)
-
     def fits(self, h, pid, exe, title):
         if native.passing(h, title) or STARTUP.search(title):
             return False
         if native.kind(h) == "#32770" and not self.name.casefold().endswith((".exe", ".msi")):
             return False
         program = exe.casefold()
+        if program in ("openwith.exe", "applicationframehost.exe", "shellexperiencehost.exe"):
+            return False
+        if self.document:
+            return codeapps.APPS.get(program) == self.document and bool(re.match(rf"^[*●• ]*{re.escape(self.name)}(?:$| [–—-] | \[)", title, re.I))
+        if self.name.lower().endswith((".html", ".htm")) and program in reflex.BROWSERS:
+            from urllib.parse import unquote
+            return unquote(page.address(h)).casefold() == unquote(Path(self.path).absolute().as_uri()).casefold()
         if self.folder and self.app and self.app != "explorer":
             if program == "explorer.exe":
                 return False
@@ -850,7 +855,7 @@ class Opening:
         if program.startswith("gimp"):
             # Imports have no extension in the title. The same handle first shows an empty editor.
             return title.casefold().startswith("[" + os.path.splitext(self.name)[0].casefold() + "]")
-        if h in self.before or program in MANY:
+        if h in self.before or program in MANY or not (self.folder or self.name.casefold().endswith((".exe", ".msi", ".lnk"))):
             return False            # an argument alone only proves a launch
         return self.launched(pid)
 
@@ -3662,10 +3667,43 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Godot comes without an installer, so Windows does not know whose file its project is and would only ask."""
         return self.by_app(path, "Godot") if path.casefold().endswith((".godot", ".tscn")) and not registered(path) else None
 
+    def editor_for(self, path, app):
+        """An installed editor takes the document as data. Never run shortcut arguments or the file itself."""
+        from desktop import command
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "order", "")
+        target = codeapps.destination(goal) if re.search(r"(?i)\b(?:in|with|using) (?:the )?(?:" + codeapps.FAMILY_NAME + r")\b", goal) else None
+        generic = re.search(r"(?i)\b(?:in|with|using) (?:the |my )?(?:code |text )?editor\b", goal)
+        if not target and not generic and not (app and starts(path) and (target := codeapps.destination(str(app)))):
+            return None
+        desktop = getattr(self.host, "desktop", None)
+        if not desktop or not hasattr(desktop, "installed"):
+            return Outcome("failed", f"I could not find an installed editor for {os.path.basename(path)}.")
+        if not target:
+            target = next((codeapps.APPS.get(exe.casefold()) for h, _, exe, _ in self.windows() if h == u.GetForegroundWindow()), None)
+        choices = {}
+        for entry in desktop.installed().values():
+            exe, _ = command(entry)
+            editor = codeapps.APPS.get(os.path.basename(exe).casefold())
+            if editor not in codeapps.FAMILY or target and editor != target or not os.path.isabs(exe) or not os.path.isfile(exe):
+                continue
+            if entry.get("ambiguous") and any(os.path.normcase(command(dict(launch_path=x))[0]) != os.path.normcase(exe) for x in entry["commands"]):
+                return Outcome("failed", f"Windows lists several installations of {editor.name}. Please choose one.")
+            choices[os.path.normcase(exe)] = editor, exe
+        if len(choices) != 1:
+            return Outcome("failed", f"I need one installed copy of {target.name if target else 'an editor'} to open {os.path.basename(path)}. Please choose the program in Windows.")
+        return next(iter(choices.values()))
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
-        if app:
+        editor = not os.path.isdir(path) and self.editor_for(path, app)
+        if isinstance(editor, Outcome):
+            return editor
+        if editor:
+            app, binary = editor[0].name, editor[1]
+            before_editor = os.stat(binary)
+            start = lambda: subprocess.Popen([binary, os.path.abspath(path)])
+        elif app:
             offered, want = [] if os.path.isdir(path) else tidy.openers(path), simple(app)        # what Windows names for a folder cannot take one
             called = meant(want, [simple(x[2]) for x in self.windows()]); called = simple(NICE.get(called, called)) if want.endswith("browser") else called
             fits = [x for x in offered if x[0].casefold() == str(app).casefold()] or want and [x for x in offered if simple(x[0]) == want] or want and [x for x in offered if want in simple(x[0]) or called in simple(x[0]).split()]
@@ -3682,7 +3720,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
-            if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
+            action = f"Open {os.path.basename(path)} in {app}" if editor else f"Run {os.path.basename(path)}"
+            if not self.host.approve(action, "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
         view = self.view_picture(path)
         was = self.windows()
@@ -3692,12 +3731,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
         try:
-            start()
-        except (OSError, page.comtypes.COMError) as e:
-            other = app and self.by_app(path, str(app))
-            if not other or not isinstance(e, page.comtypes.COMError):
-                raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
-            other()                             # its "Open with" is broken, the program itself is there
+            if editor and os.stat(binary) != before_editor:
+                return Outcome("failed", f"{app} changed before I could open the file.")
+            try:
+                start()
+            except page.comtypes.COMError:
+                if editor or not app or not (other := self.by_app(path, str(app))):
+                    raise
+                other()
+        except (OSError, page.comtypes.COMError):
+            return Outcome("failed", f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "") + ".")
         if view:
             # Windows normally hides extensions. Match a whole caption field,
             # never a substring such as "lake" in "other-lake.jpg".
@@ -3730,36 +3773,26 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for h, _, exe, title in self.windows():
                 if before.get(h) != title and PICTURE_VIEWER.fullmatch(exe) and (named := A_PICTURE.search(title)) and named[0].casefold() != name.split()[-1].casefold():
                     raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
-        since, seen = time.time(), {}
+        since = time.time()
         opening = Opening(path, app, before)
         pilot = getattr(self.host, "terppilot", None)
 
         def take(already=False):
-            """Its own window: the one that shows this file, or the program that was started with it. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
-            a program shows its start picture first, and what somebody else brings up meanwhile is not it."""
+            """An argument, a splash screen or another window coming forward proves no document."""
             if getattr(pilot, "halted", False):
                 raise Trouble("Stopped waiting for the window.")
             rows = [x for x in self.windows() if already or before.get(x[0]) != x[3]]
             hit = next((x for x in rows if opening.fits(*x)), None)
-            if not hit and not already:
-                now = time.perf_counter()
-                hit = next((x for x in rows if opening.unnamed(*x) and now - seen.setdefault((x[0], x[3]), now) >= SETTLES), None)
-            if hit and self.front(hit[0], hit[1]):
-                opening.target = hit[0], hit[1]
+            if hit and self.front(hit[0], hit[1]) and u.GetForegroundWindow() == hit[0]:
+                if any(x[:2] == hit[:2] and opening.fits(*x) for x in self.windows()):
+                    opening.target = hit[0], hit[1]
             return bool(opening.target)
-        was_open = not app and any(shows(path, x[2], x[3]) for x in was)
+        was_open = any(opening.fits(*x) for x in was)
         coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
         until(take, 2.5, .08)
         if not opening.target and not was_open:
-            # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
-            exe = "" if app else registered(path)
-            if exe and not born(os.path.basename(exe), since if os.path.basename(exe).casefold() == "notepad.exe" else 0):          # one that runs already may have taken the file itself, as Word and VS Code do. Notepad starts anew for each
-                for p in born("openwith.exe", since):
-                    with contextlib.suppress(psutil.Error):
-                        p.kill()
-                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
-            elif not exe and born("openwith.exe", since):
-                return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
+            if born("openwith.exe", since):
+                return Outcome("unsure", f"Windows asks which program should open {opening.name}. Please choose it there.")
             until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)

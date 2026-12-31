@@ -9532,7 +9532,7 @@ class TerpPilot:
                     if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
                         continue
                     window = desktop.known(h) if raised else desktop.front_of(x)
-                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                    if not window or native.u.GetForegroundWindow() != h or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"] or not opening.fits(h, x["pid"], x["app_name"], native.title(h)):
                         if desktop.front == h:
                             desktop.front = None
                         continue

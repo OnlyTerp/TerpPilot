@@ -171,6 +171,50 @@ for text in ("Check why the sprite is blurry at native resolution.", "What's the
     host.asked = text
     check("no guess with a live helper: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
 from unittest.mock import patch
+
+def local_picker():
+    import gameplay
+    editor = Fake(pid=42, exe="Godot.exe", folder=ROOT)
+    main = (1, 42, "main.tscn - Coin Cave - Godot Engine")
+    dialog = (2, 42, "Select Scene")
+    result = (1, 42, "coin.tscn - Coin Cave - Godot Engine")
+    for case in ("focus returned", "already open", "his key", "different program", "another dialog", "background tab"):
+        rows, keys, fg, stamp = [main], [], [1], [10]
+        if case == "already open":
+            rows.append(dialog)
+        def act(step, window):
+            keys.append((window.at["window_id"], step["keys"]))
+            if step["keys"] == "ctrl+shift+o":
+                rows.append(dialog)
+                if case == "different program":
+                    fg[0] = 9
+            elif step["keys"] == "enter":
+                rows[:] = [result]
+                fg[0] = 9 if case == "background tab" else 1
+        def look():
+            if case == "his key":
+                stamp[0] += 1
+            if case == "another dialog":
+                rows[:] = [main, (2, 43, "Select Scene")]
+        def at(info):
+            return Fake(at=info, look=look, read=lambda: None, ocr="res://scenes/coin.tscn")
+        part = engine.Engine.__new__(engine.Engine)
+        part.host = Fake(desktop=Fake(at=at), terppilot=Fake(act=act))
+        part.window, part.waited = None, lambda test, seconds: test()
+        with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "title", side_effect=lambda h: next((n for x, p, n in rows if x == h), "")), \
+                patch.object(native.u, "GetForegroundWindow", side_effect=lambda: fg[0]), patch.object(native.u, "SetForegroundWindow", side_effect=lambda h: fg.__setitem__(0, h) or True), \
+                patch.object(native.u, "IsWindow", side_effect=lambda h: any(x == h for x, p, n in rows)), patch.object(gameplay, "last_input", side_effect=lambda: stamp[0]), \
+                patch("borrow.Clip"), patch.object(engine, "read", return_value='open_scenes=["res://scenes/coin.tscn"]'):
+            try:
+                opened = part.open_local(editor, "res://scenes/coin.tscn", -1)
+            except (pc.Trouble, pc.PutBack):
+                opened = ""
+            if case == "focus returned":
+                check(case, opened and keys == [(1, "ctrl+shift+o"), (2, "ctrl+v"), (2, "enter")], keys)
+            else:
+                check(case, not opened and (case == "background tab" or not any(h == 2 for h, _ in keys)), keys)
+local_picker()
+
 with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
     check("a stale marker isn't a helper", E.quick("Add a camera to this.", front) is None and E.quick("Add a camera to this.", hasty) is None)
 # An old file stamped within the export window is not a build. Nor is a new one with a script error.

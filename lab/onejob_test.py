@@ -519,6 +519,39 @@ class Slow(ledger_test.Lab):
         titles.start()
         self.addCleanup(titles.stop)
 
+    def test_editor_not_an_association_and_only_the_named_document_in_front(self):
+        import system, tempfile
+        from pathlib import Path
+        from types import SimpleNamespace as Fake
+        s = system.System.__new__(system.System)
+        s.front = lambda h, pid: True
+        with tempfile.TemporaryDirectory() as d, patch.object(system.tidy, "openers", return_value=[]), \
+                patch.object(system.subprocess, "Popen") as launch, patch.object(system.os, "startfile", create=True) as shell, \
+                patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.u, "GetForegroundWindow", return_value=61) as fg, patch.object(system, "born", return_value=[]), \
+                patch.object(system, "starts", return_value=True), patch.object(system, "until", side_effect=lambda test, *a: test()):
+            exe = Path(d, "Code.exe")
+            exe.touch()
+            desk = Fake(installed=lambda: {"visual studio code": dict(launch_path=str(exe))}, starting=lambda since: False, meant_app=lambda name, apps: "visual studio code")
+            s.host = Fake(desktop=desk, approve=lambda *a: True, order="Open it in the editor")
+            for ext in "js py ps1 cmd bat ts jsx tsx go rs c cpp h cs rb md yaml json toml lua".split():
+                with self.subTest(ext=ext):
+                    path = Path(d, "cart." + ext)
+                    path.touch()
+                    launch.reset_mock()
+                    row = (61, 8, "Code.exe", path.name + " - Shop - Visual Studio Code")
+                    s.windows = lambda: [row] if launch.called else []
+                    self.assertIsNone(s.open(str(path), "VS Code"))
+                    self.assertEqual(launch.call_args.args[0], [str(exe), str(path)])
+                    shell.assert_not_called()
+            for app, title, front in (("OpenWith.exe", path.name, 61), ("Code.exe", "other-" + path.name, 61),
+                                      ("Code.exe", path.name + ".bak", 61), ("other.exe", path.name, 61),
+                                      ("Code.exe", path.name, 62), ("Code.exe", "Welcome", 61)):
+                launch.reset_mock()
+                row = (61, 8, app, title)
+                fg.return_value = front
+                self.assertFalse(s.open(str(path), "VS Code").done, row)
+
     def test_a_matching_process_can_still_be_loading_a_file(self):
         import system
         with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
@@ -562,6 +595,8 @@ class Slow(ledger_test.Lab):
         with patch.object(system.os, "startfile"), patch.object(system, "starts", return_value=False), \
                 patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", return_value=True), \
                 patch.object(system.native.u, "IsWindow", return_value=True), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.u, "GetForegroundWindow", return_value=actual), patch.object(pilot.native.u, "GetForegroundWindow", return_value=actual), \
+                patch.object(pilot.native, "title", return_value=sheet.title), \
                 patch.object(pilot, "time", ledger_test.Fast()), patch.object(system.native, "passing", side_effect=lambda h, title: h == 61):
             p.run("Read the entries in the deposits sheet and tell me which ones are large", None, pilot.LOCAL_TURNS, self.desk, ())
         self.assertEqual(raised, [actual])

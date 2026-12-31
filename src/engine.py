@@ -2038,14 +2038,45 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return caption == title or TITLE.search(caption) and re.search("(?m)^" + labels[title] + "$", window.ocr)
 
     def search_box(self, e, title, keys):
+        import gameplay
+        scene = title == "Select Scene"
+        if scene:
+            before = [(h, name) for h, pid, name in native.titles() if pid == e.pid]
+            main = next((h for h, name in before if TITLE.search(name)), None)
+            if not main or any(name == title for _, name in before):
+                raise Trouble("Please finish the open Godot dialog first.")
         self.keyed(e, keys)
+        if scene:
+            stamp = gameplay.last_input()
+
+        def own(h, pasted=False):
+            nonlocal stamp
+            if pasted:
+                stamp = gameplay.last_input()
+            if gameplay.last_input() != stamp or (h, e.pid, title) not in native.titles():
+                raise Trouble("Godot's search changed. I stopped.")
+            if native.u.GetForegroundWindow() == main and any(x == main and pid == e.pid and TITLE.search(t) for x, pid, t in native.titles()):
+                native.u.SetForegroundWindow(h)
+            if native.u.GetForegroundWindow() != h or gameplay.last_input() != stamp:
+                raise Trouble("I stopped because Godot's search is no longer in front.")
 
         def popup():
+            if scene:
+                found = [h for h, pid, name in native.titles() if pid == e.pid and name == title and all(h != old for old, _ in before)]
+                if len(found) != 1:
+                    return None
+                h, = found
+                own(h)
+                w = self.host.desktop.at(dict(window_id=h, pid=e.pid, app_name=os.path.basename(e.exe)))
+                if self.search(w, title):
+                    own(h)
+                    return w, lambda pasted=False: own(h, pasted)
+                return None
             for h, pid, name in native.titles():
                 if pid == e.pid and h == native.u.GetForegroundWindow() and (name == title or TITLE.search(name)):
                     w = self.host.desktop.at(dict(window_id=h, pid=pid, app_name=os.path.basename(e.exe)))
                     if self.search(w, title):
-                        return w
+                        return w, None
         w = self.waited(popup, 3)
         if not w:
             raise pc.PutBack("Godot's search did not open")
@@ -2062,14 +2093,26 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def choose(self, e, title, keys, path, text):
         import borrow
-        w = self.search_box(e, title, keys)
+        w, guard = self.search_box(e, title, keys)
         with borrow.Clip() as clip:
             clip.put(text)
+            if guard:
+                guard()
             self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
+            if guard:
+                guard(pasted=True)
+
+        def selected():
+            if guard:
+                guard()
+            return self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none"
         self.picking = w, path, title
         try:
             # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
-            if self.waited(lambda: self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none", 3) in (None, False, "none"):
+            hit = self.waited(selected, 3)
+            if guard:
+                guard()
+            if not hit or hit == "none":
                 why = f"I could not verify {path} in Godot's search"
                 if title == "Go to Line":
                     raise Trouble(why)
@@ -2098,13 +2141,13 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         def active():
             if scene:                           # switching between open scenes need not write the layout
                 listed = any(row.startswith("open_scenes=") and f'"{path}"' in row for row in read(layout).splitlines())
-                return listed and any(pid == e.pid and title.removeprefix("(*) ").startswith(name + " - ") and TITLE.search(title) for _, pid, title in native.titles())
+                return listed and any(pid == e.pid and h == native.u.GetForegroundWindow() and title.removeprefix("(*) ").startswith(name + " - ") and TITLE.search(title) for h, pid, title in native.titles())
             return f'selected_script="{path}"' in read(layout).splitlines()
         if not self.waited(active, 4):
             raise Trouble(f"I could not verify that Godot opened {path}")
         if line > 0:
             self.choose(e, "Go to Line", "ctrl+l", path, str(line))
-            w = self.search_box(e, "Go to Line", "ctrl+l")
+            w, _ = self.search_box(e, "Go to Line", "ctrl+l")
             pilot = self.host.terppilot
             with borrow.Clip(w) as clip:
                 number = clip.copied(lambda: pilot.shortcut("ctrl+c", w, agreed=lambda: self.search(w, "Go to Line")))

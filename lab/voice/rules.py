@@ -334,7 +334,15 @@ def opens_folders_and_asks_for_programs():
                 Path(d, name).write_text(""); 
                 try: s.open(os.path.join(d, name))
                 except system.Declined: pass
-            return free and len(opened) == 2 and asked_ == ["Run tool.py", "Run tool.exe", "Run tool"]
+            host.order = "Open tool.py in VS Code"
+            exe = Path(d, "Code.exe")
+            exe.touch()
+            host.desktop.installed = lambda: {"code": dict(launch_path=str(exe))}
+            try: s.open(os.path.join(d, "tool.py"), "VS Code")
+            except system.Declined: pass
+            host.desktop.installed = lambda: {"code": dict(launch_path="Code.exe --run " + str(exe))}
+            missing = s.open(os.path.join(d, "tool.py"), "VS Code")
+            return free and len(opened) == 2 and missing.status == "failed" and asked_ == ["Run tool.py", "Run tool.exe", "Run tool", "Open tool.py in VS Code"]
     finally: system.until, os.startfile = real, start
 def the_folder_with_that_very_name():
     import system
