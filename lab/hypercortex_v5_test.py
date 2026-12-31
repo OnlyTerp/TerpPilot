@@ -200,11 +200,43 @@ def run(api):
     assert abs(fb.clicks[0][0] - (10.0 + 154.5)) < 2.0 and abs(fb.clicks[0][1] - (20.0 + 94.5)) < 2.0
 
 
+def test_physics_dream_jitter_adaptive_step_and_honest_idk_fallback() -> None:
+    """Above 1px jitter PhysicsDream widens STEP=12 to stay accurate, and sets confident=False on erratic chaos."""
+    W, H, DT = 400.0, 300.0, 1.0 / 60.0
+    rng = np.random.default_rng(19)
+    x = np.array([60.0, 70.0], dtype=np.float64)
+    v = np.array([120.0, -30.0], dtype=np.float64)
+    noisy = []
+    for _ in range(200):
+        noisy.append(x + rng.normal(0.0, 1.6, 2))
+        v = v + np.array([0.0, 220.0 * DT])
+        x = x + v * DT
+        if x[0] < 12 or x[0] > W - 12:
+            x[0] = np.clip(x[0], 12, W - 12)
+            v[0] = -v[0]
+        if x[1] < 12 or x[1] > H - 12:
+            x[1] = np.clip(x[1], 12, H - 12)
+            v[1] = -v[1]
+    laws_j = physics_dream.learn_laws([np.asarray(noisy)], width=W, height=H, dt=DT)
+    assert laws_j.jitter_px > 1.0, f"Expected jitter > 1.0px, got {laws_j.jitter_px}"
+    assert laws_j.confident, f"Expected confident law under 1.6px jitter with adaptive STEP=12: {laws_j}"
+    assert abs(laws_j.pull_px_s2()[1] - 220.0) < 60.0, f"Expected ~220 gravity under 1.6px jitter, got {laws_j.pull_px_s2()}"
+
+    # Pure random walk / chaotic motion -> must honestly report confident=False and fall back to straight line!
+    chaos = np.cumsum(rng.normal(0.0, 8.0, (120, 2)), axis=0) + np.array([200.0, 150.0])
+    chaos = np.clip(chaos, 30.0, np.array([W - 30.0, H - 30.0]))
+    laws_c = physics_dream.learn_laws([chaos], width=W, height=H, dt=DT)
+    assert not laws_c.confident, f"Expected confident=False on pure chaos, got {laws_c}"
+    assert np.allclose(laws_c.drag, 1.0) and np.allclose(laws_c.pull_per_tick, 0.0)
+
+
 if __name__ == "__main__":
     test_physics_dream_learns_gravity_bounce_and_beats_straight_line()
     print("[PASS] test_physics_dream_learns_gravity_bounce_and_beats_straight_line")
     test_physics_dream_key_control_and_surprise_detector()
     print("[PASS] test_physics_dream_key_control_and_surprise_detector")
+    test_physics_dream_jitter_adaptive_step_and_honest_idk_fallback()
+    print("[PASS] test_physics_dream_jitter_adaptive_step_and_honest_idk_fallback")
     test_shape_safe_diff_mask_and_canvas_lost_guard()
     print("[PASS] test_shape_safe_diff_mask_and_canvas_lost_guard")
     test_zero_llm_calibrate_and_solve_sandbox()

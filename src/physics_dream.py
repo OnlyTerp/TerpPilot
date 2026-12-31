@@ -89,6 +89,9 @@ class EntityLaws:
     at: np.ndarray = field(default_factory=lambda: np.array([[10.0, 10.0], [790.0, 590.0]], dtype=np.float64))
     samples: int = 0
     fit_err_px_s: float = 0.0
+    line_err_px_s: float = 0.0
+    jitter_px: float = 0.0
+    confident: bool = False
 
     def pull_px_s2(self) -> tuple[float, float]:
         inv = 1.0 / max(1e-4, self.dt)
@@ -161,7 +164,28 @@ def learn_laws(
     max_len = max((len(t) for t in tracks), default=0)
     if max_len < 6:
         return laws
-    STEP = int(step_stride) if step_stride is not None else (6 if max_len >= 24 else max(2, max_len // 5))
+    # Estimate per-tick observation jitter from second differences (dx_{t+1} - 2 dx_t + dx_{t-1}) / sqrt(6)
+    jit_vals: list[float] = []
+    for raw_tr in tracks:
+        arr = np.asarray(raw_tr, dtype=np.float64)
+        if arr.ndim == 2 and len(arr) >= 6:
+            d1 = np.diff(arr, axis=0)
+            far_j = np.abs(d1).max(axis=1) > max(25.0, min(W, H) * 0.085)
+            d2 = np.diff(d1, axis=0)
+            ok_j = ~(far_j[:-1] | far_j[1:])
+            if ok_j.any():
+                # MAD of second difference / sqrt(6) estimates Gaussian 1D position noise sigma
+                jit_vals.append(float(np.median(np.abs(d2[ok_j])) * 1.4826 / math.sqrt(6.0)))
+    jitter_px = float(np.median(jit_vals)) if jit_vals else 0.0
+    laws.jitter_px = round(jitter_px, 3)
+
+    if step_stride is not None:
+        STEP = int(step_stride)
+    elif jitter_px > 1.0 and max_len >= 40:
+        # Above ~1 px tracker jitter, widen stride to 12 so camera noise shrinks against displacement
+        STEP = 12
+    else:
+        STEP = 6 if max_len >= 24 else max(2, max_len // 5)
     jump_thresh = max(25.0, min(W, H) * 0.085)
     edge_margin = max(22.0, min(W, H) * 0.075)
     wrap_margin = max(45.0, min(W, H) * 0.14)
@@ -170,6 +194,8 @@ def learn_laws(
     hits: list[list[list[tuple[float, float]]]] = [[[], []], [[], []]]
     total_samples = 0
     errs: list[float] = []
+    line_errs: list[float] = []
+    sig_scales: list[float] = []
 
     for a in range(2):
         X_rows: list[list[float]] = []
@@ -209,12 +235,16 @@ def learn_laws(
                 X_rows.append(row)
                 Y_vals.append(v1)
 
-        if len(X_rows) > 10:
+        if len(X_rows) >= 6:
             X = np.asarray(X_rows, dtype=np.float64)
             Y = np.asarray(Y_vals, dtype=np.float64)
             b = fit_irls(X, Y)
             total_samples += len(X_rows)
-            errs.append(float(np.median(np.abs(Y - X @ b))))
+            fit_e = float(np.median(np.abs(Y - X @ b)))
+            line_e = float(np.median(np.abs(Y - X[:, 0])))
+            sig_scales.append(float(np.median(np.abs(Y - np.median(Y)))) + float(np.median(np.abs(Y))) * 0.5)
+            errs.append(fit_e)
+            line_errs.append(line_e)
             d_step = float(np.clip(b[0], 0.0, 1.02))
             if keys is None and abs(d_step - 1.0) < 0.02:
                 d_step = 1.0
@@ -263,6 +293,19 @@ def learn_laws(
 
     laws.samples = total_samples
     laws.fit_err_px_s = round(float(np.mean(errs)), 2) if errs else 0.0
+    laws.line_err_px_s = round(float(np.mean(line_errs)), 2) if line_errs else 0.0
+    # Explicit "I do not know" gate: law is confident only when tracking jitter is bounded, the law
+    # actually explains velocity structure (residual well below signal scale), AND beats/matches straight-line.
+    has_edges = any(m in ("bounce", "wrap") for m in laws.low)
+    beats_line = (laws.fit_err_px_s <= laws.line_err_px_s * 1.05 + 8.0) if line_errs else False
+    scale = float(np.mean(sig_scales)) if sig_scales else 0.0
+    explains_var = (laws.fit_err_px_s <= max(28.0, 0.55 * scale)) if sig_scales else False
+    low_noise = (laws.jitter_px <= 2.5) and (laws.fit_err_px_s <= max(75.0, min(W, H) * 0.22))
+    laws.confident = bool(low_noise and ((total_samples >= 12 and beats_line and explains_var) or has_edges))
+    if not laws.confident and total_samples >= 12:
+        # Honest fallback to straight-line kinematics when learned curve/drag is unreliable
+        laws.drag[:] = 1.0
+        laws.pull_per_tick[:] = 0.0
     return laws
 
 
@@ -440,9 +483,9 @@ class DreamEngine:
             self._meta_by_id.pop(eid, None)
             self.laws_by_id.pop(eid, None)
 
-        # Auto-refit periodically once sufficient frames accumulate (bounded overhead)
-        if fidx >= 18 and (fidx - self._last_learn_frame) >= 24:
-            self.learn(min_points=14)
+        # Zero-watch-phase live learning: start fitting at tick 12 and refit every ~15 frames (~0.5s)
+        if fidx >= 12 and (fidx - self._last_learn_frame) >= 15:
+            self.learn(min_points=10)
 
     def _contiguous_array(self, eid: int) -> tuple[np.ndarray, np.ndarray] | None:
         hist = self._tracks_by_id.get(eid)
