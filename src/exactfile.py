@@ -586,7 +586,12 @@ file: his own name and ending; without an ending the one of the program he named
         window, job = getattr(me, "window", None), getattr(me, "goal", "") or ""
         # an answer to a question of ours carries on the job he gave before it, so that one still says what he wants
         said = " ".join([self.host.said or "", job, *(x for x in tuple(getattr(me, "talk", ()) or ())[-6:] if isinstance(x, str) and x.startswith("user:"))])
-        out = [self.HOW] if WANTS.search(said) or re.search(r"(?i)\b(?:templates?|fill (?:\w+ ){0,4}?(?:in|out)|forms?|letters?)\b", said) else []
+        out = []
+        if mine := [p for p in self.mine if self.still_mine(p)][-6:]:
+            out.append(f"You wrote {', '.join(os.path.basename(p) for p in mine)} for this job and nobody has touched {'it' if len(mine) == 1 else 'them'} since. When he changes his mind about what is in there, write the whole file "
+                       "again under the SAME name; its window is closed for that by itself. Never a second file beside it.")
+            out.append(self.HOW)
+        out += [self.HOW] if not mine and (WANTS.search(said) or re.search(r"(?i)\b(?:templates?|fill (?:\w+ ){0,4}?(?:in|out)|forms?|letters?)\b", said)) else []
         if (AS.search(said) or re.search(r"(?i)\bpdfs?\b", said)) and self.fits(window):
             out.append(self.KEEP)
         return "\n".join(out)

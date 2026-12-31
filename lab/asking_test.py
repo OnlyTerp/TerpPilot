@@ -359,7 +359,10 @@ class MindChanged(unittest.TestCase):
                                          system=types.SimpleNamespace(files=types.SimpleNamespace(places=dict(documents=[d]), where=lambda name: (name,))))
             me, path = exactfile.Exactfile(host), Path(d, "trip.txt")
             write = lambda words: me.serve({"do": "write", "file": "trip.txt", "in": d, "text": [words], "open": False}, None)
-            write("three things"); write("two things")
+            write("three things")
+            pilot.window, pilot.goal = None, "Actually, make that two things"
+            self.assertIn("You wrote trip.txt for this job", me.around())
+            write("two things")
             self.assertEqual((path.read_text("utf-8").strip(), closed), ("two things", [path]))
             pilot.job_wall, pilot.goal = 6.0, "Make a list called trip.txt with one thing"
             with self.assertRaisesRegex(pc.Trouble, "already a trip.txt"):

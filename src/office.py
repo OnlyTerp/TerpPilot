@@ -732,6 +732,10 @@ class Writer(Libre):
         t.getRows().insertByIndex(n, 1)
 
     @staticmethod
+    def drop_row(t, n):
+        t.getRows().removeByIndex(n, 1)
+
+    @staticmethod
     def cell(t, y, x):
         """All that stands in one cell, to be looked at or written over."""
         inside = t.getCellByPosition(x, y)
@@ -1389,6 +1393,10 @@ class Word:
         t.Rows.Add(t.Rows(n + 1)) if n < t.Rows.Count else t.Rows.Add()
 
     @staticmethod
+    def drop_row(t, n):
+        t.Rows(n + 1).Delete()
+
+    @staticmethod
     def cell(t, y, x):
         r = t.Cell(y + 1, x + 1).Range
         r.MoveEnd(1, -1)                        # the mark at the end of a cell is no part of its text
@@ -1600,7 +1608,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 {"do":"doc","add":"The text.","after":"exact words of a paragraph"}   right behind that paragraph and like it: behind a point of a list it is the next point, with the list's own mark or number. For something new in a list always this, never change.
 {"do":"doc","change":"exact words from one paragraph","to":"new words"}   "all":true for every place.
 {"do":"doc","row":["Ann","3 May","40"],"after":"Bob"}   a new row in a table of the text, under the row that has "Bob" in a cell; without after at the end. One value for each column.
-{"do":"doc","cell":{"row":"Bob","column":"Price"},"to":"45"}   one cell of such a table, by its row and its heading.
+{"do":"doc","cell":{"row":"Bob","column":"Price"},"to":"45"}   one cell of such a table, by its row and its heading. {"do":"doc","remove":{"row":"Bob"}} takes the whole row out.
 {"do":"doc","remove":"exact words of one paragraph"}   deletes that whole paragraph. {"do":"doc","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job. No key and no click for that.
 {"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. "on":{"row":"Name"}: the whole row of a table that has this in a cell, such as its headings. Looks: bold, italic, underline, color, fill, size, align, as.
 {"do":"doc","read":2}     the second part of a long text; then look.
@@ -2292,7 +2300,17 @@ They are checked here, so end with done and no checks. Answer questions about th
 
         def go():
             for x, value in edits.items():
-                app.write((row, x, row, x), [[only_text(value) if isinstance(value, str) else repr(value)]])
+                at = (row, x, row, x)
+                if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value) and cooked(value)[1] == "date":          # a date is written as the others of this column are
+                    others = [(top + 1 + n, x) * 2 for n, (v,) in enumerate(app.values((top + 1, x, max(top + 1, min(app.used()[2], top + 400)), x))) if v not in ("", None) and top + 1 + n != row]
+                    other = others[0] if others else None
+                    edits[x] = typed = written_like(value, app.values(other)[0][0]) if other else value
+                    if typed == value and not (other and app.code(other) == "@"):
+                        app.write(at, [[value]])
+                        app.like(at, other) if other and app.code(other) else app.shown_as(at, "date", True)
+                        continue
+                    value = typed
+                app.write(at, [[only_text(value) if isinstance(value, str) else repr(value)]])
             app.calculate(box)
             actual = app.values(box)[0]
             if any(actual[x - left] != v for x, v in edits.items()) or self.record(app, key)[:3] != (box, top, head):
@@ -2781,6 +2799,17 @@ They are checked here, so end with done and no checks. Answer questions about th
         return question, go
 
     def doc_remove(self, app, old, step):
+        if isinstance(old, dict):
+            t, was, y = self.table_row(app, old.get("row") or "")
+            if len(was) < 2:
+                raise Trouble("that is the only row of the table")
+
+            def out():
+                app.drop_row(t, y)
+                if app.grid(t) != was[:y] + was[y + 1:]:
+                    raise Trouble("that row did not go, so nothing was changed")
+                return f"Deleted the row {was[y][0]!r} of the table."
+            return Ask("Delete this row of the table", " | ".join(was[y]), str(was)), out
         hits = self.spots(app, str(old))
         if len(hits) > 1:                       # a heading of one word stands in the sentences below it as well: there is only one paragraph that is nothing but this
             hits = [r for r in hits if " ".join(app.around(r).split()) == " ".join(str(old).split())] or hits

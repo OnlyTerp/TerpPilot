@@ -400,6 +400,19 @@ def one_word_heading():
     check("two headings alike are still a question", "there 2 times" in str(got), got)
 
 
+def dates_of_a_column():
+    """A field of a record that takes a date: as a date where the column has dates, as the words where it has words."""
+    import datetime as dt
+    for others, want in (("7 April 2027", "'10 April 2027"), ("", dt.datetime(2027, 4, 10))):
+        x = Excel([["Id", "Name", "Joined"], [1, "Ana", ""], [2, "Bo", others]])
+        try:
+            x.book.RangeSelection = x.sheet.Range("A1:C3")
+            got = x.do(row={"Id": 1}, set={"Joined": "2027-04-10"})
+            check(f"a date beside {others!r}", x.sheet.raw.get((2, 3)) == want and (others or x.sheet.Range("C2").NumberFormat == "m/d/yyyy"), (got, x.sheet.raw))
+        finally:
+            x.close()
+
+
 def two_files_in_one_job():
     """The rows for the calendar went over those for the tasks, because the wrong window was in front."""
     x = Excel([["Task", "Due"], ["Prune", "7 April 2027"]])
@@ -434,7 +447,7 @@ def tables_in_a_text():
     import office
     def fresh(): return [[["Kind", "Price"], ["Oak", "58"], ["Elm", "45"], ["Oak bark", "58"]], [["Total", "9"]]]
     def ask(act, what, tables, **step):
-        app = types.SimpleNamespace(tables=lambda: tables, grid=lambda t: [list(r) for r in t], new_row=lambda t, n: t.insert(n, [""] * len(t[0])), cell=lambda t, y, x: (t, y, x),
+        app = types.SimpleNamespace(tables=lambda: tables, grid=lambda t: [list(r) for r in t], new_row=lambda t, n: t.insert(n, [""] * len(t[0])), drop_row=lambda t, n: t.pop(n), cell=lambda t, y, x: (t, y, x),
                                     change=lambda at, v: at[0][at[1]].__setitem__(at[2], v))
         me = types.SimpleNamespace(table_row=office.Office.table_row, line_of=office.Office.line_of)
         try: return getattr(office.Office, act)(me, app, what, step)[1]()
@@ -447,6 +460,8 @@ def tables_in_a_text():
                                  ("doc_cell", {"row": "Oak", "column": "Size"}, dict(to=1), "no one column"), ("doc_cell", {"row": "Oak"}, dict(to=1), "which cell"), ("doc_row", ["Ash", "1\n2"], dict(after="Elm"), "one line")):
         t = fresh(); got = ask(act, what, t, **step)
         check(f"table: {why}", got.startswith("NO:") and why in got and t == fresh(), got)
+    t = fresh(); got = ask("doc_remove", {"row": "Elm"}, t)
+    check("a row goes out, the others stay", [r[0] for r in t[0]] == ["Kind", "Oak", "Oak bark"] and t[1] == fresh()[1], (got, t))
     t = fresh()[1:]; got = ask("doc_row", ["x", 1], t)
     check("nothing goes below the total unasked", "last row is Total" in got and t == fresh()[1:], got)
     app = types.SimpleNamespace(around=lambda r: r)
@@ -1002,7 +1017,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, two_files_in_one_job, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, two_files_in_one_job, dates_of_a_column, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
