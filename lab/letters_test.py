@@ -130,7 +130,7 @@ def language_cache():
     view.shot = lambda w: np.zeros((50, 80, 3), np.uint8)
     def lines(*args):
         return [[(t, 10 * i, 0, 10, 14) for i, t in enumerate(("保", "存") if tongue.code == "zh" else ("Save",))]]
-    with patch.object(sight.native, "kind", lambda h: ""), patch.object(sight.tk, "boxes", lambda h: []), patch.object(sight, "things", lambda *a: []), patch.object(sight, "lines_in", lines), patch.object(tongue, "code", "en"):
+    with patch.object(sight.native, "kind", lambda h: ""), patch.object(sight.tk, "boxes", lambda h: []), patch.object(sight, "things", lambda *a, **k: []), patch.object(sight, "lines_in", lines), patch.object(tongue, "code", "en"):
         view.look(window, None)
         view.look(window, None)
         check("same picture and language reuse the reading", view.reads == 1 and view.words == "Save")

@@ -2692,7 +2692,7 @@ class System:
     DO = {"sys"}
     PROOF, unproven = "Windows says it is so", ""         # a silent end: it has looked, and says in unproven where nothing showed
     SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
-More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move, rename, delete files, clipboard, thirds, window layouts, virtual desktops, hide windows, keep on top, record the screen, sound output, microphone, theme, brightness, display, what the PC is doing or what slows it, how far a download or render is, an error or crash just seen, settings pages.'''
+More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move, rename, delete files, clipboard, thirds, window layouts, virtual desktops, hide windows, keep on top, record the screen, sound output, microphone, theme, brightness, display, what slows the PC, how far a download or render is, an error or crash just seen, settings pages.'''
     WHEN = re.compile(r"(?i)\b(?:screenshot|lock|sleep|restart|reboot|shut ?down|force close|turn \w+ (?:up|down|to)|tidy|clean(?:ed)? up|mess|organi[sz]e|rename|names of|unzip|clipboard|things? i copied|(?:left|right|middle) third|two thirds|layout|my windows|virtual desktop|(?:other|next|new) desktop|on top|recording in obs|obs|(?:start|stop|end|finish|pause|resume) (?:the |this )?recording|(?:record|capture) (?:this|the|my)\b(?! (?:sound|audio))|headphones|speakers|microphone|mic|(?:dark|light) mode|windows (?:dark|light)|brightness|hertz|hz|resolution|(?:this|other|second|main) (?:monitor|screen)|(?:eating|using|slowing|hogging)\b.*\b(?:memory|cpu|gpu|pc|computer|disk)|(?:bluetooth|wi-?fi|windows|sound|display|network) settings|put (?:them|those|these|the|my)\b.*\bback|(?:move|copy|delete)\b.*\b(?:files?|folder|documents|downloads|pictures|desktop|first one|them)|(?:open|show)\b.*\b(?:one|file) (?:in|with)|streaming|(?:how far|how long|done|finished|progress)\b.*\b(?:download|render|build|export|copy\w*)|(?:download|render|build|export)\b.*\b(?:done|finished|yet|far)|(?:pc|computer)\b.*\b(?:doing|busy|hot|fan)|camera|webcam|error\b.*\bpopped up|crash\w*|froze\w*|hangs?|stuck|makes? (?:that|this) (?:noise|sound))\b")          # his words that need all of PROMPT at once
     PROMPT = '''
     {"do":"sys","act":"snap","app":"Discord","to":"left"}  put a window: left, right, top, bottom, top left ... bottom right, centre, left third, middle third, right third, left two thirds, right two thirds. "app": any app or site; none is the current window. "screen":"other" also moves it there
@@ -2700,7 +2700,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
-    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (only where it lies), unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find then file with "to", not clipboard or drag
+    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (only where it lies), unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find, then file with "how":"move" (or "copy") and "to", not clipboard or drag
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
@@ -3982,6 +3982,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
+        if to and how in ("open", "show"):       # a place to go to, and no word how: never an open that leaves the file where it is
+            some = {o.how for o in fileproof.orders(self.host) if o.how in ("copy", "move", "rename") and not fileproof.amiss(self.files, o, paths)}
+            if len(some) != 1:
+                raise Trouble('nothing is done yet: "to" needs "how":"move", "copy" or "rename"')
+            step["how"] = how = some.pop()
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
         if how == "open":

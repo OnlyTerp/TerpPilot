@@ -731,6 +731,7 @@ blank = "빈칸"
 "I could not see whether the step before that worked" = "앞 단계가 잘 됐는지 볼 수 없었어요"
 
 [ko.cards]
+"Play {} on W in {}" = "W 키로 {} 재생, 장면: {}"
 "Discard unsaved changes and restore the version on disk" = "저장하지 않은 변경을 버리고 디스크의 버전으로 되돌리기"
 "Create {} beside {}" = "{}, {} 옆에 만들기"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "임시 복사본에서 편집기와 내보낸 뒤의 시작 비교: {}, {}용"
@@ -1103,6 +1104,8 @@ blank = "빈칸"
 "Take a step out of {}" = "{}에서 단계 하나 빼기"
 
 [ko.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결:\n{}"
+"Save this input script in the project and attach it only to the new model" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결"
 "Copy the saved scene, sharing its external resources, and open the copy" = "저장된 장면을 외부 리소스를 공유한 채 복사하고 복사본 열기"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "게임 코드를 내 권한으로, 별도의 게임 프로필로 실행합니다. 이 프로젝트를 믿을 때만 계속하세요"
 "For repairs, read the named script and Workspace child names locally" = "수리를 위해 말한 스크립트와 Workspace 안의 이름을 이 PC에서 읽기"

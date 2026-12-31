@@ -379,6 +379,44 @@ def keep(text, buttons, ext):
     return hits[0] if len(hits) == 1 else None
 
 
+def dialogs(window):
+    # LibreOffice's format question is an untitled top-level SALSUBFRAME;
+    # unlike most modal dialogs it does not disable the main window.
+    import native
+    u, found, pid = native.u, [], native.w.DWORD()
+    def visit(h, _):
+        if u.IsWindowVisible(h) and native.home(h) == window.at['window_id']:
+            u.GetWindowThreadProcessId(h, native.c.byref(pid))
+            if pid.value == window.at['pid'] and native.kind(h) in ('SALSUBFRAME', '#32770', 'NUIDialog', 'bosa_sdm_XL9', 'bosa_sdm_msword'):
+                found.append(h)
+        return True
+    u.EnumWindows(native.PROC(visit), 0)
+    return found
+
+
+def answer_format(me, window, h, ext):
+    import knobs
+    import page
+    a = page.client()
+    all_rows = a.ElementFromHandle(h).FindAll(4, a.CreateTrueCondition())
+    descriptions, buttons = [], []
+    for i in range(all_rows.Length):
+        e = all_rows.GetElement(i)
+        if e.CurrentControlType == 50020:
+            descriptions.append(e.CurrentName or '')
+        elif e.CurrentControlType == 50000 and e.CurrentIsEnabled:
+            buttons.append(e)
+        elif e.CurrentControlType in (50004, 50003):
+            return False
+    labels = [e.CurrentName or '' for e in buttons]
+    i = keep(' '.join(descriptions), labels, ext)
+    if i is None or dialogs(window) != [h] or buttons[i].CurrentName != labels[i] or not buttons[i].CurrentIsEnabled:
+        return False
+    me.check()
+    knobs.invoke(buttons[i])
+    return True
+
+
 def file_state(app):
     if app.app == 'LibreOffice':
         return urllib.parse.unquote(urllib.parse.urlsplit(app.doc.getURL()).path), not app.doc.isModified()

@@ -45,7 +45,7 @@ class Repair(unittest.TestCase):
                       '    print(ttoal)\nNameError: name \'ttoal\' is not defined')
         self.w = Fake(app='Code.exe', title='order.py - project - Visual Studio Code', at=dict(window_id=8, pid=77),
                       url='vscode-file://vscode-app/workbench.html',
-                      rows={1:dict(role='Edit', focused=True, label='Terminal 1, PowerShell')})
+                      text='', body=(), describe=lambda: '', rows={1:dict(role='Edit', focused=True, label='Terminal 1, PowerShell')})
         self.w.read = lambda: self.w
         self.display()
         self.cards = []
@@ -67,7 +67,7 @@ class Repair(unittest.TestCase):
         return False
 
     def ask(self, text):
-        return self.actor.run(text, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: []))
+        return self.actor.run(text, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: [], describe=lambda w: ''))
 
     def run_script(self, answers, runner):
         cards = iter(answers)
