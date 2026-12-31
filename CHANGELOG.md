@@ -79,7 +79,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your mail stays out of other questions.** What stands in Thunderbird or Outlook goes to your AI only when you speak of mail, name somebody you have mail from, or point at the mail in front. What you wrote to others goes along only for an answer, or when you ask for your own style. Try this: "Write Anna an email in my style."
 - **Undo, hours later.** After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - **Unsubscribe in Thunderbird** sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
-- A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
+- A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
 
 ### Fixed
 

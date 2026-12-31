@@ -4,6 +4,7 @@ An address, a site, a person, a folder, an account number or an app that a page,
 even when it shares an ordinary word with it. pilot.py asks here before something of that kind is saved, connected, opened or passed on,
 and the card then says "not in your request" with the thing itself. "The address in the mail" names nothing: he sees it once, and decides.
 """
+import contextlib
 import ctypes
 import difflib
 import os
@@ -294,13 +295,38 @@ def removable(folder):
 HOMES = {"documents", "desktop", "downloads", "pictures", "music", "videos", "files", "folder", "public"}
 
 
+def homes(host):
+    """His own folders, wherever Windows has them."""
+    places = getattr(getattr(getattr(host, "system", None), "files", None), "places", {})
+    return [Path(p) for some in places.values() for p in some]
+
+
+# Folders of a cloud drive that are there for others, by the names that the programs give them
+FOR_OTHERS = re.compile(r"(?i)(?:shared (?:drives|with (?:everyone|me))|geteilte ablagen|für (?:alle|mich) freigegeben|drives partagés|unidades compartidas|drives compartilhados|drive condivisi|gedeelde drives|udostępnione dyski)")
+
+
+def synced(folder):
+    """Does a cloud drive hand on what lies here to others? A library of a team that OneDrive keeps on this PC, or one of those folders."""
+    parts = folder.parts
+    if any(FOR_OTHERS.fullmatch(p) for p in parts) or any(re.match(r"(?i)onedrive|dropbox", p) and "public" in [x.casefold() for x in parts[i + 1:]] for i, p in enumerate(parts)):
+        return True
+    with contextlib.suppress(OSError, ImportError):
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\SyncEngines\Providers\OneDrive") as top:
+            for n in range(winreg.QueryInfoKey(top)[0]):
+                with contextlib.suppress(OSError), winreg.OpenKey(top, winreg.EnumKey(top, n)) as one:
+                    if winreg.QueryValueEx(one, "LibraryType")[0] == "teamsite" and Path(winreg.QueryValueEx(one, "MountPoint")[0]) in (folder, *folder.parents):
+                        return True
+    return False
+
+
 def shared(folder, said, usual=()):
-    """A folder that others can look into, on a company drive, a stick or Windows' own Public one, and he did not name it. What is written there is given away."""
+    """A folder that others can look into, on a company drive, a stick, in Windows' own Public one or in one that a cloud drive shares, and he did not name it. What is written there is given away."""
     own = folder.name.casefold()                # "in my documents" is not the Documents that everybody has
-    if folder in usual or own not in HOMES and re.search(rf"(?i)\b(?:in|into|to|on|under|inside)\W+(?:(?:the|my|our)\W+)?{re.escape(own)}\b", said):
+    if folder in usual or own not in HOMES and re.search(rf"(?i)\b(?:in|into|to|on|under|inside)\W+(?:(?:the|my|our)\W+)?{re.escape(own)}\b", said) or names_it(folder, said):
         return False
-    public = Path(os.environ.get("PUBLIC") or r"C:\Users\Public")
-    return away(folder, said, usual) or public in (folder, *folder.parents) and not re.search(r"(?i)\b(?:public|shared|everybody|everyone|öffentlich\w*)\b", said)
+    public = {Path(p.replace("\\", "/")) for p in ("C:/Users/Public", os.environ.get("PUBLIC") or "C:/Users/Public")}
+    return away(folder, said, usual) or synced(folder) and not re.search(r"(?i)\b(?:shared|team|company|onedrive|dropbox|google drive)\b", said) or not public.isdisjoint((folder, *folder.parents)) and not re.search(r"(?i)\b(?:public|shared|everybody|everyone|öffentlich\w*)\b", said)
 
 
 def away(folder, said, usual=()):
