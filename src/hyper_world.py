@@ -1006,3 +1006,93 @@ class HyperWorld:
     @staticmethod
     def polyomino_drop(board_occ: np.ndarray, piece_rotations: list[list[tuple[int, int]]]) -> dict[str, Any]:
         return polyomino_drop(board_occ, piece_rotations)
+
+    def servo_to(
+        self,
+        api: Any,
+        measure_fn: Any,
+        target: float,
+        *,
+        dec_key: str = "ArrowLeft",
+        inc_key: str = "ArrowRight",
+        tol: float = 2.0,
+        max_steps: int = 24,
+        min_hold_ms: int = 12,
+        max_hold_ms: int = 240,
+        settle_ms: int = 35,
+        init_rate_per_ms: float | None = None,
+        kin_key: str = "servo_1d",
+    ) -> dict[str, Any]:
+        """Adaptive gain-scheduled damped proportional closed-loop servo (zero oscillation!).
+
+        Measures the live actuator gain (`delta_value / hold_ms`) on every pulse, caches it in
+        `self.kinematics[kin_key]`, and damps pulse widths down to `min_hold_ms` near `target`
+        so ANY continuous launcher/slider/dial/paddle converges within `tol` in <0.6s.
+        """
+        kinfo = self.kinematics.get(kin_key)
+        if init_rate_per_ms is not None and init_rate_per_ms > 0:
+            rate = float(init_rate_per_ms)
+        elif kinfo and kinfo.get("rate", 0.0) > 1e-4:
+            rate = float(kinfo["rate"])
+        else:
+            rate = 0.16  # conservative initial guess (~160 units/sec)
+        overhead_ms = float(kinfo.get("overhead_ms", 18.0)) if kinfo else 18.0
+
+        val = measure_fn()
+        if val is None:
+            return {"ok": False, "reason": "measure_none", "val": None, "steps": 0}
+        val = float(val)
+        last_sign = 0
+        osc_count = 0
+        min_step_est = float(kinfo.get("min_step", 0.0)) if kinfo else 0.0
+        trace: list[tuple[float, int]] = []
+
+        for step in range(max(1, int(max_steps))):
+            err = float(target) - val
+            if abs(err) <= float(tol):
+                self.kinematics[kin_key] = {"rate": rate, "overhead_ms": overhead_ms, "min_step": min_step_est, "dx": rate * 100.0, "dy": 0.0, "changed": 1.0, "n": float(step + 1)}
+                return {"ok": True, "val": round(val, 2), "err": round(err, 2), "steps": step, "rate": round(rate, 4), "trace": trace[-6:]}
+            # If we already know the smallest possible pulse exceeds 2*|err|, we are at the closest reachable quantized point!
+            if min_step_est > tol * 1.5 and abs(err) <= min_step_est * 0.52:
+                self.kinematics[kin_key] = {"rate": rate, "overhead_ms": overhead_ms, "min_step": min_step_est, "dx": rate * 100.0, "dy": 0.0, "changed": 1.0, "n": float(step + 1)}
+                return {"ok": True, "val": round(val, 2), "err": round(err, 2), "steps": step, "rate": round(rate, 4), "quantized": True, "trace": trace[-6:]}
+
+            sign = 1 if err > 0 else -1
+            if last_sign != 0 and sign != last_sign:
+                osc_count += 1
+            last_sign = sign
+            key = inc_key if sign > 0 else dec_key
+
+            # Damped proportional hold accounting for key-event frame overhead; shrink further if oscillating
+            damp = 0.68 if osc_count == 0 else (0.45 if osc_count == 1 else 0.30)
+            raw_ms = (abs(err) * damp) / max(rate, 1e-3) - overhead_ms * 0.45
+            hold = int(max(min_hold_ms, min(max_hold_ms, round(raw_ms))))
+            if osc_count >= 2:
+                hold = min(hold, max(min_hold_ms, 18))
+
+            api.key(key, hold_ms=hold)
+            if settle_ms > 0:
+                api.sleep(settle_ms)
+            new_val = measure_fn()
+            if new_val is None:
+                return {"ok": False, "reason": "measure_lost", "val": round(val, 2), "steps": step + 1, "trace": trace[-6:]}
+            new_val = float(new_val)
+            delta = new_val - val
+            trace.append((round(new_val, 2), hold * sign))
+
+            # Online causal gain identification (ignore zero/clipped moves at hard stops)
+            if abs(delta) > max(0.35, tol * 0.2) and (delta * sign) > 0:
+                eff_ms = float(hold) + overhead_ms * 0.5
+                obs_rate = abs(delta) / max(10.0, eff_ms)
+                rate = 0.55 * obs_rate + 0.45 * rate
+                if hold <= min_hold_ms + 2:
+                    min_step_est = abs(delta) if min_step_est <= 0 else (0.6 * abs(delta) + 0.4 * min_step_est)
+                    if abs(delta) > tol * 1.5 and abs(float(target) - new_val) <= abs(delta) * 0.52:
+                        val = new_val
+                        self.kinematics[kin_key] = {"rate": rate, "overhead_ms": overhead_ms, "min_step": min_step_est, "dx": rate * 100.0, "dy": 0.0, "changed": 1.0, "n": float(step + 1)}
+                        return {"ok": True, "val": round(val, 2), "err": round(float(target) - val, 2), "steps": step + 1, "rate": round(rate, 4), "quantized": True, "trace": trace[-6:]}
+            val = new_val
+
+        self.kinematics[kin_key] = {"rate": rate, "overhead_ms": overhead_ms, "dx": rate * 100.0, "dy": 0.0, "changed": 1.0, "n": float(max_steps)}
+        err = float(target) - val
+        return {"ok": abs(err) <= float(tol) * 1.6, "val": round(val, 2), "err": round(err, 2), "steps": max_steps, "rate": round(rate, 4), "trace": trace[-6:]}

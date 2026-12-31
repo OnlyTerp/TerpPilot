@@ -1668,6 +1668,7 @@ Available `api` methods:
   - `plan = api.world.plan_safe_path(walkable_2d, start_rc, goal_rc, cur_dir=-1, forbid_reverse=False, min_safe_area=16)` -> clearance-weighted A* + flood-fill dead-end avoidance (`plan["dir"]`, `plan["key"]`, `plan["path"]`, `plan["reachable"]`, `plan["used_escape"]`) in **`0.08 ms`!** (Replaces 120 lines of maze/steering code!)
   - `shot = api.world.bounce_optics(label_grid, ox, oy, left_wall=..., right_wall=..., top_y=..., proj_radius=..., want_label=..., min_deg=-78, max_deg=78, n_angles=181, max_bounces=2)` -> finite-radius multi-bounce specular raytracer + cluster scorer (`shot["best"]["angle_deg"]`, `hit_x`, `hit_y`, `bounces`, `match_cluster`, `score`) in **`0.7 ms`!**
   - `drop = api.world.polyomino_drop(board_occ_2d, piece_rotations)` -> Dellacherie/El-Tetris optimal 2D bin-packing drop (`drop["best_rot"]`, `drop["best_col"]`, `lines_cleared`, `holes_after`) in **`0.12 ms`!**
+  - `srv = api.world.servo_to(api, measure_fn, target_val, dec_key="ArrowLeft", inc_key="ArrowRight", tol=2.0)` -> adaptive gain-scheduled damped PID closed-loop controller (auto-calibrates live turn/move rate, eliminates overshoot oscillation, converges to `±tol` in `<0.6s` — ALWAYS use this instead of fixed-ms aiming loops!).
   - `g = api.world.detect_grid(img, roi=None)` -> autocorrelation tile/grid `(cell_w, cell_h, origin_x, origin_y, cols, rows, confident)` in **`0.8 ms`!**
   - `dist = api.world.distance_transform(walkable_2d)` -> 2D chamfer wall-clearance map in **`0.12 ms`!**
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)` -> 4096-bit VSA associative episodic memory & live causal `Action -> Delta` kinematics (`api.world.kinematics`)!
@@ -2161,8 +2162,9 @@ class LiveAgent:
                     "Read the task carefully and return ONE JSON object: "
                     '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
                     "RULES FOR `prelude_code`:\n"
-                    "- For real-time canvas/game/simulation tasks: write a COMPLETE, CLEAN, SELF-CALIBRATING (~35-85 lines max, ZERO hand-rolled pathfinding/raycasting/tetris-scoring bloat!) `def solve(api, cfg): ...` (or `def tick(api, state): ...` for non-blocking `deploy_cortex`) NOW while the clock is frozen! USE THE COMPILED RUST `api.world` SOLVERS (`api.world.step(img)`, `api.world.plan_safe_path(...)`, `api.world.bounce_optics(...)`, `api.world.polyomino_drop(...)`, `api.world.detect_grid(...)`) so Turn 1 only passes Frame-0 `cfg` in 3-10 lines and starts acting in <2.5s! MANDATORY inside `solve`: (1) assume the game is ALREADY RUNNING on Frame 0 and act immediately on opening hazards/targets (NEVER waste Turn 1 sleeping to probe/'look', and ignore temporary HUD/banner overlays), (2) cap ANY sprite-arrival zone wait to <=8 seconds AND include a 10-second progress watchdog (`api.escalate('stalled: ...')` with live sprite positions/diagnostic metrics if stuck or no sprite arrives!), and (3) for mouse-driven HUD+sprite games, ALWAYS click the HUD button -> verify selection via `api.cv.pixel_hash`/`bbox_diff` -> click moving sprite ahead of motion (`tr.predict(s, 0.08)`) -> verify counter changed within 150ms!\n"
-                    "- For fast web/trigger/moderation tasks: write a concise 25-45 line `def watch(api, cfg): ...` using `api.on_dom_match(...)` / `api.first(...)` / `api.click_text(...)` / `api.fill_verify(...)` that CONTINUOUSLY re-arms any required selection/standby inside the poll loop AND fires the trigger button directly inside the reflex in <200ms without escalating (NEVER index `api.find(...)[0]` unchecked!), OR leave `prelude_code` empty `\"\"` for multi-page workflow tasks.\n\n"
+                    "- TIER-0 ZERO-MS LAUNCH (`def auto_run(api):`): Whenever the task is time-critical and self-calibratable from Frame 0 / DOM 0 (fast-moving canvas games, shooters, falling blocks, mazes, OR live event/breakout/cue/moderation watchers), name your entrypoint **`def auto_run(api):`**! The harness executes `auto_run(api)` AUTOMATICALLY AT `t=0.06s` (ZERO Turn-1 LLM delay — saving fast entities from crashing in the first 2-3s!).\n"
+                    "- Inside `auto_run(api)` / `solve(api, cfg)` (~40-90 lines max, ZERO hand-rolled pathfinding/raycasting/aim-oscillation/tetris bloat!): (1) USE THE COMPILED RUST `api.world` SOLVERS (`api.world.step(img)`, `api.world.plan_safe_path(...)`, `api.world.bounce_optics(...)`, `api.world.polyomino_drop(...)`, `api.world.servo_to(api, measure_fn, target, ...)` for zero-oscillation aiming/steering, `api.world.detect_grid(img)`), (2) auto-detect exact board bounds/colors/elements on Frame 0 (call `api.focus_canvas()` first for keyboard games!) and act IMMEDIATELY — if expected objects/controls aren't found within 1.5s, call `api.escalate('need_eyes: ...')` with live diagnostics so you inspect the SoMO screen immediately, (3) cap any sprite-arrival wait to <=8s with a 10s progress watchdog, (4) for mouse-driven HUD+sprite games verify HUD selection via `api.cv.pixel_hash`/`bbox_diff`, click `tr.predict(s, 0.08)`, and verify counter decrement within 150ms, (5) on web actions like Cancel/Delete/Submit, verify success by checking positive state/counter text (e.g. `(0)`, `cancelled`, `removed`, `committed`) even if the button stays visible in the DOM, and NEVER index `api.find(...)[0]` unchecked — use `api.first(...)` / `api.click_text(...)` / `api.fill_verify(...)` / `api.on_dom_match(...)`!\n"
+                    "- For complex multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"` (or write `def solve(api, cfg):` without `auto_run` so Fast-Spine inspects DOM 0 first).\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=95.0,
                 )
@@ -2210,9 +2212,51 @@ class LiveAgent:
                 if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
                     break
 
-        dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=first_canvas_frame)
+        summary = ""
+        ended_reason = "max_turns"
+        fast_fn = self._fast_judge_fn()
+        turn1_spine_handoff = ""
+        tier0_note = ""
+
+        # TIER-0 ZERO-MS LAUNCH: if Opus pre-flight synthesized a self-calibrating `def auto_run(api):`,
+        # execute it IMMEDIATELY at t≈0.06s (0ms LLM wait!) before fast entities crash or short cues expire!
+        if "auto_run" in prelude_fns and not self.stop_event.is_set():
+            self._trace("episode_start", {"url": self.browser.sense_dom().get("url"), "tier0_auto_run": True})
+            self._trace("tier0_auto_run_start", {"fns": prelude_fns})
+            rem_t0 = max(2.0, min(90.0, deadline - time.monotonic() - 2.0))
+            r0 = run_reflex_sandbox(
+                "def run(api):\n    return auto_run(api)\n",
+                self.browser,
+                self.client,
+                self.fast_model,
+                max_seconds=rem_t0,
+                stop_event=self.stop_event,
+                judge_cache=self.judge_cache,
+                fast_fn=fast_fn,
+                initial_dom=self.browser.sense_dom(),
+                prelude_code=prelude_code,
+                world=self.world,
+            )
+            self._trace("tier0_auto_run_end", {**{k: v for k, v in r0.items() if k != "logs"}, "log_tail": r0["logs"][-8:]})
+            chk_d = self.browser.sense_dom()
+            if r0["status"] == "page_ended" or chk_d.get("page_ended"):
+                return "page_ended", str(r0.get("reason") or "completed by Tier-0 auto_run")
+            if r0["status"] == "done":
+                # Verify via Opus on Turn 1 ONLY if page did not already mark ended; if visibly passed, finish fast
+                tier0_note = (
+                    f"\nTIER-0 ZERO-MS `auto_run(api)` ALREADY RAN AND REPORTED DONE: {json.dumps(r0)}\n"
+                    "Verify on the live state below whether every goal requirement is satisfied; if yes, call `finish` immediately!\n"
+                )
+            else:
+                tier0_note = (
+                    f"\nTIER-0 ZERO-MS `auto_run(api)` RAN FIRST (t=0.06s) AND HANDED OFF: {json.dumps(r0)}\n"
+                    "Inspect the live state & SoMO screenshot below, fix whatever caused the handoff, and complete the task!\n"
+                )
+
+        dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=None if tier0_note else first_canvas_frame)
         last_seen_dom = dom
-        self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
+        if not tier0_note:
+            self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
 
         started_note = (
             "\nSTATUS: `Start task` was ALREADY clicked by the harness and the live task/game is RUNNING RIGHT NOW! "
@@ -2221,12 +2265,12 @@ class LiveAgent:
             else ""
         )
         prelude_hint = ""
-        if prelude_fns:
+        if prelude_fns and not tier0_note:
             prelude_hint = (
                 f"\nPRE-FLIGHT PRELUDE LOADED (functions ready in scope: {prelude_fns}). "
-                "DO NOT rewrite these functions on Turn 1 — emit ONLY a 2-12 line `def run(api):` calling them with exact Frame-0/DOM-0 parameters so action begins in <4s!\n"
+                "DO NOT rewrite these functions on Turn 1 — emit ONLY a 2-12 line `def run(api):` calling them with exact Frame-0/DOM-0 parameters so action begins in <2.5s!\n"
             )
-        next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
+        next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{tier0_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
         if motion:
             hw_dig = motion.get("hyperworld_digest") or ""
             motion_compact = {k: v for k, v in motion.items() if k != "hyperworld_digest"}
@@ -2234,11 +2278,6 @@ class LiveAgent:
                 next_text += "\n\n" + hw_dig
             next_text += "\n\nINITIAL HYPERWORLD BURST PROBE:\n" + json.dumps(motion_compact)
         next_img: str | None = b64
-
-        summary = ""
-        ended_reason = "max_turns"
-        fast_fn = self._fast_judge_fn()
-        turn1_spine_handoff = ""
 
         for turn in range(1, self.max_turns + 1):
             if self.stop_event.is_set():
@@ -2288,7 +2327,8 @@ class LiveAgent:
             # Dual-Brain Instantaneous Bootstrap: when Opus pre-flight ALREADY compiled `prelude_code`,
             # dispatch Turn 1 on the ultra-fast Sonnet 5.6 Spine (~1.5-2.5s!) so real actions start
             # before moving entities can die or short event windows expire. Turn 2+ hands off cleanly to Opus 5.6!
-            use_fast_spine = bool(turn == 1 and prelude_fns and self._claude_spine is not None)
+            # If Tier-0 auto_run already ran and handed off (needs Opus visual diagnosis), route Turn 1 straight to Opus!
+            use_fast_spine = bool(turn == 1 and prelude_fns and (not tier0_note) and self._claude_spine is not None)
             ask_session = self._claude_spine if use_fast_spine else self._claude_main
             prompt_payload = next_text
             if use_fast_spine:

@@ -177,7 +177,27 @@ def test_universal_native_solvers() -> None:
         f"Expected 24x24 grid, got {gd}"
     )
 
-    print(f"[PASS] universal_native_solvers: safe_path={plan_ms:.3f}ms bounce_151={bounce_ms:.2f}ms poly_drop={drop_ms:.3f}ms grid={grid_ms:.2f}ms")
+    # 5. servo_to: test both fine actuator (<=2.0 deg) AND coarse quantized high-gain actuator (<= half min_step)!
+    sim = {"angle": 0.0, "gain": 0.12}
+    class _SimApi:
+        def key(self, k: str, hold_ms: int = 20) -> None:
+            eff = hold_ms + 12.0
+            delta = eff * sim["gain"]
+            sim["angle"] += delta if k == "ArrowRight" else -delta
+        def sleep(self, _ms: float) -> None:
+            pass
+    w_srv = hw.HyperWorld()
+    srv1 = w_srv.servo_to(_SimApi(), lambda: sim["angle"], 42.0, tol=2.0, settle_ms=0, max_steps=18)
+    assert srv1["ok"] and abs(sim["angle"] - 42.0) <= 2.0 and srv1["steps"] <= 12, f"servo_to fine failed: {srv1}"
+    srv2 = w_srv.servo_to(_SimApi(), lambda: sim["angle"], -28.0, tol=2.0, settle_ms=0, max_steps=14)
+    assert srv2["ok"] and abs(sim["angle"] - (-28.0)) <= 2.0 and srv2["steps"] <= 8, f"servo_to warm gain failed: {srv2}"
+    # Coarse high-gain actuator (min_step ~ 13.2 deg -> optimal quantized landing <= 7.0 deg)
+    sim["angle"], sim["gain"] = 0.0, 0.55
+    w_srv2 = hw.HyperWorld()
+    srv3 = w_srv2.servo_to(_SimApi(), lambda: sim["angle"], -28.0, tol=2.0, settle_ms=0, max_steps=14)
+    assert srv3["ok"] and abs(sim["angle"] - (-28.0)) <= 7.2 and srv3["steps"] <= 8, f"servo_to coarse failed: {srv3}"
+
+    print(f"[PASS] universal_native_solvers: safe_path={plan_ms:.3f}ms bounce_151={bounce_ms:.2f}ms poly_drop={drop_ms:.3f}ms grid={grid_ms:.2f}ms servo_steps={srv1['steps']}/{srv2['steps']}")
 
 
 # ---- 2. Live Headless Chrome Regressions + Live Canvas Autonomous Gym ----------------------------

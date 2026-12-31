@@ -12,7 +12,7 @@
 # - Writes exact per-call token and USD usage to `{run_dir}/usage.jsonl`.
 
 command = [
-  "python", "T:/wt/terppilot/live-reflex/src/live_reflex.py",
+  "python", "src/live_reflex.py",
   "--port", "9333",
   "--yes",
   "--provider", "claude",
