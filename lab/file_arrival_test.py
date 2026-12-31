@@ -401,14 +401,37 @@ class Arrival(unittest.TestCase):
                 reply = self.execute(self.r.L.order, step.copy())
                 self.assertFalse((short / self.file.name).exists())
                 self.assertEqual(short.exists(), state == 'both')
-                if state != 'whole':
+                if state == 'both':
                     self.assertEqual(reply['status'], 'ask', reply)
-                    self.assertIn('cut and paste', reply['say'].lower())
+                    self.assertIn(str(short), reply['say'])
+                    self.assertIn(str(whole), reply['say'])
+                if state == 'neither':
+                    self.assertNotIn('1. ', reply['say'])
                 self.assertFalse(self.r.asked)
         whole.rmdir()
         self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads/Cut and set a timer for ten minutes'
         self.s.do_file(step, self.w)
         self.assertEqual((short / self.file.name).read_bytes(), b'forest')
+
+    def test_only_a_folder_on_disk_can_make_more_words_another_choice(self):
+        for tail in ('because I need it for Ana', 'while I get coffee', 'real quick', 'as well', 'too'):
+            self.s.found = [str(self.file)]
+            with self.subTest(tail=tail):
+                self.execute(f'Copy pines.txt to my desktop {tail}', I.sys_('file', n=1, how='copy', to='Desktop'))
+                self.assertEqual(self.dest.read_bytes(), b'forest')
+                self.dest.unlink()
+        self.assertFalse(self.r.asked)
+
+    def test_a_shorter_word_at_the_end_is_not_the_full_stem(self):
+        for whole, short, order in (('Salt and Pepper', 'Pepper', 'Delete Salt and Pepper'),
+                                    ('report final', 'report', 'Delete the final report')):
+            file = self.source / f'{short}.txt'
+            file.write_text('keep')
+            (self.source / f'{whole}.txt').write_text('other')
+            self.s.found = [str(file)]
+            self.execute(order, I.sys_('file', n=1, how='delete'))
+            self.assertFalse(self.r.asked)
+            self.assertEqual(file.read_text(), 'keep')
 
     def test_a_name_cannot_lose_its_last_words_even_when_the_index_is_empty(self):
         for name in ('Reports 2026', 'Photos old', 'Clients A-M', 'Projects (new)'):
@@ -460,6 +483,9 @@ class Arrival(unittest.TestCase):
             with self.assertRaises(pc.Unmatched):
                 fileproof.guard(host, 'delete', [wrong], order=order)
         fileproof.guard(host, 'delete', [other], order=order)
+        self.s.found = [str(other), str(old), str(self.file)]
+        with self.assertRaises(small.Which):
+            fileproof.guard(host, 'delete', [other], order=order)
         other.write_bytes(b'new contents')
         with self.assertRaises(pc.Unmatched):
             fileproof.guard(host, 'delete', [other], order=order)
@@ -619,7 +645,7 @@ class Arrival(unittest.TestCase):
 
     def test_results_must_fit_even_when_the_planner_searched_for_too_little(self):
         for name, request in (('Pepper.pdf', 'Copy Salt and Pepper.pdf'), ('invoice 42.pdf', 'Copy invoice 142'),
-                              ('bill.pdf', 'Copy the invoice'), ('report.pdf', 'Copy Pictures/Downloads/report.pdf')):
+                              ('report.pdf', 'Copy Pictures/Downloads/report.pdf')):
             path = self.source / name
             path.write_bytes(b'wrong')
             self.s.found = [str(path)]
@@ -627,6 +653,20 @@ class Arrival(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(pc.Trouble):
                 self.s.do_file(dict(how='copy', to='Desktop'), self.w)
             self.assertFalse((self.desktop / name).exists())
+
+    def test_a_description_needs_a_better_match_to_contradict_a_choice(self):
+        bill = self.source / 'bill.pdf'
+        bill.write_bytes(b'bill')
+        invoice = self.source / 'May invoice.pdf'
+        invoice.write_bytes(b'invoice')
+        self.s.found = [str(bill), str(invoice)]
+        self.r.L.order = self.r.L.spoken = 'Write milk on the list and copy the invoice to Desktop'
+        with self.assertRaisesRegex(pc.Trouble, 'May invoice'):
+            self.s.do_file(dict(how='copy', n=1, to='Desktop'), self.w)
+        self.assertFalse((self.desktop / bill.name).exists())
+        self.s.found = [str(bill)]
+        self.s.do_file(dict(how='copy', n=1, to='Desktop'), self.w)
+        self.assertEqual((self.desktop / bill.name).read_bytes(), b'bill')
 
     def test_a_kind_and_a_list_position_are_choices_too(self):
         pdf = self.source / 'report.pdf'
