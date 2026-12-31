@@ -141,6 +141,29 @@ def moves():
     check("each scroll ends the one that goes by itself", "roll" in run([page()], dict(way="down"))[2].touched)
 
 
+def missing_controls():
+    """A long page, a dialog and a virtual property list, starting at different heights."""
+    for kind, name in ((50030, "Upload application"), (50032, "Review changes"), (50008, "Auto rotate")):
+        for i in range(10):
+            ask = Ask(high=5, wide=2)
+            ask.v, ask.h = 11 + i, 29
+            target = part((230, 60, 760, 800), ask, kind, name, kind == 50030)
+            other = part((0, 60, 220, 800), Ask(), 50008, "Bookmarks")
+            pane = Pane([other, target])
+            # Some programs describe the whole tree. The others only create the item at the right height.
+            where = (100, 0, 50)[i % 3]
+            pane.labels = lambda area: [name] if area is None and i < 3 or area is target and abs(ask.v - where) < 12 else []
+            start = time.monotonic()
+            found = pane.beyond(f"Find {name}", start + 1.1)
+            check(f"{kind} at {where}, from {11 + i}", name in found and ask.v == 11 + i and ask.h == 29 and not other.ask.sent
+                  and len(ask.sent) <= 10 and time.monotonic() - start < 1.5 and (i >= 3 or not ask.sent), (found, ask.sent))
+    ask = Ask(loads=1000)
+    pane = Pane([part((0, 0, 900, 800), ask)])
+    pane.labels = lambda _: []
+    start = time.monotonic()
+    found = pane.beyond("Find upload", start + 1.1)
+    check("a growing page stops and goes back", not found and ask.sent and len(ask.sent) <= 10 and ask.v == 0 and time.monotonic() - start < 1.5, ask.sent)
+
 def growing_page():
     """The end of the loaded results is not the end of a feed."""
     import page
@@ -233,6 +256,13 @@ def window():
         time.sleep(.3); return at(), back, s.outcome, round(1000 * (time.perf_counter() - t - .3))
     try:
         g = site.show("scrolls.html"); site_page = lambda: g; high = site.js("document.querySelector('main').clientHeight")
+        site.js("""(() => {let b=document.createElement('button'); b.textContent='Upload final report'; b.onclick=()=>document.title='Pressed'; document.querySelector('main').append(b)})()""")
+        L.guest, L.window = False, g
+        before = at()
+        start = time.monotonic()
+        found = s.missing(g, "Find the upload button")
+        check("an offscreen button, no press or displacement", "Upload final report" in found and time.monotonic() - start < 1.5 and before == at()
+              and site.js("document.title") != "Pressed", found)
         a = go("scroll down two pages"); check("two pages of the main part", a[0][0] == 0 and 1.4 * high < a[0][1] < 1.9 * high, a); a = go("back up a bit"); check("back up a bit", 1.1 * high < a[0][1] < 1.6 * high, a)
         was = a[0][1]; a = go("scroll the sidebar down"); check("only the sidebar", a[0][0] > 100 and a[0][1] == was, a); b = go("a little more"); check("a little more of the sidebar", b[0][0] > a[0][0] and b[0][1] == was, b)
         a = go("scroll right"); check("sideways", a[0][2] > 100 and abs(a[0][1] - was) < 3, a); right = a[0][2]; b = go("scroll down two pages"); check("down again, and it stays as far to the right", b[0][1] > was + 20 and abs(b[0][2] - right) < 3, b); go("scroll all the way left"); a = go("scroll left"); check("the left edge", a[0][2] == 0 and "already" in str(a[1]), a)
@@ -242,5 +272,5 @@ def window():
 
 
 if __name__ == "__main__":
-    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel(), growing_page())
+    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel(), growing_page(), missing_controls())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

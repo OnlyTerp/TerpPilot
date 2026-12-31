@@ -10,11 +10,13 @@ import time
 from collections import namedtuple
 
 import access
+import door
 import gaming
 import knobs
 import native
 import page as pages
 import physical
+import privacy
 import reflex
 import words
 from native import u, w
@@ -246,9 +248,9 @@ def calls(a, el, box):
 class Pane:
     """The window he means, read for what scrolls in it."""
 
-    def __init__(self, window, check):
+    def __init__(self, window, check, *, steady=True):
         self.window, self.check, self.hwnd = window, check, window.at["window_id"]
-        if hasattr(window, "tap"):
+        if steady and hasattr(window, "tap"):
             window.steady()
         self.a, self.page = pages.client(), getattr(window, "doc", None)
         self.root = self.page or self.a.ElementFromHandle(self.hwnd)
@@ -275,6 +277,68 @@ class Pane:
                     out.append(Part(box, el, ask, el.CurrentControlType, "" if el is self.page or not named else calls(self.a, el, box), el is self.page))
             found = []
         return out
+
+    def labels(self, part):
+        """Names, never values, from the offscreen tree first, then from a virtual list after moving it."""
+        import termflow
+        a = self.a
+        which = a.visible if part else a.CreateAndCondition(a.kinds, a.CreatePropertyCondition(pages.OFF, True))
+        which = a.CreateAndCondition(which, a.CreatePropertyCondition(pages.PASSWORD, False))
+        found = (part.el if part else self.root).FindAllBuildCache(4, which, a.glimpse)
+        for i in range(min(600, found.Length)):
+            el = found.GetElement(i)
+            if el.CachedControlType not in (50000, 50002, 50003, 50005, 50007, 50011, 50013, 50019, 50024, 50029, 50031):
+                continue
+            name = " ".join((el.CachedName or "").split())
+            if name and len(name) <= 160 and not termflow.private(name) and not privacy.names.hides(title=name):
+                yield name
+
+    def beyond(self, goal, deadline):
+        """One bounded look. No wheel/key fallback: only move a part that can say where to put it back."""
+        wanted = set(re.findall(r"\w{3,}", goal.casefold())) - set(
+            "the and not this that can could would you button control find locate see where page application form please have there here list box field menu option".split())
+        def score(name):
+            return len(wanted.intersection(re.findall(r"\w+", name.casefold())))
+        def read(part):
+            self.check()
+            names = dict.fromkeys(x for x in self.labels(part) if score(x))
+            return sorted(names, key=score, reverse=True)[:6]
+        if not wanted or time.monotonic() >= deadline:
+            return []
+        if hit := read(None):
+            return hit
+        if time.monotonic() >= deadline:
+            return []
+        parts = [p for p in self.parts(True) if p.goes(False)]
+        if not parts:
+            return []
+        part = max(parts, key=lambda p: (score(p.called), p.doc, size(p.box)))
+        start, view = part.at(False)
+        if not 0 <= start <= 100 or not 0 < view < 100:
+            return []
+        moved, here = False, start
+        try:
+            for place in (100, 0, 50, 25, 75, 12.5, 37.5, 62.5, 87.5):
+                if abs(place - start) < 1:
+                    continue
+                self.check()
+                if time.monotonic() >= deadline:
+                    break
+                moved = True
+                part.send(place, False)
+                time.sleep(.035)
+                at, share = part.at(False)
+                if abs(at - here) < .1:
+                    break
+                if hit := read(part):
+                    return hit
+                if abs(share - view) > .5:       # loading more forever
+                    break
+                here = at
+        finally:
+            if moved:
+                part.send(start, False)
+        return []
 
     def pick(self, step):
         """The part he means, or why there is none."""
@@ -533,6 +597,35 @@ class Scrolls:
 
     def __init__(self, host):
         self.host, self.last, self.outcome = host, None, ""         # last: the scroll that "a little more" goes on from
+
+    def missing(self, window, goal):
+        """Look only in the window and tab whose visible controls were just read."""
+        import ctypes
+        deadline = time.monotonic() + 1.05
+        h, pid = window.at["window_id"], window.at["pid"]
+        me = self.host.terppilot
+        if not pid or window.term or me.guest or gaming.closed(h, getattr(window, "url", None)):
+            return []
+        def check():
+            owner = w.DWORD()
+            u.GetWindowThreadProcessId(w.HWND(h), ctypes.byref(owner))
+            if (door.left() or owner.value != pid or self.host.desktop.front != h or me.window is not window or privacy.names.shut(h)
+                    or any(u.GetAsyncKeyState(k) & 0x8000 for k in (16, 17, 18, 91, 92))):
+                raise Trouble("the window is no longer free to look through")
+            if pane.page:
+                seen = pages.showing(pane.a.ElementFromHandle(h), h)
+                if not seen or not pane.a.CompareElements(seen, pane.page):
+                    raise Trouble("the page changed")
+            me.check()
+        try:
+            pane = Pane(window, check, steady=False)
+            if not pane.page and pages.browser(h):
+                return []
+            result = pane.beyond(goal, deadline)
+            check()
+            return result
+        except (comtypes.COMError, Trouble):
+            return []
 
     def quick(self, text, window):
         if window is None or len(text) > 400:           # nobody says a scroll in that many words

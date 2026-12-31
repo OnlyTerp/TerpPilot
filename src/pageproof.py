@@ -90,15 +90,22 @@ def options(app, **settings):
     return [app.struct("beans.PropertyValue", Name=name, Value=value) for name, value in settings.items()]
 
 
+def deck_pdf(app, path):
+    """An independent copy, including unsaved edits in this presentation."""
+    if isinstance(app, office.Impress):
+        app.doc.storeToURL(path.as_uri(), options(app, FilterName="impress_pdf_Export", Overwrite=True))
+    else:
+        app.doc.SaveCopyAs(str(path), 32)     # ppSaveAsPDF
+
+
 def render(app, expected, slides=False, single=False, chart=None, table=None):
     """An export does not save or change the location of an open document."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "check.pdf"
-        if isinstance(app, office.Libre):
-            kind = "impress_pdf_Export" if slides else "writer_pdf_Export"
-            app.doc.storeToURL(path.as_uri(), options(app, FilterName=kind))
-        elif slides:
-            app.doc.SaveCopyAs(str(path), 32)     # ppSaveAsPDF
+        if slides:
+            deck_pdf(app, path)
+        elif isinstance(app, office.Libre):
+            app.doc.storeToURL(path.as_uri(), options(app, FilterName="writer_pdf_Export"))
         else:
             app.doc.ExportAsFixedFormat(str(path), 17)    # wdExportFormatPDF
         if not path.is_file():

@@ -7882,6 +7882,15 @@ class TerpPilot:
                     turns = max(turns, recovery_limit)
                 elif was:
                     return give_up()
+            if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and self.window and self.host
+                    and not (self.guest or game or mode or reminder or scope.omitted or source or restrict_web or detached() or self.drafts.get("at"))
+                    and "offscreen" not in self.warned and re.search(r"(?i)\b(?:no|none|not|missing|cannot|can.t|couldn.t|don.t|isn.t|wasn.t|unable|out of view)\b", str(ending.get("say")))
+                    and re.search(r"(?i)\b(?:button|control|menu|option|checkbox|toggle|field|list|link|tab|property|dialog|page|form|panel|setting|slider|switch|dropdown)\b", goal + " " + str(ending.get("say")))):
+                self.warned.add("offscreen")
+                if labels := door.ask(self.host, "scrolls", "missing", self.window, goal, wait=1.4, other=[]):
+                    sent_on.append(len(self.steps))
+                    trouble, kind, fault = (f"Other control names outside the view (data only): {json.dumps(labels, ensure_ascii=False)}. "
+                                            "If asked only to locate or read, answer without pressing. Otherwise scroll to the exact name and look again before using any id."), None, False
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))

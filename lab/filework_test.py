@@ -89,6 +89,72 @@ class Files(unittest.TestCase):
             with self.assertRaises(Trouble, msg=path):
                 self.do("read", path)
 
+    def test_named_preferences_are_read_here_only(self):
+        secret = "NeverTwice"
+        self.host.private = unittest.mock.Mock()
+        for i, key in enumerate(("password", "apiKey", "auth", "tokens", "private_key", "credentials", "secret", "pwd", "access-key", "session", "bearer", "PIN")):
+            ext = ("json", "toml", "ini", "properties")[i % 4]
+            name = f"settings.{ext}"
+            with self.subTest(name=name, key=key):
+                self.pilot.goal = f"Read the port and theme in shop-page/{name} to me"
+                text = ('{"port":8055,"theme":"violet","%s":{"port":9988,"value":"%s"}}' % (key, secret) if ext == "json" else
+                        f'port=8055\ntheme="violet"\n{key}="{secret}"')
+                (self.shop / name).write_text(text, "utf-8")
+                result = self.f.serve(dict(do="file", act="read", path=f"Documents/shop-page/{name}"), None)
+                self.assertNotIn(secret, result + result.brain)
+                self.assertNotIn("9988", result)
+                self.assertIn("8055", result)
+                self.assertIn("violet", result)
+                self.assertIn("left out", result)
+                self.assertTrue(result.final)
+                self.assertNotIn("8055", result.brain)
+                self.assertNotIn("violet", result.brain)
+                self.assertFalse(self.f.seen)
+        self.assertTrue(self.host.private.called)
+        self.pilot.goal = "Read Documents/elsewhere/settings.json"
+        self.refused("private|alone", "read", "Documents/shop-page/settings.json")
+        for name, data in (("config.yaml", "theme: [NeverTwice"), ("config.ini", "not valid NeverTwice"), ("settings.json", '{"password": "NeverTwice"')):
+            self.pilot.goal = f"Read {name}"
+            (self.shop / name).write_text(data, "utf-8")
+            self.refused("can't separate", "read", f"Documents/shop-page/{name}")
+        self.pilot.goal = "Read the port in notes.json"
+        self.refused("private|alone", "read", "Documents/shop-page/settings.json")
+        self.pilot.goal = "Read settings.json"
+        self.pilot.guest = True
+        self.refused("private|alone", "read", "Documents/shop-page/settings.json")
+
+    @unittest.skipUnless(shutil.which("git"), "Git is not installed")
+    def test_checkout_cannot_restore_a_file(self):
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t.invalid", *args], cwd=self.shop, capture_output=True, text=True,
+                                  creationflags=0x08000000 if sys.platform == "win32" else 0, timeout=10, check=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        git("add", ".")
+        git("commit", "-qm", "first")
+        git("branch", "fix-checkout-payments")
+        (self.shop / "cart.js").write_text("unsaved", "utf-8")
+        for name in ("fix-checkout-payment", "fix-send-payments", "fix-delete-payments", "cart.js", "fix-buy-payments", "fix-order-payments"):
+            for verb in ("checkout", "switch"):
+                with self.subTest(name=name, verb=verb):
+                    self.pilot.goal = f"Switch to the branch {name}"
+                    result = self.f.serve(dict(do="file", act="run", path="Documents/shop-page", command=f'git {verb} "{name}"'), None)
+                    self.assertEqual(result.status, "failed")
+                    for words in (result, result.brain):
+                        self.assertIn("invalid reference", words)
+                        if name != "cart.js":
+                            self.assertIn("fix-checkout-payments", words)
+        self.assertEqual(git("branch", "--show-current"), "main")
+        self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "unsaved")
+        self.yes = False
+        with self.assertRaises(Declined):
+            self.do("run", "Documents/shop-page", command="git checkout fix-checkout-payments")
+        self.assertEqual(git("branch", "--show-current"), "main")
+        self.yes = True
+        self.do("run", "Documents/shop-page", command="git checkout fix-checkout-payments")
+        self.assertEqual(git("branch", "--show-current"), "fix-checkout-payments")
+        for line in ("git checkout .", "git checkout -f", "git checkout -- cart.js", "git checkout HEAD cart.js", "git checkout -b new"):
+            self.refused("throws work away", "run", "Documents/shop-page", command=line)
+
     # ---- changing
     def test_a_change_in_what_he_named(self):
         said = self.do("change", "Documents/shop-page/cart.js", old="  return sum(items).toFixed(2);\n", new="  return Number(sum(items).toFixed(2));\n")

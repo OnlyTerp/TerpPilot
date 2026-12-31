@@ -427,6 +427,10 @@ def keep(app, h, path, copy):
     """Has the program itself write the document in this window. Runs on the thread that talks to Office."""
     import office
     end = files_kept.ending(path)
+    if end == "pdf" and isinstance(app, (office.Impress, office.PowerPoint)):
+        import pageproof
+        pageproof.deck_pdf(app, path)
+        return True
     if native.kind(h) == "SALFRAME":
         try:
             made = office.soffice(h)

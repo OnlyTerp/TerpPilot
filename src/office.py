@@ -1751,7 +1751,8 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def paper(self, app):
         if isinstance(app, (Impress, PowerPoint)):
-            return f'Slides in {app.app}. Do not type or click to edit them. {{"do":"doc","draft":"change","slide":3}} does what he wants changed in the words or the look, in all of them without "slide".'
+            return (f'Slides in {app.app}. Do not type or click to edit them. {{"do":"doc","draft":"change","slide":3}} does what he wants changed in the words or the look, in all of them without "slide". '
+                    '{"do":"doc","add":"Exact title","at":"end"} appends one slide to this deck. To export the whole open deck after the edit, use a separate {"do":"write","file":"Name.pdf","in":"Documents"} with his name and folder, no slides or text.')
         text, (at, _), marked = app.text(), app.before(), " ".join(map(app.words, app.marked()))
         head = f"Document in {app.app}, {app.count()} words"
         if period := report_period(self.goal()):
@@ -1860,18 +1861,23 @@ They are checked here, so end with done and no checks. Answer questions about th
             if app is None or hasattr(app, "sheet") != sheet:
                 raise Trouble(f"there is no {kind} in front")
             deck = isinstance(app, (Impress, PowerPoint))
-            if act == "draft":
+            if act == "draft" or deck and act == "add":
                 import briefing
                 import pageedit
                 what = step[act]
                 goal = getattr(self.host.terppilot, "goal", "")
-                if step.get("on") or step.get("at"):
-                    raise Trouble("work from the file in front")
-                if what not in ("headings", "shorter", "chart", "table", "change"):
-                    raise Trouble("choose slides or a document from the notes in front")
-                if not goal or not briefing.asked(goal, what) or what != "change" and briefing.request(reflex.plain(goal)) != {k: step[k] for k in ("draft", "slide") if k in step}:
-                    raise Trouble("ask directly for this edit in the file in front")
-                question, go = pageedit.plan(app, what, step.get("slide"), title, words)
+                if act == "add":
+                    if step.get("on") or step.get("after") or step.get("slide") or step.get("at", "end") != "end" or not re.search(r"(?i)\bslide\b", goal):
+                        raise Trouble("ask to add one slide at the end of the open presentation")
+                    question, go = pageedit.append_slide(app, what, title)
+                else:
+                    if step.get("on") or step.get("at"):
+                        raise Trouble("work from the file in front")
+                    if what not in ("headings", "shorter", "chart", "table", "change"):
+                        raise Trouble("choose slides or a document from the notes in front")
+                    if not goal or not briefing.asked(goal, what) or what != "change" and briefing.request(reflex.plain(goal)) != {k: step[k] for k in ("draft", "slide") if k in step}:
+                        raise Trouble("ask directly for this edit in the file in front")
+                    question, go = pageedit.plan(app, what, step.get("slide"), title, words)
                 if question != yes:
                     if yes:
                         raise Trouble("the file changed while the question was open. I left it alone")
@@ -1882,7 +1888,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 result = go()
 
                 def undraft():
-                    if what in ("chart", "table") and not self.host.approve(f"Remove {result.label} that I added"):
+                    if (act == "add" or what in ("chart", "table")) and not self.host.approve(f"Remove {result.label} that I added"):
                         raise Declined("I left it on the slide")
                     if not self.ask(window, lambda _: result.back()):
                         raise undo.Left("I cannot take that back. The file may have changed since.")

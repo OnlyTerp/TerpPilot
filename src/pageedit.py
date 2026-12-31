@@ -451,6 +451,63 @@ def transfer(app, act, n, title):
     return question, go
 
 
+def append_slide(app, heading, title):
+    """One title slide, in the presentation that was approved. No Save As of the source."""
+    if not isinstance(heading, str) or not heading.strip() or len(heading) > 160 or re.search(r"[\x00-\x1f]", heading):
+        raise Trouble("give a short title for the new slide")
+    native = isinstance(app, office.Impress)
+    deck = app.doc.getDrawPages() if native else app.doc.Slides
+    def count():
+        return deck.getCount() if native else deck.Count
+    before, target = count(), identity(app)
+    name = app.doc.getTitle() if native else app.doc.Name
+    question = office.Ask(f"Add slide {before + 1} at the end of {name}", heading, (target, before))
+
+    def go():
+        if identity(app) != target or count() != before:
+            raise Trouble("the presentation changed before I could add the slide")
+        with change(app, title):
+            slide = deck.insertNewByIndex(before) if native else deck.Add(before + 1, 11)    # ppLayoutTitleOnly
+            try:
+                if native:
+                    slide.Layout = 19              # title only
+                    shape = next((s for s in map(slide.getByIndex, range(slide.getCount())) if s.getShapeType().endswith(".TitleTextShape")), None)
+                    if shape is None:
+                        raise Trouble("the new slide has no title box")
+                    shape.setString(heading)
+                    app.ctl.setCurrentPage(slide)
+                else:
+                    slide.Shapes.Title.TextFrame.TextRange.Text = heading
+                def unchanged():
+                    if count() != before + 1 or identity(app) != target:
+                        return False
+                    last = deck.getByIndex(before) if native else deck.Item(before + 1)
+                    if native:
+                        return slide.Number == before + 1 and last.getCount() == 1 and last.getByIndex(0).getString() == heading
+                    return last.SlideID == slide.SlideID and last.Shapes.Count == 1 and last.Shapes.Title.TextFrame.TextRange.Text == heading
+                if not unchanged():
+                    raise Trouble("the presentation did not keep that title on a new last slide")
+            except Exception:
+                deck.remove(slide) if native else slide.Delete()
+                raise
+
+        def back():
+            if not unchanged():
+                return False
+            if native:
+                # Impress records the layout and title but not insertNewByIndex.
+                # Undoing that entry alone leaves a blank page in the deck.
+                past = app.doc.getUndoManager()
+                if not past.isUndoPossible() or past.getCurrentUndoActionTitle() != title:
+                    return False
+                deck.remove(slide)
+            else:
+                slide.Delete()
+            return count() == before
+        return briefing.Result(app, f"slide {before + 1}, {heading}", f"Added slide {before + 1}: {heading}.", back)
+    return question, go
+
+
 def plan(app, act, slide, title, words=None):
     if act in ("chart", "table"):
         return transfer(app, act, slide, title)
