@@ -160,7 +160,7 @@ def facts():
     check("an address stands with the one it belongs to", (s["from"], s["to"]) == (["Jonas Beck"], ["PhotoPoint service", "Dock Road 3"]), (s["from"], s["to"]))
     paint = lambda date: story.headed(story.settle(dict(name="O", title="New paint", date=date, blocks=[dict(b="text", text="Paint.")]), "offer"), story.Notes("offer good until april 10\nwritten march 2"))["date"]
     check("the last day of an offer is not its date", (paint("April 10"), paint("March 2")) == ("", "March 2"))
-    yoga = story.Notes(NOTES + "\nother tenants worry about noise, we can show the studio on feb 20")
+    yoga = story.Notes(NOTES + "\n41 missed calls a week, other tenants worry about noise")
     quiet = story.silent(story.settle(deck(), "slides"), yoga)
     check("a part of a line without a number is missed too", any("worry about noise" in x for x in quiet), quiet)
     asked = Brain('{"headlines":[],"said_after_all":[1],"needed":[2]}')

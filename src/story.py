@@ -1081,7 +1081,8 @@ def claimed(ask, story, notes):
                 (name, _, _), t = rest[x["n"] - 1]
                 untrue_.append(rest[x["n"] - 1][0])
                 out.append(f"{name}: {line(t, 120)!r} is not in the notes: {line(x.get('why'), 120)}")
-        there = [gone[n - 1] for n in got.get("said_after_all") or [] if type(n) is int and 1 <= n <= len(gone) and gone[n - 1] not in unsaid(story, notes)]
+        hard = [t for t in unsaid(story, notes) if amounts(t) or dates(t, True)]             # a number is there or not, whatever the reader says
+        there = [gone[n - 1] for n in got.get("said_after_all") or [] if type(n) is int and 1 <= n <= len(gone) and gone[n - 1] not in hard]
         needed = [gone[n - 1] for n in got.get("needed") or [] if type(n) is int and 1 <= n <= len(gone) and gone[n - 1] not in there]
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
