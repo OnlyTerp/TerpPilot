@@ -33,7 +33,8 @@ class DraftUndoTest {
         phone: FakePhone,
         plan: Brain? = null,
         approve: suspend (Event.Hold) -> Boolean = { false },
-    ) = Pilot(phone, phone, { plan }, { null }, approve)
+        emit: (Event) -> Unit = {},
+    ) = Pilot(phone, phone, { plan }, { null }, approve, emit)
 
     private fun truncatingPhone(rows: List<Row>, limit: Int = 12) = object : FakePhone(rows) {
         override fun set(row: Row, value: String, add: Boolean) {
@@ -100,10 +101,102 @@ class DraftUndoTest {
         assertEquals("Already drafted", phone.row(2)?.value)
     }
 
-    @Test fun multiFieldUndoChecksAllFieldsBeforeReverting() = runBlocking {
-        val bothFields =
-            """{"do":"set","id":1,"value":"Draft subject"}{"do":"set","id":2,"value":"Draft message"}{"do":"done","expect":[{"id":1,"value":"Draft subject"},{"id":2,"value":"Draft message"}],"say":"Draft ready."}"""
+    private val bothFields =
+        """{"do":"set","id":1,"value":"Draft subject"}{"do":"set","id":2,"value":"Draft message"}{"do":"done","expect":[{"id":1,"value":"Draft subject"},{"id":2,"value":"Draft message"}],"say":"Draft ready."}"""
 
+    @Test fun ignoredReverseWriteStopsUndoBeforeTheNextField() = runBlocking {
+        val phone = object : FakePhone(listOf(subject("Old subject"), message("Old message"), send)) {
+            override fun set(row: Row, value: String, add: Boolean) {
+                if (row.id == 2 && value == "Old message") did += "ignored Message"
+                else super.set(row, value, add)
+            }
+        }
+        val events = mutableListOf<Event>()
+        val p = pilot(phone, Prepared(bothFields), emit = { events += it })
+        assertEquals(Status.DONE, p.run("Fill subject and message").status)
+        phone.did.clear()
+        events.clear()
+
+        val undo = p.run("undo")
+        assertEquals(Status.UNPROVEN, undo.status)
+        assertFalse(undo.undo)
+        assertEquals(listOf("ignored Message"), phone.did)
+        assertFalse(events.any { it is Event.Did && it.ok })
+        assertEquals("Draft subject", phone.row(1)?.value)
+        assertEquals("Draft message", phone.row(2)?.value)
+    }
+
+    @Test fun stuckSwitchIsPressedOnceAndStopsUndoBeforeTheNextField() = runBlocking {
+        val phone = FakePhone(listOf(subject("Old subject"), Row(2, Kind.CHECKBOX, "Weekly reminders", selected = false)))
+        val plan = Prepared(
+            """{"do":"set","id":1,"value":"Draft subject"}{"do":"click","id":2}{"do":"done","expect":[{"id":2,"selected":true}],"say":"Updated."}"""
+        )
+        val events = mutableListOf<Event>()
+        val p = pilot(phone, plan, approve = { true }, emit = { events += it })
+        assertEquals(Status.DONE, p.run("Update the subject and enable weekly reminders").status)
+        phone.onPress = {}
+        phone.did.clear()
+        events.clear()
+
+        val undo = p.run("undo")
+        assertEquals(Status.UNPROVEN, undo.status)
+        assertFalse(undo.undo)
+        assertEquals(listOf("press Weekly reminders"), phone.did)
+        assertFalse(events.any { it is Event.Did && it.ok })
+        assertEquals("Draft subject", phone.row(1)?.value)
+        assertEquals(true, phone.row(2)?.selected)
+    }
+
+    @Test fun delayedRestoreIsReportedOnlyOnceTheOriginalTextIsVisible() = runBlocking {
+        val phone = object : FakePhone(listOf(subject("Old subject"))) {
+            override fun set(row: Row, value: String, add: Boolean) {
+                if (value != "Old subject") return super.set(row, value, add)
+                did += "set Subject"
+                var polls = 0
+                onRead = { if (++polls == 3) replace(row.copy(value = value)) }
+            }
+        }
+        val visible = mutableListOf<String?>()
+        val p = pilot(phone, Prepared(setSubject("Draft subject")), emit = {
+            if (it is Event.Did && it.ok) visible += phone.row(1)?.value
+        })
+        assertEquals(Status.DONE, p.run("Update the subject").status)
+        phone.did.clear()
+        visible.clear()
+
+        assertEquals(Status.DONE, p.run("undo").status)
+        assertEquals(listOf("set Subject"), phone.did)
+        assertEquals(listOf("Old subject"), visible)
+    }
+
+    @Test fun aRedactedEmptyValueCannotProveThatUndoClearedTheField() = runBlocking {
+        // The redacted row has the same empty label and value as the original field.
+        val phone = object : FakePhone(listOf(Row(1, Kind.FIELD, ""))) {
+            override fun set(row: Row, value: String, add: Boolean) {
+                super.set(row, value, add)
+                if (value.isEmpty()) replace(row.copy(value = "", secret = true))
+            }
+        }
+        val p = pilot(phone, Prepared(setSubject("Draft subject")), approve = { true })
+        assertEquals(Status.DONE, p.run("Update the subject").status)
+        assertEquals(Status.UNPROVEN, p.run("undo").status)
+    }
+
+    @Test fun aUniqueRebuiltSwitchCanConfirmUndo() = runBlocking {
+        val phone = FakePhone(listOf(Row(1, Kind.CHECKBOX, "Weekly reminders", selected = false)))
+        val p = pilot(phone, approve = { true })
+        assertEquals(Status.DONE, p.run("Turn on weekly reminders").status)
+        phone.did.clear()
+        phone.onPress = { row ->
+            key++
+            rows = listOf(row.copy(id = 2, selected = false))
+        }
+        assertEquals(Status.DONE, p.run("undo").status)
+        assertEquals(listOf("press Weekly reminders"), phone.did)
+        assertEquals(false, phone.row(2)?.selected)
+    }
+
+    @Test fun multiFieldUndoChecksAllFieldsBeforeReverting() = runBlocking {
         // Earlier field revised externally: undo must fail without mutating the untouched second field.
         val changedPhone = FakePhone(listOf(subject("Old subject"), message("Old message"), send))
         val changedModel = Prepared(bothFields)
