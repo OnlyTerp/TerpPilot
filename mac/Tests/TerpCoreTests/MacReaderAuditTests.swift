@@ -241,18 +241,18 @@ import Testing
 
     /// Audit (4) & (5): Done-without-proof and ordinary request regressions.
     @Test func doneWithoutProofAndOrdinaryRequestBugs() async throws {
-        // 4a. Finder click opening row "a" must not treat unrelated window "Safari" as openedPaper.
-        let finder = Fake([Row(id: 1, kind: .row, label: "a")])
+        // 4a. Finder click opening row "far" must not treat unrelated window "Safari" as openedPaper.
+        let finder = Fake([Row(id: 1, kind: .row, label: "far")])
         finder.app = "Finder"; finder.bundle = "com.apple.finder"; finder.key = 1
         let safari = Fake([]); safari.app = "Safari"; safari.bundle = "com.apple.Safari"; safari.title = "Safari"; safari.key = 2
         let d = Desk(finder); d.possible = [finder, safari]
         finder.onPress = { _, _ in d.front = safari }
         let (p1, _) = pilot(d, [
-            #"{"do":"click","id":1}"# + "\n" + #"{"do":"done","expect":[{"shows":"a"}],"say":"Opened."}"#,
+            #"{"do":"click","id":1}"# + "\n" + #"{"do":"done","expect":[{"shows":"far content"}],"say":"Opened."}"#,
             #"{"do":"fail","say":"Wrong window."}"#,
         ])
-        let o1 = await p1.run("Open a", direct: true)
-        #expect(o1?.status != .done, "Substring match 'Safari'.contains('a') falsely returned .done")
+        let o1 = await p1.run("Open far", direct: true)
+        #expect(o1?.status != .done, "Substring match 'Safari'.contains('far') falsely returned .done")
 
         // 4b. {"do":"window","window":1,"say":"Opening draft.txt"} must verify openTarget too.
         let box = try AuditTempFiles()
