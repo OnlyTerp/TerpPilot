@@ -576,6 +576,7 @@ file: his own name and ending; without an ending the one of the program he named
 
     def __init__(self, host):
         self.host, self.line, self.named = host, "", ""
+        self.mine = {}                          # what this part wrote itself: path -> (for which job, how the file was right after it)
 
     def quick(self, text, window):
         return None                             # what goes into the file is for the planner to write down
@@ -585,7 +586,12 @@ file: his own name and ending; without an ending the one of the program he named
         window, job = getattr(me, "window", None), getattr(me, "goal", "") or ""
         # an answer to a question of ours carries on the job he gave before it, so that one still says what he wants
         said = " ".join([self.host.said or "", job, *(x for x in tuple(getattr(me, "talk", ()) or ())[-6:] if isinstance(x, str) and x.startswith("user:"))])
-        out = [self.HOW] if WANTS.search(said) or re.search(r"(?i)\b(?:templates?|fill (?:\w+ ){0,4}?(?:in|out)|forms?|letters?)\b", said) else []
+        out = []
+        if mine := [p for p in self.mine if self.still_mine(p)][-6:]:
+            out.append(f"You wrote {', '.join(os.path.basename(p) for p in mine)} for this job and nobody has touched {'it' if len(mine) == 1 else 'them'} since. When he changes his mind about what is in there, write the whole file "
+                       "again under the SAME name; its window is closed for that by itself. Never a second file beside it.")
+            out.append(self.HOW)
+        out += [self.HOW] if not mine and (WANTS.search(said) or re.search(r"(?i)\b(?:templates?|fill (?:\w+ ){0,4}?(?:in|out)|forms?|letters?)\b", said)) else []
         if (AS.search(said) or re.search(r"(?i)\bpdfs?\b", said)) and self.fits(window):
             out.append(self.KEEP)
         return "\n".join(out)
@@ -600,12 +606,12 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
-    def agreed(self, step, base, path=None):
+    def agreed(self, step, base, path=None, again=False):
         """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
         out = effects.reaches(cells)
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
-        ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
+        ordered = again or MAKES.search(tongue.en(said)) and not NOT.search(said)         # again: he ordered this file a moment ago and changes his mind about what is in it
         what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}" + (f" in {path.parent.name}" if path else "")
         # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
         import mandate
@@ -633,8 +639,9 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"a .{end} file needs {KIND[end]!r}")
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
         self.his_name(base, path.parent)
+        again = path.exists() and self.still_mine(path)
         was = self.free(path)
-        self.agreed(step, base, path)
+        self.agreed(step, base, path, again)
         before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
         try:
@@ -645,6 +652,7 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"Windows did not let me write {base} ({e.strerror})") from e
         undo.written(self.host, path, was, base, before=before)
         much = f"{sum(len(rows) for _, rows in made)} rows" if KIND[end] == "rows" else f"{len(made)} slide{'s' * (len(made) != 1)}" if KIND[end] == "slides" else f"{len(made)} paragraph{'s' * (len(made) != 1)}"
+        self.keep_mark(path)
         fileproof.record(self.host, "save", [path])
         self.line = f"Wrote {base} in {path.parent.name}: {much}."
         if step.get("open") is not False:
@@ -664,7 +672,7 @@ file: his own name and ending; without an ending the one of the program he named
         for m in files_kept.NAME.finditer(said):
             bits = m[1].split()                 # words of the sentence can stand before the name
             ways = [" ".join(bits[n:]) for n in range(len(bits))]
-            if files_kept.ending(ways[-1]) != files_kept.ending(base) or re.search(r"(?i)\b(?:like|such as|not|than)\W+(?:[\w'-]+ ){0,3}$", said[:m.end() - len(ways[-1])]):
+            if files_kept.ending(ways[-1]) != files_kept.ending(base) or not re.search(r"(?i)\b(?<!such )(?:as|called|named|names?|to|into)\W+(?:[\w'-]+ ){0,3}$", said[:m.end() - len(ways[-1])]) or re.search(r"(?i)\b(?:like|not|than)\W+(?:[\w'-]+ ){0,3}$", said[:m.end() - len(ways[-1])]):
                 continue
             if base.casefold() in map(str.casefold, ways) or any((folder / x).exists() for x in ways):
                 return
@@ -717,6 +725,8 @@ file: his own name and ending; without an ending the one of the program he named
             if done:
                 for path, was, mark in done:
                     undo.written(self.host, path, was, path.name, before=mark, batch=len(done) > 1)
+        for p, *_ in done:
+            self.keep_mark(p)
         fileproof.record(self.host, "save", [p for p, *_ in done])
         names = ", ".join(p.name for p, *_ in done[:12]) + (f" and {len(done) - 12} more" if len(done) > 12 else "")
         self.line = f"Wrote {names} in {folder.name} from {source.name}." + (f" Still open in {'it' if len(done) == 1 else 'them'}: {', '.join(open_)[:300]}." if open_ else "")
@@ -727,10 +737,25 @@ file: his own name and ending; without an ending the one of the program he named
                 self.line += " It did not open by itself."
         return None
 
+    def keep_mark(self, path):
+        self.mine[os.path.normcase(path)] = getattr(self.host.terppilot, "job_wall", 0), undo.mark(path), time.monotonic()
+
+    def still_mine(self, path):
+        """Did this part write that file for the job that is going on, or for the one he is just changing his mind about ("Actually, leave out ..."), and is it as it was written?"""
+        import onejob
+        job, mark, at = self.mine.get(os.path.normcase(path), (None, None, 0))
+        return bool(mark) and time.monotonic() - at < onejob.CHANGES and undo.mark(path) == mark and (
+            job == getattr(self.host.terppilot, "job_wall", 0) or bool(onejob.OPENS.search(str(getattr(self.host.terppilot, "goal", "") or ""))))
+
     def free(self, path):
-        """Nothing of his is replaced unless he said so and says yes to it. Gives what stood there, for undo."""
+        """Nothing of his is replaced unless he said so and says yes to it. What the same job wrote itself a moment ago, and nobody has touched since, is not his yet: he only
+        changed his mind about it. Gives what stood there, for undo."""
         if not path.exists():
             return None
+        if self.still_mine(path):
+            if part := getattr(self.host, "office", None):
+                part.let_go(path)               # its window came up for it, and a file that is open cannot be written
+            return path.read_bytes()
         import asking
         if not asking.REPLACES.search(self.host.said or ""):
             raise Trouble(f"there is already a {path.name} in {path.parent.name}, and he did not say to replace it. Ask him: another name, or replace it")

@@ -360,6 +360,16 @@ class Board(unittest.TestCase):
         self.assertFalse(strokes.on_it(None, "draw a circle on the board"))
 
 
+class Parts(unittest.TestCase):
+    def test_what_only_points_at_another_part(self):
+        import onejob
+        pilot = lambda goal: types.SimpleNamespace(goal=goal, steps=[dict(do="cells", put=[["Order netting", "Ana"]], at="A4")], deeds=[], trail=[])
+        left = lambda goal: onejob.untouched(pilot(goal))
+        self.assertEqual(left("Both workbooks have headers, so add the new ones below. Put the netting order in"), [])
+        self.assertEqual(left("Add the netting order, and add the bottling date below"), ["add the bottling date below"])
+        self.assertEqual(left("Add the netting order and save it"), ["save it"])
+
+
 class HisName(unittest.TestCase):
     def test_the_one_name_he_said(self):
         with tempfile.TemporaryDirectory() as d:
@@ -375,9 +385,37 @@ class HisName(unittest.TestCase):
             self.assertIsNone(asks(two_ways, "bakery_summary.pdf"))
             self.assertIsNone(asks(two_ways, "bread_cakes.docx"))
             self.assertIsNone(asks("Save a letter for Sofia too, named like Anna Lee.docx", "Sofia Keller.docx"))
+            self.assertIsNone(asks("Read notes.txt and make a file of the open questions", "open questions.txt"))
             self.assertIsNone(asks("Make one letter per member and save it as Name.docx", "Sofia Keller.docx"))
             Path(d, "bakery_summary.pdf").write_text("there")
             self.assertIsNone(asks(two_ways, "bread_cakes.pdf"))
+
+
+class MindChanged(unittest.TestCase):
+    """What the job wrote a moment ago may be written again when he changes his mind. As soon as he, or anybody, touched it, it is his."""
+    def test_only_its_own_untouched_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            closed = []
+            pilot = types.SimpleNamespace(check=lambda: None, past=None, file_results={}, order="Make a list called trip.txt", goal="", job_wall=5.0)
+            host = types.SimpleNamespace(said="", addons={}, terppilot=pilot, approve=lambda *a, **k: self.fail(f"asked {a}"), office=types.SimpleNamespace(fits=lambda w: False, let_go=closed.append),
+                                         system=types.SimpleNamespace(files=types.SimpleNamespace(places=dict(documents=[d]), where=lambda name: (name,))))
+            me, path = exactfile.Exactfile(host), Path(d, "trip.txt")
+            write = lambda words: me.serve({"do": "write", "file": "trip.txt", "in": d, "text": [words], "open": False}, None)
+            write("three things")
+            pilot.window, pilot.goal = None, "Actually, make that two things"
+            self.assertIn("You wrote trip.txt for this job", me.around())
+            write("two things")
+            self.assertEqual((path.read_text("utf-8").strip(), closed), ("two things", [path]))
+            pilot.job_wall, pilot.goal = 6.0, "Make a list called trip.txt with one thing"
+            with self.assertRaisesRegex(pc.Trouble, "already a trip.txt"):
+                write("for another job")
+            pilot.goal = "Actually, make that four things"
+            write("four things")
+            pilot.job_wall = 5.0
+            path.write_text("his own words")
+            with self.assertRaisesRegex(pc.Trouble, "already a trip.txt"):
+                write("one thing")
+            self.assertEqual(path.read_text(), "his own words")
 
 
 class Copies(unittest.TestCase):
@@ -464,12 +502,19 @@ class Fetched(unittest.TestCase):
     def test_which_file_may_be_saved_unasked(self):
         import office
         path = os.path.abspath("tasks.xlsx")
-        app = types.SimpleNamespace(on_disk=lambda: Path(path))
-        own = lambda me: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me), goal=lambda: me.goal), app)
+        app = types.SimpleNamespace(on_disk=lambda: Path(path), doc=types.SimpleNamespace(Saved=True))
+        own = lambda me, writer=None: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me, exactfile=writer), goal=lambda: me.goal, made=set()), app)
         self.assertEqual(own(self.me("Add the actions as rows and put the dates into the calendar, all in the Choir folder", **{path: None})), path)
         self.assertIsNone(own(self.me()), "he had it open himself")
         self.assertIsNone(own(self.me("Put 5 into B2", **{path: None})), "one change he sees in front of him")
         self.assertIsNone(own(self.me(barred="don't save", **{path: None})))
+        self.assertIsNone(own(self.me("Add the actions to a new list and put the dates into calendar.xlsx. Leave tasks.xlsx exactly as it is.", **{path: None})))
+        row = "Each action goes as a new row in tasks.xlsx, and put the dates into calendar.xlsx. The first of the tasks stays exactly as it is, do not touch that row. Keep the date format."
+        self.assertEqual(own(self.me(row, **{path: None})), path, "a row that stays is not the file")
+        made = types.SimpleNamespace(mine={path: 1}, still_mine=lambda at: at == path)
+        self.assertEqual(own(self.me("Actually, leave out the last one"), made), path, "it made that file for him")
+        app.doc.Saved = False
+        self.assertIsNone(own(self.me("Actually, leave out the last one"), made), "he has written into it")
 
 
 if __name__ == "__main__":

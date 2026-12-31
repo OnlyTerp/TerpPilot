@@ -22,6 +22,7 @@ import queue
 import re
 import threading
 import time
+import types
 import urllib.parse
 import urllib.request
 from ctypes import wintypes as w
@@ -215,6 +216,24 @@ def cooked(v):
         n = m[1] + m[3].replace(",", "")
         return (repr(round(float(n) / 100, 12)) if m[4] else n), "percent" if m[4] else m[2] or None
     return only_text(v), None
+
+
+DAYS = [(re.compile(p), f) for p, f in ((r"\d{1,2} [A-Z][a-z]{3,} \d{4}", lambda d, m, old: f"{d.day} {m} {d.year}"), (r"\d{1,2} [A-Z][a-z]{2} \d{4}", lambda d, m, old: f"{d.day} {m if ' May ' in old else m[:3]} {d.year}"),
+                                       (r"[A-Z][a-z]{3,} \d{1,2}, \d{4}", lambda d, m, old: f"{m} {d.day}, {d.year}"), (r"\d\d\.\d\d\.\d{4}", lambda d, m, old: f"{d:%d.%m.%Y}"))]
+
+
+def written_like(v, old):
+    """A date as the one above it was typed, where that is only text. Between "7 April 2027" and "12 April 2027" a real date would stand there as 04/28/27."""
+    if not isinstance(v, str) or not isinstance(old, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", v):
+        return v
+    try:
+        day = dt.date.fromisoformat(v)
+    except ValueError:
+        return v
+    word = re.search(r"[A-Za-z]{3,}", old)
+    if word and not any(m.startswith(word[0].casefold()) for m in when.MONTHS):
+        return v
+    return next((f(day, when.MONTHS[day.month - 1].title(), old) for p, f in DAYS if p.fullmatch(old.strip())), v)
 
 
 TOKENS = re.compile(r'"(?:[^"]|"")*"|\{[^}]*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[^\W\d][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[^\W\d]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
@@ -711,6 +730,10 @@ class Writer(Libre):
     @staticmethod
     def new_row(t, n):
         t.getRows().insertByIndex(n, 1)
+
+    @staticmethod
+    def drop_row(t, n):
+        t.getRows().removeByIndex(n, 1)
 
     @staticmethod
     def cell(t, y, x):
@@ -1370,6 +1393,10 @@ class Word:
         t.Rows.Add(t.Rows(n + 1)) if n < t.Rows.Count else t.Rows.Add()
 
     @staticmethod
+    def drop_row(t, n):
+        t.Rows(n + 1).Delete()
+
+    @staticmethod
     def cell(t, y, x):
         r = t.Cell(y + 1, x + 1).Range
         r.MoveEnd(1, -1)                        # the mark at the end of a cell is no part of its text
@@ -1581,7 +1608,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 {"do":"doc","add":"The text.","after":"exact words of a paragraph"}   right behind that paragraph and like it: behind a point of a list it is the next point, with the list's own mark or number. For something new in a list always this, never change.
 {"do":"doc","change":"exact words from one paragraph","to":"new words"}   "all":true for every place.
 {"do":"doc","row":["Ann","3 May","40"],"after":"Bob"}   a new row in a table of the text, under the row that has "Bob" in a cell; without after at the end. One value for each column.
-{"do":"doc","cell":{"row":"Bob","column":"Price"},"to":"45"}   one cell of such a table, by its row and its heading.
+{"do":"doc","cell":{"row":"Bob","column":"Price"},"to":"45"}   one cell of such a table, by its row and its heading. {"do":"doc","remove":{"row":"Bob"}} takes the whole row out.
 {"do":"doc","remove":"exact words of one paragraph"}   deletes that whole paragraph. {"do":"doc","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job. No key and no click for that.
 {"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. "on":{"row":"Name"}: the whole row of a table that has this in a cell, such as its headings. Looks: bold, italic, underline, color, fill, size, align, as.
 {"do":"doc","read":2}     the second part of a long text; then look.
@@ -1592,6 +1619,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
         self.transfer_job, self.transferred = None, {}
+        self.made = set()                       # files that exactfile.py wrote and that are worked on in their window since
+        self.put_here, self.warned = {}, set()          # the first cell of each row that a job put in: (file, sheet) -> {cell: what it holds}
 
     def stop(self):
         pass                                    # nothing here takes long enough
@@ -1622,6 +1651,24 @@ They are checked here, so end with done and no checks. Answer questions about th
         if not ok and not soft:
             raise got
         return got if ok else None
+
+    def let_go(self, path):
+        """Closes the window of a file that this program wrote and opened itself, so that it can be written again. One with something in it that is not saved stays, and he is told."""
+        same = lambda at: at and os.path.normcase(os.path.abspath(at)) == os.path.normcase(os.path.abspath(path))
+
+        def shut(app):
+            if app is None or not same(app.on_disk()):
+                return False
+            doc = getattr(app, "book", None) or app.doc
+            if doc.isModified() if hasattr(app, "ctl") else not doc.Saved:
+                raise Trouble(f"{os.path.basename(path)} is open and was changed there since, so I did not write over it")
+            shut.begun = True
+            app.ctl.getFrame().close(True) if hasattr(app, "ctl") else doc.Close(False)
+            return True
+        for h, _, title in native.titles():
+            if native.kind(h) in DOORS and os.path.basename(path).casefold() in title.casefold():
+                shut.begun = False
+                self.ask(types.SimpleNamespace(at={"window_id": h}), shut, 8)
 
     def longer(self, out):
         """The change has begun, and a big file is worked out again after each one. To say now that it failed would get it done twice."""
@@ -1870,7 +1917,10 @@ They are checked here, so end with done and no checks. Answer questions about th
                 work.begun, path = True, app.on_disk()
                 path = path if path and path.is_file() else None
                 old, before = (path.read_bytes(), undo.mark(path)) if path else (None, None)
+                mine, writer = self.own(app), getattr(self.host, "exactfile", None)
                 name = app.store()
+                if mine in self.made and writer:
+                    writer.keep_mark(Path(mine))
                 if path:
                     undo.written(self.host, path, old, f"{name} on the disk as it was", before=before)
                 else:
@@ -1897,10 +1947,13 @@ They are checked here, so end with done and no checks. Answer questions about th
             if late or stopped(asked):                  # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
+            mine = self.own(app)
             with app.turn(title):
                 back = go()
-            if mine := self.own(app):
+            if mine:
                 self.host.terppilot.fetched[mine] = time.time()
+                if len(self.host.terppilot.fetched) > 1 and isinstance(back, str):          # with several files open it has to be plain which one this was
+                    back = f"{os.path.basename(mine)}: {back}"
             at = getattr(window, "at", {})
             kept = app.kept()
             receipt = None
@@ -1930,11 +1983,22 @@ They are checked here, so end with done and no checks. Answer questions about th
         """The file in this window, if it was closed until a job of several parts had it opened to change it. Nobody else has written in there, so what the job put in belongs
         on the disk, asked for in so many words or not. What he had open himself is only saved when he says so."""
         import onejob
-        me = self.host.terppilot
-        if not getattr(me, "fetched", None) or me.bars.barred({"save"}) or not onejob.several(self.goal()):
+        me, writer = self.host.terppilot, getattr(self.host, "exactfile", None)
+        fetched = getattr(me, "fetched", None)
+        if fetched is None or not (fetched or writer and writer.mine) or me.bars.barred({"save"}) or not (at := app.on_disk()):
             return None
-        at = app.on_disk()
-        return next((p for p in me.fetched if at and os.path.normcase(p) == os.path.normcase(os.path.abspath(at))), None)
+        at = os.path.abspath(at)
+        key = next((p for p in me.fetched if os.path.normcase(p) == os.path.normcase(at)), None)
+        if key and (key in self.made or onejob.several(self.goal())):
+            import files_kept
+            name = os.path.basename(key).casefold()         # "leave invoices.xlsx as it is". Only the whole name: "do not touch the 21 June row in the calendar" speaks of a row
+            return None if any(files_kept.ALONE.search(x) and name in x.casefold() for x in re.split(r"(?<=[.!?;])\s+", self.goal())) else key
+        doc = getattr(app, "book", None) or app.doc
+        if writer and writer.still_mine(at) and not (doc.isModified() if hasattr(app, "ctl") else not doc.Saved):          # a file that this program made for him, with nothing of his in it
+            me.fetched.setdefault(at, None)
+            self.made.add(at)
+            return at
+        return None
 
     def undo(self, window, title, kept):
         """One step goes back, if it is still the last thing that happened to the file."""
@@ -2142,6 +2206,19 @@ They are checked here, so end with done and no checks. Answer questions about th
             return f"Changed how {name} looks."
         return None, go
 
+    def elsewhere(self, app, box, was, new):
+        """A job with several files open, and other rows are to go over those that it has just put into this one: most likely the wrong window is in front. Said once, then it is done."""
+        if not (path := self.own(app)) or len(self.host.terppilot.fetched) < 2:
+            return ""
+        before = self.put_here.get((path, app.title()), {})
+        rows = [y for y in range(len(new)) if new[y][0][0] is not None and was[y][0] != "" and before.get((box[0] + y, box[1])) == str(was[y][0])]
+        if not rows or any(new[y][0][0].lstrip("'") == str(was[y][0]).lstrip("'") for y in rows) or (key := (path, box, str(new))) in self.warned:
+            return ""
+        self.warned.add(key)
+        others = ", ".join(os.path.basename(p) for p in self.host.terppilot.fetched if p != path)
+        return (f"{called(box)} of {os.path.basename(path)} already holds what you put in there for this job, beginning with {json.dumps(str(was[rows[0]][0]).lstrip(chr(39))[:80], ensure_ascii=False)}. "
+                f"Do these rows belong into another file ({others})? Then bring its window to the front first. If they really replace those, repeat the step")
+
     @staticmethod
     def money_near(app, box):
         """The cell right above or below these, in one column, that shows an amount of money already."""
@@ -2223,7 +2300,17 @@ They are checked here, so end with done and no checks. Answer questions about th
 
         def go():
             for x, value in edits.items():
-                app.write((row, x, row, x), [[only_text(value) if isinstance(value, str) else repr(value)]])
+                at = (row, x, row, x)
+                if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value) and cooked(value)[1] == "date":          # a date is written as the others of this column are
+                    others = [(top + 1 + n, x) * 2 for n, (v,) in enumerate(app.values((top + 1, x, max(top + 1, min(app.used()[2], top + 400)), x))) if v not in ("", None) and top + 1 + n != row]
+                    other = others[0] if others else None
+                    edits[x] = typed = written_like(value, app.values(other)[0][0]) if other else value
+                    if typed == value and not (other and app.code(other) == "@"):
+                        app.write(at, [[value]])
+                        app.like(at, other) if other and app.code(other) else app.shown_as(at, "date", True)
+                        continue
+                    value = typed
+                app.write(at, [[only_text(value) if isinstance(value, str) else repr(value)]])
             app.calculate(box)
             actual = app.values(box)[0]
             if any(actual[x - left] != v for x, v in edits.items()) or self.record(app, key)[:3] != (box, top, head):
@@ -2364,6 +2451,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         box = at[0], at[1], at[0] + len(rows) - 1, at[1] + wide - 1
         if ":" in str(step["at"]) and (box[2] > at[2] or box[3] > at[3]):
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
+        if box[0]:
+            above = app.values((box[0] - 1, box[1], box[0] - 1, box[3]))[0]
+            rows = [[written_like(v, above[x]) for x, v in enumerate(r)] for r in rows]
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         if len(rows) == 1 and wide > 1 and points.row(self.goal()) == "row":         # that the values stand there says nothing about the place
             above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else None
@@ -2381,6 +2471,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             formulas = [old for old, v in pairs if old.startswith("=") and not v.startswith("=")]
             if formulas and not re.search(r"\b(?:replace (?:the )?formulas?|values only)\b", self.goal(), re.I):
                 question = Ask(f"Replace formulas with values in {called(box)}", cut(shown(formulas), 300), (app.identity(), box, was, new))
+        if lost and (why := self.elsewhere(app, box, was, new)):
+            raise Trouble(why)
         if not question and lost:
             memo = next(((old, v) for old, v in pairs if not old.startswith("=") and NOTE.search(old) and old not in v), None)
             if memo:
@@ -2426,6 +2518,8 @@ They are checked here, so end with done and no checks. Answer questions about th
                 y, x = missing[0]
                 raise Trouble(f"{called((box[0] + y, box[1] + x) * 2)} did not take what was put in, so nothing was changed. It may be inside merged cells, where only the first one holds something, or a filter hides its row")
             app.show(box)
+            if path := self.own(app):
+                self.put_here.setdefault((path, app.title()), {}).update({(box[0] + y, box[1]): str(row[0]) for y, row in enumerate(app.formulas(box)) if row[0] != ""})
             return f"{called(box)} is now {said(app.values(box)[0][0])}." if len(new) == wide == 1 and new[0][0][0][:1] == "=" else f"Filled in {called(box)}."
         return question, go
 
@@ -2705,6 +2799,17 @@ They are checked here, so end with done and no checks. Answer questions about th
         return question, go
 
     def doc_remove(self, app, old, step):
+        if isinstance(old, dict):
+            t, was, y = self.table_row(app, old.get("row") or "")
+            if len(was) < 2:
+                raise Trouble("that is the only row of the table")
+
+            def out():
+                app.drop_row(t, y)
+                if app.grid(t) != was[:y] + was[y + 1:]:
+                    raise Trouble("that row did not go, so nothing was changed")
+                return f"Deleted the row {was[y][0]!r} of the table."
+            return Ask("Delete this row of the table", " | ".join(was[y]), str(was)), out
         hits = self.spots(app, str(old))
         if len(hits) > 1:                       # a heading of one word stands in the sentences below it as well: there is only one paragraph that is nothing but this
             hits = [r for r in hits if " ".join(app.around(r).split()) == " ".join(str(old).split())] or hits
