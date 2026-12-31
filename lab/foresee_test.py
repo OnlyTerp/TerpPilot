@@ -93,3 +93,15 @@ with tempfile.TemporaryDirectory() as folder:
     window.at = 0                       # done, but not shown yet
     assert twin.after()[0] == "cursor", "an old line was taken for the new one"
 print("ok an old line is waited for")
+
+# an add-on wrote into the file in between: what stands there now is not known, so the save is not compared with an old text
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "requirements.txt"
+    path.write_text(TEXT, newline="\n")
+    window, twin = Editor(path), foresee.Foresee([folder])
+    for step in (key("ctrl+home"), key("ctrl+s")):
+        twin.before(step, window, window.title)
+        window.do(step)
+        assert not twin.after(), "a change by somebody else was taken for a fault"
+        window.text = TEXT.replace("3.0.3", "3.1.0")
+print("ok a change by somebody else is no fault")

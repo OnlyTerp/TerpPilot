@@ -62,7 +62,11 @@ class Foresee:
     def __init__(self, roots, clipboard=lambda: None, console=lambda window: None):
         self.roots, self.clipboard, self.console = roots, clipboard, console
         self.texts, self.marked, self.want, self.el = {}, {}, None, None          # path -> what must stand in the editor now; path -> (from, to) of what is marked; the prediction; where the program shows its line
-        self.ms, self.loose = [], 0.0
+        self.ms, self.loose, self.mine = [], 0.0, set()          # mine: files whose unsaved changes are all known here
+
+    def lost(self):
+        """Something was done that did not come through here, so what is not saved is not known any more."""
+        self.mine.clear()
 
     # ---- how things are -------------------------------------------------------
     def status(self, window):
@@ -101,7 +105,8 @@ class Foresee:
         dirty = title.startswith(("\u25cf", "*"))
         if path and not dirty:
             self.texts[path] = self.disk(path)          # it is saved, so what stands there is known whatever happened before
-        elif path not in self.texts:
+            self.mine.discard(path)
+        elif path not in self.mine:                     # somebody else changed it: he, or a step that does not come through here
             self.texts[path] = None
         text = self.texts.get(path)
         w = dict(do=do, keys=keys, path=path, step=step, files=self.files, may=set(), terminal=terminal, window=window, was=at, had=text)
@@ -166,6 +171,8 @@ class Foresee:
         self.ms.append(1000 * (self.spent + took))
         if w["path"] and "text" in w:
             self.texts[w["path"]] = None if why else w["text"]
+            if w["do"] == "type" and not why:
+                self.mine.add(w["path"])
         elif w["path"] and w["do"] in ("type", "set") or w["path"] and w["do"] == "key" and w["keys"] in ("delete", "backspace", "enter", "tab", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y"):
             self.texts[w["path"]] = None
         return why
@@ -226,6 +233,7 @@ class Foresee:
                     window.key("enter")
                 if self.comes(lambda: not self.differs(w)):
                     self.texts[w["path"]] = w["text"]
+                    self.mine.add(w["path"])
                     return True
             self.texts[w["path"]] = w["had"] if self.whole(w, window, clip, w["had"]) else None         # as it was before the step, so that a second try does not find half of this one
             return False
