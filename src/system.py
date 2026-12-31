@@ -1402,14 +1402,14 @@ class Files:
                     continue
                 own = tidy.bits(name if ext == "folder" else os.path.splitext(name)[0])
                 said = {x for x in own if x in words}
-                if not said or not any(words[x] >= 1 for x in said) and not above:
+                if not said or not any(words[x] >= 1 for x in said) and not above and not 1 < len(own) == len(said):         # "notes-app" is two weak words, and he said all of it
                     continue
                 count.update(said)
                 hits.append((os.path.join(d, name), said, above, len(said) / len(own), t))
         def sure(hit):
             _, said, above, whole, _ = hit
             strong = sum(words[x] >= 1 for x in said | set(above))
-            return strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
+            return whole == 1 and len(said) > 1 or strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
         # each word by itself: a rare one says more than one that half his files have, and all he named shall be in the list
         rank = lambda hit: (sure(hit), sum(words[x] / count[x] ** .5 for x in hit[1]) + sum(hit[2].values()) / 4 + hit[3], hit[4])
         hits.sort(key=rank, reverse=True)

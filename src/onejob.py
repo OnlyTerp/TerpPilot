@@ -248,6 +248,8 @@ ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|(?<!\.)log(?:ged)? in|(
 OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
 THING = re.compile(r"(?i)\b(?:files?|csv|tsv|ics|levels?|posters?|labels?|timesheets?|columns?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
 WEB = re.compile(r"(?i)\b(?:tabs?|page|site|website)\b")
+NOT_FOUND = re.compile(r"(?i)\b(?:(?:could|did|ca|do|have)n['\u2019]t|(?:could|did|can|do|have) ?not) (?:\w+ )?(?:find|found|see|locate|reach|access)\b")
+PLACED = re.compile(r"(?i)\b(?:project|repo(?:s|sitory)?|folder)\b")
 PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
 
 
@@ -279,14 +281,17 @@ def look_first(ending, pilot):
         return ""
     about = git or bool(THING.search(f"{say} {pilot.goal}"))
     who = PERSON.search(WEB.sub("", say) if THING.search(say) and not WEB.search(pilot.goal) else say)          # "which repository or project page should I open?": the page is its own idea
-    asks = about and not who and bool(OPEN_IT.search(say) or WHERE.search(say) or job and re.search(r"(?i)\bwhere (?:is it|are they)\b", say))
+    his = bool(names or PLACED.search(pilot.goal))          # he names a file or the folder it is in: "I can't find it" counts only from somebody who has looked
+    lost = his and not who and bool(NOT_FOUND.search(say))
+    asks = lost or about and not who and bool(OPEN_IT.search(say) or WHERE.search(say) or job and re.search(r"(?i)\bwhere (?:is it|are they)\b", say))
     if ending["do"] == "answer":                # "I can't see the weather app in this window, open it" is no answer
-        asks, may = False, bool(HERE.search(say)) and bool(CANNOT.search(say))
+        asks, may = lost, bool(HERE.search(say)) and bool(CANNOT.search(say))
     elif ending["do"] == "fail":
         may = bool(HERE.search(say)) and (about or not PERSON.search(pilot.goal))            # what he named need not be called a file: it goes back only when one is called that
     elif ending["do"] == "think":               # a job with his files is nothing to think about in the window that happens to be in front
         deed = any(DEEDS.match(LEAD.sub("", x)) for x in CUT.split(pilot.goal))
         may = (deed or about and ending.get("needs") != "picture") and not re.search(r"(?i)\b(?:this|here|page|screen|window)\b", pilot.goal) and not re.search(r"(?i)\b(?:web|online|internet|news)\b", pilot.goal)
+        asks = may and his and deed and ending.get("needs") != "picture"
     else:                                       # what several files can tell is not asked of him, but who is meant is
         may = bool(APP.search(say)) or bool(HERE.search(say) and CANNOT.search(say) or NOT_SEEN.search(say)) or several(pilot.goal) and not PERSON.search(say)
     if not asks and (not may or pilot.steps):

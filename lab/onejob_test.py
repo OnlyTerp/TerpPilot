@@ -551,7 +551,7 @@ class Gives(ledger_test.Lab):
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
 
     # what lies in his folders, what he asks for, how it wants to end, and what it has to be shown before it may
-    LIES = {"Documents/Flats/deposits.ods": "x", "Documents/Flats/deposit_rules.txt": "Owed = Deposit minus Returned", "Documents/Choir/singers.ods": "x", "Documents/Choir/fee_letter.odt": "x", "Documents/Projects/pond_world/project.godot": "x",
+    LIES = {"Documents/Projects/notes-app/app.js": "x", "Documents/Flats/deposits.ods": "x", "Documents/Flats/deposit_rules.txt": "Owed = Deposit minus Returned", "Documents/Choir/singers.ods": "x", "Documents/Choir/fee_letter.odt": "x", "Documents/Projects/pond_world/project.godot": "x",
             "Documents/Projects/pond_world/levels/pond_04.tscn": "x", "Documents/Calendars/coach_mia.ics": "x", "Documents/Calendars/coach_tom.ics": "x", "Pictures/lighthouse.png": "x", "Downloads/hello.txt": "x", "Documents/Taxes/passwords.txt": "x"}
     LOOKS = (
         ("fill in the Owed column in my deposits sheet, the deposit rules text says how", "fail", "I can't find a deposits sheet open, and no window is in front. Open the spreadsheet and ask me again.", "deposits.ods"),
@@ -565,6 +565,9 @@ class Gives(ledger_test.Lab):
         ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
         ("In the pond world project, delete the branch old-frog, that one is merged.", "ask", "The window in front is a blank new tab, not the pond world project. Which repository or project page should I open?", "pond_world"),
         ("In the pond world project, delete the branch old-frog, I think it is merged.", "think", "", "pond_world"),
+        ("In the notes-app project, delete the branch old-frog, I think it is merged.", "think", "", "notes-app"),
+        ("In the notes-app project, delete the branch old-frog.", "ask", "Which app or site should I do that in? I only see a blank new tab, so I can't find that project here.", "notes-app"),
+        ("How many visits are in door.log in the pond world project?", "fail", "I couldn't find door.log in the pond world project, and this tab can't reach your files, so I can't tell you.", "pond_world"),
         ("Put page numbers into the fee letter", "ask", "I don't see a fee letter open. Which document do you mean, and is it open anywhere?", "fee_letter.odt"),
         ("Crop the lighthouse photo to a square and save it", "think", "", "lighthouse.png"),
         ("The deposits have the wrong total, it should be 312, fix it", "fail", "I can't fix the deposits: the only thing I can see is an invoice from the water company in this window.", "deposits.ods"),
