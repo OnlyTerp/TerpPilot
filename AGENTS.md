@@ -96,6 +96,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant, the one in front first |
 | `src/playit.py` | "play that", "the second one", "put on some jazz", "loop this": what can be played on the page in front, which one is meant, and whether it plays |
 | `src/pagelist.py` | the one answer to which list on a page is the page's own, and with it "open the second one", "the cheapest", "in the left list", "star next to that", "the green button", "close that" |
+| `src/dom_sense.py` | a web page told from its DOM: cards made of divs, open shadow roots, dialogs, tables, and which places only a picture can tell. No secret of the page comes along. Nothing uses it yet |
 | `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
