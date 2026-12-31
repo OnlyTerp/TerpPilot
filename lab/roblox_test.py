@@ -1307,6 +1307,30 @@ class World(Ground):
                 self.untouched(before)
                 self.assertIn("one", answer.casefold())
 
+    def test_a_location_must_name_the_measured_container_not_a_group_within_it(self):
+        for name in ("Building", "Model", "Section", "Parts"):
+            with self.subTest(name=name):
+                self.open()
+                self.assertEqual(self.run.send(dict(code=f"""local city=game:GetService('Workspace'):FindFirstChild('City')
+                    city:FindFirstChild('Buildings'):FindFirstChild('Block1').Name='{name}'
+                    return 'renamed'""")), "renamed")
+                before = self.run.state()
+                for where in (f"inside the {name} in City", f"in City under the {name}"):
+                    words = f"Anchor the loose parts {where}"
+                    answer = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+                    self.untouched(before)
+                    self.assertEqual(answer.end()[0], "ask")
+                words = "Anchor every loose part in the City folder"
+                self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+                self.assertEqual(self.run.state(), {k: dict(p, anchor=True) if p["path"].startswith("Workspace.City.") and p["kind"] == "Part" else p for k, p in before.items()})
+                self.undone(before)
+
+    def test_a_nested_panel_is_not_the_whole_menu(self):
+        before = self.open(sel="button", list=True)
+        words = "Make the buttons in the panel in Shop match the selected one"
+        self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        self.untouched(before)
+
     def test_a_container_cannot_stand_for_a_subset_of_its_parts(self):
         for limit in ("the first", "the last", "half of the", "some", "a few", "a couple of",
                       "one", "a single", "the selected", "only the red"):

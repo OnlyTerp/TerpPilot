@@ -68,7 +68,7 @@ FIT = f"{MENU} fit fits fitting fix resize scale cut off clipped clipping visibl
 SIGN = "sign signs make needs bigger larger large big enough scale it up way so players people can read readable legible see visible from spawn size double triple times enlarge letters text board background color colour change set contrast"
 LIGHT = f"{MAP} lighting light lights clocktime clock time night nighttime midnight dark darker brightness ambient outdoor color colour set make change changing by exactly switch turn into version keep visible see easy still bright enough"
 ORDER_WORDS = {
-    'Anchored': f"anchor anchored anchoring {ALL} {PARTS} inside under within across throughout district folder group area section building model called named make sure get gets set mark as",
+    'Anchored': f"anchor anchored anchoring {ALL} {PARTS} inside under within across throughout make sure get gets set mark as",
     'Removed': f"clean clear tidy remove delete get rid sweep toss purge wipe erase up out away {ALL} {PARTS} {MAP} stray fallen falling fell dropped junk debris trash floor ground baseplate under underneath below beneath have has been down called named",
     'ReplacedBy': f"swap replace switch change turn convert trade exchange substitute put update out into {ALL} {MAP} project across throughout over use instead its version ones tree trees model models instances objects copies copy called named including",
     'Look': f"make change update give apply copy match matches matching resemble look looks same style restyle styling appearance appear visually use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
@@ -289,7 +289,7 @@ class Reading:
     def location(text):
         """Relative clauses describe location; 'that part' points to a selection."""
         text = re.sub(r"\bthat(?:'s| is| are) (?=(?:loose|unanchored)\b)", '', text)
-        return re.sub(r"\b(?:that(?:'s| is| are| sit| sits)|located|sitting|lying) (?=(?:in|inside|within|under|underneath|beneath|below)\b)", '', text)
+        return re.sub(r"\b(?:that(?:'s| is| are| sit| sits)|located|sitting|lying) (?=(?:down )?(?:in|inside|within|under|underneath|beneath|below)\b)", '', text)
 
     def scope(self, row, line):
         """A measurement row may stand for many objects. Its first key is not a selection."""
@@ -451,7 +451,7 @@ class Reading:
             if not donor:
                 return text, 'selected'
             # "Make the selected button match ..." is the reverse of copying from it.
-            if not (re.search(r'\b(?:from|as|like|of|match|mirror|resemble|to|copy|use|with) (?:the )?$', text[:donor.start()])
+            if not (re.search(r'\b(?:from|as|like|of|match|mirror|resemble|take on|to|copy|use|with) (?:the )?$', text[:donor.start()])
                     or re.search(r'\b(?:give|apply)\b.*\bbuttons\b', text[:donor.start()])
                     or re.match(r' (?:look|style|appearance|colou?rs?)\b.*\b(?:to|onto|on|for|across)\b', text[donor.end():])):
                 return text, donor[0]
@@ -475,10 +475,28 @@ class Reading:
             text = text[:m.start()] + text[m.end() + len(' button'):]
         return text, None
 
+    @staticmethod
+    def container_words(text, row, selected):
+        """Bind one location to this row. A second 'in the group' is a new target."""
+        menu = row['kind'] == 'menu'
+        kind = r'(?:menu|panel|frame|window|ui)' if menu else r'(?:district|folder|group|area|section|model)'
+        where = r'in|inside|within|across|under|throughout|at'
+        if not menu:
+            where += '|on'
+        name = row['name']
+        spaced = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)
+        label = rf'(?:{re.escape(plain(name))}|{re.escape(plain(spaced))})'
+        target = rf'(?:{label}(?: {kind})?|{kind} (?:(?:called|named) )?{label})'
+        if selected:
+            target = rf'(?:{target}|(?:this|that|selected|picked|highlighted) {kind})'
+        text = re.sub(rf'\b(?:(?:{where}) (?:the )?)?{target}\b', '', text, count=1)
+        extra = re.search(rf'\b({where})\b(?: the)?(?: (\w+))?', text)
+        return text, (extra[2] or extra[1]) if extra else None
+
     def unknown(self, line, pieces):
         """A broad plan is safe only when all the words of its own order are accounted for."""
         row, prop, new = self.row(line['thing']), line['property'], line['new']
-        text = re.sub(r"'s\b|\b(?:real quick|right now|quick favou?r|you find)\b", '', self.location(' '.join(pieces)))
+        text = re.sub(r"'s\b|(?<=s)'(?= |$)|\b(?:real quick|right now|quick favou?r|you find)\b", '', self.location(' '.join(pieces)))
         text = re.sub(r"\bi'd like\b", '', text)
         # A gerund in a polite request is the verb. Elsewhere it may qualify the targets.
         if polite := re.search(r'\bwould you mind (\w+ing)\b', text):
@@ -487,6 +505,7 @@ class Reading:
         text = re.sub(r'\bany (?=(?:(?:loose|unanchored|stray|junk|fallen|or) )*(?:parts|pieces)\b)', '', text)
         text = re.sub(r'\b(?:loose or unanchored|unanchored or loose)\b', 'loose', text)
         names = [row['name']]
+        extra_location = None
         allowed = ORDER_WORDS[prop]
         selected = self.targets.get(row['id'], (None, False))[1]
         if selected or prop == 'Row' and row.get('picked'):
@@ -499,7 +518,10 @@ class Reading:
             if not re.search(r'\banchor(?:ed|ing)?\b', text):
                 return 'anchor'
             text = re.sub(r"\b(?:lock (?:down|in place)|go through|by anchoring (?:it|them)|so they stay put|so they're anchored|that (?:isn't|is not) (?:already )?anchored)\b", '', text)
-            if row['class'] not in ('Model', 'Folder'):
+            if row['class'] in ('Model', 'Folder'):
+                text, extra_location = self.container_words(text, row, selected)
+                names = ()
+            else:
                 names.extend(row['path'].split('.')[1:-1])
         elif prop == 'Removed':
             names = {m['name'] for m in row['matches']}
@@ -560,9 +582,15 @@ class Reading:
                 names.append(self.row(new['along'])['name'])
         elif self.only:
             allowed = allowed.union(('only', 'just'))
+        if row['kind'] == 'menu':
+            picked = row.get('picked') or any(b['selected'] for b in row.get('buttons', ()))
+            text, extra_location = self.container_words(text, row, picked)
+            names = ()
         text = self.without_names(text, names)
         if word := self.leftover(text, allowed, self.measured_amounts(line), new):
             return word
+        if extra_location:
+            return extra_location
         # Singular targets cannot turn into a whole set even without an article.
         if prop in ('Look', 'ButtonHeight', 'Fits') and re.search(r'\bbutton\b', text):
             target = ' '.join(text.split())
