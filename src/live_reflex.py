@@ -761,18 +761,23 @@ class ClaudeStreamSession:
             self._proc = None
             if p is not None:
                 try:
+                    p.kill()
+                except Exception:
+                    pass
+                try:
                     if p.stdin:
                         p.stdin.close()
                 except Exception:
                     pass
                 try:
-                    p.terminate()
-                    p.wait(timeout=3)
+                    if p.stdout:
+                        p.stdout.close()
                 except Exception:
-                    try:
-                        p.kill()
-                    except Exception:
-                        pass
+                    pass
+                try:
+                    p.wait(timeout=2)
+                except Exception:
+                    pass
 
     def ask(self, text: str, *, image_b64: str | None = None, media_type: str = "image/jpeg", timeout: float = 65.0) -> str:
         with self._lock:
@@ -1701,7 +1706,18 @@ class LiveAgent:
                 ended_reason = "timeout"
                 break
 
-            raw = self._claude_main.ask(next_text, image_b64=next_img, timeout=min(65.0, max(15.0, rem)))
+            try:
+                raw = self._claude_main.ask(next_text, image_b64=next_img, timeout=min(55.0, max(15.0, rem)))
+            except TimeoutError as exc:
+                self._trace("strategist_timeout", {"turn": turn, "error": str(exc)})
+                d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=False)
+                last_seen_dom = d
+                if d.get("page_ended"):
+                    ended_reason = "page_ended"
+                    break
+                next_text = f"Previous turn timed out; respond concisely NOW. CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
+                next_img = img_b64
+                continue
             parsed = _extract_json_object(raw)
             if not parsed or "tool" not in parsed:
                 self._trace("strategist_parse_miss", {"turn": turn, "raw": raw[:300]})
