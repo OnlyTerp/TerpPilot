@@ -54,10 +54,19 @@ assert ask("Shift the selection by minus two thirty five millimeters on Z") == d
 assert ask("Slide the selected mesh one hundred and ten cm to the left") == dict(action="move", axis="X", value=-1.1, metric=True)
 assert ask("Move this one forty cm right") == dict(action="move", axis="X", value=.4, metric=True)
 assert ask("Raise the selected mesh twenty cm along Z") == dict(action="move", axis="Z", value=.2, metric=True)
+assert ask("Raise this object half a metre") == dict(action="move", axis="Z", value=.5, metric=True)
 assert ask("Lower this object down by ten mm on the Z axis") == dict(action="move", axis="Z", value=-.01, metric=True)
 assert ask("Nudge this object 25 cm to the right along the X axis") == dict(action="move", axis="X", value=.25, metric=True)
 assert ask("Tilt the selected mesh by 60 degrees about Y") == dict(action="rotate", axis="Y", value=60)
 assert ask("Double the scale of the selection") == dict(action="scale", axis="", value=2)
+assert ask("Could you move my selected mesh up by a metre, please?") == dict(action="move", axis="Z", value=1, metric=True)
+assert ask("Nudge the selection 3cm in the negative Y direction") == dict(action="move", axis="Y", value=-.03, metric=True)
+assert ask("Slide it along the positive X-axis by three quarters of a meter") == dict(action="move", axis="X", value=.75, metric=True)
+assert ask("Turn the selected object one hundred and eighty degrees about the Y-axis") == dict(action="rotate", axis="Y", value=180)
+assert ask("Rotate this one by a quarter turn on the X axis") == dict(action="rotate", axis="X", value=90)
+assert ask("Scale the selection by a factor of one point five, thanks") == dict(action="scale", axis="", value=1.5)
+assert ask("Make this object half its current size") == dict(action="scale", axis="", value=.5)
+assert ask("Insert a cylinder mesh into the scene for me") == dict(action="add", shape="cylinder")
 assert ask("select that mesh") == dict(action="point")
 assert ask("scale this by 0.25 on X")["axis"] == "X"
 assert ask("rename that one to Rail.002")["name"] == "Rail.002"
@@ -137,6 +146,9 @@ for phrase in ("delete this", "send the export to Pat", "move it up two then pub
                "Lift the selection by two cm along X", "Raise it down by a meter", "Lower the mesh by -1 m",
                "Move the selection ten cm right on Y", "Tilt it by 30 degrees", "Tilt the mesh on x by 45 degrees on y",
                "Shift left on x", "Nudge the mesh on Y by two on X", "Raise the mesh by 1 cm and export",
+               "Slide the selection by -2 to the left", "Move it negative X by minus two", "Nudge this down along positive Y",
+               "Turn the object one eighty degrees", "Scale the mesh by a factor of 2 then save",
+               "Insert a cylinder mesh into the other scene", "Move the thing next to my selected mesh up by a metre",
                "Halve the size of the selected mesh on one axis", "Halve the size of the other object",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
                "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):

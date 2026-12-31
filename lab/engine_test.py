@@ -5,6 +5,7 @@
 import io, json, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
 import engine, enginewords, native, pc, undo
 bad = []
@@ -104,7 +105,9 @@ class Godot:
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
-        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [("", "Left ", "Right ")[x.get("location", 0)] + x["key"] + " - Physical" for x in d["events"]]
+        def label(x): return ("", "Left ", "Right ")[x.get("location", 0)] + x["key"] + " - Physical"
+        off = {label(x) for x in d.get("off", [])}
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x not in off]) + [label(x) for x in d["events"]]
         return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
@@ -336,6 +339,54 @@ for god.key_location in (False, True):
         check("an older helper cannot bind the opposite side too", isinstance(answer, pc.Trouble) and god.actions == before, answer)
     if god.actions != before:
         back()
+for order, action, key, label in (
+    ("Map jump to the Control key found on my left.", "jump", "Ctrl", "Left Ctrl"),
+    ("Give move left the RShift key.", "move_left", "Shift", "Right Shift"),
+    ("Bind move left to Alt.", "move_left", "Alt", "Alt"),
+    ("Bind jump to both left and right Shift.", "jump", "Shift", None),
+):
+    past.begin()
+    host.order = host.asked = order
+    answer = tried(E.serve, step=dict(do="engine", act="key", name=action, keys=[dict(key=key)]), window=front)
+    want = {**before, action: [*before[action], label + " - Physical"]} if label else before
+    check("distinguish action and key sides: " + order, god.actions == want and isinstance(answer, pc.Trouble) == (label is None), answer)
+    if god.actions != before:
+        back()
+god.actions["jump"] = ["Left Shift - Physical", "Right Shift - Physical"]
+host.order = "Take left shift off jump."
+_, answer = ask(host.order)
+check("take only one side off an action", god.actions["jump"] == ["Right Shift - Physical"] and "Right Shift" in answer, answer)
+god.actions = dict(before)
+# A helper can report a successful save while losing the key side or returning
+# another value. Neither that nor a plan for the wrong target is a success.
+def refused_change(what, order, step, method, reply):
+    past.begin()
+    host.order = host.asked = order
+    unexpected = dict(had=True, before=[], now=["A (Physical)"], saved=True) if method == "on_action" else dict(was=1, now=step["to"])
+    with patch.object(god, method, return_value=reply or unexpected) as write:
+        result = tried(E.serve, step=dict(do="engine", **step), window=front)
+    check(what + ": " + order, isinstance(result, pc.Trouble) and write.call_count == int(reply is not None), result)
+
+
+for side, opposite in (("left", "Right"), ("right", "Left")):
+    for modifier in ("Ctrl", "Shift", "Alt"):
+        step = dict(act="key", name="jump", keys=[dict(key=modifier)])
+        order = f"Bind jump to the {side}-hand {modifier} key."
+        for label in (modifier, f"{opposite} {modifier}"):
+            refused_change("reject readback " + label, order, step, "on_action",
+                           dict(had=True, before=[], now=["Space", label + " (Physical)"], saved=True))
+        refused_change("reject another action", f"Bind jump to {modifier} on the {side}.",
+                       dict(step, name="move_left"), "on_action", None)
+        refused_change("reject an extra side", order, step, "on_action",
+                       dict(had=True, before=[], now=["Space", f"Left {modifier}", f"Right {modifier}"], saved=True))
+for target, other in (("Player", "Enemy"), ("Enemy", "Player")):
+    for field, value in (("speed", 151), ("collision mask", 12), ("collision layer", 17)):
+        order = f"Set {target}'s {field} to {value}."
+        step = dict(act="set", of=field, on=target, to=value)
+        refused_change("reject another node", order, dict(step, on=other), "on_set", None)
+        refused_change("reject an unsplit wrong target", f"Set {target} {field} to {value}.",
+                       dict(act="set", of=f"{other} {field}", to=value), "on_set", None)
+        refused_change("reject a different value", order, step, "on_set", dict(was=1, now=value + 1))
 host.order = ""
 _, answer = ask("Add K as a binding for the existing jump action in the input map.")
 check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
