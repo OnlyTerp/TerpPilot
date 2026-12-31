@@ -131,7 +131,7 @@ func tick(_delta: float):
 	var click: bool = game.clicked and Rect2i(0, 0, side(), side()).has_point(c)
 	match style:
 		"slide":
-			var free := Vector2i(cells.find(0) % size, cells.find(0) / size)
+			var free := Vector2i(cells.find(0) % size, floori(cells.find(0) / float(size)))
 			var from := free - way if way else c
 			if (way or click) and Rect2i(0, 0, size, size).has_point(from) and (from - free).length_squared() == 1:
 				put(free, of(from))

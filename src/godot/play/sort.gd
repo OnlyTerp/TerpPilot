@@ -16,7 +16,7 @@ var done_ := 0
 var hot := -1.0             # H shows where the first one goes until then
 var flying := []
 
-func setup(index: int):
+func setup(_index: int):
 	items.clear()
 	flying.clear()
 	next_in = .2
@@ -136,7 +136,7 @@ func _draw():
 		Art.plate(self, Rect2(690, 296, 240, 194), Color("fff6e4"), 12, 4)
 		Art.words(self, "Recipe", Vector2(690, 326), 20, Art.INK, 240)
 		for i in card.size():
-			var p := Vector2(735 + 74 * (i % 3), 366 + 72 * (i / 3))
+			var p := Vector2(735 + 74 * (i % 3), 366 + 72 * floori(i / 3.0))
 			if i == done_:
 				draw_circle(p, 31, Art.GOLD)
 			Art.figure(self, goods[card[i]].look, goods[card[i]].tint, p, 21, game.clock)

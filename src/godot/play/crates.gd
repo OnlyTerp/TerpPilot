@@ -20,6 +20,7 @@ var me := Vector2i.ZERO
 var boxes := []
 var marks := []
 var prizes := []
+var unlocked := false
 var door := Vector2i(-1, -1)
 var moves := 0
 var past := []
@@ -42,6 +43,7 @@ func setup(index: int):
 	shown.clear()
 	went = ""
 	moves = 0
+	unlocked = false
 	door = Vector2i(-1, -1)
 	for y in size.y:
 		for x in size.x:
@@ -70,7 +72,7 @@ func hint() -> String:
 	return "Arrows %s   ·   Z undo   ·   R again" % ("slide" if ice else "push")
 
 func left_over() -> int:
-	return answers[game.level % answers.size()].length() * 3 / 2 + 8 - moves
+	return (answers[game.level % answers.size()].length() * 3 >> 1) + 8 - moves
 
 func counters() -> Array:
 	return ["Moves left %d" % maxi(0, left_over())] if game.options.get("limit") else ["Moves %d" % moves]
@@ -92,14 +94,14 @@ func tick(delta: float):
 	if hero != at(me):
 		stride += delta * 14
 	if game.hit_key([KEY_Z, KEY_U, KEY_BACKSPACE]) and past.size():
-		var old: Array = past.pop_back()
-		me = old[0]
-		boxes = old[1]
-		var back: int = old[2].size() - prizes.size()
-		prizes = old[2]
-		game.score -= back
+		var last: Array = past.pop_back()
+		me = last[0]
+		boxes = last[1]
+		var undone: int = last[2].size() - prizes.size()
+		prizes = last[2]
+		game.score -= undone
 		if not marks.size():
-			game.got -= back
+			game.got -= undone
 		moves = maxi(0, moves - 1)
 		went = went.left(-1)
 		game.sound.play("click", .8)
@@ -160,7 +162,14 @@ func tick(delta: float):
 		game.sound.play("take")
 		game.burst(at(me + way), "gold", 12)
 		game.tell("place", block.name)
+	if door.x >= 0 and not unlocked and game.got >= game.need and prizes.is_empty():
+		unlocked = true
+		game.sound.play("open")
+		game.toast("The %s is open!" % game.goal.get("name", "door"))
+		game.tell("opened", game.goal.get("name", "door"))
 	if game.got >= game.need and prizes.is_empty() and (door.x < 0 or me == door):
+		if door.x >= 0:
+			game.tell("reach", game.goal.get("name", "door"))
 		game.add(maxi(1, 60 - moves))
 		game.tell("solved")
 		game.done()

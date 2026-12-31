@@ -25,6 +25,7 @@ const PLACES := {
 	"cave": ["2d2a4a", "51406b", "443862", "332b50", "a88bd8", "5b4a78", "41355c", "stalactites"],
 	"candy": ["ffc2df", "fff0f5", "ffa3cb", "e583b8", "fff0b8", "f58fb0", "c9628c", "hills"],
 	"city": ["8db7ea", "ffe3cf", "8a92c4", "5d6399", "cfd6e6", "6b7192", "4c5175", "houses"],
+	"neon": ["150f33", "5b1f6e", "2f2a78", "1d1748", "35e0d0", "2b2360", "ff4fa8", "houses"],
 	"kitchen": ["ffe3b8", "fff6e4", "f0c08c", "d99e6c", "fdf3df", "c98a5a", "a0683f", "shelves"],
 	"castle": ["8c8fd0", "ffd9c4", "7d77ad", "574f85", "c9cfe0", "767c9c", "555a7c", "towers"],
 	"sky": ["7cc4f5", "e6f6ff", "c4e6fb", "a6d6f5", "ffffff", "b9cfe8", "93aece", "clouds"],
@@ -60,14 +61,14 @@ static func _bar(x: float, y: float, p: float, q: float, w: float) -> PackedVect
 	var side := along.orthogonal().normalized() * w * .5
 	return PackedVector2Array([a - along + side * .6, a + side, b + side, b + along + side * .6, b + along - side * .6, b - side, a - side, a - along - side * .6])
 
-static func parts(figure: String, tint: String, grow: float) -> Array:
+static func parts(which: String, tint: String, grow: float) -> Array:
 	# Each: the shape, the same a little bigger for the outline, colour, motion, what it was made of
-	var name := "%s %s %.2f" % [figure, tint, grow]
+	var name := "%s %s %.2f" % [which, tint, grow]
 	if kept.has(name):
 		return kept[name]
 	var main := paint(tint)
 	var out := []
-	for row in FIGURES.get(figure, FIGURES.star).split(";"):
+	for row in FIGURES.get(which, FIGURES.star).split(";"):
 		var w: PackedStringArray = row.strip_edges().split(" ", false)
 		var move := ""
 		if w[-1].begins_with("@"):
@@ -151,10 +152,10 @@ static func words(on: CanvasItem, text: String, at: Vector2, size := 20, color :
 		on.draw_string_outline(ThemeDB.fallback_font, at, text, side, width, size, ring, INK)
 	on.draw_string(ThemeDB.fallback_font, at, text, side, width, size, color)
 
-static func plate(on: CanvasItem, r: Rect2, color: Color, round := 10, line := 3, edge := INK):
+static func plate(on: CanvasItem, r: Rect2, color: Color, corner := 10, line := 3, edge := INK):
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
-	box.set_corner_radius_all(round)
+	box.set_corner_radius_all(corner)
 	box.set_border_width_all(line)
 	box.border_color = edge
 	on.draw_style_box(box, r)

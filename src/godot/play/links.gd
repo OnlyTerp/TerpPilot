@@ -32,7 +32,7 @@ func setup(index: int):
 			if rows[y][x] != ".":
 				dots[Vector2i(x, y)] = rows[y][x]
 	chosen = dots.keys()[0]
-	game.need = dots.size() / 2
+	game.need = dots.size() >> 1
 
 func at(c) -> Vector2:
 	return Vector2(480, 286) + (Vector2(c) - Vector2(size - Vector2i.ONE) / 2.0) * tile
@@ -90,7 +90,7 @@ func reach(c: Vector2i):
 	count()
 
 func count():
-	game.got = dots.values().filter(func(l): return whole(l)).size() / 2
+	game.got = dots.values().filter(func(l): return whole(l)).size() >> 1
 	if game.got >= game.need:
 		game.add(maxi(5, 40 - moves))
 		game.tell("solved")

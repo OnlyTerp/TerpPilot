@@ -11,6 +11,10 @@ extends "board.gd"
 @export var need := 10
 ## It comes at the end of every level, not only of the last
 @export var boss_each := false
+## So many waves in each level, each faster and denser than the one before; 0 is one long stream
+@export var waves := 0
+var wave := 0
+var calm := 0.0
 ## A formation that marches instead of single ones
 @export var rows := 0
 @export var boss := {}
@@ -32,6 +36,8 @@ func setup(index: int):
 	made = 0
 	beaten = 0
 	next_in = .5
+	wave = 0
+	calm = 0
 	march = 1
 	chief = {}
 	hero = Vector2(480, 456) if way == "down" else Vector2(480, 120) if way == "up" else Vector2(120, 290)
@@ -50,7 +56,8 @@ func hint() -> String:
 	return move + ("   ·   Space %s" % game.hero.get("shot", {}).get("name", "shoot") if shooting else "")
 
 func counters() -> Array:
-	return ["%s %d" % [boss.name, maxi(0, chief.hp)]] if chief and chief.here and not chief.gone else []
+	var out := ["Wave %d / %d" % [clampi(wave, 1, waves), waves]] if waves else []
+	return out + (["%s %d" % [boss.name, maxi(0, chief.hp)]] if chief and chief.here and not chief.gone else [])
 
 func _item(kind: Dictionary, at: Vector2) -> Dictionary:
 	return {"kind": kind, "at": at, "from": at, "age": 0.0, "hp": int(kind.get("health", 1)), "size": 19.0 * kind.get("size", 1.0), "wait": dice.randf_range(1.5, 4)}
@@ -84,7 +91,14 @@ func tick(delta: float):
 	if rows:
 		_march(delta)
 	elif not (chief and chief.here):
-		next_in -= delta * game.pace
+		if waves and game.need and mini(waves, 1 + game.got * waves / game.need) > wave:
+			wave += 1
+			calm = 1.0 if wave > 1 else 0.0
+			game.toast("Wave %d" % wave)
+			game.sound.play("open", 1.2)
+			game.tell("wave")
+		calm = maxf(0, calm - delta)
+		next_in -= delta * game.pace * (0.0 if calm > 0 else 1.0 + .06 * wave)
 		if next_in <= 0:
 			next_in = every
 			spawn()

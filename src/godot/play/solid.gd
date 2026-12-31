@@ -68,10 +68,10 @@ func block(at: Vector3, size: Vector3, color: Color, plain := false) -> MeshInst
 	add_child(part)
 	return part
 
-func prop(name: String) -> Node3D:
+func prop(what: String) -> Node3D:
 	# One of the ready-made models: colours, points, directions and triangles, packed as text in models.gd
-	if not props.has(name):
-		var row: Array = Models.DATA[name]
+	if not props.has(what):
+		var row: Array = Models.DATA[what]
 		var raw := Marshalls.base64_to_raw(row[2]).decompress(row[0], FileAccess.COMPRESSION_DEFLATE)
 		var hues := raw.decode_u16(0)
 		var points := raw.decode_u16(2)
@@ -102,11 +102,11 @@ func prop(name: String) -> Node3D:
 		skin.vertex_color_is_srgb = true
 		skin.roughness = .9
 		mesh.surface_set_material(0, skin)
-		props[name] = mesh
+		props[what] = mesh
 	var whole := Node3D.new()
 	var body := MeshInstance3D.new()
-	body.mesh = props[name]
-	body.position.y = Models.DATA[name][1] - 1.0
+	body.mesh = props[what]
+	body.position.y = Models.DATA[what][1] - 1.0
 	whole.add_child(body)
 	return whole
 
@@ -280,7 +280,7 @@ func _build(place: String):
 		var a: Rect2 = world.area
 		var wet: bool = world.game.afloat()
 		var pier: bool = world.map.get_meta("pier", false)
-		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
+		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city", "neon"] else grass
 		if place in ["sea", "lake"] and not wet and not pier:
 			ground = Color("dcbf7e")
 		elif ground.get_luminance() > .8:
@@ -310,7 +310,7 @@ func _build(place: String):
 			var far := 1.14 + .16 * ((i * 7) % 5)
 			var at := a.get_center() + Vector2(cos(turn) * a.size.x * far * .62, sin(turn) * a.size.y * far * .72)
 			if not a.grow(40 if not pier else 190).has_point(at):
-				var size: float = (44.0 + 12 * ((i * 5) % 4)) * {"flower": .4, "mushroom": .5, "gem": .5, "cup": .45, "shield": .5, "bush": .6, "candy": .5, "cake": .7, "barrel": .6, "fire": .7, "house": 1.5, "castle": 2.0, "windmill": 2.0}.get(scenery[i % scenery.size()][0], 1.0)
+				var size: float = (44.0 + 12 * ((i * 5) % 4)) * {"flower": .4, "mushroom": .5, "gem": .5, "cup": .45, "shield": .5, "bush": .6, "candy": .5, "cake": .7, "barrel": .6, "fire": .7, "house": 1.5, "castle": 2.0, "skyscraper": 2.6, "windmill": 2.0}.get(scenery[i % scenery.size()][0], 1.0)
 				var thing := model(scenery[i % scenery.size()][0], scenery[i % scenery.size()][1], size)
 				thing.position = spot(at, size * .9)
 				thing.rotation.y = i * 1.3
@@ -370,29 +370,29 @@ func add_thing(x):
 			add_child(pond)
 		ponds[x] = true
 	if x.role == "gate":
-		var ring := MeshInstance3D.new()
+		var circle := MeshInstance3D.new()
 		var hoop := TorusMesh.new()
 		hoop.inner_radius = x.size * UNIT * .85
 		hoop.outer_radius = x.size * UNIT
-		ring.mesh = hoop
-		ring.material_override = paint(Art.GOLD)
-		add_child(ring)
-		models[x] = ring
+		circle.mesh = hoop
+		circle.material_override = paint(Art.GOLD)
+		add_child(circle)
+		models[x] = circle
 		if x.look == "finishflag":
 			for i in 24:
-				block(spot(x.base + Vector2(-7 + 14 * (i % 2), -77 + 14 * (i / 2)), .5), Vector3(14, 1, 14) * UNIT, Art.INK if (i + i / 2) % 2 else Color("d9d9e6"), true)
+				block(spot(x.base + Vector2(-7 + 14 * (i % 2), -77 + 14 * (i >> 1)), .5), Vector3(14, 1, 14) * UNIT, Art.INK if (i + (i >> 1)) % 2 else Color("d9d9e6"), true)
 			var pole := model("finishflag", "white", 28)
 			pole.position = spot(x.base + Vector2(0, -98), 28)
 	elif x.look == "hoop":
 		var whole := Node3D.new()
-		var ring := MeshInstance3D.new()
+		var circle := MeshInstance3D.new()
 		var hoop := TorusMesh.new()
 		hoop.inner_radius = x.size * UNIT * 1.5
 		hoop.outer_radius = x.size * UNIT * 1.9
-		ring.mesh = hoop
-		ring.rotation.x = PI / 2
-		ring.material_override = paint(Art.paint(x.tint))
-		whole.add_child(ring)
+		circle.mesh = hoop
+		circle.rotation.x = PI / 2
+		circle.material_override = paint(Art.paint(x.tint))
+		whole.add_child(circle)
 		add_child(whole)
 		models[x] = whole
 	elif x.role == "zone":

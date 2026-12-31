@@ -159,7 +159,10 @@ func key(code: int) -> bool:
 				title()
 				return true
 	if code == KEY_R and game.state in ["lost", "won"]:
-		game.begin(0) if game.state == "won" else game.again()
+		if game.state == "won":
+			game.begin(0)
+		else:
+			game.again()
 		return true
 	return false
 
@@ -172,9 +175,9 @@ func _unhandled_input(event):
 
 func touch(at: Vector2) -> int:
 	# The key that a click there stands for, or 0
-	for name in spots:
-		if spots[name][0].has_point(at):
-			return spots[name][1]
+	for what in spots:
+		if spots[what][0].has_point(at):
+			return spots[what][1]
 	return 0
 
 func presses() -> Array:
@@ -333,16 +336,16 @@ func _paint_map():
 	var w = game.world
 	var area: Rect2 = w.area if "area" in w else w.limit.grow(70)
 	var part := minf(180 / area.size.x, 116 / area.size.y)
-	var box := Rect2(Vector2(938 - area.size.x * part, 66), area.size * part)
-	Art.plate(bar, box.grow(6), Color(Art.INK, .84), 8, 2, Art.PAPER)
+	var sheet := Rect2(Vector2(938 - area.size.x * part, 66), area.size * part)
+	Art.plate(bar, sheet.grow(6), Color(Art.INK, .84), 8, 2, Art.PAPER)
 	for f in w.floors:
 		var r: Rect2 = f.rect().intersection(area)
-		bar.draw_rect(Rect2(box.position + (r.position - area.position) * part, (r.size * part).max(Vector2(2, 2))), Color("8a93b8"))
+		bar.draw_rect(Rect2(sheet.position + (r.position - area.position) * part, (r.size * part).max(Vector2(2, 2))), Color("8a93b8"))
 	for x in w.things:
 		if not x.gone and x.role != "zone":
 			var color: Color = Art.TINT.red if x.role in ["foe", "boss", "hazard"] else Art.TINT.green if x.role == "goal" else Art.TINT.sky if x.role in ["friend", "shop", "stall", "hide"] else Art.GOLD
-			bar.draw_circle((box.position + (x.now - area.position) * part).clamp(box.position, box.end), 3.5, color)
-	bar.draw_circle((box.position + (w.me.at - area.position) * part).clamp(box.position, box.end), 5, Color.WHITE)
+			bar.draw_circle((sheet.position + (x.now - area.position) * part).clamp(sheet.position, sheet.end), 3.5, color)
+	bar.draw_circle((sheet.position + (w.me.at - area.position) * part).clamp(sheet.position, sheet.end), 5, Color.WHITE)
 
 func _paint_title():
 	bar.draw_rect(Rect2(0, 0, 960, 540), Color(.07, .08, .18, .3))

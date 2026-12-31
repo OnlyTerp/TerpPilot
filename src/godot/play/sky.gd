@@ -18,7 +18,7 @@ func _draw():
 	var low := Art.shade(place, 1)
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(960, 0), Vector2(960, 540), Vector2(0, 540)]), PackedColorArray([top, top, low, low]))
 	var kind: String = Art.PLACES[place][7]
-	if place in ["night", "space", "haunted"]:
+	if place in ["night", "space", "haunted", "neon"]:
 		for i in 60:
 			var glow := .55 + .45 * sin(time * 2 + i)
 			draw_circle(Vector2((i * 167) % 960, (i * 89) % 400), 1.2 + i % 2, Color(1, 1, .9, glow))
@@ -49,7 +49,7 @@ func _draw():
 					var x := _wrap(x0, i, 170, row)
 					var h := 150 + (i * 53 + row * 41) % 110 - 40 * row
 					if kind == "waves":
-						h = 50 + 10 * sin(time + i)
+						h = int(50 + 10 * sin(time + i))
 					draw_colored_polygon(PackedVector2Array([Vector2(x - 150, 560), Vector2(x - 26, ground - h), Vector2(x + 26, ground - h), Vector2(x + 150, 560)]), color)
 					if place == "snow":
 						draw_colored_polygon(PackedVector2Array([Vector2(x - 47, ground - h + 40), Vector2(x - 26, ground - h), Vector2(x + 26, ground - h), Vector2(x + 47, ground - h + 40), Vector2(x, ground - h + 26)]), Color.WHITE)
@@ -69,7 +69,7 @@ func _draw():
 					if kind == "towers":
 						draw_colored_polygon(PackedVector2Array([Vector2(x - 9, ground - h), Vector2(x + w / 2.0, ground - h - 56), Vector2(x + w + 9, ground - h)]), color.darkened(.12))
 					for k in 8:
-						draw_rect(Rect2(x + 14 + (k % 2) * (w - 42), ground - h + 18 + 36 * (k / 2), 13, 17), color.lightened(.3) if (i + k) % 3 else Color("ffe9a0"))
+						draw_rect(Rect2(x + 14 + (k % 2) * (w - 42), ground - h + 18 + 36 * (k >> 1), 13, 17), color.lightened(.3) if (i + k) % 3 else Color("ffe9a0"))
 			"shelves":
 				for i in 7:
 					var x := _wrap(x0, i, 240, row)

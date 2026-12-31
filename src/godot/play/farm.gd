@@ -21,7 +21,7 @@ func setup(_index: int):
 	hearts = false
 	beds.clear()
 	for i in 12:
-		beds.append({"at": Vector2(210 + 150 * (i % 4), 180 + 112 * (i / 4)), "age": -1.0, "wet": false})
+		beds.append({"at": Vector2(210 + 150 * (i % 4), 180 + 112 * (i >> 2)), "age": -1.0, "wet": false})
 	gold = 0
 	carried = 0
 	thief = {}

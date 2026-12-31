@@ -28,8 +28,8 @@ func _ready():
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		voices.append(voice)
-	for name in NOISES:
-		made[name] = _noise(NOISES[name])
+	for noise in NOISES:
+		made[noise] = _noise(NOISES[noise])
 	tune = AudioStreamPlayer.new()
 	add_child(tune)
 	var mood: String = get_parent().options.get("music", "jolly")
@@ -42,14 +42,14 @@ func set_volume(value: float):
 	volume = value
 	tune.volume_db = linear_to_db(maxf(.0001, value * .3 if music else 0.0))
 
-func play(name: String, pitch := 1.0):
+func play(noise: String, pitch := 1.0):
 	last = (last + 1) % voices.size()
 	var voice: AudioStreamPlayer = voices[last]
-	voice.stream = made.get(name, made.click)
+	voice.stream = made.get(noise, made.click)
 	voice.volume_db = linear_to_db(maxf(.0001, volume * .7))
 	voice.pitch_scale = pitch
 	voice.play()
-	heard[name] = heard.get(name, 0) + 1
+	heard[noise] = heard.get(noise, 0) + 1
 
 func _wav(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
@@ -104,7 +104,7 @@ func _tune(song: Array) -> AudioStreamWAV:
 	out.resize(beat * 32)
 	for n in 32:
 		var high: float = song[1] * pow(2, song[0][n % 16] / 12.0) * (2.0 if n < 16 else 1.5 if n % 4 == 3 else 2.0)
-		var low: float = song[1] * pow(2, song[0][n / 4 * 4 % 16] / 12.0) * .5
+		var low: float = song[1] * pow(2, song[0][(n >> 2) * 4 % 16] / 12.0) * .5
 		for i in beat:
 			var t := float(i) / rate
 			var fade := 1.0 - float(i) / beat

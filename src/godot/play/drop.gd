@@ -119,7 +119,7 @@ func _draw():
 		return
 	Art.plate(self, Rect2(spot(Vector2i.ZERO) - Vector2.ONE * (TILE / 2 + 8), Vector2(COLS, ROWS) * TILE + Vector2(16, 16)), Color(Art.INK, .92), 12, 3, Color("55659c"))
 	for i in grid.size():
-		var c := Vector2i(i % COLS, i / COLS)
+		var c := Vector2i(i % COLS, floori(i / float(COLS)))
 		if grid[i] >= 0:
 			block(spot(c), COLORS[grid[i]])
 		elif (c.x + c.y) % 2:

@@ -103,7 +103,6 @@ func _draw():
 		var beam: bool = game.options.has("beam")
 		var look: float = snappedf(game.world.aim.angle(), TAU / 24) if beam else 0.0
 		var hole := PackedVector2Array()
-		var colors := PackedColorArray()
 		for i in 25:
 			hole.append(at + Vector2.from_angle(i * TAU / 24) * (170.0 if not beam else 430.0 if absf(angle_difference(i * TAU / 24, look)) < .3 else 74.0))
 		for i in 24:

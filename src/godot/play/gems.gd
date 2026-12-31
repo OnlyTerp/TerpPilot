@@ -76,7 +76,7 @@ func runs() -> Dictionary:
 					n += 1
 				if n >= 3:
 					if n >= 4:
-						bombs.append(Vector2i(x, y) + way * (n / 2))
+						bombs.append(Vector2i(x, y) + way * (n >> 1))
 					for i in n:
 						out[Vector2i(x, y) + way * i] = true
 	return out

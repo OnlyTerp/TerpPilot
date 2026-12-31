@@ -31,7 +31,7 @@ func hint() -> String:
 	return "Watch..." if showing else "Your turn: click, or press 1 to 4"
 
 func pad(i: int) -> Rect2:
-	return Rect2(275 + 210 * (i % 2), 82 + 208 * (i / 2), 200, 198)
+	return Rect2(275 + 210 * (i % 2), 82 + 208 * (i >> 1), 200, 198)
 
 func light(i: int):
 	lit = i

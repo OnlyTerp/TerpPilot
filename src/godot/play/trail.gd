@@ -111,11 +111,11 @@ func advance(s: Dictionary, stick: Vector2, press: bool, hold: bool, delta: floa
 		var r: Rect2 = f.rect(ahead)
 		if s.at.x + width < r.position.x or s.at.x - width > r.end.x or f.gone(ahead):
 			continue
-		var drop: float = f.way(ahead).y - f.way(ahead - delta).y if f.does == "lift" else 0.0
+		var drop: float = f.way(ahead).y - f.way(ahead - delta).y if f.does in ["lift", "swing"] else 0.0
 		if s.v.y >= 0 and feet <= r.position.y - drop + 7 and next >= r.position.y - 1 - maxf(0, drop):
 			ground = f
 			s.at.y = r.position.y - 20
-			if f.does == "slide":
+			if f.does in ["slide", "swing"]:
 				s.at.x += f.way(ahead).x - f.way(ahead - delta).x
 		elif f.solid() and next > r.position.y + 9 and s.at.y - 20 < r.end.y:
 			s.at.x = r.position.x - width - .5 if s.at.x < r.get_center().x else r.end.x + width + .5
@@ -159,7 +159,7 @@ func tick(delta: float):
 		if me.on.does == "crumble" and (me.on.stood < 0 or game.clock - me.on.stood > 3.2):
 			me.on.stood = game.clock
 			game.tell("crumble")
-		if me.on.does in ["lift", "slide", "ice"]:
+		if me.on.does in ["lift", "slide", "swing", "ice"]:
 			game.tell(me.on.does)
 	if me.v.y < -high() * 1.3:
 		game.tell("spring")

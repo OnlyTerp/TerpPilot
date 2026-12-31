@@ -2,7 +2,7 @@ extends Node2D
 # Something to stand on, or a wall. Move it and change its size in the level scene.
 const Art := preload("art.gd")
 @export var size := Vector2(300, 220)
-## still, lift, slide, crumble, bounce, ice, wall, door
+## still, lift, slide, swing, crumble, bounce, ice, wall, door
 @export var does := "still"
 ## ground, plank, cloud, stone, wood, ice, leaf, moon, hedge, island
 ## What a swaying one is: a log, a boat. Empty is a plate
@@ -30,6 +30,8 @@ func gone(ahead := 0.0) -> bool:
 
 func way(ahead := 0.0) -> Vector2:
 	var turn: float = (world.game.clock + ahead) * 1.5 + phase
+	if does == "swing":
+		return Vector2(sway * 1.25 * sin(turn), -sway * .5 * sin(turn) * sin(turn))
 	return Vector2(0, sway * sin(turn)) if does == "lift" else Vector2(sway * sin(turn), 0) if does == "slide" else Vector2.ZERO
 
 func rect(ahead := 0.0) -> Rect2:
@@ -78,6 +80,15 @@ func _draw():
 		draw_colored_polygon(cap, Art.TINT.red)
 		for i in 3:
 			draw_circle(Vector2((i - 1) * size.x * .26, 14 - 3 * (i % 2)), 5.5, Art.PAPER)
+		return
+	if does == "swing":
+		# A board that hangs from two ropes, high up on a branch
+		var hook := base - position + Vector2(0, -250)
+		for side in [-1, 1]:
+			draw_line(hook + Vector2(side * 26, 0), Vector2(side * (w / 2 - 14), 6), Art.INK, 7)
+			draw_line(hook + Vector2(side * 26, 0), Vector2(side * (w / 2 - 14), 6), Color("d9b27c"), 4)
+		Art.plate(self, Rect2(hook + Vector2(-60, -14), Vector2(120, 18)), Art.TINT.brown, 8, 3)
+		Art.plate(self, Rect2(r.position, Vector2(w, 18)), Art.TINT.skin, 7, 3)
 		return
 	if raft and does == "slide":
 		if raft in ["log", "boat", "leaf", "cloud", "whale", "turtle"]:
@@ -167,7 +178,7 @@ func _draw():
 		for i in 3:
 			draw_polyline(PackedVector2Array([Vector2(-w / 3 + i * w / 3, 2), Vector2(-w / 3 + 8 + i * w / 3, 11), Vector2(-w / 3 - 3 + i * w / 3, 18)]), Art.INK, 2)
 
-func _flat(r: Rect2, grass: Color, soil: Color, deep: Color):
+func _flat(r: Rect2, grass: Color, soil: Color, _deep: Color):
 	if does == "door":
 		Art.plate(self, r, Art.TINT.orange, 6, 4)
 		Art.figure(self, "key", "gold", Vector2.ZERO, 13)

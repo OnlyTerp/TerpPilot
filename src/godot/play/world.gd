@@ -199,7 +199,7 @@ func counting() -> Dictionary:
 func counters() -> Array:
 	var out := []
 	if gates.size():
-		out.append("Lap %d / %d" % [mini(gate / gates.size() + 1, int(game.goal.get("count", 3))), int(game.goal.get("count", 3))])
+		out.append("Lap %d / %d" % [mini(floori(gate / float(gates.size())) + 1, int(game.goal.get("count", 3))), int(game.goal.get("count", 3))])
 	if waves:
 		out.append("Wave %d / %d" % [wave, int(waves.waves)])
 	if keys_all and game.goal.get("look") != "key":
@@ -442,15 +442,15 @@ func pick(x):
 	game.take(x.label, x.points if x.power != "key" or x.counts else 0, seen(x.now, x.height), x.counts)
 	power(x.power)
 
-func power(name: String):
-	match name:
+func power(gift: String):
+	match gift:
 		"heal": game.heal()
 		"shield":
 			game.shield += 1
 			game.toast("Shield!")
 		"fast", "high", "big", "small", "slow", "magnet":
-			game.boosts[name] = game.clock + 6
-			game.toast({"fast": "Speed!", "high": "Super jump!", "big": "Giant!", "small": "Tiny!", "slow": "Slow...", "magnet": "Magnet!"}[name])
+			game.boosts[gift] = game.clock + 6
+			game.toast({"fast": "Speed!", "high": "Super jump!", "big": "Giant!", "small": "Tiny!", "slow": "Slow...", "magnet": "Magnet!"}[gift])
 		"jump":
 			extra_jump = true
 			game.toast("Now you can jump twice!")
@@ -461,9 +461,9 @@ func power(name: String):
 		"star":
 			game.safe = 6
 			game.toast("Nothing can hurt you!")
-	if name and name != "key":
+	if gift and gift != "key":
 		game.sound.play("power")
-		game.tell("power", name)
+		game.tell("power", gift)
 
 func use(x):
 	if x.role == "friend":

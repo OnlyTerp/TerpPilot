@@ -202,8 +202,8 @@ func set_tempo(value: float):
 	pace *= value / tempo
 	tempo = value
 
-func boost(name: String) -> bool:
-	return boosts.get(name, -1.0) > clock
+func boost(what: String) -> bool:
+	return boosts.get(what, -1.0) > clock
 
 func mist() -> float:
 	# How thick the fog is: 1, or less and less with the way he has gone

@@ -24,13 +24,13 @@ func ask():
 	else:
 		var a := dice.randi_range(2, 9 + 4 * game.level)
 		var b := dice.randi_range(2, 9 + 3 * game.level)
-		var sign: String = ["plus", "minus", "times"][turn % 3] if sums == "mixed" else sums
-		if sign == "minus" and b > a:
+		var sum_: String = ["plus", "minus", "times"][turn % 3] if sums == "mixed" else sums
+		if sum_ == "minus" and b > a:
 			var kept := a
 			a = b
 			b = kept
-		var is_ := a * b if sign == "times" else a - b if sign == "minus" else a + b
-		now = {"ask": "%d %s %d = ?" % [a, {"plus": "+", "minus": "-", "times": "x"}[sign], b], "right": str(is_), "wrong": [str(is_ + 1 + dice.randi_range(0, 2)), str(absi(is_ - 1 - dice.randi_range(0, 1)) + (20 if is_ < 2 else 0)), str(is_ + 10)]}
+		var is_ := a * b if sum_ == "times" else a - b if sum_ == "minus" else a + b
+		now = {"ask": "%d %s %d = ?" % [a, {"plus": "+", "minus": "-", "times": "x"}[sum_], b], "right": str(is_), "wrong": [str(is_ + 1 + dice.randi_range(0, 2)), str(absi(is_ - 1 - dice.randi_range(0, 1)) + (20 if is_ < 2 else 0)), str(is_ + 10)]}
 	turn += 1
 	answers = [now.right] + Array(now.get("wrong", []))
 	for i in range(answers.size() - 1, 0, -1):
@@ -43,7 +43,7 @@ func hint() -> String:
 	return "Click the answer, or press 1 to %d" % answers.size()
 
 func card(i: int) -> Rect2:
-	return Rect2(150 + 340 * (i % 2), 300 + 92 * (i / 2), 320, 78)
+	return Rect2(150 + 340 * (i % 2), 300 + 92 * (i >> 1), 320, 78)
 
 func help():
 	for i in answers.size():

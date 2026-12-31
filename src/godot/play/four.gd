@@ -36,7 +36,7 @@ func tile() -> float:
 	return 68.0 if row == 4 else 132.0
 
 func at(i: int) -> Vector2:
-	return Vector2(480, 288) + Vector2(i % cols() - (cols() - 1) / 2.0, i / cols() - (rows() - 1) / 2.0) * tile()
+	return Vector2(480, 288) + Vector2(i % cols() - (cols() - 1) / 2.0, floori(i / float(cols())) - (rows() - 1) / 2.0) * tile()
 
 func places() -> Array:
 	if row == 3:

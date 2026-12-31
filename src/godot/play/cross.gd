@@ -69,7 +69,7 @@ func tick(delta: float):
 			from = hero
 			lane -= to.y
 			x = clampf(x + to.x * 56, 30, 930)
-			face = to.x if to.x else face
+			face = float(to.x) if to.x else face
 			game.sound.play("jump", 1.2)
 			game.tell("hop")
 	if lane >= 1 and lane <= lanes.size() and lanes[lane - 1] == "river":

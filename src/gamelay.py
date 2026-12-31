@@ -14,7 +14,7 @@ CALM = {'pipes', 'links', 'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop',
 PLAY = Path(__file__).with_name('godot') / 'play'
 # what stands around the field in 3D
 SCENERY = dict(forest=('pine', 'tree', 'mushroom'), garden=('tree', 'bush', 'flower'), farm=('tree', 'house', 'bush', 'windmill'), snow=('snowtree', 'snowtree', 'house'), night=('pine', 'pine', 'house'), haunted=('bare', 'castle', 'bare'), sea=('palm', 'rock', 'palm'), lake=('pine', 'tree', 'rock'),
-               desert=('cactus', 'pillar', 'rock'), sunset=('cactus', 'pillar', 'house'), cave=('pillar', 'gem', 'mushroom'), candy=('candy', 'mushroom', 'cake'), city=('house', 'castle', 'tree'), kitchen=('table', 'cup', 'barrel'), castle=('castle', 'pine', 'shield'), volcano=('pillar', 'fire', 'rock'),
+               desert=('cactus', 'pillar', 'rock'), sunset=('cactus', 'pillar', 'house'), cave=('pillar', 'gem', 'mushroom'), candy=('candy', 'mushroom', 'cake'), city=('skyscraper', 'house', 'tree'), neon=('skyscraper', 'skyscraper', 'skyscraper'), kitchen=('table', 'cup', 'barrel'), castle=('castle', 'pine', 'shield'), volcano=('pillar', 'fire', 'rock'),
                space=('moon', 'rock', 'rock'), sky=('cloud', 'cloud', 'balloon'))
 
 
@@ -150,9 +150,9 @@ def trail(plan, level, dice, ease):
             if extra and i % 2 and i:
                 does = extra.pop(0)
                 span = 150
-                floors.append((edge + gap + span / 2 + (40 if does == 'slide' else 0), y - (0 if does != 'bounce' else -6), span, 30, does))
+                floors.append((edge + gap + span / 2 + (40 if does in ('slide', 'swing') else 0), y - (0 if does != 'bounce' else -6), span, 30, does))
                 stops.append(None)
-                edge += gap + span + (80 if does == 'slide' else 0)
+                edge += gap + span + (80 if does in ('slide', 'swing') else 0)
                 if does == 'bounce':
                     y = max(250, y - 70)
             floors.append((edge + gap + wide / 2, round(y), wide, tall, 'still'))

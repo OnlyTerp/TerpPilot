@@ -135,7 +135,7 @@ func tick(delta: float):
 			game.tell("town", town.name)
 		if floori(game.clock / 5) > floori((game.clock - delta) / 5):
 			gain(homes)
-			game.fx.float_up("+%d" % homes, home(homes / 2))
+			game.fx.float_up("+%d" % homes, home(homes >> 1))
 	if ripe() and (game.clicked and fresh_start().has_point(game.mouse) or game.hit_key([KEY_0])):
 		doubled *= 2
 		have = 0

@@ -11,7 +11,7 @@ var shown := 0
 func setup(_index: int):
 	holes.clear()
 	for i in 9:
-		holes.append({"at": Vector2(210 + 270 * (i % 3), 180 + 138 * (i / 3)), "up": 0.0, "kind": "", "hit": 0.0})
+		holes.append({"at": Vector2(210 + 270 * (i % 3), 180 + 138 * floori(i / 3.0)), "up": 0.0, "kind": "", "hit": 0.0})
 	game.need = need
 	next_in = .5
 	shown = 0

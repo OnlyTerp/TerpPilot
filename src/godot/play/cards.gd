@@ -33,7 +33,7 @@ func box(i: int) -> Rect2:
 	var h := minf(134, 420.0 / rows - 10)
 	var w := minf(h * .85, 900.0 / cols - 12)
 	var all := Vector2(cols * (w + 12), rows * (h + 10))
-	return Rect2(Vector2(480, 286) - all / 2 + Vector2((i % cols) * (w + 12) + 6, (i / cols) * (h + 10) + 5), Vector2(w, h))
+	return Rect2(Vector2(480, 286) - all / 2 + Vector2((i % cols) * (w + 12) + 6, floori(i / float(cols)) * (h + 10) + 5), Vector2(w, h))
 
 func hint() -> String:
 	return "Click a card, or arrows and Space"
@@ -79,7 +79,7 @@ func tick(delta: float):
 	if cards[open[0]].kind == cards[open[1]].kind:
 		for i in open:
 			cards[i].found = true
-		game.take(looks[cards[pick].kind], maxi(1, 10 - turns / 3), box(pick).get_center())
+		game.take(looks[cards[pick].kind], maxi(1, 10 - floori(turns / 3.0)), box(pick).get_center())
 		open.clear()
 		if game.got >= game.need:
 			game.done()

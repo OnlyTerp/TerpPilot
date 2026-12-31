@@ -252,6 +252,8 @@ func step(delta: float):
 				chasing = sees
 				if sees:
 					world.game.tell("chase", label)
+				elif awake and not world.game.safe:
+					world.game.tell("away", label)
 			var to := now
 			if sees:
 				to = me
@@ -373,7 +375,7 @@ func _draw():
 			var next: bool = world.next_gate() == self
 			if look == "finishflag":
 				for i in 24:
-					draw_rect(Rect2(-14 + 14 * (i % 2), -84 + 14 * (i / 2), 14, 14), Art.INK if (i + i / 2) % 2 else Art.PAPER)
+					draw_rect(Rect2(-14 + 14 * (i % 2), -84 + 14 * (i >> 1), 14, 14), Art.INK if (i + (i >> 1)) % 2 else Art.PAPER)
 				Art.figure(self, look, tint, Vector2(0, -100), 24, t)
 			draw_arc(Vector2.ZERO, size, 0, TAU, 40, Color(Art.GOLD if next else Color.WHITE, .9 if next else .3), 6 if next else 3)
 		"patch": Art.figure(self, look, tint, Vector2.ZERO, size, t)

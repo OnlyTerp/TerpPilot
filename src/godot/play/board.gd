@@ -57,13 +57,13 @@ func walk(delta: float, speed: float, free: bool, size := 24.0):
 		face = signf(stick.x)
 	stride = stride + delta * 15 if stick else 0.0
 
-func power(name: String):
-	match name:
+func power(gift: String):
+	match gift:
 		"heal": game.heal()
 		"shield": game.shield += 1
 		"time": game.clock = maxf(0, game.clock - 8)
 		"star": game.safe = 6.0
-		_: game.boosts[name] = game.clock + 6
-	game.toast({"heal": "One more heart", "shield": "Shield!", "time": "+8 seconds", "star": "Nothing can hurt you!", "fast": "Speed!", "big": "Giant!", "small": "Tiny!", "slow": "Slow...", "triple": "Triple shot!", "wide": "Wide!"}.get(name, name))
+		_: game.boosts[gift] = game.clock + 6
+	game.toast({"heal": "One more heart", "shield": "Shield!", "time": "+8 seconds", "star": "Nothing can hurt you!", "fast": "Speed!", "big": "Giant!", "small": "Tiny!", "slow": "Slow...", "triple": "Triple shot!", "wide": "Wide!"}.get(gift, gift))
 	game.sound.play("power")
-	game.tell("power", name)
+	game.tell("power", gift)
