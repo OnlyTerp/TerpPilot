@@ -502,6 +502,39 @@ class Arrival(unittest.TestCase):
         self.assertEqual((self.desktop / wanted.name).read_bytes(), b'right')
         self.assertFalse(self.r.asked)
 
+    def test_a_parent_in_the_spoken_folder_name_counts_before_the_index(self):
+        wrong, right = self.desktop / 'Taxes', self.desktop / 'Old' / 'Taxes'
+        wrong.mkdir()
+        right.mkdir(parents=True)
+        goal = 'Copy pines.txt to my old taxes'
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Taxes'))
+        self.assertFalse((wrong / self.file.name).exists())
+        self.assertFalse(self.r.asked)
+        self.r.host.approve = lambda *args: True
+        for indexed in (False, True):
+            if indexed:
+                self.s.files.dirs = {str(p): [] for p in (wrong, right, right.parent)}
+            with self.subTest(indexed=indexed):
+                self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old/Taxes'))
+                self.assertEqual((right / self.file.name).read_bytes(), b'forest')
+                (right / self.file.name).unlink()
+        exact = self.desktop / 'Old Taxes'
+        exact.mkdir()
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old/Taxes'))
+        self.assertFalse((right / self.file.name).exists())
+        self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Old Taxes'))
+        self.assertEqual((exact / self.file.name).read_bytes(), b'forest')
+
+    def test_a_copy_between_other_actions_cannot_end_at_the_clipboard(self):
+        self.s.clip.files = lambda paths: self.fail('A named transfer overwrote the clipboard')
+        for name in ('Cut and Paste', 'Back to School', 'Rock and Roll'):
+            target = self.desktop / name
+            target.mkdir()
+            goal = f'In this form change the City to Rome, then copy pines.txt to the {name} folder and add milk to my list'
+            with self.subTest(name=name):
+                self.execute(goal, I.sys_('file', how='copy', n=1), dict(do='done', say='Copied.'))
+                self.assertEqual((target / self.file.name).read_bytes(), b'forest')
+
     def test_a_shorter_folder_is_not_the_destination_even_when_it_exists(self):
         for name in ('Cut and Paste', 'Save and Close', 'Copy then Move', 'Draft and Send', 'Research and Save Notes', 'Back to School'):
             short, whole = self.source / name.split()[0], self.source / name

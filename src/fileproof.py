@@ -13,7 +13,10 @@ import words
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
 START = r'(?:hey,? )?(?:(?:can|could|would|will) you )?(?:please )?'
 PLACE = r'(?:over )?(?:to|into|onto|on|in) (?:the |my )?'
-TRANSFER = re.compile(rf'(?i){START}(copy|move|shift|put a copy of) (?:(?:the )?files? )?(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
+ACTION = rf'(?i){START}(copy|move|shift|put a copy of) (?:(?:the )?files? )?'
+TRANSFER = re.compile(rf'{ACTION}(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
+# The extension and "folder" delimit both names, even in "to the Back to School folder".
+NAMED_FOLDER = re.compile(rf'{ACTION}("[^"]+"|[^",;]{{1,500}}?\.\w{{1,12}}) {PLACE}("[^"]+"|[^",;.]{{1,300}}?) folder\b')
 FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?:in|inside|under) (?:my |the )?({USUAL})(?: first)?,? (?:and |then )+(copy it|put a copy|move it) {PLACE}(.+)')
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
@@ -75,7 +78,7 @@ def literal(raw):
         return Order('move' if m[3].casefold() == 'move it' else 'copy', m[1], m[4].strip(' "'), m[2])
     if m := SELECTED.fullmatch(raw):
         return Order('copy', 'the two selected files' if m[1] else 'the selected files', m[2].strip(' "'))
-    if m := TRANSFER.fullmatch(raw):
+    if m := NAMED_FOLDER.fullmatch(raw) or TRANSFER.fullmatch(raw):
         how, what, to = m.groups()
         how = {'put a copy of': 'copy', 'shift': 'move'}.get(how.casefold(), how)
         what = re.sub(r'(?i) over$', '', what)
@@ -117,14 +120,17 @@ def split(raw):
     if TAKEN.search(raw):
         return [raw]                            # he takes something back: all of it has to be understood first
     out, at = [], 0
+    named = NAMED_FOLDER.match(raw)
     for m in JOINS.finditer(raw):
         one, rest = raw[at:m.start()], raw[m.end():]
-        if raw[:m.start()].count('"') % 2:
+        if named and m.start() < named.end() or raw[:m.start()].count('"') % 2:
             continue
         order = request(one)
-        if order and order.to and (FILES.match(rest) or words.has_order(rest)) or FILES.match(rest) and not FILES.match(one) and words.has_order(one):
+        if order and order.to and (FILES.match(rest) or words.has_order(rest)) or (
+                FILES.match(rest) and not FILES.match(one) and (words.has_order(one) or m[0].strip().casefold() == ', then')):
             out.append(one)
             at = m.end()
+            named = NAMED_FOLDER.match(raw, at)
     return [*out, raw[at:]]
 
 
@@ -601,6 +607,10 @@ def check_target(text, folder, files, spans, chosen, output):
             rest = f'{root[1]}/{literal[1]}'
             known = root
         match = next((a for a in aliases if rest.startswith(a) and not re.match(r'[\w/-]', rest[len(a):])), '')
+        if not match and folder.parent.name:
+            nested = f'{folder.parent.name} {folder.name}'.casefold()
+            if rest.startswith(nested) and not re.match(r'[\w/-]', rest[len(nested):]) and there(files, nested) == folder:
+                match = nested
         if not match and not known and not literal and m[1] in ('in', 'on'):
             continue
         if match:

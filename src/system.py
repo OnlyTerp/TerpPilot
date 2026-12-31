@@ -1835,7 +1835,7 @@ class Files:
             return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
         end = until or time.perf_counter() + 1.5
-        choices = set()
+        choices, nested = set(), set()
 
         def look():
             for d in list(self.dirs):
@@ -1860,11 +1860,15 @@ class Files:
                     choices.add(p)
             pending = collections.deque((p, 0) for p in roots)
             for d, n, ext, *_ in self.nearby_rows(pending, set(), end, live=True):
-                if ext == "folder" and n.casefold() == want and os.path.isdir(p := Path(d, n)):
-                    choices.add(p)
+                if ext != "folder":
+                    continue
+                if n.casefold() == want:
+                    choices.add(Path(d, n))
+                elif want.endswith(" " + n.casefold()) and f"{os.path.basename(d)} {n}".casefold() == want:
+                    nested.add(Path(d, n))  # "old taxes" can be Old/Taxes, not a different Taxes
 
         self.bounded(look, end)
-        same = sorted(choices)
+        same = sorted(choices or nested)
         if len(same) > 1 and not (looking and want in ("onedrive", "one drive")):
             raise Trouble(f"there are {len(same)} folders called {name!r}: " + " or ".join(map(str, same[:3])) + ". Which one?")
         if not same:
