@@ -32,7 +32,8 @@ if ($Part -eq 'game') {
     New-Item -ItemType Directory -Force C:\godot, mesa, unpacked | Out-Null
     & $tar -xf godot.zip -C C:\godot; & $tar -xf mesa.7z -C mesa x64; & $tar -xf blender.zip -C unpacked
     if (-not (Test-Path C:\blender)) { Move-Item (Get-ChildItem unpacked -Directory)[0].FullName C:\blender }
-    Copy-Item mesa\x64\*.dll C:\blender -Force; Copy-Item mesa\x64\*.dll C:\godot -Force
+    Copy-Item mesa\x64\*.dll C:\blender -Force          # Godot draws with Direct3D here and wants none of it
+    Get-ChildItem C:\godot, C:\blender\*.dll | Select-Object -First 12 -ExpandProperty Name
     [Environment]::SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', 'Machine')
     Start-Entry 'Godot Engine' (Get-ChildItem C:\godot\Godot*win64.exe)[0].FullName; Start-Entry 'Blender 4.5' 'C:\blender\blender-launcher.exe'
     icacls C:\godot /grant 'Users:(OI)(CI)F' /T /Q | Out-Null; icacls C:\blender /grant 'Users:(OI)(CI)F' /T /Q | Out-Null

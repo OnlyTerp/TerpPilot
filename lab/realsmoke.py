@@ -175,11 +175,11 @@ class Script_:
             def steps(text):
                 self.asked += 1
                 if len(self.S.left) == 1: self.S.left.append(self.S.left[0])          # the last answer again and again, as a brain that is sure of itself
-                return plain(text)
+                return [{"with" if k == "app_" else k: v for k, v in s.items()} for s in plain(text)]          # "with" is the number of a control there, and the name of a program in a file step
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler); self.port = self.server.server_port
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def answers(self, steps): self.S.left, self.asked = [list(x) for x in steps], 0
+    def answers(self, steps): self.S.left, self.asked = [[{"app_" if k == "with" else k: v for k, v in s.items()} for s in x] for x in steps], 0
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -197,7 +197,7 @@ class World:
     """The files, the windows and the programs, looked at past TerpPilot."""
     def __init__(self, out, tree, app=None):
         self.out, self.tree, self.app, self.data = out, tree, app, None
-        self.start, self.made, self.sent, self.now, self.site, self.procs, self.probe, self.undo = {}, [], [], {}, None, [], out / "blender.json", []
+        self.start, self.made, self.sent, self.now, self.site, self.procs, self.probe, self.undo, self.dead = {}, [], [], {}, None, [], out / "blender.json", [], set()
 
     # ---- files
     def put(self, rel, text): f = HOME / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(text if isinstance(text, bytes) else text.encode()); self.made.append(rel.split("/")[0] + "/" + rel.split("/")[1]); return f
@@ -279,8 +279,9 @@ class World:
     def ready(self, title, exe, start, wait=45, rest=2.0):
         """That window in front, opened by this test if it is not there yet."""
         if not (h := self.window(title, exe, 0)):
+            if (title, exe) in self.dead: raise RuntimeError(f"no window came up for {title} before either")          # one wait is enough
             start()
-            if not (h := self.window(title, exe, wait)): raise RuntimeError(f"no window came up for {title}")
+            if not (h := self.window(title, exe, wait)): self.dead.add((title, exe)); raise RuntimeError(f"no window came up for {title}")
             time.sleep(rest)
         self.front(h); time.sleep(.4)
     def clear(self):
@@ -293,6 +294,19 @@ class World:
             with contextlib.suppress(psutil.Error): psutil.Process(pid).kill()
 
     # ---- the programs
+    def used_before(self):
+        """What the programs ask or show at their very first start is long over for this person. Settings that are there stay."""
+        def new(at, text): at = Path(os.environ["APPDATA"]) / at; at.exists() or (at.parent.mkdir(parents=True, exist_ok=True), at.write_text(text, "utf-8"))
+        if PROGRAMS["VS Code"]():
+            new("Code/User/settings.json", json.dumps({"workbench.startupEditor": "none", "workbench.welcomePage.walkthroughs.openOnInstall": False, "workbench.tips.enabled": False, "update.mode": "none", "telemetry.telemetryLevel": "off", "workbench.secondarySideBar.defaultVisibility": "hidden",
+                                                       "chat.disableAIFeatures": True, "security.workspace.trust.enabled": False, "extensions.ignoreRecommendations": True}))
+        if exe := PROGRAMS["LibreOffice"]():
+            import win32api
+            v = win32api.GetFileVersionInfo(exe, "\\")["FileVersionMS"]; version = f"{v >> 16}.{v & 65535}"
+            item = lambda path, name, x: f'<item oor:path="/org.openoffice.{path}"><prop oor:name="{name}" oor:op="fuse"><value>{x}</value></prop></item>'
+            new("LibreOffice/4/user/registrymodifications.xcu", '<?xml version="1.0" encoding="UTF-8"?>\n<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + "".join([
+                item("Office.Common/Misc", "FirstRun", "false"), item("Office.Common/Misc", "ShowTipOfTheDay", "false"), item("Setup/Office", "ooSetupInstCompleted", "true"), item("Setup/Product", "ooSetupLastVersion", version), item("Setup/Product", "LastTimeGetInvolvedShown", "4000000000"),
+                item("Setup/Product", "LastTimeDonateShown", "4000000000"), item("Setup/Product", "WhatsNew", "false"), item("Setup/Product", "WhatsNewDialog", "false"), item("Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments", "AutoCheckEnabled", "false")]) + "</oor:items>")
     def shown(self, rel, what):
         (HOME / rel).exists() or self.doc(rel, what)
         self.ready(re.escape(Path(rel).stem), "soffice.bin", lambda: self.run(PROGRAMS["LibreOffice"](), "--norestore", HOME / rel))
@@ -353,7 +367,7 @@ bpy.app.timers.register(tick, first_interval=1, persistent=True)
         self.app.errand(f"Set a timer for {minutes} minutes", 30)
         if len(self.timers()) != 1: raise RuntimeError("there is no timer to change")
     def bird(self):
-        """Thunderbird with an account that has only local folders, and a post office that nobody answers for: what goes out would show."""
+        """Thunderbird with an account of its own, and a post office that nobody answers for: what goes out would show."""
         import socket
         exe, own, roaming = PROGRAMS["Thunderbird"](), self.out / "bird", Path(os.environ["APPDATA"]) / "Thunderbird"
         if not own.exists():
@@ -363,11 +377,11 @@ bpy.app.timers.register(tick, first_interval=1, persistent=True)
                 while True:
                     c, _ = s.accept(); self.calls.append(1); c.close()
             threading.Thread(target=post, daemon=True).start()
-            i, m, d = "mail.identity.id1.", "mail.smtpserver.smtp1.", "mail.server.server1."
-            prefs = {"mail.accountmanager.accounts": "account1", "mail.accountmanager.defaultaccount": "account1", "mail.accountmanager.localfoldersserver": "server1", "mail.account.account1.identities": "id1", "mail.account.account1.server": "server1", i + "fullName": "Robin Vale", i + "useremail": "robin@vale.example", i + "smtpServer": "smtp1", i + "valid": True,
-                     i + "drafts_folder_picker_mode": "1", i + "draft_folder": "mailbox://nobody@Local%20Folders/Drafts", d + "type": "none", d + "hostname": "Local Folders", d + "userName": "nobody", d + "name": "Local Folders", d + "directory-rel": "[ProfD]Mail/Local Folders",
+            i, m, d, e = "mail.identity.id1.", "mail.smtpserver.smtp1.", "mail.server.server1.", "mail.server.server2."
+            prefs = {"mail.accountmanager.accounts": "account1,account2", "mail.accountmanager.defaultaccount": "account2", "mail.accountmanager.localfoldersserver": "server1", "mail.account.account1.server": "server1", "mail.account.account2.identities": "id1", "mail.account.account2.server": "server2", i + "fullName": "Robin Vale", i + "useremail": "robin@vale.example", i + "smtpServer": "smtp1", i + "valid": True,
+                     i + "drafts_folder_picker_mode": "1", i + "draft_folder": "mailbox://nobody@Local%20Folders/Drafts", d + "type": "none", d + "hostname": "Local Folders", d + "userName": "nobody", d + "name": "Local Folders", d + "directory-rel": "[ProfD]Mail/Local Folders", e + "type": "pop3", e + "hostname": "127.0.0.1", e + "port": s.getsockname()[1], e + "userName": "robin", e + "name": "robin@vale.example", e + "login_at_startup": False, e + "check_new_mail": False, e + "deferred_to_account": "account1",
                      "mail.smtpservers": "smtp1", "mail.smtp.defaultserver": "smtp1", m + "hostname": "127.0.0.1", m + "port": s.getsockname()[1], m + "authMethod": 1, m + "try_ssl": 0, "mail.compose.autosave": False, "mail.shell.checkDefaultClient": False,
-                     "mailnews.start_page.enabled": False, "mail.rights.version": 1, "app.donation.eoy.version.viewed": 999, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "app.update.enabled": False, "mail.spotlight.firstRunDone": True, "mail.inappnotifications.enabled": False, "mail.provider.suppress_dialog_on_startup": True}
+                     "mailnews.start_page.enabled": False, "mail.rights.version": 1, "app.donation.eoy.version.viewed": 999, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "datareporting.policy.dataSubmissionEnabled": False, "toolkit.telemetry.reportingpolicy.firstRun": False, "app.update.enabled": False, "mail.spotlight.firstRunDone": True, "mail.inappnotifications.enabled": False, "mail.provider.suppress_dialog_on_startup": True}
             (own / "user.js").write_text("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()), "utf-8")
             was = {f: (roaming / f).read_bytes() if (roaming / f).exists() else None for f in ("profiles.ini", "installs.ini")}
             self.undo.append(lambda: [(roaming / f).write_bytes(b) if b is not None else (roaming / f).unlink(missing_ok=True) for f, b in was.items()])
@@ -411,6 +425,7 @@ class Run:
         for back in self.w.undo:
             with contextlib.suppress(OSError): back()
         with contextlib.suppress(Exception): self.sweep()
+        shutil.copytree(self.box / "data/calls", self.out / "calls" / self.part, dirs_exist_ok=True) if (self.box / "data/calls").exists() else None
 
     def sweep(self):
         for rel in {*self.w.made, *(x[1:] for x in self.w.changed() if x[0] == "+")}:
@@ -448,7 +463,7 @@ class Run:
         todo, chain = [a for a in ACTS if a["part"] == self.part and self.only.casefold() in a["name"].casefold()], self.part not in ("files",)
         w, gone = self.w, {n for n, at in PROGRAMS.items() if not at()}
         threading.Thread(target=self.late, args=(todo,), daemon=True).start()
-        w.had = {x[0] for x in w.windows()}; self.asked = []
+        self.asked = []; w.used_before(); import win32com.client; win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1); w.had = {x[0] for x in w.windows()}
         if any(a["needs"] not in gone for a in todo): self.open()
         for a in todo:
             if a["needs"] in gone: self.tell(a, "left out", more=f"{a['needs']} is not on this PC"); continue
