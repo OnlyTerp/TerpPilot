@@ -104,6 +104,11 @@ class Back:
         self.names = {stem(w) for w in tokens(TAIL.sub("", " " + obj)) if w not in SMALL and w not in POINTS}
         self.vague = not self.names
 
+    def one_of(self, part):
+        """Is it only one of several things in this part: Carla in "write Anna, Ben, Carla and David"? Then the others are still wanted. "Without the mail" is about the part itself."""
+        things = [{stem(w) for w in tokens(x)} for x in re.split(r"(?i),|\s(?:and|und|y|e|et)\s", str(part))]
+        return len(things) > 1 and bool(self.names) and not any(self.names & {stem(n) for n in names} for _, names in KINDS) and sum(self.names <= x for x in things) == 1
+
     def hits(self, part, bound=""):
         """bound: the part that was being done when he said it, for "not that one"."""
         does = groups(part)
@@ -119,8 +124,12 @@ class Back:
         return all(n in there or VERB.get(n) in does and VERB.get(n) != "press" for n in self.names)
 
 
+# "Leave out the last one": one of those that a part is about, and which that is only the brain can tell. The part itself stays wanted
+ONE = re.compile(r"(?i)\b(?:first|last|second|third|fourth|other|remaining) (?:one|two|three|four|few|ones|name|file|line|row|item)s?\b|\b(?:erste|letzte|zweite|dritte|vierte|andere)[nrsm]?\b(?! (?:teil|schritt))")
+
+
 def read(text):
-    if not isinstance(text, str) or len(text) > 180 or "?" in text or tongue.QUOTATION.search(text):
+    if not isinstance(text, str) or len(text) > 180 or "?" in text or tongue.QUOTATION.search(text) or ONE.search(text):
         return None
     lang, found, rest = tongue.code if tongue.code in RULES else "en", None, []
     for said, ways in words._bar_parts(text, lang):

@@ -137,13 +137,23 @@ class Bars:
             return takeback.split(goal)
         return takeback.split(self.goal) + [x for x in takeback.split(goal[len(self.goal):]) if not takeback.read(x)]
 
-    def off(self, part):
-        """His words that take this part back, or "". His last word about it counts."""
+    def meant(self, back, part, bound, step=None, window=None):
+        """Is this part taken back, or for a step: this step of it? "Not Carla" holds what writes, copies or presses Carla, and the other names of that part go in."""
+        if not back.hits(part, bound):
+            return False
+        if step is None or not back.one_of(part):
+            return True
+        text = json.dumps({k: v for k, v in step.items() if k not in ("ms", "id", "do")}, ensure_ascii=False, default=str) + " " + str((getattr(window, "rows", {}).get(step.get("id")) or {}).get("label") or "") * (step["do"] in ("click", "point"))
+        said = takeback.tokens(text)
+        return back.names <= {takeback.stem(w) for w in said} and not ({"out", "off"} & set(said) or any(takeback.VERB.get(w) == "delete" for w in said))         # taking Carla out again is what he wants
+
+    def off(self, part, step=None, window=None):
+        """His words that take this part back, or "". His last word about it counts. step: only if they are about this step of it."""
         out = ""
         with self.lock:
             heard = sorted((x for x in self.heard if x[0] > self.since and not self.its_own(x[3])), key=lambda x: x[0])
         for _, _, _, said, _, bound in heard:
-            if (back := takeback.read(said)) and back.hits(part, bound):
+            if (back := takeback.read(said)) and self.meant(back, part, bound, step, window):
                 out = said
             elif out and takeback.wants(said, part):
                 out = ""
@@ -157,14 +167,15 @@ class Bars:
         mine = about(step, window, what, some)
         self.at_part = mine[0] if len(mine) == 1 else ""
         for said in self.reading():
-            if (back := takeback.read(said)) and any(back.hits(p, self.at_part) for p in mine):
-                self.held.update(p for p in mine if back.hits(p, self.at_part))
+            if (back := takeback.read(said)) and any(self.meant(back, p, self.at_part, step, window) for p in mine):
+                self.held.update(p for p in mine if back.hits(p, self.at_part) and not back.one_of(p))
                 return said
         if not self.heard:
             return ""
         for part in mine:
-            if said := self.off(part):
-                self.held.add(part)
+            if said := self.off(part, step, window):
+                if not takeback.read(said).one_of(part):
+                    self.held.add(part)
                 return said
         return ""
 

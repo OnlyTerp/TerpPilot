@@ -2336,7 +2336,7 @@ _BAR_THING = dict(
     it=r"questo|quello|(?:(?:il|la|le|i|questo|questa) )(?:file|documento|modifiche|messaggio|mail|testo|risposta|bozza|lettera|nota|immagine|pagina|modulo)")
 _BAR_TAIL = dict(en=r"yet|now|please|for now|just|right now|after all|though|at all|off|out", de=r"bitte|noch|jetzt|doch|ab|weg|erstmal", es=r"todavia|aun|ahora|por favor",
                  fr=r"encore|maintenant|tout de suite|s'il te plait|s'il vous plait", pt=r"ainda|agora|por favor", it=r"ancora|adesso|ora|per favore")
-_BAR_FILL = dict(en=r"hold on|hang on|um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|stop", de=r"ah|oh|okay|ok|halt|warte|nein|aber|und|bitte|doch", es=r"oh|ok|vale|espera|no|pero|y|por favor|mejor",
+_BAR_FILL = dict(en=r"hold (?:on|it)|hang on|um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|stop", de=r"ah|oh|okay|ok|halt|warte|nein|aber|und|bitte|doch", es=r"oh|ok|vale|espera|no|pero|y|por favor|mejor",
                  fr=r"oh|ok|attends|attendez|non|mais|et|s'il te plait|s'il vous plait|surtout", pt=r"oh|ok|espera|nao|mas|e|por favor", it=r"oh|ok|aspetta|no|ma|e|per favore")
 
 

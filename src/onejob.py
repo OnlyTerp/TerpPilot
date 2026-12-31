@@ -184,8 +184,16 @@ HOW = """This is a job of several parts. Do it yourself; hand it to an agent or 
 DOES = {v[:5] for v in VERBS} | {"never", "mind", "wait", "actua", "inste", "forge", "scrat"}      # what is done says nothing about which thing
 
 
+# The small words of the other languages, which say as little. "Die" and "den" are English words as well, so only there
+ELSEWHERE = set("""der die das den dem des ein eine einen einem einer und oder aber mit von vom für auf aus bei zum zur ist sind mir mich dir dich mal bitte jetzt wie was dass nach vor über unter los las del una uno con por para que les des une dans avec pour sur est dei della delle gli per non che com dos das uma nos""".split())
+
+
+def small(w):
+    return len(w) < 3 or w in SMALL or tongue.code != "en" and w in ELSEWHERE
+
+
 def roots(text):
-    return {w[:5] for w in re.findall(r"[^\W_]+", str(text or "").casefold()) if len(w) > 2 and w not in SMALL}
+    return {w[:5] for w in re.findall(r"[^\W_]+", str(text or "").casefold()) if not small(w)}
 
 
 def belongs(said, goal, asked, old):
@@ -208,6 +216,55 @@ def changes(said, goal):
         return False
     shared = (roots(said) & roots(goal)) - DOES
     return len(shared) > 1 or bool(shared and OPENS.search(said))
+
+
+# What he says while a job runs, and what makes it one more word about that job. One that tells of somebody or something else does not begin like a change
+_WORD = lambda some: re.compile(rf"(?i)(?<!\w)(?:{some})(?!\w)")
+TURNS = _WORD(r"no(?:pe)?|wait|actually|sorry|better|only|just|without|except|enough|skip|drop|leave|keep|scratch|make (?:it|that|them)|should be|i meant?|spelled|"
+              r"nein|nee|doch|besser|ohne|weg|weglassen|raus|nur|halt|eigentlich|meint?e?|soll\w*|reich(?:t|en)|genug|da?raus|bleibt|lass")
+FOR = _WORD(r"instead|rather|not|do(?:n['\u2019]?t)|lieber|statt|stattdessen|sondern|nicht|kein\w*")          # one thing for another
+MORE = _WORD(r"also|too|as well|another|one more|plus|while you['\u2019]?re (?:at it|there)|auch|noch|dazu|außerdem|zusätzlich|gleich mit")
+IT = _WORD(r"it|its|that|them|those|these|es|sie|ihn|das|da?raus|daran|drauf|dran")
+# "Leave out the last one", "the first two are enough": one of those the job is about
+SOME = _WORD(r"(?:the |just |only )*(?:first|last|second|third|fourth|other|remaining) (?:one|two|three|four|few|ones|part|name|file|line|row|item)s?|the (?:rest|others?|first|last)|"
+             r"d(?:ie|en|er|as|em) (?:(?:erste|letzte|zweite|dritte|vierte|andere|übrige)[nrsm]?(?: (?:beiden|zwei|drei|vier|paar))?|rest|beiden)|rest (?:passt|bleibt)")
+LESS = re.compile(r"(?i)^\W*(?:(?:oh|hm+|and|but|please|und|aber|ach|bitte)\W+)*(?:(?:only|just) (?:do|use|take|the)\b|skip (?:any|all|every|the|whatever)|leave\b.* (?:out|off|alone|as)\b|without\b|nur\b|ohne\b|lass\b.* (?:weg|raus|aus|so)\b)")
+TELLS = re.compile(r"(?i)^\W*(?:(?:yeah|yes|yep|well|oh|hm+|um|uh|ah|so|and|but|ja|na|tja|ach|und|aber|naja)\W+)*(?:(?:he|she|we|they|you|er|wir|ihr|du|mein|meine|my|our|unser\w*)(?:['\u2019]\w+)?|"
+                   r"(?:i|i['\u2019]\w+)(?! (?:mean|meant|want|need|would|['\u2019]d)\b)|ich(?! (?:meine?|meinte|will|möchte|brauche?|wollte)\b)|let me|hope(?:fully)?|wonder\w*|maybe|ob|hoffentlich|immerhin|vielleicht|das (?:wird|ist|war)|mal (?:sehen|überlegen|schauen)) ")
+BEGINS = re.compile(r"(?i)^\W*(?:(?:hey|oh|okay|ok|please|and|then|now|can you|could you|bitte|und|dann|jetzt|kannst du)\W+)*(?:open|launch|start|play|pause|resume|search|google|look up|find me|show me|remind|scroll|mute|unmute|"
+                    r"turn (?:up|down|on|off|the)|set (?:a|an|the|my) (?:\w+ )?(?:timer|alarm|reminder|volume)|what|öffne|starte|spiel\w*|such\w*|zeig\w*|erinner\w*|stell\w* (?:einen|den|die|mir)|mach\w* (?:die musik|das radio|das licht|lauter|leiser))\b")
+POLITE = re.compile(r"(?i)^\W*(?:(?:oh|and|hey|und|ach)\W+)*(?:can|could|would|will) you\b|^\W*(?:(?:oh|und|ach)\W+)*(?:kannst|könntest|würdest) du\b")
+FILE = re.compile(r"(?<!\w)[\w-]+\.[a-z]\w{1,4}(?!\w)", re.I)
+
+
+def values(text):
+    """The kinds of things he names that can stand in the place of one another: a file, a day, a month, a number."""
+    import mends                                # here, because it needs others that need this
+    rest = FILE.sub(" ", text)
+    return ({"file"} if rest != text else set()) | {n for m in mends.spoken() for n, rule in enumerate(m.kinds) if rule.search(rest)}
+
+
+def steers(said, goal):
+    """Do these words, said while the job runs, belong to it? "The first two are enough", "Port 9000, sorry", "add Lisa as well", "nimm lieber die Rechnung". Taken for a request of its own, such a word ends the job or waits until the wrong thing is done.
+    It gives leave for nothing: what joins the job takes back every yes, see ledger.py. An order that has nothing to do with it, a question, a stop and what he tells somebody stay what they are."""
+    import mends
+    text = said.strip()
+    if (not goal or not text or len(text) > 200 or TELLS.match(text) or ASKS.match(text) or text.endswith("?") and not POLITE.match(text) or tongue.QUOTATION.match(text)
+            or words.idle(goal, text) or words.called_off(text) is not None or words.quotes(goal)):
+        return False
+    if mends.replaced(goal, text) or changes(text, goal):
+        return True
+    turns, for_, more, some = (bool(rule.search(text)) for rule in (TURNS, FOR, MORE, SOME))
+    shared = {w[:5] for w in re.findall(r"[^\W_]+", text.casefold()) if not small(w) and w not in VERBS} & roots(goal)       # "the attachment" is no deed, though "attach" is one
+    same = values(text) & values(goal)
+    if BEGINS.match(text) and not ((turns or for_) and (shared or same)):
+        return False
+    order = words.has_order(text) or bool(POLITE.match(text)) or bool(ORDER.match(LEAD.sub("", re.sub(r"(?i)^\W*(?:h+m+|ah?|ach)\W+", "", text))))
+    if some or same:
+        return turns or for_ or more or order or len(text.split()) < 7
+    if LESS.match(text) or order and (for_ or more or turns and IT.search(text)) or more and re.match(r"(?i)\W*(?:oh\W+)?(?:and|und)\b", text):
+        return not reflex.shaped(reflex.gist(text))
+    return bool(shared and (turns or for_ or more or order)) or order and bool(IT.search(text) and roots(text) & roots(goal))
 
 
 OPEN = re.compile(r"(?i)\b(?:have ?n['\u2019]t|has ?n['\u2019]t|not (?:yet|done|touched|finished)|still (?:open|missing|to do|need)|next,? i|the rest)\b|\?\s*$")

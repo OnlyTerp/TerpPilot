@@ -135,6 +135,7 @@ TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 TESTS.append("steering_wired_test.py"); STRICT.add("steering_wired")          # what he changes while it runs takes back every yes, and nothing is done twice
+TESTS.append("steerjoin_test.py"); STRICT.add("steerjoin")          # and what he says then belongs to that job, however he says it
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
 TESTS.append("earlier_test.py"); STRICT.add("earlier")      # nothing of an older order is carried out for the next one

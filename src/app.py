@@ -3102,7 +3102,7 @@ class Session:
             head = self.going
             if head and (words.lead_only(text) or words.SHUT_IT.fullmatch(text)) and not self.quoting(began):
                 return False                    # neither an unfinished request nor a close belongs to the previous job
-            if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not self.about_job(head, text) or self.far() or not words.goes_on(f"{head.text} {head.added}", text):
+            if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not self.about_job(head, text) or self.far() or not (words.goes_on(f"{head.text} {head.added}", text) or self.about_job(head, text)):
                 return False
             if reflex.shaped(reflex.gist(text)) and not (words.clean(text)[0] in words.SMALL or words.JOINING.match(text)) and not rest_of(f"{head.text} {head.added}"):
                 return False                    # "louder": that is a command, and needs no model
@@ -3507,7 +3507,7 @@ class Session:
                     if self.repeating(p, again=True, back=p.get("back", 0) + 1):    # "You sure?": he hears once more what it is about. No third time, in case that was the room
                         self.speak(p["question"])
                     return
-                if not p.get("taken_back") and (not p["done"].is_set() or p["yes"] or not (p.get("overtaken") or words.instead(text))):
+                if not p.get("taken_back") and (not p["done"].is_set() or p["yes"] or not (p.get("overtaken") or words.instead(text) or self.going and self.about_job(self.going, text))):
                     return                      # "No, just open the folder" is a no and a new request
             else:
                 self.answer(False, "later")         # nobody of his own work waits for this one, and what he wants himself comes first
@@ -3811,6 +3811,8 @@ class Session:
                 return True
         if head.added and now < head.hold and self.think_ahead() is False:
             return True
+        if head.begun and any(self.about_job(head, x) for x in self.just_said()):
+            return True                         # his "no, to Tina" has closed the card, and is not among the words of the job yet
         if self.alone and not head.begun:
             return self.piece[0] or self.delivering or self.talks_on()       # delivering: what he added is on its way from one to the other
         if self.wake and self.wake.mode == "said" and self.wake.hears_now()[0]:       # also when a step that can be taken back is done already: what he adds or corrects belongs to this request
@@ -3953,8 +3955,8 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
-            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or self.holds_on(text) or (self.onset - on.ended < within() or self.about_job(on, text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
-                if self.overtaken(self.pending, text):
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or self.about_job(on, text) or self.onset - on.ended < within() and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+                if self.overtaken(self.pending, text) and not self.about_job(on, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
                     self.breaths[-1] = max(self.breaths[-1], self.onset - on.ended)     # closed too early
@@ -4246,7 +4248,7 @@ class Session:
     def pause_doubt(self, text, began, ended=None, unsure=False, *, preview=False):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card. ended: only for what was heard. unsure: see like_stop()."""
         self.forbid(text, began, preview=preview)
-        doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text) or (self.active or self.parted()) and self.only_leaves(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
+        doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text) or (self.active or self.parted()) and self.only_leaves(text) or (on := self.going or self.__dict__.get("typed_job")) and self.active and onejob.steers(text, on.text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         head = self.going
         if (head and not (self.pending or preview or unsure or self.mode or self.far() or self.quoting(began))
                 and getattr(getattr(self.terppilot, "serving", None), "dragging", None) is head
@@ -4413,6 +4415,8 @@ class Session:
         if not back or not back.only or len(parts) < 2:
             return False
         hit = [done for x, done in parts if back.hits(x, self.terppilot.bars.at_part)]
+        if any(back.one_of(x) for x, _ in parts if back.hits(x, self.terppilot.bars.at_part)):
+            return False                        # "without Carla": the rest of that part goes on, and only the brain can do it without her
         if all(hit) and re.search(r"(?i)\bcancel", text):
             return False                        # "cancel the timer", and it is set already: that is to be done now
         return bool(hit) and len(hit) < len(parts)
@@ -6589,9 +6593,10 @@ class Session:
         if submitted != self.epoch:
             return
         self.after_the_last(turn)
-        if not (spoken or self.pending) and self.typed_job and words.swaps(self.typed_job.text, text) and self.changes_it(text):
+        over = self.overtaken(self.pending, text)
+        if not spoken and (over or not self.pending) and self.typed_job and self.about_job(self.typed_job, text) and self.changes_it(text):
             return
-        if self.takes_back(text, self.overtaken(self.pending, text)):
+        if self.takes_back(text, over):
             return
         if not spoken and self.changes_it(text):
             return
@@ -6610,7 +6615,17 @@ class Session:
 
     def about_job(self, on, text):
         """Do these words change the job that runs, however long ago he asked for it?"""
-        return words.corrects(text) or bool(words.swaps(on.text, text)) or self.holds_on(text)
+        if self.holds_on(text):
+            return True
+        if words.corrects(text) or words.swaps(on.text, text):
+            return words.goes_on(on.text, text)
+        if addressed.wake_target(addressed.plain(on.text)) or recall.asked(on.text) or not onejob.steers(text, on.text):
+            return False
+        if len(on.text.split()) < 7 and not self.terppilot.steps:
+            return False                        # "send this to Alex", and nothing done for it: that one ends, and his new words say it all, see found_in
+        with self.jobs.mutex:
+            behind = [getattr(j[3], "phone_text", "") or j[1] for j in self.jobs.queue if self.his_request(j)]
+        return not behind or mends.which(text, [on.text, *behind]) in (0, None)      # "make that 6" is about the newest of his requests that has an amount in it
 
     def changes_one(self, on, text):
         """Is this about one part of the job that runs, and no end of it and no new order?"""
@@ -6621,7 +6636,7 @@ class Session:
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
         with self.lane:
             on = self.typed_job
-            if not on or not self.active or self.mode or self.terppilot.halted or not (self.holds_on(text) or words.swaps(on.text, text) or onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
+            if not on or not self.active or self.mode or self.terppilot.halted or not (self.about_job(on, text) or onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
                 return False
             self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
@@ -6631,6 +6646,9 @@ class Session:
 
     def typed_on(self, on):
         """For the planner, before each step: all of his words if he has typed more of them, else ""."""
+        end = time.perf_counter() + 1
+        while not on.added and any(self.about_job(on, x) for x in self.just_said()) and not self.terppilot.halted and time.perf_counter() < end:
+            time.sleep(.01)                     # they have closed the card already, and are not among the words of the job yet
         with self.lane:
             more, on.added, on.whole = on.added, "", ""
         if not more:
@@ -7046,7 +7064,7 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
-                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and len(goal.split()) > 6 else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)

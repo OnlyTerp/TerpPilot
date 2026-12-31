@@ -117,7 +117,7 @@ app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=coll
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
 Session.asked, Session.PEN = (0.0, 0.0), real_threads.Lock()
-Session.under, Session.usual, Session.wake_result = beside.Beside(), collections.deque(), None
+Session.under, Session.usual, Session.wake_result, Session.typed_job = beside.Beside(), collections.deque(), None, None
 
 class Channel:
 
