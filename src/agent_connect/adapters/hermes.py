@@ -125,6 +125,7 @@ class _Turn:
     stop_requested: bool = False
     recovery: tuple | None = None
     finished: threading.Event = field(default_factory=threading.Event)
+    settled: threading.Event = field(default_factory=threading.Event)       # it has left for Hermes, or never will
 
 
 @dataclass
@@ -420,6 +421,7 @@ class HermesAdapter(Adapter):
         except Exception:
             wire.close()
             raise
+        self._until_settled(turn, cancelled)
         if wait:
             turn.finished.wait()
         return dict(chat.row(), receipt=turn.receipt)
@@ -520,9 +522,16 @@ class HermesAdapter(Adapter):
         finally:
             with self._lock:
                 c.loading = False
+        self._until_settled(turn, cancelled)
         if wait:
             turn.finished.wait()
         return turn.receipt
+
+    @staticmethod
+    def _until_settled(turn, cancelled):
+        """What he takes back is about a request that is still at work, so his is not over before the message has left."""
+        if getattr(cancelled, "flight", None):
+            turn.settled.wait()
 
     def after_turn(self, conv, cancelled):
         """Wait for exactly the predecessor of a queued request, even if it fails."""
@@ -599,14 +608,27 @@ class HermesAdapter(Adapter):
                     turn.worked = True
                 turn.seen = turn.seen or turn.worked or not any(refused.match(turn.answer) for refused, _ in _REFUSED)
                 c.revision += 1
+
+        gone = leaving.carry(lambda: turn.cancelled or bool(cancelled and cancelled()), cancelled)
+
+        def held():
+            stays = turn.cancelled or leaving.held(cancelled, turn.receipt["id"])
+            turn.settled.set()
+            return stays
         try:
             self._check_workspace(c.cwd)
             with self._lock:
                 self._check(cancelled)
                 if turn.cancelled or self._chats.get(c.id) is not c:
                     raise ConnectError("Stopped before sending to Hermes.")
-            result = turn.wire.rpc("session/prompt", dict(sessionId=c.id, prompt=[dict(type="text", text=prompt)]),
-                                   timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled or leaving.held(cancelled, turn.receipt["id"]))
+            while True:                         # the rpc asks under its own lock, where nobody may wait for his words
+                try:
+                    result = turn.wire.rpc("session/prompt", dict(sessionId=c.id, prompt=[dict(type="text", text=prompt)]),
+                                           timeout=12 * 3600, update=update, cancelled=held)
+                    break
+                except leaving.Undecided:
+                    leaving.listen(gone)
+                    self._check(gone)
             if result.get("stopReason") != "end_turn":
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True
@@ -618,6 +640,7 @@ class HermesAdapter(Adapter):
         except Exception:
             turn.error = _UNKNOWN
         finally:
+            turn.settled.set()
             turn.wire.close()
             with self._lock:
                 if c.turn is turn:

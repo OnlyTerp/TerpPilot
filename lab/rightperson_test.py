@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "src"), str(Path(__file__).resolve().parent)]
 sys.stdout.reconfigure(encoding="utf-8")
-import app, mends, pilot, tongue
+import app, effects, mends, pilot, tongue
 from injection_test import Page, box, button, Driver
 from pauses_test import Call as BaseCall
 
@@ -480,16 +480,18 @@ def agents():
     for name, sure, words_, begins, lasts, says, goes in (
             ("an ordinary message", None, "Hey Hermes, run the tests.", None, 0, "", True), ("sure that he is done", .9, "Hey Hermes, run the tests.", None, 0, "", True), ("a soft end, and quiet", .4, "Hey Hermes, run the tests.", None, 0, "", True),
             ("no, wait", .4, "Hey Hermes, send this to Alex.", .3, .5, "no, wait, to Sam.", False), ("no, Sam", None, "Hey Hermes, send this to Alex.", 0, .6, "no, Sam.", False), ("to Sam instead", None, "Hey Hermes, send this to Alex.", 0, .6, "To Sam instead.", False),
-            ("no, wait, late", .4, "Hey Hermes, send this to Alex.", .45, .5, "no, wait.", False), ("something else", None, "Hey Hermes, run the tests.", 0, .6, "And the weather is nice.", True), ("only a noise", None, "Hey Hermes, run the tests.", 0, .4, "", True)):
+            ("no, wait, read nine seconds late", None, "Hey Hermes, send this to Alex.", 0, 9, "no, wait, to Sam.", False), ("no, wait, late", .4, "Hey Hermes, send this to Alex.", .45, .5, "no, wait.", False), ("something else", None, "Hey Hermes, run the tests.", 0, .6, "And the weather is nice.", True), ("only a noise", None, "Hey Hermes, run the tests.", 0, .4, "", True)):
         c = Call(("a", "b"), "local")
         s, now = c.s, time.perf_counter()
         s.active, s.job, s.asked, s.piece, s.ears.sure = words_, (1, words_, [], "local-final"), (now, now), ("", 0.0), sure
-        def talk():
+        def talk(s=s, begins=begins, lasts=lasts, says=says):
             time.sleep(begins)
             s.ears.talking, s.ears.since = True, time.perf_counter()
             time.sleep(lasts)
             s.piece = (says, time.perf_counter()) if says else s.piece
             s.ears.talking = False
+        if lasts > 8:                           # on a busy PC: he was done at once, and it was read much later
+            s.ears.hears_now = lambda: (s.ears.talking, now + 1)
         if begins is not None:
             s.ears.talking = begins == 0
             threading.Thread(target=talk, daemon=True).start()
@@ -497,6 +499,17 @@ def agents():
         got = s.said_all(lambda: False)
         took[name] = time.perf_counter() - start
         check(got == goes, f"{name}: {'goes out' if goes else 'is held'} after {1000 * took[name]:.0f} ms", got)
+        s.state = "over"
+    for says, stands in ("no, wait, to Sam.", False), ("And the weather is nice.", True):         # he clicks yes, and what he said before that is read later
+        c = Call(("a", "b"), "local")
+        s, now = c.s, time.perf_counter()
+        s.active, s.job, s.asked, s.piece, s.ears.talking = "Send this to Alex.", (1, "Send this to Alex.", [], "local-final"), (now, now), ("", 0.0), True
+        s.ears.hears_now = lambda: (s.ears.talking, now + .2)
+        def read(s=s, says=says):
+            s.piece, s.ears.talking = (says, time.perf_counter()), False
+        threading.Timer(2, read).start()
+        got = s.yes_stands(dict(job=True, how="click", what="Send the message", who="", card=dict(does=effects.DOES["send"])))
+        check(got == stands, f"yes with a click, and {says!r} before it is read 2 s later: {'it goes out' if stands else 'it is held'}", got)
         s.state = "over"
     check(took["an ordinary message"] < .02 and took["sure that he is done"] < .02, "an ordinary message is not held up", took)
     check(took["a soft end, and quiet"] < .7, "a soft end costs less than .7 s", took)

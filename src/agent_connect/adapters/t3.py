@@ -446,7 +446,6 @@ class T3Adapter(Adapter):
                 spent = sum(self._spent(p.pid))
                 still, used = still + 1 if spent == used and time.monotonic() - began > .1 else 0, spent
                 time.sleep(.02)
-            leaving.listen(cancelled)
             if leaving.last_look(cancelled):
                 raise ConnectError("Stopped, so nothing was sent.")
             out, err = p.communicate(data, timeout=timeout)

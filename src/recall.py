@@ -1,8 +1,10 @@
 """What he asked of Hermes, OMP or T3 Code, taken back or moved to another of them before it has left.
 
 A request is a flight from the moment it is looked at until some seconds after it went out. "No, wait" and "no, I meant Hermes" are about that flight and are
-never a request for the brain. The flight's lock decides which was first, his words or the message: never both."""
+never a request for the brain. What counts is when he said it, and not who is first at the lock: while words of his are still being read or weighed, nothing leaves, see Flight.leave."""
+import contextlib
 import difflib
+import functools
 import re
 import threading
 import time
@@ -13,7 +15,8 @@ import mends
 import words
 
 APPS = "hermes", "omp", "t3"
-LISTEN = 4.0            # seconds a message waits at most while he is talking
+LISTEN = 4.0            # seconds a message waits at most while he is talking, by the sound: what he said in them can be read much later
+UNREAD = 30.0           # and by the clock. When nobody has read his words by then, the message stays here and he is told
 LATELY = 20.0           # so long after it went out "no, wait" is still about it
 NAMED = 60.0            # and "not Hermes, OMP", which can be about nothing else
 AGAIN = 8.0             # so long after he took it back he may still say who should get it
@@ -257,6 +260,15 @@ def same(job, other):
     return job is other or bool(job and other) and job[2] is other[2] and job[3] is other[3]
 
 
+def weighed(what):
+    """Words come in here, and take() decides whether they are about a request that is still here. Until then none leaves."""
+    @functools.wraps(what)
+    def told(self, *a, **k):
+        with of(self).weighing():
+            return what(self, *a, **k)
+    return told
+
+
 class Flight:
     def __init__(self, session, app, body, act="ask", exact=True, job=None):
         self.session, self.app, self.body, self.act, self.exact, self.job = session, app, body, act, exact, job
@@ -264,6 +276,8 @@ class Flight:
         self.withdrawn = self.late = ""         # what he said before it left, and after
         self.waits = None                       # how to withdraw it while it waits on disk
         self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
+        self.until = float("inf")               # he may go on talking until then, by the sound, once it is ready to leave
+        self.stuck = None                       # up to where the sound had been heard when it last waited LISTEN for more in vain
         self.at = 0.0                           # when he took it back
         self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
@@ -272,16 +286,44 @@ class Flight:
     def name(self):
         return addressed.NAMES[self.app]
 
+    def undecided(self):
+        """Has he said something of which nobody knows yet what it does to this request? The name comes first: take() forgets it before it has decided, and says so until then."""
+        line = of(self.session)
+        if line.naming() or line.unread:
+            return True
+        talks, heard = self.session.hears_now()
+        return talks and heard < self.until
+
     def listen(self, cancelled=lambda: False):
-        s, end = self.session, time.perf_counter() + LISTEN
-        while not self.withdrawn and not cancelled() and (s.hears_now()[0] and time.perf_counter() < end or of(s).naming()):
+        s, start = self.session, time.perf_counter()
+        self.until = min(self.until, start + LISTEN)
+        while not self.withdrawn and not cancelled():
+            took = time.perf_counter() - start
+            if not self.undecided():
+                talks, heard = s.hears_now()
+                if not 0 < heard < start or heard == self.stuck or took > LISTEN:      # on a busy PC the sound of the last seconds may not have been heard yet
+                    if took > LISTEN:
+                        self.stuck = heard                      # if not a frame more is read, the write does not wait as long again
+                    self.until = self.until if talks else float("inf")
+                    return
+            elif took > UNREAD and self.take("back"):
+                return of(s).stayed(self, "back")
             time.sleep(.01)
 
     def leave(self):
-        with self.lock:
-            self.left = not self.withdrawn
-            self.waits = None
-            return self.left
+        """True: it goes out now. False: he took it back. None: he has said something that is not decided yet, so listen() once more. Never waits: whoever asks may hold the lock of the line to that app."""
+        line = of(self.session)
+        if not line.lock.acquire(blocking=False):
+            return None                         # his words are being decided at this moment
+        try:
+            with self.lock:
+                if not self.withdrawn and self.undecided():
+                    return None
+                self.left = not self.withdrawn
+                self.waits = None
+                return self.left
+        finally:
+            line.lock.release()
 
     def came_back(self):
         with self.lock:
@@ -330,6 +372,7 @@ class Recall:
         self.s, self.lock = session, threading.RLock()
         self.flight = self.offer = self.timer = None
         self.pulled = []                        # requests he took back before their turn came
+        self.unread = set()                     # the threads that have words of his in hand, and take() has not decided yet
         self.spent = "", 0.0
         self.fix = None                         # the correction that he is saying
         self.began = "", 0.0                    # "I", or only a name, and then a pause
@@ -389,8 +432,21 @@ class Recall:
         return dict(recalled=f"I have not sent it to {flight.name}.") if flight and flight.withdrawn and flight.withdrawn not in ("stop", "who", *APPS) else {}
 
     # ---- his words --------------------------------------------------------
+    @contextlib.contextmanager
+    def weighing(self):
+        me = threading.get_ident()
+        self.unread.add(me)
+        try:
+            yield
+        finally:
+            self.unread.discard(me)
+
     def take(self, text, began, far=False):
         """Were these words about a request to one of the apps? Then they are done with."""
+        with self.weighing():                   # over with the decision, also for whoever brought them: what else comes of them is no reason to wait
+            return self.decide(text, began, far)
+
+    def decide(self, text, began, far):
         s = self.s
         if s.mode in ("dictate", "count", "hold") or s.pending or not words.clean(text):
             return False
