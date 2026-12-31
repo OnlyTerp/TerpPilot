@@ -146,7 +146,8 @@ import Testing
         #expect(openedPaths == [folder])
     }
 
-    /// "Open the pdf I just downloaded": opening Preview on another PDF is NOT done.
+    /// "Open the pdf I just downloaded in Preview": bypasses the knack regex and hits the brain's
+    /// `open Preview` step. Opening Preview on another PDF must NOT count as done.
     @Test func latestPdfDownloadOpensNewestAndRejectsEmpty() async throws {
         let box = try TempFiles()
         let previewWrong = Fake([]); previewWrong.app = "Preview"; previewWrong.bundle = "com.apple.Preview"; previewWrong.title = "old.pdf"
@@ -157,7 +158,7 @@ import Testing
         // First: empty Downloads -> must NOT say done.
         let (pEmpty, _) = pilot(d, [#"{"do":"open","app":"Preview","say":"Opening the PDF"}"#])
         pEmpty.filesHand = { hand }
-        let emptyOut = await pEmpty.run("Open the pdf I just downloaded")
+        let emptyOut = await pEmpty.run("Open the pdf I just downloaded in Preview")
         #expect(emptyOut?.status == .ask, "\(emptyOut?.say ?? "")")
         #expect(openedPaths.isEmpty)
 
@@ -170,7 +171,7 @@ import Testing
 
         let (pFull, _) = pilot(d, [#"{"do":"open","app":"Preview","say":"Opening the PDF"}"#])
         pFull.filesHand = { hand2 }
-        let fullOut = await pFull.run("Open the pdf I just downloaded")
+        let fullOut = await pFull.run("Open the pdf I just downloaded in Preview")
         #expect(fullOut?.status == .done, "\(fullOut?.say ?? "")")
         #expect(openedPaths == [newest])
     }

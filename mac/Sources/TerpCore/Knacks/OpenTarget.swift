@@ -54,12 +54,15 @@ enum OpenTarget: Equatable, Sendable {
         let trimmed = goal.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count < 240 else { return nil }
         let plain = Reflexes.plain(trimmed)
-        if let step = FilesKnack().asked(plain, trimmed),
-           step["do"] == "files", step["act"] == "open",
-           let which = step["which"], ["download", "screenshot", "recording", "finished"].contains(which) {
-            return .latest(which: which, kind: step["kind"], when: step["when"] ?? "")
+        let latestCandidates = [trimmed, trimmed.replacingOccurrences(of: #"\s+(?:in|with|using)\s+[A-Za-z][A-Za-z0-9 ]{0,24}$"#, with: "", options: .regularExpression)]
+        for cand in latestCandidates {
+            if let step = FilesKnack().asked(Reflexes.plain(cand), cand),
+               step["do"] == "files", step["act"] == "open",
+               let which = step["which"], ["download", "screenshot", "recording", "finished"].contains(which) {
+                return .latest(which: which, kind: step["kind"], when: step["when"] ?? "")
+            }
         }
-        guard openLead.has(trimmed), !urlLead.has(trimmed) else { return nil }
+        guard !plain.isEmpty, openLead.has(trimmed), !urlLead.has(trimmed) else { return nil }
         var body = openLead.replace(trimmed, "")
         body = trailPlace.replace(body, "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”‘’',.!?;:"))
         // Look for an explicit file name with a recognized extension.
