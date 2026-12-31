@@ -823,7 +823,7 @@ def compiled():
     """Python's own copies of the program, the tests and what comes with Python, as install.ps1 makes them. The tests write none, so without these each of them would compile all it loads."""
     subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(SRC), str(LAB), str(TOP / "kit"), sysconfig.get_path("stdlib")], capture_output=True, creationflags=HIDE)
     # Tests cannot write bytecode. Make tongue's content-checked TOML cache and the COM bindings once, before any race.
-    subprocess.run([sys.executable, "-c", "import tongue; import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], cwd=SRC, capture_output=True, creationflags=HIDE)
+    subprocess.run([sys.executable, "-c", "import tongue, wrappers; wrappers.ready()"], cwd=SRC, capture_output=True, creationflags=HIDE)
 
 
 def run(test, tmp, limit=170, cost=None):

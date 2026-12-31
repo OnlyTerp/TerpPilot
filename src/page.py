@@ -22,6 +22,9 @@ from collections import Counter, deque
 from urllib.parse import urlsplit
 
 sys.coinit_flags = 0        # one shared COM apartment, so any thread may use what another one found
+import wrappers                                                         # noqa: E402
+
+U = wrappers.ready()["UIAutomationClient"]      # before anything else here loads comtypes
 import comtypes                                                         # noqa: E402
 import comtypes.client                                                  # noqa: E402
 
@@ -46,10 +49,6 @@ import words                                                            # noqa: 
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, READY_SECONDS, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
-
-comtypes.client.GetModule("UIAutomationCore.dll")
-comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
-from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
 
