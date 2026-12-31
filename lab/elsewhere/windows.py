@@ -268,7 +268,7 @@ BEGUN = tick()
 
 def idle(out):
     """Nobody has touched it since this program began."""
-    x = thing(out); setattr(x, x._fields_[1][0], BEGUN & 0xFFFFFFFF); return 1
+    x = thing(out); x.__setitem__(1, BEGUN & 0xFFFFFFFF) if isinstance(x, c.Array) else setattr(x, x._fields_[1][0], BEGUN & 0xFFFFFFFF); return 1
 
 
 US = dict(zip("abcdefghijklmnopqrstuvwxyz0123456789 ", [*range(0x41, 0x5B), *range(0x30, 0x3A), 0x20])) | {"\t": 9, "\r": 13, ";": 0xBA, "=": 0xBB, ",": 0xBC, "-": 0xBD, ".": 0xBE, "/": 0xBF, "`": 0xC0, "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE}

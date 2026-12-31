@@ -26,10 +26,12 @@ wants = dict(orders="me")                       # who may give orders: he, he an
 HANDS = 6                                       # seconds since he touched keyboard or mouse: he sits here
 WAITS = 20                                      # seconds in which an order that was not surely his can still be let through
 HOLDS = 30                                      # a job is held on the word of another voice once in so many seconds, unless it is a plain stop
+AGAIN = 20                                      # for so long he can hold it anew by saying such words once more
 NAGS = 60                                       # he is asked aloud once in so many seconds. In between a line in the bar says it
 PAUSE = 20                                      # frames of quiet, .64 s, between two things that were said
 LATELY = 15                                     # seconds in which the voice service still sends the words of a phrase
 ASKS = "Do what was just said"                  # the card about such an order
+GOES_ON = "Go on with everything"               # and the one about a step that was left out
 SENTENCES = ("The boat leaves the harbour at half past nine.", "My favourite soup has carrots and onions in it.", "We walked along the river until it began to rain.")
 
 _LEAD = r"(?:(?:please|okay|ok|now|and|then|so|well|just|hey|yes|yeah|can you|could you|would you|will you|let's|i want to|i'd like to|i want you to|quickly|also) )*"
@@ -82,6 +84,7 @@ class Moment:
 
 
 class OnlyHis:
+    carded = None                               # set once the card about what was left out is gone
     braked = -99.0                              # when a job was held last on the word of another voice
     read_until = -99.0                          # until then the three sentences may still come from the voice service
 
@@ -135,12 +138,12 @@ class OnlyHis:
         s = self.s
         return not (s.active or s.from_phone()) and time.time() - (s.outcome or (0,))[0] > HANDS + 2 and native.untouched() < HANDS
 
-    def by_phrase(self, sound, aside):
+    def by_phrase(self, sound, aside, hands):
         """The start phrase and what was said behind it; aside: this PC plays something, so it is only the phrase, and nothing is learned for good. If his hand is on the PC, that is how he sounds. If nobody is known here yet, this voice may order until the call is over."""
         if not self.on:
             return
         got = hisvoice.place(sound)
-        if got and not aside and self.hands():
+        if got and not aside and hands:
             self.voices.learn(got)
         if got and not self.voices.known():
             self.called = hisvoice.Voice([got])
@@ -174,7 +177,7 @@ class OnlyHis:
             m.who = "other"                     # hardly like his, and from further away as well
         elif m.who == "other" and s.near and s.ears.level > 2 * s.near:
             m.who = "unsure"                    # he may be shouting, and then nobody sounds like himself. Who is further away is not louder
-        if m.who != "other" and self.waiting and (p := s.pending) and p.get("lent") is not None and p.get("what") == ASKS:
+        if m.who != "other" and self.waiting and (p := s.pending) and p.get("lent") is not None and p.get("what") in (ASKS, GOES_ON):
             s.answer(False, "gone", p)          # he goes on talking: the card about his last order is not in the way of that. It waits for his phrase all the same
         if addressed.mine(s, text):
             return self.phrased(text, m)
@@ -191,7 +194,10 @@ class OnlyHis:
         if words.is_stop(text):
             return False                        # with nothing at work a stop only makes it quiet
         if doing and brakes(text):              # "Wait, don't save it", "not to Ben!": hoarse or over a video he may sound like anybody. To hold or forbid on somebody else's word does little harm, and to miss his does
-            return m.who == "other" and self.held_back(text, began, ended)
+            if m.who == "unsure":
+                s.bar(text, began)
+                return False
+            return self.held_back(text, began, ended)
         if m.who == "unsure" and began - getattr(s.speakers, "sounding", -1e9) < 2 and self.voices.firm():
             s.log("other voice", plays=True)
             self.note(hiswords.CLOUDED)         # a video or a game talks, and he is known well by now: so it was that
@@ -208,6 +214,7 @@ class OnlyHis:
     def stops(self, text, began, ended, who):
         """What runs is held, and he is asked. A second stop ends it."""
         s = self.s
+        s.bar(text, began)
         if doubt := s._stop_doubt:
             # The second one ends it whoever says it: hoarse, whispered or from the next room he may sound like somebody else, and then he had no way to end it
             if began > doubt["until"] and (words.is_stop(text) or words.named_stop(text) or s.cancellation(text, s.doing() or "", False) == ""):
@@ -227,10 +234,18 @@ class OnlyHis:
 
     def held_back(self, text, began, ended):
         """Words in another voice that would hold the job or take something out of it. What they forbid stays forbidden, the rest is asked for, and in a room full of talk not all the time."""
-        s = self.s
-        s.forbid(text, began)
-        if time.monotonic() - self.braked > HOLDS and s.doubt_stop(text, began, ended):
-            self.braked = time.monotonic()
+        s, now, old = self.s, time.monotonic(), None
+        s.bar(text, began)
+        again = now - self.braked < AGAIN       # he says it once more: the hold begins anew, but not for ever
+        if (again or now - self.braked > HOLDS) and (not s._stop_doubt or began > s._stop_doubt["until"]):
+            old, s._stop_doubt = s._stop_doubt, None
+        elif s._stop_doubt or not again:
+            return True
+        held = s.doubt_stop(text, began, ended)
+        if old:
+            s.terppilot.release(old["owner"])
+        if held:
+            self.braked = self.braked if again else now
             s.voice.hush()
             s.log("other voice", held=True)
             s.speak(f"Was that you? Say {self.named()}, and say it again.")
@@ -244,6 +259,39 @@ class OnlyHis:
             held, self.waiting = self.waiting, None
         if held:
             held[2].set()
+
+    def surely(self, text, began):
+        """Is it certain that these words are his? Typed ones are."""
+        if not self.on:
+            return True
+        m = self.moment(began)
+        some = [m] if m else [] if self.s.alone else self.service(text)
+        return all(x.who == "his" for x in some)
+
+    def goes_on(self):
+        s = self.s
+        s.terppilot.bars.free()
+        state, s._stop_doubt = s._stop_doubt, None
+        if state:
+            s.terppilot.release(state["owner"])
+        s.push(t="note", text="It goes on with everything")
+
+    def lets_go_on(self):
+        """A click lifts the bar as well."""
+        s, gone = self.s, threading.Event()
+        if s.pending or self.carded and not self.carded.is_set():
+            return
+        self.carded = gone
+
+        def asks():
+            end = threading.Timer(60, gone.set)
+            end.daemon = True
+            end.start()
+            yes = s.wanted(GOES_ON, "Somebody said stop or don't, and it was not surely you. Until you say so nothing of that is done.", gone=gone, once=True, press=True)
+            gone.set()
+            if yes:
+                self.goes_on()
+        threading.Thread(target=asks, daemon=True).start()
 
     def named(self):
         own = getattr(getattr(self.s, "wake", None), "own_phrase", "") or "Hey Terp"
@@ -272,15 +320,18 @@ class OnlyHis:
                 got = hisvoice.one([got, *(x.got for x in some)])
         if held and got and held[3] and hisvoice.alike(held[3][0], *got) > hisvoice.SAME:
             got = hisvoice.one([got, held[3]])          # the order that waited was in the same voice, and is longer than two words
-        if got and self.hands() and not s.whose.aside(text, m.began):
-            self.voices.learn(got)
         if got and not self.voices.known():
             self.called = hisvoice.Voice([got])
+        if got and self.hands() and not s.whose.aside(text, m.began):
+            threading.Thread(target=self.voices.learn, args=(got,), daemon=True).start()        # it is written to the disk, and his words do not wait for that
         if s._stop_doubt and (not words.clean(rest) or words.is_stop(rest)):
             s._stop_doubt = None
             s.stop(said=text)
             return True
         if s.alone and s.piece[0] and not words.clean(rest):
+            return True
+        if s.terppilot.bars.held and words.doubt_continue(rest):
+            self.goes_on()
             return True
         if held and time.perf_counter() - held[1] < WAITS and (not words.clean(rest) or words.verdict(rest) is True and words.only_answer(rest)):
             self.goes(held)

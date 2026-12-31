@@ -58,6 +58,7 @@ mimetypes.inited = known
 
 import accounts
 import agentlog
+import bars
 import begun
 import bell
 import beside
@@ -2097,6 +2098,7 @@ class Session:
             return False
         now = time.monotonic()
         with self.showing:
+            self.bar(text, began)
             state = self._stop_doubt = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now, deadline=now + 6, until=ended, words=words.clean(text), asked=0.0)
             if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=20):
                 self._stop_doubt = None
@@ -4192,6 +4194,8 @@ class Session:
                 if words.plain_no(text) and state["asked"] and began > state["asked"] + ANSWERS:       # "Stop it?" "No."
                     if not preview and not state.get("no"):
                         state["no"] = True
+                        if self.onlyhis.surely(text, began):
+                            self.terppilot.bars.free()
                         threading.Thread(target=self.said_no, args=(state,), daemon=True).start()
                     return True
                 resume = words.doubt_continue(text)
@@ -4199,6 +4203,8 @@ class Session:
                     if preview:                 # a pause can hold work but cannot restart it
                         return True
                     action = "resume" if resume else "goes on"
+                    if resume and self.onlyhis.surely(text, began):
+                        self.terppilot.bars.free()
                     self._stop_doubt = None
                 elif words.verdict(text) is True or doubtful or words.is_stop(text):
                     self._stop_doubt, action = None, "stop"
@@ -4261,6 +4267,8 @@ class Session:
         kinds, wants, _ = words.forbids(text)
         if preview and wants:
             wants &= kinds                      # "now send it" can still become "now send it?"
+        if wants and self.terppilot.bars.held and not self.onlyhis.surely(text, began):
+            wants = set()
         if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
                 or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
             return
@@ -4271,6 +4279,17 @@ class Session:
             self.too_late(deed)
         if (p := self.pending) and p.get("job") and self.terppilot.bars.asking(kinds):
             self.answer(False, "voice", p)      # the question was about just that
+
+    def bar(self, text, began):
+        """The one way for every stop and every "don't ..." of which nobody knows for certain who said it. The job may go on after a while without an answer, but not with that step: what he forbade, and after a stop
+        everything that saves, sends or deletes, stays out until HE says surely that it may, or clicks. One line in the bar says what was left out."""
+        kinds, bars_ = words.forbids(text)[0], self.terppilot.bars
+        if not kinds and not (words.is_stop(text) or words.named_stop(text) or self.cancellation(text, self.doing() or "", bool(self.pending)) == ""):
+            return                              # "no, the other one", "wait": it holds the job for a moment, and names nothing
+        for deed in bars_.forbid(kinds or set(bars.KINDS), set(), text, began, held=True):
+            self.too_late(deed)
+        bars_.tell = lambda kind: self.push(t="note", text=f"{dict(save='Saving', send='Sending', delete='Deleting')[kind]} was left out, because somebody said no. Say {self.onlyhis.named()}, go on")
+        self.onlyhis.lets_go_on()
 
     def too_late(self, deed):
         """Says once that something he does not want is done already. deed: see bars.py. One that is only just leaving is waited for."""

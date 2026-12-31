@@ -945,13 +945,13 @@ class Wake:
             return True
         text = rest or text
         said = self.mode == "said" and (began, ended)
-        plays = began - getattr(s.speakers, "sounding", -1e9) < 2
+        plays = began - getattr(getattr(s, "speakers", None), "sounding", -1e9) < 2
         only = getattr(s, "onlyhis", None)      # a stand-in has none
         if only and said and self.sounded[self.lead_in:] and self.caller:
             if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
                 s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")
                 return False
-            only.by_phrase(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began))
+            threading.Thread(target=only.by_phrase, args=(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began), only.on and only.hands()), daemon=True).start()        # his request does not wait for that
         if said and self.sounded:               # he may go on, and then all of it is read again as one
             s.ears.keep(np.concatenate(self.sounded), began, ended)
             if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about

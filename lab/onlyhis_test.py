@@ -58,7 +58,11 @@ def session(alone=True, known=True):
     return s
 def says(s, who, text, long=1.5, like=.8, hands=99.0, level=.08):
     """A phrase, as the ears hand it over. The next one comes when all has been done with this one."""
-    SAYS.update(now=(by(who, like), long), hands=hands); ended = P(); began = ended - long; s.ears.level = s.ears.peak = level; s.ears.since = began
+    want = "unsure" if .3 <= like < .4 else "other" if like < .3 else ""        # the numbers are drawn anew until they are what this is about
+    while True:
+        got = by(who, like), long
+        if not (want and s.onlyhis.voices.known()) or s.onlyhis.who(got) == want: break
+    SAYS.update(now=got, hands=hands); ended = P(); began = ended - long; s.ears.level = s.ears.peak = level; s.ears.since = began
     s.whose.heard([np.zeros(1600, np.float32)], text, began, ended, level); (s.turn_here if s.alone else s.here)(text, began, ended)
 def orders(s, wait=2.5):
     """What reached the brain."""
@@ -94,8 +98,9 @@ says(s, HE, "Set a timer for ten minutes."); orders(s); says(s, HE, "Hey Terp.",
 says(s, SHE, "Okay, send her a message then."); says(s, HE, "Rename the file to summary."); check("  from then on he orders and she does not", orders(s) == ["Rename the file to summary."] and len(s.told) == 1, s.told)
 s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); orders(s); says(s, HE, "Set a timer for ten minutes."); says(s, HE, "Hey Terp.", .6); got = orders(s); check("his phrase right behind his order means that order, and not the one of hers that waits", got == ["Set a timer for ten minutes."], got)
 s = session(known=False); says(s, HE, "What is the weather tomorrow?"); check("what only asks is never questioned", orders(s) == ["What is the weather tomorrow?"] and not s.told)
-s = session(known=False); s.active = "Tidy the desk"; s.onlyhis.by_phrase(np.zeros(1600), False); check("nothing is learned while this program itself is at work: Windows counts its keys too", not s.onlyhis.voices.known())
-s = session(known=False); SAYS.update(now=(by(HE), 2.0), hands=1.0); s.onlyhis.by_phrase(np.zeros(1600), True); check("nor while this PC plays or talks", not s.onlyhis.voices.known())
+s = session(known=False); s.active = "Tidy the desk"; SAYS.update(now=(by(HE), 2.0), hands=1.0); s.onlyhis.by_phrase(np.zeros(1600), False, s.onlyhis.hands()); check("nothing is learned while this program itself is at work: Windows counts its keys too", not s.onlyhis.voices.known())
+s = session(known=False); SAYS.update(now=(by(HE), 2.0), hands=1.0); s.onlyhis.by_phrase(np.zeros(1600), False, s.onlyhis.hands()); check("  with his hand on the PC and nothing at work it is", s.onlyhis.voices.known())
+s = session(known=False); s.onlyhis.by_phrase(np.zeros(1600), True, s.onlyhis.hands()); check("nor while this PC plays or talks", not s.onlyhis.voices.known())
 
 s = session(); s.speakers.sounding = P(); says(s, HE, "Is it good?", like=.38); check("a video talks, and it is not surely he: not even a question", orders(s) == [] and not s.told); s.speakers.sounding = P(); says(s, HE, "What time is it?"); check("  his own over the video is answered", orders(s) == ["What time is it?"])
 
@@ -113,8 +118,33 @@ s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No
 def job():
     s = runs(session()); s.active = "Open the budget and change the rent to 1200, then save it and send the budget to Ben"; s.forbidden = []; s.forbid = lambda text, *a, **k: s.forbidden.append(text) if words.forbids(text)[0] else None; return s
 for text in ("Wait, don't save it.", "Leave the save out.", "Wait.", "No.", "No, not that one.", "Not to Ben!", "No, that's the wrong file."):
-    s = job(); s.speakers.sounding = P(); says(s, HE, text, like=.05); check(f"in a voice taken for another one the job is held or the step forbidden: {text}", s.holds and (s.forbidden or not words.forbids(text)[0]), (s.holds, s.forbidden))
+    s = job(); s.speakers.sounding = P(); says(s, HE, text, like=.05); check(f"in a voice taken for another one the job is held or the step forbidden: {text}", s.holds and (s.terppilot.bars.held or not words.forbids(text)[0]), (s.holds, s.forbidden))
     s = job(); says(s, HE, text, like=.38); a = bool(s.holds), bool(s.forbidden), orders(s, 1.5); s = job(); s.speakers.sounding = P(); says(s, HE, text, like=.38); b = bool(s.holds), bool(s.forbidden), orders(s, 1.5); check("  not surely his, over a video: the same as without one", a == b, (a, b))
+s = job(); says(s, HE, "No, that's the wrong file.", like=.05); time.sleep(1.8); says(s, HE, "Wait.", like=.05); check("  said once more the hold begins anew", len(s.holds) == 2 and s._stop_doubt, s.holds)
+# a stop or a "don't" never runs out by silence: what it was about stays out until HE says so. The real bars.py, and the real hold
+import bars
+def out(s):
+    """Which steps would be held back now?"""
+    got = []
+    for kind in bars.KINDS:
+        try: s.terppilot.bars.heed({kind})
+        except bars.Said: got.append(kind)
+    return got
+def barred(text, like, plays=False, video=1e9):
+    s = session(); s.active = "Open the budget and change the rent to 1200, then save it and send the budget to Ben"; s.stops, s.freed = [], []; s.stop = lambda *a, **k: s.stops.append(1) or setattr(s, "active", None)
+    s.terppilot.bars = bars.Bars(); s.terppilot.halted = False; s.terppilot.hold = lambda *a, **k: True; s.terppilot.release = lambda *a: s.freed.append(1); s.speakers.sounding = P() if plays else -1e9; says(s, HE, text, like=like); return s
+ALL = ["save", "send", "delete"]
+waits_ = []
+for text, kinds in (("Don't send it!", ["send"]), ("Wait, don't save it.", ["save"]), ("Don't delete that.", ["delete"]), ("Stop the job.", ALL), ("Stop it right now.", ALL), ("Cancel that.", ALL), ("Don't save it. Send it instead.", ["save"])):
+    for like in (.05, .38):
+        for plays in (False, True): waits_.append((text, like, plays, kinds, barred(text, like, plays)))
+time.sleep(6.5)
+for text, like, plays, kinds, s in waits_:
+    s.terppilot.bars.told(); check(f"six seconds of silence behind {text!r} at {like}{', over a video' if plays else ''}: it stays out", s.stops or out(s) == kinds, (out(s), s.stops))
+s = barred("Don't send it!", .05); line = [m["text"] for m in s.pushed if m["t"] == "note"]; out(s); out(s); check("  one line says what was left out", sum("Sending was left out" in m.get("text", "") for m in s.pushed) == 1, s.pushed)
+says(s, HE, "Now send it.", like=.38); check("  nobody lifts it who is not surely he", out(s) == ["send"]); says(s, SHE, "Go on."); check("  nor she", out(s) == ["send"]); says(s, HE, "Now send it."); check("  he does", out(s) == [], out(s))
+s = barred("Stop the job.", .05); says(s, HE, "Hey Terp, go on."); check("  or with his phrase", out(s) == [] and not s._stop_doubt, out(s)); s = barred("Stop the job.", .05); until(lambda: s.asks); s.onlyhis.goes_on(); check("  or with a click, for which there is a card", out(s) == [] and s.asks and s.asks[0][2]["press"], s.asks)
+s = barred("No, leave it, I'll do it later.", .05); check("  but talk that only sounds like it bars nothing for good", out(s) == [], out(s))
 s = job(); says(s, SHE, "Set a timer for ten minutes."); check("  an order of somebody else holds nothing", not s.holds and orders(s) == [])
 
 # ---- louder, softer
