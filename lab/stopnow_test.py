@@ -98,6 +98,26 @@ r, early = L.run("Which one now?", Window(None, lambda: None)), list(later); wok
 check("  the next request runs beside it", r["status"] != "stopped" and r["calls"] and not early, (r, early)); time.sleep(.1)
 check("  when it wakes up it is still stopped, and the next request hears nothing of it", later == [(True, True)] and L.halted is False and L.report == "", (later, L.halted, L.report))
 
+# A slow side question to LibreOffice's recovery window is left behind, not the whole request.
+reading, release, dropped = threading.Event(), threading.Event(), threading.Event()
+def recovery():
+    def slow_read():
+        reading.set()
+        release.wait(5)
+    try:
+        letgo.ask(slow_read)
+    except letgo.Halt:
+        dropped.set()
+with letgo.under(letgo.Watch(door.left)):
+    side = door.hand(recovery)
+    try:
+        check("the side question reached the window", reading.wait(5))
+        side.left = True
+        check("the abandoned question stopped waiting for the window", dropped.wait(3))
+        check("his request still runs", not letgo.stopped() and letgo.ask(lambda: "goes on") == "goes on")
+    finally:
+        release.set()
+
 seen = []
 with letgo.during(lambda: True):
     time.sleep(.01)

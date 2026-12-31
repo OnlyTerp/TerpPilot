@@ -306,6 +306,8 @@ def before_effect(pilot):
     """The last look for later speech, including on a hand after a slow lookup or approval."""
     if check := getattr(getattr(pilot, "live_task", None), "before_effect", None):
         check()
+    if check := getattr(getattr(pilot, "bars", None), "again", None):
+        check()
 
 
 def same(was, look, why, then="nothing was done"):

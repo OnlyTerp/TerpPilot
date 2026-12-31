@@ -169,7 +169,7 @@ class Doubt(unittest.TestCase):
         head.began = head.ended - 1
         self.say(s, "in blue")
         s.turn_over(*s.piece, s.epoch)
-        self.assertTrue(s.left_out("don't send it"))
+        self.assertTrue(s.left_out("don't send it", time.perf_counter_ns()))
         self.assertEqual(s.went_on(head, dict(do="look")), "write a reply in blue don't send it")
 
     def test_late_doubt_callback_cannot_stop_replacement(self):

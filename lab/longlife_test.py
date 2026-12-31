@@ -346,6 +346,37 @@ class LongLife(unittest.TestCase):
         self.assertEqual([round(x, 3) for x in updates], [.3])
         self.assertEqual(len(sleeps), 12)
 
+    def test_talk_only_reads_the_end_of_a_long_call(self):
+        session = app.Session.__new__(app.Session)
+        session.logs = self.data
+        log = self.data / "call.jsonl"
+        with log.open("wb") as out:
+            out.write(b'{"kind":"heard","text":"from the start"}\n')
+            out.write(b'{"kind":"step","text":"' + b'x' * 2_000_000 + b'"}\n')
+            for n in range(12):
+                out.write(('{"kind":"heard","text":"tea %d"}\r\n' % n).encode())
+            out.write(b'{"kind":"said","text":"Okay"}\n{"kind":"heard","text":"K\xc3')
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            previous = session.earlier()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(previous, [("user", f"tea {n}") for n in range(3, 12)] + [("assistant", "Okay")])
+        print("opening Talk after a long call, peak bytes:", peak)
+        self.assertLess(peak, 1_500_000)
+
+    def test_talk_does_not_reach_past_a_long_silent_call(self):
+        session = app.Session.__new__(app.Session)
+        session.logs = self.data
+        old = self.data / "old.jsonl"
+        old.write_bytes(b'{"kind":"heard","text":"from yesterday"}\n')
+        os.utime(old, (time.time() - 60,) * 2)
+        with (self.data / "silent.jsonl").open("wb") as out:
+            out.write(b'{"kind":"step","text":"' + b'x' * 2_000_000 + b'"}\n')
+        self.assertEqual(session.earlier(), [])
+
     def test_history_does_not_copy_the_entire_call(self):
         path = self.data / "full.jsonl"
         with path.open("w", encoding="utf-8") as log:

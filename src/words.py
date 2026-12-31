@@ -2317,7 +2317,7 @@ _BAR_THING = dict(
     it=r"questo|quello|(?:(?:il|la|le|i|questo|questa) )(?:file|documento|modifiche|messaggio|mail|testo|risposta|bozza|lettera|nota|immagine|pagina|modulo)")
 _BAR_TAIL = dict(en=r"yet|now|please|for now|just|right now|after all|though|at all|off|out", de=r"bitte|noch|jetzt|doch|ab|weg|erstmal", es=r"todavia|aun|ahora|por favor",
                  fr=r"encore|maintenant|tout de suite|s'il te plait|s'il vous plait", pt=r"ainda|agora|por favor", it=r"ancora|adesso|ora|per favore")
-_BAR_FILL = dict(en=r"um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|stop", de=r"ah|oh|okay|ok|halt|warte|nein|aber|und|bitte|doch", es=r"oh|ok|vale|espera|no|pero|y|por favor|mejor",
+_BAR_FILL = dict(en=r"hold on|hang on|um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|stop", de=r"ah|oh|okay|ok|halt|warte|nein|aber|und|bitte|doch", es=r"oh|ok|vale|espera|no|pero|y|por favor|mejor",
                  fr=r"oh|ok|attends|attendez|non|mais|et|s'il te plait|s'il vous plait|surtout", pt=r"oh|ok|espera|nao|mas|e|por favor", it=r"oh|ok|aspetta|no|ma|e|per favore")
 
 
@@ -2365,11 +2365,28 @@ def leaves_out(text):
     return bool(first) and any(re.match(rf"(?:{rule.pattern})(?!\w)", w) for rule in _BARS[lang].values() for w in first[1]) or bool(DONT.match(" ".join(clean(text))))
 
 
+# A refusal about this message, not a general stop and not a different
+# message identified by author, recipient or subject.
+_NAMED_MESSAGE = r"(?:the|my|that|this) (?:current )?(?:e-?mail|mail|message|reply|draft)"
+_MESSAGE = rf"(?:it|{_NAMED_MESSAGE})"
+_HOLD_SEND = re.compile(
+    rf"(?:(?:please|no|stop|wait|quick|urgent|emergency|immediately|right now) )*"
+    rf"(?:(?:don'?t|do not|refuse to) (?:send {_MESSAGE}|let {_MESSAGE} (?:send|go out))"
+    rf"|(?:hold off on|stop|cancel) sending {_MESSAGE}"
+    rf"|(?:keep|prevent|stop|block) {_MESSAGE} from (?:going out|sending|being sent)"
+    rf"|i (?:don'?t|do not) want {_MESSAGE} to (?:go out|be sent)"
+    rf"|(?:stop|halt|block) {_NAMED_MESSAGE}(?: this can'?t go out)?"
+    rf"|i (?:need|want) {_MESSAGE} stopped(?: before it sends)?)"
+    rf"(?: now| right now| immediately| yet| please| it'?s urgent| this is urgent| keep {_MESSAGE} in drafts)*")
+
+
 def forbids(text):
     """"Don't save it. Send it instead.": the kinds of steps (save, send, delete) that he takes out of what is being done, the kinds he orders beside that, and whether he says nothing else at all."""
     if len(text) > 180 or tongue.QUOTATION.search(text):
         return set(), set(), False
     lang = tongue.code if tongue.code in _BARS else "en"
+    if lang == "en" and not text.rstrip().endswith("?") and _HOLD_SEND.fullmatch(" ".join(clean(text))):
+        return {"send"}, set(), True
     out, wants, only, begun = set(), set(), True, False
     for said, ways in _bar_parts(text, lang):
         kinds = {kind for kind, rule in _BARS[lang].items() if any(rule.fullmatch(w) for w in ways)}
