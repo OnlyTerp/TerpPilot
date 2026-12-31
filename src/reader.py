@@ -602,8 +602,8 @@ class Reader:
             raise Trouble("openfile works only in the file that is open in VS Code")
         self.UNSEEN = False
         me = self.host.terppilot
-        editor, me.by_hand = codewindow.Editor(me, window.read()), None
-        done = codewindow.change(me, editor)
+        me.by_hand = None
+        done = codewindow.change(me, window, discard=False)
         if not done and me.by_hand:
             raise Trouble("nothing was changed: the editor did not let me mark that place. Do it with the keys: go to the place, mark what goes, and type what comes there")
         status, say, _ = done or ("fail", "his words fit no single place in this file, or the cursor is not in it", 0)

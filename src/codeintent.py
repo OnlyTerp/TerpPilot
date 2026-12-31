@@ -93,8 +93,9 @@ def source(window, goal):
 
 def owns(window, goal, action):
     """Reserve project tasks for selfcode/codejob. Editor shortcuts and the planner use this same boundary."""
+    import onejob
     return (action in (None, 'edit') or isinstance(action, tuple) and not isinstance(action[0], tuple)
-            and action[0] != '' and action[1] is not None) and source(window, goal)
+            and action[0] != '' and action[1] is not None) and source(window, goal) and not onejob.besides(goal)
 
 
 def question(text, old):

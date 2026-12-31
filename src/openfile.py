@@ -279,14 +279,14 @@ def of(window, *, saved_only=False):
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name, mute = its_name(row), False
-    if row.get("unseen") and path:                  # what stands in the box is the sentence about screen readers, not its name
-        name = os.path.basename(path)
-    if path and os.path.basename(path).casefold() != name.casefold():
-        try:
+    try:
+        if row.get("unseen") and path and silent(row["el"], client, window.title, path):
+            name, shown, mute = os.path.basename(path), "", True          # what stands in the box is the sentence about screen readers, not the file
+        if path and os.path.basename(path).casefold() != name.casefold():
             mute = silent(row["el"], client, window.title, path)
-        except page.comtypes.COMError:
-            return None
-        name, path, shown = (os.path.basename(path), path, "") if mute else (name, "", shown)         # else a comparison, or a tab that has just changed
+            name, path, shown = (os.path.basename(path), path, "") if mute else (name, "", shown)         # else a comparison, or a tab that has just changed
+    except page.comtypes.COMError:
+        return None
     if not path and shown.strip() == (row.get("label") or "").strip():
         return None                             # the box of the chat, which keeps what is in it to itself just the same
     file = File(name, path, shown, row)

@@ -141,8 +141,9 @@ class Silent(unittest.TestCase):
         w, keys = object.__new__(type('Editor', (page.Page,), dict(fox=False))), []
         w.app, w.url, w.options, w.body, w.rows, w.at = 'Code.exe', openfile.INSIDE, {}, [], {}, dict(window_id=1)
         w.monaco, w.lines, w.apart, w.chord = lambda r: True, lambda r: True, lambda: False, lambda *a, **k: keys.append(a)
-        with patch.object(page.knobs, 'page_put', lambda *a: False), self.assertRaisesRegex(page.Stop, 'reviewed change'):
+        with patch.object(page.knobs, 'page_put', lambda *a: False), self.assertRaises(page.Stop) as stopped:
             page.Page.set.__wrapped__.__wrapped__(w, dict(id=1, role='Edit', label='orders.py', web=True, value='fee = 23'), 'fee = 1')
+        self.assertEqual(str(stopped.exception), openfile.EDIT)
         self.assertEqual(keys, [])
 
     def test_in_a_split_window_the_tab_above_the_editor_is_its_own(self):
@@ -260,7 +261,7 @@ class Asked(unittest.TestCase):
         self.assertEqual(openfile.note(Box(app='notepad.exe')), '')
 
     def test_an_edit_that_fails_does_not_cost_him_the_other_parts(self):
-        import codewindow, host, injection_test as rig, pilot, reader
+        import codeintent, codewindow, host, injection_test as rig, outcome, pilot, reader
         from horizon_script import Script
         window = rig.Native(title='cart.js - shop - Visual Studio Code', app='Code.exe', url='')
         desktop = Box(describe=lambda _: '', current=lambda: window, known=lambda _: window, windows=list, rolling=lambda: False)
@@ -283,8 +284,10 @@ class Asked(unittest.TestCase):
                 acts.append(step['do'])
                 p.steps.append(dict(step, ms=1))
                 p.served += 1
+                return outcome.Outcome('done', '', 'the fixture did it')
             p.serve = serve
-            with patch.object(openfile, 'fits', lambda w: True), patch.object(codewindow, 'Editor', lambda *a: None), patch.object(codewindow, 'change', lambda *a: ('done', 'Changed it.', 1) if works else None):
+            with patch.object(openfile, 'fits', lambda w: True), patch.object(codeintent, 'owns', lambda *a, **k: False), \
+                    patch.object(codewindow, 'Editor', lambda *a: None), patch.object(codewindow, 'change', lambda *a, **k: ('done', 'Changed it.', 1) if works else None):
                 got = p.run(goal, window, desktop=desktop)
             return acts, got['status'], len(brain.prompts), got['say']
 
