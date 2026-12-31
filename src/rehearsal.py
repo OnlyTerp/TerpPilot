@@ -123,6 +123,7 @@ class SyntheticAPI:
         self._wall_deadline = time.monotonic() + float(max_wall_s)
         self._sim_t = 0.0
         self._dt = 1.0 / 30.0
+        self._polled_this_tick = False
         self.prev_dom: dict[str, Any] = {}
 
     @property
@@ -150,6 +151,7 @@ class SyntheticAPI:
             self._frame = np.ascontiguousarray(np.asarray(fr, dtype=np.uint8)[:, :, :3])
             self.steps += 1
             self._sim_t += self._dt
+            self._polled_this_tick = False
             self.done_flag = done
             self.won_flag = self.won_flag or won
             self.last_status = status
@@ -192,7 +194,10 @@ class SyntheticAPI:
         allow_canvas_loss: bool = False,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         self._check()
-        # Advance 1 tick when frame is polled back-to-back without sleeping so polling loops make sim time progress
+        # Advance 1 simulated 30Hz tick when frame() is polled back-to-back without sleep/action
+        if self._polled_this_tick:
+            self._advance({"type": "noop"}, n_ticks=1)
+        self._polled_this_tick = True
         arr = self._frame
         h, w = arr.shape[:2]
         rx, ry = 0, 0

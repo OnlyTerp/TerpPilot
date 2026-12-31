@@ -7,6 +7,8 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -175,9 +177,51 @@ def solve(api, cfg):
     assert m_calls[0] == 1, f"Should stop immediately after winning 100%, got {m_calls[0]} mend calls"
 
 
+def test_synthetic_api_advances_time_on_back_to_back_frame_polls() -> None:
+    """A reflex polling api.frame() in a tight loop without api.sleep() must still observe moving frames."""
+    class _MovingEnv:
+        def reset(self, seed: int):
+            self.t = 0
+            return self._img()
+        def _img(self):
+            fr = np.zeros((64, 64, 3), dtype=np.uint8)
+            x = min(56, 8 + self.t * 4)
+            fr[24:32, x : x + 6] = [0, 255, 0]
+            return fr
+        def step(self, action: dict):
+            self.t += 1
+            won = action.get("type") == "key" and self.t >= 5
+            return self._img(), won or self.t >= 20, won, f"t={self.t}"
+
+    prelude = """
+def calibrate(frame):
+    return {"x0": 8}
+
+def solve(api, cfg):
+    while True:
+        img, _ = api.frame()
+        xs = np.nonzero(img[:, :, 1] > 200)[1]
+        if xs.size and float(xs.mean()) >= 26.0:
+            api.key("Space")
+            return
+"""
+    res = rehearsal.evaluate_prelude_on_env(
+        prelude,
+        _MovingEnv,
+        [0],
+        validate_ast_fn=live_reflex.validate_reflex_ast,
+        safe_builtins_fn=live_reflex._make_safe_builtins,
+        vision_kit=live_reflex.VisionKit,
+        max_steps=40,
+    )
+    assert res and res[0]["won"] and res[0]["steps"] >= 5, f"Busy-polling frame() failed to advance sim: {res}"
+
+
 if __name__ == "__main__":
     test_adversarial_clean_room_audit()
     print("[PASS] test_adversarial_clean_room_audit (0 banned task names, solvers, or prompt hints across src/ & native/)")
     test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds()
     print("[PASS] test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds (0/6 -> 6/6 across dark+light worlds)")
+    test_synthetic_api_advances_time_on_back_to_back_frame_polls()
+    print("[PASS] test_synthetic_api_advances_time_on_back_to_back_frame_polls")
     print("ALL CLEAN-ROOM & REHEARSAL TESTS PASSED")
