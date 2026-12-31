@@ -95,7 +95,7 @@ def rewritten(value, got, typed=True):
 
 
 class Bulk:
-    DO, stood, window, slow = {"each"}, None, None, SLOW
+    DO, stood, window, slow, silent = {"each"}, None, None, SLOW, False
     PROOF = "each press was looked at"
     took = {}                               # what the form made of what was typed for this row, by the field: (typed, shown)
     SHORT = '''each: all/every/first N in one step. {"do":"each","id":12,"only":"about cats"} press matching buttons, also below; "most":3. For boxes with one shared button add "then":["Archive"] once for all. {"do":"each","rows":"clipboard","then":[14]} fill each row; 14 saves. No say.
@@ -227,6 +227,8 @@ More: specific ids, per-item buttons, columns, skip.'''
             raise trouble
         if len(self.done) == had or self.left:
             return Outcome("failed", L.report, brain=text)
+        if self.silent:
+            return Outcome("unsure", L.report, brain=text)
         return Outcome("done", text, f"{len(self.done) - had} actions checked")
 
     def settle(self):
@@ -267,6 +269,8 @@ More: specific ids, per-item buttons, columns, skip.'''
         else:
             out = (f"Done, all {n}" if n > 1 else "Done") if n == self.total else f"{of} done" if n else "None of them worked"
             out += (": " + ", ".join(self.done) if 0 < n < 5 else "") + "."
+        if self.silent:
+            out = re.sub(r"^Done", "Sent off", out) + " The form showed no sign of taking them, so have a look."
         why = {}
         for name, reason in self.left:
             why.setdefault(reason.rstrip("."), []).append(name)
@@ -1451,6 +1455,8 @@ More: specific ids, per-item buttons, columns, skip.'''
                 return
             if not n:
                 why = self.saved(here, item, before)
+                if why == SILENT and self.emptied(here):        # it was sent off, only nobody says what became of it: the next row can follow, and he is told
+                    self.silent, why = True, None
                 if why:
                     if press:
                         self.book.end(press, rowbook.UNKNOWN if why == SILENT else rowbook.REFUSED)
@@ -1638,6 +1644,12 @@ More: specific ids, per-item buttons, columns, skip.'''
         return re.fullmatch(rf"(?i)(?:saved: {name}|{name} (?:was |has been )?(?:added|created|saved)|{name} .+ Edit (?:Duplicate )?Delete)[.! ]*", text) or (
             row["role"] in ("ListItem", "DataItem") and Bulk.listed(item, [text]))
 
+    def emptied(self, here):
+        """Is what was typed gone from the form, or the form itself? No receipt, but it shows that the press did something."""
+        rows = self.whole()
+        there = [(self.now(row, rows), value) for row, value in here if value and row["role"] == "Edit"]
+        return any(not r or not (self.shows(r, value) or meant(value) & numbers(self.text_in(r))) for r, value in there)
+
     def saved(self, here, item, before):
         """A reset, a disappearing form and an echo are not receipts. Wait out a redraw and reject a subsequent error."""
         start, positive = time.perf_counter(), None
@@ -1666,6 +1678,8 @@ More: specific ids, per-item buttons, columns, skip.'''
             else:
                 positive = None
             if t > self.slow or t > 3 and not positive and (not busy or t > 6 and not any(r["role"] in PRESS for r in seen.values())):
+                return SILENT
+            if self.silent and t > .6 and not positive and not busy and not why and self.emptied(here):      # it said nothing about the row before either
                 return SILENT
             self.terppilot.check()
             time.sleep(.04)

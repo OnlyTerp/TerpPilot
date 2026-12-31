@@ -236,6 +236,15 @@ def slow():
     check("the button is off while a slow server saves: it waits for that, and both rows are in once", r.form.saved == [("Ada",), ("Bo",)] and "all 2" in a, (r.form.saved, a))
     r = Room(Form("Name", save=lambda form: None)); t = time.perf_counter(); a = r.go([["Name"], ["Ada"]])
     check("a form that does nothing is not waited for any longer than before", "did not react" in a and time.perf_counter() - t < 5, (a, time.perf_counter() - t))
+    def mute(form): form.saved.append(tuple(form.now.values())); form.now = dict(form.start)
+    r = Room(Form("Name", save=mute)); t = time.perf_counter(); a = r.go([["Name"], *([x] for x in ("Ada", "Bo", "Cy", "Di", "Ed", "Flo"))])
+    check("a form which empties itself and says nothing gets every row once, and he hears that it gave no sign", r.form.saved == [(x,) for x in ("Ada", "Bo", "Cy", "Di", "Ed", "Flo")] and a.startswith("Sent off, all 6")
+          and "no sign" in a and "did not" not in a and time.perf_counter() - t < 12, (r.form.saved, a, time.perf_counter() - t))
+    def second(form):                       # says nothing about the first and refuses the second
+        mute(form)
+        if len(form.saved) == 2: form.saved.pop(); form.later = time.perf_counter() + .3, lambda: setattr(form, "note", "The name is invalid")
+    r = Room(Form("Name", save=second)); a = r.go([["Name"], ["Ada"], ["Bo"]])
+    check("one that was silent and then refuses a row is still heard", r.form.saved == [("Ada",)] and "1 of 2" in a and "invalid" in a, (r.form.saved, a))
 
 
 def reloads():

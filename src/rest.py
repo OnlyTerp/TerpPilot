@@ -497,10 +497,6 @@ class Filler(bulk.Bulk):
                 if self.ended(self.called(x, 30), why, 3):
                     return
 
-    def report(self, stopped=""):
-        text = super().report(stopped)
-        return re.sub(r"^Done", "Sent off", text) + " The form showed no sign of taking them, so have a look." if self.silent else text
-
     def line(self, item):
         return pilot.whole(", ".join(x or "-" for f, x in zip(self.plan.fields, item["cells"]) if f.way), 400) if "cells" in item else bulk.Bulk.line(item)
 
