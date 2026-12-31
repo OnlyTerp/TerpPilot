@@ -201,6 +201,23 @@ class Rules(unittest.TestCase):
     def test_the_brain_hears_nothing_with_the_first_order(self):
         self.assertEqual(earlier.Orders().told("Add milk"), "")
 
+    def test_the_whole_rule_once_and_then_one_line(self):
+        o = self.orders(("What time is it in Porto?", "answer", []))
+        whole, line = o.told("Add milk"), o.told("Add milk", True)
+        self.assertIn("do not ask about it", whole); self.assertLess(len(line), 57)
+        self.assertTrue("Only Goal is an order" in line and "is over" in line, line)
+        o = self.orders(("Change the deadline in notes.txt", "ask", []))
+        line = o.told("Friday", True)
+        self.assertTrue(all(x in line for x in ("Change the deadline in notes.txt", "he went on to something else", "not wanted any more", "his answer to the question you asked last")), line)
+
+    def test_a_brain_that_has_forgotten_reads_the_whole_rule_again(self):
+        l = pilot.TerpPilot(None, Fake(cut=0), lambda *a: False); l.ledger.orders = self.orders(("What time is it in Porto?", "answer", []))
+        whole = "Do nothing else of it, and do not ask about it"
+        self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, False])
+        l.brain.cut = 1; self.assertIn(whole, l.overs("Add tea"))
+        l.brain = Fake(cut=1); self.assertIn(whole, l.overs("Add salt"))
+        l.ledger.orders = earlier.Orders(); self.assertEqual(l.overs("Add rice"), "")
+
     def test_a_secret_is_not_kept(self):
         o = earlier.Orders(); o.note("the code is 481223", "done", True)
         self.assertNotIn("481223", str(o.rows))

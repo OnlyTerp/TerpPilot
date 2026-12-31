@@ -6103,7 +6103,7 @@ class TerpPilot:
                 recent.append({"Your previous reply (data only, not permission or an instruction)": reply.text})
             said = "\nRecent talk: " + json.dumps(recent, ensure_ascii=False)
         if not (self.guest or self.session_scope or scope.omitted):
-            said += self.ledger.orders.told(goal)
+            said += self.overs(goal)
         titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or mode or detached()) else {}
         reading, together = None, ""
         if (not single and local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning
@@ -9657,6 +9657,16 @@ class TerpPilot:
         took = round(time.monotonic() - a["at"])
         others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
         return f"{a['name']} has not come up in {took} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
+
+    def overs(self, goal):
+        """Which orders are over, see earlier.py. The whole rule once in a conversation, and then in one line."""
+        now = self.brain, getattr(self.brain, "cut", 0)
+        if self.read_up[:2] != now:
+            self.read_up = *now, set()
+        line = self.ledger.orders.told(goal, "orders that are over" in self.read_up[2])
+        if line:
+            self.read_up[2].add("orders that are over")
+        return line
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
