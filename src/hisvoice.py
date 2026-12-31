@@ -20,12 +20,12 @@ import voiceprint
 
 FILE = "his-voice.bin"
 RATE = 16000
-LEAST, MOST = .35, 4.0                          # seconds of a voice: less says nothing, and more does not say more
+LEAST, MOST = .35, 3.0                          # seconds of a voice: less says nothing, and more does not say more
 LENGTH = .06                                    # a short phrase is less alike than a long one, also his own
-# As alike as this and it is he. How alike his own samples are says where that begins for him: made voices are .8, people in a room .65. From 5 phrases on that let 1 in 100 of others through and missed
-# 1 to 2 of 100 of his; out/WhoseVoice.md has all of it. With one or two samples nobody knows yet how alike his are
-FIRST, UNDER, LOW, HIGH, ENOUGH = .43, .29, .38, .50, 3
-GAP = .19                                       # so much below that it surely is somebody else. In between nobody knows
+# As alike as this and it is he. How alike his own samples are says where that begins for him: made voices are .8, people in a room .65. With one or two samples
+# nobody knows that yet. Chosen on 18 made voices, so that 1 in 100 orders of the others gets through. On 18 others it was .3 to .7, and 1 to 2.5 in 100 of his were asked for again, from 3 metres and in noise
+FIRST, UNDER, LATER, LOW, HIGH, ENOUGH, MANY = .42, .31, .28, .38, .50, 3, 12
+GAP, WIDER = .19, .24                           # so much below that it surely is somebody else. In between nobody knows. WIDER: as long as there are only one or two samples
 FOLLOWS = .50                                   # his own phrases that are as alike as this are added, for half: a cold, another chair
 SAME = .34                                      # two samples of one person
 KNOWN = 3.0                                     # so much has to be behind a second group before it can be he as well
@@ -35,7 +35,7 @@ KEEP, LATELY = 24, 24                           # samples that were surely his, 
 
 @functools.cache
 def network():
-    """sound -> its place among all voices. One thread is enough: 10 ms for a second of voice."""
+    """sound -> its place among all voices. One thread is enough: 30 ms for an order of 1.7 s on a rented PC."""
     import onnxruntime as ort
     how = ort.SessionOptions()
     how.intra_op_num_threads, how.inter_op_num_threads, how.log_severity_level = 1, 1, 3
@@ -96,10 +96,11 @@ class Voice:
     def reckon(self):
         """His middle, and where he begins."""
         self.sum = np.sum([v for v, _ in self.sure] + [.5 * v for v, _ in self.late], 0) if self.sure else np.zeros(192, np.float32)
-        self.limit = FIRST
+        self.limit, self.gap = FIRST, WIDER
         if len(self.sure) + len(self.late) >= ENOUGH:
             each = [alike(self.sum - v, v, long) for v, long in self.sure] + [alike(self.sum - .5 * v, v, long) for v, long in self.late]
-            self.limit = float(np.clip(np.mean(each) - UNDER, LOW, HIGH))
+            self.gap = GAP
+            self.limit = float(np.clip(np.mean(each) - (UNDER if len(each) < MANY else LATER), LOW, HIGH))
 
     def like(self, got):
         return alike(self.sum, *got)
@@ -117,6 +118,8 @@ class Voices:
     def __init__(self, folder=None, lock=None):
         """lock(data, back=False): Windows' own, for this account. Without it nothing is written down."""
         self.path, self.box, self.guard = folder and Path(folder) / FILE, lock, threading.RLock()
+        if folder:                              # a quarter of a second, and not with his first words
+            threading.Thread(target=place, args=(np.random.default_rng(0).normal(0, .1, RATE).astype(np.float32),), daemon=True).start()
         self.people, self.saved = {"": []}, 0.0         # "" is he; others by the name he gave them. Each has groups of samples
         self.read()
 
@@ -173,7 +176,7 @@ class Voices:
         if not groups or len(groups) > 1 and groups[1].proof >= groups[0].proof:
             return []
         first = groups[0]
-        return [first] + [g for g in groups[1:] if g.proof >= KNOWN and alike(g.sum, first.sum / np.linalg.norm(first.sum), 1.0) > first.limit - GAP]
+        return [first] + [g for g in groups[1:] if g.proof >= KNOWN and alike(g.sum, first.sum / np.linalg.norm(first.sum), 1.0) > first.limit - first.gap]
 
     def says(self, got, others=False):
         """"his", "other", "unsure", or "" if nothing is known of him or nothing was heard. others: those whom he let in may order too."""
@@ -183,8 +186,13 @@ class Voices:
             groups = self.looks("") + [g for n in (self.names() if others else ()) for g in self.looks(n)]
             if not groups:
                 return "unsure"                 # two voices with as much behind each
-            best = max(g.like(got) - g.limit for g in groups)
-            return "his" if best >= 0 else "other" if best < -GAP else "unsure"
+            best = [(g.like(got) - g.limit, g.gap) for g in groups]
+            return "his" if max(best)[0] >= 0 else "other" if all(far < -gap for far, gap in best) else "unsure"
+
+    def nearly(self, got):
+        """For half a second of voice. A bare "Stop." is too short to be surely anybody's: of his, one in three was not. With this it is 2 to 6 in 100, and 3 to 5 in 100 of the others' get through."""
+        with self.guard:
+            return bool(got) and max((g.like(got) - g.limit for g in self.looks("")), default=-1) > -.12
 
     def far(self, got):
         """More like somebody else than like him, though not surely so."""

@@ -153,6 +153,8 @@ class OnlyHis:
             return False                        # the rules for a yes are in whose.py, and a no counts whoever says it
         doing = s.doing()
         if doing and (words.is_stop(text) or words.named_stop(text) or s.cancellation(text, doing, bool(p)) is not None or words.stop_doubt(text) and m.who == "other"):
+            if m.who == "unsure" and words.is_stop(text) and len(words.clean(text)) < 3 and self.voices.nearly(m.got):
+                return False
             return self.stops(text, began, ended, m.who)
         if m.who != "other" or words.is_stop(text):
             return False                        # with nothing at work a stop only makes it quiet

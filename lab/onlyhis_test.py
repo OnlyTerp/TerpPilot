@@ -96,7 +96,8 @@ def runs(s):
     s.active = "Write the report"; s.stops, s.holds = [], []; s.stop = lambda *a, **k: s.stops.append(1) or setattr(s, "active", None); s.terppilot.hold = lambda *a, **k: s.holds.append(1) or True; s.terppilot.release = lambda *a: None; s.terppilot.halted = False; return s
 s = runs(session()); says(s, HE, "Stop.", .5); check("his stop ends it at once", s.stops)
 s = runs(session()); says(s, SHE, "Stop.", .5); check("hers holds it, and he is asked", not s.stops and s.holds and s.told == ["Was that you? Say Hey Terp, stop."], (s.stops, s.told)); says(s, SHE, "Stop.", .5); check("  she cannot end it by saying it twice", not s.stops); says(s, HE, "Hey Terp, stop."); check("  he can", s.stops)
-s = runs(session()); says(s, HE, "Stop.", .5, like=.36); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(.6); says(s, HE, "Stop.", .5, like=.36); check("  a second one ends it", s.stops)
+s = runs(session()); says(s, HE, "Stop.", .5, like=.45); check("a bare stop is short, and nearly his is enough", s.stops)
+s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(1); says(s, HE, "Stop the job.", .9, like=.38); check("  a second one ends it", s.stops)
 s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No, leave it" to somebody else ends nothing', not s.stops)
 
 # ---- louder, softer
