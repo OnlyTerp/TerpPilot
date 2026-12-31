@@ -1128,7 +1128,7 @@ class ReflexAPI:
         self.actions_taken += 1
         return self._b.select_el(uid, str(option))
 
-    def key(self, name: str, hold_ms: int = 25) -> dict[str, Any]:
+    def key(self, name: str, hold_ms: int = 45) -> dict[str, Any]:
         self._check()
         self.actions_taken += 1
         return self._b.key(name, hold_ms=hold_ms)
@@ -1346,14 +1346,15 @@ Available `api` methods:
    - ALWAYS check the result of every `api.find(...)` / `api.click_el(...)` inside a reflex: if a precondition (like which row/item/tab is selected or standing by) drifted while waiting, RE-SELECT/RE-APPLY it right inside the reflex and verify before firing the time-critical button (don't waste 5s escalating to the LLM during a tight trigger window!). Only call `api.escalate("...")` if the expected button itself is missing or an unexpected modal/error blocks you.
 2. **Live Web / Event-Driven Tasks:**
    - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
-   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. NEVER discard `diff["new_lines"]` just because they don't match one single-line regex (like `user : text`) or lack an adjacent button — multi-line cards, held/review items, banners, alerts, and notifications often span multiple lines without colons and may require opening a secondary view/drawer/panel to act on! Always evaluate the joined `diff["new_lines"]` block (plus `diff["new_alerts"]` and `diff["new_elements"]`): if a relevant/matching item appears and no direct button exists on the current view, call `api.escalate(f"matched item needs another view: ...")` IMMEDIATELY so you can open the right panel/view and act before the deadline!
+   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Always inspect ALL joined `diff["new_lines"]` blocks (multi-line cards, held/pending/review items, banners, alerts, notifications often appear with NO inline buttons!). Whenever ANY new un-buttoned block or alert could match the goal, judge it with `api.judge(...)` or call `api.escalate(f"matched item needs another view: ...")` IMMEDIATELY so you can open another panel/view and act before the deadline!
+   - Always verify that any modal, help overlay, or dialog actually closed before typing commands or clicking underlying controls.
    - Use plain regex/numeric checks when conditions are unambiguous; call `api.judge(...)` ONLY on real natural-language content (never on bare timestamps, clocks, or counters!).
    - Before submitting a new order, booking, or request that has a target total/quantity or a "leave no pending/working X" requirement, ALWAYS check existing/pending/open tabs or queues FIRST so you account for or cancel pre-existing items instead of over-ordering.
    - Before choosing a workaround (like creating a separate record/item), ALWAYS check all available buttons, tabs, menus, and existing rows on the current item first — most apps have a built-in action right on the main record.
    - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or unexpected dialogs before continuing.
 3. **Real-Time Interactive Canvas / Simulation / Game Tasks:**
    - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — the world moves faster than LLM latency!
-   - Click the canvas once for focus. If the initial screenshot + motion probe already shows the board/entities clearly, deploy your concise **15-30 Hz closed-loop visual controller** (`deploy_reflex` with `np` + `api.cv.blobs`/`grid_stats`/`bfs_path`/`raycast`) IMMEDIATELY on Turn 1 (never waste turns while a fast-moving entity crashes!). If the visual layout is unclear, run a 0.8s probe first, then deploy the closed-loop controller and escalate if stuck!
+   - Click the canvas once for focus. Check the DOM status bar (`api.dom()["text"]`) for live goal/score/timer/notice readouts (which also report if a key or region is ignored). If the initial screenshot + motion probe already shows the board/entities clearly, deploy your concise **15-30 Hz closed-loop visual controller** (`deploy_reflex` with `np` + `api.cv.blobs`/`grid_stats`/`bfs_path`/`raycast`) IMMEDIATELY on Turn 1 (never waste turns while a fast-moving entity crashes!). If the visual layout is unclear, run a 0.8s visual probe first, then deploy the closed-loop controller and escalate if stuck!
 4. **Never Declare Victory Prematurely:**
    - Only call `finish` when you have verified EVERY requirement of the task is satisfied (no leftover open orders, unconfigured items, pending second events, or unclosed forms) OR when the page reports the episode ended.
 """

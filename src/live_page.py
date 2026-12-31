@@ -845,6 +845,7 @@ class LiveBrowser:
                 "Input.dispatchMouseEvent",
                 {"type": "mousePressed", "x": ix, "y": iy, "button": button, "clickCount": click_i},
             )
+            time.sleep(0.02)
             self.cdp(
                 "Input.dispatchMouseEvent",
                 {"type": "mouseReleased", "x": ix, "y": iy, "button": button, "clickCount": click_i},
@@ -1060,7 +1061,7 @@ class LiveBrowser:
         self._held_keys.discard(name)
         return {"ok": True, "key": key}
 
-    def key(self, name: str, hold_ms: int = 25) -> dict[str, Any]:
+    def key(self, name: str, hold_ms: int = 45) -> dict[str, Any]:
         self.key_down(name)
         if hold_ms > 0:
             time.sleep(min(hold_ms, 5000) / 1000.0)
