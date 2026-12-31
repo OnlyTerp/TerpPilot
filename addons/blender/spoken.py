@@ -13,7 +13,7 @@ PAIR = rf"(?:{'|'.join(ONES[10:])}|(?:{TENS})(?:[ -](?:{DIGIT}))?)"
 HUNDREDS = re.compile(rf'\b({DIGIT}) (?:hundred(?: (?:and )?({PAIR}|{DIGIT}))?(?= (?:{UNIT}|degrees?)\b)|({PAIR})(?= (?:mm|cm|(?:centi|milli)met(?:er|re)s?)\b))')
 MOVE = r'(?:move|slide|nudge|shift|lift|raise|lower)'
 WAY = r'(?:up|down|left|right|forward|back)'
-THING = r'(?:(?:this|that)(?: one| object| mesh)?|it|(?:the|my) (?:selection|selected (?:object|mesh))|the (?:object|mesh))'
+THING = r'(?:(?:this|that)(?: one| object| mesh)?|it|(?:the|my) (?:selection|(?:selected|active) (?:object|mesh))|the (?:object|mesh))'
 NAME = r'[\w][\w. -]{0,60}'
 AXIS = r'(?:on |along |around |about |across )?(?:the )?([xyz])(?:[ -]axis)?'
 ENGINE = r'(roblox|godot|unity)'
@@ -26,6 +26,8 @@ LEAD = re.compile(r'(?i)^(?:(?:please|can you|could you|in blender|blender|no)[,
 
 
 def numbers(t, transform=False):
+    if transform and re.match(r'(?:rotate|turn|spin|tilt) ', t) and re.search(r'\b[xyz]\b', t):
+        t = re.sub(rf'\b({DIGIT}) ({TENS})(?= degrees?\b)', lambda m: str(int(NUMBERS[m[1]]) * 100 + int(NUMBERS[m[2]])), t)
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
     if transform:
         t = HUNDREDS.sub(hundreds, t)
@@ -38,7 +40,7 @@ def numbers(t, transform=False):
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
     if transform:
         t = re.sub(r'\ba (?=met(?:er|re)\b)', '1 ', t)
-    t = re.sub(r'\b(\d+ )?point (\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2], t)
+    t = re.sub(r'\b(\d+ )?point (\d(?: \d){1,4}|\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2].replace(' ', ''), t)
     # An immediate correction replaces just the one amount. Never discard a trailing command.
     if m := re.fullmatch(rf'([^\d,]+?)({N})([^\d,]*),? (?:no|actually|i mean),? ({N})', t):
         t = m[1] + m[4] + m[3]
@@ -62,6 +64,11 @@ def transform(t):
         return dict(action='scale', axis='', value={'halve': .5, 'double': 2, 'triple': 3}[m[1]])
     t = re.sub(rf'^({MOVE}|scale|rotate|turn|spin|tilt) {THING} ', r'\1 ', t)
     t = t.replace('scale by a factor of ', 'scale by ')
+    # "Up the X axis" names its positive direction; standalone "up" still means world Z.
+    if m := re.fullmatch(rf'(?:move|slide|nudge|shift) (?:by )?({N}) ?({UNIT})? (up|down) the ([xyz])[ -]axis', t):
+        if not m[1].startswith('-'):
+            return dict(action='move', axis=m[4].upper(), **distance(float(m[1]) * (-1 if m[3] == 'down' else 1), m[2]))
+        return None
     if m := re.fullmatch(rf'({MOVE}) (?:(?:(?:to the )?({WAY})|{AXIS}) )?(?:by )?({N}) ?({UNIT})?(?: (?:to the )?({WAY}))?(?: {AXIS})?', t):
         verb, first, start, amount, unit, last, end = m.groups()
         way, axis = first or last, (start or end or '').upper()

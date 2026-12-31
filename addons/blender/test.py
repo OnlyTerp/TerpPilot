@@ -63,6 +63,9 @@ assert ask("Could you move my selected mesh up by a metre, please?") == dict(act
 assert ask("Nudge the selection 3cm in the negative Y direction") == dict(action="move", axis="Y", value=-.03, metric=True)
 assert ask("Slide it along the positive X-axis by three quarters of a meter") == dict(action="move", axis="X", value=.75, metric=True)
 assert ask("Turn the selected object one hundred and eighty degrees about the Y-axis") == dict(action="rotate", axis="Y", value=180)
+assert ask("Spin the active mesh one eighty degrees about Z") == dict(action="rotate", axis="Z", value=180)
+assert ask("Nudge this point zero eight meters down the X axis") == dict(action="move", axis="X", value=-.08, metric=True)
+assert ask("Move the selected mesh two point four six metres up the Z axis") == dict(action="move", axis="Z", value=2.46, metric=True)
 assert ask("Rotate this one by a quarter turn on the X axis") == dict(action="rotate", axis="X", value=90)
 assert ask("Scale the selection by a factor of one point five, thanks") == dict(action="scale", axis="", value=1.5)
 assert ask("Make this object half its current size") == dict(action="scale", axis="", value=.5)
@@ -148,6 +151,8 @@ for phrase in ("delete this", "send the export to Pat", "move it up two then pub
                "Shift left on x", "Nudge the mesh on Y by two on X", "Raise the mesh by 1 cm and export",
                "Slide the selection by -2 to the left", "Move it negative X by minus two", "Nudge this down along positive Y",
                "Turn the object one eighty degrees", "Scale the mesh by a factor of 2 then save",
+               "Slide the selection two point five meters up the X axis on Y", "Move this up along Y by 30 cm",
+               "Slide this point five metres down the X axis and save", "Move it down the X axis by -2m",
                "Insert a cylinder mesh into the other scene", "Move the thing next to my selected mesh up by a metre",
                "Halve the size of the selected mesh on one axis", "Halve the size of the other object",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
