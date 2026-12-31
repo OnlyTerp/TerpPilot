@@ -742,6 +742,38 @@ def numbers_and_places():
     check("a place outside the picture is refused", all("outside" in refused(s, rows, at=a) for a in ([300, 50], [-1, 50], [50, 200])))
     big, rows = seen(np.full((2100, 3840, 3), 250, np.uint8), {1: (3780, 2040, 3828, 2088)}, 2.0); big.drawn(rows)
     check("a place in a shrunken picture is that place in the window", big.spot(dict(target="it", at=[3804 * big.sent, 2064 * big.sent]), rows)["id"] == 1 and big.sent < .5)
+    for axis, shape, box, png_shape, good_pt, bad_pt, far_pt, whole_pt, whole_bad in (
+        ("bottom", (1081, 1920, 3), (900, 1040, 1020, 1081), (788, 1400), [700, 787], [700, 788], [700, 789], [960, 1080], [960, 1081]),
+        ("right", (1920, 1081, 3), (1040, 900, 1081, 1020), (1400, 788), [787, 700], [788, 700], [789, 700], [1080, 960], [1081, 960]),
+    ):
+        edge, edge_rows = seen(np.full(shape, 250, np.uint8), {7: box}, labels={7: "Go"})
+        edge_rows[7]["role"] = "Button"
+        png = cv2.imdecode(np.frombuffer(base64.b64decode(edge.drawn(edge_rows)), np.uint8), 1)
+        check(f"delivered PNG {axis} edge rejects nonexistent pixel and accepts adjacent pixel",
+              png.shape[:2] == png_shape and edge.shown == (png_shape[1], png_shape[0])
+              and "outside" in refused(edge, edge_rows, at=bad_pt)
+              and "outside" in refused(edge, edge_rows, at=far_pt)
+              and edge.spot(dict(target="Go", at=good_pt), edge_rows)["id"] == 7,
+              (png.shape[:2], edge.shown, refused(edge, edge_rows, at=bad_pt)))
+        check(f"grounding model still uses native coordinates on {axis} edge after drawn",
+              edge.spot(dict(target="Go"), edge_rows, Fake(find=lambda *a: tuple(whole_pt)))["id"] == 7)
+        stale_read = edge.read
+        edge.read = np.zeros((500, 500, 3), np.uint8)
+        check(f"delivered PNG {axis} edge bounds run before freshness diff",
+              "outside" in refused(edge, edge_rows, at=bad_pt)
+              and "changed" in refused(edge, edge_rows, at=good_pt),
+              (refused(edge, edge_rows, at=bad_pt), refused(edge, edge_rows, at=good_pt)))
+        edge.read = stale_read
+        edge.whole(edge_rows)
+        check(f"after whole, original {axis} pixel works and past-edge fails",
+              edge.shown == (shape[1], shape[0]) and edge.sent == 1.0
+              and edge.spot(dict(target="Go", at=whole_pt), edge_rows)["id"] == 7
+              and "outside" in refused(edge, edge_rows, at=whole_bad),
+              (edge.shown, refused(edge, edge_rows, at=whole_bad)))
+    check("non-numeric and non-finite coordinates are refused",
+          all("two numbers" in refused(edge, edge_rows, at=bad) for bad in ([True, 10], [10, False], ["700", "787"], [None, 10], [10]))
+          and all("outside" in refused(edge, edge_rows, at=bad) for bad in ([float("nan"), 10], [float("inf"), 10], [10, float("-inf")])),
+          [refused(edge, edge_rows, at=bad) for bad in ([True, 10], ["700", "787"], [float("nan"), 10])])
     s, rows = seen(page, {1: (50, 50, 80, 80), 2: (100, 50, 220, 80)}, labels={2: "Save"}); s.drawn(rows)
     s.read = page.copy(); cv2.rectangle(s.read, (54, 54), (76, 76), (0, 0, 0), 3)       # another icon at the same place keeps the number
     check("a number whose icon is another one by now is not pressed", "look again" in refused(s, rows, id=1), refused(s, rows, id=1))

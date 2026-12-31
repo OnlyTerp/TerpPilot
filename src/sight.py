@@ -794,11 +794,12 @@ def follow(old, new, had, now, s, scale=1.0):
 class Sight:
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
-    window_corner = 0, 0
+    window_corner, shown = (0, 0), None
 
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
         self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
+        self.shown = None                       # width and height of the picture the brain got
         self.lines = []                         # the words as they were read, with their places, for tablepic.py
         self.meant, self.stood = {}, {}         # what was in the picture that the brain got: how each number looked there, and where it was
         self.reads = 0                          # how many different pictures were read
@@ -916,6 +917,7 @@ class Sight:
         """A place is about to be named in the picture as it is, by somebody who sees the screen itself: all of it stands where it stands now."""
         self.told(rows)
         self.given, self.sent, self.stood = self.read, 1.0, {i: r["box"] for i, r in rows.items()}
+        self.shown = (self.read.shape[1], self.read.shape[0]) if self.read is not None else None
 
     def drawn(self, rows):
         """The picture for a brain that sees, with a number beside everything that words do not tell apart. Base64."""
@@ -924,6 +926,7 @@ class Sight:
         self.sent = f = min(1.0, 1400 / max(high, wide), (1.3e6 / (high * wide)) ** .5)
         self.meant, self.stood = {i: self.part(given, r["box"]) for i, r in rows.items()}, {i: r["box"] for i, r in rows.items()}
         page = cv2.resize(given, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else given.copy()
+        self.shown = page.shape[1], page.shape[0]
         names = Counter(r["label"] for r in rows.values())
         small = {i: tuple(round(v * f) for v in r["box"]) for i, r in rows.items()}
         put_numbers(page, {i: small[i] for i, r in rows.items() if not r["label"] or names[r["label"]] > 1},
@@ -958,14 +961,21 @@ class Sight:
                 raise ValueError(f"nothing on screen matches {json.dumps(said)}; give its number, or its place in the picture")
         elif at is not None:
             told = True
-            if not (isinstance(at, (list, tuple)) and len(at) == 2):
+            if not (isinstance(at, (list, tuple)) and len(at) == 2
+                    and all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool) for v in at)):
                 raise ValueError('the place is two numbers, "at":[x,y]')
-            at, was = [float(v) / self.sent for v in at], self.given
+            raw, was = [float(v) for v in at], self.given
+            if not np.isfinite(raw).all():
+                raise ValueError("that place is outside the picture")
+            if was is None:
+                raise ValueError("you have no picture of that part, so give a number")
+            wide, high = self.shown if self.shown is not None else (was.shape[1], was.shape[0])
+            if not (0 <= raw[0] < wide and 0 <= raw[1] < high):
+                raise ValueError("that place is outside the picture")
+            at = [v / self.sent for v in raw]
             if not np.isfinite(at).all():
                 raise ValueError("that place is outside the picture")
             e = tuple(round(v + d) for d in (-8, 8) for v in at)
-            if was is None:
-                raise ValueError("you have no picture of that part, so give a number")
             if was.shape != self.read.shape or self.part(differ(was, self.read), e).any():
                 raise ValueError("the picture has changed there since; look again")
         if at is None or not (0 <= at[0] < self.read.shape[1] and 0 <= at[1] < self.read.shape[0]):
