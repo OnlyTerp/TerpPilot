@@ -143,37 +143,42 @@ def facts():
     check("the reader names the cell, the step and the missed line", got.cells == [("page 2", 0, 1), ("page 4", 0, 1)] and got.needed == ["have 6,300 so far"], got)
     gap = "Season cost 11,600, raised so far 6,300, 5,300 still missing"
     for text, bad in [(gap, []), ("5,400 still missing of 11,600 with 6,300 raised", ["5,400"]), ("5,300 still missing", ["5,300"]), ("5,300 of 11,600 and 6,300", ["5,300"]), ("5,300 still missing per sponsor, of 11,600 and 6,300", ["5,300"]),
-                      ("Parts 5,200 and travel 4,900 take 10,100 together", []), ("The rent of 3,100 and 6,300 raised are 3,200 less", ["3,200"])]:
+                      ("Parts 5,200 and travel 4,900 take 10,100 together", ["10,100"]), ("On average 5,050 of 5,200 and 4,900", ["5,050"]), ("The rent of 3,100 and 6,300 raised are 3,200 less", ["3,200"])]:
         check(f"worked out: {text!r}", rent.strange(text) == bad, rent.strange(text))
     check("a title may say it if a page shows how", not rent.strange("Bolt needs 5,300 more", 0, "Bolt needs 5,300 more", [gap]) and rent.strange("Bolt needs 5,300 more", 0, "Bolt needs 5,300 more", ["We have 6,300"]) == ["5,300"])
     for number, label in [("$1,516", "per missed call"), ("$7,820", "per missed call"), ("$7,820", "saved with the new phones"), ("1,516", "more calls in 36 months")]:
         bad_ = deck(); bad_["pages"][1].update(number=number, label=label, points=[["Price", "$1,480 a month for 36 months"], ["Repair", "$9,300 up front"]])
         bad_ = story.settle(bad_, "slides")
         check(f"{number} {label}: no number out of a rate, a time and a lump sum", number.strip("$") in " ".join(story.false(bad_, n).get("page 2", [])), story.false(bad_, n))
-    def drawn(rows, text, **more):
-        """What a table of the writer looks like in the end, with the row that the program adds."""
-        n_ = story.Notes(text)
-        s = story.unsummed(story.settle(deck(open=[], pages=[dict(page="title", title="It comes in parts", sub=""), dict(page="table", title="These are the parts", head=["Part", *["Cost"] * (len(rows[0]) - 1)], rows=[list(r) for r in rows], **more)]), "slides"), n_)
-        bad = story.false(s, n_)
-        return [r for r in story.closed(s, n_)["pages"][1]["rows"]][-1], bad, story.opened(s)["pages"][1]["rows"]
-    for a, b, wrong, right in [("180", "-20", "200", "160"), ("186,000", "-254,000", "440,000", "-68,000"), ("230", "-75", "305", "155"), ("250.60", "-50.30", "300.90", "200.30"), ("1,000", "-250", "1,250", "750"), ("180", "20", "200.01", "200"), ("180", "20", "201", "200"),
-                               ("180", "20", "200", "200"), ("0.10", "0.20", "0.31", "0.30"), ("186,000", "254,000", "444,000", "440,000"), ("$180", "$20", "$190", "$200"), ("1,000", "\u2212250", "1,250", "750")]:
-        last, bad, own = drawn([("Upper", a), ("Lower", b), ("Total", wrong)], f"Upper {a}\nLower {b}")
-        check(f"{a} and {b}: the writer's {wrong} is not shown, the program adds up {right}", last == ["Total", right] and not bad and own == [["Upper", a], ["Lower", b]], (last, bad, own))
-    for rows, text, why in [([("Upper", "10-15"), ("Lower", "20"), ("Total", "35")], "upper 10-15\nlower 20", "a range"), ([("Upper", "1,000"), ("Lower", "(250)"), ("Total", "1,250")], "upper 1,000\nlower (250)", "brackets in a remark"), ([("Upper", "180"), ("Lower", "20"), ("Total", "200")], "upper 180\nlower -20", "a sign that got lost"),
-                            ([("Upper", "$180"), ("Lower", "\u20ac20"), ("Total", "200")], "upper $180\nlower \u20ac20", "two currencies"), ([("Phones", "1,480 a month"), ("Repair", "9,300"), ("Total", "10,780")], "phones 1,480 a month, repair 9,300", "a rate and a lump sum"), ([("Upper", "40 %"), ("Lower", "20 %"), ("Total", "60 %")], "upper 40 %\nlower 20 %", "shares"),
-                            ([("Upper", "180"), ("Lower", "soon"), ("Total", "180")], "upper 180\nlower soon", "a cell that is no number"), ([("Upper", "180"), ("Lower", "20"), ("Average", "100")], "upper 180\nlower 20", "an average"), ([("Upper", "180"), ("Lower", "20"), ("Share", "90 %")], "upper 180\nlower 20", "a share")]:
-        last, bad, own = drawn(rows, text)
-        check(f"no row of sums: {why}", last == list(rows[-2]) and len(own) == 2, (last, bad))
-    check("brackets in a table are a minus", drawn([("Upper", "1,000"), ("Lower", "(250)")], "Part | Cost\nUpper | 1,000\nLower | (250)", sum=True)[0] == ["Total", "750"], drawn([("Upper", "1,000"), ("Lower", "(250)")], "Part | Cost\nUpper | 1,000\nLower | (250)", sum=True))
-    check("a sum that he wrote down is his", drawn([("Work", "500"), ("Stone", "300"), ("Total", "750")], "work 500\nstone 300\nall together 750")[0] == ["Total", "750"])
-    check("a number of his is no sum because it is called total", drawn([("Staff all year", "4"), ("Total staff", "12")], "12 people work here, 4 all year")[0] == ["Total staff", "12"])
-    check("without a wish no table gets a sum", drawn([("Upper", "180"), ("Lower", "20")], "upper 180\nlower 20")[0] == ["Lower", "20"])
-    pipe = story.Notes("part 1 upper street 420 m, 186,000, spring\npart 2 lower street 610 m, 254,000, year after")
-    two = story.settle(deck(open=[], pages=[dict(page="title", title="The pipe comes in two parts", sub=""), dict(page="table", title="The two parts cost 440,000 together", sum=True, head=["Part", "Length", "Cost", "When"], rows=[["Upper", "420 m", "186,000", "Spring"], ["Lower", "610 m", "254,000", "Year after"]])]), "slides")
-    check("a title may say the sum that the program works out", not story.false(two, pipe) and len(story.pruned(two, pipe)["pages"]) == 2 and story.closed(json.loads(json.dumps(two)), pipe)["pages"][1]["rows"][-1] == ["Total", "", "440,000", ""], (story.false(two, pipe), story.closed(json.loads(json.dumps(two)), pipe)["pages"][1]))
-    two["pages"][1]["title"] = "The two parts cost 450,000 together"
-    check("and no other one", "450,000" in str(story.false(two, pipe)))
+    def drawn(rows, text, kind="slides", title="These are the parts"):
+        """The table of a writer as it ends up on the page, and what is told of it."""
+        n_, table = story.Notes(text), dict(title=title, head=["Part", "Price"], rows=[list(r) for r in rows], sum=True)
+        raw = dict(name="Parts", title="It comes in parts", open=[], pages=[dict(page="title", title="It comes in parts", sub=""), dict(page="table", **table)], blocks=[dict(b="table", **table)])
+        try:
+            out = story.closed(story.written(lambda q: json.dumps(raw), n_, kind, "show the parts", 2), n_)
+        except pc.Trouble:
+            return None, "", {}
+        last = next((x for x in reversed(out.get("pages", out.get("blocks"))) if x.get("rows")), {})
+        return last.get("rows"), drafting.report(drafting.Made("a.pptx", out, text, "show the parts", types.SimpleNamespace(told=""), None, False, ""), None, ""), out
+    pairs_ = [("180", "-20"), ("186,000", "-254,000"), ("250.60", "-50.30"), ("1,000", "(250)"), ("180", "20"), ("$180", "\u20ac20"), ("180 kg", "20 g"), ("180 days", "20 hours"), ("180 %", "20 %"), ("180 hours", "20 kg"), ("180 per visit", "20")]
+    for a, b in pairs_:
+        for kind in ("slides", "report", "minutes"):
+            for name, wrong in (("Total", "200"), ("Total", "160"), ("Average", "100"), ("Share", "90 %"), ("Sum of both", "-68,000")):
+                rows, told, _ = drawn([("Roof", a), ("Gate", b), (name, wrong)], f"Roof {a}\nGate {b}", kind)
+                if rows and any(r[0].startswith(name[:3]) for r in rows) or "added up" in told or "200" in told:
+                    check(f"no {name.lower()} of ours in {kind}: {a}, {b}, {wrong}", False, (rows, told))
+    check("slides, reports and minutes have no total, average or share of ours, whatever the writer makes of it", True)
+    check("one that stands in the notes stays", drawn([("Work", "500"), ("Stone", "300"), ("Total", "750")], "work 500\nstone 300\nall together 750")[0][-1] == ["Total", "750"])
+    check("a number of his is no sum because it is called total", ["Total staff", "12"] in drawn([("Staff all year", "4"), ("Total staff", "12")], "12 people work here, 4 all year")[0])
+    rows, _, whole_ = drawn([("Upper", "186,000"), ("Lower", "254,000")], "upper 186,000\nlower 254,000", "slides", "The two parts cost 440,000 together")
+    check("a title has no sum of ours either, and its table stays under a plain heading", "440,000" not in json.dumps(whole_) and rows == [["Upper", "186,000"], ["Lower", "254,000"]] and whole_["pages"][1]["title"] == "Part, price", whole_)
+    rows, told, _ = drawn([("Roof", "180"), ("Gate", "20")], "Roof 180\nGate 20", "offer")
+    check("an offer adds up its own prices", rows[-1] == ["Total", "200"] and "Total 200, added up" in told, (rows, told))
+    for a, b, why in [("$180", "\u20ac20", "two currencies"), ("180 kg", "20 g", "weights"), ("180 days", "20 hours", "times"), ("180 %", "20 %", "shares"), ("180 per visit", "20", "a rate"), ("180", "-20", "something taken off"), ("$180", "20", "one without a currency")]:
+        rows, told, _ = drawn([("Roof", "180"), ("Gate", "20")], f"Roof {a}\nGate {b}", "offer")
+        check(f"an offer has no sum over {why}, also when the writer leaves the unit away", not rows or rows[-1][0] != "Total" and "added up" not in told, (rows, told))
+    rows, told, _ = drawn([("Roof", "180"), ("Gate", "20")], "Roof 180\nGate 20\nnails 20 kg", "offer")
+    check("nor over a number that stands there as two different things", rows[-1][0] != "Total", rows)
     minus = story.Notes("fence 1,180\nold wood -120\nmore for the gate 300")
     check("a number with a minus proves no other one", minus.strange("Fence 1,180 and wood 120 are 1,300 together") == ["1,300"], minus.strange("Fence 1,180 and wood 120 are 1,300 together"))
     chart_ = story.settle(deck(pages=[deck()["pages"][0], dict(page="chart", title="More is missing", labels=["Cost", "Missing"], values=[11600, 5300])]), "slides")
