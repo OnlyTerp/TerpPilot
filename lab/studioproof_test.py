@@ -180,7 +180,8 @@ chest.CFrame = at
 === server Music
 local gate = workspace:WaitForChild("Log").Gate
 gate.Music:Play()
-gate.Touched:Once(function()
+gate.Touched:Once(function(hit)
+    hit.Parent.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 90, 0)
     game:GetService("TweenService"):Create(gate.Music, TweenInfo.new(1), {Volume = 0}):Play()
     task.wait(1.2)
     gate.Music:Stop()
@@ -197,6 +198,7 @@ workspace:WaitForChild("Log").Lamp.Material = Enum.Material.Neon
         self.assertRegex(told, r"Lamp \(only on Player1's own screen\) glows")
         self.assertRegex(told, r"(?s)> Player2 walks into or onto Torch\n.*Player2 holds Torch")
         self.assertIn("> Player2 leaves the game", told)
+        self.assertEqual(1, told.count("Player1 is thrown up into the air"))
         self.assertRegex(told, r"(?s)straight on.*Music in Gate: volume 0\.5 -> 0.*Music in Gate stops: silence")
 
     def test_a_wave_of_his_own_arm_and_a_glance_are_seen(self):

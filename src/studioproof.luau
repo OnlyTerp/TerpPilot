@@ -230,7 +230,19 @@ local function step_(key, name, k, a, b, x)
     else say(`{name}: {k} {tostring(a or 'none')} -> {tostring(b or 'none')}`) end
 end
 local lastLook, lost, gone_ = -1, {}, {}
+local thrown = {}
 local function record(firstTime)
+    for _, p in players:GetPlayers() do         -- no legs do that: a jump leaves the ground at 50
+        local r = p.Character and p.Character:FindFirstChild('HumanoidRootPart')
+        local h = p.Character and p.Character:FindFirstChildOfClass('Humanoid')
+        if not r or not h then continue end
+        local v = r.AssemblyLinearVelocity
+        local flat = Vector3.new(v.X, 0, v.Z).Magnitude
+        local how = if v.Y > 54 and v.Y > (if h.UseJumpPower then h.JumpPower else math.sqrt(2 * workspace.Gravity * h.JumpHeight)) * 1.08 then 'up into the air' elseif flat > h.WalkSpeed * 1.5 + 12 then 'along' else nil
+        local was = thrown[p]
+        if how and (not was or was.how ~= how or host.clock() - was.at > .3) then say(`{p.Name} is thrown {how}, at {math.floor(v.Magnitude + .5)} studs a second`) end
+        if how then thrown[p] = {how = how, at = host.clock()} end
+    end
     if host.clock() - lastLook < .09 and not firstTime then return end
     lastLook = host.clock()
     local list = gather()
@@ -425,7 +437,7 @@ verb('respawn', false, function() return 'waits until he is back' end, function(
 end)
 verb('equip', true, function(x) return 'takes ' .. x .. ' in his hand' end, function(x) return acts.equip({}, x) end)
 verb('unequip', false, function() return 'puts the tool away' end, function() alive() human():UnequipTools() end)
-verb('swing', false, function() return 'uses the tool in his hand' end, function()
+verb('swing', false, function() return 'swings the tool in his hand' end, function()
     if me ~= first_ then local t = me.Character and me.Character:FindFirstChildOfClass('Tool') if not t then return 'he holds no tool' end host.swing(t) return end
     return acts.swing()
 end)
