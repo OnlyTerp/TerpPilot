@@ -125,7 +125,7 @@ class NativeProof(unittest.TestCase):
         editor = object.__new__(codewindow.Editor)
         writes = []
         editor.path, editor.window = 'settings.py', Box()
-        editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, host=Box(approve=lambda *a: True))
+        editor.me = Box(check=lambda: None, risk=lambda *a: False, more_to_come=lambda *a: False, host=Box(approve=lambda *a: True))
         editor.guard = lambda: None
         editor.read_buffer = lambda: text
         editor.write_buffer = lambda before, after: writes.append((before, after)) is None

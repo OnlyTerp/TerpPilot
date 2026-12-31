@@ -734,17 +734,24 @@ class Editor:
     def read_buffer(self):
         self.guard()
         self.fresh(openfile.on_disk(self.path) or '')
-        with borrow.Clip(self.window) as self.clip:
-            return self.safely(self.buffer)
+        typed = self.inputs() > 0               # in this request, before
+        try:
+            with borrow.Clip(self.window) as self.clip:
+                return self.safely(self.buffer)
+        except small.Which as e:
+            if typed and AFTER not in str(e):
+                raise small.Which(str(e) + AFTER) from e
+            raise
 
     def write_buffer(self, before, after, *, restore=False):
         """The one way in which a text gets into the editor: only the lines that differ are written over, or all of it where these cannot be marked.
         What is not saved stays so. restore: the last look before his changes are thrown away for the saved copy."""
-        self.guard()
-        self.more = ''
+        from pilot import UserInput             # it imports this
+        self.more, typed = '', self.inputs() > 0          # in this request, also before
         for again in (not restore, False):
             self.fresh(before)
             try:
+                self.guard()
                 with borrow.Clip(self.window) as self.clip:
                     done = self.safely(lambda: self.exchange(before, after, restore))
                 break
@@ -754,9 +761,14 @@ class Editor:
                     self.show_again()
                     raise small.Which(f'Another program changed {os.path.basename(self.path)} at the same moment, so I left my change out. Its work is not lost. Say it again when that program is done.') from e
                 before = fresh
+            except UserInput as e:              # he typed before anything was done, and has stopped since. The same lines are changed in what stands there now
+                fresh = again and self.read_buffer()
+                if not fresh or not (after := carried(before, after, fresh)):
+                    raise small.Which(HELD) from e          # what the brain is told then is no sentence for him
+                before, typed = fresh, True
             except small.Which as e:
                 self.show_again()
-                if self.mended is not None and self.inputs() != self.mended:       # he typed on after the file was right again, and that stays
+                if typed or self.mended is not None and self.inputs() != self.mended:          # he typed on after the file was right again, or before we wrote, and that stays
                     raise small.Which(str(e) + AFTER) from e
                 raise
             except pc.Trouble:
@@ -851,12 +863,9 @@ class Editor:
                 return self.write_buffer(old, new, restore=restore)
         else:
             write = self.write_buffer
-        from pilot import UserInput             # it imports this
         name = os.path.basename(self.path)
-        try:
-            status, say = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
-        except UserInput as e:                  # what the brain is told then is no sentence for him
-            raise small.Which(HELD) from e
+        # What he typed while the card was up is looked at right before the writing.
+        status, say = codepatch.apply(self.me.host, self.path, before, after, self.me.check, write, title or f'Change {name}?')
         if status != 'done':
             return status, say
         if restore:                             # noted without a way back, so that "undo that" does not take something older of his

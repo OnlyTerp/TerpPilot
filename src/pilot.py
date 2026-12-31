@@ -8875,8 +8875,14 @@ class TerpPilot:
                         status, say, calls = result
                     elif source_request or action in deskwork.EDITOR_REQUESTS:
                         import codewindow
-                        result = (codeintent.resolve(codewindow.opened(self, page), action) if source_request else
-                                  codewindow.change(self, page, discard=action == "discard"))
+                        for again in (True, False):         # he typed while the brain thought, and has stopped since: from the beginning, with what stands there now
+                            try:
+                                result = (codeintent.resolve(codewindow.opened(self, page), action) if source_request else
+                                          codewindow.change(self, page, discard=action == "discard"))
+                                break
+                            except UserInput as e:
+                                if not again:
+                                    raise small.Which(codewindow.HELD) from e
                         if result is None:
                             return None
                         status, say, calls = result
