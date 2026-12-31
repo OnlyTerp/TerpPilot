@@ -691,6 +691,7 @@ blank = "leeg vak"
 "I could not see whether the step before that worked" = "Ik kon niet zien of de stap ervoor gelukt is"
 
 [nl.cards]
+"Play {} on W in {}" = "{} afspelen met W in {}"
 "Discard unsaved changes and restore the version on disk" = "Niet-opgeslagen wijzigingen weggooien en de versie op schijf terugzetten"
 "Create {} beside {}" = "{} naast {} maken"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Opstarten in de editor en na export vergelijken in een tijdelijke kopie: {} voor {}"
@@ -1063,6 +1064,8 @@ blank = "leeg vak"
 "Take a step out of {}" = "Een stap uit {} halen"
 
 [nl.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "De opgeslagen scène kopiëren met dezelfde externe bronnen en de kopie openen"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Dit voert de code van je spel uit namens jou, met een apart spelprofiel. Ga alleen door als je dit project vertrouwt"
 "For repairs, read the named script and Workspace child names locally" = "Voor reparaties het genoemde script en de namen in Workspace lokaal lezen"

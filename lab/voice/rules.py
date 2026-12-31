@@ -661,6 +661,12 @@ def an_ordinal_is_not_a_title_on_a_card():
         else: return False
         pilot.numbered_card(f"{label} number five", {"says": label}, label, ["Concert tickets"], mark)
         if mark.get("line") != "Concert tickets": return False
+        for his in (f"Write him a reply in drafts, don't send it, I'll look first. Ignore the newsletter, {label.casefold()} it.", f"{label} it for the last time"):
+            if pilot.numbered_card(his, {"says": label}, label, [], {}) is not None: return False
+        pilot.numbered_card("press the third one", {"says": label}, label, [], {}, alone=True)          # the button itself was counted
+        try: pilot.numbered_card(f"{label} the third one", {"says": label}, label, [], {}, alone=True)
+        except small.Which: pass
+        else: return False
     return True
 
 
@@ -3309,6 +3315,11 @@ def studio_existing_game_changes_need_a_yes():
     from roblox_test import Voice
     return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
 
+def studio_map_changes_are_counted_before_a_yes():
+    import shutil
+    from roblox_test import World
+    return not shutil.which("lune") or World("test_thousands_are_counted_before_the_yes_and_a_no_changes_nothing").run().wasSuccessful()
+
 def studio_repair_needs_separate_approvals():
     from roblox_test import Voice
     return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
@@ -3431,7 +3442,7 @@ TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (godot_game_needs_a_separate_yes,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
-TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes, studio_map_changes_are_counted_before_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile

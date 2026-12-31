@@ -1041,6 +1041,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("I need a unique node name for that description")
         return hits[0]
 
+    @staticmethod
+    def outermost(hits):
+        """An imported House has a House inside. When all of them lie in one of them, it is that one."""
+        return next(([n] for n in hits if all(x is n or x["path"].startswith(n["path"] + "/") for x in hits)), hits)
+
     def which(self, text, look, many=False):
         """The node he means, or with many the ones. "it" is what is selected."""
         if not look["nodes"]:
@@ -1081,6 +1086,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise pc.Unmatched(f"there is no {say.named(text) or text} in this scene")
         if many and re.match(r"(?:all|both|the \w+s$|every)", text) and single(text) != text:
             return hits
+        if len({flat(n["path"].rsplit("/", 1)[-1]) for n in hits}) == 1:
+            hits = self.outermost(hits)
         if len(hits) > 1:
             raise Trouble(f"More than one node matches {text}. Select the one you mean")
         return hits if many else hits[0]

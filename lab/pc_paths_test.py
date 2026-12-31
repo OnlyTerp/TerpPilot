@@ -130,7 +130,7 @@ def carried(tmp):
         if str(x).startswith(str(a.parent)):
             raise OSError(18, "The system cannot move the file to a different disk drive", str(x), 17, str(y))
         real(x, y)
-    me = types.SimpleNamespace(halt=False, found=[str(a)], every=[], files=types.SimpleNamespace(dirty=set()), whole=lambda: [])
+    me = types.SimpleNamespace(host=types.SimpleNamespace(), halt=False, found=[str(a)], every=[], files=types.SimpleNamespace(dirty=set()), whole=lambda: [])
     did, why = [], ""
     with put(os, rename=rename):
         try:

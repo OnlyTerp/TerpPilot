@@ -41,7 +41,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
-TESTS.append("realproof_test.py"); STRICT.add("realproof")
+TESTS.append("realround_test.py"); STRICT.add("realround")          # the owner's twelve minutes. With its windows: realround_guest.py, on a guest
 TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
@@ -60,7 +60,6 @@ TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
-TESTS.insert(14, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
@@ -76,7 +75,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "mailboth_test.py", "mailmore_test.py", "rsvp_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
@@ -138,7 +137,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
-TESTS += ["onejob_test.py", "filework_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
+TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -273,6 +272,7 @@ TESTS.append("ordinarytalk_test.py")
 TESTS.append("keys_test.py"); STRICT.add("keys")
 TESTS.append("formfill_test.py")
 TESTS.append("handsfree_guide_test.py")
+TESTS.append("pointing_test.py")
 TESTS.append("readalong_test.py")
 TESTS.append("glimpse_test.py")
 TESTS.append("openline_test.py")
@@ -293,7 +293,7 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
-TESTS.append("office_odd_test.py")
+TESTS.append("office_odd_test.py"); TESTS.append("drafting_test.py")
 TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wrong, and never a word of what it was about
 TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
@@ -501,6 +501,7 @@ TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
 TESTS.append("undojob_test.py")
+TESTS.append("yesmeans_test.py"); STRICT.add("yesmeans")          # what is done is what stood on the card, also when something changed while it was open
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
@@ -653,7 +654,7 @@ def settings(example, code, parts):
         out += [(first, f'does not say that {name} in [{at}] can be "{c}"') for name in fields for c in parts.CHOICES.get((at, name), ()) if name in shown and f'"{c}"' not in words]
     every = "\n".join(code.values()); reads = {x for how in (r"\['(\w+)'\]", r"\.get\('(\w+)'(?:, \{\})?\)") for x in re.findall(how + r"(?:\.get\(|\[)'(\w+)'", every.replace('"', "'"))}
     out += [(0, f"the code reads {name} in [{at}], and that can not be set") for at, name in sorted(reads) if at in parts.FIELDS and name not in parts.FIELDS[at]]
-    return out + [(0, f"nothing in the code reads {name}, which can be set in [{at}]") for at, fields in parts.FIELDS.items() for name in fields if not re.search(rf"""(?:\[|get\(|default\(|pop\()["']{name}["']""", every)]
+    return out + [(0, f"nothing in the code reads {name}, which can be set in [{at}]") for at, fields in parts.FIELDS.items() for name in fields if not re.search(rf"""(?:\[|get\(|default\(|pop\(|SWITCHES = \([^)]*)["']{name}["']""", every)]
 
 
 def sentences(readme, tests):
@@ -824,7 +825,7 @@ def compiled():
     """Python's own copies of the program, the tests and what comes with Python, as install.ps1 makes them. The tests write none, so without these each of them would compile all it loads."""
     subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(SRC), str(LAB), str(TOP / "kit"), sysconfig.get_path("stdlib")], capture_output=True, creationflags=HIDE)
     # Tests cannot write bytecode. Make tongue's content-checked TOML cache and the COM bindings once, before any race.
-    subprocess.run([sys.executable, "-c", "import tongue; import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], cwd=SRC, capture_output=True, creationflags=HIDE)
+    subprocess.run([sys.executable, "-c", "import tongue, wrappers; wrappers.ready()"], cwd=SRC, capture_output=True, creationflags=HIDE)
 
 
 def run(test, tmp, limit=170, cost=None):

@@ -2,6 +2,9 @@
 
     python lab/aside.py lab/listwhole_real_test.py [writer] [notepad] [web]
 """
+import testpc
+
+testpc.only()                               # it opens real programs: never on a PC that somebody uses
 import listwhole_test
 
 if __name__ == "__main__": listwhole_test.run("notepad", "web", "writer")
