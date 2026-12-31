@@ -402,7 +402,7 @@ class Session(
             return
         }
         state = when (event) {
-            is Event.Did -> state.copy(steps = (state.steps + event).takeLast(8), touch = null)
+            is Event.Did -> state.copy(steps = (state.steps + event).takeLast(24), touch = null)
             is Event.Touch -> state.copy(touch = event)
             is Event.Mark -> state.copy(mark = event)
             Event.Unmark -> state.copy(mark = null)
