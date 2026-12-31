@@ -120,6 +120,15 @@ if "pieces" in sys.argv or len(sys.argv) == 1:
         says(s, HE, "Hey Terp.", .6)
         got = orders(s, .4)
         check("the phrase releases the whole, once", len(got) == 1 and words.clean(got[0]) == words.clean("Send the draft to Ben."), got)
+    for alone in (True, False):
+        for first, addition in (("Set a timer for ten minutes.", "Actually make it thirty."), ("Open the file.", "And delete it.")):
+            s = session(alone)
+            says(s, HE, first, like=.38)
+            if not alone: deliver(s, first)
+            says(s, HE, addition)
+            if not alone: deliver(s, addition)
+            got = orders(s, .3)
+            check(f"his addition does not authorise an uncertain start: {alone=} {first}", all(words.clean(x) == words.clean(first) for x in got) and not (s.going and s.going.added) and s.onlyhis.waiting and words.clean(s.onlyhis.waiting[0])[-len(words.clean(addition)):] == words.clean(addition), (got, s.going and s.going.added, s.told))
     s = session(False); s.ears.talking = False
     s.onlyhis.moments.append(onlyhis.Moment(P() - 2, P() - 1, "Send the draft to Ben.", None, "his"))
     deliver(s, "Send the draft to Kim.")
@@ -135,6 +144,14 @@ if "pieces" in sys.argv or len(sys.argv) == 1:
     check("a new turn cannot borrow the voice of an identical earlier one", len(first) == 1 and not orders(s, .1), first)
     s = session(); s.ears.failed = "not listening"
     check("no assurance without a working listener", "Only your voice" not in s.onlyhis.asked("Only listen to me."))
+    s = session(); s.ears.whose = None
+    check("no assurance when the listener does not pass its sound to the gate", "Only your voice" not in s.onlyhis.asked("Only listen to me."))
+    from unittest.mock import patch
+    s = session()
+    def broken(sound): raise RuntimeError("provider failed during inference")
+    with patch.object(hisvoice, "network", return_value=broken):
+        check("loading a session is not proof it can run", "Only your voice" not in s.onlyhis.asked("Only listen to me."))
+    check("the listener can recover", "Only your voice" in s.onlyhis.asked("Only listen to me."))
     s = working(); s.going.ended = P() - words.QUIET - .1
     s.terppilot.provisional = None
     s.went_on(s.going, dict(do="open", app="notepad"))
@@ -267,6 +284,7 @@ def heard(*parts): s.usual = [(P(), x.tobytes()) for level, long in parts for x 
 hisvoice.place = lambda x: (by(HE if np.sqrt((x ** 2).mean()) > .03 else SHE), 1.5) if len(x) else None
 heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Remind me at seven to call my mother."); check("  the service is faster than this PC can read: hers is known by its sound", orders(s) == [])
 heard((.0005, 2), (.015, 1.5), (.0005, 1), (.05, 1.5), (.0005, .8)); service(s, "Set a timer for ten minutes."); got = orders(s); check("  and his too", got == ["Set a timer for ten minutes."], got)
+service(s, "Delete the last paragraph."); check("  the old sound is not another request", not orders(s, .25) and s.onlyhis.waiting, s.told)
 s.ears.talking = False; heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Save it as a new file."); check("  this PC could make nothing of what she said, and the service could: not acted on", orders(s) == []); s.ears.talking = True
 heard((.0005, 2), (.05, 1.5), (.0005, .8), (.015, .4)); service(s, "Rename the file to summary."); got = orders(s); check("  also when she begins to talk behind him", got == ["Rename the file to summary."], got); hisvoice.place = real
 
