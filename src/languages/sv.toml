@@ -277,6 +277,7 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "leave the call" = ["lämna (samtalet|mötet)"]
 
 [sv.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jag slutade mitt i skrivandet och texten är inte som förut. Ctrl+Z kanske kan återställa den. Ibland behöver du trycka flera gånger. Kontrollera texten."
 "Should I save it under another name?" = "Ska jag spara det under ett annat namn?"
 "Which name should I use?" = "Vilket namn ska jag använda?"
 "Where should I save it instead?" = "Var ska jag spara det i stället?"

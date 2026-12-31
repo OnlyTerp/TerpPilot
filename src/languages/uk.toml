@@ -474,6 +474,7 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "leave the call" = ["(покинь|заверши) (дзвінок|зустріч)", "вийди (з дзвінка|із дзвінка|з зустрічі|із зустрічі)"]
 
 [uk.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Введення перервано, і текст уже не такий, як був. Можливо, Ctrl+Z поверне його до попереднього вигляду. Іноді потрібно натиснути кілька разів. Будь ласка, перевірте текст."
 "Should I save it under another name?" = "Зберегти під іншим ім'ям?"
 "Which name should I use?" = "Яке ім'я використати?"
 "Where should I save it instead?" = "Куди зберегти замість цього?"

@@ -320,6 +320,7 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "leave the call" = ["(通話|会議|ミーティング)から(退出|退出して|抜けて)"]
 
 [ja.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "書き込みを途中で止めたため、文章が元の状態と異なります。Ctrl+Z で元に戻せるかもしれません。何度か押す必要がある場合もあります。文章を確認してください。"
 "Should I save it under another name?" = "別の名前で保存しますか？"
 "Which name should I use?" = "どの名前を使いますか？"
 "Where should I save it instead?" = "代わりにどこへ保存しますか？"

@@ -235,6 +235,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppet midt i skrivingen, og teksten er ikke som før. Ctrl+Z kan kanskje gjenopprette den. Noen ganger må du trykke flere ganger. Sjekk teksten."
 "Should I save it under another name?" = "Skal jeg lagre det under et annet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruke?"
 "Where should I save it instead?" = "Hvor skal jeg lagre det i stedet?"

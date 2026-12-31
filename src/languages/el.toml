@@ -333,6 +333,7 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "leave the call" = ["(φύγε|βγες) από (την κλήση|τη συνάντηση)"]
 
 [el.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Σταμάτησα ενώ έγραφα και το κείμενο δεν είναι πια όπως πριν. Το Ctrl+Z ίσως το επαναφέρει. Μερικές φορές χρειάζεται να το πατήσεις αρκετές φορές. Έλεγξε το κείμενο, σε παρακαλώ."
 "Should I save it under another name?" = "Να το αποθηκεύσω με άλλο όνομα;"
 "Which name should I use?" = "Ποιο όνομα να χρησιμοποιήσω;"
 "Where should I save it instead?" = "Πού να το αποθηκεύσω αντ' αυτού;"

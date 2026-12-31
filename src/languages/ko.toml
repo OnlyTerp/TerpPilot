@@ -320,6 +320,7 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "leave the call" = ["(통화|회의)에서 (나가|나가 줘|나가기)", "통화 끊어 줘", "전화 끊어 줘", "전화 종료"]
 
 [ko.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "입력 도중에 멈춰서 글이 원래와 달라졌어요. Ctrl+Z를 누르면 원래대로 돌아갈 수도 있어요. 여러 번 눌러야 할 때도 있어요. 글을 확인해 주세요."
 "Should I save it under another name?" = "다른 이름으로 저장할까요?"
 "Which name should I use?" = "어떤 이름을 쓸까요?"
 "Where should I save it instead?" = "대신 어디에 저장할까요?"

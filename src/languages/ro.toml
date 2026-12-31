@@ -298,6 +298,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "M-am oprit în timp ce scriam, iar textul nu mai este ca înainte. Este posibil ca Ctrl+Z să îl readucă la forma inițială. Uneori trebuie să apeși de mai multe ori. Te rog să verifici textul."
 "Should I save it under another name?" = "Să-l salvez sub alt nume?"
 "Which name should I use?" = "Ce nume să folosesc?"
 "Where should I save it instead?" = "Unde să-l salvez în schimb?"

@@ -512,6 +512,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanie zostało przerwane i tekst nie jest już taki jak wcześniej. Ctrl+Z może go przywrócić. Czasem trzeba nacisnąć te klawisze kilka razy. Sprawdź proszę tekst."
 "Should I save it under another name?" = "Zapisać to pod inną nazwą?"
 "Which name should I use?" = "Jakiej nazwy użyć?"
 "Where should I save it instead?" = "Gdzie zapisać to zamiast tego?"

@@ -342,6 +342,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Yazarken durdum ve metin artık eskisi gibi değil. Ctrl+Z metni eski hâline getirebilir. Bazen birkaç kez basmak gerekebilir. Lütfen metni kontrol et."
 "Should I save it under another name?" = "Başka bir adla kaydedeyim mi?"
 "Which name should I use?" = "Hangi adı kullanayım?"
 "Where should I save it instead?" = "Bunun yerine nereye kaydedeyim?"

@@ -355,6 +355,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanje je prekinuto i tekst više nije kao prije. Ctrl+Z možda će ga vratiti. Ponekad treba pritisnuti tipke nekoliko puta. Provjeri tekst, molim te."
 "Should I save it under another name?" = "Da to spremim pod drugim imenom?"
 "Which name should I use?" = "Koje ime da upotrijebim?"
 "Where should I save it instead?" = "Gdje da to umjesto toga spremim?"

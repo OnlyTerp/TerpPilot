@@ -319,6 +319,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Písanie sa prerušilo a text už nie je ako predtým. Ctrl+Z ho možno obnoví. Niekedy treba klávesy stlačiť viackrát. Skontroluj, prosím, text."
 "Should I save it under another name?" = "Mám to uložiť pod iným menom?"
 "Which name should I use?" = "Aké meno mám použiť?"
 "Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"

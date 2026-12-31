@@ -313,6 +313,7 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "leave the call" = ["(离开|退出|離開)(通话|通話|会议|會議)", "挂断電話", "挂断通话", "挂断通話", "掛斷电话", "掛斷通话", "掛斷通話"]
 
 [zh.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "我在写入过程中停了下来，文字已经和原来不一样了。按 Ctrl+Z 或许能恢复原文，有时需要按好几次。请检查一下文字。"
 "Should I save it under another name?" = "要用别的名字保存吗？"
 "Which name should I use?" = "用哪个名字？"
 "Where should I save it instead?" = "那要保存到哪里？"

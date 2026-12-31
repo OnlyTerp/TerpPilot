@@ -296,6 +296,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Saya berhenti saat menulis dan teksnya tidak lagi seperti semula. Ctrl+Z mungkin bisa mengembalikannya. Terkadang tombolnya perlu ditekan beberapa kali. Tolong periksa teksnya."
 "Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
 "Which name should I use?" = "Nama apa yang harus saya pakai?"
 "Where should I save it instead?" = "Di mana saya harus menyimpannya?"

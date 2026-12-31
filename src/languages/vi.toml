@@ -291,6 +291,7 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Tôi đã dừng giữa lúc viết và văn bản không còn như trước. Nhấn Ctrl+Z có thể khôi phục văn bản. Đôi khi bạn phải nhấn vài lần. Vui lòng kiểm tra lại văn bản."
 "Should I save it under another name?" = "Lưu dưới tên khác nhé?"
 "Which name should I use?" = "Dùng tên nào?"
 "Where should I save it instead?" = "Lưu ở đâu thay vào đó?"

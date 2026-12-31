@@ -461,6 +461,7 @@ snooze = ["(отложи|отложите|отложить) [будильник|
 "leave the call" = ["(покинь|выйди из) (звонок|звонка|встречу|встречи)"]
 
 [ru.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Ввод прерван, и текст уже не такой, как был. Возможно, Ctrl+Z вернёт его в прежний вид. Иногда нужно нажать несколько раз. Пожалуйста, проверьте текст."
 "Should I save it under another name?" = "Сохранить под другим именем?"
 "Which name should I use?" = "Какое имя использовать?"
 "Where should I save it instead?" = "Куда сохранить вместо этого?"

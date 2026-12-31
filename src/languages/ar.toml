@@ -404,6 +404,7 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "leave the call" = ["(غادر|اخرج من|اترك) (المكالمة|الاجتماع)"]
 
 [ar.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "توقفت أثناء الكتابة، ولم يعد النص كما كان. قد يعيده الضغط على Ctrl+Z، وقد تحتاج إلى الضغط عدة مرات. يُرجى التحقق من النص."
 "Should I save it under another name?" = "هل أحفظه باسم آخر؟"
 "Which name should I use?" = "أي اسم أستخدم؟"
 "Where should I save it instead?" = "أين أحفظه بدلًا من ذلك؟"

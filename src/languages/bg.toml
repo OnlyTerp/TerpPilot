@@ -490,6 +490,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "leave the call" = ["(напусни|излез от) (разговора|срещата|обаждането)"]
 
 [bg.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Спрях да пиша и текстът вече не е както преди. Ctrl+Z може да го възстанови. Понякога трябва да натиснеш клавишите няколко пъти. Моля, провери текста."
 "Should I save it under another name?" = "Да го запазя ли под друго име?"
 "Which name should I use?" = "Кое име да използвам?"
 "Where should I save it instead?" = "Къде да го запазя вместо това?"

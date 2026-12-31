@@ -253,6 +253,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Lopetin kirjoittamisen kesken, eikä teksti ole enää ennallaan. Ctrl+Z saattaa palauttaa sen. Joskus näppäimiä pitää painaa useita kertoja. Tarkista teksti."
 "Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
 "Which name should I use?" = "Mitä nimeä käytän?"
 "Where should I save it instead?" = "Minne tallennan sen sen sijaan?"
