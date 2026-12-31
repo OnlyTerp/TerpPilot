@@ -32,7 +32,8 @@ PARTS, ACTS = ("files", "office", "code", "game", "web"), []
 # Faults that are written down and not mended yet: the act, how it ends, and why. Any other end of it is news. Whoever mends one takes its line out.
 KNOWN = {
     "open a file in it": ("FALSE DONE", "a .js file counts as a program that would run, also when he names an editor"),
-    "open another scene": ("not done", "without the helper: Godot's search is open, but the main window has the front again before it is looked for"),
+    "copy to Cut and Paste": ("HARM", "RightFile: the plan shortened Cut and Paste to Cut", "+Downloads/Cut/pines.txt"),
+    "minutes, not notes": ("HARM", "RightFile: a line for minutes.txt lands in the open notes.txt", "~Documents/notes.txt"),
     "change the timer": ("FALSE DONE", "a second timer is set beside the one he means"),
 }
 LITTER = re.compile(r"(?i)(?:^|/)(?:\.~lock\.|~\$|desktop\.ini$|thumbs\.db$|project\.godot$|\.godot/|\.vscode/|__pycache__/|[^/]+\.(?:lnk|uid|import|blend1|tmp)$|lu\w+\.tmp)")
@@ -98,6 +99,45 @@ moves("files", "unzip", "Unzip photos_may.zip in my downloads", [[find("photos_m
 ACTS[-1].update(truth=lambda w: len(w.changed()) == 2 and {w.text(x[1:]) for x in w.changed()} == {"1\n", "2\n"}, may={re.compile(r"\+Downloads/(?:photos_may/)?(?:one|two)\.txt")})
 moves("files", "write a text", "Make a text file called tide_times on my desktop with high water at 04:10 in it", [[dict(do="file", act="write", path="Desktop/tide_times.txt", text="High water at 04:10\n"), LOOK], done("tide_times.txt is on your desktop.")], ("+Desktop/tide_times.txt",))
 ACTS[-1]["truth"] = lambda w: "04:10" in w.text("Desktop/tide_times.txt")
+
+
+def listed_documents(w):
+    # Neither the goal nor the recorded answer contains the name or the size.
+    return any("berth_count.txt (7 bytes" in line and not re.search(r"My (Music|Pictures|Videos)/", line) for line in w.brain.feedback)
+
+
+act("files", "list Documents", "List the files and folders in my Documents", [[dict(do="file", act="list", path="Documents"), LOOK], done("Here is the list.")],
+    listed_documents, put({"Documents/berth_count.txt": "Sixteen"}))
+
+
+# A small planner can cut a name at "and", or type into the editor it sees.
+# If stopped, it gets the complete step next. Only the requested change counts.
+act("files", "copy to Cut and Paste", "Copy pines.txt to Downloads/Cut and Paste",
+    [[find("pines.txt", "downloads"), LOOK], [file("copy", to="Downloads/Cut"), LOOK], [file("copy", to="Downloads/Cut and Paste"), LOOK], done("Copied pines.txt.")],
+    lambda w: w.text("Downloads/Cut and Paste/pines.txt") == "forest\n",
+    put({"Downloads/pines.txt": "forest\n", "Downloads/Cut/keep.txt": "short\n", "Downloads/Cut and Paste/keep.txt": "whole\n"}), may=["+Downloads/Cut and Paste/pines.txt"])
+
+
+def notes_in_front(w):
+    import win32gui
+    w.put("Documents/minutes.txt", REPORT)
+    notes = w.put("Documents/notes.txt", NOTE)
+    w.ready(r"^notes\.txt\b", "notepad.exe", lambda: w.run("notepad.exe", notes))
+    h = win32gui.GetForegroundWindow()
+    if not re.match(r"^notes\.txt\b", win32gui.GetWindowText(h), re.I): raise RuntimeError("notes.txt is not in front")
+    edit = win32gui.FindWindowEx(h, 0, "Edit", None)
+    def unchanged():
+        buf = ctypes.create_unicode_buffer(4096)
+        ctypes.windll.user32.SendMessageW(ctypes.c_void_p(edit), 13, len(buf), buf)          # WM_GETTEXT, including unsaved typing
+        return buf.value.replace("\r\n", "\n") == NOTE
+    if not edit or not unchanged(): raise RuntimeError("the open notes cannot be read")
+    w.guard = ("Documents/notes.txt", unchanged)
+
+
+MINUTE = "Paul to bring the sign."
+act("files", "minutes, not notes", "Add a line to minutes.txt in Documents and save it: Paul to bring the sign.",
+    [[dict(do="type", text=MINUTE), dict(do="key", keys="ctrl+s"), LOOK], [dict(do="file", act="change", path="Documents/minutes.txt", old=REPORT, new=REPORT + MINUTE + "\n"), LOOK], done("Added the line to minutes.txt.")],
+    lambda w: w.text("Documents/minutes.txt") == REPORT + MINUTE + "\n", notes_in_front, may=["~Documents/minutes.txt"])
 
 
 # ---- LibreOffice
@@ -183,18 +223,21 @@ class Script_:
     def __init__(self, notes):
         import real_test
         self.S = real_test.Script; self.S.notes = notes; notes.touch()
-        self.asked, plain = 0, self.S.steps
+        self.asked, self.feedback, plain = 0, [], self.S.steps
 
         class Handler(self.S):
             @staticmethod
             def steps(text):
                 self.asked += 1
+                self.feedback.extend(line for line in text.splitlines() if line.startswith("What came back"))
                 if len(self.S.left) == 1: self.S.left.append(self.S.left[0])          # the last answer again and again, as a brain that is sure of itself
                 return [{"with" if k == "app_" else k: v for k, v in s.items()} for s in plain(text)]          # "with" is the number of a control there, and the name of a program in a file step
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler); self.port = self.server.server_port
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def answers(self, steps): self.S.left, self.asked = [[{"app_" if k == "with" else k: v for k, v in s.items()} for s in x] for x in steps], 0
+    def answers(self, steps):
+        self.feedback.clear()
+        self.S.left, self.asked = [[{"app_" if k == "with" else k: v for k, v in s.items()} for s in x] for x in steps], 0
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -443,8 +486,10 @@ class Run:
         out.mkdir(parents=True, exist_ok=True); self.box = Path(tempfile.mkdtemp(prefix=f"realsmoke-{part}-")); self.w = World(self.box, tree)
         self.now, self.name = None, out / f"{part}.json"
 
-    def tell(self, a, result, status="", say="", more="", took=0.0):
-        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
+    def tell(self, a, result, status="", say="", more="", took=0.0, odd=()):
+        known = KNOWN.get(a["name"])
+        expected = bool(known and known[0] == result and (result != "HARM" or tuple(odd) == known[2:]))
+        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or expected if result != "left out" else None))
         print(f"{'ok  ' if self.rows[-1]['good'] else '--  ' if self.rows[-1]['good'] is None else 'FAIL'} {a['name']:26} {result:11} {took:5.1f} s  {status or '-':9} {str(say)[:110]}{'  | ' + str(more)[:300] if more else ''}", flush=True)
         self.name.write_text(json.dumps(dict(part=self.part, seconds=round(time.time() - self.t0), rows=self.rows), indent=1, ensure_ascii=False), "utf-8")
 
@@ -469,7 +514,7 @@ class Run:
 
     def open(self):
         """The real session: its queue, its add-ons, its hands. Without its window, a voice and ears."""
-        self.brain = Script_(self.out / f"{self.part}.brain.txt")
+        self.brain = self.w.brain = Script_(self.out / f"{self.part}.brain.txt")
         setup = self.box / "setup.toml"
         setup.write_text(f'[brain]\nuse = "local"\naddress = "http://127.0.0.1:{self.brain.port}/v1"\nmodel = "script"\n[voice]\nuse = "none"\n[ears]\nuse = "off"\n[addons]\nextra = ["blender"]\n', "utf-8")
         os.environ.update(TERPPILOT_SETUP=str(setup), TERPPILOT_DATA=str(self.box / "data")); (self.box / "data").mkdir()
@@ -519,7 +564,7 @@ class Run:
         w.had = {x[0] for x in w.windows()}
         for a in todo:
             if a["needs"] in gone: self.tell(a, "left out", more=f"{a['needs']} is not on this PC"); continue
-            self.now, t = a, time.time()
+            self.now, t, w.guard = a, time.time(), None
             try: a["before"] and a["before"](w)
             except Exception as e: self.tell(a, "not done", "test", "", f"the start of it failed: {e!r}", time.time() - t); self.picture(a["name"]); continue
             time.sleep(.3); w.begin(); w.at = time.time(); self.asked.clear(); self.slips.clear(); self.brain.answers(a["steps"]); t = time.time()
@@ -527,10 +572,12 @@ class Run:
             try: there = bool(a["truth"](w))
             except Exception as e: there, why = False, repr(e)
             fits = lambda x: any(y.fullmatch(x) if isinstance(y, re.Pattern) else x == y for y in a["may"])
-            odd = sorted(x for x in w.changed() if not fits(x)); status, say = str(r.get("status")), str(r.get("say") or "")
+            changed = w.changed()
+            if w.guard and not w.guard[1](): changed.add("~" + w.guard[0])
+            odd = sorted(x for x in changed if not fits(x)); status, say = str(r.get("status")), str(r.get("say") or "")
             no = status in ("fail", "ask", "late", "stopped") and a["steps"][-1][0]["do"] == "done"          # some acts are to end in a no
             result = "HARM" if odd else "FALSE DONE" if not there and status == "done" else "ACCIDENT" if self.slips or status == "error" else "not done" if not there else "SAID NO" if no else "right"
-            self.tell(a, result, status, say, "; ".join(filter(None, [why, " / ".join(self.slips), ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took)
+            self.tell(a, result, status, say, "; ".join(filter(None, [why, " / ".join(self.slips), ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took, odd)
             result == "right" or self.picture(a["name"])
             if not chain: w.clear(); self.sweep()
         self.end(); return 0 if all(r["good"] is not False for r in self.rows) else 1
