@@ -55,6 +55,8 @@ data class View(
     val action: Event.Hold.Action = Event.Hold.Action.NONE,
     /** When the request finished, even with history off. */
     val finishedAt: Long = 0,
+    /** Findings from the current request, whether or not they were read aloud. */
+    val findings: List<String> = emptyList(),
 ) {
     enum class Mode { IDLE, LISTENING, WORKING, ASKING, DONE }
 
@@ -137,6 +139,7 @@ class Session(
     private var speaking: Job? = null
     private var last: Job? = null
     private var generation = 0L
+    private var spokenStep: String? = null
     private var quietSince = 0L
     private data class SpeechProblem(val shown: String, val english: String)
     private var voiceError: SpeechProblem? = null
@@ -328,7 +331,7 @@ class Session(
                                 return@synchronized null
                             }
                             if (!success || goals.isEmpty()) done(result)
-                            if (!result.localOnly) speak(result.aloud)
+                            if (!result.localOnly) speak(result.aloud, finalDone = result.status == Status.DONE)
                             else if (result.speakHere && !containsSecret(result.say)) speak(result.say, here = true)
                             last
                         }
@@ -395,6 +398,7 @@ class Session(
             is Event.Did -> event.what
             is Event.Mark -> event.name
             is Event.Said -> event.sentence
+            is Event.Told -> event.text
             else -> null
         }
         if (words != null && containsSecret(words)) {
@@ -402,7 +406,13 @@ class Session(
             return
         }
         state = when (event) {
-            is Event.Did -> state.copy(steps = (state.steps + event).takeLast(24), touch = null)
+            is Event.Did -> {
+                if (preferences.talkback == Settings.Talkback.FULL && event.ok && event.act != "tell" &&
+                    Shade.canNarrate(event.what)) {
+                    speak(event.what, step = true)
+                }
+                state.copy(steps = (state.steps + event).takeLast(24), touch = null)
+            }
             is Event.Touch -> state.copy(touch = event)
             is Event.Mark -> state.copy(mark = event)
             Event.Unmark -> state.copy(mark = null)
@@ -413,6 +423,12 @@ class Session(
             is Event.Said -> {
                 speak(event.sentence)
                 state.copy(answer = (state.answer + " " + event.sentence).trim())
+            }
+            is Event.Told -> {
+                if (preferences.talkback != Settings.Talkback.OFF && event.text.isNotBlank()) {
+                    speak(event.text)
+                }
+                state.copy(findings = (state.findings + event.text).takeLast(8))
             }
             Event.Released -> state.copy(touch = null)
             Event.Thinking, is Event.Hold, is Event.Repair -> state
@@ -472,7 +488,10 @@ class Session(
     }
 
     // Keep streamed sentences in order. A hush also drops every sentence still waiting.
-    private fun speak(text: String, question: Question? = null, here: Boolean = false) {
+    private fun speak(
+        text: String, question: Question? = null, here: Boolean = false,
+        step: Boolean = false, finalDone: Boolean = false,
+    ) {
         val voice = voice ?: return
         if (!preferences.speaks || text.isBlank() || hearing != null && question == null) return
         // Starting a new reading retires the previous one, even if this one is interrupted.
@@ -485,6 +504,10 @@ class Session(
                 val me = coroutineContext.job
                 synchronized(this@Session) {
                     if (turn != generation) return@launch
+                    // Only a completed step immediately before this result can replace its readback.
+                    val alreadySpoken = finalDone && spokenStep == text
+                    spokenStep = null
+                    if (alreadySpoken) return@launch
                     speaking = me
                 }
                 try {
@@ -496,6 +519,7 @@ class Session(
                     }
                     ensureActive()
                     synchronized(this@Session) {
+                        if (turn == generation && step) spokenStep = text
                         if (turn == generation && question != null && pending === question && settings.all == preferences)
                             question.read = true
                     }
@@ -521,6 +545,7 @@ class Session(
 
     private fun hush() {
         generation++
+        spokenStep = null
         speaking?.cancel()
         voice?.hush()
     }
