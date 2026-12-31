@@ -472,10 +472,6 @@ SENT_CLOCK = r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d ?[AP]M|(?:[01]?\d|2[0-3]):[0-5]\d)"
 GMAIL_SENT = re.compile(rf"To: (.+?) , (.*?), ({SENT_CLOCK}),(?: (.*))?", re.I)
 
 
-# What the page says while it is not out yet
-SENDING = re.compile(r"(?i)(?:sending|wird gesendet|senden …|envoi en cours|enviando|invio in corso|verzenden)\b")
-
-
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
     if not label.startswith('To: '):
@@ -1190,12 +1186,8 @@ class Mailweb:
         with ticket.pressing(button) as below:
             window.click(below)
             left = lambda w: base(w.url) == here and not self.editor(w)
-            gone = self.wait(window, left, 10)
+            self.wait(window, left, 10)
             self.among_sent(window, sent, before, ticket, body)         # a draft that is closed proves nothing, and neither does one that is still open or a word of the page
-            if not ticket.proven and not gone and not self.wait(window, left, 2):
-                now = window.steady()
-                if self.draft(now) == draft and not any(r["web"] and SENDING.match(r["label"] or "") for r in now.body):
-                    raise sentproof.NotSent("I pressed Send, and the draft is still open and not among the sent mails. Look at it before trying again.")
         self.ours = self.enclosed = None
         undo.note(self.host, "mail", "the email from the open draft is sent and cannot be taken back.")
         return self.gone(who, "Sent to the recipients in the open draft.")

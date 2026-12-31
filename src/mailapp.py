@@ -1094,7 +1094,7 @@ class Bird(Program):
 
     def dispatch(self, look, size=0):
         """Presses Send and waits for what comes of it. look: finds this very mail in Sent or in the Outbox. size: bytes of its files.
-        Three ends: it lies there, and its number is given back; it certainly did not go out (NotSent): Thunderbird lets him press Send again, and it lies nowhere; or nobody can tell (Unsettled), and then nothing is sent once more."""
+        Three ends: it lies there, and its number is given back; it did not go out (NotSent): Thunderbird says so, and it lies nowhere; or nobody can tell (Unsettled), and then nothing is sent once more."""
         x, root = self.writing()
         button = self.part(root, "button-send")
         self.push_aside(button)                 # it only comes back once a question of Thunderbird's own is answered
@@ -1117,9 +1117,10 @@ class Bird(Program):
                 if now - free > (2 if asks else 4):
                     if got := self.until(look, 3):
                         return got
-                    if asks:                    # its text is told now, and the draft takes nothing while the message stands before it
-                        self.push_aside(choice[0])
-                    raise sentproof.NotSent("Thunderbird did not send it" + (f': "{agenda.title(said, 160)}"' if said else "") + ". The draft is still open", refused=bool(asks))
+                    if not asks:
+                        raise settled.Unsettled("unproven", sentproof.PRESSED + " The draft is still open.")
+                    self.push_aside(choice[0])  # its text is told now, and the draft takes nothing while the message stands before it
+                    raise sentproof.NotSent(f'Thunderbird did not send it: "{agenda.title(said, 160)}". The draft is still open')
             elif now - closed > 20:
                 break
             time.sleep(.25)

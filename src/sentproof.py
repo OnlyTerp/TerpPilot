@@ -41,11 +41,7 @@ class Result:
 
 
 class NotSent(Trouble):
-    """Send was pressed and it did not go out: the draft is still there, and nothing of it lies in Sent or in the Outbox.
-    refused: the program itself said so. Without that the next card for the same mail warns that this one may still arrive."""
-    def __init__(self, text, refused=False):
-        super().__init__(text)
-        self.refused = refused
+    """Send was pressed and it did not go out: the program itself says so, the draft is still there, and nothing of it lies in Sent or in the Outbox. A draft that is only still open is no such word."""
 
 
 class _Bound(dict):
@@ -311,10 +307,9 @@ class Ticket:
         self.proven, self.pending = False, ''
         try:
             yield control
-        except NotSent as e:
-            if e.refused:
-                with book(self.host.data) as (db, _):
-                    db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
+        except NotSent:
+            with book(self.host.data) as (db, _):
+                db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
             raise
         except settled.Unsettled:               # it says more than we could
             raise
