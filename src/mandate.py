@@ -241,6 +241,9 @@ def orders(said):
         for part in hisorder.CUT.split(sentence):
             for clause in CUT.split(part) if tongue.code in ("fr", "it", "pt") or FRENCH.search(part) else re.split(r"\s*\b(?:so that|so|while|dabei|damit|para que)\b\s*", part):
                 clause = " ".join(clause.split())
+                if m := UNWANTED.match(clause):     # "I didn't want that": take it back. "I don't want it closed": nothing
+                    kinds, some = kinds | ({"undo"} if m[1] else set()), some or bool(m[1])
+                    continue
                 lead = hisorder.POLITE.match(clause) or POLITE.match(clause)
                 now = clause[lead.end():].strip() if lead else clause
                 if again := POLITE.match(now):
@@ -285,6 +288,7 @@ SHOWS = re.compile(r"\b(?:extensions?|endings|hidden (?:files|folders)|desktop i
 LOOKS_LIKE = re.compile(r"(?:do (?:it|this|that|these|those|the|a|an|my|all|both|one|another|\w+ing)|have (?:it|them|this|that|the|codex|claude|an?|my|somebody|someone|\w+ \w+ (?:it|this|that|the))|what (?:i|we) (?:want|need|mean|meant)|would you)\b(?! \w+ (?:have|has)\b)")
 IF = re.compile(r"(?:(?:if|when|once|as soon as|falls|wenn|sobald|si|se|quand|quando|cuando|d\u00e8s que|appena)\b (?:(?:yes|so|not|no|ja|nicht|nein|s\u00ed|oui|non|s\u00ec|sim|n\u00e3o)\b|(?:it|that|this|they|the \w+|es|das|die \w+|der \w+|est[ae]|c'|il|elle|tutto|\u00e9|\u00e8)\b ?(?:\w*n't|\w+)(?: (?:not|nicht|pas|green|red|fine|ok|okay|good|clean|done|ready|off|on|gr\u00fcn|gut|fertig|verde|listo|bien|vert|pr\u00eat|pronto))?)\b[ ,:]*(?:then|dann|entonces|alors|allora|ent\u00e3o)?)[ ,]*")
 WRONG = re.compile(r"(?:no|not|nein|nicht|non|pas|n\u00e3o)\b,? (?:that|this|those|these|the (?:other|first|second|last)|like that|das|die|den|der|so|es[ae]|est[ae]|as\u00ed|celui|celle|\u00e7a|quello|quella|cos\u00ec|ess[ae]|assim)\b(?: \w+){0,2}$")
+UNWANTED = re.compile(r"(?:i |we )(?:really |still )?(?:(?:did not|didn'?t) (?:want|mean|ask for|need) (that|this|it|these|those)\W*$|(?:do not|don'?t|did not|didn'?t|never|no longer) (?:want|need|wish)\b)")
 LOUDER = re.compile(r"\bplus (?=(?:fort|bas|haut|doucement|sombre|clair|grand|petit|vite|lent)\b)")
 BIDS = re.compile(r"(?:should(?:n't)? (?:the|my|these|those|all|his|her|their) (?:\w+ ){1,4}?be|(?:can|could|would|will|won't|can't|couldn't|wouldn't|shall|might|should|shouldn't) (?:you|we|this|that|it|there be)|can i (?:get|have)|why (?:not|don't (?:you|we)|aren't you|isn't (?:this|it))|(?:how|what) about|what if (?:you|we|it|this)|any chance (?:you|of|to)?|way to|"
                   r"(?:possible|ok|okay|alright|fine) (?:to|if (?:you|we))|mind|you (?:able|going|gonna|willing|ready) (?:to)?|ask(?:ed)? you to|want you to|please|let's)\b(?: (?:can|could|would|to|please|just|maybe|also|have|get|be))*[ ,]*")
