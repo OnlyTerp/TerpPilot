@@ -555,7 +555,7 @@ class Sending(Case):
         item = Fake(Recipients=People([person("Ada", "ada@work.example", 1)] + [person("Old Boss", "boss@rival.example", 3)] * blind), Body="Here is the plan.", Subject="Plan", Attachments=[], SendUsingAccount=account)
         item.Send = lambda: sent.append(item.Subject)
         p = mailapp.Classic(self.web(lambda: during(item)))
-        p.web.app, p.host.data = Fake(bird=None), self.home
+        p.web.app, p.web.enclosed, p.host.data = Fake(bird=None), None, self.home
         p.writing, p.each, p.address, p.ours = lambda: item, list, lambda entry, address: address, item.Body
         p.arrival = lambda draft: lambda: "entry-1" if sent == [draft[1]] else ""
         return tried(p.send, dict(do="mail", act="send")), sent
