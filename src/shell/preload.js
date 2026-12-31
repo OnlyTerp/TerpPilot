@@ -7,11 +7,11 @@ ipcRenderer.on('look', (_, ms) => { clearTimeout(nextLook); if (ms) nextLook = s
 const plain = b => b && { x: +b.x, y: +b.y, w: +b.w, h: +b.h }
 
 contextBridge.exposeInMainWorld('shell', {
-  size: (w, h) => tell('size', { w: +w, h: +h }),               // only for a page without data-solid
+  size: (w, h) => tell('size', { w: +w, h: +h }),               // a page without data-solid, and the board
   grow: z => tell('grow', +z),                                  // how much bigger than usual the page draws itself, 1 to 2: its window gets the room
   solid: v => tell('solid', v === null ? null : !!v),           // force it: true, false, or null for the usual hit test
   avoid: box => tell('avoid', plain(box)),                      // physical pixels; nothing = go back
-  typing: on => ipcRenderer.invoke('typing', !!on),             // true before a text box is used, false after it
+  typing: on => ipcRenderer.invoke('typing', !!on),             // true before a text box is used, false after it. The bar and the board
   show: () => tell('show'), hide: () => tell('hide'),           // a drawing window, or the panel
   room: on => tell('room', !!on),                               // a drawing window with captions: it is told {do:'room', below, bar} whenever that changes
   front: () => tell('front'),                                   // over other windows that are always on top

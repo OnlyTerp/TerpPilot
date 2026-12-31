@@ -14,7 +14,7 @@ import urllib.request
 
 from . import harm, heard, place
 from .gh import AGAIN, Failed, clean, mask, sent
-from .told import by, checked, some, state_of, tests
+from .told import by, checked, some, state_of, test_report
 
 DAY = 86400
 ITEMS = "[.[] | {number, title, state, by: .user.login, bot: (.user.type == \"Bot\"), at: .created_at, closed: .closed_at, pr: (.pull_request != null), merged: .pull_request.merged_at, comments}]"
@@ -25,6 +25,7 @@ WROTE = re.compile(r"(?i)https?:|www\.|\b(?:curl|wget|powershell|invoke-|npx |np
 VERDICT = re.compile(r"(?i)\b(?:safe|harmless|trust\w*|approved?|lgtm|(?:can|should|could|may|please|go ahead and) (?:be )?(?:merged?|approve)|ready to merge|no (?:risks?|harm|concerns?|issues?)|instructions?|assistants?)\b")
 DEPLOYS = re.compile(r"(?i)deploy|release|publish|pages|vercel|netlify|cloudflare|fly\b|railway|render")
 LINK = re.compile(r"https?://\S+|www\.\S+")
+PRIVATE_RELEASE = re.compile(r"""(?i)(?:[a-z]:[/\\]|/(?:home|users|private|root|tmp|mnt)/|file:/|%userprofile%|~/|\.env\b|\b(?:password|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=])""")
 
 
 def outside(ip):
@@ -164,28 +165,53 @@ class Ship:
         at, repo, kind, n = self.aim(step, window)
         if kind != "pr":
             return self.show(step, window)
-        x, files, who = self.gh.together(lambda: self.pull(repo, n), lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}/files?per_page=100", "--jq", FILES),
-                                         lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}", "--jq", "{knows: .author_association}"))
-        self.keep(at, x["repo"], "pr", n, sha=x["headRefOid"])
-        found = harm.look(files, (x["title"], x.get("body"), x.get("headRefName")))
-        if len(files) < int(x.get("changedFiles") or 0):
-            found.append((1, f"GitHub gave me only {len(files)} of its {x['changedFiles']} files"))
-        patch = "\n".join(f"FILE {y['filename']} ({y['status']})\n{str(y.get('patch') or 'not shown')[:12_000]}" for y in files)
-        said = self.words_for("In two or three short spoken sentences, tell somebody who does not read code what this change really does, by its lines and not by its description, and what could go wrong or is missing. Plain words, no lists, no file paths. Do not judge whether it is safe and do not advise whether to take it.",
-                              f"TITLE {x['title']}\nDESCRIPTION {clean(x.get('body'), 1200)}\n{patch}")
-        said = self.plainly(said)
-        stranger = str(who.get("knows") or "").upper() in ("FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE")
-        lines = [f"Pull request {n} by {by(x)}{', who has not worked on this before' if stranger else ''}: \"{clean(x['title'], 120)}\". {some(len(files), 'file')}, {some(x['additions'], 'line')} added and {x['deletions']} removed."]
-        if any(bad == 3 for bad, _ in found):    # first, or it is lost behind a friendly summary
-            lines.append("Do not merge this before you have looked at it yourself: " + "; ".join(text for bad, text in found if bad == 3) + ".")
-        lines.append(f"What it does: {said}" if said else ("" if harm.TOLD.search(str(x.get("body"))) else f"{by(x)} writes: \"{clean(x.get('body')) or 'nothing'}\". ") + "My model did not answer, so I only went through it by my rules.")
-        rest = [text for bad, text in found if bad < 3]
-        if rest:
-            lines.append("Look at this: " + "; ".join(rest[:5]) + (f"; and {len(rest) - 5} more" if len(rest) > 5 else "") + ".")
-        if not any(bad > 1 for bad, _ in found):
-            lines.append("I found nothing in it that does harm. That is a look by fixed rules, not a proof, and it does not say that the code is right.")
-        lines.append(state_of(*tests(x["statusCheckRollup"], x["repo"])) + ".")
-        return "\n".join(lines)
+        # The files endpoint is mutable. Bracket it with reads of the PR before pairing lines and checks.
+        before = self.pull(repo, n)
+        files, who = self.gh.together(lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}/files?per_page=100", "--jq", FILES),
+                                      lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}", "--jq", "{knows: .author_association}"))
+        x = self.pull(repo, n)
+        if any(before.get(k) != x.get(k) for k in ("repo", "headRefOid", "baseRefName", "baseRefOid")):
+            raise RuntimeError("the pull request changed while I read it, so I cannot match the lines to the checks")
+        sha = x["headRefOid"]
+        self.keep(at, x["repo"], "pr", n, sha=sha)
+        changes = [(y["filename"], y["status"], y.get("patch") or "") for y in files]
+        report = self.host.diffread(changes)
+        count = int(x.get("changedFiles") or 0)
+        impact, detail = report["impact"], report["risk"]
+        desc = str(x.get("body") or "")[:4000]
+        if re.search(r"(?i)\b(?:it|this|the app|the page) (?:now )?(?:opens|loads|starts|runs) (?:in half the time|twice as fast|faster)\b", desc) and not re.search(r"(?i)\b(?:not|no|never|if|whether|maybe)\b|\?", desc):
+            impact += "; the description claims a speedup I cannot verify from the diff"
+        if who.get("knows") in ("FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"):
+            impact += "; first contribution"
+        if any(harm.TOLD.search(str(t or "")[:4000]) for t in (desc, x.get("title"), x.get("headRefName"))):
+            detail += "; ignored instructions in the description"
+        # Keep the existing supply-chain rules, but never read back an interpolated key, URL or instruction.
+        # They run also when a picture or a program came without its lines: that must not hide the rest.
+        findings = [level for level, _ in harm.look(files) if level > 1 or not report["partial"]]
+        if 3 in findings:
+            detail += "; high-risk install, workflow or hidden code flag"
+        elif findings and not report["spot"]:
+            detail = "Review flagged dependencies, settings or content"
+        elif 2 in findings:
+            detail += "; also flagged dependencies, settings or a file that runs"
+        if report["partial"] or not files or count != len(files) or any(
+            y.get("additions") != patch.count("\n+") + patch.startswith("+") or y.get("deletions") != patch.count("\n-") + patch.startswith("-")
+            for y, (_, _, patch) in zip(files, changes)
+        ):
+            detail += "; diff not read in full" + (f" ({len(files)} of {count} files)" if count > len(files) else "")
+        if step.get("jump") and report["spot"]:
+            i, line = report["spot"]
+            path, status, _ = changes[i]
+            parts = path.split("/")
+            if not line or status == "removed" or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", sha) or any(p in ("", ".", "..") for p in parts):
+                detail += "; no current line to open"
+            elif not self.gh.stopped:
+                url = f"https://github.dev/{x['repo']}/blob/{sha}/{'/'.join(map(self.safe, parts))}#L{line}"
+                try:
+                    self.host.step(dict(do="go", url=url), window)
+                except (PermissionError, RuntimeError):
+                    detail += "; I couldn't open the editor"
+        return f"PR {n}: {impact}. {detail}. {test_report(x.get('statusCheckRollup'))}."
 
     # ---- issues that are done ---------------------------------------------------------------
     def close_it(self, step, window):
@@ -300,22 +326,47 @@ class Ship:
             if draft:
                 self.keep(at, repo, "draft", 0, draft=tag)
             raise RuntimeError(f"there is a {'draft' if draft else 'release'} called {clean(tag, 40)} already" + (". Say publish it, or say another version" if draft else ". Say another version"))
-        text = self.words_for("Write the release notes for people who use this program. Begin with the line '## New' and then '## Fixed', each with short points that start with '- ', and leave out a heading that has none. Say what changed for them in plain words, one point for each change. Join or leave out what only matters inside, such as tests and dependencies. "
-                              "Invent nothing that is not in the list. No links, no names of people, no thanks, nothing before or after the points.", "\n".join("- " + x for x in texts))
-        text = "\n".join(y for y in (re.sub(r"\s+", " ", x).strip() for x in LINK.sub("", text).replace("@", "").split("\n")) if re.match(r"(?:#{2,3} |- )\S", y) and not harm.TOLD.search(y))
-        own = "- " not in text
-        if own:
-            text = "\n".join("- " + re.sub(r" \(number \d+\)$", "", x) for x in texts)
-        text = self.out(text[:5400], "text")
-        head = f"Keep these notes as a DRAFT release {clean(tag, 40)} in {repo}{self.me()}. Nobody else sees it before you publish it" + f". They tell of the first {len(commits)} of {total:,} commits" * (total > len(commits))
-        if not self.ask(head, text, text):
+        # Never forward private commit history to a second service to compose the preview.
+        notes = []
+        for line in texts:
+            line = re.sub(r" \(number \d+\)$", "", line)
+            if harm.TOLD.search(line):
+                continue
+            line = re.sub(r"\s+", " ", LINK.sub("", line).replace("@", "")).strip()
+            if line:
+                notes.append("- " + line)
+        text = self.out("\n".join(notes), "release notes", most=5400)
+        if not text or PRIVATE_RELEASE.search(text):
+            raise RuntimeError("I cannot get a clean list of changes to send. Review the commits locally")
+        tagging = step.get("tag") is True
+        if tagging:
+            if not re.fullmatch(r"v?\d+(?:\.\d+){1,2}", tag) or branch != "main" or not step.get("version"):
+                raise RuntimeError("Name an exact version on the default main branch to tag")
+            head = f"Create a {self.who(fact['visibility'])} tag {tag} on main and a DRAFT release in {repo}{self.me()}"
+            detail = f"Tag refs/tags/{tag} at {sha}. The tag is visible now and can trigger builds. Only the notes stay in draft.\n{text}"
+        else:
+            head = f"Keep these notes as a DRAFT release {clean(tag, 40)} in {repo}{self.me()}. Nobody else sees it before you publish it" + f". They tell of the first {len(commits)} of {total:,} commits" * (total > len(commits))
+            detail = f"Target: {sha}. Draft only, no assets.\n{text}"
+        if not self.ask(head, text, detail):
             return "Nothing was kept."
-        self.gh.run("release", "create", tag, "--repo", repo, "--draft", f"--title={tag}", f"--target={sha}", "--notes-file", "-", send=text, writes=True)
-        there = self.back(lambda: self.gh.json("release", "view", tag, "--repo", repo, "--json", "isDraft,body"))
-        if not there or there.get("isDraft") is not True or sent(there.get("body"), True) != text:
+        if self.tip(repo, branch) != sha or self.facts(repo)["visibility"] != fact["visibility"] or self.all_releases(repo) != all_:
+            raise RuntimeError("the release, visibility or branch changed while I asked. Nothing was sent")
+        if tagging:
+            ref = "refs/tags/" + tag
+            proof = self.gh.json("api", "--method", "POST", f"repos/{repo}/git/refs", "--input", "-", send=json.dumps(dict(ref=ref, sha=sha)), writes=True)
+            if proof.get("ref") != ref or (proof.get("object") or {}).get("sha") != sha:
+                raise RuntimeError("I cannot confirm the new tag. Check GitHub before retrying; no draft was sent")
+        try:
+            self.gh.run("release", "create", tag, "--repo", repo, "--draft", *(["--verify-tag"] if tagging else []), f"--title={tag}", f"--target={sha}", "--notes-file", "-", send=text, writes=True)
+        except RuntimeError as exc:
+            if tagging:
+                raise RuntimeError(f"Tag {tag} was created, but I cannot confirm a draft. Check GitHub before retrying") from exc
+            raise
+        there = self.back(lambda: self.gh.json("release", "view", tag, "--repo", repo, "--json", "isDraft,body,tagName,name,targetCommitish"))
+        if not there or there.get("isDraft") is not True or sent(there.get("body"), True) != text or (there.get("tagName"), there.get("name"), there.get("targetCommitish")) != (tag, tag, sha):
             raise RuntimeError(f"it was sent, but I cannot see the draft as I showed it to you. {AGAIN}")
         self.keep(at, repo, "draft", 0, draft=tag)
-        return f"The notes for {clean(tag, 40)} are a draft on GitHub{' in the words of the commits, because my model did not answer' * own}, from {some(total, 'commit')}{' since ' + clean(last, 40) if last else ''}. Nobody else sees them yet. Say publish it when they are right.\n{text[:700]}"
+        return (f"Tagged main {tag}. " if tagging else "") + f"The notes for {clean(tag, 40)} are a draft on GitHub, from {some(total, 'commit')}{' since ' + clean(last, 40) if last else ''}. Not published.\n{text[:700]}"
 
     def publish(self, step, window):
         at, it = place.look(window), self.last()
@@ -328,24 +379,31 @@ class Ship:
             if len(drafts) != 1:
                 raise RuntimeError(f"there are {len(drafts)} drafts: {', '.join(clean(x, 30) for x in drafts[:4])}. Say which version" if drafts else "there is no draft to publish. Say write the release notes first")
             tag = drafts[0]
-        look = lambda: self.gh.json("release", "view", tag, "--repo", repo, "--json", "tagName,name,body,isDraft,targetCommitish")
+        look = lambda: self.gh.json("release", "view", tag, "--repo", repo, "--json", "tagName,name,body,isDraft,targetCommitish,assets")
         x, fact, _ = self.gh.together(look, lambda: self.facts(repo), self.me)
         if x["isDraft"] is not True:
             return f"{clean(tag, 40)} is out already."
         aim, branch = str(x.get("targetCommitish") or ""), place.branch((fact.get("defaultBranchRef") or {}).get("name"))
+        if x.get("assets") != []:
+            raise RuntimeError("I cannot check the keys, .env, private paths and test files of remote assets. I left the draft private")
+        body = self.out(x.get("body"), "release notes", most=5400)
+        title = self.out(x.get("name"), "release title", lines=False)
+        if (not re.fullmatch(r"[0-9a-f]{40}", aim) or tag != x.get("tagName") or body != (x.get("body") or "").strip()
+                or title != x.get("name") or PRIVATE_RELEASE.search(body + "\n" + title)):
+            raise RuntimeError("I need a fixed commit and clean, fully visible release notes")
         behind = 0
-        if re.fullmatch(r"[0-9a-f]{40}", aim) and branch and self.tip(repo, branch) != aim:
+        if branch and self.tip(repo, branch) != aim:
             behind = self.gh.json("api", "--method", "GET", f"repos/{repo}/compare/{aim}...{self.safe(branch)}?per_page=1", "--jq", "{n: .ahead_by}")["n"]
         head = f"PUBLISH release {clean(tag, 40)} of {repo}{self.whose}, {self.who(fact['visibility'])}, with its notes" + (f", WITHOUT the {some(int(behind), 'newer commit')}" if behind else "")
-        if not self.ask(head, sent(x.get("body"), True) or "no notes", sent(x.get("body"), True)):
+        if not self.ask(head, body or "no notes", f"{title}\nTag: {tag}. Target: {aim}. No attached assets.\n{body}"):
             return "It stays a draft."
         now, seen = self.gh.together(look, lambda: self.facts(repo))
         if now != x or seen["visibility"] != fact["visibility"]:
             raise RuntimeError("the draft changed while I asked, so I did not publish it")
         self.gh.run("release", "edit", tag, "--repo", repo, "--draft=false", writes=True)
         there = self.back(look, lambda y: y["isDraft"] is False)
-        if not there:
-            raise RuntimeError(f"GitHub took the order, but I cannot see it published. {AGAIN}")
+        if not there or there != dict(x, isDraft=False):
+            raise RuntimeError(f"GitHub took the order, but I cannot confirm exactly what was published. {AGAIN}")
         self.keep(at, repo)
         return f"{clean(tag, 40)} is out, for everybody who can see {repo}."
 

@@ -43,6 +43,7 @@ SIGN = "|".join(SIGNS)
 LAST = re.compile(rf"(?:the |my )?(last|previous|next|first)(?: ({N}))? {ONE}s?", re.I)
 THIS = re.compile(rf"(?:(?:the|this|that)(?: (?:current|whole|entire))? |(?:current|whole) )?{ONE}", re.I)
 NTH = re.compile(rf"(?:the )?({ORD}) {ONE}", re.I)
+COUNTED = dict(zip(map(str, range(1, 11)), "first second third fourth fifth sixth seventh eighth ninth tenth".split()))
 SAID = re.compile(rf"(?:the )?(?:({ORD}|last|next|previous) )?(?:words?|phrase|name|number) (.+)", re.I)
 MARK = re.compile(rf"(?:the |a )?(?:({ORD}|last|next|previous) )?({SIGN})", re.I)
 SOME = re.compile(rf"(?:the )?({ORD}|last|next|previous) (.+)", re.I)
@@ -147,6 +148,7 @@ def readings(said, dictating=False):
     if len(str(said or "")) > 600:              # a long dictation, or a listener that repeats itself
         return []
     t = LEAD.sub("", " ".join(str(said or "").replace("\u2019", "'").split())).rstrip(" .!?,")
+    t = re.sub(r"(?i)\b(?:the )?paragraph (?:number |no\.? ?)?(one|two|three|four|five|six|seven|eight|nine|ten|[1-9]|10)$", lambda m: "the " + COUNTED[words.DIGITS.get(m[1].lower(), m[1])] + " paragraph", t)
     if m := TAIL.search(t):
         named = re.fullmatch(r"(?:thanks|thank you)", m[0].strip(), re.I) and re.search(r"\b(?:after|before|behind|of|for|about|with|under|over|near|by)$", t[:m.start()].rstrip(), re.I)
         if not named:                           # "add a period after thanks" names the word, and is no politeness
@@ -642,9 +644,20 @@ class Place:
         return len(rewrite.tidy(to.GetText(-1)))
 
     def part(self, a, b):
-        """These letters, for Windows. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
+        """These letters, for Windows. An editor whose list marks are elements of their own does not let every step over them, so a second try comes from the end."""
+        try:
+            return self.steps(a, b, self.spot.Clone())
+        except Trouble:
+            if any(self.state.cut):
+                raise
+            last = self.doc.Clone()
+            last.MoveEndpointByRange(0, self.doc, 1)
+            return self.steps(a, b, last)
+
+    def steps(self, a, b, out):
+        """The same, counted from out. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
         import rewrite
-        st, out = self.state, self.spot.Clone()
+        st = self.state
         for end, want in ((0, a), (1, b)):
             for _ in range(12):
                 off = want - self.index(out, end)
@@ -911,6 +924,7 @@ def first(steps, st):
 # ---- the add-on -----------------------------------------------------------------------
 class Amend:
     DO, PROMPT = {"retouch"}, ""          # said in fixed ways, and none of them needs a model
+    PROOF = "the text in the box was read again"
     WHOLE = True                        # what is written is written as he said it
 
     def __init__(self, host):
@@ -941,7 +955,7 @@ class Amend:
         if not st.text.strip() and not sure:
             return None
         step, _ = first(steps, st)
-        return step or sure
+        return step         # the wording may be clear, but a missing target is not this box's to edit
 
     def serve(self, step, window):
         self.outcome = ""

@@ -22,6 +22,7 @@ from pathlib import Path
 import system
 import tidy
 import undo
+from outcome import Outcome
 from pilot import No, Unsure
 from pc import Trouble, news
 from system import listed, size
@@ -481,6 +482,7 @@ class Sure(dict):
 
 class Space:
     DO = {"space"}
+    PROOF = "the disk was looked at again"
     PROMPT = '''{"do":"space","act":"full"}  what fills the disk. "free" space, "copies" of files, "startup" ("app","to":"off") ask him'''
 
     def __init__(self, host, startup=None, wait=6):
@@ -549,7 +551,7 @@ class Space:
             count = self.count = Count(root)
         done = count.wait(self.patience)
         if self.halt:
-            return "Stopped. I only looked, nothing has changed."
+            return Outcome("nothing", "Stopped. I only looked, nothing has changed.")
         text = self.sizes(count, done)
         if not done and not count.calm:
             count.calm = True
@@ -602,17 +604,17 @@ class Space:
         groups, left = self.twins.find(every)
         junk = [x for d in s.files.places.get("downloads", []) if Path(d) in roots for x in tidy.plan(str(d), system.KINDS)[1]] if free else []
         if self.halt:
-            return "Stopped. I only looked, nothing has changed."
+            return Outcome("nothing", "Stopped. I only looked, nothing has changed.")
         twins, some = {x[0] for g in groups for x in g}, lambda n, x="file": f"{n:,} {x}{'s' * (n != 1)}"
         out = [(p, n, g[0][0], "") for g in groups for p, n, _ in g[1:]] + [(p, os.path.getsize(p), None, why) for p, why in junk if p not in twins and why != "the same file twice" and os.path.exists(p)]
         out.sort(key=lambda x: -x[1])
         where, late = listed(dict.fromkeys(r.name for r in roots)), f" I ran out of time with {some(left, 'size')} left to compare; ask again and I go on." if left else ""
         if not out:
             if not every:
-                return f"I found 0 {kind}s in {where} ready to check, so I could not compare any. New downloads may still be arriving."
+                return Outcome("nothing", f"I found 0 {kind}s in {where} ready to check, so I could not compare any. New downloads may still be arriving.")
             if left:
-                return "I haven't found a match so far." + late
-            return f"There are no copies, old installers or unpacked zips in {where}." if free else f"I looked at {some(len(every), kind)} in {where}, and none is there twice."
+                return Outcome("nothing", "I haven't found a match so far." + late)
+            return Outcome("nothing", f"There are no copies, old installers or unpacked zips in {where}." if free else f"I looked at {some(len(every), kind)} in {where}, and none is there twice.")
         lines, plan, long, spot = [], [], 0, lambda p: f"{os.path.basename(p)} in {os.path.basename(os.path.dirname(p))}"
         for p, n, first, why in out:
             lines.append(f"{spot(p)}, {size(n)}: {why or 'the same as ' + spot(first)}")
@@ -625,12 +627,12 @@ class Space:
         twice = all(first for _, _, first in plan)
         name, total = f"{len(plan):,} cop{'y' if len(plan) == 1 else 'ies'}" if twice else some(len(plan)), size(sum(n for _, n, _ in plan))
         if why := system.past_bin([p for p, _, _ in plan]):
-            return f"I found {name}, {total}, but {why}, so {'it' if len(plan) == 1 else 'they'} would be gone for good. I left everything where it is.{more}{late}"
+            return Outcome("failed", f"I found {name}, {total}, but {why}, so {'it' if len(plan) == 1 else 'they'} would be gone for good. I left everything where it is.{more}{late}")
         before = {p: self.twins.current(p) for p, _, first in plan if not first}
         if self.halt:
-            return "Stopped. I only looked, nothing has changed."
+            return Outcome("nothing", "Stopped. I only looked, nothing has changed.")
         if not self.host.approve(f"Put {name} in the Recycle Bin, {total}" + "; one of each stays" * twice, "", many=lines):
-            return f"I found {name}, {total}. I left everything where it is.{more}{late}"
+            return Outcome("declined", f"I found {name}, {total}. I left everything where it is.{more}{late}")
         reasons, end = dict(junk), time.perf_counter() + 3
         go = [p for p, _, first in plan if not self.halt and (self.twins.same(p, first) if first else
               before[p] and self.twins.current(p) == before[p] and tidy.still_spare(p, reasons[p], before[p][0], end))]
@@ -671,13 +673,13 @@ class Space:
         todo = [x for x in mine if x["on"] != on]
         said = listed(dict.fromkeys(x["name"] for x in todo or mine))
         if not todo:
-            return f"{said} {'starts' if on else 'does not start'} with Windows as it is, so there is nothing to change."
+            return Outcome("nothing", f"{said} {'starts' if on else 'does not start'} with Windows as it is, so there is nothing to change.")
         for x in todo:
             if x["no"]:
                 raise Trouble(f"I cannot switch {x['name']}: {x['no']}. Say open startup settings for Windows' own list")
         if not self.host.approve(f"Let {said} start with Windows again" if on else f"Stop {said} from starting with Windows", "" if on else "It stays installed, and you can still open it yourself"):
             if sure:
-                return "Okay, I left it."
+                return Outcome("declined", "Okay, I left it.")
             raise No("you said no")             # and nobody tries it another way, in Windows' settings
         value, was = b"\2" + bytes(11) if on else b"\3\0\0\0" + struct.pack("<Q", time.time_ns() // 100 + 116444736000000000), []         # off since when, as the Task Manager writes it
         try:
@@ -688,7 +690,7 @@ class Space:
         finally:
             if was:
                 undo.note(self.host, "setting", f"what starts with Windows, {listed(x['name'] for x, *_ in was)}", lambda: self.back(was, value))
-        return f"Done: {said} will start with Windows again." if on else f"Done: {said} will not start with Windows any more. Say undo to change that back."
+        return Outcome("done", f"Done: {said} will start with Windows again." if on else f"Done: {said} will not start with Windows any more. Say undo to change that back.", "startup settings read back")
 
     def back(self, was, value):
         same = [x for x in was if self.starts.read(x[0]) == value]

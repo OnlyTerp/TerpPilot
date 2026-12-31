@@ -2,6 +2,7 @@
 
     python lab/ending_test.py (switches "File name extensions" and puts it back; for a PC of the lab)
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT
 import ctypes as c, os, sys, tempfile, time
 from pathlib import Path

@@ -30,11 +30,14 @@ NAMES = tuple(words.LONGER)
 
 class Unhurried:
     DO, PROMPT = {"patience"}, ""       # said in a few fixed ways, and none of them needs a model
+    PROOF = "the choice is kept"
 
     def __init__(self, host):
         self.host = host
 
     def quick(self, text, window):
+        if m := re.fullmatch(r"(?:set |change )?(?:your |the )?hand speed (?:to )?(careful|normal|fast)", text):
+            return dict(do="patience", act="hands", to=m[1])
         at = NAMES.index(access.wants["patience"])
         if HOW.fullmatch(text):
             return dict(do="patience", act="how")
@@ -49,6 +52,14 @@ class Unhurried:
         return None
 
     def serve(self, step, window=None):
+        if step.get("act") == "hands":
+            speed = step.get("to")
+            if speed not in access.CHOICES["hand_speed"]:
+                raise Trouble("Hand speed can be Careful, Normal or Fast")
+            self.host.push(t="limit", what="hand_speed", to=speed)
+            if access.wants["hand_speed"] != speed:
+                raise Trouble("I could not change my hand speed")
+            return f"Hand speed is {speed.title()}."
         if step.get("act") == "how":
             return dict(usual="I answer as soon as you sound finished. Say give me more time to speak, and I wait longer.", longer="Over a second longer than usual.", longest="Almost three seconds longer than usual, and that is the longest.")[access.wants["patience"]]
         to = step.get("to")
@@ -62,6 +73,8 @@ class Unhurried:
         return SAYS[to]
 
     def told(self, step):
+        if step.get("act") == "hands":
+            return f"Hand speed is {access.wants['hand_speed'].title()}"
         return "Looked at how long I wait" if step.get("act") == "how" else "Changed how long I wait"
 
     def stop(self):

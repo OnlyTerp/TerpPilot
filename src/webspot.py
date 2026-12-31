@@ -5,6 +5,7 @@ import json
 import re
 import urllib.parse
 from collections import deque
+from contextlib import asynccontextmanager
 
 import aiohttp
 
@@ -145,49 +146,58 @@ def error(event):
     return ''
 
 
+@asynccontextmanager
+async def target(port, url, previous=None, tab=None):
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f'http://127.0.0.1:{port}/json/list', allow_redirects=False) as reply:
+                pages = [x for x in await reply.json() if x.get('type') == 'page' and x.get('url') == url]
+            if len(pages) != 1 or not re.fullmatch('[a-zA-Z0-9-]+', pages[0]['id']):
+                raise pc.Trouble('Keep just one copy of that page open in the preview browser')
+            page = pages[0]['id']
+            if (previous and previous['tab'] != page) or (tab and tab != page):
+                raise pc.Trouble('The preview tab changed')
+            async with session.ws_connect(f'ws://127.0.0.1:{port}/devtools/page/{page}', max_msg_size=8_000_000) as socket:
+                yield page, socket
+    except aiohttp.ClientError as e:
+        raise pc.Trouble('I could not read that preview. Check the local browser debugging port and keep the page in front') from e
+
+
 async def read(port, url, name, button, previous, picture, tab, layout):
     errors = deque(maxlen=6)
-    async with aiohttp.ClientSession() as session:
-        async with session.get(f'http://127.0.0.1:{port}/json/list', allow_redirects=False) as reply:
-            pages = [x for x in await reply.json() if x.get('type') == 'page' and x.get('url') == url]
-        if len(pages) != 1 or not re.fullmatch('[a-zA-Z0-9-]+', pages[0]['id']):
-            raise pc.Trouble('Keep just one copy of that page open in the preview browser')
-        page = pages[0]['id']
-        if (previous and previous['tab'] != page) or (tab and tab != page):
-            raise pc.Trouble('The preview tab changed')
-        async with session.ws_connect(f'ws://127.0.0.1:{port}/devtools/page/{page}', max_msg_size=8_000_000) as socket:
-            async def call(method, **params):
-                await socket.send_json(dict(id=1, method=method, params=params))
-                while True:
-                    msg = await socket.receive_json()
-                    if msg.get('id') == 1:
-                        return msg.get('result', {})
-                    if text := error(msg):
-                        errors.append(re.sub(r'\?\S+', '', text[:240]))
-            if tab:
-                active = await call('Runtime.evaluate', expression='document.hasFocus() && location.href', returnByValue=True)
-                if active.get('result', {}).get('value') != url:
-                    raise pc.Trouble('The preview tab changed')
-                return
-            await call('Runtime.enable')
-            await call('Log.enable')
-            args = json.dumps(dict(name=name, button=button, previous=previous, url=url, layout=layout))
-            result = await call('Runtime.evaluate', expression=f'({LOOK})({args})', returnByValue=True, timeout=800)
-            item = result.get('result', {}).get('value')
-            if not item:
-                raise pc.Trouble('Point at one visible item or select its text in the preview, then ask again')
-            await dev_location(call, item, url)
-            item['tab'] = page
-            item['errors'] = list(dict.fromkeys(item['errors'] + list(errors)))[:10]
-            clip = item.pop('clip')
-            if picture and clip and not privacy.secret(item['text']):
-                shot = await call('Page.captureScreenshot', format='png', clip=clip)
-                still = await call('Runtime.evaluate', expression='document.hasFocus() && location.href', returnByValue=True)
-                if still.get('result', {}).get('value') != url:
-                    raise pc.Trouble('The preview changed while I was looking')
-                if shot.get('data'):
-                    picture.write_bytes(base64.b64decode(shot['data']))
-            return item
+    async with target(port, url, previous, tab) as (page, socket):
+        async def call(method, **params):
+            await socket.send_json(dict(id=1, method=method, params=params))
+            while True:
+                msg = await socket.receive_json()
+                if msg.get('id') == 1:
+                    return msg.get('result', {})
+                if text := error(msg):
+                    errors.append(re.sub(r'\?\S+', '', text[:240]))
+        if tab:
+            active = await call('Runtime.evaluate', expression='document.hasFocus() && location.href', returnByValue=True)
+            if active.get('result', {}).get('value') != url:
+                raise pc.Trouble('The preview tab changed')
+            return
+        await call('Runtime.enable')
+        await call('Log.enable')
+        args = json.dumps(dict(name=name, button=button, previous=previous, url=url, layout=layout))
+        result = await call('Runtime.evaluate', expression=f'({LOOK})({args})', returnByValue=True, timeout=800)
+        item = result.get('result', {}).get('value')
+        if not item:
+            raise pc.Trouble('Point at one visible item or select its text in the preview, then ask again')
+        await dev_location(call, item, url)
+        item['tab'] = page
+        item['errors'] = list(dict.fromkeys(item['errors'] + list(errors)))[:10]
+        clip = item.pop('clip')
+        if picture and clip and not privacy.secret(item['text']):
+            shot = await call('Page.captureScreenshot', format='png', clip=clip)
+            still = await call('Runtime.evaluate', expression='document.hasFocus() && location.href', returnByValue=True)
+            if still.get('result', {}).get('value') != url:
+                raise pc.Trouble('The preview changed while I was looking')
+            if shot.get('data'):
+                picture.write_bytes(base64.b64decode(shot['data']))
+        return item
 
 
 def capture(port, url, name='', button=False, *, previous=None, picture=None, tab=None, layout=False):

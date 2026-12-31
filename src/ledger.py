@@ -23,6 +23,7 @@ import door
 import effects
 import privacy
 import proof
+import onejob
 import sent
 import tongue
 import truth
@@ -186,6 +187,8 @@ def words_of(step, row):
         return f"opened {step.get('app')}" if step.get("app") else "went to another " + do
     if do in ("click", "point", "menu", "key"):
         return privacy.scrub(f"pressed {name or 'a control'}")
+    if do == "file":
+        return privacy.scrub(f"{dict(change='changed', write='wrote', copy='copied', run='ran').get(step.get('act'), 'looked into')} {step.get('command') or step.get('path') or ''}")[:160]
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
 
@@ -373,6 +376,7 @@ class Ledger:
 
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
+        self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -418,12 +422,18 @@ class Ledger:
             return None
         return run if Job.of(run) else None
 
+    def joins(self, said):
+        """The job that ended just now, if these words answer our question about it or change something about it."""
+        return self.over.goes_on(said) if self.over and not self.pilot.guest else None
+
     def begin(self, goal, run=None, went=False):
         """went: it only waited for something that he had to do, and is still the same job."""
         old = run or went and self.kept()
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
-        self.job, self.first = self.job or Job(goal), bool(run)
+        self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        if getattr(self.pilot, "past", None):
+            self.pilot.past.connect(self.job.salt)
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
@@ -517,6 +527,10 @@ class Ledger:
 
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
+        wish = getattr(self.pilot, "wishes", None)
+        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+
+    def told_job(self, calls):
         job, first = self.job, self.first
         if not job:
             return ""
@@ -527,15 +541,20 @@ class Ledger:
                 for e in job.live():
                     if e["ok"] and job.stands(e, self.pilot.window, job.mark) is False:
                         e["ok"] = False
-        return job.told(first, calls)
+        if first and self.joined:               # it did not stop: it waited for his answer, or he has thought of something else
+            return onejob.told(self.joined) + job.told(False, calls)
+        fell = self.pilot.fell[-5:] if len(self.pilot.fell) > 1 else ()
+        return job.told(first, calls) + (f"\nTried in this job without success, so take another way: {json.dumps(fell, ensure_ascii=False)}" if fell else "")
 
     # ---- it is over ------------------------------------------------------------------
     def end(self, result):
         """result: what came of it, or None if it broke off."""
         job, self.job, p = self.job, None, self.pilot
+        status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
+        if result and not p.guest and status not in ("waiting", "think"):
+            self.leave(job, status, say)
         if not job:
             return
-        status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
         lost = job.absorb(p.steps)
         if status in ("done", "answer", "waiting", "think"):
             if job.back or job.kept:
@@ -555,9 +574,23 @@ class Ledger:
         finally:
             self.job = None
 
+    def leave(self, job, status, say):
+        """Keeps a job of several parts within reach of his next words."""
+        p = self.pilot
+        goal = p.goal or (job.goal if job else "")
+        if any(isinstance(s, dict) and s.get("do") == "habit" and s.get("act") == "long" for s in p.steps):
+            self.over = None                    # this run only shared the order out. Its parts end by themselves, and one that he stops must not come back with the whole order behind his next words
+            return
+        if not onejob.several(goal) or privacy.secret(goal) or self.shut():
+            return
+        job = job or Job(goal)                  # what needed no model has no job of its own
+        job.absorb(p.steps)
+        job.check(p.window, False)
+        self.over = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
+
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
-        self.job, self.said = None, ""
+        self.job, self.said, self.over, self.joined = None, "", None, None
         if self.last and self.last.get("when", 0) >= since:
             self.last = None
         if h := self.habits():

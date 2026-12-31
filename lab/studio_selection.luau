@@ -86,6 +86,16 @@ end
 function history:GetCanUndo() return self.last ~= nil, self.last end
 function history:GetCanRedo() return self.redo ~= nil, self.redo end
 function history:Undo() self:restore(); self.redo, self.last = self.last, nil end
+local tests = {EditModeActive=true, players={}}
+game.services.StudioTestService = tests
+function tests:ExecuteMultiplayerTestAsync(count, token)
+    assert(self.EditModeActive)
+    self.EditModeActive, self.token, self.players = false, token, table.create(count, true)
+end
+function tests:GetTestArgs() return self.token end
+function game:GetPlayers() return tests.players end
+game.services.Players = game
+local task = {spawn=function(fn) fn() end}
 local workspace = game:GetService('Workspace')
 local function add(class, name)
     local obj = Instance.new(class)
@@ -100,7 +110,7 @@ local function execute(q)
 -- OPERATIONS
 end
 local function edit(q)
-    q.mark, q.selection = 'voice', execute({act='preview'}):sub(4)
+    q.mark, q.selection = 'voice', execute({act='preview',folder=q.folder}):sub(4)
     return execute(q)
 end
 -- ASSERTIONS
@@ -131,6 +141,7 @@ part.Parent, other.Parent, part.Anchored = workspace, workspace, false
 assert(history.commits == 0)
 selection:Set({part,props})
 assert(edit({act='property',key='Material',value='Neon'}) == 'TP:invalid')
+assert(edit({act='move',folder='Props'}) == 'TP:invalid')
 selection:Set({part,other})
 assert(edit({act='property',key='Parent',value=false}) == 'TP:invalid')
 assert(edit({act='property',key='CanQuery',value=false}) == 'TP:collision')
@@ -140,9 +151,20 @@ assert(history.commits == 1 and part.Transparency == .4 and other.Transparency =
 for _, obj in selection:Get() do assert(obj.Material == Enum.Material.Neon and not obj.CanQuery and not obj.CanCollide) end
 assert(execute({act='undo',mark='voice'}) == 'TP:OK')
 assert(part.Transparency == .8 and other.Transparency == .4 and part.CanCollide and other.Material == Enum.Material.Plastic)
+local saved = execute({act='preview',folder='Props'}):sub(4)
+props.Name = 'Old Props'
+local replacement = add('Folder','Props')
+assert(execute({act='move',selection=saved,folder='Props',mark='wrong'}) == 'TP:moved')
+assert(part.Parent == workspace and other.Parent == workspace)
+replacement.Name, props.Name = 'Other', 'Props'
+assert(edit({act='move',folder='Props'}) == 'TP:OK' and part.Parent == props and other.Parent == props)
+assert(execute({act='where',name='Ramp'}) == 'TP:path:Workspace.Props.Ramp')
+assert(execute({act='undo',mark='voice'}) == 'TP:OK' and part.Parent == workspace and other.Parent == workspace)
+add('Folder','Pro_ps')
+assert(edit({act='move',folder='Props'}) == 'TP:many' and other.Parent == workspace)
 -- Ignore one of the two assignments, as if Studio refused the write. Cancel must restore both.
 other.Massless = nil
 setmetatable(other,{__newindex=function() end})
 assert(edit({act='property',key='Massless',value=true}) == 'TP:failed')
-assert(not part.Massless and history.commits == 1)
+assert(not part.Massless and history.commits == 2)
 print('Selection, readback, undo and rollback passed')

@@ -2,6 +2,7 @@
 
     python lab/omp_test.py
 """
+import testpc          # also when run as a file
 import json, os, re, sys, tempfile, threading, time
 from pathlib import Path
 from unittest.mock import patch

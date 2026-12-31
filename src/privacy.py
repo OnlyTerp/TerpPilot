@@ -36,15 +36,19 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("learned", "how many of the first tips are done", False), ("hints.json", "which tips he has had", False), ("shell.json", "where the bar sits", False), ("captions.json", "how large and how high captions stand", False), ("port", "where other programs reach me on this PC, when the usual port was taken", False), ("shell-*", "the bar's own browser profile", False),
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
-FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
+FILES.append(("scratch", "scripts it wrote for a longer job", True))
+FILES.append(("playtest", "local playtest pictures, inputs and errors, backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
 FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phonecrew.json", "which agent replies or stops your phone already requested, as fingerprints", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
+FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
+FILES.append(("undo.db", "recent changes and local copies for undo", True))
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
@@ -244,9 +248,10 @@ class Names:
             if self.list or self.hides("", old[0], old[1]):
                 import page                     # here, because it needs this file
                 self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
-        if (hwnd, pid.value) not in self.programs:
-            self.programs[hwnd, pid.value] = program(pid.value)
-        return self.hides(self.programs[hwnd, pid.value], title.value, old[1] if old[0] == title.value else "")
+        app = self.programs.get((hwnd, pid.value))
+        if app is None:
+            self.programs[hwnd, pid.value] = app = program(pid.value)
+        return self.hides(app, title.value, old[1] if old[0] == title.value else "")
 
     def add(self, name):
         name = " ".join(str(name or "").split())[:60]
@@ -312,7 +317,7 @@ def discard(paths, since):
     held = []
     for path in paths:
         try:
-            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+            with pc.writing(path.with_suffix("")):     # let an active pc.keep finish
                 if not since or path.lstat().st_mtime >= since:
                     path.unlink()
         except FileNotFoundError:
@@ -419,6 +424,7 @@ class Sure(dict):
 
 class Privacy:
     DO = {"privacy"}
+    PROOF = "the files here were looked at again"
     SHORT = '''privacy: {"do":"privacy","act":"forget","for":"10 minutes"} {"do":"privacy","act":"hide","name":"Chase"} never look at it. "act":"have" for "what do you know about me", "act":"where" for "what leaves this PC".'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|erase|clear|forget)\b.*\b(?:heard|said|talked|know about me)|wipe|forget everything|look at .* again)\b")          # his words that need all of PROMPT at once
     PROMPT = '''
@@ -504,6 +510,7 @@ class Privacy:
     # ---- private apps and sites
     def hide(self, step, window):
         name = names.add(self.this(window) if step.get("this") else step.get("name"))
+        self.host._pointing = None
         self.host.push(t="note", text=f"Private: {name}")
         return f"Okay, I leave {name} alone from now on. I cannot read it, picture it or click in it until you say otherwise."
 
@@ -577,7 +584,7 @@ class Privacy:
                 habits.lesson.end()
                 habits.which, habits.lately = None, ("", 0)
                 habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
-                habits.waiting, habits.shown_jobs, habits.run_windows = [], [], {}
+                habits.waiting, habits.run_windows = [], {}
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -662,7 +669,7 @@ class Privacy:
             queue = Agents.saved(path)
             if queue is None:
                 return False
-            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"), ("projects", "at"))}
+            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"), ("projects", "at"), ("queue", "at"))}
             if left != queue:
                 now = os.lstat(path)
                 if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):
@@ -731,6 +738,7 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
+        self.host._pointing = None
         s.forget_chess(since)
         # Forget at the source first. A replay or caption started while we empty it
         # must not pick up an old sample after its own copy has already been cleared.
@@ -739,14 +747,36 @@ class Privacy:
                 part.forget()
         if playtest := self.host.addons.get("playtest"):
             playtest.forget(since)
+        # These backups are not agent jobs. Include earlier sessions even
+        # when the agent loop is off, and never follow a junction out of data.
+        home = data / "playtest"
+        try:
+            if home.is_dir() and not os.lstat(home).st_file_attributes & 0x400:
+                for job in home.glob("job-source-*"):
+                    if re.fullmatch("job-source-[0-9a-f]{32}", job.name) and job.lstat().st_mtime >= since and not self.gone(job):
+                        held.append(job.name)
+        except OSError:
+            held.append("playtest")
         import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
+        import formdata
+        if forms := self.host.addons.get("formfill"):
+            forms.review = None
+        try:
+            formdata.forget(self.host, since)
+        except Trouble:
+            held.append(formdata.PRIVATE)
         try:
             rowbook.forget(data, since)
         except Trouble:
             held.append(rowbook.BOOK)
+        import sentproof
+        try:
+            sentproof.forget(data, since)
+        except Trouble:
+            held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
             path = self.writing()
             s.file.close()
@@ -773,8 +803,10 @@ class Privacy:
             book.forget(since)                  # before the habits below: a long job under way must not write itself down again
         past = s.terppilot.past
         s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
-        with past.lock:
-            past.done = [d for d in past.done if d.at < since]
+        try:
+            past.clear(since)
+        except OSError:
+            held.append("undo.db")
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
         s.last_reply = None
         s.truth = ("", -99.0)
@@ -853,6 +885,7 @@ class Privacy:
         # keep a reference to the discarded conversation just to identify it.
         s.terppilot.forgotten_planner = id(getattr(s.terppilot, "brain", None))
         s.terppilot.shown = s.terppilot.pictured = None
+        s.terppilot.pages_read.clear()
         s.terppilot.read_up = None, 0, set()
         # The next request can run before the cleanup thread. Detach its old
         # conversations now, and only close those captured instances later.

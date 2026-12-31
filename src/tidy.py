@@ -4,9 +4,11 @@ system.py talks and asks. This part only reads, plans, and does what was already
 """
 import collections
 import contextlib
+import csv
 import ctypes as c
 import datetime as dt
 import errno
+import io
 import stat
 import html
 import os
@@ -20,10 +22,10 @@ from pathlib import Path
 
 import copies
 import page
-from pc import Trouble, barred, patient
+from pc import Trouble, barred, older, patient
 
 P = c.c_void_p
-PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
+PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs ics vcf".split())
 PACKED = {"docx": r"word/(?:document|header\d*|footnotes)\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "xlsx": r"xl/(?:sharedStrings|worksheets/sheet\d+)\.xml", "odt": r"content\.xml", "ods": r"content\.xml", "odp": r"content\.xml"}
 WINDOWS = {"pdf": ("{6C337B26-3E38-4F98-813B-FBA18BAB64F5}", "{b824b49d-22ac-4161-ac8a-9916e8fa3f7f}", 3), "doc": ("{f07f3920-7b8c-11cf-9be8-00aa004b9986}", "{00000109-0000-0000-C000-000000000046}", 5),
            "rtf": ("{e2403e98-663b-4df6-b234-687789db8560}", "{00000109-0000-0000-C000-000000000046}", 5)}         # read by a part of Windows itself: which one, how it takes a file, and where that is in its table
@@ -32,6 +34,7 @@ SMALL = set("the a an my that this file files called named about i of for with w
 FOLDERS = {"picture": ("Pictures", "images", "photos"), "video": ("Videos", "movies", "clips"), "audio": ("Music", "audio", "sounds"), "document": ("Documents", "docs"), "pdf": ("Documents", "docs"),
            "spreadsheet": ("Documents", "docs"), "presentation": ("Documents", "docs"), "archive": ("Zips", "archives", "zip files"), "app": ("Programs", "installers", "apps", "software"), "": ("Other", "misc")}
 LEAVE = {"desktop.ini", "thumbs.db"}
+SKIP = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin", "appdata"}
 HALF = {"crdownload", "part", "partial", "download", "opdownload", "tmp", "!ut", "lnk", "url"}       # still on its way, or a shortcut that has its place
 PROJECT = {".git", ".svn", "package.json", "pyproject.toml", "node_modules", "cargo.toml", "cmakelists.txt"}
 SETUP = re.compile(r"set-?up|install", re.I)
@@ -48,6 +51,44 @@ def wanted(words):
     """The words of a search that say something. Also those with accents, and other alphabets."""
     all_ = [x for x in re.findall(r"[^\W_]+", str(words or "").casefold())]
     return [x for x in all_ if x not in SMALL] or all_
+
+
+def bits(name):
+    """The words of a file's name, one of many as one of one: "Parents_List2" is parent, list and 2, "forest_02" is forest and 2."""
+    out = re.findall(r"[^\W\d_]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(name)))
+    return {str(int(x)) if x.isdecimal() else x[:-1] if len(x) > 3 and x.endswith("s") and not x.endswith("ss") else x for x in map(str.casefold, out)}
+
+
+# ---- a table as text -----------------------------------------------------------
+def mark(text, ext="csv"):
+    """What stands between the columns of a table that is a text file."""
+    lines = [x for x in text[:4000].splitlines()[:5] if x.strip()] or [""]
+    return "\t" if ext == "tsv" else max(",;\t|", key=lambda x: min(line.count(x) for line in lines))
+
+
+CODES = {"utf-8": 76, "cp1250": 33, "cp1251": 34, "cp1252": 1, "cp1253": 35, "cp1254": 36, "cp1255": 37, "cp1256": 38, "cp1257": 39, "cp1258": 40}       # LibreOffice's numbers for them
+
+
+def as_table(path):
+    """How LibreOffice has to read this table, in its own words. It asks for that in a window otherwise, with whatever was used the last time, and what is guessed wrong there is saved wrong.
+    Cells such as 007 and long numbers stay as they are written. Nothing if it is no plain table."""
+    with open(path, "rb") as f:
+        raw = f.read(2_000_000)
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\0" in raw:
+        return ""
+    whole = raw if len(raw) < 2_000_000 else raw[:raw.rfind(b"\n") + 1]
+    try:
+        text, code = whole.decode("utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        text, code = older(whole)
+        code = f"cp{c.windll.kernel32.GetACP()}" if code == "mbcs" else code
+    if code not in CODES:
+        return ""
+    by, texts = mark(text, os.path.splitext(path)[1][1:].casefold()), set()
+    with contextlib.suppress(csv.Error):        # a cell longer than Python takes: then only what came before it is known
+        for row in csv.reader(io.StringIO(text, None), delimiter=by):
+            texts |= {i for i, x in enumerate(row, 1) if re.fullmatch(r"0\d+|\d{16,}", x.strip())}
+    return f"{ord(by)},34,{CODES[code]},1,{'/'.join(f'{i}/2' for i in sorted(texts))}" + ",0,false,false,true,false,false,0,false,true" * raw.startswith(b"\xef\xbb\xbf")
 
 
 # ---- what is in a file --------------------------------------------------------
@@ -160,12 +201,14 @@ def running(name):
     return ok
 
 
-def query(want, ends, roots, span=None, most=200):
+def query(want, ends, roots, span=None, most=200, *, names=False):
     """The question to the Windows index. Only letters, digits and his own folders ever get into it."""
     utc = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     parts = ["(" + " OR ".join(f"SCOPE='file:{r}'" for r in (str(r).replace(chr(92), "/").replace("'", "''") for r in roots)) + ")"]
-    parts += [f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
-    if ends:
+    parts += [f"CONTAINS(System.FileName, '\"{x}*\"')" if names else f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
+    if ends == {"folder"}:
+        parts.append("System.Kind = 'folder'")
+    elif ends:
         parts.append("(" + " OR ".join(f"System.FileExtension = '.{e}'" for e in sorted(ends) if re.fullmatch(r"\w+", e)) + ")")
     if span:
         parts.append("(" + " OR ".join(f"({x} >= '{utc(span[0])}' AND {x} <= '{utc(span[1])}')" for x in ("System.DateModified", "System.DateCreated")) + ")")
@@ -188,21 +231,26 @@ def ask_windows(sql):
         link.Close()
 
 
-def index(want, ends, roots, span=None, ask=None):
+def index(want, ends, roots, span=None, ask=None, *, names=False):
     """What Windows' own search index has: [(path, bytes, time)], from names and contents, on a disk of any size at once. Empty when it is off, or does not cover these folders."""
-    if not want or not ask and not running("WSearch"):
+    if not want or not roots or not ask and not running("WSearch"):
         return []
     try:
-        paths = (ask or ask_windows)(query(want, ends, roots, span))
+        paths = (ask or ask_windows)(query(want, ends, roots, span, names=names or ends == {"folder"}))
     except Exception:                           # it is only a faster way; the slower one is still there
         return []
     out = []
     for p in paths:
         try:
-            s = os.stat(p)
-            if os.path.isfile(p):
-                out.append((os.path.normpath(p), s.st_size, max(s.st_mtime, s.st_ctime)))
-        except (OSError, TypeError):
+            path = Path(os.path.normpath(p))
+            if not any(path.is_relative_to(r) for r in roots):
+                continue
+            if names and any(x.startswith(".") or x.casefold() in SKIP for x in path.parts[1:]):
+                continue
+            s = path.stat(follow_symlinks=False)
+            if not s.st_file_attributes & 2 and s.st_reparse_tag not in (0xA0000003, 0xA000000C) and (stat.S_ISDIR(s.st_mode) if ends == {"folder"} else stat.S_ISREG(s.st_mode)):
+                out.append((str(path), s.st_size, max(s.st_mtime, s.st_ctime)))
+        except (OSError, TypeError, ValueError):
             pass
     return out
 
@@ -518,8 +566,8 @@ def rename(pairs):
 
 
 # ---- zips ---------------------------------------------------------------------
-def unzip(path, stopped=lambda: False):
-    """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
+def unzip(path, stopped=lambda: False, *, folder=None, members=None):
+    """A new folder of its own, beside the archive unless he named another place."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     broken = "the zip is damaged, or packed in a way I cannot read"
@@ -528,23 +576,37 @@ def unzip(path, stopped=lambda: False):
     except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
         raise Trouble(broken)
     with z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."), folder=True)        # Windows keeps no folder that ends like that
+        parent = str(folder) if folder else os.path.dirname(path)
+        every, to = z.infolist(), os.path.join(parent, os.path.splitext(os.path.basename(path))[0].rstrip(" ."))
+        if folder is None:
+            to = free(to, folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
-        if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
+        if len(every) > 200_000 or shutil.disk_usage(parent).free < sum(x.file_size for x in every) + 1e9:
             raise Trouble("there is not enough room for what is in it")
         tops = {x.filename.split("/")[0] for x in every}
         if tops == {os.path.basename(to)} and all("/" in x.filename for x in every):
-            into = os.path.dirname(path)        # it brings its folder along
+            into = parent                       # it brings its folder along
         else:
             into = to
         inside_ = os.path.realpath(to) + os.sep
+        files = {} if members is None else members
         for x in every:
-            if not (os.path.realpath(os.path.join(into, x.filename)) + os.sep).startswith(inside_):
+            path_in_folder = os.path.normpath(os.path.join(into, x.filename))
+            if not (os.path.realpath(path_in_folder) + os.sep).startswith(inside_):
                 raise Trouble("a file in it wants to go somewhere else on your PC, so I left it packed")
+            if not x.is_dir():
+                name = os.path.normcase(path_in_folder)
+                if name in files:
+                    raise Trouble("two files would have the same name, so I left it packed")
+                files[name] = x.file_size
         mark = b""                              # Windows' mark that it came from the internet: what was in it did as well, and a program in there still has to get the usual warning
         with contextlib.suppress(OSError), open(path + ":Zone.Identifier", "rb") as f:
             mark = f.read(1 << 16)
+        try:
+            os.mkdir(to)                         # never clean up somebody else's folder on a race
+        except FileExistsError:
+            raise Trouble(f"{os.path.basename(to)} already exists there, so I left it packed")
         try:
             for x in every:
                 if stopped():
@@ -553,6 +615,11 @@ def unzip(path, stopped=lambda: False):
                 if mark and not x.is_dir():
                     with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
+            for name, size in files.items():
+                if stopped():
+                    raise Trouble("stopped")
+                if not os.path.isfile(name) or os.path.getsize(name) != size:
+                    raise Trouble("a file did not arrive intact in the requested folder")
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
             if isinstance(e, OSError):          # the zip itself may be fine

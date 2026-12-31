@@ -101,6 +101,8 @@ def looks(order):
         if tongue.code == "en" and not re.match(r"what if\b", sentence) and onlyasked.asks(sentence):
             any_ = True
             continue
+        if tongue.code == "en" and not onlyasked.asks(sentence) and re.match(r"(?:can i (?:get|have)|do you mind|do the|is it possible|is there (?:a|any) (?:way|chance)|are you able|shouldn'?t|what i (?:want|need)|have it)\b", sentence.strip()):
+            return False                        # it only sounds like a question
         reads = False
         for part in CUT.split(sentence):
             part = " ".join(part.split())

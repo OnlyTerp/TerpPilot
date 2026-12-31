@@ -4,8 +4,8 @@
     python lab/aside.py lab/teamchat_test.py          the three pages in a real browser (lab/teamchat.html), with a planner whose answers are written down
 What was really sent, pressed or read stands in the page itself, and is read from there.
 """
-from here import LAB, ROOT
-import http.server, json, os, re, sys, threading, time, urllib.parse
+from here import LAB, ROOT, SCRATCH
+import http.server, json, os, re, sys, tempfile, threading, time, urllib.parse
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -37,6 +37,7 @@ class Lines:
         for n, (name, (kind, _)) in enumerate(s.talks.items()):
             row(f"list {name}", "TreeItem", name + ", direct message" * (kind != "channel"), 0, 20 * n, hint=("C" if kind == "channel" else "D") + f"00{n}", selected=name == s.open)
         row("search", "Button", "Search Harbor", 200, 0)
+        row("user", "Button", "User: Robin Vale, active", 0, 0)
         def talk(name, some, x, key):
             for n, (who, at, text) in enumerate(some):
                 y = 60 + 50 * n; row(f"{key} who {n}", "Button", who, x, y); row(f"{key} at {n}", "Hyperlink", at, x + 110, y); row(f"{key} text {n}", "Text", text, x, y + 20, 380)
@@ -44,7 +45,8 @@ class Lines:
         talk(s.open, s.talks[s.open][1], 210, "main")
         row("box", "Edit", f"Message to {s.open}", 210, 500, 400, 30, value=s.typed.get("box", "")); row("go box", "Button", "Send now", 580, 532, 30)
         if s.beside is not None:
-            talk(s.open, [s.talks[s.open][1][s.beside], ("Ana Ruiz", "10:44 AM", "the lighter one")], 700, "side")
+            talk(s.open, [s.talks[s.open][1][s.beside], ("Ana Ruiz", "10:44 AM", "the lighter one"),
+                          *(("Robin Vale", "11:20 AM", body) for name, parent, body, _ in s.sent if name == s.open and parent)], 700, "side")
             row("side", "Edit", f"Reply to thread in {s.open}", 700, 500, 400, 30, value=s.typed.get("side", "")); row("also", "CheckBox", f"Also send to #{s.open}", 700, 535, 20, selected=s.tick); row("go side", "Button", "Send now", 1070, 540, 30)
         if s.list:
             row("query", "ComboBox", "Query", 300, 30, 300, focused=True)
@@ -61,7 +63,8 @@ class Lines:
         elif id == "replies": s.beside = 0
         elif id == "also": s.tick = not s.tick
         elif id.startswith("go "):
-            box = id[3:]; s.sent.append((s.open, s.talks[s.open][1][s.beside][2] if box == "side" else "", s.typed.pop(box, ""), s.tick and box == "side")); s.talks[s.open][1].append(("Robin Vale", "11:20 AM", s.sent[-1][2]))
+            box = id[3:]; s.sent.append((s.open, s.talks[s.open][1][s.beside][2] if box == "side" else "", s.typed.pop(box, ""), s.tick and box == "side"))
+            if box == "box": s.talks[s.open][1].append(("Robin Vale", "11:20 AM", s.sent[-1][2]))
     def set(s, r, text):
         if r["id"] == "query": s.query = text
         else: s.typed[r["id"]] = text
@@ -80,12 +83,25 @@ def words(_=None):
     cards, me = [], Fake(guest=None, report="", waited=0, check=lambda: None, card={}, window=None)
     yes = [True]
     def approve(what, item="", **k): cards.append((what, item, me.card.get("new"))); return yes[0](len(cards)) if callable(yes[0]) else yes[0]
-    host = Fake(terppilot=me, approve=approve, order="", said="", asked="", log=lambda *a, **k: None, desktop=None); m = tc.Teamchat(host); tc.WAIT = .3
+    folder = tempfile.TemporaryDirectory(dir=SCRATCH)
+    host = Fake(data=Path(folder.name), terppilot=me, approve=approve, order="", said="", asked="", log=lambda *a, **k: None, desktop=None); m = tc.Teamchat(host); tc.WAIT = .3; tc.proof.Press.GRACE = .05
 
     def do(w, said, **step):
         cards.clear(); host.order = said
         try: return m.serve(dict(do="chat", **step), w)
         except (tc.Trouble, tc.Stop, pilot.No) as e: return f"! {e}"
+
+    w = Lines({"desk": ("channel", [("Lee Cook", "9:00 AM", "Payroll closes Friday"), ("Lee Fox", "9:02 AM", "Payroll closes Thursday")])}, "desk")
+    r = do(w, "find payroll from Lee Cook", act="find", words="payroll", **{"from": "Lee Cook"})
+    check("the message in front, without changing the search box", "Friday" in r and "Thursday" not in r and not w.moves, r)
+    r = do(w, "find payroll from Lee", act="find", words="payroll", **{"from": "Lee"})
+    check("two names on the screen: ask, naming both", "Lee Cook" in r and "Lee Fox" in r and "?" in r and not w.moves, r)
+    w = Lines({"desk": ("channel", [("Lee Cook", "Yesterday at 9:00 AM", "Payroll closes Friday"), ("Lee Cook", "Today at 9:00 AM", "Payroll closes Thursday")])}, "desk")
+    r = do(w, "find yesterday's payroll from Lee Cook", act="find", words="payroll", when="yesterday", **{"from": "Lee Cook"})
+    check("use the day on the message, not the newest one", "Friday" in r and "Thursday" not in r and not w.moves, r)
+    w = Lines({"desk": ("channel", [("Lee Cook", "9:00 AM", "Payroll closes Friday")])}, "desk", beside=0)
+    r = do(w, "find the lighter one from Ana Ruiz", act="find", words="lighter", **{"from": "Ana Ruiz"})
+    check("the thread beside the chat counts too", "lighter one" in r and not w.moves, r)
 
     w = Lines(TALKS(), "design"); r = do(w, "tell Ana I'm five minutes late", act="send", to="Ana", text="I'm five minutes late")
     check("a private message goes to the one with that name, once, and the card named her and the app", w.sent == [("Ana Ruiz", "", "I'm five minutes late", False)] and len(cards) == 1 and "Ana Ruiz" in cards[0][0] and "privately" in cards[0][0] and "Slack" in cards[0][0] and cards[0][1] == "I'm five minutes late", (w.sent, cards, r))
@@ -114,6 +130,8 @@ def words(_=None):
         cards.clear(); host.order = dict(react="thumbs up on that", status="set my status to lunch", mute="mute this chat", unread="mark it unread")[act]; m.small(act, "x"); check(f"{act}: his own order needs no question", not cards)
 
     sure = lambda text, front="slack": m.sure(reflex.plain(reflex.smooth(text)), front)
+    r = sure("find the message from Leo Martin about the server migration")
+    check("the words and the sender have separate jobs", r and r["act"] == "find" and r["from"] == "leo martin" and r["words"] == "server migration", r)
     says = {"anything important in Slack?": dict(act="missed"), "what did I miss in design": dict(act="missed", channel="design"), "who's waiting for me?": dict(act="waiting"), "what does Sofia want": {"act": "read", "from": "sofia"}, "mute this until tomorrow": dict(act="mute", until="tomorrow"),
             "unmute this chat": dict(act="mute", off=True), "mark it unread, I'll do that later": dict(act="unread"), "react with a thumbs up": dict(act="react", emoji="thumbs up"), "drop a heart on Juno's sketch": {"act": "react", "emoji": "heart", "from": "juno"}, "set my status to lunch till one": dict(act="status", text="Lunch", until="one"), "clear my status": dict(act="status", clear=True)}
     for text, want in says.items(): got = sure(text); check(f"understood at once: {text}", got and all(got.get(k) == v for k, v in want.items()), got)
@@ -132,7 +150,8 @@ def words(_=None):
 class Pages(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_GET(self):
-        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write((Path(__file__).parent / "teamchat.html").read_bytes())
+        page = "whatsapp.html" if self.path.startswith("/wa/") else "teamchat.html"
+        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write((Path(__file__).parent / page).read_bytes())
 
 
 class Lab:
@@ -146,8 +165,10 @@ class Lab:
         s.cards, s.yes, s.heard = [], True, []
         s.L = TerpPilot(s.h, None, lambda what, chosen: s.approve(what), lambda k, **f: None)
         s.host = Fake(terppilot=s.L, hands=s.h, desktop=s.d, push=lambda **m: None, approve=s.approve, log=lambda *a, **k: print("     ", a, str(k)[:900]), order="", addons={}, brain=lambda kind: Fake(ask=lambda text: s.heard.append(text) or dict(final="told")))
+        s.folder = tempfile.TemporaryDirectory(dir=SCRATCH)
+        s.host.data = Path(s.folder.name)
         s.host.owner = lambda do: next((a for a in s.host.addons.values() if do in a.DO), None); s.host.quick = lambda *a: None; s.L.host = s.host
-        tc.HOMES = {k: re.compile(re.escape(s.base) + p) for k, p in dict(slack="/client/", discord="/channels/", teams="/v2/").items()}
+        tc.HOMES = {k: re.compile(re.escape(s.base) + p) for k, p in dict(slack="/client/", discord="/channels/", teams="/v2/", whatsapp="/wa/").items()}
         s.m = s.host.addons["teamchat"] = tc.Teamchat(s.host)
     def approve(s, what, item="", *a, **k): s.cards.append((what, item)); return s.yes
     def js(s, code):
@@ -155,7 +176,7 @@ class Lab:
         try: return t.js(code)
         finally: t.close()
     def open(s, app, **o):
-        s.js(f"location.href={s.base + dict(slack='/client/T0HARBOR/C0', discord='/channels/8/9', teams='/v2/')[app] + '?as=' + app + '&o=' + urllib.parse.quote(json.dumps(o))!r};1"); end = time.time() + 8
+        s.js(f"location.href={s.base + dict(slack='/client/T0HARBOR/C0', discord='/channels/8/9', teams='/v2/', whatsapp='/wa/')[app] + '?as=' + app + '&o=' + urllib.parse.quote(json.dumps(o))!r};1"); end = time.time() + 8
         while time.time() < end and not (s.js("document.readyState+(window.S?S.app+(S.open&&S.open.n):'')") or "").startswith("complete" + app): time.sleep(.05)
         s.d.current().read(); s.cards.clear(); s.heard.clear()
     def do(s, said, **step):
@@ -205,8 +226,22 @@ def teams(T):
     T.open("teams", open="Harbor launch"); T.do("tell the group I'm late", act="send", text="I'm joining late"); check("Teams: the group in front", T.sent() == [("Harbor launch", "", "I'm joining late", False)] and "group Harbor launch" in T.cards[0][0], (T.sent(), T.cards, T.r))
 
 
+def receipts(T):
+    import sentproof
+    for app, who in (("slack", "Sofia Marsh"), ("discord", "mika"), ("teams", "Anna Berger"), ("whatsapp", "Ana Ruiz")):
+        T.open(app, open=who)
+        T.yes = False
+        T.do("send it", act="send", text="Friday at noon")
+        got = sentproof.lookup(T.host)
+        check(f"{app}: refused before the press", got.place == app and got.status == "absent" and not T.sent(), (T.r, got))
+        T.yes = True
+        T.do("send it", act="send", text="Friday at noon")
+        got = sentproof.lookup(T.host)
+        check(f"{app}: the new own message, exactly once", got.place == app and got.status == "seen" and T.sent() == [(who, "", "Friday at noon", False)], (T.r, T.sent(), got))
+
+
 def main():
-    parts = [a for a in sys.argv[1:] if a in ("words", "slack", "discord", "teams")] or ["slack", "discord", "teams"]
+    parts = [a for a in sys.argv[1:] if a in ("words", "slack", "discord", "teams", "receipts")] or ["slack", "discord", "teams", "receipts"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()

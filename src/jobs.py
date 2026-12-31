@@ -15,11 +15,13 @@ import time
 
 import course
 import door
+import pointing
 import privacy
 import reflex
 import tongue
 import words
-from pc import Trouble
+from outcome import Outcome
+from pc import Declined, Trouble
 from when import clock
 
 STATES = "cut", "failed", "stopped", "paused", "yours", "queued", "working", "done"         # in this order
@@ -51,7 +53,7 @@ MORE_ORDERS = re.compile(r"\b(?:then|but|instead|wait|not (?:that|this)(?: one)?
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
 
 
-class Own(dict):
+class Own(pointing.Pick):
     """A step that was made of his own words. What a model writes is a plain dict."""
 
 
@@ -71,6 +73,12 @@ def hidden(run):
         privacy.names.hides(str(where.get("app") or ""), str(where.get("title") or ""), f"https://{where['site']}/" if where.get("site") else ""))
 
 
+def run_name(run, private):
+    if private:
+        return "A private request"
+    return run.get("goal") or (course.title(run) if run["name"] else "; ".join(run["steps"]))
+
+
 def overall(said):
     """Does this ask for all of it, in words of his own?"""
     some = set(said.split())
@@ -84,6 +92,21 @@ def overall(said):
         return True
     his = re.search(r"\b(?:did i|do i|have i|had i|i have|i had|i've|i left|did we|i started|my)\b", said)
     return bool(his and some & (WORK | {"what", "what's"}) and some & (STATE - {"running", "start", "started", "done", "finished", "background"} | EVENT - {"left", "opened", "close", "closed", "drop"}) and (some & STATE))
+
+
+OTHERS = re.compile(r"\b(?:pull|merge|feature|change|access|support|service|friend|follow|connection|review|join|payment|leave|time off|song) requests?\b|\bassigned to\b|\b(?:on|in) (?:this|that|the) (?:page|site|board|project|column|sprint|repo|repository|calendar|sheet)\b")
+
+
+def theirs(text, window):
+    """Is that about jobs, tasks or requests of the page or the program in front, and not about what he gave us to do?"""
+    said = " ".join(words.clean(text))
+    if OTHERS.search(said):
+        return True
+    noun = re.search(r"\b(job|task|request)s?\b", said)
+    if not noun or window is None or re.search(r"\b(?:you|your|you're|you've|terp|terppilot)\b", said):
+        return False
+    shown = (str(x or "") for x in (getattr(window, "title", ""), getattr(window, "url", ""), *(r.get("label") for r in getattr(window, "body", None) or (getattr(window, "rows", None) or {}).values())))
+    return any(noun[1] in x.casefold() for x in shown)
 
 
 def chosen(text):
@@ -108,6 +131,7 @@ def chosen(text):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
+    PROOF = "the job was looked at again"
     WHOLE = True                # "the second one, market day, go ahead": without the commas nobody can tell the number from the rest
     PROMPT = '{"do":"jobs"}  all he gave you to do: "are you done?", "what\'s open?"'
     SHORT = '''jobs: {"do":"jobs"} all he gave you to do: "are you done?"'''
@@ -136,7 +160,7 @@ class Jobs:
             busy, open_, how = run is h.state["course"] and bool(h.on_way() or h.leading), course.open(s), s["how"]
             state = "working" if busy else "done" if not open_ else dict(paused="paused", stopped="stopped", failed="failed", late="failed", finished="failed").get(how, "cut")
             done, n, private = s["state"].count("done"), len(s["steps"]), hidden(run)
-            text = "A private request" if private else str(s.get("goal") or "") or course.title(s) if s["name"] or s.get("goal") else "; ".join(s["steps"])
+            text = run_name(s, private)
             why = dict(cut="TerpPilot was closed or ended in the middle", stopped="You stopped it", paused="You paused it", failed="It took too long" if how == "late" else "One step did not work").get(state, "")
             if s["why"] and not private and state == "failed":
                 why = course.short(s["why"], 120)
@@ -244,11 +268,10 @@ class Jobs:
         rows = self.rows()
         if h := self.part("habits"):
             h.expired()
-            h.shown_jobs = [r["id"].removeprefix("run/") if r["id"].startswith("run/") else "" for r in rows]
-        self.shown = [r["id"] for r in rows], time.monotonic()
+        pointing.show(self.host, "jobs", ((r["id"], r["text"]) for r in rows), seconds=course.SOON)
         return rows
 
-    missing, shown = (), ([], -99.0)
+    missing = ()
 
     # ---- his words -------------------------------------------------------------
     def asked(self, text):
@@ -258,8 +281,8 @@ class Jobs:
 
     def noted(self, goal, r):
         """After any other request a bare number is about that one, and no longer about this list."""
-        if self.shown[0] and not self.asked(goal) and not any(isinstance(x, dict) and x.get("do") == "jobs" for x in r.get("steps") or ()):
-            self.shown = [], -99.0
+        if (s := pointing.current(self.host)) and s.kind == "jobs" and not self.asked(goal):
+            pointing.noted(self.host, r)
 
     def around(self):
         """For the planner, with every request while there are any: only how many. Without it, it said that it had no record of what he had asked for."""
@@ -273,33 +296,41 @@ class Jobs:
     def quick(self, text, window=None):
         if getattr(self.host, "by_phone", False):
             return None
-        if self.asked(text) or self.asked(reflex.plain(text)):
+        if (self.asked(text) or self.asked(reflex.plain(text))) and not theirs(text, window):
             if own := door.ask(self.host, "steps", "quick", reflex.plain(text), window, right=lambda x: x is None or isinstance(x, dict)):
                 return own                      # he is in the middle of small steps, and they answer to these words too
             return Own(do="jobs", act="list", aloud=True)
-        ids, at = self.shown
-        if time.monotonic() - at >= course.SOON or course.tentative(text.replace("?", ".")) or not (got := chosen(text)) or got[1] > len(ids):
-            return None
-        return Own(do="jobs", act=got[0], id=ids[got[1] - 1], aloud=True)
+        return pointing.quick(self.host, text, window, jobs_only=True)
 
     def serve(self, step, window=None):
         act = step.get("act") or "list"
         if act == "list":
-            text = self.tell(self.listed())
+            rows = self.listed()
+            text = self.tell(rows)
             self.show()
-            return text
+            if not rows:
+                return Outcome("unsure" if self.missing else "nothing", text)
+            return Outcome("done", text, f"{len(rows)} jobs listed")
         if type(step) is not Own or getattr(self.host, "by_phone", False):
             raise Trouble("only he can say that a job goes on or is forgotten")
-        return self.press(act, step["id"])
+        pointing.check(self.host, step)
+        name = pointing.current(self.host).names[step.index]
+        if act == "forget":
+            if not self.host.approve("Forget this job", name):
+                raise Declined("the user said no, so the job stays")
+            pointing.check(self.host, step)
+        back = self.press(act, step["id"], name)
+        pointing.used(self.host, step)
+        return back
 
     def told(self, step):
         return dict(go="Going on with it", forget="Forgot that one").get(step.get("act"), "Your jobs")
 
     # ---- done by the part that has it ---------------------------------------------
-    def press(self, act, one):
+    def press(self, act, one, expected=None):
         with self.pressed:                      # a double click is one
             row = next((r for r in self.rows() if r["id"] == one), None)
-            if row is None:
+            if row is None or expected is not None and row["text"] != expected:
                 raise Trouble("that one is finished or gone by now. Ask again what you were doing")
             if act not in row["can"]:
                 raise Trouble("that one is still running" if row["state"] == "working" else "there is nothing to go on with there" if act == "go" else "that cannot be forgotten")

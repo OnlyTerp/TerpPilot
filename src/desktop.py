@@ -25,9 +25,12 @@ import java
 from letgo import clock as time
 import native
 import page
+import pc
+import pilot
 import privacy
 import reflex
 import sent
+import terminal
 import went
 import webstate
 import words
@@ -76,6 +79,16 @@ def program_of(app):
         return m[1].casefold()
     m = re.match(r'"([^"]+)"', path) or re.match(r"(?i)(.+?\.exe)(?=\s|$)", path)
     return (m[1] if m else path).replace("/", "\\").rpartition("\\")[2].casefold()
+
+
+def command(app):
+    """(the program that a Start menu entry starts, what else stands in the entry). Chrome's own setup writes an argument behind it. "" for one that only starts another program."""
+    path = str(app.get("launch_path") or "").strip()
+    if path.casefold().startswith("shell:"):
+        return path, ""
+    m = re.match(r'"([^"]+)"\s*(.*)', path) or re.match(r"(?i)(.+?\.exe)(?:\s+(.*))?$", path)
+    exe, more = (m[1], (m[2] or "").strip()) if m else (path, "")
+    return ("" if re.search(r"(?i)--processStart\b", more) else exe), more
 
 
 def looked(window):
@@ -145,6 +158,7 @@ class Desktop:
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
+        self.serial = 0                         # a number in an old plan must never name a new window
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
         self.watching, self.opener = True, self.start
@@ -182,7 +196,12 @@ class Desktop:
                 self.watch_once()
                 if time.monotonic() > tidy:
                     tidy = time.monotonic() + 60
-                    page.Kept.forget()
+                    import dictate
+                    page.Kept.forget(page.fields, dictate.Box.bars, gecko.known, privacy.names.sites, privacy.names.programs,
+                                     native.FED, pc.SHIFTED, terminal.TOLD, pilot.PATIENCE)
+                    if self.idle():
+                        with self.counting:
+                            self.numbers = {h: n for h, n in self.numbers.items() if native.u.IsWindow(native.w.HWND(h))}
             except Exception as e:              # the driver is just being started again, or a window went away in the middle: look again
                 self.trouble = repr(e)[:200]
                 time.sleep(1)
@@ -342,7 +361,9 @@ class Desktop:
         found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
-                self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
+                if (h := x["window_id"]) not in self.numbers:
+                    self.serial += 1
+                    self.numbers[h] = self.serial
         return found
 
     def at(self, x):
@@ -653,7 +674,7 @@ class Desktop:
                 elif self.app_id(prev) != self.app_id(a):
                     # Ordinary launches keep their preferred shortcut. A saved name or approval must not guess.
                     first = a if self.removed(prev) and not self.removed(a) else prev
-                    found[k] = dict(first, ambiguous=True)
+                    found[k] = dict(first, ambiguous=True, commands={*prev.get("commands", [prev["launch_path"]]), a["launch_path"]})
             self.apps = found
             return found                        # another thread may want them anew by now
         return known

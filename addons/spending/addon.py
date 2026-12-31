@@ -84,6 +84,7 @@ def many(n, what="expense"):
 
 class Addon:
     DO = {"spending"}
+    PROOF = "the table was read again"
     WHOLE = True                # the point in 12.50 is needed
     PROMPT = """
     The user's own expense list, only for money the user says is spent already. Never for paying, for a price on a page, for budgets or for a table in front:
@@ -155,7 +156,7 @@ class Addon:
         entry = table.add(entry, today)
         self.last, self.at = entry, time.monotonic()
         self.changed(was, f"Remove from your expenses: {self.line(entry, today, True)}")
-        return f"Noted: {self.line(entry, today)}."
+        return self.host.result("done", f"Noted: {self.line(entry, today)}.", "expense added")
 
     def line(self, e, today, full=False):
         return f"{said.money(e.amount, e.currency)} for {tidy(e.what, 60) or 'something without a name'}, {said.told(e.on, today, full)}"
@@ -238,12 +239,12 @@ class Addon:
         at = self.meant(dict(step, find=step.get("find") or step.get("what"), was=step.get("was") or step.get("amount"), day=step.get("day") or step.get("when")), table, today)
         entry, raw = table.entries[at], table.raw
         if not self.host.approve(f"Remove from your expenses: {self.line(entry, today, True)}"):
-            return "It is still there."
+            return self.host.result("declined", "It is still there.")
         self.same(raw, today)
         table.swap(at, None, today)
         self.last = None
         self.changed(raw, "")                   # to have it again loses nothing, so that needs no yes
-        return f"Removed: {self.line(entry, today)}."
+        return self.host.result("done", f"Removed: {self.line(entry, today)}.", "entry removed")
 
     def change(self, step, today):
         table = self.table.load(today)
@@ -265,15 +266,15 @@ class Addon:
         if not new:
             raise RuntimeError("say what it should be instead. Nothing was changed")
         if after == entry:
-            return f"It says that already: {self.line(entry, today)}."
+            return self.host.result("nothing", f"It says that already: {self.line(entry, today)}.")
         more = f" and its category to {after.category or 'none'}" if after.category != entry.category else ""
         if not self.host.approve(f"Change the expense {self.line(entry, today, True)}, to {self.line(after, today, True)}{more}"):
-            return "It is as it was."
+            return self.host.result("declined", "It is as it was.")
         self.same(raw, today)
         table.swap(at, after, today)
         self.last, self.at = after, time.monotonic()
         self.changed(raw, f"Change the expense {self.line(after, today, True)}, back to {self.line(entry, today, True)}")
-        return f"Changed. It says now: {self.line(after, today)}{f', {after.category}' if more else ''}."
+        return self.host.result("done", f"Changed. It says now: {self.line(after, today)}{f', {after.category}' if more else ''}.", "entry changed")
 
     def changed(self, was, ask):
         self.marks = self.did = self.marks + 1
@@ -291,7 +292,7 @@ class Addon:
         self.table.back(was, today)
         self.past, self.last = self.past[:-1], None
         n = len(self.table.entries)
-        return f"Took that back. {many(n)} {'is' if n == 1 else 'are'} noted."
+        return self.host.result("done", f"Took that back. {many(n)} {'is' if n == 1 else 'are'} noted.", str(number))
 
     def way_back(self, step):
         """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing. {} for what only looked."""

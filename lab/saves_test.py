@@ -6,6 +6,7 @@ is always sure of itself: it types, saves and claims success with a check that w
     python lab/aside.py lab/saves_test.py dead,toast         only these
     python lab/aside.py lab/saves_test.py windows code=FOLDER      the same with the files of an older version, to compare
 """
+import testpc          # also when run as a file
 import http.server, json, os, re, statistics, subprocess, sys, threading, time, types
 import tempfile
 from pathlib import Path
@@ -270,6 +271,8 @@ def stand_in():
             press = proof.Press(dict(do="click", id=2), "Save", page(), [dict(do="set", id=1, value=title)]); s = saves.Save("Save", press, page(), [("Name", title)]); press.seen(page(says)); return s.signs(page(says))
         got = listed("Weekend in Barcelona already exists.", "Weekend in Barcelona"), listed("Weekend in Barcelona", "Weekend in Barcelona"), listed("The wrong trousers, 2 nights", "The wrong trousers")
         check("a name in a line that says no is not listed", not got[0] and got[1] and got[2], got)
+        got = [listed(text, "Call lab") for text in ("Saved: Call lab, Tuesday 9:00 am", "Saved a minute ago", "Saved 5m ago", "Saved an hour ago at 9:00 am")]
+        check("a morning appointment is not an old save, but an elapsed time still is", got[0] and not any(got[1:]), got)
 
         def loads(*buttons):
             went, body = [], [dict(role="Edit", label="City", value="Rome"), *(dict(role="Button", label=l, value=v) for l, v in (("Save", None), *buttons))]

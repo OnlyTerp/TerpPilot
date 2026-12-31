@@ -24,11 +24,11 @@ class NoAgent(unittest.TestCase):
         self.part = playtest.Playtest(self.host)
         self.kind = 'term'
         self.part.front = lambda window: playtest.Place(str(self.root), self.kind, 7)
-        self.host.terppilot = Box(window=Box(), guest=None)
+        self.host.terppilot = Box(window=Box(), guest=None, check=lambda: None, said_more=lambda: False)
 
     def fix(self, order):
         self.host.order = order
-        self.part.serve(dict(do='loop', act='fix', text=order), Box())
+        return self.part.serve(dict(do='loop', act='fix', text=order), Box())
 
     def test_git_jobs_stay_in_the_terminal(self):
         """Also with an agent on this PC: they are one line each."""
@@ -53,9 +53,10 @@ class NoAgent(unittest.TestCase):
                 self.assertIn('no coding agent', str(e.exception))
             self.assertFalse(self.cards)
             self.assertIn('never use loop fix', self.part.around())
-            with self.assertRaises(pc.Trouble) as e, patch.object(self.part, 'prepare', lambda job, step, *a: self.part.choose(job, step)):
-                self.fix('Tell Codex to make the title bigger')
-            self.assertNotIsInstance(e.exception, pc.Unmatched)         # named: nobody else gets it
+            with patch.object(self.part, 'prepare', lambda job, step, *a: self.part.choose(job, step)):
+                ended = self.fix('Tell Codex to make the title bigger')
+            self.assertEqual(ended.ended, 'fail')                       # named: nobody else gets it
+            self.assertIn('Codex', str(ended))
         with patch.object(playtest.accounts, 'find', lambda name: 'C:/agent.exe'):
             self.assertNotIn('never use loop fix', self.part.around())
 

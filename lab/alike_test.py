@@ -2,6 +2,7 @@
 
     python lab/alike_test.py         no model, no window
 """
+import testpc          # also when run as a file
 import random, re, sys
 from collections import Counter
 from pathlib import Path

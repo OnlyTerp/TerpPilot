@@ -79,6 +79,9 @@ class Report(str):
     """The same words for him, with the result of this particular run for a later step."""
 
     def finish(self, seconds):
+        # A dependent action (e.g. push) will give the failure and explain
+        # what it held back. After its deadline the run speaks for itself.
+        self.work.waited_until = time.monotonic() + seconds
         if self.work.over.wait(seconds):
             return self.work.verdict
         return self.verdict
@@ -123,6 +126,7 @@ class Done:
 
 class Addon:
     DO = {"build"}
+    PROOF = dict.fromkeys(("wait", "status", "failed", "error"), "what the last run wrote was read") | dict(use="the choice is kept")
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
     {"do":"build","act":"run","what":"test","for":"parser"}   tests of that name. Use "folder" to identify the project, or "for" alone can name a whole project. "failed":true: only those that failed last time
@@ -249,6 +253,7 @@ class Addon:
                 raise RuntimeError(f"{cmd.tool} could not be started: {getattr(e, 'strerror', '') or 'Windows refused'}")
             self.work, self.cmd, self.part = work, cmd, "the ones that failed" if failed is not None else " ".join(project.wanted(step["for"])) if step.get("for") and kind == "test" else ""
             self.by = {k: step[k] for k in ("script", "with") if step.get(k)}
+            work.waited_until = 0
             work.known.set()
         if self.halts != halts:                 # "stop" came while it started, when there was nothing yet to stop
             work.stop()
@@ -276,6 +281,8 @@ class Addon:
             self.work = None
         self.host.log("done", ran=cmd.kind, how=done.how, good=done.good, seconds=round(done.took))
         if done.how != "stopped" and not self.closed:
+            if work.verdict[1] == "failed" and time.monotonic() < work.waited_until:
+                return
             self.host.say(self.told_of(done))
 
     # ---- telling ----------------------------------------------------------

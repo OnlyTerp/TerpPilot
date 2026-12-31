@@ -18,13 +18,14 @@ import time
 import unicodedata
 from pathlib import Path
 
+import codeapps
 import native
 from native import u, w
 
 WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_WINDOW_CLASS)$", re.I)       # those whose text can be read
 CLASSIC = "ConsoleWindowClass"      # takes keys from the background. Windows Terminal, the other one, only in front
 MINTTY = "mintty"
-EDITORS = {"code.exe", "code - insiders.exe", "code-insiders.exe", "cursor.exe", "windsurf.exe"}
+EDITORS = codeapps.MONACO
 STOP_IT = re.compile(r"(?ai)(?:please )?stop it(?: please)?[.!]?")
 ABOVE, BELOW, WIDE, MOST = 60, 20, 300, 7000        # lines around the cursor, letters of a line, and letters of all that the planner is told
 ROOM = 6000         # letters that fit on the card with a question, as in system.py
@@ -116,7 +117,7 @@ def in_view(held):
     return "".join(seen.GetElement(i).GetText(-1) for i in range(seen.Length))
 
 
-def read(hwnd):
+def read(hwnd, *, lines_above=ABOVE):
     """What this terminal shows, or nothing if Windows gives no text of it."""
     import page
     if not (held := text_of(hwnd)):
@@ -127,7 +128,7 @@ def read(hwnd):
             spot = got.GetElement(0)
             line, up, down = spot.Clone(), spot.Clone(), spot.Clone()
             line.ExpandToEnclosingUnit(3)
-            up.MoveEndpointByUnit(0, 3, -ABOVE)
+            up.MoveEndpointByUnit(0, 3, -lines_above)
             up.MoveEndpointByRange(1, line, 0)                  # the lines above it, and then its own up to the cursor. In one go, a cursor at the
             line.MoveEndpointByRange(1, spot, 0)                # beginning of a line looks the same as one at the end of the line before
             down.MoveEndpointByUnit(1, 3, BELOW)
@@ -538,7 +539,7 @@ def cursor():
         if not k.GetConsoleScreenBufferInfo(out, c.byref(s)) or not 0 < s.size.X <= 1000:
             return None
         row, lines = c.create_unicode_buffer(s.size.X + 1), []
-        first = max(0, s.at.Y - 60)
+        first = max(0, s.at.Y - (600 if ask.get("cursor") == 600 else 60))
         for y in range(first, min(s.size.Y, s.at.Y + 21)):
             if not k.ReadConsoleOutputCharacterW(out, row, s.size.X, w._COORD(0, y), c.byref(n)):
                 return None

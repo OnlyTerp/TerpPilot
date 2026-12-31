@@ -13,6 +13,7 @@ from collections import Counter
 
 import psutil
 
+import asking
 import chords
 import effects
 import knobs
@@ -34,7 +35,8 @@ NO = re.compile(r"\b(?:conflict|newer version|read-?only|(?:changed|edited|modif
 BUSY = re.compile(r"\W*(?:saving|speicher[nt]|wird gespeichert|enregistrement|guardando|salvando|salvataggio|opslaan bezig)\b[^.!?]{0,30}(?:\.{2,3}|…)?\W*", re.I)
 STAR = re.compile(r"^\s*[*●•]\s*|\s*[*●•]\s*$|\*(?=\s+[-–—|])|\s*[(\[](?:modified|unsaved|edited|not saved|geändert|modifié|modificado|\+)[)\]]", re.I)
 LEAVE = re.compile(r"\W*(?:no|not now|cancel|abort|nein|abbrechen|non|annuler|cancelar|não|annulla|nee|annuleren|discard|verwerfen|descartar|abandonner|scarta)\b", re.I)         # besides "Don't save": the answers that keep nothing
-AGO = re.compile(r"(?<!\w)(?:\d+|an?|einem|einer|una?|uma?|une)\s*(?:m|h|d|min|minut\w*|hours?|stunden?|horas?|heures?|ore|days?|tag(?:en)?|d[ií]as?|jours?|giorn[io]|weeks?|months?|years?)\b", re.I)       # "Saved 5 minutes ago" was another time, and only the clock went on
+# Keep compact ages like "5m", but "9:00 am" is a time of day, not "a" minute ago.
+AGO = re.compile(r"(?<!\w)(?:\d+\s*|(?:an?|einem|einer|una?|uma?|une)\s+)(?:m|h|d|min|minut\w*|hours?|stunden?|horas?|heures?|ore|days?|tag(?:en)?|d[ií]as?|jours?|giorn[io]|weeks?|months?|years?)\b", re.I)
 OFF = re.compile(r"\W*(?:un-?save|remove|undo|entfernen|retirer|quitar|remover|rimuovi)\b", re.I)      # what a "Save" says that has been pressed
 NOW = "It is saved now."
 BOXES = ("Edit", "ComboBox", "Document")
@@ -56,7 +58,7 @@ OTHERWISE = dict(readonly="Should I save it under another name?", exists="Which 
 FORM = {"Button", "Edit", "ComboBox", "Document", "CheckBox", "RadioButton", "Spinner", "ListItem", "DataItem", "TreeItem", "TabItem"}
 TWICE = "The file was busy at first, so I pressed Save twice."
 FREE = 2.0              # how long somebody else may take to let go of a file: a virus scanner, or a program that copies it into the cloud
-WAIT, SLOW, SURE = 2.3, 12.0, 1.5       # for a sign when nothing moves; while it says that it is saving; how long a page has to stand by a "Saved" that came sooner than any server answers
+WAIT, SLOW, SURE = 2.3, 12.0, 1.5       # when nothing moves; no answer from the app; how long a page has to stand by "Saved"
 
 
 def names(label):
@@ -213,7 +215,8 @@ def boxes(*tops):
     if not all(map(u.IsWindowEnabled, tops)):
         roots = set(map(root, tops))
         u.EnumWindows(native.PROC(lambda h, _: (h not in tops and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and (of := native.home(h)) and not u.IsWindowEnabled(of) and root(h) in roots and found.append(h)) or True), 0)
-    return found
+    more = asking.beside(tops, found)
+    return [h for h in found if u.IsWindow(h)] + more       # one can have gone while the others were looked for
 
 
 class Gone(Exception):
@@ -260,6 +263,10 @@ class Save:
         self.working = False
         for h in [b for b in boxes(self.hwnd, self.top) if b not in self.boxes]:
             said, buttons = native.message(h)
+            if not (said or buttons):           # drawn by the program itself
+                said, buttons = asking.words(h)
+                if not native.u.IsWindow(h):    # it went while it was read
+                    continue
             if BUSY.fullmatch(said or ""):
                 self.working = True
                 continue
@@ -274,6 +281,11 @@ class Save:
                 return self.set("no", why)
             return self.set("asks", said or native.title(h))
         return False
+
+    def answered(self, box):
+        """That question has its answer now, so what comes of the press is still to come."""
+        self.boxes.add(box)
+        self.state, self.why, self.box, self.began = "open", "", None, time.perf_counter()
 
     def titled(self):
         """Has the title lost its mark, or does it say "Letter - Saved to this PC" by now?"""
@@ -339,6 +351,7 @@ class Save:
         if self.state in ("yes", "no"):
             return self.state
         self.state, still, first, read, shut, busy, disk = "open", time.perf_counter(), None, 0.0, None, False, None
+        limit = SLOW
         while True:
             check()
             now = time.perf_counter()
@@ -382,6 +395,8 @@ class Save:
                     if no := next((t for t in new if len(t) < 240 and (NO.search(t) or OPEN.search(ALL.sub("", t)) and proof.bad(t) or not self.page and refusal(t) and not KEPT.search(t))), None):
                         return self.set("no", no)
                     busy = any(BUSY.fullmatch(t) for t in proof.said(self.window)) or any(proof.BUSY.fullmatch(t) for t in new) or self.page and self.coming()
+                    if busy:
+                        limit = proof.RECEIPT       # keep that same deadline while checking the eventual receipt
                     how = "" if busy else self.signs(self.window)
                     if how and disk is None:    # the file knows better than any words
                         first = first or now
@@ -390,10 +405,12 @@ class Save:
                     elif not how:
                         first = None
                 read = time.perf_counter() + (.02 if self.page else .15)
+            if self.working:
+                limit = proof.RECEIPT
             busy = busy or self.working
             still = time.perf_counter() if busy else still
             now = time.perf_counter()
-            if now - self.began > SLOW or not busy and now - still > wait and not (first and now - first < SURE):
+            if now - self.began > limit or not busy and now - still > wait and not (first and now - first < SURE):
                 return self.unknown(disk)
             time.sleep(.015)
 

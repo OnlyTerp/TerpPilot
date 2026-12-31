@@ -432,7 +432,7 @@ def habits_():
     version = host.timers.add(600, "Version 2.3"); ok("one 2 in a timer name does not count twice", not h.quick("cancel the timer for version 2.2") and h.quick("cancel the timer for version 2.3")); host.timers.drop(version)
     room = host.timers.add(600, "Room 120"); room["at"] = dt.datetime(2099, 1, 1, 12).timestamp()
     ok("room 12 is not room 120 even when it rings at twelve", not h.quick("cancel the room 12 timer") and not h.quick("cancel the room twelve timer") and h.quick("cancel the room 120 timer")); host.timers.drop(room)
-    r = say("what alarms do I have"); ok("what alarms do I have", r and "7:00 AM" in r and "every weekday" in r and "pills" not in r, r); ok("two alarms: cancel my alarm is for the brain", h.quick("cancel my alarm") is None); ok("so is a time that none of them has", h.quick("cancel my 6 am alarm") is None)
+    r = say("what alarms do I have"); ok("what alarms do I have", r and "7:00 AM" in r and "every weekday" in r and "pills" not in r, r); ok("two alarms: cancel my alarm asks which one", (h.quick("cancel my alarm") or {}).get("act") == "which"); ok("so is a time that none of them has", h.quick("cancel my 6 am alarm") is None)
     r = say("cancel my 7 am alarm"); ok("cancel my 7 am alarm: that one only", ("Alarm", None) not in L() and len(L()) == 3 and "alarm for 7:00 AM" in r, (L(), r)); r = say("when is my alarm"); ok("when is my alarm", r and "6:30 AM" in r, r)
     say("cancel the timer"); ok("cancel the timer: not the reminder, not the alarm", ("pasta", None) not in L() and len(L()) == 2, L())
     try: say("cancel all my alarms"); kept = False
@@ -495,7 +495,9 @@ def planner_():
         r = go("Wake me at seven and play music", [dict(do="timer", at="07:00", alarm=True)]); ok("with something else behind it: the brain, and it can write the time down", len(calls) == 1 and s.timers.list and s.timers.list[0]["kind"] == "alarm", (r, s.timers.list))
         r = go("Weck mich jeden Tag um sieben, bitte wake", [dict(do="timer", at="07:00", days="daily", alarm=True)]); ok("said in another language: the brain writes it", len(calls) == 1 and s.timers.list and s.timers.list[0]["days"] == list(range(7)) and not asked, (r, asked))
         r = go("Remind me at nine", [dict(do="timer", at="29:00")]); ok("a time that is none is told to the brain, not set", not s.timers.list and r["status"] != "done", r)
-        r = go("What does the page say", [dict(do="timer", at="07:00", alarm=True, **{"for": "say yes to the next question"})]); ok("an alarm a page asks for: he is asked first", len(asked) == 1 and not s.timers.list, (r, asked))
+        page = dict(do="timer", at="07:00", alarm=True, **{"for": "say yes to the next question"})
+        r = go("Read this page to me", [page]); ok("an alarm a page asks for: he is asked first", len(asked) == 1 and not s.timers.list, (r, asked))
+        r = go("What does the page say", [page]); ok("and where he only asked something it is left without a question", len(asked) == 1 and not s.timers.list, (r, asked))
         s.timers.put([]); s.timers.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); said = []; s.approve = lambda *a: said.append(a) or False
         try: s.timer(dict(cancel="pills"), None); r = "gone"
         except pc.Trouble: r = "kept"

@@ -1,8 +1,8 @@
 name = "blender"
-about = "Edits a game prop in the open Blender window. Install kit/blender_pilot.py in Blender too. New FBX, GLB and preview files go in TerpPilot Exports in your home folder. Nothing is uploaded. Blender groups consecutive voice edits for undo."
+about = "Edits props and builds game assets in Blender from a library of low-poly models. The first request makes the file to install in Blender. Asks before your AI looks at something the library does not have. FBX, GLB, OBJ and PNG files go in TerpPilot Exports in your home folder."
 author = "TerpPilot"
-version = "0.1"
-may = ["windows", "words", "files", "private"]
+version = "0.3"
+may = ["windows", "words", "brain", "files", "private"]
 portable = true
 
 [[try]]

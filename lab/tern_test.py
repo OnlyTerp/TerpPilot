@@ -2,6 +2,7 @@
 
     python lab/tern_test.py
 """
+import testpc          # also when run as a file
 import json, os, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,6 +64,7 @@ def who_there_is():
     card(agent(1, "Fix the login page"), window="2-2"); check("the same one in two windows is one", len(ad.list()) == 1); (BOX / "2-2.json").unlink()
     card(agent(1, "x"), at=time.time() - 60)
     with patch.object(N.procs, "pids", return_value=set()): check("a window that has not been heard of for a while is closed", "not open" in refused(ad.list, NotOpen))
+    check("how to connect names TerpPilot's own Python: another one lacks the packages", all(m.endswith(rf".venv\Scripts\python src\terppilot.py connect {n}") for n, m in (("tern", N.MISSING), ("omp", N.omp.MISSING))))
 
 
 def writes():

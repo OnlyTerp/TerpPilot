@@ -13,12 +13,14 @@ import tomllib
 from pathlib import Path
 
 import choices
+import door
 import extras
 import gaming
 import native
 import parts
 import pc
 import privacy
+import reflex
 import tongue
 import veil
 from fresh import owner
@@ -38,6 +40,7 @@ PROGRAM = {'robloxstudiobeta.exe': 'roblox', 'robloxstudio.exe': 'roblox', 'blen
               ('idea', 'pycharm', 'webstorm', 'phpstorm', 'clion', 'goland', 'rustrover',
                'datagrip', 'rubymine', 'dataspell', 'studio')}}
 FIRST = {'editor', 'blender', 'roblox', 'engine'}
+TWINS = dict(home='house', house='home', phone='phonenote', phonenote='phone')         # two for one job: whoever has one on is not asked for the other
 GROUPS = ('blender', 'editor', 'roblox', 'engine', 'office', 'chores', 'hub', 'git')
 
 
@@ -227,17 +230,29 @@ def match(text, window):
     return next((name for name, rule in RULES.items() if rule.fullmatch(said)), '')
 
 
+def running(s, name):
+    active = s.host.addons.get(name)
+    return bool(active) and (not isinstance(active, extras.Extra) or active.still())
+
+
+def answered(s, text, window):
+    """Is something that is on certain about these words already? The sums of TerpPilot itself know ounces and grams without `convert`, and `repo` the branch without `git`."""
+    said = reflex.smooth(text)
+    plainly = reflex.plain(said)
+    return any(step for _, step in door.each(s.host, 'quick', own=lambda a: (said if getattr(a, 'WHOLE', False) else plainly, window), enough=bool, wait=.5,
+                                             also=lambda name, a: name == 'sums' or isinstance(a, extras.Extra)))
+
+
 def candidate(s, text, window):
     """Leave ordinary turns, including active built-ins, on the original fast path."""
     name = match(text, window)
     if not name:
         return ''
-    active = s.host.addons.get(name)
-    if active and command(text) == text and (not isinstance(active, extras.Extra) or active.still()):
-        if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window):
-            return name
+    if running(s, name) and command(text) == text:
+        return name if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window) else ''
+    if running(s, TWINS.get(name)):
         return ''
-    return name
+    return '' if not running(s, name) and answered(s, text, window) else name
 
 
 class Question(str):
@@ -403,7 +418,7 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
             return current()                    # two Blender windows: no offer now, and his request goes the old way
         code = blender_setup.source()
         details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
-        line = Question('Blender needs my small helper for that. Shall I put it in?')
+        line = Question((line + ' ' if stamp else '') + 'Blender needs my small helper for that. Shall I put it in?')
     yes = s.wanted(line, details, ask=line, once=True, gone=Left())
     if yes is False:
         history(s, name, delay=30 * DAY)

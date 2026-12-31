@@ -7,6 +7,7 @@ SortableJS and react-beautiful-dnd, long lists that scroll, a map, sliders. And 
 from here import LAB, ROOT, SCRATCH
 import http.server, json, sys, threading, time
 from pathlib import Path
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 from strokes_test import check, bad, lab, run
 from carry_test import host
@@ -61,6 +62,13 @@ def page(many=0, behind=False):
             print(f"INFO {many - len(bad)} of {many} landed, {took[len(took) // 2]} ms in the middle, {took[-1]} at most"); return
         for way, (step, right) in WAYS.items(): drag(way, step, right)
         for way in ("a card to the other column", "and up", "and up  ", "to a row far out of sight"): drag("a page that is behind: " + way.strip(), *WAYS[way], before="once=600")
+        class SlowLook(strokes.Aim):
+            def __call__(self, at, trip=None):
+                if self.first and not self.seen:     # a busy PC that sees a new picture every tenth of a second
+                    time.sleep(.1 - (time.perf_counter() - self.first) % .1)
+                return super().__call__(at, trip)
+        with patch.object(strokes, "Aim", SlowLook):
+            drag("a page that is behind: Black before Green at ten looks a second", *WAYS["and up  "], before="once=600")
         still = lambda box: lambda js: js(f"order('{box}')") == NAMES[box]
         for way in ("a row of a long list", "a pin on the map", "one that scrolls by itself at the edge"):
             step, right = WAYS[way]; drag("the page itself is scrolled, and stays so: " + way, step, lambda js: right(js) and js("scrollY == startY && Math.abs(startY - 90) < 1"), before="document.body.style.height='3000px',scrollTo(0,90),window.startY=scrollY"); js("(document.body.style.height='',scrollTo(0,0),1)")

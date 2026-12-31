@@ -47,6 +47,9 @@ class Progress:
         return f"{self.verified}/{self.requested} characters read back; {self.delivered} {delivery}"
 
 
+FAR = {33, 34, 35, 36, 37, 38, 39, 40, 45, 46}
+
+
 def absolute(pixel, origin, size):
     """Choose the middle of the integer interval that maps back to this pixel."""
     p = round(pixel) - origin
@@ -80,11 +83,13 @@ def stop_all(hwnd=None):
 
 class Session:
     """One foreground target, with no focus stealing or automatic retry."""
-    def __init__(self, hwnd, check=lambda: None, backend=None):
+    def __init__(self, hwnd, check=lambda: None, backend=None, own=False):
+        """own: menus and dialogs opened by this window still count as the target."""
         self.hwnd, self.check = hwnd, check
-        self.backend = backend or Windows(hwnd)
+        self.backend = backend or Windows(hwnd, own)
+        self.backend.used, self.downs = lambda: self.downs > 0, 0
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
-        self.held, self.progress = {}, None
+        self.held, self.progress, self.at = {}, None, None         # at: where the pointer was put last
         self.layout = self.backend.layout()
         self.watch = None
 
@@ -134,6 +139,7 @@ class Session:
                 self.held[token] = release
             if point is None:
                 self.guard()                     # the helper acknowledgement can take time
+                self.downs += token is not None
                 self.backend.send(event)
                 return
             try:
@@ -146,8 +152,10 @@ class Session:
                 del self.held[token]
                 raise
             try:
+                self.downs += 1
                 self.backend.send(event)
             except Withheld:
+                self.downs -= 1
                 self.backend.disarm(token)
                 del self.held[token]
                 raise
@@ -209,6 +217,7 @@ class Session:
         x, y = round(x), round(y)
         self.backend.point(x, y, target)
         self.guard()
+        self.at = x, y
         if self.backend.where() == (x, y):
             return                              # Windows need not report a no-op move
         left, top, width, height = self.layout[0]
@@ -252,6 +261,8 @@ class Session:
             self.pause(.04)
 
     def key(self, vk, down=True):
+        import native
+        native.MINE[vk] = time.perf_counter()
         token = ("key", vk)
         if not down:
             return self.let_go(token)
@@ -277,6 +288,29 @@ class Session:
         self.send((0, 0, 0, int(delta), 0x1000 if horizontal else 0x800))
         self.pause(.016)
 
+    def plain(self, text):
+        """As the keys of his keyboard, for a program that takes no letters any other way. Nothing here can be read back, so callers look at the picture.
+        A dialog that opens in the middle ends it: the rest would go into that."""
+        progress = self.progress = Progress(len(text), method="plain keys")
+        front = self.backend.front()
+        for char in tidy(text):
+            self.guard()
+            if self.backend.front() != front:
+                raise DeliveryError(f"another part of the program opened; {progress.describe()}")
+            code = {"\n": 13, "\t": 9}.get(char) or self.backend.typed(char)
+            if code is None:
+                self.character(char)
+            else:
+                codes = [vk for vk, bit in ((16, 0x100), (17, 0x200), (18, 0x400)) if code & bit] + [code & 0xFF]
+                try:
+                    for vk in codes:
+                        self.key(vk)
+                finally:
+                    for vk in reversed(codes):
+                        self.key(vk, False)
+            progress.delivered += 1
+        return progress
+
     def character(self, char):
         # Surrogate pairs remain together. Progress counts Unicode code points,
         # not UTF-16 packets, so a half-delivered emoji earns no character.
@@ -288,6 +322,7 @@ class Session:
     def characters(self, text):
         with self.lock:
             self.guard()
+            self.downs += 1
             permit = lambda: not (self.cancelled or self.backend.interrupted) and self.backend.foreground() == self.hwnd
             return self.backend.characters(text, permit, lambda: self.backend.foreground() == self.hwnd)
 
@@ -489,8 +524,12 @@ class Batch:
 
 
 class Windows:
-    def __init__(self, hwnd):
-        self.hwnd, self.interrupted = hwnd, ""
+    def __init__(self, hwnd, own=False):
+        self.hwnd, self.interrupted, self.own, self.used = hwnd, "", own, lambda: False
+        self.above = None
+        if own:
+            import native
+            self.above = native.home(hwnd)
         self.u, self.k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
         self.proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.enum = c.WINFUNCTYPE(w.BOOL, w.HANDLE, w.HDC, c.POINTER(w.RECT), w.LPARAM)
@@ -505,7 +544,7 @@ class Windows:
             ("GetMessageW", [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL),
             ("PostThreadMessageW", [w.DWORD, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
             ("GetGUIThreadInfo", [w.DWORD, c.POINTER(Gui)], w.BOOL),
-            ("MapVirtualKeyExW", [w.UINT, w.UINT, c.c_void_p], w.UINT),
+            ("MapVirtualKeyExW", [w.UINT, w.UINT, c.c_void_p], w.UINT), ("VkKeyScanExW", [w.WCHAR, c.c_void_p], c.c_short),
             ("SetThreadDpiAwarenessContext", [c.c_void_p], c.c_void_p),
             ("EnumDisplayMonitors", [w.HDC, c.POINTER(w.RECT), self.enum, w.LPARAM], w.BOOL),
             ("SendMessageTimeoutW", [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)], c.c_size_t),
@@ -540,8 +579,31 @@ class Windows:
         finally:
             self.u.SetThreadDpiAwarenessContext(old)
 
-    def foreground(self):
+    def front(self):
         return self.u.GetForegroundWindow()
+
+    def foreground(self):
+        front = self.front()
+        return self.hwnd if self.ours(front) else front
+
+    def ours(self, hwnd):
+        """The window itself, or with `own` a menu or a dialog of it."""
+        if hwnd == self.hwnd:
+            return True
+        if not self.own or not hwnd:
+            return False
+        if hwnd == self.above and self.used():          # a press on "Create" closed the dialog, and the window it belonged to is there again
+            return True
+        import native
+        return native.part_of(hwnd, self.hwnd)
+
+    def typed(self, char):
+        """The key for this letter on the keyboard of that window, with 0x100 for shift, or nothing where it has none or one that waits for the next letter."""
+        layout = self.layout()[2]
+        code = self.u.VkKeyScanExW(char, layout) if len(char) == 1 and ord(char) < 0x10000 else -1
+        if code == -1 or code & 0xFF == 0xFF or self.u.MapVirtualKeyExW(code & 0xFF, 2, layout) & 0x80000000:
+            return None
+        return code & 0xFFFF
 
     def where(self):
         p = w.POINT()
@@ -558,12 +620,12 @@ class Windows:
             if not self.u.GetClipCursor(c.byref(rect)) or not rect.left <= x < rect.right or not rect.top <= y < rect.bottom:
                 raise DeliveryError("the pointer is confined outside that point")
             under = self.u.WindowFromPoint(w.POINT(x, y))
-            if target and self.u.GetAncestor(under, 2) != self.hwnd:
+            if target and not self.ours(self.u.GetAncestor(under, 2)):
                 raise DeliveryError("another window covers the input point")
             if target:
                 self.target = x, y
             info = self.gui()
-            if info.capture and self.u.GetAncestor(info.capture, 2) != self.hwnd:
+            if info.capture and not self.ours(self.u.GetAncestor(info.capture, 2)):
                 raise DeliveryError("another window has captured the pointer")
         finally:
             self.u.SetThreadDpiAwarenessContext(old)
@@ -578,8 +640,8 @@ class Windows:
         scan = self.u.MapVirtualKeyExW(code, 4, self.layout()[2])
         if not scan:
             raise DeliveryError("this keyboard layout has no scan code for that key")
-        # Windows leaves it out for some of these, and shift+left would be shift and the 4 of the number pad
-        return scan if scan & 0xFF00 or not (33 <= code <= 40 or code in (45, 46)) else scan | 0xE000
+        # Of delete, insert, home, end, page up and down and the arrows Windows names the twin on the number pad: that one writes a digit or a point.
+        return scan | 0xE000 if code in FAR else scan
 
     def open(self):
         self.thread = threading.Thread(target=self.hooks, daemon=True)
@@ -626,8 +688,8 @@ class Windows:
                         if not kind and flags in (2, 8, 32):
                             # Only our marked down, at its actual dispatch point. Never block an up.
                             if ((item.point.x, item.point.y) != self.target or self.interrupted
-                                    or self.u.GetForegroundWindow() != self.hwnd
-                                    or self.u.GetAncestor(self.u.WindowFromPoint(item.point), 2) != self.hwnd):
+                                    or self.foreground() != self.hwnd
+                                    or not self.ours(self.u.GetAncestor(self.u.WindowFromPoint(item.point), 2))):
                                 self.withheld = item.extra
                                 seen.set()
                                 return 1

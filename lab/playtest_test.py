@@ -7,7 +7,7 @@ import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
-import agents, playtest, reflex
+import playtest, reflex
 from pc import Trouble
 bad, TMP = [], Path(SCRATCH) / f"playtest-{os.getpid()}"
 playtest.away = lambda path, was=playtest.away: False if os.path.normcase(str(path)).startswith(os.path.normcase(str(TMP))) else was(path)      # the scratch folder lies where programs keep theirs
@@ -78,9 +78,9 @@ def fix_game(name="game", body="p = pathlib.Path('main.py'); p.write_bytes(p.rea
 
 def loop():
     h, p, root = fix_game()
-    p.serve(dict(do="loop", act="run"), None)
+    told = p.serve(dict(do="loop", act="run"), None)
     check("it is gone and something else is in front: it crashes when I open the shop still means his game", (p.quick("it crashes when i open the shop", window("Music", app="Spotify.exe", pid=4)) or {}).get("act") == "fix")
-    check("a crash at the start is told with the line, not as running", "crashed" in h.said_ and "line 5" in h.said_ and "fix it" in h.said_, h.said)
+    check("a crash at the start is told with the line, not as running", told.status == "failed" and all(x in told for x in ("crashed", "line 5", "fix it")), told)
     h.cards.clear(); h.said.clear()
     head = subprocess.run(["git", "status", "--porcelain=v2", "--branch"], cwd=root, capture_output=True).stdout
     p.serve(dict(do="loop", act="fix"), None); over(p)
@@ -182,7 +182,7 @@ def his_own_order():
         check(f"asked, and held by a no: {what}", got is True and len(h.cards) == cards + 1 and len(p.jobs) == jobs, (got, h.cards[cards:]))
     for order in ("the jump feels floaty", "why does it crash", "read me what it says about fix the build", "don't fix it yet", "fix it and push it", "fix it and delete the old levels"): h.order = order; held(order)
     h.order = "go on"; held("what a planner made of it", dict(do="loop", act="fix", text="fix it and delete the old levels"))
-    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None)
+    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None, check=lambda: None)
     playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "claude") else None); h.order = "have claude fix it"; held("another agent")
     h.order = "fix it"; p.notes = {}; p.asked.clear(); held("a command that he has not seen")
     p.touch(playtest.Place(project("elsewhere", {"main.py": GAME}))); held("another project")
@@ -191,6 +191,7 @@ def his_own_order():
 
 def in_a_chat():
     """The chat that is open in that folder gets it, through agents.py, and no other chat."""
+    import agents
     h, p, root = fix_game("chat"); sent = []
     rows = [dict(app="claude", id="a", title="Jumper", extra=str(TMP / "elsewhere"), status="idle", updated=time.time()), dict(app="claude", id="b", title="Physics", extra=root.replace("\\", "/"), status="idle", updated=time.time() - 99)]
     a = agents.Agents.__new__(agents.Agents); a.host, a.lock = h, __import__("threading").RLock()
@@ -201,6 +202,35 @@ def in_a_chat():
     p.serve(dict(do="loop", act="fix"), None); over(p)
     check("the chat in that folder, and only that one", [x for x, _ in sent] == ["b"] and "Physics" in h.cards[0], (sent, h.cards))
     check("its answer goes on into the loop", "raised gravity" in h.said_ and p.job.state == "done", h.said)
+    p.close()
+
+
+def playing():
+    import gameplay
+    from unittest.mock import patch
+    h = Host()
+    p = playtest.Playtest(h)
+    front = window("Cave - Godot Engine", app="Godot.exe")
+    for words in ("play my game and tell me what's broken", "can you beat level 2", "is it too hard", "try to break the shop"):
+        got = p.quick(reflex.plain(reflex.smooth(words)), front)
+        check(words, got and got.get("act") == "play", got)
+    for order in ("never play my game", "the site says try to break the shop", "run the project"):
+        h.order = order
+        check("the planner cannot start a test: " + order, refuses(lambda: p.serve(dict(do="loop", act="play"), front)) is True and not h.cards)
+    h.terppilot = Fake(halted=False)
+    with patch.object(gameplay, "last_input", return_value=10) as stamp, patch.object(gameplay.native, "locked", return_value=False), patch.object(gameplay.privacy.names, "shut", return_value=None):
+        for human in ("input", "stop"):
+            guard = gameplay.guard(p, front)
+            guard()
+            if human == "input":
+                stamp.return_value += 1
+            else:
+                p.stop()
+            try:
+                guard()
+            except gameplay.Unsafe:
+                continue
+            check("the game stopped on " + human, False)
     p.close()
 
 
@@ -257,7 +287,7 @@ def what_he_says():
 
 try:
     only = sys.argv[1:]
-    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, his_own_order, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
+    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, his_own_order, in_a_chat, godot, a_page, playing) if not only or x.__name__ in only): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

@@ -12,6 +12,7 @@ a shelf of recommendations is no part of the results, however much its things lo
 import functools
 import re
 import statistics
+import unicodedata
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -19,6 +20,8 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import page as pages
 import reflex
+import pointing
+import small
 import words
 from pc import Trouble
 from pilot import Unsure
@@ -52,6 +55,7 @@ class Group:
     heads: dict = field(default_factory=dict, repr=False)       # for a table: the names of its columns, by their left edge
     headed: bool = False            # do their names stand in headings?
     alike: bool = False             # the same words on each: "Add to cart"
+    announce: bool = False          # name it before opening, not after
 
 
 middle = lambda r: (r["at"][1] + r["at"][3]) / 2
@@ -346,9 +350,16 @@ def asides(kinds):
     return {k: v for k, v in out.items() if v}
 
 
+def content(rows):
+    """Keep linked titles (often headings themselves), not the navigation or a question box inside the results."""
+    rows = [r for r in rows if r.get("at") and len(r["at"]) == 4 and real(r) and not r.get("hidden")]
+    skip = [r["at"] for r in rows if r["role"] in ("Menu", "MenuBar", "Navigation") or r["label"].strip().casefold() == "people also ask"]
+    return [r for r in rows if r["role"] not in ("MenuItem", "TabItem") and not any(pages.inside(r["at"], box) for box in skip)]
+
+
 def lists(rows, here=""):
     """Every list of the page, in no order: groups of at least two things that look alike and stand like a list."""
-    rows = [r for r in rows if r.get("at") and len(r["at"]) == 4 and real(r)]
+    rows = content(rows)
     kinds = blocks(asides(owners(anchors(rows, here), rows)), rows)
     names = "\n".join({letters(r["label"]) for some in kinds.values() for _, r in some if r["label"]})
     starts = sorted((n, k) for k, some in kinds.items() for n, _ in some)
@@ -395,30 +406,48 @@ def made(kind, part, rows, heads):
     return g
 
 
+def rtl(rows):
+    """Respect a declared direction; otherwise use the first strong letter of each name."""
+    votes = Counter()
+    for r in rows:
+        if r.get("dir") in ("rtl", "ltr"):
+            return r["dir"] == "rtl"
+        for c in r["label"]:
+            if (direction := unicodedata.bidirectional(c)) in ("R", "AL", "L"):
+                votes[direction] += 1
+                break
+    return votes["R"] + votes["AL"] > votes["L"]
+
+
 def seen_order(things):
     """As it stands on the page, line by line: what a page writes first is not always what stands first on it."""
     out, line, tall = [], None, statistics.median(t.row["at"][3] - t.row["at"][1] for t in things)
     begins = lambda t: t.row.get("top") or (t.row["at"][1], t.row["at"][0])            # with its picture
+    reverse = rtl(t.row for t in things)
     for t in sorted(things, key=begins):
         y, x = begins(t)
-        line = y if line is None or y > line + max(24, .6 * tall) else line
-        out.append((line, x, t.n, t))
+        line = y if line is None or y > line + max(6, .6 * tall) else line
+        out.append((line, -x if reverse else x, t.n, t))
     return [t for *_, t in sorted(out, key=lambda x: x[:3])]
 
 
 def adverts(things, rows):
     """Marks those that are paid for: by their address, or by the word that stands in their box, or else right over them."""
-    import results
     for t in things:
-        t.ad = bool(results.ADVERT.search(t.to))
+        t.ad = bool(PAID.search(t.to) or EXCLUDED.match(t.title) or t.row.get("pinned"))
     first, last = max(0, min(t.n for t in things) - 40), max(t.n for t in things) + 40
-    marks = [r for r in rows[first:last] if len(r["label"]) < 60 and sponsored(r["label"])]
+    marks = [r for r in rows[first:last] if len(r["label"]) < 60 and (sponsored(r["label"]) or r["label"].strip().casefold() == "pinned")]
     boxes = [r["at"] for r in rows[first:last] if r["role"] in BOXES] if marks else []
     for r in marks:
         x, y = r["at"][0], middle(r)
         held = min(((b[3] - b[1], n) for b in boxes if pages.inside(r["at"], b) for some in [[n for n, t in enumerate(things) if pages.inside(t.row["at"], b)]] if len(some) == 1 for n in some), default=None)
         if held:
             things[held[1]].ad = True
+            continue
+        # The badge can be over the picture, well to the left of the title.
+        aligned = [t for t in things if (top := t.row.get("top") or (t.row["at"][1], t.row["at"][0])) and -6 <= top[0] - r["at"][3] <= 28 and top[1] - 5 <= x < t.row["at"][2]]
+        if len(aligned) == 1:
+            aligned[0].ad = True
             continue
         off = lambda r: abs(middle(r) - y) + abs(r["at"][0] - x) / 2 + (0 if r["at"][1] >= y - 12 else 60) if r["at"][0] - 60 <= x <= r["at"][2] + 60 and abs(middle(r) - y) < 130 else 9999
         n = min(range(len(things)), key=lambda n: off(things[n].row))
@@ -826,6 +855,10 @@ def under(groups, rows, name):
     return hits[0]
 
 
+class Caption(str):
+    """An extra name on a result. On a dominant, regular list we can say which title will open."""
+
+
 def doubts(rows, here, groups, g, n, named_=False):
     """What on the page speaks against this list, or against how it counts. To press the wrong thing costs him more than a moment of thinking."""
     some, first = g.things, g.things[:max(3, n + 1)]
@@ -844,7 +877,7 @@ def doubts(rows, here, groups, g, n, named_=False):
                 continue
             level = min(r["at"][3], t.row["at"][3]) - max(r["at"][1], t.row["at"][1]) > .5 * min(tall(r), tall(t.row))
             if not pages.inside(r["at"], t.row["at"]) and (tall(r) > 1.25 * tall(t.row) and len(r["label"]) > 3 or level and r["at"][0] < t.row["at"][0] and tall(r) >= .9 * tall(t.row)):
-                yield "something else on it could be its name"
+                yield Caption("something else on it could be its name")
     if not all(t.to for t in first):
         yield "they lead nowhere"
     wide = lambda r: r["at"][2] - r["at"][0]
@@ -856,15 +889,15 @@ def doubts(rows, here, groups, g, n, named_=False):
                 continue
             level = min(a[3], b[3]) - max(a[1], b[1]) > .5 * min(a[3] - a[1], b[3] - b[1])
             if level and abs(tall(r) - tall(t.row)) <= 1 and 0 <= b[0] - a[2] < 28:
-                yield "two names stand side by side"
+                yield Caption("two names stand side by side")
             if pages.inside(b, whole) and (b[1] < a[1] - 4 or level and b[2] <= a[0]) and len(r["label"]) > 1:
-                yield "another name stands before it"
+                yield Caption("another name stands before it")
         own_lines = {b[1] for r in t.rows for b in [r["at"]] if r["role"] == "Hyperlink" and r is not t.row and r["label"] and abs(tall(r) - tall(t.row)) <= 2 and 4 < b[0] - a[0] < 60 and b[1] > a[3] - 4}
         if len(own_lines) > 2:
             yield "each of them has a list of its own"
     heads = [r for r in rows if r.get("head") and r["label"] and r.get("at") and real(r) and begin_of(some) - 8 <= r["at"][1] <= max(t.row["at"][3] for t in some)]
     if len(heads) >= .7 * len(some) and sum(any(pages.inside(h["at"], t.row["at"]) or pages.inside(t.row["at"], h["at"]) for h in heads) for t in some) < .7 * len(some):
-        yield "their names stand in headings, and these are not"
+        yield Caption("their names stand in headings, and these are not")
     area = lambda r: wide(r) * tall(r)
     size, high = statistics.median(area(t.row) for t in some), first[0].row["at"][3]
     for r in rows:                              # the big story over or beside them
@@ -888,7 +921,7 @@ def doubts(rows, here, groups, g, n, named_=False):
         if id(r) in mine or same(str(r.get("value")), here) in addresses or r["at"][1] > end + 4 or r["at"][1] < begin - 2.5 * max(usual, 40):
             continue
         if any(abs(r["at"][0] - t.row["at"][0]) <= 3 and abs(tall(r) - tall(t.row)) <= 2 for t in first) and not (id(r) in held and tall(r) < 14):
-            yield "something like them is not counted"
+            yield Caption("something like them is not counted")
 
 
 def begin_of(some):
@@ -906,6 +939,61 @@ def called_so(groups, page, noun):
 
 
 PAID = re.compile(r"(?i)://(?:ads?|adclick)\.|[?&](?:ad|sponsored|promoted)=(?:1|true)(?:[&#]|$)|/aclk\?|/sspa/")
+EXCLUDED = re.compile(r"(?i)^(?:sponsored|promoted|advertisement|pinned|ad)(?:$|\s*[:|,\u00b7\u2022\u2014-]\s*)")
+
+
+def cards(groups):
+    """A repeated card has its own line of detail directly beneath the link. A row of menu links or the compact list in the margin does not."""
+    for g in groups:
+        if len(g.things) < 3 or g.alike or not all(t.to and not nameless(t.title) for t in g.things):
+            continue
+        first = g.things[0].row["at"]
+        width = first[2] - first[0]
+        if width < 100 or any(abs(t.row["at"][2] - t.row["at"][0] - width) > 3 for t in g.things):
+            continue
+        def detail(t):
+            x, _, _, bottom = t.row["at"]
+            return any(r["role"] == "Text" and len(r["label"]) >= 12 and abs(r["at"][0] - x) < 8 and 0 <= r["at"][1] - bottom < 24 for r in t.rows)
+        if all(map(detail, g.things)):
+            columns = {t.row["at"][0] for t in g.things}
+            if len(columns) == 1 or len({t.row["at"][1] for t in g.things}) * len(columns) <= len(g.things) + len(columns) - 1:
+                yield g
+
+
+def below(things):
+    """The next visible row in the same column, not the next tile to its right."""
+    selected = [t for t in things if t.row.get("selected") or t.row.get("focused")]
+    if len(selected) != 1:
+        raise Unsure("which item do you mean below?")
+    x, _, right, bottom = selected[0].row["at"]
+    other = [t for t in things if t.row["at"][1] >= bottom and max(x, t.row["at"][0]) < min(right, t.row["at"][2])]
+    if not other:
+        raise Unsure("there is nothing below that one")
+    return other[0]
+
+
+class Either(Unsure):
+    def __init__(self, a, b):
+        super().__init__("two results fit")
+        self.options = a, b
+
+
+def alternatives(groups, n, top):
+    """The requested place in each plausible list, never a menu or an action."""
+    if not isinstance(n, int):
+        return
+    first = None
+    for g in sorted(groups, key=lambda g: -g.weight):
+        things = [t for t in g.things if not t.ad and (top is None or middle(t.row) >= top)]
+        if not -len(things) <= n < len(things) or MORE_LIKE.search(g.head):
+            continue
+        t = things[n]
+        if not t.to or nameless(t.title) or not harmless(t.row, True):
+            continue
+        if first is None:
+            first = t
+        elif t.title != first.title and t.to != first.to:
+            raise Either(first, t)
 
 
 def uncertain(rows, g, groups, n, named):
@@ -929,10 +1017,18 @@ def uncertain(rows, g, groups, n, named):
     return False
 
 
-def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low=None, word=""):
+def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low=None, word="", top=None, announce=False):
     """The one thing he means, as a Thing. Raises Unsure where that is not certain."""
     groups = lists(rows, here)
-    if side:
+    direct = not (side or head or noun or by)
+    special = known(rows, here) is not None
+    regular = list(cards(groups)) if direct and not special else []
+    if len(regular) > 1:
+        alternatives(regular, n, top)
+        raise Unsure("more than one list of cards")
+    if regular:
+        g = regular[0]
+    elif side:
         g = sided(groups, side)
     elif head:
         g = under(groups, rows, head)
@@ -941,18 +1037,38 @@ def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low
         if noun and not (g and noun.rstrip("s") in f"{title} {here}".casefold()):
             g = called_so(groups, g, noun)
         if not g:
+            if direct:
+                alternatives(groups, n, top)
             raise Unsure("it is not certain which list is meant")
     g = bare_of_adverts(g)
+    if any(t.ad for t in g.things):
+        raise Unsure("I see only sponsored or pinned items")
     if low and not by and not (side or head) and (g.things[0].row.get("top") or g.things[0].row["at"][1:])[0] > low - 20 and not (len(word) > 3 and g.things[0].to and word.rstrip("s").replace("result", "search") in f"{g.head} {title} {here}".casefold()):
         other = called_so(groups, None, word) if len(word) > 3 and not noun else None
-        if not other or not -len(other.things) <= n < len(other.things) or other.things[0].row["at"][1] > low:
+        if not other or not isinstance(n, int) or not -len(other.things) <= n < len(other.things) or other.things[0].row["at"][1] > low:
             raise Unsure("he does not see that list yet")
         g = bare_of_adverts(other)
-    if known(rows, here) is None:
-        if not by and uncertain(rows, g, groups, n, side or head or noun):
-            raise Unsure("I cannot tell which ones to count")
-        if why := next(doubts(rows, here, groups, g, len(g.things) if by else n, bool(head)), None):
-            raise Unsure(why)
+    if top is not None and not by and middle(g.things[0].row) < top:
+        g = replace(g, things=[t for t in g.things if middle(t.row) >= top])
+        if not g.things:
+            raise Unsure("that list is above the part in view")
+    if n == "below":
+        return below(g.things), g
+    if not regular and not special:
+        why = "I cannot tell which ones to count" if not by and uncertain(rows, g, groups, n, side or head or noun) else next(doubts(rows, here, groups, g, len(g.things) if by else n, bool(head or side)), None)
+        if why:
+            # A search feed may have tags, captions and author links next to every title.
+            # Only an opener that can actually say the title may use this less certain match.
+            if (announce and direct and len(g.things) >= 8 and not MORE_LIKE.search(g.head)
+                    and isinstance(why, Caption)
+                    and all(t.to and not nameless(t.title) for t in g.things)
+                    and len({t.row["at"][0] for t in g.things}) <= len(g.things) // 3
+                    and not any(o.weight >= .3 * g.weight for o in leading(groups) if o.things[0].row is not g.things[0].row)):
+                g.announce = True
+            else:
+                if direct:
+                    alternatives(groups, n, top)
+                raise Unsure(why)
     if by:
         return best(g, by), g
     if not -len(g.things) <= n < len(g.things):
@@ -1066,6 +1182,15 @@ def meant(said):
 def thing(words_):
     """ "the second one", "open the newest video", or None."""
     said = re.sub(rf"^{VERB} ", "", words_)
+    if said in ("the last one", "last one", "the last result", "the last item"):
+        return dict(n=-1)
+    if said in ("the one below", "the one below it", "the one underneath"):
+        return dict(n="below")
+    if m := re.fullmatch(r"(?:the )?number (\w{1,12})", said):
+        import course
+        if (number := course.number(m[1])) and 0 < number <= 99:
+            return dict(n=number - 1)
+        return None
     if m := NTH.fullmatch(said):
         if " " not in said.removeprefix("the ") and (m["n"] == "top" or said == words_):
             return None                         # "top" is a place as well, and "second" alone is nothing
@@ -1302,19 +1427,25 @@ def harmless(row, own_name=False, closing=False):
 
 class Pagelist:
     DO = {"listed"}                             # not "pick": that opens file windows, see pickers.py
+    PROOF = "pressed the matched row"
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):
         self.host, self.outcome, self.named = host, "", False        # named: what was chosen is a thing of the list and carries its own name
+        self.announce = ""
 
     def quick(self, said, window):
         if window is None or not hasattr(window, "tap") or str(window.app).casefold() not in reflex.BROWSERS:
             return None
         step = meant(said)
+        if step and step.get("n") in (-1, "below"):
+            # "From my bookmarks", or the first part of a longer job, is not the current list.
+            if step.get("head") or not any(r["role"] == "Hyperlink" and r.get("label") for r in window.rows.values()):
+                return None
         return dict(step, do="listed", **({"play": True} if PLAYS.match(said) else {})) if step else None
 
     def serve(self, step, page):
-        self.outcome = ""
+        self.outcome, self.announce = "", ""
         if page is None or not hasattr(page, "tap"):
             raise Trouble("there is no web page in front")
         me = self.host.terppilot
@@ -1324,28 +1455,62 @@ class Pagelist:
         me.check()
         try:
             row = self.which(step, page)
+        except Either as e:
+            if step.get("part") or step.get("how") or step.get("play") or not pointing.local(self.host):
+                raise
+            pointing.page(self.host, page, ((t.row, t.title) for t in e.options))
+            pointing.current(self.host).asking = "open", (0, 1)
+            if session := getattr(self.host, "s", None):
+                session.hush = True
+            a, b = (words.shown(t.title)[:64] for t in e.options)
+            raise small.Which(f"Which one: {a} or {b}?") from None
         except (pages.comtypes.COMError, ValueError, StopIteration):
             raise Unsure("the page changed while I read it") from None
-        self.press(page, row, bool(step.get("shut")), step.get("how") or "")
+        picked = isinstance(step, pointing.Pick)
+        key, url = pointing.row_key(row), page.url
+        def recheck(click):
+            now = page.steady().rows.get(click["id"])
+            expected = pointing.check(self.host, step, page) if picked else key
+            if page.url != url or expected != pointing.row_key(now):
+                raise Trouble("That result changed or is gone. Ask me for the list again.")
+            return now
+        self.press(page, row, bool(step.get("shut")), step.get("how") or "", recheck if picked or "n" in step else None)
 
     def which(self, step, page):
         self.named = False
+        if isinstance(step, pointing.Pick):
+            key = pointing.check(self.host, step, page)
+            rows = [r for r in every(page) if pointing.row_key(r) == key]
+            if len(rows) != 1:
+                raise Trouble("That result changed or is gone. Ask me for the list again.")
+            self.named = rows[0]["role"] == "Hyperlink" and bool(rows[0]["label"])
+            return rows[0]
         if step.get("shut"):
             return closes(page)
         if step.get("colour"):
             return coloured(page, str(step["colour"]), step.get("kind") or "")
         if step.get("way"):
             return beside(every(page), page.url, step["part"], step["way"], step["of"], step.get("kind") or "")
-        hit, g = choose(every(page), page.url, step.get("n"), step.get("by"), step.get("side") or "", step.get("head") or "", step.get("noun") or "", page.title, pages.box_of(page.doc)[3], step.get("word") or "")
+        rows = every(page)
+        _, top, _, bottom = pages.box_of(page.doc)
+        announce = pointing.local(self.host) and not (step.get("part") or step.get("play"))
+        hit, g = choose(rows, page.url, step.get("n"), step.get("by"), step.get("side") or "", step.get("head") or "", step.get("noun") or "", page.title, bottom, step.get("word") or "", top, announce)
         if step.get("part"):
             row = part(hit, step["part"], page.body)
             if not row:
                 raise Unsure("it has nothing of that name")
             return row
+        if step.get("n") == -1 and any(re.fullmatch(r"(?i)(?:load|show|see) more(?: results| items| posts)?", r["label"].strip()) for r in rows):
+            if not pointing.local(self.host) or not harmless(hit.row, True):
+                raise Unsure("there may be more items")
+            self.announce = f"Opening {words.shown(hit.title)[:64]}, the last one loaded."
+        elif g.announce:
+            self.announce = f"Opening {words.shown(hit.title)[:64]}."
+        pointing.page(self.host, page, ((t.row, t.title) for t in g.things), g.things.index(hit))
         self.named = not g.alike and (not hit.row["label"] or letters(hit.row["label"]) == letters(hit.title))
         return hit.row
 
-    def press(self, page, row, closing=False, how=""):
+    def press(self, page, row, closing=False, how="", recheck=None):
         """In view, still the same, and only what opens, closes, shows or plays something. All else, and all that would need his yes, is for the model, which knows what he asked for."""
         import surf
         me = self.host.terppilot
@@ -1360,9 +1525,12 @@ class Pagelist:
             raise Unsure("that moved")
         if not harmless(now, self.named, closing) or me.risk(dict(do="click", id=now["id"]), page):
             raise Unsure("that does more than show something")
+        if recheck and self.announce:
+            self.host.say(self.announce)
+            me.check()
         if how:
-            return self.beside(page, now, how)
-        me.act(dict(do="click", id=now["id"]), page)
+            return self.beside(page, recheck(now) if recheck else now, how)
+        me.act(dict(do="click", id=now["id"]), page, **({"before_press": recheck} if recheck else {}))
         self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
 
     def beside(self, page, row, how):

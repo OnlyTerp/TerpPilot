@@ -25,7 +25,7 @@ What each one does, two things to say to it, and what it may do on your PC. All 
 
 They are all off until you switch them on. [ADDONS.md](ADDONS.md) shows how, how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
 """
-PARTS = (("addons", "Come with TerpPilot", "Switch them on in TerpPilot's settings, under **Add-ons**."),
+PARTS = (("addons", "Come with TerpPilot", "In TerpPilot's settings, press **Change** beside **Add-ons**, and switch on what you want."),
          ("kit/examples", "Examples to learn from", r"They work, and each shows how something is done. In a terminal in the TerpPilot folder, `.venv\Scripts\python kit\kit.py new NAME` puts a copy of the one with that name into `data/addons`. Then it is in the settings with the others."))
 
 

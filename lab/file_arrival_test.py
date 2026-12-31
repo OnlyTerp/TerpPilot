@@ -1,0 +1,617 @@
+"""Windows files, a scripted planner and a slow Explorer tab. No real clipboard, window or approval."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace as Fake
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from here import ROOT, LAB
+sys.path[:0] = [ROOT, LAB]
+import injection_test as I
+import carry
+import fileproof
+import pc
+import native
+import pickers
+import pilot
+import reflex
+import system
+import tidy
+
+
+class Arrival(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=Path.home())  # AppData is not a silent move destination
+        self.addCleanup(temp.cleanup)
+        root = Path(os.path.realpath(temp.name))
+        self.source, self.desktop = root / 'Downloads', root / 'Redirected Desktop'
+        self.desktop.mkdir()
+        (self.source / 'Desktop').mkdir(parents=True)
+        self.file = self.source / 'pines.txt'
+        self.file.write_bytes(b'forest')
+        self.dest = self.desktop / self.file.name
+        self.w = w = I.Native(I.item('pines.txt', selected=True), I.button('Copy'), I.button('Desktop'), I.button('Paste'), app='explorer.exe')
+        self.r = I.Rig(w, [], 'hello')
+        self.s = s = self.r.host.system
+        del s.carry
+        s.store_lock, s.halt = threading.RLock(), False
+        s.files = system.Files.__new__(system.Files)
+        s.files.places = dict(desktop=[self.desktop], downloads=[self.source])
+        s.files.dirty, s.files.dirs = set(), {}
+        s.found = [str(self.file)]
+        s.clip = Fake(look=lambda: ('files', str(self.file)), past=[], files=lambda paths: None, file_action=lambda: 'copy')
+        self.desk = Fake(describe=lambda w: '', current=lambda: w, windows=list, rolling=lambda: False)
+        self.front = self.source
+        for p in (patch.object(native, 'kind', lambda h: 'CabinetWClass' if h == 7 else ''),
+                  patch.object(system.u, 'IsWindowEnabled', lambda h: True), patch.object(system.u, 'GetForegroundWindow', lambda: 7),
+                  patch.object(carry, 'shows', lambda *a, **k: (str(self.front), [str(self.file)])),
+                  patch.object(carry, 'renaming', lambda h: False), patch.object(carry, 'real_names', lambda *a: [])):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def execute(self, goal, *steps):
+        self.r.L.brain.steps = list(steps)
+        return self.r.L.run(goal, self.w, 2, self.desk)
+
+    def quick(self, goal):
+        def match(raw, w):
+            self.r.host.hummed = raw
+            return self.s.quick(reflex.plain(raw), w)
+        self.r.host.quick = match
+        return self.execute(goal, I.click(2), I.click(3), I.click(4))
+
+    def test_selection_uses_known_folder_not_its_namesake_or_a_click(self):
+        reply = self.quick('Copy the selected file to my desktop.')
+        self.assertEqual((reply['status'], reply['calls'], self.r.asked, self.w.did), ('done', 0, [], []), reply)
+        self.assertEqual(self.dest.read_bytes(), self.file.read_bytes())
+        self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
+        self.assertTrue(any(d.kind == 'files' and d.back for d in self.r.L.past.done))
+
+    def test_a_polite_request_still_names_the_destination(self):
+        goal = 'Hey, could you copy pines.txt over to my desktop for me?'
+        self.r.L.order = self.r.L.goal = goal
+        with self.assertRaises(pilot.Stop):
+            self.r.L.act(I.key('ctrl+v'), self.w)
+        self.assertEqual(self.quick(goal)['status'], 'done')
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_putting_a_copy_somewhere_is_not_just_a_clipboard_action(self):
+        for goal in ('Put a copy of pines.txt on my Desktop',
+                     'Grab the two files I have selected and drop copies into Documents/Plans',
+                     'Find pines.txt in Downloads and copy it to the desktop',
+                     'Look for pines.txt in Downloads, then put a copy on the desktop'):
+            with self.subTest(goal=goal):
+                self.r.L.order = self.r.L.goal = goal
+                with self.assertRaisesRegex(pilot.Stop, 'sys find'):
+                    self.r.L.act(I.key('ctrl+c'), self.w)
+        self.assertFalse(self.w.did)
+
+    def test_the_search_folder_is_a_boundary_not_the_whole_disk(self):
+        self.r.L.order = self.r.L.spoken = 'Find pines.txt in Documents and copy it to the desktop'
+        self.s.files.places['documents'] = [self.source / 'Docs']
+        self.s.files.places['documents'][0].mkdir()
+        with self.assertRaises(system.Trouble):
+            self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertFalse(self.dest.exists())
+        inside = self.source / 'Docs' / 'Field' / 'pines.txt'
+        inside.parent.mkdir()
+        inside.write_bytes(b'nested')
+        self.s.found = [str(inside)]
+        self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual(self.dest.read_bytes(), b'nested')
+
+    def test_source_description_does_not_become_part_of_the_destination(self):
+        newest = self.source / 'latest.png'
+        newest.write_bytes(b'new')
+        goal = "Copy the most recent picture in this folder over to the desktop, whatever it's called."
+        self.assertEqual(self.quick(goal)['status'], 'done')
+        self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
+
+    def test_changed_destination_is_checked_before_any_transfer(self):
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads... actually, put it on the desktop instead.'
+        with self.assertRaises(system.Trouble):
+            self.s.do_file(dict(how='copy', to='Downloads'), self.w)
+        self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
+
+    def test_a_correction_added_while_the_job_runs(self):
+        job = 'Move plan.pdf from my downloads to my desktop and then put Rome into the City box'
+        for more, how, to in (('Actually, move plan.pdf to my pictures', 'move', 'pictures'), ('No, my pictures', 'move', 'pictures'), ('Wait, put plan.pdf into my pictures instead', 'move', 'pictures'),
+                              ('Actually, move it to my pictures', 'move', 'pictures'), ('No wait, copy plan.pdf to my documents', 'copy', 'documents')):
+            with self.subTest(more=more):
+                file, rest = fileproof.said(Fake(order=f'{job} {more}'))
+                got = fileproof.request(file)
+                self.assertEqual((got.how, got.to, rest), (how, to, 'put Rome into the City box'))
+        for more in ('Actually, make the City Paris', 'No, move other.pdf to my pictures'):         # nothing about that file
+            self.assertEqual(fileproof.request(fileproof.said(Fake(order=f'{job} {more}'))[0]).to, 'desktop', more)
+
+    def test_changed_name_is_checked_before_rename(self):
+        self.r.L.order = self.r.L.spoken = 'Rename pines.txt to green.txt... no, make that cedars.txt.'
+        with self.assertRaisesRegex(system.Trouble, 'not the name'):
+            self.s.do_file(dict(how='rename', to='green.txt'), self.w)
+        self.assertFalse(self.r.asked)
+        with self.assertRaises(system.Declined):
+            self.s.do_file(dict(how='rename', to='cedars.txt'), self.w)
+        self.assertTrue(self.file.exists())
+        self.assertEqual(len(self.r.asked), 1)
+
+    def test_selected_count_must_match_before_the_first_copy(self):
+        self.quick('Copy the two selected files into the desktop')
+        self.assertFalse(self.dest.exists())
+        other = self.source / 'flowers.txt'
+        other.write_bytes(b'garden')
+        with patch.object(carry, 'shows', lambda *a, **k: (str(self.front), [str(self.file), str(other)])):
+            reply = self.quick('Copy the two selected files into the desktop')
+        self.assertEqual(reply['status'], 'done', reply)
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.assertEqual((self.desktop / other.name).read_bytes(), b'garden')
+
+    def test_newest_picture_is_by_write_time_in_the_open_folder(self):
+        old, newest = self.source / 'z.png', self.source / 'a.png'
+        old.write_bytes(b'old')
+        newest.write_bytes(b'new')
+        os.utime(old, (1_600_000_000, 1_600_000_000))
+        reply = self.quick('Copy the latest photo in this folder to my desktop')
+        self.assertEqual(reply['status'], 'done', reply)
+        self.assertEqual(list(self.desktop.iterdir()), [self.desktop / newest.name])
+        self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
+        self.assertTrue(newest.exists())
+        os.utime(old, ns=(newest.stat().st_atime_ns, newest.stat().st_mtime_ns))
+        with self.assertRaises(system.Trouble):
+            system.ExplorerFiles(7, 'the latest photo in this folder', 'Desktop', how='copy').resolve()
+
+    def test_unzip_distinguishes_the_archive_from_the_action(self):
+        archive = self.source / 'plants.zip'
+        with zipfile.ZipFile(archive, 'w') as z:
+            z.writestr('a.txt', b'garden')
+        self.s.found = [str(archive)]
+        self.r.L.order = self.r.L.spoken = 'Can you extract everything in plants.zip into the desktop?'
+        self.s.do_file(dict(how='unzip', to='desktop'), self.w)
+        self.assertEqual((self.desktop / 'plants' / 'a.txt').read_bytes(), b'garden')
+
+    def test_explorer_extracts_a_named_archive_without_clicking_extract_all(self):
+        with zipfile.ZipFile(self.source / 'orchard.zip', 'w') as archive:
+            archive.writestr('pear.txt', b'fruit')
+        result = self.quick('Extract everything in orchard.zip into my desktop')
+        self.assertEqual((result['status'], result['calls'], self.w.did), ('done', 0, []), result)
+        self.assertEqual((self.desktop / 'orchard' / 'pear.txt').read_bytes(), b'fruit')
+        self.assertFalse((self.source / 'orchard').exists())
+
+    def test_a_named_save_as_uses_the_file_window_not_a_typed_path(self):
+        self.w.app = 'notepad.exe'
+        p = pickers.Pickers(self.r.host)
+        p.ready = lambda window, act: act == 'save'
+        for raw in ("In the Notepad document that's open, save it as garden.txt on the desktop.",
+                    'Save this document as garden.txt in Downloads... no, put it on the desktop instead.'):
+            with self.subTest(raw=raw):
+                self.r.host.hummed = self.r.L.order = self.r.L.spoken = raw
+                step = p.quick(reflex.plain(raw), self.w)
+                self.assertEqual(step and (step['act'], step['name'], step['in']), ('save', 'garden.txt', 'desktop'))
+        self.r.host.hummed = self.r.L.order = 'Save this in Excel'
+        self.assertIsNone(p.quick('save this in excel', self.w))
+
+    def test_move_has_one_destination_and_an_undo(self):
+        reply = self.quick('Move pines.txt to the desktop')
+        self.assertEqual(reply['status'], 'done', reply)
+        self.assertFalse(self.file.exists())
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.s.do_put_back(reply['steps'][0], self.w)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(self.file.read_bytes(), b'forest')
+
+    def test_no_source_folder_does_not_claim_a_search_for_a_group(self):
+        self.s.files.places['pictures'] = [self.source / 'Unavailable']
+        self.r.host.hummed = 'Move the pictures from Pictures to Desktop'
+        self.assertIsNone(self.s.quick(reflex.plain(self.r.host.hummed), self.w))
+        self.assertFalse(self.r.asked)
+
+    def test_named_recent_result_needs_no_explorer_selection(self):
+        self.w.app = 'notepad.exe'
+        reply = self.quick('Copy pines.txt to my desktop')
+        self.assertEqual((reply['status'], reply['calls'], self.w.did), ('done', 0, []), reply)
+        self.assertEqual(self.dest.read_bytes(), self.file.read_bytes())
+
+    def test_rename_needs_the_new_name_and_the_old_one_gone(self):
+        goal = self.r.L.order = self.r.L.spoken = 'Rename pines.txt to Cedars.txt'
+        self.s.do_file(dict(how='rename', to='Cedars.txt'), self.w)
+        self.assertEqual((self.source / 'Cedars.txt').read_bytes(), b'forest')
+        self.assertFalse(fileproof.missing(self.r.L, goal, self.w))
+        self.file.write_bytes(b'new one')
+        self.assertTrue(fileproof.missing(self.r.L, goal, self.w))
+
+    def test_an_explorer_rename_collision_uses_the_same_replace_card(self):
+        old = self.source / 'rose.txt'
+        old.write_bytes(b'his')
+        reply = self.quick('Rename pines.txt to rose.txt for me.')
+        self.assertEqual((reply['status'], reply['calls'], len(self.r.asked)), ('declined', 0, 1), reply)
+        self.assertIn('rose.txt', str(self.r.asked))
+        self.assertIn('already exists', str(self.r.asked))
+        self.assertEqual((old.read_bytes(), self.file.read_bytes()), (b'his', b'forest'))
+        self.assertFalse(self.w.did)
+
+    def test_name_taken_still_asks_no_numbered_copy(self):
+        self.dest.write_bytes(b'old')
+        reply = self.quick('Copy pines.txt to the desktop')
+        self.assertEqual((reply['status'], len(self.r.asked)), ('declined', 1), reply)
+        self.assertEqual(list(self.desktop.iterdir()), [self.dest])
+        self.assertEqual(self.dest.read_bytes(), b'old')
+
+    def test_paste_requires_the_live_tab_not_the_sidebar(self):
+        for step in (I.key('ctrl+v'), I.key('shift+insert'), I.click(4), dict(do='menu', path=['Paste'])):
+            with self.subTest(step=step):
+                self.r.L.order = self.r.L.goal = 'Copy pines.txt to my desktop'
+                with self.assertRaises(pilot.Stop):
+                    self.r.L.act(step, self.w)
+                self.assertEqual(self.w.did, [])
+
+    def test_paste_here_and_copying_file_details_stay_in_explorer(self):
+        self.r.L.shortcut = lambda k, *args: self.w.did.append(k) or dict(ok=True, ms=1, text='')
+        with patch.object(native.u, 'IsClipboardFormatAvailable', lambda fmt: fmt == 15):
+            for goal in ('Paste', 'Paste it here', 'Paste these', 'Paste the files into this folder'):
+                with self.subTest(goal=goal):
+                    self.r.L.order = self.r.L.goal = goal
+                    self.w.did.clear()
+                    self.r.L.act(I.key('ctrl+v'), self.w)
+                    self.s.do_paste({}, self.w)
+                    self.assertEqual(self.w.did, ['ctrl+v', 'ctrl+v'])
+                    self.assertFalse(fileproof.missing(self.r.L, goal, self.w))
+        for goal in ('Copy the path', 'Copy the file name', 'Copy the name of this file to my notes',
+                     'Copy the path of this folder to the chat', 'Copy the size of it into the sheet',
+                     'Copy the file contents to my notes', 'Copy the text in this file to the chat'):
+            with self.subTest(goal=goal):
+                self.r.L.order = self.r.L.goal = goal
+                self.w.did.clear()
+                self.r.L.act(I.key('ctrl+c'), self.w)
+                self.assertEqual(self.w.did, ['ctrl+c'])
+                self.assertFalse(fileproof.missing(self.r.L, goal, self.w))
+        self.assertFalse(self.r.asked)
+
+    def test_named_transfer_does_not_put_files_on_the_clipboard_first(self):
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to my desktop'
+        self.s.clip.files = lambda paths: self.fail('A named transfer overwrote the clipboard')
+        self.s.do_file(dict(how='copy'), self.w)
+        self.assertEqual(self.dest.read_bytes(), self.file.read_bytes())
+        self.assertFalse(self.r.asked)
+
+    def test_a_painted_paste_button_cannot_bypass_the_open_folder_check(self):
+        self.r.L.order = self.r.L.spoken = 'Paste the files to my desktop'
+        with patch.object(native.u, 'IsClipboardFormatAvailable', lambda fmt: fmt == 15):
+            with self.assertRaisesRegex(pilot.Stop, 'folder'):
+                self.r.L.act(dict(do='point', target='Paste'), self.w)
+        self.assertEqual((list(self.desktop.iterdir()), self.w.did, self.r.asked), ([], [], []))
+
+    def test_paste_checks_again_after_approval(self):
+        self.front = self.desktop
+        self.r.L.order = self.r.L.spoken = 'Paste these files on my desktop'
+        def changed(*args):
+            self.front = self.source
+            return True
+        self.r.host.approve = changed
+        with self.assertRaisesRegex(system.Trouble, 'changed'):
+            self.s.do_paste({}, self.w)
+        self.assertEqual((list(self.desktop.iterdir()), self.w.did), ([], []))
+        self.front = self.desktop
+        self.r.host.approve = lambda *args: True
+        self.s.clip.file_action = lambda: 'move'
+        self.s.do_paste({}, self.w)
+        self.assertFalse(self.file.exists())
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_planner_cannot_change_the_file_or_folder_or_turn_copy_into_move(self):
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Desktop'
+        other = self.source / 'flowers.txt'
+        other.write_bytes(b'forest')
+        self.s.found.append(str(other))
+        for step in (dict(how='copy', to='Desktop', n=2), dict(how='move', to='Desktop'), dict(how='copy', to=str(self.source / 'Desktop'))):
+            with self.subTest(step=step), self.assertRaises(system.Trouble):
+                self.s.do_file(step, self.w)
+        self.assertEqual((list(self.desktop.iterdir()), list((self.source / 'Desktop').iterdir())), ([], []))
+        self.assertTrue(self.file.exists())
+
+    def test_all_includes_the_unlisted_files_without_an_extra_question(self):
+        for i in range(7):
+            (self.source / f'cone{i}.txt').write_bytes(bytes([i]))
+        self.s.every = [str(p) for p in self.source.glob('*.txt')]
+        self.s.found = self.s.every[:5]
+        self.r.L.order = self.r.L.spoken = 'Copy all of them to my desktop'
+        step = I.sys_('file', how='copy', to='desktop', n='all')
+        self.s.serve(step, self.w)
+        self.assertEqual({p.name: p.read_bytes() for p in self.desktop.iterdir()},
+                         {p.name: p.read_bytes() for p in self.source.glob('*.txt')})
+        self.assertFalse(self.r.asked)
+        self.assertIn('all 8', self.s.told(step))
+        self.assertIn('5 were named', self.s.told(step))
+
+    def test_copy_to_its_own_folder_is_not_a_request_for_a_numbered_duplicate(self):
+        reply = self.quick('Copy pines.txt to Downloads')
+        self.assertNotEqual(reply['status'], 'done', reply)
+        self.assertEqual(list(self.source.glob('*.txt')), [self.file])
+
+    def test_the_clipboard_and_a_planner_claim_are_not_the_destination(self):
+        for end in ('done', 'answer'):
+            reply = self.execute('Copy pines.txt to Desktop', I.sys_('clipboard'), dict(do=end, say='Copied pines.txt to Desktop.'))
+            self.assertNotIn(reply['status'], ('done', 'answer'), reply)
+            self.assertFalse(self.dest.exists())
+
+    def test_other_apps_have_their_own_proof(self):
+        goals = ('Move this email to documents', 'Move the card Files to Done', 'Rename this file tab to Budget',
+                 'Copy the folder link to the chat', 'Extract the names from this file', 'Download Spotify',
+                 'Download this video', 'Download the report as a PDF', 'Save this as report.txt',
+                 'Copy the selection to the second sheet', 'Copy the file path to the chat',
+                 'Copy this table to Excel', 'Save the file to GitHub', 'Move the file tab to the left', 'Save this in Excel')
+        def complete(step, window):
+            window.rows[1]['label'] = 'Complete'
+        part = Fake(DO={'board'}, outcome='', unproven='', serve=complete)
+        for app, kind in [('chrome.exe', I.Page), ('notepad.exe', I.Native)]:
+            for goal in goals:
+                with self.subTest(app=app, goal=goal):
+                    window = kind(I.item('Pending'), app=app)
+                    r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
+                    self.assertIn('Complete', window.read().text)
+                    # a name that he gave is looked for on the disk, see files_kept.py
+                    self.assertEqual(r.reply['status'], 'unproven' if app == 'notepad.exe' and goal.endswith('.txt') else 'done', r.reply)
+
+    def test_the_download_itself_can_prove_an_otherwise_unconfirmed_click(self):
+        goal = 'Save the file from this open page as letter.txt, would you?'
+        for arrived in ('letter (2).txt', 'letter.txt'):
+            with self.subTest(arrived=arrived):
+                browser = I.Page(I.button('Download letter.txt'))
+                browser.click = lambda row: (self.source / arrived).write_bytes(b'fresh')
+                self.r.L.brain.steps = [I.click(1), dict(do='done', expect=['not on this page'])]
+                reply = self.r.L.run(goal, browser, 2, self.desk)
+                self.assertTrue((self.source / arrived).exists(), reply)
+                self.assertEqual(reply['status'] == 'done', arrived == 'letter.txt', reply)
+
+    def test_a_corrected_download_can_finish_when_the_page_does_not_change(self):
+        goal = "Download the report as red.txt... actually, let's name it jade.txt."
+        browser = I.Page(I.button('Download jade.txt'))
+        browser.click = lambda row: (self.source / 'jade.txt').write_bytes(b'fresh')
+        end = dict(do='done', say='Downloaded.')
+        self.r.L.brain.steps = [I.click(1), end, end]
+        reply = self.r.L.run(goal, browser, 3, self.desk)
+        self.assertEqual((self.source / 'jade.txt').read_bytes(), b'fresh')
+        self.assertEqual(reply['status'], 'done', reply)
+
+    def test_a_local_sort_still_shows_the_plan_before_moving_anything(self):
+        self.r.host.media = Fake(marked=lambda w: ([], self.source))
+        (self.source / 'sky.png').write_bytes(b'cloud')
+        import pywintypes, win32file
+        old = pywintypes.Time(time.time() - 300)
+        for path in (self.file, self.source / 'sky.png'):
+            h = win32file.CreateFile(str(path), 0x100, 7, None, 3, 0, None)
+            try:
+                win32file.SetFileTime(h, old, old, old)
+            finally:
+                h.Close()
+        reply = self.quick('Sort the files in this folder into subfolders by type')
+        self.assertEqual((reply['status'], reply['calls'], len(self.r.asked)), ('declined', 0, 1), reply)
+        self.assertIn('pines.txt', str(self.r.asked))
+        self.assertIn('sky.png', str(self.r.asked))
+        self.assertTrue(self.file.exists())
+        self.assertTrue((self.source / 'sky.png').exists())
+
+    def test_browser_download_does_not_require_a_picker(self):
+        me = self.r.L
+        browser = I.Page(I.button('Download'))
+        me.steps = [I.click(1)]
+        me.began = time.perf_counter() - 3
+        goal = 'Download pines.txt to Downloads'
+        self.assertFalse(fileproof.missing(me, goal, browser))
+        self.assertTrue(fileproof.missing(me, 'Download pines.txt to Desktop', browser))
+        self.file.rename(self.file.with_suffix('.crdownload'))
+        self.assertTrue(fileproof.missing(me, goal, browser))
+        self.file.write_bytes(b'')
+        self.assertTrue(fileproof.missing(me, goal, browser))
+        self.file.write_bytes(b'fresh')
+        me.began = time.perf_counter() + 1
+        self.assertTrue(fileproof.missing(me, goal, browser))
+
+    def test_browser_download_checks_even_when_he_did_not_say_the_name(self):
+        me = self.r.L
+        browser = I.Page(I.button('Download'))
+        me.steps = [I.click(1)]
+        me.began = time.perf_counter() - 3
+        goal = 'Download this report'
+        self.assertFalse(fileproof.missing(me, goal, browser))
+        (self.source / 'pines (2).txt').write_bytes(b'forest')
+        self.assertTrue(fileproof.missing(me, goal, browser))
+        self.assertFalse(fileproof.missing(me, 'Download pines (2).txt', browser))
+        self.file.unlink()
+        self.assertFalse(fileproof.missing(me, goal, browser))
+        (self.source / 'other.txt').write_bytes(b'tree')
+        self.assertTrue(fileproof.missing(me, goal, browser))
+
+    def test_file_step_needs_proof_even_outside_explorer(self):
+        self.w.app = 'notepad.exe'
+        def another_app(step, window):
+            self.dest.unlink()
+        self.r.host.addons['board'] = Fake(DO={'board'}, outcome='', unproven='', serve=another_app)
+        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
+                             dict(do='board'), dict(do='done', say='Copied it.'))
+        self.assertNotIn(reply['status'], ('done', 'answer'), reply)
+        self.assertFalse(self.dest.exists())
+        self.assertTrue(self.file.exists())
+
+    def test_misdirected_copy_is_taken_back_by_identity(self):
+        wrong = self.source / 'pines - Copy.txt'
+        other = self.source / 'pines (2).txt'
+        other.write_bytes(b'forest')
+        copy = system.pc.k.CopyFileExW
+        with patch.object(system.pc.k, 'CopyFileExW', lambda a, b, *rest: copy(a, str(wrong), *rest)):
+            with self.assertRaisesRegex(system.Trouble, 'took .*back'):
+                self.s.carry(str(self.file), str(self.dest), False)
+        self.assertFalse(wrong.exists())
+        self.assertEqual(other.read_bytes(), self.file.read_bytes())
+
+    def test_he_hears_about_the_corrected_copy(self):
+        wrong = self.source / 'pines - Copy.txt'
+        copy = system.pc.k.CopyFileExW
+        with patch.object(system.pc.k, 'CopyFileExW', lambda a, b, *rest: copy(a, str(wrong), *rest)):
+            reply = self.quick('Copy pines.txt to Desktop')
+        self.assertNotEqual(reply['status'], 'done', reply)
+        self.assertIn('took it back', reply['say'])
+        self.assertFalse(wrong.exists())
+
+    def test_misdirected_copy_with_his_changes_is_not_removed(self):
+        wrong = self.source / 'pines - Copy.txt'
+        copy, cleanup = system.pc.k.CopyFileExW, system.discard_duplicate
+        def edited(*args):
+            wrong.write_bytes(b'edited')
+            return cleanup(*args)
+        with patch.object(system.pc.k, 'CopyFileExW', lambda a, b, *rest: copy(a, str(wrong), *rest)), patch.object(system, 'discard_duplicate', edited):
+            with self.assertRaisesRegex(system.Trouble, 'could not safely'):
+                self.s.carry(str(self.file), str(self.dest), False)
+        self.assertEqual(wrong.read_bytes(), b'edited')
+
+    def test_move_does_not_accept_a_different_size(self):
+        rename = os.rename
+        def changed(a, b):
+            rename(a, b)
+            Path(b).write_bytes(b'x')
+        with patch.object(os, 'rename', changed), self.assertRaises(system.Trouble):
+            self.s.carry(str(self.file), str(self.dest), True)
+
+    def test_unpack_where_asked_and_check_each_size(self):
+        archive = self.source / 'plants.zip'
+        with zipfile.ZipFile(archive, 'w') as z:
+            z.writestr('pine.txt', b'forest')
+        self.s.found = [str(archive)]
+        self.r.L.order = 'Unpack plants.zip on my desktop'
+        self.s.do_file(dict(how='unzip', to='desktop'), self.w)
+        self.assertEqual((self.desktop / 'plants' / 'pine.txt').read_bytes(), b'forest')
+        (self.desktop / 'plants' / 'pine.txt').write_bytes(b'x')
+        self.assertTrue(fileproof.missing(self.r.L, self.r.L.order, self.w))
+        extract = zipfile.ZipFile.extract
+        def short(*args):
+            out = extract(*args)
+            Path(out).write_bytes(b'x')
+            return out
+        with patch.object(zipfile.ZipFile, 'extract', short), self.assertRaises(system.Trouble):
+            tidy.unzip(str(archive))
+
+    def test_save_as_and_download_verify_and_remember_the_exact_file(self):
+        p = pickers.Pickers(self.r.host)
+        p.open = lambda *a: Fake(box=1, type=None)
+        p.confirm = lambda b, name, *a: Path(name).write_bytes(b'forest')
+        goal = self.r.L.order = 'Save as Pine Grove.txt on the desktop'
+        with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
+            p.serve(dict(act='save', name='Pine Grove.txt'), self.w)
+        self.assertFalse(fileproof.missing(self.r.L, goal, self.w))
+        (self.desktop / 'Pine Grove.txt').write_bytes(b'x')
+        self.assertTrue(fileproof.missing(self.r.L, goal, self.w))
+        goal = self.r.L.order = self.r.L.spoken = 'Download pines.txt to Desktop'
+        self.r.L.began = time.perf_counter() - 10
+        p.serve(dict(act='download', then='copy', to='desktop'), self.w)
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.assertFalse(fileproof.missing(self.r.L, goal, self.w))
+        self.dest.unlink()
+        self.assertTrue(fileproof.missing(self.r.L, goal, self.w))
+
+    def test_a_short_save_never_counts_as_the_whole_document(self):
+        p = pickers.Pickers(self.r.host)
+        p.open = lambda *a: Fake(box=1, type=None)
+        p.confirm = lambda b, name, *a: Path(name).write_bytes(b'pine')
+        self.r.L.order = 'Save this as Letter to Mom.txt on my desktop'
+        with patch.object(pickers.saves, 'written', lambda h: 'pine woods'), patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
+            got = p.serve(dict(act='save', name='Letter to Mom.txt'), self.w)
+        self.assertEqual(got.status, 'unsure')
+        self.assertIn('could not verify', got)
+        self.assertEqual((self.desktop / 'Letter to Mom.txt').read_bytes(), b'pine')
+
+    def test_save_and_download_cannot_substitute_a_neighbor(self):
+        p = pickers.Pickers(self.r.host)
+        p.open = lambda *a: Fake(box=1, type=None)
+        p.confirm = lambda b, name, *a: Path(name).write_bytes(b'')
+        self.r.L.order = 'Save as pine.txt on the desktop'
+        with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
+            self.assertEqual(p.serve(dict(act='save', name='pine.txt', **{'in': 'desktop'}), self.w).status, 'unsure')
+            self.assertFalse(p.did)
+        self.r.L.order = 'Download pine.txt to Downloads'
+        self.r.L.spoken = self.r.L.order
+        self.r.L.began = time.perf_counter() - 10
+        with self.assertRaises(system.Trouble):
+            p.serve(dict(act='download', name='pine.txt'), self.w)
+        self.assertFalse(p.did)
+
+
+class SeveralParts(unittest.TestCase):
+    """A file order beside something else, or beside another one. Each file goes where he sent that one."""
+    HOME = Path(tempfile.gettempdir()).resolve() / "nobody"
+
+    def tried(self, order, how, name, to, at="Downloads"):
+        from types import SimpleNamespace
+        places = {x.casefold(): [self.HOME / x] for x in ("Desktop", "Downloads", "Pictures", "Documents")}
+        files, host = SimpleNamespace(places=places, where=lambda x: [self.HOME / x]), SimpleNamespace(order=order)
+        paths = [str(self.HOME / at / name)]
+        try:
+            fileproof.check_source(host, files, how, paths)
+            fileproof.check_folder(host, files, how, self.HOME / to, self.HOME / at, paths)
+        except pc.Trouble:
+            return False
+        return True
+
+    def test_a_file_and_something_else(self):
+        for join in (" and then ", ", then ", " and "):
+            for said in ("Move report.pdf from my downloads to my desktop" + join + "set a timer for 50 minutes", "Set a timer for 50 minutes" + join + "move report.pdf from my downloads to my desktop"):
+                self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "report.pdf", "Desktop"), said)
+
+    def test_two_files_do_not_change_places(self):
+        said = "Move report.pdf from my downloads to my desktop and then move photo.jpg from my downloads to my pictures"
+        self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop") and self.tried(said, "move", "photo.jpg", "Pictures"))
+        self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures") or self.tried(said, "move", "photo.jpg", "Desktop"))
+
+    def test_a_copy_and_a_new_name(self):
+        for join in (" and then ", ", then ", " and "):
+            a, b = "copy photo.jpg from my downloads to my pictures", "rename offer.txt in my documents to deal.txt"
+            for said in (a + join + b, b + join + a):
+                self.assertTrue(self.tried(said, "copy", "photo.jpg", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "photo.jpg", "Desktop") or self.tried(said, "copy", "offer.txt", "Pictures", "Documents"), said)
+                self.assertEqual([o.how for o in map(fileproof.request, fileproof.split(said))], ["copy", "rename"] if said.startswith("copy") else ["rename", "copy"])
+
+    def test_one_order_stays_one(self):
+        for said in ("Move a.txt and b.txt to my desktop", "Copy notes.txt to Salt and Pepper", 'Move a.txt to "Copy and move it"', "Find a.pdf in downloads and move it to my desktop", "Move a.pdf to my desktop, no wait, to my documents"):
+            self.assertEqual(len(fileproof.said(type("Host", (), dict(order=said)))), 1, said)
+
+    def test_what_he_adds_about_another_part_is_no_part_of_the_folder(self):
+        order = "Put Rome into the City box, then move report.pdf from my downloads to my desktop"
+        for more in ("Actually, make the City Paris", "Leave the Phone empty", "Not Rome, Paris in the City box", "Wait, the City is Paris"):
+            self.assertTrue(self.tried(f"{order} {more}", "move", "report.pdf", "Desktop"), more)
+            self.assertFalse(self.tried(f"{order} {more}", "move", "report.pdf", "Pictures"), more)
+        self.assertFalse(self.tried(order + " Actually, move it to my pictures", "move", "report.pdf", "Desktop"))
+        for more in ("No, leave it there", "Wait, don't"):          # that can be about the file: it is not set aside as something else
+            self.assertNotIn(more, fileproof.said(type("Host", (), dict(order=f"{order} {more}"))), more)
+
+    def test_a_file_that_this_job_moved_is_still_the_one_he_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            places = {x: [Path(folder, x)] for x in ("desktop", "downloads", "pictures")}
+            for x in places.values():
+                x[0].mkdir()
+            old, new = places["downloads"][0] / "report.pdf", places["desktop"][0] / "report.pdf"
+            new.write_bytes(b"%PDF")
+            me = Fake(file_results={}, file_trail={})
+            files, host = Fake(places=places), Fake(order="Move report.pdf from my downloads to my pictures", terppilot=me)
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [new])
+            fileproof.record(host, "move", (p for p in [new]), [old])
+            fileproof.check_source(host, files, "move", [new])
+            (places["pictures"][0] / "report.pdf").write_bytes(b"another")
+            with self.assertRaisesRegex(pc.Trouble, "source folder"):
+                fileproof.check_source(host, files, "move", [places["pictures"][0] / "report.pdf"])
+
+    def test_the_box_is_no_folder(self):
+        said = "Move a.pdf to my desktop and put Rome in the City box"
+        self.assertTrue(self.tried(said, "move", "a.pdf", "Desktop"))
+        self.assertFalse(self.tried(said, "move", "b.pdf", "Desktop") or self.tried(said, "move", "a.pdf", "Pictures"))
+
+
+if __name__ == '__main__':
+    unittest.main()

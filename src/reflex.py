@@ -1007,6 +1007,17 @@ SIGNED = re.compile(r"(?:^|\s)[^\w\s]*[-+.,\u2010-\u2015\u2212][^\w\s]*\d")     
 TICK = re.compile(r"(?:(?:check|tick)|(uncheck|untick)) (?:the |my )?(.+?) (?:check ?)?box")
 
 
+def number_first(text):
+    """A form starting with a numeric shortcut. Plan after checking that field, not once before it and again after it."""
+    if not text or not JOINED.search(text.lower()) or not FILL.match(plain(text)) or SIGNED.search(text):
+        return False
+    pieces = tongue.parts(text)
+    if len(pieces) < 2:
+        return False
+    first = FILL.fullmatch(plain(pieces[0]))
+    return bool(first and first[2].isdigit() and all(FILL.fullmatch(plain(piece)) for piece in pieces[1:]))
+
+
 def field(said, rows, options):
     """"Set the quantity to five", "set the priority to high", "check the gift wrap box": gives the control and what it has to say then, if only one has exactly that name and
     only one thing can be meant. Words he wants written are not that: how they are spelled cannot be heard."""
@@ -1228,15 +1239,18 @@ def tab_for(want, tabs, recent={}, sure=False):
     return showing[0] if showing else hits[0] if len(hits) == 1 else None
 
 
-def tab_with(want, tabs, recent={}):
-    """The one open tab with all of these words somewhere in its name, or nothing. "Invoices" and "invoice" are the same word here."""
-    same = lambda a, b: a == b or min(len(a), len(b)) > 3 and (a.rstrip("s") == b.rstrip("s"))
+def tab_matches(want, tabs, *, mail=False):
+    """All the words, including any number, anywhere in the title. 'Invoices' includes 'invoice'."""
+    same = lambda a, b: a == b or min(len(a), len(b)) > 3 and a.rstrip("s") == b.rstrip("s") or mail and a in MAIL and b in ("mail", "gmail")
     need = [x for x in want.split() if x not in SMALL]
-    fits = lambda like: [t for t in tabs if need and words.same_numbers(want, t["label"]) and all(any(like(n, x) for x in re.findall(r"\w+", t["label"].casefold())) for n in need)]
-    if hits := fits(same):
+    return [t for t in tabs if need and words.same_numbers(want, t["label"]) and all(any(same(n, x) for x in re.findall(r"\w+", t["label"].casefold())) for n in need)]
+
+
+def tab_with(want, tabs, recent={}):
+    if hits := tab_matches(want, tabs):
         return hits[0] if len(hits) == 1 else None
     # the title of Gmail says neither mail nor email. With several, the one he is at or looked at last
-    return max(fits(lambda a, b: same(a, b) or a in MAIL and b in ("mail", "gmail")), key=lambda t: (t["selected"], recent.get(bare(t["label"]), 0)), default=None)
+    return max(tab_matches(want, tabs, mail=True), key=lambda t: (t["selected"], recent.get(bare(t["label"]), 0)), default=None)
 
 
 def anywhere(text):
@@ -2009,7 +2023,10 @@ def find(text, page, look=None, desktop=None):
             if tab and name not in SITES and drawn_tab(name, look()):
                 return None                     # the page has a tab of that name as well
             return Reflex("tab", t, t["label"])
-        far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
+        def matching(found):
+            hit = tab_for(name, found, recent)
+            return hit or (tab_with(name, found, recent) if tab and name not in SITES else None)
+        far = desktop.elsewhere(matching, page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
             return Reflex("far tab", (far[0], far[1]["id"]), far[1]["label"])
         if said.startswith("go back to ") and not tab and not want.endswith((" app", " window")):
