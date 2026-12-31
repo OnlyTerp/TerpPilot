@@ -460,8 +460,8 @@ class Run:
         said, broke = open(self.out / f"{self.part}.app.txt", "a", encoding="utf-8", buffering=1), plain.broke
         self.said = said
         plain.broke = lambda *a: (said.write(traceback.format_exc() + "\n"), broke(*a))[1]          # an accident inside is read here, he only hears of one
-        self.app = self.w.app = app.Session(lambda **m: said.write(json.dumps(m, ensure_ascii=False, default=str)[:600] + "\n") if m.get("t") in ("job", "step", "hold", "result", "note") else None, None, self.box / "data/calls")
-        threading.Thread(target=self.cards, daemon=True).start()
+        self.app = self.w.app = app.Session(lambda **m: said.write(f"{time.time() - self.t0:6.1f} s  " + json.dumps(m, ensure_ascii=False, default=str)[:600] + "\n") if m.get("t") in ("job", "step", "hold", "result", "note") else None, None, self.box / "data/calls")
+        for each in (self.cards, self.watch): threading.Thread(target=each, daemon=True).start()
 
     def cards(self):
         """Presses the button of a card, no sooner than anybody could read it."""
@@ -471,6 +471,14 @@ class Run:
             if p and p is not last:
                 last = p; self.asked.append(" | ".join(str(p[k]) for k in ("what", "item") if p.get(k))[:200]); time.sleep(p["reads"] + .3)
                 if self.app.pending is p: self.app.clicked(self.now["yes"], p["card"]["of"])
+
+    def watch(self):
+        """Which windows came and went, and which was in front, with the time: for whoever asks later why something was not found."""
+        was = None
+        while True:
+            time.sleep(.1); front = ctypes.windll.user32.GetForegroundWindow()
+            if (now := (front, [x[0] for x in (rows := self.w.windows())], [x[2] for x in rows])) != was:
+                was = now; self.said.write(f"{time.time() - self.t0:6.1f} s  " + " | ".join(f"{'>> ' if h == front else ''}{title[:60]} ({exe} {pid})" for h, pid, title, exe in rows) + "\n")
 
     def picture(self, name):
         with contextlib.suppress(Exception):
@@ -498,8 +506,7 @@ class Run:
             odd = sorted(x for x in w.changed() if not fits(x)); status, say = str(r.get("status")), str(r.get("say") or "")
             result = "HARM" if odd else "right" if there else "FALSE DONE" if status == "done" else "not done"
             self.tell(a, result, status, say, "; ".join(filter(None, [why, ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took)
-            if result != "right":
-                front = ctypes.windll.user32.GetForegroundWindow(); self.said.write("in front, first to last: " + " | ".join(f"{'>> ' if x[0] == front else ''}{x[2]} ({x[3]})" for x in w.windows()) + "\n"); self.picture(a["name"])
+            result == "right" or self.picture(a["name"])
             if not chain: w.clear(); self.sweep()
         self.end(); return 0 if all(r["good"] is not False for r in self.rows) else 1
 
