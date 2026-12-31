@@ -2260,6 +2260,25 @@ def a_next_that_places_the_order_asks():       # its words say nothing, the page
             ("Continue shopping", "Checkout", total, ("RadioButton", "PayPal", True)), ("Back", "Payment", total, *card), ("Continue shopping", "Payment", total, *card), ("Get started", "Welcome", T("This tour shows you around")), ("Continue as guest", "Checkout", total, ("RadioButton", "PayPal", True)), ("Next", "Your orders", total, T("Visa ending in 4242"))]
     wrong = [x[:2] for x in ask if not asks(*x)] + [x[:2] for x in free if asks(*x)]
     return not wrong or print("   ", wrong)
+def changed_checkout_terms_need_a_new_yes():
+    import page, pilot
+    from guards_test import Page
+    from horizon_script import Script
+    box = dict(id=1, role="CheckBox", label="Save my card", selected=False, at=(10, 10, 200, 40))
+    button = dict(id=2, role="Button", label="Place order", at=(10, 50, 200, 80))
+    w = Page(dict(context="Order total: $49.00"), [box, button])
+    w.title, w.settle = "Checkout", w.read
+    w.signature = lambda step: page.Page.signature(w, step)
+    w.describe = lambda: 'Checkout\n[1] CheckBox "Save my card"\n[2] Button "Place order"'
+    cards = []
+    def approve(what, chosen):
+        cards.append((p.card.get("again"), p.card["cost"], list(p.card["lines"])))
+        box["selected"] = True
+        return len(cards) == 1
+    p = pilot.TerpPilot(None, Script(lambda prompt: [dict(do="click", id=2)]), approve)
+    result = p.run("Place the order", w, 1, Fake(describe=lambda w: "", current=lambda: w))
+    return (result["status"] == "declined" and not w.pressed
+            and cards == [(None, "$49.00", []), ("yes", "$49.00", ["Look twice: Also ticked: Save my card"])]) or print("   ", result["status"], cards, w.pressed)
 def the_last_buttons_of_the_web_ask():        # what shops, offices and job sites write on them, only on a page: lab/webgate_test.py has all of them. A link that goes to a page with such a name stays free, a button of that name asks
     import pilot as L
     one = L.TerpPilot(None, None, None); one.goal = one.spoken = "have a look at this"
@@ -3206,6 +3225,7 @@ TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (windows_own_questions_and_money_that_goes_out_ask,)
+TESTS += (changed_checkout_terms_need_a_new_yes,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

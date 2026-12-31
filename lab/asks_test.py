@@ -221,6 +221,16 @@ w = Web(B("OK"), says="Delete a.txt?"); r = act(w, press(), during=lambda: setat
 w = Web(B("Delete"), says="Delete a.txt?"); r = act(w, press(), during=lambda: setattr(w, "said", "Delete all files?")); check("yes, then the press", "the dialog around Delete changed while he was asked", r[0] != "did" and not r[2], r)
 w = Web(B("Delete"), says="Delete file\na.txt"); r = act(w, press(), during=lambda: setattr(w, "said", "Delete file\nall of them")); check("yes, then the press", "another line of that dialog changed", r[0] != "did" and not r[2], r)
 w = Web(B("Buy now"), says="Total: $49.00", dialog=False); r = act(w, press(), during=lambda: setattr(w, "said", "Total: $490.00")); check("yes, then the press", "the price changed while he was asked", r[0] != "did" and not r[2], r)
+for option in ("Save my card", "Email me special offers"):
+    for before, after in ((False, True), (True, False), (True, True)):
+        w = Web(("CheckBox", option, dict(selected=before)), B("Place order"), says="Order total: $49.00", dialog=False)
+        r = act(w, press(2), during=lambda: w.rows[1].update(selected=after))
+        expected = [f"Look twice: Also ticked: {option}"] if before else []
+        shown = len(r[1]) == 1 and r[1][0][1].get("lines") == expected
+        if before == after:
+            check("yes, then the press", f"{option} rebuilt with the same warning", shown and r[0] == "did" and r[2] == ["page"], r)
+        else:
+            check("yes, then the press", f"{option} {'ticked' if after else 'unticked'} while he was asked", shown and "approval was dropped" in r[0] and not r[2], r)
 w = Web(("Edit", "Body", dict(value="Noon?")), B("Send"), says="New message"); r = act(w, press(2), during=lambda: setattr(w, "said", "New message\nDraft saved")); check("yes, then the press", "the mail window only says Draft saved: his yes still counts", r[0] == "did" and len(r[1]) == 1, r)
 w = Web(("Edit", "Message Ada", dict(value="hi")), ("Edit", "Message everyone", dict(value="hi")), focus=1); r = act(w, key("enter"), during=lambda: setattr(w, "focus", 2)); check("yes, then the press", "the cursor went to another box while he was asked", r[0] != "did" and not r[2], r)
 w = Web(B("OK"), says="Delete a.txt?"); r = act(w, press()); check("yes, then the press", "with a yes and nothing changed it is pressed, once asked", r[0] == "did" and len(r[1]) == 1 and r[2] == ["page"], r)
@@ -316,6 +326,12 @@ if "count" not in sys.argv:
     frozen = effects.approval_key(card, batch=True)
     card["lines"][0]["items"].append("B")
     check("approval", "an edit inside a batch line leaves the original key intact", frozen != effects.approval_key(card, batch=True))
+    card = dict(does=effects.DOES["buy"], names=["Ada"], lines=["Save my card"])
+    frozen = effects.approval_key(card, batch=False)
+    check("approval", "a purchase still checks the names", frozen != effects.approval_key(dict(card, names=["Eve"]), batch=False))
+    card["lines"][0] = "Email me special offers"
+    check("approval", "editing a checkout warning in place leaves the original key intact", frozen != effects.approval_key(card, batch=False))
+    check("approval", "a single mail still ignores extra lines", effects.approval_key(a, batch=False) == effects.approval_key(dict(a, lines=["Draft saved"]), batch=False))
     names = ["Ada"]
     r = act(Web(B("Send")), press(), during=lambda: names.append("Eve"), beside=lambda *args: dict(names=names))
     check("approval", "the live names changed during approval", len(r[1]) == 1 and r[0] != "did" and not r[2], r)

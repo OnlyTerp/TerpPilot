@@ -792,6 +792,8 @@ def approval_key(card, *, batch):
         return value
 
     fields = ("does", "lines", "new") if batch else ("names",)
+    if not batch and card.get("does") == DOES["buy"]:
+        fields += ("lines",)
     return freeze(asked(card) + tuple(card.get(k) for k in fields))
 
 
