@@ -3716,7 +3716,7 @@ class Progress:
         self.idle = 0 if new or acted else self.idle + 1
         return new
 
-    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None, most=60):
+    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None, most=60, *, counter=None):
         """A live busy status waits without another model answer. Only time
         spent waiting is charged; changed percentages never renew the budget.
         Empty looks and action loops keep their existing short patience."""
@@ -3729,20 +3729,28 @@ class Progress:
             wait, signal = False, None
         where, before = target(window), scene(window, busy=not game)
         bounded = bool(signal and not game)
+        hwnd = where[0] if bounded and where else None
         began = time.monotonic()
         end = began + (self.wait_left if bounded else most if window is not None and wait else delay)
         if signal and notice:
             notice("Waiting for " + signal + (
                 f", for up to {max(0, int(self.wait_left))} more seconds." if bounded else ".") + " Say Stop to cancel.")
         try:
+            until = None
             while not stopped():
-                until = time.monotonic() + delay
-                if bounded or not signal:
-                    until = min(end, until)
+                if until is None:
+                    until = time.monotonic() + delay
+                    if bounded or not signal:
+                        until = min(end, until)
+                    mark = counter(hwnd) if hwnd and counter else None
                 while time.monotonic() < until:
                     if stopped():
                         return None
                     time.sleep(min(.05, max(0, until - time.monotonic())))
+                    if mark is not None and (count := counter(hwnd)) is not None and count > mark:
+                        # One early look. Ignore further events until the scheduled poll.
+                        mark = None
+                        break
                 if stopped():
                     return None
                 view = read()
@@ -3764,7 +3772,9 @@ class Progress:
                         return view
                 elif scene(window) != self.last or time.monotonic() >= end:
                     return view
-                delay = min(2, delay * 2)
+                if time.monotonic() >= until:
+                    until = None
+                    delay = min(2, delay * 2)
             return None
         finally:
             if bounded:

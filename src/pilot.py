@@ -1829,6 +1829,11 @@ PATIENT = re.compile(r"\b(?:wait|until|till|when|whenever|once|as soon as|after|
 WRITES = re.compile(r"\b(?:put|write|enter|type|paste|copy|add|save|fill|change|update|move|send|reply|answer (?:it|them|the))\b", re.I)
 
 
+def window_events(hwnd):
+    """Read just this window's counter without sending a message to the app."""
+    return fresh.changes.count.get(hwnd, 0)
+
+
 def outlined(step):
     """A step with only the beginning of its long texts."""
     texts = {k: v.text if isinstance(v, Flow) else v for k, v in step.items()}
@@ -7518,7 +7523,9 @@ class TerpPilot:
                         observer = horizon.Progress(self.window, goal)
                     view = observer.still(self.window, cancelled_wait, look,
                                           (ending or {}).get("wait") is True or game and observer.idle, game,
-                                          wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60)
+                                          wait_notice, pending_press if pending else None,
+                                          most=max(1, min(60, VAIN - vain)) if waits and not patient else 60,
+                                          counter=window_events)
                     if view is None:
                         return finish("stopped", "")
                     if observer.wait_expired:
