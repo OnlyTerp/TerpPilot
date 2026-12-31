@@ -93,9 +93,17 @@ def source(window, goal):
 
 def owns(window, goal, action):
     """Reserve project tasks for selfcode/codejob. Editor shortcuts and the planner use this same boundary."""
-    import onejob
     return (action in (None, 'edit') or isinstance(action, tuple) and not isinstance(action[0], tuple)
-            and action[0] != '' and action[1] is not None) and source(window, goal) and not onejob.besides(goal)
+            and action[0] != '' and action[1] is not None) and source(window, goal)
+
+
+def direct(window, goal, action):
+    """The same without a planner. With an order for something else in the sentence the planner sees to all of it, or one of the two is lost."""
+    if not owns(window, goal, action):
+        return False
+    import onejob
+    import reflex
+    return not (onejob.besides(goal) and (codepatch.ELSEWHERE.search(goal.casefold()) or any(reflex.shaped(x) for x in onejob.JOINT.split(goal)[1:])))
 
 
 def question(text, old):

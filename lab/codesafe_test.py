@@ -4,6 +4,7 @@ The editor is made up: it marks, copies, pastes, takes back and reloads like Mon
 """
 import collections
 import contextlib
+import inspect
 import sys
 import threading
 import unittest
@@ -14,9 +15,11 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import activity
 import borrow
+import codepatch
 import codewindow
 import letgo
 import openfile
+import page
 import pilot
 import small
 import undo
@@ -161,8 +164,8 @@ class Code:
         line = self.text.count('\n', 0, self.a) + 1
         return f'Ln {line}, Col {self.a - self.text.rfind(chr(10), 0, self.a)}'
 
-    def change(self, edit=LINE):
-        """How it ends, or what it raises."""
+    def change(self, edit=LINE, step=None, path=PATH, yes=True):
+        """How it ends, or what it raises. step: his words, when it is the planner's openfile step that brings them."""
         code, row = self, dict(id=1, label='The editor is not accessible at this time.', role='Edit', focused=True, unseen=True,
                                el=Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: Box(DocumentRange=Box(GetText=lambda n: '')))))
 
@@ -186,29 +189,33 @@ class Code:
         def check():
             if code.halted:
                 raise letgo.Halt()
-        me = Me(emit=lambda *a, **k: None, goal='Change it', check=check, person_working=person_working, more_to_come=lambda s: False, risk=lambda *a: None, report='', gone=lambda: False,
-                 host=Box(private=lambda: None, approve=lambda *a: True))
-        me.code = code
+        me = Me(emit=lambda *a, **k: None, goal=step or 'Change it', check=check, person_working=person_working, more_to_come=lambda s: False, risk=lambda *a: None, report='', gone=lambda: False,
+                 host=Box(private=lambda: None, approve=lambda *a, **k: self.cards.append(a) or yes))
+        me.code, self.cards = code, []
         focus = Box(CurrentClassName='native-edit-context', CurrentIsPassword=False, CurrentName='')
         quick = Box(CurrentClassName='input', CurrentIsPassword=False, CurrentControlType=50004, GetCurrentPropertyValue=lambda k: code.quick)
         it = object.__new__(codewindow.Editor)
-        it.me, it.window, it.hwnd, it.path, it.focus = me, window, 1, PATH, 'focus'
+        it.me, it.window, it.hwnd, it.path, it.focus = me, window, 1, path, 'focus'
         shown = Box(CurrentClassName='editor-widget suggest-widget visible')
         listed = Box(CurrentClassName='monaco-list-row show-file-icons string-label focused', CurrentIsPassword=False, CurrentControlType=50007, up=shown)
         it.uia = Box(CreatePropertyCondition=lambda kind, value: value, RawViewWalker=Box(GetParentElement=lambda el: getattr(el, 'up', None)))
         it.root = Box(FindFirst=lambda n, what: (quick if code.quick is not None else listed if code.hints else focus) if what == 'focus' else what if what == code.label() else None,
                       FindAll=lambda n, what: Box(Length=int(code.quick is not None), GetElement=lambda i: quick))
-        it.file = lambda: PATH
+        it.file = lambda: path
         it.base, it.dirty, it.focused = code.disk, code.dirty, lambda: None if code.hints else focus
         it.marked = lambda: ''
 
         def of(w, **kw):
-            file = openfile.File('steps.py', PATH, '', row)
+            file = openfile.File(path.replace('\\', '/').rpartition('/')[2], path, '', row)
             file.line, file.silent = 20, True
             return openfile.fill(file, code.disk, code.dirty)
 
         def order():
             """What codeintent.resolve does around the brain: it reads the file, thinks for a while, and gives the whole new text to the editor."""
+            if step:
+                with patch.object(codewindow, 'opened', lambda *a: it), patch.object(codepatch, 'plan', lambda *a, **k: code.tick(.5) or (*edit, 'Changed it.')):
+                    done = codewindow.change(me, window, discard=False)
+                    return done and done[:2]
             file = openfile.snapshot(it)
             code.tick(.5)
             return it.apply(file.text, file.text.replace(*edit, 1))
@@ -470,6 +477,15 @@ class Moments(unittest.TestCase):
         code.change()
         at = code.keys.index('ctrl+v')
         self.assertEqual(code.keys[at - 2:at], ['shift+down', 'ctrl+c'])
+
+    def test_a_set_never_goes_into_the_code(self):
+        """It would mark all of the file. It is refused before any key, and the planner hears which step is for that."""
+        for app in ('Code.exe', 'Code - Insiders.exe', 'Cursor.exe', 'Windsurf.exe'):
+            keys = []
+            window = Box(app=app, url=openfile.INSIDE + 'x', monaco=lambda r: True, aim=keys.append, key=keys.append, chord=keys.append)
+            with self.assertRaisesRegex(pilot.Stop, '^nothing was changed.*"do":"openfile"'):
+                inspect.unwrap(page.Page.set)(window, dict(id=1, value=OLD), 'x')
+            self.assertEqual(keys, [])
 
     def test_undo_that_knows_the_edit(self):
         """Whichever way the order came: the newest thing to take back is this edit, and not his timer from before. And it goes only while the text is still ours."""

@@ -118,6 +118,26 @@ def dictated(goal, text):
     return bool(line and any(text in (f'print("{s}")', f"print('{s}')") for s in (line[1], line[1].capitalize())))
 
 
+def place(window):
+    """The path of the open file, or only its name if the tab tells no path."""
+    import page
+    row = box(window)
+    try:
+        path = row and tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"], page.client(), window.title)[0]
+    except (page.comtypes.COMError, ValueError, AttributeError, KeyError):
+        path = ""
+    return path or (window.title or "").removeprefix("Antigravity IDE - ").partition(" - ")[0].strip(f" *{DOT}")
+
+
+def blank(window):
+    """Is this a new or empty file in VS Code? Then there is no place in it for the reviewed change to find, and what he orders is typed at the cursor, after a card that shows all of it."""
+    if not fits(window) or DOT in (window.title or ""):
+        return False                            # with anything in it that is not saved, it is marked
+    path = place(window)
+    disk = on_disk(path) if os.path.isabs(path) else None
+    return bool(re.fullmatch(r"Untitled-\d+", path)) or disk is not None and not disk.strip()
+
+
 def script_input(window, step):
     """Do not let a generic planner paste or type past the reviewed editor writer."""
     app = (getattr(window, "app", "") or "").casefold()

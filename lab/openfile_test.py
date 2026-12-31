@@ -286,7 +286,7 @@ class Asked(unittest.TestCase):
                 p.served += 1
                 return outcome.Outcome('done', '', 'the fixture did it')
             p.serve = serve
-            with patch.object(openfile, 'fits', lambda w: True), patch.object(codeintent, 'owns', lambda *a, **k: False), \
+            with patch.object(openfile, 'fits', lambda w: True), patch.object(codeintent, 'direct', lambda *a: False), \
                     patch.object(codewindow, 'Editor', lambda *a: None), patch.object(codewindow, 'change', lambda *a, **k: ('done', 'Changed it.', 1) if works else None):
                 got = p.run(goal, window, desktop=desktop)
             return acts, got['status'], len(brain.prompts), got['say']

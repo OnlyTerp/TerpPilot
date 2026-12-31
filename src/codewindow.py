@@ -191,6 +191,16 @@ def terminal(me, window):
     return 'unproven', 'The editor terminal still appears to be open. Check for a running process.'
 
 
+def before(me):
+    """What was said until now, and what the last page or file was found to say: that answer is spoken by the reader itself and stands in no talk."""
+    import playtest
+    said = [str(x)[:1500] for x in getattr(me, 'said_before', ())[-5:]]
+    at, found = getattr((getattr(me.host, 'addons', None) or {}).get('reader'), 'answered', (0, ''))
+    if found and time.monotonic() - at < 180 and not any(found[:300] in x for x in said):
+        said.append(f'assistant: {found[:1500]}')
+    return [x for x in said if playtest.clean(x) == x]
+
+
 def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).digest()
 
@@ -1002,13 +1012,16 @@ class Editor:
 
     def change(self, *, discard=False, unsaved_only=False):
         """A single reversible paste. Only an approved Git discard writes to disk."""
-        import codeintent
         if not discard:
+            import codeintent
             import deskwork
-            action = deskwork.intent(self.window.app.casefold(), self.me.goal)
-            if codeintent.owns(self.window, self.me.goal, action):
-                return codeintent.resolve(self, action, edit_only=True)
-            return None
+            import onejob
+            goal, said = self.me.goal, before(self.me)
+            action = deskwork.intent(self.window.app.casefold(), goal)
+            if codeintent.owns(self.window, goal, action) and not onejob.besides(goal) and not (said and codepatch.LEANS.search(goal)):
+                if result := codeintent.resolve(self, action, edit_only=True):
+                    return result
+            return self.planned(said)
         if not openfile.focused(self):
             return 'fail', 'I need the cursor in the file.', 0
         self.me.host.private()
@@ -1046,6 +1059,26 @@ class Editor:
             if not self.saved(new):
                 return 'unproven', 'I could not verify the restored file on disk.', 0
         return 'done', f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.{self.more}', 0
+
+    def planned(self, said=()):
+        """The change for this file out of all that he ordered. said: the talk before it, for "fix it"."""
+        import codeintent
+        if not openfile.fits(self.window) or not self.path or openfile.private(self.path) or not openfile.focused(self) or codeintent.asks(self.me.goal):
+            return None
+        self.me.host.private()
+        file = openfile.snapshot(self)
+        if not file.whole or not file.text.strip() or len(file.text) > openfile.MOST:
+            return None
+        cursor = dict(line=file.line, selection=file.selection)
+        if said and codepatch.LEANS.search(self.me.goal):
+            cursor['said_before'] = said
+        edit = codepatch.plan(self.me.host, self.me.goal, file.name, file.text, self.guard, **cursor)
+        if not edit:
+            return None
+        if isinstance(edit, str):
+            return 'ask', edit, 1
+        old, new, _ = edit
+        return *self.apply(file.text, file.text.replace(old, new, 1)), 1
 
     def assignment(self, name):
         ext = os.path.splitext(self.path)[1].casefold()[1:]

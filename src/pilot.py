@@ -2478,6 +2478,12 @@ class TerpPilot:
             return what or None                 # "it already exists, replace it?" and the like
         if pastes(step, window) and (what := formula(self, step, window)):
             return what
+        if do == "type" and page and openfile.script_input(window, step):
+            name = os.path.basename(path := openfile.place(window))
+            if mandate.steers(path):
+                return f'Type in {name}, which tells agents and tools what to do: "{step["text"]}"'
+            if not openfile.dictated(self.goal, str(step["text"])):
+                return f'Type in {name}: "{step["text"]}"'
         if do in ("set", "key", "type"):
             typed = str(step.get(dict(set="value", key="keys", type="text")[do]))
             if mail and TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
@@ -3408,10 +3414,6 @@ class TerpPilot:
             raise Barred(str(e)) from e
         except Stop as e:
             if why := whole.back():
-                if getattr(e, "left", False):   # he hears this one himself
-                    why = {"His text is back as it was": "Your text is back as it was", "His text is back as it was. What he typed just then is gone, so he has to type it again": "Your text is back as it was. What you typed just then is gone, so type it again",
-                           "The text from before is back. What he changed in it meanwhile is not, so tell him that": "The text from before is back. What you changed in it meanwhile is not"}.get(
-                        why, "Look at the text there: it is not as it was. Ctrl+Z may bring it back, sometimes only after several presses")
                 e.args = (f"{str(e).rstrip('.')}. {why}", *e.args[1:])        # the same one: some carry more than their words
             raise
         except BaseException:
@@ -3431,8 +3433,10 @@ class TerpPilot:
         if script:
             if isinstance(step.get("text"), Flow):
                 step = dict(step, text=step["text"].whole(self.check))
+            if step["do"] == "set" and openfile.fits(window):
+                raise Stop(openfile.EDIT)
             if (step["do"] != "type" or self.guest or openfile.protected(window)
-                    or not openfile.dictated(self.goal, str(step["text"]))):
+                    or not openfile.dictated(self.goal, str(step["text"])) and not openfile.blank(window)):
                 raise Stop("Use a reviewed change in the open file, not automatic typing.")
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
@@ -5827,7 +5831,7 @@ class TerpPilot:
             action = deskwork.intent(app, goal)
             if app in codeapps.MONACO and not (quick or getattr(self.window, "url", "")) and hasattr(self.window, "tap"):
                 self.window.read()              # before that nobody knows that it is the editor and no page in it
-            return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.owns(self.window, goal, action))
+            return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.direct(self.window, goal, action))
 
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
@@ -7216,6 +7220,10 @@ class TerpPilot:
                         # Never start a second watcher or run a step after it.
                         ending = dict(do="look", wait=True)
                         continue
+                    # The planner may name the editor, never the replacement file. Only his own edit order goes through the usual checked step.
+                    if (step.get("do") == "set" and not (self.guest or step.get("add") or self.steps) and openfile.fits(self.window)
+                            and (box := self.window.rows.get(step.get("id"))) and box.get("focused") and self.window.monaco(box) and deskwork.intent("code.exe", goal) == "edit"):
+                        step = dict(do="openfile")
                     if mode and (reason := horizon.remit(mode, goal, step)):
                         raise Hint(reason)
                     if (mode == "sessions" and self.session_incomplete and step.get("do") == "agent"
@@ -9083,7 +9091,7 @@ class TerpPilot:
                 source_request = False
                 if finish_edit and self.host and not extra:
                     import codeintent
-                    source_request = codeintent.owns(page, goal, action)
+                    source_request = codeintent.direct(page, goal, action)
                 if (action or source_request) and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()

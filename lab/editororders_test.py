@@ -58,6 +58,33 @@ class Orders(unittest.TestCase):
             with self.subTest(options), self.assertRaisesRegex(pilot.Stop, 'reviewed change'):
                 self.type_at('type x', 'x', True, **options)
 
+    def test_a_file_that_steers_agents_shows_what_is_typed_first(self):
+        for title in ('AGENTS.md', 'CLAUDE.md', '.cursorrules'):
+            with self.subTest(title):
+                cards = []
+                self.fail = lambda *a, **k: cards.append(a) or False
+                with self.assertRaises(PermissionError):
+                    self.type_at('type x here', 'x', True, title=title)
+                self.assertIn(f'{title}, which tells agents and tools what to do: "x"', str(cards))
+                self.assertEqual(len(cards), 1)
+
+    def test_a_new_file_takes_what_he_ordered_after_a_card_with_all_of_it(self):
+        code, goal = 'def add(a, b):\n    return a + b\n', 'write a function that adds two numbers'
+        for yes in (True, False):
+            cards = []
+            self.fail = lambda *a, **k: cards.append(a) or yes
+            try:
+                did = self.type_at(goal, code, True, title='Untitled-1')
+            except PermissionError:
+                did = []
+            self.assertEqual(did, [code] * yes)
+            self.assertIn(code, cards[0][0])
+        for title in ('\u25cf Untitled-1', 'lines.py'):          # there is something in it already
+            with self.assertRaisesRegex(pilot.Stop, 'reviewed change'):
+                self.type_at(goal, code, True, title=title)
+        with self.assertRaisesRegex(pilot.Stop, 'reviewed change'):
+            self.type_at(goal, code, True, title='Untitled-1', guest=True)
+
 
 if __name__ == '__main__':
     unittest.main()
