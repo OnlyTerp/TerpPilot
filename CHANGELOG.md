@@ -2,6 +2,19 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.5
+
+### New
+
+- **Choose the microphone TerpPilot listens to on Windows.** Other apps keep their own. If you unplug it, TerpPilot stops listening until you reconnect it or choose another one; it never switches to a different microphone by itself. Try this: "In Settings under Sound, choose your microphone in Audio input and press Test mic."
+- **Talkback in three steps on Windows.** Off tells you only what came of it, Minimal speaks summaries and findings as it works, Full says every step. Try this: "Talkback to full."
+- **Settings shows at once what becomes of a model choice on Windows.** Under What it runs on, picking another model tries it once first: the row says Checking, then In use, or Check failed and the one that works stays. Try this: "In Settings under What it runs on, choose another model for Planning."
+
+### Known gaps
+
+- Test mic listens for three seconds and shows how loud you are, but does not play your voice back.
+- Who had Say every step out loud off now has Talkback Minimal and hears summaries and findings. Choose Off under Settings, What it can do, Talkback to hear only what came of it.
+
 ## 0.5.4
 
 ### New
@@ -44,7 +57,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Show a picture.** A photo you ask to see is opened, not only marked in its folder. Try this: "Show me the newest screenshot."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
-- **Choose the microphone TerpPilot listens to on Windows.** Other apps keep their own. If you unplug it, TerpPilot stops listening until you reconnect it or choose another one; it never switches to a different microphone by itself. Pick it under Settings → Sound → Audio input and use Test mic.
 
 ### Fixed
 
