@@ -2373,7 +2373,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if hasattr(window, "his") and any(window.his(r) for r in there) or act == "hold" and robot(window):         # "Press and hold to confirm that you are human"
             raise Trouble(HIS)
         asked, what = act != "hover" and self.asked(window, spot, spot), None
-        self.one_press = act == "double" and bool(asked) and bool(row) and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and not TWICE.search(str(getattr(self.host, "said", "") or ""))       # his yes was for one payment, not for two
+        said = " ".join(str(x or "") for x in (getattr(self.host.terppilot, "goal", ""), getattr(self.host, "said", ""))).strip()
+        self.one_press = bool(act == "double" and asked and row and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and said and not TWICE.search(said))       # the brain's double click, not his: his yes was for one payment and not for two
         if act == "double" and not asked and (what := self.opens(window, there)):
             if not self.ask(what, "A double click opens it"):
                 raise Declined("he did not say yes, so nothing was opened")
