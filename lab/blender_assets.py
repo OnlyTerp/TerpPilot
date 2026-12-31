@@ -163,15 +163,15 @@ print('PASS: a design is checked before anything is made')
 count = 0
 for name, model in props.catalog().items():
     for kind in model['kinds']:
-        for seed in (1, 2):
+        for seed in (1, 2, 3) if name == 'shield' else (1, 2):     # the third has a face of metal
             palette = props.Palette()
-            spec = dict(model=name, kind=kind, seed=seed, size=dict(height=1.7) if seed == 2 else {}, options={o: True for o in model['options'] if o in ('gate', 'moss', 'snow')} if seed == 2 else {})
+            spec = dict(model=name, kind=kind, seed=seed, size=dict(height=1.7) if seed == 2 else {}, options={o: True for o in model['options'] if o in ('gate', 'moss', 'snow')} if seed == 2 else {}, colors=dict(face='b0733am') if seed == 3 else {})
             prop = props.build(spec, palette)
             where = f'{name} {kind} {seed}'
             assert not props.loose(prop), (where, props.loose(prop))
             low, high = props.span(prop)
             assert prop.free or abs(low.z) < .12 * (high.z - low.z) + .02, (where, 'stands on the ground', low.z)
-            assert seed == 1 or abs(high.z - low.z - 1.7) < .001, (where, 'has the height he named')
+            assert seed != 2 or abs(high.z - low.z - 1.7) < .001, (where, 'has the height he named')
             for piece in prop.pieces:
                 mesh = piece.mesh()
                 bridge.check_mesh(mesh)
@@ -245,6 +245,16 @@ for prop, *_ in out:
     assert not any(greenish(c) for c in codes(prop, 0, .3)), 'brown bark'
 prop = props.compose(json.loads(ANSWER), props.Palette())[0][0]
 assert not any(greenish(c) for c in codes(prop, .75, 1)), 'without the check the leaves would be brown'
+
+from addons.blender.truth import MATERIALS, SOFT, made_of   # noqa: E402
+WORDS = dict(tree='tree', lantern='lantern', house='cottage', gem='crystal', rune='rune stone', platform='platform', stall='market stall', block='ice block', scroll='scroll', cone='traffic cone', orb='orb')
+library = bridge.props.catalog()
+for model, about in library.items():          # whatever it is made of: leaves, water, fire, glass and cloth stay
+    for word in MATERIALS:
+        thing = dict(items=[dict(model=model, kind=next(iter(about['kinds'])))])
+        made_of(f'Make a {word} {WORDS.get(model, model)}', thing, library)
+        assert not set(thing['items'][0].get('colors', {})) & SOFT, (word, model, thing)
+        bridge.validate_design(thing, '')
 print('PASS: deep brown bark, green leaves')
 
 

@@ -328,7 +328,8 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(bench=dict(kinds=dict(back=[1.6, .55, .9], stone=[1.5, .48, .46]), colors=["wood"], options=[], opens=False, held=False),
+CATALOG = dict(shield=dict(kinds=dict(round=[.85, .16, .85]), colors=["face", "pattern", "rim", "boss"], options=["design"], opens=False, held=True),
+               bench=dict(kinds=dict(back=[1.6, .55, .9], stone=[1.5, .48, .46]), colors=["wood"], options=[], opens=False, held=False),
                campfire=dict(kinds=dict(ring=[1.1, 1.1, .9]), colors=["stone"], options=[], opens=False, held=False),
                rock=dict(kinds=dict(boulder=[1.3, 1.1, .9]), colors=["stone"], options=["moss"], opens=False, held=False),
                bridge=dict(kinds=dict(stone=[2, 4, 1.4]), colors=["stone"], options=[], opens=False, held=False),
@@ -568,6 +569,18 @@ said, design = wish("Make a chest with a rock next to it", dict(items=[dict(mode
 assert "on" not in design["items"][1], design
 said, design = wish("Make a chest with a rock on it", dict(items=[dict(model="chest"), dict(model="rock", on="chest")]))
 assert design["items"][1]["on"] == "chest", design
+said, design = wish("Can you model a wooden tree with a thick trunk and round leaves for me?", one(model="tree", kind="oak", colors=dict(bark="6b4a2e")))
+assert design["items"][0]["colors"] == dict(bark="6b4a2e"), "the leaves are not made of wood"
+said, design = wish("Make a tree with brown branches", one(model="tree", kind="oak"))
+assert set(design["items"][0]["colors"]) == {"bark"}, design
+for sentence in ("Make a round shield, bronze colour", "Make a bronze round shield"):
+    said, design = wish(sentence, one(model="shield", kind="round", colors=dict(rim="b0733a", boss="d9a441")))
+    colors = design["items"][0]["colors"]
+    assert colors["face"] == colors["rim"] == "b0733am" and colors["pattern"] == "7f532am" and colors["boss"] == "d9a441", (sentence, colors)
+said, design = wish("Make a round shield in red with a white cross", one(model="shield", kind="round", colors=dict(face="c83a32", pattern="f4f1ea")))
+assert design["items"][0]["colors"]["pattern"] == "f4f1ea", "white was said of the cross"
+said, design = wish("Make a wooden shield", one(model="shield", kind="round"))
+assert "rim" not in design["items"][0]["colors"], design
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))

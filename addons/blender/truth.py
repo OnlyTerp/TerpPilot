@@ -2,7 +2,7 @@
 then it is held against what was really built and measured. What does not fit is told to him."""
 import re
 
-from .order import COLORS, NUMBER, PARTS, SNOWY, THINGS, code, counted, family, linked, plain, said
+from .order import COLORS, NUMBER, PARTS, SNOWY, THINGS, WIDE, code, counted, family, linked, plain, said, spread
 from .spoken import UNIT, distance
 
 LENGTH = rf'({NUMBER}) ?({UNIT})\b'
@@ -218,7 +218,11 @@ def sizes(order, design, catalog):
 # What a word for a material looks like
 MATERIALS = dict(wooden='a5713f', timber='a5713f', stone='9a9ca6', marble='e6e4e0', granite='7d808a', clay='c98f63', bamboo='c9b26b', leather='6a4630',
                  **{k: COLORS[k] for k in ('iron', 'steel', 'bronze', 'copper', 'brass', 'silver', 'gold', 'golden')})
-BUILT = dict(door=('wood',), clocktower=('walls', 'stone'), chest=('wood',), house=('walls',), sword=('blade',), axe=('blade',), hammer=('blade',), spear=('blade',))
+# What stays as it is, whatever the thing around it is made of
+SOFT = {'leaves', 'flower', 'flowers', 'extra', 'spots', 'moss', 'water', 'liquid', 'flame', 'glass', 'light', 'glow', 'windows', 'cloth', 'stripe', 'paper', 'pages', 'ink', 'sand', 'gem', 'runes', 'seal'}
+# These have a part of that material already, "a wooden tree", "a stone pond"
+OWN_MADE = dict(tree=('wooden', 'timber'), campfire=('wooden', 'timber', 'stone'), pond=('stone',), torch=('wooden', 'timber'))
+BUILT = dict(potion=('band',), door=('wood',), clocktower=('walls', 'stone'), chest=('wood',), house=('walls',), sword=('blade',), axe=('blade',), hammer=('blade',), spear=('blade',))
 EDGED = r'(?:banded|bound|clad|trimmed|tipped|studded|barred|reinforced|framed|hooped|plated|rimmed)'
 
 
@@ -237,19 +241,23 @@ def material(order, design, catalog):
                 if 'trim' in parts and 'trim' not in named:
                     found.append((item, ('trim',), MATERIALS[m[1]], m[0]))
             else:
-                main = tuple(p for p in BUILT.get(item['model'], parts[:1]) if p in parts and p not in named)
+                solid = [p for p in parts if p not in SOFT]
+                wide = WIDE.get(item['model']) or BUILT.get(item['model'], solid[:1])
+                main = tuple(p for p in wide if p in parts and p not in named and not (p == 'rim' and m[1] in ('wooden', 'timber', 'leather')))
+                if m[1] in OWN_MADE.get(item['model'], ()) or item.get('kind') and str(item['kind']) in m[1]:
+                    main = ()
                 tinted = any(re.search(rf'\b{c}\b', m[2]) for c in COLORS) or re.search(rf"\b(?:painted|colou?red)(?: in| a)? (?:[a-z]+ )?(?:{'|'.join(COLORS)})\b", text)
                 if main and not tinted and not (main[0] == 'wood' and m[1] in ('wooden', 'timber')) and not (item.get('kind') == 'stone' and m[1] == 'stone'):
                     found.append((item, main, MATERIALS[m[1]], m[0]))
         for part, words in PARTS:
-            if part in parts and part not in named and part != 'water' and (m := re.search(rf'\b(wooden|stone|marble|leather|clay|bamboo) (?:{words})\b', text)) and not re.search(rf'\b(?:{noun})\b', m[0]) and not (part == 'wood' and m[1] == 'wooden'):
+            if part in parts and part not in named and (part not in SOFT or part == 'cloth') and (m := re.search(rf'\b(wooden|stone|marble|leather|clay|bamboo) (?:{words})\b', text)) and not re.search(rf'\b(?:{noun})\b', m[0]) and not (part == 'wood' and m[1] == 'wooden'):
                 found.append((item, (part,), MATERIALS[m[1]], m[0]))
     return found
 
 
 def made_of(order, design, catalog):
     for item, parts, right, _ in material(order, design, catalog):
-        item['colors'] = {**(item.get('colors') or {}), **{p: right for p in parts}}
+        spread(item, parts, right)
 
 
 # Parts that people name, and which models have them

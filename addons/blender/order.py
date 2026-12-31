@@ -76,7 +76,8 @@ def linked(order):
             if m := re.search(pattern, text):
                 before = text[max(0, m.start() - 24):m.start()]
                 if not re.search(rf'(?:{NAME}) (?:and|or|to) $', before) or pattern.startswith(rf'\b(?:{words})'):
-                    found.setdefault(part, m[1])
+                    brown = part == 'leaves' and 'branches' in m[0] and family(code(m[1])) in ('brown', 'gray', 'dark', 'white')
+                    found.setdefault('bark' if brown else part, m[1])      # "brown branches" are no brown leaves
                     break
     return found
 
@@ -145,6 +146,16 @@ def plain(order):
     return re.sub(rf'\b({NUMBER}) studs?\b', lambda m: f'{float(m[1]) * .28:.4g} meters', text)
 
 
+# Where a color or a material for the whole thing goes, if that is more than the first part of the model
+WIDE = dict(shield=('face', 'pattern', 'rim'), lantern=('metal', 'roof'))
+
+
+def spread(item, parts, right):
+    """All these parts in one color. A pattern stays visible as a darker shade of it."""
+    dark = ''.join(f'{round(v * .72):02x}' for v in bytes.fromhex(right[:6])) + right[6:]
+    item['colors'] = {**(item.get('colors') or {}), **{p: dark if p == 'pattern' else right for p in parts}}
+
+
 def whole(order, design, catalog):
     """One color for the one thing he wants, "a chest in mossy green": it goes to its main part."""
     items = design.get('items', [])
@@ -180,8 +191,12 @@ def whole(order, design, catalog):
         now = have.get(main)                  # "a bronze treasure chest" is bronze itself, not only its bands
         if not isinstance(now, str) or family(now) != family(right) or right[6:] and not now[6:]:
             items[0]['colors'] = {**have, main: right}
+        if wide := [p for p in WIDE.get(items[0].get('model'), ()) if p not in linked(order)]:
+            spread(items[0], wide, right)
     elif main and main not in linked(order) and not any(family(c) == family(right) for v in have.values() for c in (v if isinstance(v, list) else [v])):
         items[0]['colors'] = {**have, main: right}
+        if wide := [p for p in WIDE.get(items[0].get('model'), ()) if p not in linked(order)]:
+            spread(items[0], wide, right)
 
 
 def counted(text, words):
@@ -199,7 +214,7 @@ ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
 # Models that another model has in it: the stones around a fire, the door of a house
 WITHIN = dict(campfire=('rock',), pond=('rock',), house=('door',), windmill=('door',), clocktower=('door',))
-KINDS = dict(platform=dict(grass=r'(?:floating |hovering |mossy |grassy )*(?:rock|rocky|earth|island|grass|grassy|moss|mossy)', stone=r'(?:stone|marble) platforms?'), door=dict(arched=r'arched|rounded|round(?: top)?'), chest=dict(flat=r'flat (?:lid|top|topped|lidded)', wood=r'(?:domed?|rounded|round|curved|arched) (?:lid|top)'), pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
+KINDS = dict(bridge=dict(wood=r'(?:wooden|timber|bamboo|plank) (?:[a-z]+ ){0,2}bridges?', stone=r'(?:stone|marble|brick) (?:[a-z]+ ){0,2}bridges?'), platform=dict(wood=r'(?:wooden|timber|plank) (?:[a-z]+ ){0,2}platforms?', grass=r'(?:floating |hovering |mossy |grassy )*(?:rock|rocky|earth|island|grass|grassy|moss|mossy)', stone=r'(?:stone|marble) platforms?'), door=dict(arched=r'arched|rounded|round(?: top)?'), chest=dict(flat=r'flat (?:lid|top|topped|lidded)', wood=r'(?:domed?|rounded|round|curved|arched) (?:lid|top)'), pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'(?:double|twin|dual|multi) (?:bladed?|headed|sided|edged)'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 

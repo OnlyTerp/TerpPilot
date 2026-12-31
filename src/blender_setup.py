@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / 'kit'
 BUNDLE = ROOT / 'addons' / 'blender' / 'bundle.toml'
 # Pin the whole list (including the manifest) before reading any path from it.
-DIGEST = 'c2814d9503f56079830ac7b10f073ec04ee99b3642cf5635ef2a5eafae016d28'
+DIGEST = '7e8a582cb57b956c2ccd9089389e7cbf0ccaf18cf11daeeb4b5ad90035897a08'
 FAILED = "I couldn't verify the helper in Blender. Check Preferences, Add-ons. I didn't send the edit."
 
 

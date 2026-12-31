@@ -1204,7 +1204,10 @@ def shield(p, s):
     t = p.piece('Shield', (0, 0, h / 2))
     if s.kind == 'round':
         boards, thick, r = 7, .22 * d, w / 2 * .95
-        for i in range(boards):
+        if metal := face.endswith('m'):       # a beaten disc instead of boards
+            t.lathe([(r, 0), (r, .16 * d), (.8 * r, .25 * d), (.72 * r, .25 * d), (.5 * r, .32 * d), (0, .34 * d)],
+                    [face, face, second, lit(face, .12), face], (0, .11 * d, h / 2), 24, (90, 0, 0))
+        for i in range(0 if metal else boards):
             a, b = r * (2 * i / boards - 1), r * (2 * (i + .965) / boards - 1)
             n = 4
             top = [(a + (b - a) * k / n, math.sqrt(max(0, r * r - (a + (b - a) * k / n) ** 2))) for k in range(n + 1)]
