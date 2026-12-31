@@ -90,6 +90,10 @@ def spoken(owner, text, window):
     whole = gamewish.whole(text)
     if not whole and not gamewish.CHANGE.match(gamewish.plain(text) + ' '):
         return
+    # The engine is asked before ordinary commands. "Set a timer" and "turn up the volume"
+    # still belong to the PC even when the game just came to the front.
+    if not whole and getattr(reflex.find(text, None), 'kind', None) in ('pc', 'timer'):
+        return
     editor = owner.at(window)
     if not editor or editor.engine != 'godot':
         return

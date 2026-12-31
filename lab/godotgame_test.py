@@ -545,8 +545,13 @@ class Voice(unittest.TestCase):
         game = Box(app='Godot.exe', at=dict(pid=99, window_id=12))
         self.assertIsNone(gamebuild.spoken(self.part, 'Make the jumps higher', game))          # some game of his own runs
         with patch('gamebuild.playing', return_value=['AcornRun']):
-            step = gamebuild.spoken(self.part, 'Make the jumps higher', game)
-        self.assertEqual(step.before[0], 'AcornRun')
+            for text in ('Make the jumps higher', 'Give me three lives', 'Change the hero to a cat',
+                         'Add a boss at the end', 'Actually, make the timer longer'):
+                self.assertEqual(gamebuild.spoken(self.part, text, game).before[0], 'AcornRun', text)
+            for text in ('Open Notepad', 'Set a timer for two minutes', 'What is 12 plus 7?',
+                         'Show my downloads', 'Turn up the volume'):
+                with self.subTest(text=text):
+                    self.assertIsNone(gamebuild.spoken(self.part, text, game))
 
     def test_stopped_or_closed_during_approval(self):
         def close(*_):
