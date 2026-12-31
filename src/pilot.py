@@ -7878,6 +7878,10 @@ class TerpPilot:
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
+            if (kind == "answer" and not trouble and calls == 1 and self.window and not (self.guest or game or mode or self.steps or acted or self.told)
+                    and (shows := (getattr(self.host, "addons", None) or {}).get("guide")) and shows.in_words(goal, ending.get("say"))):
+                # It read the window and described where to press. The guide points at that instead
+                trouble, kind, fault = "do not tell him in words where to press, point at it: guide with goal for how to do something, with where for where something is. Do not do it yourself: he asked how. Answer again only if this is about no program on his screen", None, False
             if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
