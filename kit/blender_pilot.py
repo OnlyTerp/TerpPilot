@@ -516,9 +516,18 @@ def acting(spec, where):
 def validate_design(design, engine):
     """A design is data from a model. Everything in it is checked against the library before anything is made."""
     require(engine in LIMITS, 'Unknown game target.')
-    exact(design, 'items new arrange across apart spread ground paving seed fill homes mood roofs walls', 'The design')
+    exact(design, 'items new arrange across apart spread ground paving seed fill homes mood roofs walls links', 'The design')
     items, new = design.get('items', []), design.get('new', [])
     require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
+    if 'links' in design:
+        links = design['links']
+        require(isinstance(links, list) and 0 < len(links) < len(items) + len(new) and design.get('arrange', 'single') == 'single', 'Use attachments only for single assemblies.')
+        require(all(t.get('count', 1) == 1 and not t.get('action') and not t.get('on') for t in items + new), 'Only attach individual static parts.')
+        attached = set()
+        for child, relation, host in links:
+            require(all(type(i) is int and 0 <= i < len(items) + len(new) for i in (child, host)) and child != host and
+                    child not in attached and host not in attached and relation in ('on', 'around', 'in'), 'Use distinct attached parts.')
+            attached.add(child)
     require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
     require(design.get('ground', 'none') in props.SCENERY, f'ground is one of {", ".join(props.SCENERY)}.')
     require(design.get('mood', '') in ('', *props.MOODS), f'mood is one of {", ".join(props.MOODS)}.')
@@ -567,7 +576,9 @@ def validate_design(design, engine):
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
     for thing in new:
-        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis base join', 'A new thing')
+        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis base join clear', 'A new thing')
+        if 'clear' in thing:
+            require(isinstance(thing['clear'], list) and len(thing['clear']) <= 80 and all(type(i) is int and 0 <= i < 80 for i in thing['clear']), 'Identify the transparent solids.')
         require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
         require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
         require('base' not in thing or thing['base'] in props.BASES, 'Use a listed library base.')
@@ -736,6 +747,8 @@ def assemble(ctx, design, source=None, close=None, made=None, inks=None):
             require(not lost, f'{len(lost)} part(s) of {spec["name"]} touch nothing, one at {lost[0][1] if lost else ""}. Let every part overlap its neighbour.')
         low, high = props.span(prop)
         lift = spec.get('lift', .25 * min(1.6, max(high.z - low.z, .6 * (high.x - low.x))) if 'hover' in spec.get('action', []) else 0)
+        if 'lift' not in spec and 'hover' not in spec.get('action', []) and spec['model'] != 'ground' and design.get('new'):
+            lift = -low.z
         group, root = [], None
         for piece in prop.pieces:
             motion, pivot = piece.motion, piece.pivot.copy()

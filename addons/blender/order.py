@@ -323,6 +323,10 @@ def subject(order, design, catalog, again):
     if phrase and (heads := [(end, model, word) for end, model, word in every if phrase.start(1) < end <= phrase.end(1)]):
         end, model, word = max(heads)
         # A compound name can describe a different object, not a stock model plus an accessory.
+        if re.search(r'\bon (?:an? |the )?(?:[\w-]+ ){0,3}[\w-]+', text[end:]) and any(
+                word in n['name'].lower().split() and any(w in n['name'].lower().split() for w in re.findall(r'\b[\w-]{4,}\b', text[end:]))
+                for n in design.get('new', [])):
+            return                            # a single joined assembly already includes its support
         compound = text[end:phrase.end(1)].strip()
         if compound and any((word + ' ' + compound) in n['name'].lower() for n in design.get('new', [])):
             return
@@ -447,9 +451,14 @@ def told(design, catalog):
     return '\n'.join(lines)
 
 
+def motion_text(order):
+    """Floating contents describe a surface detail, not an animation of the vessel."""
+    return re.sub(r'\b(?:floating|floats?) (?:on|in|inside|at) (?:the |its )?(?:surface|top|liquid|water|drink)\b', '', order.lower())
+
+
 def moving(order, design, catalog):
     """The motion he asked for, on the thing that can do it."""
-    text = re.sub(r'\b(?:open (?:book|air|top)|turn(?:s|ed)? (?:into|out)|floating (?:\w+ )?islands?|return\w*)\b', ' ', order.lower())
+    text = re.sub(r'\b(?:open (?:book|air|top)|turn(?:s|ed)? (?:into|out)|floating (?:\w+ )?islands?|return\w*)\b', ' ', motion_text(order))
     text = re.sub(r'\bswings? open\b|\bsprings? open\b', 'opens', text)
     if re.search(r'\b(?:arc|attack|slash|strike|chop)\b', text) and any(catalog.get(i.get('model'), {}).get('held') for i in design.get('items', [])):
         text = re.sub(r'\b(?:rotat|turn|spin)\w*\b', 'swings', text)          # a blade that "rotates in an arc" strikes
@@ -479,6 +488,8 @@ def moving(order, design, catalog):
             if set(thing.get('action') or []) & {'open', 'swing'} and 1 <= float(m[1]) <= 360:
                 thing['degrees'] = float(m[1])
     for thing in things:                      # nothing moves that he did not ask to move
+        if 'hover' not in asked and not re.search(r'\b(?:above|off the ground|raised|lifted)\b', text):
+            thing.pop('lift', None)
         if thing.get('action'):
             thing['action'] = [a for a in dict.fromkeys(thing['action']) if a in asked]
             if not thing['action']:

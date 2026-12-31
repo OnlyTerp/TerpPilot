@@ -64,10 +64,11 @@ class Palette:
 
     def image(self, name, pick, data=False):
         side = self.CELLS * self.PIXELS
-        img = bpy.data.images.new(name, side, side, alpha=False, is_data=data)
+        alpha = not data and any(c.endswith('t') for c in self.codes)
+        img = bpy.data.images.new(name, side, side, alpha=alpha, is_data=data)
         pixels = array('f', [0, 0, 0, 1]) * (side * side)
         for i, code in enumerate(self.codes):
-            rgb = array('f', (*pick(code), 1)) * self.PIXELS
+            rgb = array('f', (*pick(code), .16 if alpha and code.endswith('t') else 1)) * self.PIXELS
             for y in range(self.PIXELS):
                 at = 4 * ((i // self.CELLS * self.PIXELS + y) * side + i % self.CELLS * self.PIXELS)
                 pixels[at:at + len(rgb)] = rgb
@@ -95,9 +96,11 @@ class Palette:
         paint = nodes[-1]
         kinds = {c[6:] for c in self.codes}
         shader['Roughness'].default_value = .8
-        if kinds & {'m', 'g'}:
+        if 't' in kinds:
+            links.new(paint.outputs['Alpha'], shader['Alpha'])
+        if kinds & {'m', 'g', 't'}:
             split = nodes.new('ShaderNodeSeparateColor')
-            rough = {'m': .36, 'g': .16}
+            rough = {'m': .36, 'g': .16, 't': .1}
             links.new(texture(' surface', lambda c: (1, rough.get(c[6:], .8), .55 * (c[6:] == 'm')), True), split.inputs[0])
             links.new(split.outputs['Green'], shader['Roughness'])
             links.new(split.outputs['Blue'], shader['Metallic'])
@@ -3212,7 +3215,9 @@ def assembled(new, palette):
     if any(row[2] for row in new['parts']) and not all(row[2] for row in new['parts']):
         pieces[True] = p.piece('Moving part', motion[3:] if motion else (0, 0, 0))
         pieces[True].motion = tuple(motion[:3]) if motion else None
-    for shape, code, moving, x, y, z, w, d, h, *turn in new['parts']:
+    for i, (shape, code, moving, x, y, z, w, d, h, *turn) in enumerate(new['parts']):
+        if i in new.get('clear', ()):
+            code = code[:6] + 't'
         t = pieces.get(moving, main)
         if shape == 'box':
             t.box(w, d, h, (0, 0, -h / 2), code, edge=lit(code, .2))
@@ -3394,10 +3399,46 @@ def reach(prop):
     return max(abs(low.x), abs(high.x)), max(abs(low.y), abs(high.y))
 
 
+def attach(out, links):
+    """Place measured geometry, not the planner's nominal sizes. Children follow their support."""
+    by_item = {spec.get('nth', i): i for i, (_, _, _, _, spec) in enumerate(out) if spec['model'] != 'ground'}
+    for child, relation, host in links:
+        idx, parent = by_item[child], by_item[host]
+        prop, _, _, _, spec = out[idx]
+        carrier, x, y, _, under = out[parent]
+        low, high = span(carrier)
+        a, b = span(prop)
+        if relation == 'in':
+            scale = min(1, min(.8 * width / size for width, size in zip(high - low, b - a)))
+            if scale < 1:
+                stretch(prop, (scale,) * 3)
+                a, b = span(prop)
+        elif relation == 'around':
+            # The inside of a circular band clears the diagonal of its host.
+            diameter = math.hypot(high.x - low.x, high.y - low.y) / .72
+            scale = max(1, diameter / min(b.x - a.x, b.y - a.y))
+            stretch(prop, (scale, scale, 1))
+            a, b = span(prop)
+        offset = (low + high - a - b) / 2
+        if relation == 'on':
+            offset.z = high.z - a.z
+            # Bounds can touch over a void. Check the nearest actual surface before committing.
+            tree = placed(carrier, 0, 0, 0)
+            gaps = ((distance, hit - point) for piece in prop.pieces for v in piece.bm.verts
+                    for point in (v.co + offset,) for hit, _, _, distance in (tree.find_nearest(point),))
+            gap, delta = min(gaps, key=lambda q: q[0])
+            if gap > 1e-5 and not tree.overlap(placed(prop, offset.x, offset.y, 0, offset.z)):
+                offset += delta
+        out[idx] = (prop, x + offset.x, y + offset.y, 0, dict(spec, lift=under.get('lift', -low.z) + offset.z))
+    return out
+
+
 def compose(design, palette):
     """A list of (prop, x, y, turn, spec), the ground first. What stands on something else gets its place and height."""
     riders = [i for i in design.get('items', []) if i.get('on')]
     out = laid(dict(design, items=[i for i in design.get('items', []) if not i.get('on')]), palette) if riders else laid(design, palette)
+    if design.get('links'):
+        return attach(out, design['links'])
     for k, item in enumerate(riders):
         if item['on'] == 'all':
             things = [q for q in out if q[4]['model'] != 'ground']

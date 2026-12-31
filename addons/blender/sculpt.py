@@ -4,8 +4,7 @@ import re
 import time
 
 from .review import connected, plainer, review, solids
-
-from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused, motion_text, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 from .truth import HAS, claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
@@ -169,6 +168,31 @@ class Declined(RuntimeError):
     """The planner could not even approximate the request."""
 
 
+def attachments(order, design):
+    """Bind only named, separate static props. Keep the existing library-only layout rules."""
+    if not design.get('new') or design.get('arrange', 'single') != 'single':
+        return
+    things = design.get('items', []) + design['new']
+    if len(things) < 2 or any(t.get('count', 1) != 1 or t.get('action') or t.get('on') for t in things):
+        return
+    text = plain(order)
+    mentions = []
+    for i, thing in enumerate(things):
+        if 'model' in thing:
+            mentions.extend((a, b, i) for a, b, model, _ in named_in(text) if model == thing['model'])
+        else:
+            name = thing['name'].lower().replace('-', ' ')
+            mentions.extend((m.start(), m.end(), i) for m in re.finditer(rf'\b{re.escape(name)}\b', text))
+    mentions.sort()
+    links = []
+    for (_, end, child), (start, _, host) in zip(mentions, mentions[1:]):
+        match = re.fullmatch(r'\s+(?:wrapped |tied |resting |sitting |standing )?(on|around|in|inside) (?:top of )?(?:[\w-]+ ){0,4}', text[end:start])
+        if match and child != host and not any(child in (a, b) or host == a for a, _, b in links):
+            links.append([child, 'in' if match[1] == 'inside' else match[1], host])
+    if links:
+        design['links'] = links
+
+
 def understood(text, order, catalog, again=False, labels=None):
     """The design in an answer, mended where his words are plain. ValueError says what the brain has to change."""
     try:
@@ -222,6 +246,14 @@ def understood(text, order, catalog, again=False, labels=None):
         new['parts'] = solids(new, labels if labels is not None else {}, skipped)
         base = new.get('base')
         tidy(new, NEW)
+        if labels and re.search(r'\b(?:glass|clear|transparent)\b', order, re.I):
+            names = labels[new['name']][0]
+            clear = [j for j, (name, row) in enumerate(zip(names, new['parts']))
+                     if row[0] == 'cup' or re.search(r'glass|pane(?!l)|window|lens|transparent', name, re.I)]
+            if not clear:
+                clear = [j for j, name in enumerate(names) if name.lower() in ('body', 'wall', 'walls', 'shell')]
+            if clear:
+                new['clear'] = clear
         # A planner may put the overall dimensions here. They are not a model name.
         if again and isinstance(base, str) and base:
             if catalog.get(base, {}).get('base') and len(new['parts']) <= 6:
@@ -287,6 +319,7 @@ def understood(text, order, catalog, again=False, labels=None):
                 and item.get('count', 1) == detail.get('count', 1) == 1 and not detail.get('base') and len(detail['parts']) <= 12):
             detail['base'] = base
             design.pop('items')
+    attachments(order, design)
     return design
 
 
@@ -382,6 +415,7 @@ def build(addon, window, order, spec):
                 drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             if drafted.get('problem') and not left and design.get('items') and design.get('new'):
                 lost = [*(lost if isinstance(lost, list) else [lost]), *(str(n['name']) for n in design.pop('new'))]
+                design.pop('links', None)
                 drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])     # what the library has, without what does not hold
             if drafted.get('problem'):
                 raise ValueError(drafted['problem'])
@@ -435,7 +469,7 @@ def build(addon, window, order, spec):
         still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
         if still and (asked := WHEN.search(order.lower())) and not missing:
             missing = asked[0]
-        if still and not missing and design.get('arrange') != 'square' and (asked := next((m for _, words in MOVES for m in [re.search(rf'\b(?:{words})\b', plain(order))] if m), None)):
+        if still and not missing and design.get('arrange') != 'square' and (asked := next((m for _, words in MOVES for m in [re.search(rf'\b(?:{words})\b', plain(motion_text(order)))] if m), None)):
             missing = asked[0]
         gone += [w for w in parts(order, design, catalog) + shape(order, design) if w.rstrip('s') not in ' '.join(gone + [missing]).lower()]
         if names:

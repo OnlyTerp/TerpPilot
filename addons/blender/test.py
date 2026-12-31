@@ -669,6 +669,14 @@ said, design = wish("Make a saucer", dict(decline=True), saucer, "OK")
 assert "base" not in design["new"][0] and design["new"][0]["parts"][0][0] == "cup" and said.status == "unsure", "base measurements are not a stock model"
 said, design = wish("Make a saucer", dict(decline=True), dict(new=[dict(saucer["new"][0], base="missing-body")]), "OK")
 assert "base" not in design["new"][0] and "missing" in said and "missing-body" in said and seen[-1]["action"] == "install"
+vessel = dict(new=[dict(name="vase", lift=.1, action=["hover"], parts=["body:cup bcddee 0 0 .1 .15 .15 .2", "flower:ball ffee44 0 0 .19 .1 .1 .1", "glassHighlight01:rod f1fbfa -.05 -.04 .04 -.05 -.04 .16 .004"])])
+said, design = wish("Make a clear vase with a flower floating on the surface", vessel, "OK")
+assert 0 in design["new"][0]["clear"] and 1 not in design["new"][0]["clear"] and "lift" not in design["new"][0] and "action" not in design["new"][0] and "missing" not in said
+said, design = wish("Make a vase that hovers above the ground", vessel, "OK")
+assert design["new"][0]["action"] == ["hover"] and "clear" not in design["new"][0]
+for relation in ("on", "around", "in"):
+    said, design = wish("Model a collar " + relation + " a drum", dict(new=[dict(name="collar", parts=parts), dict(name="drum", parts=parts)]), "OK")
+    assert design["links"] == [[0, relation, 1]]
 state["catalog"] = CATALOG
 shade = dict(new=[dict(name="pleated lamp shade", parts=["rim:ring 779988 0 0 .04 .24 .24 .02", "rib:beam 888888 .1 0 .09 .02 .02 .1 0 0 0"])])
 said, design = wish("Make a lamp shade with pleats", shade, "OK")
