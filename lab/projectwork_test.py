@@ -88,6 +88,7 @@ class Project(unittest.TestCase):
 
     def test_files(self):
         self.assertIn("src/cart.py:5: # TODO: taxes", self.ask("find", text="todo|fixme").brain)
+        self.assertIn("src/cart.py has 9 lines", self.ask("find", text="todo").brain)
         self.assertIn("src/cart.py", self.ask("find", text="nowhere").brain)         # what there is instead
         self.assertIn("6: def add(items, name):", self.ask("read", file="cart").brain)
         with self.assertRaisesRegex(Trouble, "It has: .*src/cart.py"):

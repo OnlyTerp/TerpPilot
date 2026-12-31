@@ -306,7 +306,7 @@ class Projectwork:
         words = [w.strip().casefold() for w in said.split("|") if len(w.strip()) > 1]
         if not words:
             return Outcome("done", "I looked through the project.", outcome.READ, brain=f"Files of {os.path.basename(root)}: {', '.join(names[:200])}" + (" and more" if len(names) > 200 else ""))
-        hits, end = [], time.monotonic() + 8
+        hits, long, end = [], {}, time.monotonic() + 8
         for name in sorted(names, key=lambda n: bool(re.search(r"(?i)\block\b|\.lock$|\.min\.", n))):
             if len(hits) >= HITS or time.monotonic() > end:
                 break
@@ -315,9 +315,12 @@ class Projectwork:
                 rows = text_of(root, name).split("\n")
             except (Trouble, OSError):
                 continue
-            hits += [f"{name}:{n}: {x.strip()[:200]}" for n, x in enumerate(rows, 1) if any(w in x.casefold() for w in words)]
+            some = [f"{name}:{n}: {x.strip()[:200]}" for n, x in enumerate(rows, 1) if any(w in x.casefold() for w in words)]
+            if some:
+                hits, long[name] = hits + some, len(rows) - (not rows[-1])
         near = [n for n in names if any(w in n.casefold() for w in words)]
-        more = f"\nFiles with that name: {', '.join(near[:12])}" if near else ""
+        more = "\n" + ", ".join(f"{n} has {many} lines" for n, many in list(long.items())[:6]) if long else ""
+        more += f"\nFiles with that name: {', '.join(near[:12])}" if near else ""
         if not hits:
             more = more or f"\nThe project has these files: {', '.join(names[:NAMES])}" + (" and more" if len(names) > NAMES else "") + ". Try another word, or read the likeliest one."
         return Outcome("done", "I searched the project.", outcome.READ, brain=f"\"{said[:80]}\" stands in {len(hits[:HITS])} lines of {os.path.basename(root)}" + (":\n" + privacy.sure("\n".join(hits[:HITS])) if hits else ".") + more)
