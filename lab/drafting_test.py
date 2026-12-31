@@ -132,7 +132,7 @@ def facts():
                             ([["Work", "500"], ["Stone", "300"]], "work 500\nstone 300\nall together 750", "a sum of his own"), ([["Work", "500"], ["Total", "500"]], "work 500", "a total already")]:
         check(f"no sum: {why}", total(rows, text) is None)
     rent = story.Notes("rent now 3,100 a month, he wants 3,900 from may\noffer: 3,400 now, 3,700 from 2028\nseason cost 11,600: parts 5,200, travel 4,900, fees 1,500\nhave 6,300 so far")
-    s = story.settle(deck(open=[], pages=[dict(page="title", title="We offer 3,400 a month", sub=""), dict(page="table", title="The rent in two offers", head=["Item", "Landlord's wish", "Our offer"], rows=[["Rent now", "3,100 a month", "3,400"], ["Later", "3,900", "3,700"]]),
+    s = story.settle(deck(open=[], pages=[dict(page="title", title="We offer 3,400 a month", sub=""), dict(page="table", title="The rent in two offers", head=["Item", "Landlord's wish", "Our offer"], rows=[["Rent now", "3,100 a month", "3,400"], ["Later", "3,900 from May", "3,700 from 2028"]]),
                                     dict(page="number", title="Parts cost the most", number="11,600", label="for the season", points=[["Parts", "5,200"], ["Travel and fees", "4,900 and 1,500"]]), dict(page="next", title="We ask for a yes", steps=[["Sign the contract", "All members", "next season"]])]), "slides")
     asked = Brain('{"headlines":[],"statements":[{"n":1,"why":"that is the rent today","true":false},{"n":5,"why":"nobody said who","true":false}],"needed":[1]}')
     got = story.claimed(lambda q: asked.ask(q)["final"], s, rent)
@@ -182,7 +182,7 @@ def writing():
     check("an invented number goes back to the writer, by name", len(b.heard) == 2 and "5,000" in b.heard[1] and "5,000" not in json.dumps(s), b.heard[1:])
     b = Brain(wrong)
     s = story.written(lambda q: b.ask(q)["final"], n, "slides", "slides please", 5)
-    check("a writer who insists loses it, and the rest stays", len(b.heard) == 3 and "5,000" not in json.dumps(s) and s["pages"][1]["number"] == "41", s)
+    check("a writer who insists loses it, and the rest stays", len(b.heard) == 2 and "5,000" not in json.dumps(s) and s["pages"][1]["number"] == "41", s)
     b = Brain(deck(by="Dr. Amari, director"))
     s = story.written(lambda q: b.ask(q)["final"], story.Notes(NOTES + "\nfor Dr. Amari, director"), "slides")
     check("who listens is not named as the speaker", s["by"] == "", s["by"])

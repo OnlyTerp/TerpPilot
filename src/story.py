@@ -666,7 +666,7 @@ def opened(story):
 
 
 UNITS = re.compile(r"(?i)\b(?:per|each|every|once|twice|times?|weekly|monthly|yearly|hourly|optional|options?|only if|if needed|or|a (?:day|week|month|year|visit)|pro|je|jede[rsn]?|oder|w\u00f6chentlich|monatlich|j\u00e4hrlich|por|cada|opcional|al mes|par|chaque|ou|en option|per|ogni|oppure|of|elke)\b|\s/\s?(?:h|day|week|month|year|sqm|m2)\b")
-SUMS = re.compile(r"(?i)\b(?:total|sum|altogether|all in|flat rate|package|discount|off|summe|gesamt\w*|zusammen|rabatt|pauschal\w*|paket|descuento|paquete|ensemble|remise|forfait|totale|sconto|totaal|korting)\b")
+SUMS = re.compile(r"(?i)\b(?:total|sum|altogether|all together|together|in all|all in|flat rate|package|discount|off|summe|gesamt\w*|zusammen|rabatt|pauschal\w*|paket|descuento|paquete|ensemble|remise|forfait|totale|sconto|totaal|korting)\b")
 
 
 def added(b, notes, story):

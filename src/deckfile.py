@@ -312,7 +312,7 @@ def left_open(look, p):
 def carries(look, p):
     """Has this page a place of its own for what is open? Otherwise it gets a line at the foot."""
     many = len(p.get("points") or []) + len(p.get("open") or [])
-    return p["page"] == "next" or look.own and (p["page"] == "points" and many < 6 or p["page"] == "number" and many < 5)
+    return p.get("page") == "next" or look.own and many < (5 if p.get("page") == "number" else 6 if p.get("page") == "points" else 0)
 
 
 def points(look, p, a, by):
