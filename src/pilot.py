@@ -8345,7 +8345,7 @@ class TerpPilot:
                         return final
             except Halt:
                 return finish("stopped", "")
-            except Stop as e:
+            except (Stop, pc.Trouble) as e:
                 if not desktop:
                     raise
                 view = look() if close() else f"The window cannot be read ({e})."       # it closed while it was read
