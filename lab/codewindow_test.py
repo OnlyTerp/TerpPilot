@@ -95,6 +95,23 @@ class ComingBack(unittest.TestCase):
                 self.assertLess(now[0], codewindow.BACK + .1)
 
 
+    def test_only_the_list_of_suggestions_is_put_away(self):
+        import page
+        box = Box(CurrentClassName='native-edit-context')
+        for names, closed in ((('monaco-list-row focused', 'monaco-list', 'editor-widget suggest-widget visible'), True), (('monaco-list-row', 'monaco-list', 'part sidebar'), False), (('native-edit-context',), False)):
+            nodes = [Box(CurrentClassName=n) for n in names]
+            front, keys = [nodes[0]], []
+            def chord(key, stay):
+                stay()
+                keys.append(key)
+                front[0] = box
+            client = Box(ElementFromHandle=lambda h: Box(FindFirst=lambda *a: front[0]), CreatePropertyCondition=lambda *a: a,
+                         RawViewWalker=Box(GetParentElement=lambda e: nodes[nodes.index(e) + 1] if e in nodes[:-1] else None))
+            with patch.object(page, 'client', lambda: client):
+                self.assertEqual(codewindow.unhinted(Box(check=lambda: None), Box(at=dict(window_id=1), chord=chord)), closed)
+            self.assertEqual(keys, ['esc'] * closed)
+
+
 class NativeProof(unittest.TestCase):
     def test_prose_in_an_editor_stays_with_the_text_tools(self):
         for app, suffix in [('notepad++.exe', ' - Notepad++'), ('devenv.exe', ' - Microsoft Visual Studio')]:

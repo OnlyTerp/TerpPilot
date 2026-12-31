@@ -37,9 +37,35 @@ def opened(me, window, *, refreshed=False):
             window.read()
         if not codeapps.workbench(app, getattr(window, 'url', '')):
             raise pc.Trouble('I need a local editor window, not a preview, chat or browser.')
+        if hasattr(window, 'chord') and unhinted(me, window):
+            window.read()
         return Editor(me, window)
     from codecontrol import active
     return active(me, window)
+
+
+def unhinted(me, window):
+    """While he types, a list of words and snippets can hang at the cursor. The keyboard counts as in that list then, and enter would take one of them: escape puts only the list away."""
+    import page
+    client = page.client()
+    root, focus = client.ElementFromHandle(window.at['window_id']), client.CreatePropertyCondition(page.FOCUS, True)
+    el = root.FindFirst(4, focus)
+    if not el or el.CurrentClassName in openfile.BOXES:
+        return False
+    up = el
+    for _ in range(12):
+        if 'suggest-widget' in (up.CurrentClassName or '').split():
+            break
+        if not (up := client.RawViewWalker.GetParentElement(up)):
+            return False
+    else:
+        return False
+    window.chord('esc', stay=me.check)
+    until = time.monotonic() + .8
+    while time.monotonic() < until and not ((el := root.FindFirst(4, focus)) and el.CurrentClassName in openfile.BOXES):
+        me.check()
+        time.sleep(.03)
+    return True
 
 
 def change(me, window, *, discard):
