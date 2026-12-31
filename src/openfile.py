@@ -165,18 +165,29 @@ def opened(tab):
 
 
 def group(el, client):
-    """The group of editors in which this box is the code itself, and not the box of a chat, a comment or a comparison in it. Or nothing."""
-    walker, editors = getattr(client, 'RawViewWalker', None), 0
+    """(the editor this box belongs to, the group of editors around it), if the box is the code itself and not that of a chat, a comment or a comparison.
+    The group is nothing where VS Code does not tell it: then what lies above what has to say which tab is its own."""
+    walker, own, instance = getattr(client, 'RawViewWalker', None), None, False
     for _ in range(60 if walker and el else 0):
         el = walker.GetParentElement(el)
-        if not el:
-            break
-        names = (el.CurrentClassName or "").split()
+        names = (el.CurrentClassName or "").split() if el else ["part"]
+        if "part" in names:
+            return (own, None) if instance else (None, None)
         if "editor-group-container" in names:
-            return el if editors == 1 else None
-        editors += "monaco-editor" in names
-        if any(map(INNER.search, names)):
+            return own, el if own else None
+        if any(map(INNER.search, names)) or own and "monaco-editor" in names:
             break
+        if "monaco-editor" in names:
+            own = el
+        instance = instance or "editor-instance" in names
+    return None, None
+
+
+def over(editor, tabs):
+    """Of the open tabs of a split window, the one right above this editor."""
+    r = editor.CurrentBoundingRectangle
+    found = sorted(((t, x) for t, x in ((t, t.CurrentBoundingRectangle) for t in tabs) if r.left <= (x.left + x.right) / 2 <= r.right and x.bottom <= r.top + 4), key=lambda p: -p[1].bottom)
+    return [found[0][0]] if found and (len(found) == 1 or found[0][1].bottom > found[1][1].bottom) else []
 
 
 def caption(title):
@@ -187,7 +198,7 @@ def silent(el, client, title, path):
     """Is this the box of that file in an editor that keeps its code to itself? Its name says nothing then, so its place and the title have to."""
     name = os.path.basename(path or '')
     return bool(name and el and not el.CurrentIsPassword and el.CurrentClassName in BOXES
-                and re.match(re.escape(name) + r'(?:\s[-—–]\s|$)', caption(title or '')) and group(el, client))
+                and re.match(re.escape(name) + r'(?:\s[-—–]\s|$)', caption(title or '')) and group(el, client)[0])
 
 
 def tab(root, el, client, title):
@@ -206,11 +217,12 @@ def tab(root, el, client, title):
     if len(tabs) > 1 and el:
         if el.CurrentIsPassword or el.CurrentClassName not in BOXES:
             return "", None
-        if home := group(el, client):
-            tabs = selected(home)
+        own, home = group(el, client)
+        if own:
+            tabs = selected(home) if home else over(own, tabs)
         found = [item for item in map(identify, tabs) if item[0]]
         name = (el.CurrentName or '').partition(',')[0]
-        if home and len(found) == 1 and silent(el, client, title, found[0][0]):
+        if own and len(found) == 1 and silent(el, client, title, found[0][0]):
             return found[0]
         if not re.match(re.escape(name) + r'\s[-—–]\s', caption(title)):
             return "", None

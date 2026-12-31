@@ -92,11 +92,11 @@ class Known(unittest.TestCase):
 
 class Silent(unittest.TestCase):
     """VS Code as it is installed: no code for other programs, and the box says that it is not accessible."""
-    def tree(self, path, title, *between, dirty=False):
+    def tree(self, path, title, *between, dirty=False, group=True):
         def node(name, kind, up=None):
             return Box(CurrentName=name, CurrentClassName=kind, CurrentIsPassword=False, up=up)
         el = None
-        for kind in ('workbench', 'editor-group-container active', *(between or ('monaco-editor no-user-select',)), 'overflow-guard', 'native-edit-context'):
+        for kind in ('workbench', 'part editor', *(('editor-group-container active',) if group else ()), 'split-view-view visible', 'editor-instance', *(between or ('monaco-editor no-user-select',)), 'overflow-guard', 'native-edit-context'):
             el = node('The editor is not accessible at this time. To enable screen reader optimized mode, use Shift+Alt+F1', kind, el)
         tab = node('', 'tab tab-actions-right active selected' + (' dirty' if dirty else ''))
         tab.FindFirst = lambda *a: Box(CurrentName=str(path))
@@ -119,7 +119,7 @@ class Silent(unittest.TestCase):
                 w, client = self.tree(path, title, *between)
                 with patch.object(page, 'client', lambda: client), self.subTest(title=title, between=between):
                     file = openfile.of(w)
-                    self.assertEqual((file.path, file.silent), (str(path), True) if known_ else ('', False))
+                    self.assertEqual(file and (file.path, file.silent), (str(path), True) if known_ else None)
                     if known_:
                         self.assertEqual((file.text, file.whole, file.line), ('fee = 23\n', True, 3))
 
@@ -127,7 +127,7 @@ class Silent(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'orders.py'
             path.write_text('fee = 23\n')
-            w, client = self.tree(path, 'orders.py - shop - Visual Studio Code')
+            w, client = self.tree(path, 'orders.py - shop - Visual Studio Code', group=False)     # as 1.151 tells it
             chat = dict(w.body[0], focused=False, el=Box(CurrentClassName='native-edit-context', CurrentIsPassword=False, up=None, GetCurrentPattern=w.body[0]['el'].GetCurrentPattern))
             w.body, w.cursor = [chat, *w.body[1:]], lambda: None        # the only one that is listed is that of the chat
             with patch.object(page, 'client', lambda: client):
@@ -135,6 +135,14 @@ class Silent(unittest.TestCase):
                 self.assertTrue(openfile.script_input(w, dict(do='type', text='fee = 1')))
                 w.body.append(dict(role='Button', label='Run', focused=True))
                 self.assertIsNone(openfile.of(w))
+
+    def test_in_a_split_window_the_tab_above_the_editor_is_its_own(self):
+        rect = lambda *r: Box(CurrentBoundingRectangle=Box(**dict(zip(('left', 'top', 'right', 'bottom'), r))))
+        left, right, below = rect(0, 30, 120, 60), rect(500, 30, 620, 60), rect(500, 400, 620, 430)
+        self.assertEqual(openfile.over(rect(0, 60, 499, 800), [left, right, below]), [left])
+        self.assertEqual(openfile.over(rect(500, 60, 999, 399), [left, right, below]), [right])
+        self.assertEqual(openfile.over(rect(500, 430, 999, 800), [left, right, below]), [below])
+        self.assertEqual(openfile.over(rect(1000, 60, 1400, 800), [left, right, below]), [])
 
     def test_what_is_not_saved_is_copied_and_never_taken_from_the_disk(self):
         with tempfile.TemporaryDirectory() as d:
