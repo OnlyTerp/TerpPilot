@@ -1317,6 +1317,7 @@ Rules that still hold:
 {rules}
 Change exactly what he asks and nothing else: all other texts, colours, sizes, controls and what he has saved in it stay as they are. When something stored gets another form, what is stored already must still be read.
 "The background" is the whole page behind everything, also when he names its colour of now wrongly; "the buttons" are all of them.
+If he asks for a colour or a size that it has already more or less, he does not see it: make it clearly stronger or bigger, and never tell him that it is so already.
 If he means something that was so before ("the old colour", "like it was"), take exactly the values from the earlier changes below, and leave the later changes that he does not mean.
 If it is so already as he wants it, change nothing, say so in <done>, and add a <check> that proves it unless one does.
 If these words are not about the app itself but about using it or about something else on his PC, answer only <use/>.'''
@@ -1417,8 +1418,8 @@ def change(actor, app, goal, correction=None):
             if re.search(r'<use\s*/?>', reply) and not re.search(r'<(?:edit|file)\b', reply):
                 return None
             slips = job.take(reply)
-        if job.files == before and not slips and not wrong and job.checks == old_checks and not re.search(r'(?i)\b(?:already|nothing (?:to|needs?)|no change)\b', job.said):
-            text = f'You changed nothing, and he asks for a change: {goal}\nMake it now. If it is so already, say so and add a check that proves it.'
+        if job.files == before and not slips and not wrong and job.checks == old_checks and (not re.search(r'(?i)\b(?:already|nothing (?:to|needs?)|no change)\b', job.said) or not OLD.search(goal) and (COLOUR.search(goal) or SIZE.search(goal))):
+            text = f'You changed nothing, and he asks for a change: {goal}\nMake it now. If it is so already, say so and add a check that proves it; but of a colour or a size he sees too little then, so make it clearly stronger.'
             slips = hand_over(job, agent_text(job, text), goal) if job.agent else job.take(job.ask(f'{text}\n\n{EDITS}'))
         for _ in range(2):
             if not question or not slips:
