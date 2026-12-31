@@ -1371,9 +1371,7 @@ object Gate {
                 }
                 if (step.act == "dismiss") {
                     if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
-                    if (own(s) || !recentsCard(s, r))
-                        return question(s, Line(Line.Key.GATE_SWIPE, "[${r.box.x},${r.box.y}]", "[${r.box.x},0]", title(r).ifBlank { "card" }, place(s)), Event.Hold.Action.SWIPE, typed)
-                    return null
+                    return question(s, Line(Line.Key.GATE_SWIPE, "[${r.box.x},${r.box.y}]", "[${r.box.x},0]", title(r).ifBlank { "card" }, place(s)), Event.Hold.Action.SWIPE, typed)
                 }
                 // Without a control both ask below.
                 if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken)) {
