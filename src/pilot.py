@@ -6518,7 +6518,7 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
-            errors = self.file_results.get("transfer_errors")
+            errors = self.file_results.get("file_errors")
             if (not self.guest and (status == "done" or status == "answer" and (errors or fileproof.CLAIM.search(say or ""))
                                     or status == "fail" and errors and fileproof.CLAIM.search(say or "") and not DENIES.search(say or ""))
                     and (why := fileproof.missing(self, goal, window))):

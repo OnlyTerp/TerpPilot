@@ -329,6 +329,19 @@ def pointed(host, text, found):
             return Path(path)
 
 
+def continuation(text, how, start, end):
+    """'Move a to X and [put] b in Y': the second source has its own destination."""
+    if how not in ('copy', 'move') or not re.match(r'["\']? (?:to|onto|into|in|on) ', text[end:]):
+        return False
+    join = re.search(r' and (?:then )?(?:put )?(?:the |my )?["\']?$', text[:start])
+    if not join:
+        return False
+    previous = None
+    for previous in ACTION.finditer(text, 0, join.start()):
+        pass
+    return bool(previous and previous[1] == how and re.search(r' (?:to|onto|into|in|on) ', text[previous.end():join.start()]))
+
+
 def fits(text, found, how, places, host, chosen):
     """The set of files he named. Distinct references may each authorize a separate step."""
     explicit = list(narrow(text, found, places))
@@ -343,7 +356,8 @@ def fits(text, found, how, places, host, chosen):
     if exact:
         # Continue an enumeration, not an unrelated name later in the job.
         for item in explicit:
-            if any(re.fullmatch(r'["\']?(?:,| and) (?:and )?["\']?', text[end:item[0]]) for _, end, _ in exact):
+            if (continuation(text, how, *item[:2]) or
+                    any(re.fullmatch(r'["\']?(?:,| and) (?:and )?["\']?', text[end:item[0]]) for _, end, _ in exact)):
                 exact.append(item)
         return exact
     if how in ('rename', 'copy', 'zip'):
@@ -670,7 +684,7 @@ def there(files, name, source=None):
     return folder if name.casefold() in files.places or folder.is_dir() else None
 
 
-def check_source(host, files, how, paths):
+def check_source(host, files, how, paths, *, named=False):
     """A planner can choose a search result, but not substitute a different named file."""
     some = [o for o in orders(host) if o.how in ('copy', 'move', 'rename', 'unzip')]
     if not some:
@@ -684,6 +698,13 @@ def check_source(host, files, how, paths):
     first = came_from(host, paths)              # what this job moved or renamed itself is still the file he named, wherever it lies now
     wrong = [amiss(files, o, paths) and (first == paths or amiss(files, o, first)) for o in same]
     if all(wrong):
+        # The literal parser sees only the first order when the verb is
+        # implicit. Require both the actual second name and its checked target.
+        if named and len(paths) == 1:
+            text = ' '.join(host.order.partition(' user: ')[0].casefold().split())
+            p = Path(paths[0])
+            if any(continuation(text, how, *m.span()) for label in (p.name, p.stem) for m in mentions(text, label)):
+                return
         raise Trouble(amiss(files, same[0], paths))
 
 
@@ -835,7 +856,7 @@ def unverified(paths):
 
 
 def missing(me, goal, window):
-    if errors := me.file_results.get('transfer_errors'):
+    if errors := me.file_results.get('file_errors'):
         return ' '.join(dict.fromkeys(errors.values()))
     order = request(goal)
     result = me.file_results.get(order.how) if order else None

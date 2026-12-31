@@ -4065,8 +4065,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if len(some) != 1:
                 raise Trouble('nothing is done yet: "to" needs "how":"move", "copy" or "rename"')
             step["how"] = how = some.pop()
+        results = getattr(getattr(self.host, "terppilot", None), "file_results", None)
         if how not in ("copy", "move") or how == "copy" and not to:
-            fileproof.guard(self.host, how, paths, step=step)
+            try:
+                fileproof.guard(self.host, how, paths, step=step)
+            except pc.Unmatched as error:
+                if results is not None:
+                    results.setdefault("file_errors", {})[how] = str(error)
+                raise
+            if results and (errors := results.get("file_errors")):
+                errors.pop(how, None)
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
         if how == "open":
@@ -4104,7 +4112,6 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return None
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
-        results = getattr(getattr(self.host, "terppilot", None), "file_results", None)
         try:
             folder = Path(os.path.normpath(self.files.where(to)[0]))
             self.transfer(step, paths, how, to, folder)
@@ -4112,11 +4119,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             # A failed step is not in the planner's list of completed steps.
             # Its next "done" is no evidence, even for an unparsed request.
             if results is not None:
-                errors = results.setdefault("transfer_errors", {})
+                errors = results.setdefault("file_errors", {})
                 for p in paths:
                     errors[Path(p)] = str(error)
             raise
-        if results and (errors := results.get("transfer_errors")):
+        if results and (errors := results.get("file_errors")):
+            errors.pop(how, None)
             for p in paths:
                 errors.pop(Path(p), None)
 
@@ -4156,7 +4164,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
         named = fileproof.guard(self.host, "paste" if paste else how, paths, folder=folder, step=step)
         if not paste and not isinstance(step, ExplorerFiles):
-            fileproof.check_source(self.host, self.files, how, paths)
+            fileproof.check_source(self.host, self.files, how, paths, named=named)
             if not named:
                 fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         names = listed(os.path.basename(p) for p in paths)

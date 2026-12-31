@@ -590,6 +590,23 @@ class Arrival(unittest.TestCase):
                     self.assertEqual(copy.read_bytes(), b'forest')
                     copy.unlink()
 
+    def test_a_second_file_inherits_the_verb_not_the_first_destination(self):
+        other = self.source / 'photo.jpg'
+        other.write_bytes(b'picture')
+        taxes = self.source / 'Taxes'
+        taxes.mkdir()
+        self.s.found = [str(self.file), str(other)]
+        for more in ('put photo.jpg in the Taxes folder', 'the photo to the Taxes folder'):
+            goal = 'Move pines.txt to my desktop and ' + more
+            with self.subTest(more=more):
+                self.execute(goal, I.sys_('file', how='move', to='Desktop', n=2))
+                self.assertTrue(other.exists())
+                self.assertFalse(self.r.asked)
+                self.execute(goal, I.sys_('file', how='move', to='Taxes', n=2))
+                self.assertEqual((taxes / other.name).read_bytes(), b'picture')
+                (taxes / other.name).rename(other)
+                self.r.asked.clear()
+
     def test_a_longer_name_in_another_action_is_not_the_source(self):
         other = self.source / 'pines final.txt'
         other.write_bytes(b'other')
