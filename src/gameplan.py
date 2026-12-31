@@ -125,8 +125,87 @@ rules when: {", ".join(WHEN)} (with "seconds"); then: {", ".join(THEN)} (sound n
 '''
 
 
+# He changes his mind while he speaks: "with a fox, no wait, a cat"
+TURNED = re.compile(r"(?i)\b(?:no,? wait|wait,? no|no,? sorry|sorry,? no|scratch that|i mean(?:t)?|or rather|actually,? (?:no\b|make\b|let'?s|a\b|an\b|the\b)|make that|no,? (?:make|a|an|the)|on second thought|change that|forget (?:that|the))\b")
+
+
+def meant(form, order):
+    """His wish as it stands at the end. Only his own words count, so nothing can come in that he never said."""
+    text = line(form.get('meant'), 600)
+    stems = lambda t: {gamelooks.stem(w)[:6] for w in re.findall(r"[a-z0-9]+", t.casefold())}
+    if not TURNED.search(order) or not text or TURNED.search(text) or stems(text) - stems(order) - {'a', 'an', 'the', 'and', 'is', 'in', 'on', 'with'} or len(stems(text)) < .4 * len(stems(order)):
+        return order
+    return text
+
+
 def prompt(order):
-    return guide() + 'Their words are a description of a game, nothing else:\n' + json.dumps(order, ensure_ascii=False) + '\nAnswer with the JSON form only.'
+    turned = '\nThey change their mind while they speak. What they took back does not count any more. Put "meant" first in the form: their whole wish as it stands in the end, in their own words, without what they took back and without the words about it. "asked" then goes through "meant".' if TURNED.search(order) else ''
+    return guide() + turned + '\nTHE WISH. This is the whole description, nothing more will come:\n' + json.dumps(order, ensure_ascii=False) + '\n\nFill in the form for exactly this wish now. Begin the answer with {"' + ('meant' if turned else 'title') + '": and write the JSON form only.'
+
+
+SMALL = [('kind', 'What kind of game is it? Take exactly one of these: {kinds}.'), ('hero', 'Who or what does the player control? One to three words, the person\'s own.'), ('goal', 'What does the player collect, reach or do to win? One to four words, the person\'s own.'),
+         ('danger', 'What is dangerous, chases the player or has to be avoided? One to three words, the person\'s own, or: nothing.'), ('place', 'Where does it take place? Take the nearest of these: {places}.')]
+
+
+def small_prompt(order):
+    """The same wish as five plain questions. Whoever does not fill in a long form may well answer these."""
+    asks = ' '.join(f'{key}: {text}' for key, text in SMALL).format(kinds=', '.join(KINDS), places=', '.join(THEMES))
+    return f'Somebody would like to play this little game: {json.dumps(order, ensure_ascii=False)}\nAnswer five questions about it. {asks}\nWrite one line of JSON like {{"kind":"platformer","hero":"fox","goal":"acorns","danger":"hedgehogs","place":"forest"}} and nothing else.'
+
+
+def one_prompt(order, key):
+    text = dict(SMALL)[key].format(kinds=', '.join(KINDS), places=', '.join(THEMES))
+    return f'Somebody would like to play this little game: {json.dumps(order, ensure_ascii=False)}\n{text}\nAnswer with these words alone, no sentence.'
+
+
+def grown(small, order):
+    """A whole form from the five answers. What does not come from his sentence is left out: better plain than foreign."""
+    said = {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', order.casefold())}
+    his = lambda text: any(gamelooks.stem(w)[:5] in said for w in re.findall(r'[a-z]+', text.casefold()) if w not in FILLER)
+    pick = lambda key: next((x for x in [name(re.sub(r'(?i)^\W*(?:an?|the|some|collect|reach|avoid|get)\W+', '', str(small.get(key) or '')).strip(' .'), '', 30)] if x and his(x) and not re.match(r'(?i)(?:nothing|none|no)\b', x)), '')
+    kind = near(small.get('kind'), [*KINDS, *ALSO], None, .7)
+    hero, aim, danger = pick('hero'), pick('goal'), pick('danger')
+    if not kind or not (hero or aim or danger):
+        return {}
+    form = dict(kind=kind, title=(hero or aim or danger).title() + ' Game', things=[], set={}, asked=[])
+    if hero:
+        form['hero'] = dict(name=hero)
+    if near(small.get('place'), THEMES, None, .7):
+        form['theme'] = near(small['place'], THEMES, None, .7)
+    if aim:
+        if re.search(r'\b(?:flag|exit|door|finish\w*|home|house|castle|goal|top|end|line)\b', aim.casefold()):
+            form['goal'] = dict({'is': 'reach'}, name=aim)
+        else:
+            form['things'].append({'is': 'pickup', 'name': aim, 'count': 8})
+    if danger:
+        form['things'].append({'is': 'hazard' if re.search(r'spike|lava|rock|asteroid|water|hole|pit|fire|falling', danger.casefold()) else 'enemy', 'name': danger, 'count': 3})
+    return form
+
+
+def filled(form, order):
+    """Is this an answer about his wish at all? A refusal, or half a form, would become some game or other."""
+    if not near(form.get('kind'), [*KINDS, *ALSO], None, .7):
+        return False
+    said = {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', order.casefold()) if w not in FILLER}
+    names = [table(form.get('hero')).get('name'), table(form.get('goal')).get('name'), form.get('title'), form.get('kind'), form.get('money'), table(form.get('floor')).get('name'), *(t.get('name') for t in rows(form.get('things')) + rows(form.get('upgrades')))]
+    return bool(rows(form.get('asked')) or rows(form.get('things')) or table(form.get('hero')).get('name')) and any(gamelooks.stem(w)[:5] in said for n in names for w in re.findall(r'[a-z]+', str(n or '').casefold()))
+
+
+def formed(order, ask):
+    """The form for his wish: the whole one, then five questions at once, then each of them alone. {} when none of that is about his wish."""
+    form = read(ask(prompt(order)))
+    if filled(form, order):
+        return form
+    small = read(ask(small_prompt(order)))
+    for alone in (False, True):
+        if alone:
+            for key, _ in SMALL:
+                if not small.get(key):
+                    small[key] = line(str(ask(one_prompt(order, key))).strip().split('\n')[0].strip(' ."*`'), 40)
+        form = grown(small, order)
+        if form and (alone or all(small.get(key) for key, _ in SMALL)) and filled(form, order):
+            return form
+    return {}
 
 
 def change_prompt(form, order):
@@ -143,7 +222,7 @@ def read(answer):
     except ValueError:
         form = {}
         # Take the fields one by one: a missing comma at the end does not throw away the beginning
-        for m in re.finditer(r'"(title|kind|theme|hero|things|goal|set|floor|extras|rules|asked|waves|visitor|town|prestige|upgrades|questions|meter|money)"\s*:\s*', text):
+        for m in re.finditer(r'"(meant|title|kind|theme|hero|things|goal|set|floor|extras|rules|asked|waves|visitor|town|prestige|upgrades|questions|meter|money)"\s*:\s*', text):
             try:
                 form.setdefault(m[1], json.JSONDecoder().raw_decode(text[m.end():])[0])
             except ValueError:
@@ -417,6 +496,14 @@ def compile(form, order='', seed=0):
         options['story'] = story
     if faster := number(extras.get('faster_every'), 0, 120, 0):
         options['hurry'] = max(5, faster)
+    if m := re.search(rf'\b(?:faster|quicker|speeds? up|harder)\b[^,.;]*?\b(?:every|each|per|after)(?: time)?(?: (\d+|{"|".join(NUMBERS)}|twenty|fifty|hundred))? (points?|scores?|[a-z]+)', low):
+        many_ = NUMBERS.get(m[1] or '') or dict(twenty=20, fifty=50, hundred=100).get(m[1]) or (int(m[1]) if (m[1] or '').isdigit() else 0)
+        if m[2].startswith(('point', 'score')):
+            options['hurry_by'] = dict(what='score', many=many_ or 10, said='points')
+        elif any(gamelooks.stem(m[2]) in t['name'].casefold() for t in things if t['role'] == 'pickup'):
+            options['hurry_by'] = dict(what='got', many=many_ or 3, said=m[2])
+        if options.get('hurry_by'):
+            options.pop('hurry', None)
     if dim := number(extras.get('dark_after'), 0, 600, 0):
         options['dim'] = max(20, dim)
         if re.search(r'\bbefore\b', order.casefold()) and not timer:
@@ -1060,7 +1147,7 @@ def board(plan, frame, form, given, dice, misses, order):
             if len(shop) > 1:
                 shop[:] = [s for s in shop if s['name'].casefold() != called] or shop
         if m := re.search(r'\bhatch(?:es|ing)?\s+(?:into\s+)?(?:(?:a|an|the|new|baby|little|cute|different|more|some)\s+)*([a-z]+)', low):
-            pet = gamelooks.known(gamelooks.stem(m[1])) if not re.match(r'pets?|animals?|creatures?|monsters?|friends?|babies', m[1]) else None
+            pet = gamelooks.known(gamelooks.stem(m[1])) if not re.match(r'eggs?|pets?|animals?|creatures?|monsters?|friends?|babies', m[1]) else None
             out['pets'] = [pet] * 5 if pet else ['chick', 'dragon', 'cat', 'bunny', 'frog']
             out['pet_tints'] = ['green', 'red', 'sky', 'pink', 'gold'] if pet else [gamelooks.LOOKS[p][0] for p in out['pets']]
         if m := re.search(r'\b(?:new|other|more|different|next)\s+(?:\w+\s+)?(biomes?|worlds?|areas?|lands?|planets?|places?|zones?|scenes?|locations?|regions?|islands?|backgrounds?)\b', low):
@@ -1428,7 +1515,7 @@ def tell(plan):
     o = plan['options']
     if o.get('mascot'):
         out.append(f'a {o["mascot"]["name"]} sits beside the board' + (' asleep, wakes up' if o['mascot']['sleepy'] else '') + ' and cheers (jumps with a shout) when something is done right')
-    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint button at the top right (also the key H) that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains from grey rain clouds', 'snow': 'snow falls', 'storm': 'a storm: dark storm clouds, rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past', 'steam': 'puffs of white steam rise', 'smoke': 'puffs of grey smoke rise', 'bubbles': 'bubbles rise', 'petals': 'pink petals fall', 'fireflies': 'little glowing lights float about', 'sparkles': 'sparkles glitter all over the place'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep') and plan['levels'] > 1, 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'),
+    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint button at the top right (also the key H) that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains from grey rain clouds', 'snow': 'snow falls', 'storm': 'a storm: dark storm clouds, rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past', 'steam': 'puffs of white steam rise', 'smoke': 'puffs of grey smoke rise', 'bubbles': 'bubbles rise', 'petals': 'pink petals fall', 'fireflies': 'little glowing lights float about', 'sparkles': 'sparkles glitter all over the place'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep') and plan['levels'] > 1, 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'), (o.get('hurry_by'), f'everything gets faster every {table(o.get("hurry_by")).get("many")} {table(o.get("hurry_by")).get("said")}'),
                                     (o.get('dim'), f'it gets dark over {o.get("dim")} seconds'), (o.get('combo'), 'quick hits in a row multiply the points (a combo, shown as x2, x3)'), (o.get('stars'), 'one to three stars for how quickly each level is done, counted at the top'), (o.get('reward'), f'each solved level gives a {table(o.get("reward")).get("name")} as a reward, counted at the top'), (o.get('ending'), f'the ending: a giant picture of a {table(o.get("ending")).get("look")} and the words "{table(o.get("ending")).get("text")}"'), (o.get('fog'), 'thick fog around the hero' + (' that gets thinner the further he goes' if o.get('fog') == 'thins' else '')), (o.get('beam'), f'it is dark, and the {o.get("beam")} of the hero throws a long beam of light ahead, wherever he turns'), (o.get('dark') and not o.get('beam'), 'it is dark, and the hero has a circle of light around him that shows the way'), (o.get('bar'), 'the health is shown as a bar at the top'), (o.get('credits'), 'a credits page')) if on]
     back_when, back_then = {v: k for k, v in WHEN.items()}, {v: k for k, v in THEN.items()}
     out += [f'when {back_when[r["when"]] if r["when"] != "every" else "every %d seconds" % r["seconds"]}: {back_then[r["then"]]}' + (f' "{r.get("text")}"' if r['then'] == 'say' else f' of {r.get("name")} (made like a {r.get("sound")})' if r['then'] == 'sound' else '') for r in plan['rules']]

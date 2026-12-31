@@ -518,6 +518,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
+        self.alone = {}                         # folder of a project: a game that runs beside its editor
         self.observed = None
         self.pending = None
         self.building, self.it, self.first = None, [], None          # what "it" and "this" are, in the middle of a request with several parts
@@ -542,6 +543,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return e
         every = editors()
         return every[0] if len(every) == 1 else None
+
+    @staticmethod
+    def still(e):
+        """Is this editor open, with this project in it? It need not be in front."""
+        now = project(e.pid)
+        return bool(now) and now[0] == e.engine and os.path.normcase(now[1]) == os.path.normcase(str(e.folder))
 
     def folder_of(self, window):
         """The project of the editor or the game in front."""
@@ -2114,10 +2121,20 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         front.read()                            # a key only goes to a window as it was seen last
         self.host.terppilot.act(dict(do="key", keys=keys), front)
 
-    @staticmethod
-    def games(e):
-        """The games that this editor started."""
-        out = []
+    def apart(self, e, scene):
+        """Starts one scene of the project beside the editor, when the editor does not do it."""
+        self.alone[str(e.folder)] = subprocess.Popen([e.exe, "--path", str(e.folder), scene], cwd=e.folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x8 | 0x200, close_fds=True)
+
+    def end_apart(self, e):
+        own = self.alone.pop(str(e.folder), None)
+        if own:
+            own.kill()
+        return bool(own)
+
+    def games(self, e):
+        """The games that this editor started, and the one started beside it."""
+        own = self.alone.get(str(e.folder))
+        out = [own.pid] if own and own.poll() is None else []
         try:
             for p in psutil.Process(e.pid).children(recursive=True):
                 try:
@@ -2142,6 +2159,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if len(hits) > 1 and hits[1][0] == hits[0][0]:
                 raise Trouble(f"several fit: {listed(x for _, x in hits[:3])}. Which one?")
             name = "res://" + hits[0][1]
+        self.end_apart(e)
         was = self.games(e)
         if e.ready():
             if not e.ask("look")["main"] and not s.get("current") and not name:
@@ -2167,10 +2185,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if loop and loop.running(self.window):          # this editor has none, but he runs one from here or from his code editor
                 return loop.stop_it({}, self.window)
             return "The game is not running."
-        if e.ready():
-            e.ask("stop")
-        else:
-            self.keyed(e, "f8")
+        if not self.end_apart(e) or self.games(e):
+            if e.ready():
+                e.ask("stop")
+            else:
+                self.keyed(e, "f8")
         if not self.waited(lambda: not self.games(e), 5):
             raise Trouble("the game is still running")
         return "Stopped."

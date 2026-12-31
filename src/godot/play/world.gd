@@ -439,6 +439,7 @@ func pick(x):
 		if unlocked():
 			game.toast("Unlocked!")
 			game.sound.play("open")
+			game.tell("unlocked", x.label)
 	game.take(x.label, x.points if x.power != "key" or x.counts else 0, seen(x.now, x.height), x.counts)
 	power(x.power)
 

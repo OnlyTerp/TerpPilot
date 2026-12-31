@@ -21,6 +21,7 @@ import gamenew
 import gameplan
 import gameseen
 import gamewish
+import letgo
 import pc
 import privacy
 import reflex
@@ -33,6 +34,7 @@ config/name="Rehearsal"
 window/size/viewport_width=960
 window/size/viewport_height=540
 window/vsync/vsync_mode=0
+window/size/no_focus=true
 [rendering]
 renderer/rendering_method="gl_compatibility"
 '''
@@ -44,17 +46,30 @@ class Spoken(dict):
     """A planner step, even a verbatim copy, cannot start a build."""
 
 
-def target(editor, window):
-    return editor.pid, editor.folder, editor.exe, window.at.get('window_id')
+def target(editor):
+    return editor.pid, editor.folder, editor.exe
 
 
-def latest(root):
-    """The game that was made last in this project: (folder, form), or nothing."""
+def playing(owner, editor):
+    """The folders of this project whose game runs right now."""
+    import psutil
+    out = []
+    for pid in owner.games(editor):
+        try:
+            line = psutil.Process(pid).cmdline()
+        except psutil.Error:
+            continue
+        out += [m[1] for part in line if (m := re.fullmatch(r'res://(\w+)/\1\.tscn', part)) and (editor.folder / m[1] / FORM).is_file()]
+    return out
+
+
+def latest(root, only=()):
+    """The game that was made last in this project, or the one of these that he plays: (folder, form), or nothing."""
     found = []
     try:
         for path in root.iterdir():
             file = path / FORM
-            if path.is_dir() and not path.is_symlink() and file.is_file() and file.stat().st_size < 60000:
+            if path.is_dir() and (not only or path.name in only) and not path.is_symlink() and file.is_file() and file.stat().st_size < 60000:
                 found.append((file.stat().st_mtime, path.name, file))
     except OSError:
         return None
@@ -71,17 +86,21 @@ def spoken(owner, text, window):
     if not whole and not gamewish.CHANGE.match(gamewish.plain(text) + ' '):
         return
     editor = owner.at(window)
-    if not editor or editor.engine != 'godot' or editor.pid != window.at.get('pid'):
+    if not editor or editor.engine != 'godot':
+        return
+    # With a game in front, "make it faster" is about that one, and only if it was made here
+    runs = playing(owner, editor)
+    if not whole and not runs and editor.pid != window.at.get('pid'):
         return
     before = None
     if not whole or re.search(r'\b(?:the|my|it|its) (?:game|platformer|maze)\b|\bto it\b', gamewish.plain(text)):
-        before = latest(editor.folder)
-        if before and not gamewish.change(text, before[1]):
+        before = latest(editor.folder, runs)
+        if before and not gamewish.change(text, before[1], before[0] in runs):
             before = None
         if not whole and not before:
             return
     step = Spoken(do='engine', act='build', more=True)
-    step.where, step.text, step.before = target(editor, window), reflex.smooth(text), before
+    step.where, step.window, step.text, step.before = target(editor), window.at.get('window_id'), reflex.smooth(text), before
     return step
 
 
@@ -461,24 +480,34 @@ def deliver(root, name, files, current, replace=None):
         write(work, files)
         current()
         old = None
+
+        def moved(a, b):
+            # Godot or a virus scanner may be reading in there for a moment
+            for wait in (.1, .3, .8, 2, 0):
+                try:
+                    return a.rename(b)
+                except PermissionError:
+                    if not wait:
+                        raise
+                    time.sleep(wait)
         if replace is not None:
             if not same(root / name, replace):
                 raise pc.Trouble(f'{name} was changed since; I left it alone')
             old = Path(tempfile.mkdtemp(prefix='terppilot-game-')) / name
             shutil.copytree(root / name, old)
-            (root / name).rename(Path(temp) / 'old')
+            moved(root / name, Path(temp) / 'old')
         elif os.path.lexists(root / name):
             raise pc.Trouble(f'{name} is already there; I left it alone')
         try:
-            work.rename(root / name)
+            moved(work, root / name)
         except OSError:
             if replace is not None:
-                (Path(temp) / 'old').rename(root / name)
+                moved(Path(temp) / 'old', root / name)
             raise
         return old
 
 
-def swapped(host, path, files, old):
+def swapped(host, path, files, old, again=lambda: None):
     """Undo for a change: the version before comes back, if this one is still as it was left."""
     def back():
         if not same(path, files):
@@ -486,7 +515,11 @@ def swapped(host, path, files, old):
         gone = path.with_name(f'.{path.name}-gone')
         path.rename(gone)
         shutil.copytree(old, path)
-        shutil.rmtree(gone)
+        shutil.rmtree(gone, ignore_errors=True)
+        try:
+            again()                         # the one he plays is the changed one: the one before comes up in its place
+        except pc.Trouble:
+            pass
     host.terppilot.past.add('files', f'{path.name} as it was before the change', back)
 
 
@@ -498,9 +531,8 @@ def build(owner, editor, step, window):
     host.private()
     root = editor.folder
     project = root / 'project.godot'
-    if root.resolve() != root or not project.is_file() or project.is_symlink():
+    if target(editor) != step.where or root.resolve() != root or not project.is_file() or project.is_symlink():
         raise pc.Trouble('Open a local project in Godot 4 first.')
-    stamp = project.stat()
 
     def check():
         if owner.halt or door.left():
@@ -508,21 +540,30 @@ def build(owner, editor, step, window):
         host.terppilot.check()
 
     def current():
+        # The card named the project. While it is built he may look at something else: only the project has to stay open
         check()
-        front = host.desktop.current()
-        actual = owner.at(front)
-        if (not actual or actual.engine != 'godot' or target(actual, front) != step.where or target(editor, window) != step.where
-                or front.at.get('pid') != editor.pid or privacy.names.shut(step.where[-1]) or root.resolve() != root
-                or not os.path.samestat(stamp, project.stat()) or project.stat().st_mtime_ns != stamp.st_mtime_ns):
-            raise pc.Trouble('The Godot project or window changed. Bring the same project to the front.')
+        if not owner.still(editor) or privacy.names.shut(step.window) or root.resolve() != root or not project.is_file():
+            raise pc.Trouble('Godot was closed or shows another project now, so I stopped. Open the project again and tell me once more.')
+
+    silent = []
 
     def ask(text, picture=None):
         # Only his sentence, the form, and what the new game did in its test. No project contents, no earlier conversation.
-        session = object()
-        try:
-            return host.brain('fast', whose=session).ask(text, before=check, **(dict(picture=picture) if picture else {}))['final']
-        finally:
-            host.forget(session, finished=True)
+        # A model that does not answer must not cost him a game that is built already: then there is no answer, and each part goes on without
+        for again in (True, False):
+            session = object()
+            try:
+                answer = host.brain('fast', whose=session).ask(text, before=check, **(dict(picture=picture) if picture else {}))['final']
+                silent.clear()
+                return answer
+            except (pc.Trouble, letgo.Halt):
+                raise
+            except Exception:
+                check()
+                silent.append(text)
+            finally:
+                host.forget(session, finished=True)
+        return ''
 
     current()
     order, before = host.goal, step.before
@@ -534,9 +575,12 @@ def build(owner, editor, step, window):
         if privacy.secret(order):
             raise pc.Trouble('The request may contain private material. Nothing built.')
         host.say('I’ll plan it.')
-        form = gameplan.read(ask(gameplan.change_prompt(before[1], order) if before else gameplan.prompt(order)))
+        form = gameplan.read(ask(gameplan.change_prompt(before[1], order))) if before else gameplan.formed(order, ask)
         if before and not form:
             raise pc.Trouble('I did not understand that change, so the game stays as it is.')
+        if not form:
+            raise pc.Trouble('I got no answer from the model, so I built nothing. Try again in a moment.' if silent else 'I could not make out that game, and a different one is no use to you, so I built nothing. Tell me again who you play, what you do there and where it is.')
+        order = gameplan.meant(form, order)
         plan = gameplan.compile(form, order)
         wishes = wanting(order, plan, ask)
         current()
@@ -591,38 +635,68 @@ def build(owner, editor, step, window):
     if not same(root / name, files):
         raise pc.Trouble('the saved game changed at once')
     if before:
-        swapped(host, root / name, files, kept)
+        swapped(host, root / name, files, kept, lambda: name in playing(owner, editor) and started(owner, editor, f'res://{name}/{name}.tscn', editor.ready(), current))
     else:
         undo.made(host, root / name, f'the game {name}')
     said = message(made) + f' It is in the folder {name} of your project' + (', and “undo that” brings the version before back.' if before else '.')
     try:
         current()
-        if same(root / name, files) and started(owner, editor, f'res://{name}/{name}.tscn', show, current):
+        if started(owner, editor, f'res://{name}/{name}.tscn', show, current):
             return said + ' It is running now.'
     except pc.Trouble:
         check()
-    return said + f' To play it, open {name}.tscn there and press F6.'
+    return said + f' It did not start by itself. To play it, open {name}.tscn there and press F6.'
 
 
 def started(owner, editor, path, helped, current):
-    """Opens the new scene in his editor and runs it there. True when a game of this editor really came up."""
+    """Runs the new scene from his editor and brings it to the front. True when the window of the game is there and stays.
+
+    A busy editor answers late, asks something, or did not see the new files yet. So each step may fail once, and at last the
+    game is started beside the editor, with the same Godot and the same project."""
     was = set(owner.games(editor))
-    if helped and editor.ready():
-        if not editor.ask('scan', 25, lambda: owner.halt).get('over'):
-            return False
+    new = lambda: set(owner.games(editor)) - was
+
+    def tried(do):
         current()
-        if editor.ask('open', still=lambda: owner.halt, path=path).get('scene') != path:
-            return False
-        current()
-        editor.ask('run', 12, lambda: owner.halt, scene=path, current=False, checked=False)
-    else:
+        try:
+            return do()
+        except pc.Trouble:
+            current()                       # stopped, or the project is gone: that ends it. Anything else does not
+
+    def pressed():
         owner.open_local(editor, path, -1)
-        current()
         if was:
             owner.keyed(editor, 'f8')
             owner.waited(lambda: not owner.games(editor), 4)
         owner.keyed(editor, 'f6')
-    return bool(owner.waited(lambda: set(owner.games(editor)) - was, 10))
+
+    owner.end_apart(editor)
+    if helped:
+        tried(lambda: editor.ask('scan', 25, lambda: owner.halt))
+        tried(lambda: editor.ask('open', still=lambda: owner.halt, path=path, fresh=True))
+        for wait in (15, 25):
+            tried(lambda: editor.ask('run', 12, lambda: owner.halt, scene=path, current=False, checked=False))
+            if owner.waited(new, wait):
+                break
+    else:
+        tried(pressed)
+        owner.waited(new, 8)
+    current()
+    if not new():
+        owner.apart(editor, path)
+    return bool(owner.waited(new, 20)) and shown(owner, editor, new())
+
+
+def shown(owner, editor, pids):
+    """The game in front of everything, or the editor when the game plays inside of it."""
+    import playtest
+    alive = lambda: [p for p in owner.games(editor) if p in pids]
+    owner.waited(lambda: playtest.windows_of(pids) or not alive(), 15)
+    own = playtest.windows_of(pids)
+    for window in (own or playtest.windows_of([editor.pid]))[:1]:
+        owner.host.addons['system'].front(window)
+    owner.waited(lambda: not alive(), 1.5)          # what falls over does so at once
+    return bool(alive())
 
 
 def digest(text):

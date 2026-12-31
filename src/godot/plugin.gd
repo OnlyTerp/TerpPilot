@@ -1293,6 +1293,8 @@ func do_open(a: Dictionary) -> Dictionary:
 		EditorInterface.select_file(path)
 		return {file = EditorInterface.get_current_path()}
 	if path.get_extension() in ["tscn", "scn"]:
+		if a.get("fresh", false) and EditorInterface.get_open_scenes().has(path):
+			EditorInterface.reload_scene_from_path(path)        # the file was replaced: without this Godot asks which of the two counts
 		EditorInterface.open_scene_from_path(path)
 		return {scene = EditorInterface.get_edited_scene_root().scene_file_path if EditorInterface.get_edited_scene_root() else ""}
 	var r := load(path)

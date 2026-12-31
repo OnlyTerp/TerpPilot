@@ -11,6 +11,7 @@ var lane := 0
 var x := 480.0
 var hop := 0.0
 var from := Vector2.ZERO
+var carried := 0
 var prizes := []
 var homes := []
 
@@ -29,6 +30,7 @@ func fill():
 
 func back_home():
 	lane = 0
+	carried = 0
 	x = 480
 	hero = Vector2(x, row(0))
 	hop = 0
@@ -74,6 +76,9 @@ func tick(delta: float):
 			game.tell("hop")
 	if lane >= 1 and lane <= lanes.size() and lanes[lane - 1] == "river":
 		x += pace_of(lane) * delta
+		if hop <= 0 and carried != lane and not bad(lane, x):
+			carried = lane
+			game.tell("ride", log_.name)
 	hero = Vector2(x, row(lane)) if hop <= 0 else from.lerp(Vector2(x, row(lane)), 1 - hop / .12)
 	stride = 9 * hop
 	if hop > 0:

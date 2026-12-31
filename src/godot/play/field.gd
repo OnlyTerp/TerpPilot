@@ -224,6 +224,9 @@ func tick(delta: float):
 		if f.does == "shutter" and f.rect().grow(8).has_point(me.at) and game.clock - f.stood > 3:
 			f.stood = game.clock
 			game.tell("shutter")
+		elif f.does == "door" and f.stood < 0 and unlocked() and f.rect().grow(8).has_point(me.at):
+			f.stood = game.clock
+			game.tell("door")
 	marks_left -= delta
 	if marks_left < 0:
 		marks.clear()

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import gamelooks
 import gameplan
+import gamesure
 
 YES, NO, OPEN = 'yes', 'no', 'open'
 
@@ -28,12 +29,12 @@ class Want:
 
 LEAD = re.compile(r"^(?:(?:and|with|where|that|which|who|then|also|plus|but|while|so|as|has|have|having|includes?|including|featuring|there (?:is|are)|i want|i'd like|i would like|a|an|the|some|my|your|its|his|her|their|it|you|i|we|can|to|in|on|at|of|for|by|is|are|be|please|every|each|all|any)\b[\s,]*)+", re.I)
 TAIL = re.compile(r'(?:[\s,.;:!?]|\b(?:and|with|where|that|which|then|a|an|the|to|in|on|of|for|by|as|while|so|you|it)\b)+$', re.I)
-ASKING = re.compile(r"^\W*(?:(?:hey|ok|okay|so|please|well|and)\W+)*(?:(?:can|could|would|will) you\b|make\b|build\b|create\b|design\b|give\b|whip\b|put together\b|let's\b|lets\b|let us\b|i'd (?:like|love)\b|i (?:want|need|would like)\b|do\b|start\b)?(?:\W+(?:please|me|us|to|make|build|create|do|have|play|whip|up|put|together|design|just|quickly|a|an|see)\b)*", re.I)
+ASKING = re.compile(r"^\W*(?:(?:hey|hi|hello|yo|oh|um|uh|alright|right|cool|nice|great|perfect|chat|guys|folks|everyone|dude|bro|quick one|let'?s go|next(?: up| one)?|first(?: up)?|then|ok|okay|so|please|well|and)\W+)*(?:(?:can|could|would|will) you\b|make\b|build\b|create\b|design\b|give\b|whip\b|put together\b|let's\b|lets\b|let us\b|i'd (?:like|love)\b|i (?:want|need|would like)\b|do\b|start\b)?(?:\W+(?:please|me|us|to|make|build|create|do|have|play|whip|up|put|together|design|just|quickly|a|an|see)\b)*", re.I)
 FRAME = re.compile(r'^\W*(?:an?\W+|the\W+)?', re.I)
 DEED = re.compile(r'^(?:(?:collect|avoid|dodg|grab|gather|catch|find|reach|get|watch|pick|tak|buy|unlock|hir)(?:e|s|es|ing)?(?: (?:up|out for))?|dodges)\s+(?:(?:a|an|the|some|his|her|their|my|every|each|all)\s+)?', re.I)
 JOIN = re.compile(r'^\W*(?:(?:where|about|with|in which|that|for|set in|of)\b\W*)+', re.I)
-SORT = re.compile(r'\b(?:(?:3d|2d|3-d|2-d|three-dimensional|top-?down|side-?scroll\w*|first-?person|third-?person|arcade|puzzle|clicker|platform(?:er|ing)?|racing|race|jumping|hopping|running|collecting|bouncing|scrolling|scroller|logic|memory|maze|dungeon|adventure|exploration|obstacle|shooter|shooting|shoot-?em-?up|action|casual|idle|cookie|breakout|frogger|tetris|snake|farming|sim|simulator|simulation|runner|crawler|course|matching|sliding|block|'
-                  r'style|lite|like|clone|type|ish|kind|little|small|tiny|simple|quick|cozy|cosy|short|cute|fun|mini|relaxing|game|games|level|levels)[\s-]*)+', re.I)
+SORT = re.compile(r'\b(?:(?:3d|2d|3-d|2-d|three-dimensional|top-?down|side-?scroll\w*|first-?person|third-?person|arcade|puzzle|clicker|platform(?:er|ing)?|racing|race|jumping|hopping|running|collecting|bouncing|scrolling|scroller|logic|memory|maze|dungeon|adventure|exploration|obstacle|shooter|shooting|shoot-?em-?up|action|casual|idle|cookie|breakout|frogger|tetris|snake|farming|sim|simulator|simulation|runner|crawler|course|matching|sliding|block|flight|space|'
+                  r'style|lite|like|clone|type|ish|kind|little|small|tiny|simple|quick|cozy|cosy|short|cute|fun|mini|relaxing|quick|sims?|rpg|game|games|level|levels)[\s-]*)+', re.I)
 VAGUE = set('one ones way ways time times thing things bit lot lots little small tiny big simple fun cute nice cool short quick new whole over over again nearby around away back along together everything something them'.split())
 
 
@@ -115,7 +116,7 @@ POWER = dict(heal='one heart more', shield='a shield that takes the next hit', f
              time='eight seconds more on the clock', star='nothing could hurt the hero for six seconds', triple='three shots at once for some seconds', wide='the paddle was wider for some seconds', key='a key')
 TAKE = dict(shower='the hero caught {w}, and it was counted', cards='a pair was found, two times {w}: both cards stayed open', snake='the snake ate {w} and got one longer', cross='the hero got to {w} or picked it up on the way, for points', drop='a full row disappeared', echo='the player repeated the row of lights rightly', stack='a slab landed on the tower, which got one higher',
             quiz='a question was answered rightly', farm='{w} was harvested or sold, for gold', sort='{w} was put where it belongs', fishing='{w} was pulled out of the water', beat='a note was hit in time', flap='the hero flew through a gap or took {w} in it', four='a round was won', paddle='the ball was kept up or a point was won', crates='the hero took {w}')
-SAID = dict(start='the level began', beat='the hero beat {w}', hurt='{w} hurt the hero: one heart less', shielded='the shield took the hit of {w}', fire='the hero shot', talk='{w} began to talk', talked='the talk was over', buy='{w} was bought and paid for', post='the hero reached {w}: after a fall he goes on from there', cover='the hero went over {w}, and it was cleared away', row='a whole row was cleared',
+SAID = dict(ride='the hero landed on a floating {w} and was carried along by it', unlocked='with {w} the last key was there, and the lock opened', door='the hero went through the door that had been locked until then', start='the level began', beat='the hero beat {w}', hurt='{w} hurt the hero: one heart less', shielded='the shield took the hit of {w}', fire='the hero shot', talk='{w} began to talk', talked='the talk was over', buy='{w} was bought and paid for', post='the hero reached {w}: after a fall he goes on from there', cover='the hero went over {w}, and it was cleared away', row='a whole row was cleared',
             gate='the hero drove through {w}, a checkpoint, in the right order, and it was counted', lap='a lap was done, the next one began', spin='{w} made the hero spin and lose speed', jump='the hero jumped', double='the hero jumped a second time in the air', glide='the hero glided slowly down', dash='the hero dashed ahead', wind='the air of {w} carried the hero up', shoot='{w} shot at the hero', swoop='{w} came down from high above, dived at the hero and went up again', away='the hero got away from {w}, who had run after him', chase='{w} saw the hero and ran after him',
             wake='{w} woke up', asleep='{w} fell asleep', roam='{w} turned into a new direction of its own, at random', bounced='{w} ran against a wall and bounced off', struck='{w} was hit and lost some of its health', angry='{w} got angry at half health: faster, with more shots', boss='the boss {w} came', wave='a new wave of enemies came', chore='the job at {w} was done with the key E, and it was counted', sell='the goods were sold at {w} for gold',
             cast='the line was thrown into the water', bite='a fish bit', hook='the fish was hooked', reel='the fish was reeled in', hidden='the hero was in {w}, and no enemy saw him there', shutter='the hero went through a door that opens and shuts by itself', lift='the hero rode on a platform that goes up and down', swing='the hero jumped onto a swing that hangs from two ropes and rode on it to and fro over the gap', slide='the hero rode on a platform that goes from side to side', crumble='a platform crumbled under the hero', ice='the hero slid on ice', spring='a bouncy platform threw the hero high up',
@@ -194,7 +195,7 @@ def log(plan, proof):
         elif what == 'lose' and who == 'time':
             text = 'the time ran out: the clock was at 0, and the level was lost'
         elif what == 'faster':
-            text = f'another {plan["options"].get("hurry", 20)} seconds of play were over, and from then on everything is faster than before'
+            text = f'{who} were reached, and from then on everything is faster than before' if who else f'another {plan["options"].get("hurry", 20)} seconds of play were over, and from then on everything is faster than before'
         elif what == 'power':
             text = 'a power was picked up: ' + POWER.get(who, who)
         elif what == 'take':
@@ -296,7 +297,11 @@ def sheet(root, names):
 
 # ---- the second reader -----------------------------------------------------------------------
 
-def prompt(order, wanted, plan, proof, pictures=True, change=False):
+AGAIN = """
+Somebody looked already and did not find these. He may have overlooked them, or they are really missing. Look again with fresh eyes, fairly in both directions: a thing that stands there under another name or drawn a little differently is there; a thing that nobody can see and no line mentions is not."""
+
+
+def prompt(order, wanted, plan, proof, pictures=True, change=False, second=''):
     lines, talk, names = log(plan, proof)
     taken = proof.get('taken') or {}
     n, text = 0, []
@@ -323,7 +328,7 @@ For each of these:
 - if the words say that something happens, moves, changes, can be done or is kept (rises, chases, bounces at random, gets faster, grows, unlocks, collects, heals): the log must have a line where just that happens. Something else that happens is no. For more and less, the log must show it before and after.
 - a number (three lives, five levels) must be right.
 - words of mood or taste (cozy, sleepy, little, gentle, silly) and why or for whom it is wanted need no proof of their own: judge the thing they describe. Colours, light and weather: look at the pictures.
-- "yes" needs the number of the line that shows it, or the letter of a picture if it is only a look. "no": the log or a picture shows that it is missing or does something else. "unsure": neither can show it.
+- "yes" needs the number of the line that shows it, or the letter of a picture if it is only a look. Otherwise "no". There is nothing between the two: look at the lines and at all pictures until you know.{second}
 Answer with JSON only, one entry for each of the {len(wanted)}, in their order: {{"seen":[{{"n":1,"words":"the person's words, copied","line":12,"picture":"","shows":"what that line or picture shows, in a few words","does":true,"verdict":"yes"}}]}} ("does": do the person's words say that it does something?)''', n
 
 
@@ -353,7 +358,7 @@ def verdicts(answer, wanted, many, pictures, lines=()):
 
 
 # What has to have happened when he names such a thing. The log knows it for sure, so no reader can wave it through
-DEEDS = {r'teleport\w*|warp\w*': ('extra',), r'magnets?|magnetic': ('pulled', 'extra'), r'trampolines?|bounc(?:y|ing) (?:pads?|platforms?|mushrooms?)|springs? ?boards?': ('spring',), r'checkpoints?|save points?': ('post', 'gate'), r'double.?jump\w*': ('double',), r'level.?select\w*|(?:choose|pick|select) (?:a |the |any )?levels?': ('chosen',),
+DEEDS = {r'(?:heaps?|piles?|hoards?|mountains?) (?:of|that)|(?:golden|growing|treasure) (?:heap|pile)|hoard\w*': ('pile',), r'hatch\w*': ('hatched', 'extra'), r'teleport\w*|warp\w*': ('extra',), r'magnets?|magnetic': ('pulled', 'extra'), r'trampolines?|bounc(?:y|ing) (?:pads?|platforms?|mushrooms?)|springs? ?boards?': ('spring',), r'checkpoints?|save points?': ('post', 'gate'), r'double.?jump\w*': ('double',), r'level.?select\w*|(?:choose|pick|select) (?:a |the |any )?levels?': ('chosen',),
          r'shuffl\w*': ('shuffle',), r'hidden|secret': ('found', 'hidden', 'extra'), r'(?:jump|hop|leap)(?:s|ing)? over': ('leap', 'jump', 'hop'),
          r'hints?': ('hint',), r'undo': ('undo',), r'high.?scores?|best scores?|leaderboard|score ?board': ('kept',), r'ghosts? .*\b(?:best|time|lap|record)\b|\bbest .*\bghost': ('ghost',), r'tides?|(?:water|lava|flood) ris\w+|rising (?:\w+ )?(?:water|lava|flood|tide)\w*': ('tide',), r'random\w*': ('roam', 'extra'),
          r'follows? (?:me|you|him|her|them|the)|companions?|sidekick': ('pal', 'chase', 'extra'), r'boss(?:es)?': ('angry', 'boss'), r'combos?': ('combo', 'chain'), r'grappl\w+|hookshot': ('extra',), r'rope.?swings?|swings? (?:on|from|across)|swinging': ('swing', 'slide', 'extra'), r'jet.?packs?': ('jet', 'extra'), r'flash.?lights?|torch|head.?lights?': ('beam', 'extra'), r'dash\w*': ('dash', 'extra'), r'glid\w+': ('glide', 'wind', 'extra')}
@@ -386,20 +391,28 @@ def valid(text):
 def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), change=False):
     """Asks the second reader once, and holds its answer against what is known for sure.
     missing: pieces that were taken out or cannot be built. doubted: what a look at the plan alone did not find."""
-    if wanted:
-        text, many = prompt(order, wanted, plan, proof, bool(picture), change)
-        lines = [row for row in log(plan, proof)[0] if not row.isupper()]
-        try:
-            verdicts(ask(text, picture), wanted, many, bool(picture), lines)
-        except ValueError:
-            pass                            # no answer that can be read: everything stays open, and he is told so
+    left = []
     for w in wanted:
-        if w.state == YES and impossible(w.words, proof):
-            w.state, w.proof = NO, 'it never happened in the test'
-        if w.state != NO and any(same(w.words, m) for m in missing):
+        # What was drawn and what happened is known here. Nobody is asked about that, and nobody can doubt it
+        if line := '' if change else gamesure.proven(w.words, plan, proof):
+            w.state, w.proof = YES, line
+        elif any(same(w.words, m) for m in missing):
             w.state, w.proof = NO, 'taken out'
-        elif w.state == YES and any(same(w.words, d) for d in doubted):
-            w.state, w.proof = OPEN, 'one reader found it, the other did not'
+        elif impossible(w.words, proof):
+            w.state, w.proof = NO, 'it never happened in the test'
+        else:
+            left.append(w)
+    lines = [row for row in log(plan, proof)[0] if not row.isupper()]
+    for second in ('', AGAIN):
+        some = [w for w in left if w.state != YES or second and any(same(w.words, d) for d in doubted)]
+        if some:
+            text, many = prompt(order, some, plan, proof, bool(picture), change, second)
+            try:
+                verdicts(ask(text, picture), some, many, bool(picture), lines)
+            except (ValueError, RuntimeError, OSError):
+                pass                        # nobody answers, or nothing that can be read: these stay open
+    for w in [w for w in left if w.state == OPEN][1:]:
+        w.state, w.proof = NO, 'nobody could find it'          # one doubt is honest, a list of them helps nobody
     return wanted
 
 

@@ -378,6 +378,14 @@ func _physics_process(delta):
 		pace = minf(pace * 1.12, 2.2)
 		toast("Faster!")
 		tell("faster")
+	if options.get("hurry_by"):
+		# "Faster every ten points": what counts is the score, or how many he took
+		var reached := floori((score if options.hurry_by.what == "score" else got) / float(options.hurry_by.many))
+		if reached > lapse.get("hurry_by", 0):
+			pace = minf(pace * 1.1, 2.2)
+			toast("Faster!")
+			tell("faster", "%d %s" % [reached * int(options.hurry_by.many), options.hurry_by.said])
+		lapse.hurry_by = reached
 	if options.get("dim"):
 		dark = minf(.82, .82 * clock / options.dim)
 	if watch > 0 or not tapped.is_empty() or clicked:

@@ -19,6 +19,7 @@ import gamemaps
 import gamenew
 import gameplan
 import gameseen
+import gamesure
 import gamewish
 import pc
 import undo
@@ -322,6 +323,9 @@ class Voice(unittest.TestCase):
         self.host.forget = lambda *a, **kw: None
         self.part = engine.Engine(self.host)
         self.enterContext(patch.object(self.part, 'at', return_value=self.editor))
+        self.open = True
+        self.enterContext(patch.object(self.part, 'still', side_effect=lambda e: self.open))
+        self.enterContext(patch.object(self.part, 'games', return_value=[]))
         self.enterContext(patch('privacy.names.shut', return_value=False))
         self.plans = []
         def played(exe, root, name, files, ways, check, seconds=100):
@@ -394,14 +398,77 @@ class Voice(unittest.TestCase):
         self.assertIn('; mine', mine.read_text('utf-8'))
         self.assertTrue((self.root / 'AcornRun2' / 'AcornRun2.tscn').is_file())
 
-    def test_front_changed_or_stopped_during_approval(self):
-        def change(*_):
-            self.window.at['window_id'] = 42
+    def test_he_may_look_at_something_else_meanwhile(self):
+        """Building takes a minute. Another window in front is no reason to throw the game away."""
+        def elsewhere(*_):
+            self.window = Box(app='chrome.exe', at=dict(pid=5, window_id=6))
             return True
-        self.host.approve = change
+        editor, self.host.approve = self.window, elsewhere
+        self.assertIn('running', self.part.serve(self.order('Make a platformer with a timer'), editor))
+        self.assertEqual(len(self.ran), 1)
+
+    def test_a_model_that_goes_silent_costs_no_game(self):
+        self.yes = True
+        real = self.host.brain
+        def silent(kind, whose):
+            def ask(text, **kw):
+                if 'JSON form only' in text:
+                    return real(kind, whose).ask(text, **kw)
+                raise RuntimeError('no connection')
+            return Box(ask=ask)
+        self.host.brain = silent
+        said = self.part.serve(self.order(WISH), self.window)
+        self.assertIn('You can play', said)
+        self.assertLessEqual(said.count('Not sure'), 1)
+        self.assertEqual(len(self.ran), 1)
+
+    def test_a_refused_form_is_asked_for_in_another_way(self):
+        """Never some other game: five plain questions, each of them alone, and then the truth."""
+        self.yes = True
+        order = 'Build an arcade shooter where a tiny spaceship dodges asteroids and grabs batteries'
+        def brain(answers):
+            asked = []
+            def ask(text, before, picture=None):
+                asked.append(text)
+                return dict(final=next((a for key, a in answers.items() if key in text), "I'm not able to fill in that form. Send me the description."))
+            self.host.brain = lambda kind, whose: Box(ask=ask)
+            return asked
+        five = '{"kind":"falling things","hero":"spaceship","goal":"batteries","danger":"asteroids","place":"space"}'
+        asked = brain({'five questions': five})
+        said = self.part.serve(self.order(order), self.window)
+        self.assertIn('Spaceship', said)
+        self.assertEqual((self.plan['kind'], self.plan['theme'], self.plan['hero']['look']), ('shower', 'space', 'spaceship'))
+        self.assertIn('asteroid', str(self.plan.parts['kinds']))
+        brain({'What kind of game': 'falling things', 'does the player control': 'A tiny spaceship.', 'collect, reach': 'batteries', 'dangerous': 'asteroids', 'take place': 'space'})
+        self.part.serve(self.order(order), self.window)
+        self.assertEqual((self.plan['kind'], self.plan['hero']['look']), ('shower', 'spaceship'))
+        before, cards = sorted(self.root.iterdir()), len(self.cards)
+        for answers in ({}, {'JSON form only': json.dumps({'kind': 'platformer', 'title': 'Acorn Run', 'hero': {'name': 'fox'}, 'things': [{'is': 'pickup', 'name': 'acorn'}]})}):
+            brain(answers)
+            with self.assertRaises(pc.Trouble) as no:
+                self.part.serve(self.order(order), self.window)
+            self.assertIn('built nothing', str(no.exception))
+        self.assertEqual((sorted(self.root.iterdir()), len(self.cards)), (before, cards))
+
+    def test_a_change_is_said_to_the_running_game(self):
+        """The game is in front, not the editor, and it is the one he means, not the newest."""
+        self.yes = True
+        self.part.serve(self.order(WISH), self.window)
+        self.part.serve(self.order('Make a platformer with a timer'), self.window)
+        game = Box(app='Godot.exe', at=dict(pid=99, window_id=12))
+        self.assertIsNone(gamebuild.spoken(self.part, 'Make the jumps higher', game))          # some game of his own runs
+        with patch('gamebuild.playing', return_value=['AcornRun']):
+            step = gamebuild.spoken(self.part, 'Make the jumps higher', game)
+        self.assertEqual(step.before[0], 'AcornRun')
+
+    def test_stopped_or_closed_during_approval(self):
+        def close(*_):
+            self.open = False
+            return True
+        self.host.approve = close
         with self.assertRaises(pc.Trouble):
             self.part.serve(self.order('Make a platformer with a timer'), self.window)
-        self.window.at['window_id'] = 9
+        self.open = True
         self.host.approve = lambda *_: self.part.stop() or True
         with self.assertRaises(pc.Trouble):
             self.part.serve(self.order('Make a platformer with a timer'), self.window)
@@ -447,7 +514,13 @@ class Seen(unittest.TestCase):
         look = lambda **more: {w.name: w.state for w in gameseen.look(WISH, gameseen.wants(WISH, FORM), plan, proof(plan), lambda text, picture=None: reader(text), **more)}
         self.assertEqual(set(look().values()), {'yes'})
         self.assertEqual([k for k, v in look(missing=['avoids spikes']).items() if v == 'no'], ['spikes'])
-        self.assertEqual([k for k, v in look(doubted=['spikes']).items() if v == 'open'], ['spikes'])
+        # The two readers do not agree: somebody looks once more, and at that thing alone
+        asked = []
+        again = lambda text, picture=None: asked.append(text) or reader(text, no=('spikes',) if len(asked) > 1 else ())
+        state = {w.name: w.state for w in gameseen.look(WISH, gameseen.wants(WISH, FORM), plan, proof(plan), again, doubted=['spikes'])}
+        self.assertEqual([k for k, v in state.items() if v != 'yes'], ['spikes'])
+        self.assertEqual(len(asked), 2)
+        self.assertNotIn('1. a fox', asked[1])
 
     def test_what_never_happened_is_not_waved_through(self):
         """The reader says yes to all of it. A thing with a job of its own has to have done it, and the log knows."""
@@ -490,6 +563,29 @@ class Seen(unittest.TestCase):
         self.assertRegex(play, r'gets faster every 20 seconds \(this did not happen yet')
         self.assertIn('2.5 s: the hero jumped', play)
         self.assertRegex(play, r'"owl", drawn as owl \(brown\).*stays in its place')
+
+
+    def test_what_the_game_itself_proves(self):
+        """The log platform carried the frog, the door opened with the key: the reader said that they are missing, and nobody asks him."""
+        cast = lambda plan: {f'{t["role"]}|{t["name"]}|{t["look"]}|{t["tint"]}': dict(many=1) for t in plan['things']}
+        frog = gameplan.compile({'kind': 'road crossing', 'hero': {'name': 'frog'}}, 'x')
+        cave = gameplan.compile({'kind': 'dungeon', 'hero': {'name': 'knight'}, 'things': [{'is': 'pickup', 'name': 'key', 'look': 'key', 'gives': 'key'}, {'is': 'enemy', 'name': 'slime', 'does': 'chase'}]}, 'x')
+        for plan, words, event in ((frog, 'floating logs', 'ride'), (cave, 'a locked door that needs a key', 'door'), (cave, 'slimes that chase the player', 'chase'), (cave, 'a win message', 'win'), (cave, 'a knight', '')):
+            p = proof(plan, cast=cast(plan))
+            p['seen'].pop('door', 0)
+            if event:
+                without = json.loads(json.dumps(p))
+                without['seen'].pop(event, 0)
+                self.assertEqual(gamesure.proven(words, plan, without), '', words)
+                p['seen'].setdefault(event, {'slime': 1})
+            self.assertTrue(gamesure.proven(words, plan, p), words)
+        for words in ('a dragon', 'a giant golden slime', 'slimes that explode', 'gets faster every ten points', 'a knight with a shield', 'a treasure chest', 'moving slimes'):
+            self.assertEqual(gamesure.proven(words, cave, proof(cave, cast=cast(cave))), '', words)         # one word that is not covered, and somebody has to look
+
+    def test_one_doubt_at_most(self):
+        plan = gameplan.compile({'kind': 'platformer'}, 'x')
+        got = gameseen.look('x', [gameseen.Want(w, w) for w in ('a purple comet', 'an old song', 'a riddle')], plan, proof(plan), lambda *a: 'I do not know.')
+        self.assertEqual([w.state for w in got], ['open', 'no', 'no'])
 
 
 class Parts(unittest.TestCase):

@@ -7,7 +7,8 @@ import gamelooks
 import gameplan
 import reflex
 
-START = re.compile(r"^(?:(?:hey|ok|okay|so|please|just|now|actually|no|wait|instead|yeah|well|and|also|(?:can|could|would|will) you(?: please)?|lets|id (?:like|love)(?: you)?(?: to)?|i want(?: you)?(?: to)?|in godot(?: 4)?|in (?:this|my|the) (?:game|project)) )*"
+CALLS = r"hey|hi|hello|yo|oh|um|uh|alright|all right|right|cool|nice|great|perfect|chat|guys|folks|everyone|everybody|dude|bro|man|buddy|quick one|(?:lets )?go|here we go|next(?: up| one)?|first(?: up)?|then|for the stream|new (?:one|idea|game)|ok|okay|so"
+START = re.compile(rf"^(?:(?:{CALLS}|please|just|now|actually|no|wait|instead|yeah|well|and|also|(?:can|could|would|will) you(?: please)?|lets|id (?:like|love)(?: you)?(?: to)?|i want(?: you)?(?: to)?|in godot(?: 4)?|in (?:this|my|the) (?:game|project)) )*"
                    r'(?:make|build|create|give(?: me)?|set up|put together|throw together|whip up|do|add|put in|put|drop in|design|start|have|i need|i want|id like|id love|turn this into|let me|a|an|(?:can|could) (?:we|i) (?:have|get)) ')
 # What belongs to other parts, or is no wish of his own
 OTHER = re.compile(r'^(?:please )?(?:do not|dont|don t|never|stop|cancel|undo|explain|how|what|why|open|show|run|play|find)\b|'
@@ -15,13 +16,17 @@ OTHER = re.compile(r'^(?:please )?(?:do not|dont|don t|never|stop|cancel|undo|ex
 KIND = '|'.join(sorted({re.escape(k).replace(r'\-', ' ').replace(r'\ ', ' ').casefold() for k in [*gameplan.KINDS, *gameplan.ALSO] if k not in ('snake', 'pong', 'whack', 'quiz', 'maze', 'memory', 'racing', 'arcade', 'puzzle', '3D world', '3d', 'fishing', 'farming', 'rhythm', 'stacking', 'downhill', 'keep it up', 'runner', 'idle', 'shooter', 'cover the field', 'pipes', 'sorting', 'recipe order', 'dungeon', 'pinball')}, key=len, reverse=True))
 GAME = re.compile(rf'\b(?:(?:mini ?|little |small )?games?|{KIND}|platform (?:level|stage)|(?:obstacle|jump) course|parkour|side ?scroll\w*|(?:brick|paddle|snake|maze|puzzle|quiz|racing|fishing|clicker) (?:game|level)|(?:arcade |space |top down )?shooter|3d (?:maze|world|platformer|racer))\b')
 PART = re.compile(r'\b(?:(?:main|start|title|pause|settings|options|level select(?:ion)?|game over) (?:menu|screen)|(?:enemy|guard|monster|slime|bat|robot|ghost)s? (?:that|who|which) (?:\w+ )?(?:patrols?|walks?|chases?|paces?|flies|hops?|shoots?|moves?|guards?)|patrolling \w+|boss (?:that|fight|battle)|(?:collectible|spinning) \w+ (?:with|that)|dialogue box|(?:moving|crumbling|floating) platforms?|double jump|health bar)\b')
-CHANGE = re.compile(r'^(?:(?:ok|okay|no|now|and|also|but|please|then|actually|wait|instead|(?:can|could|would) you(?: please)?|i want(?: you)?(?: to)?|lets|id like(?: to)?) )*(?:(?:make|add|give|change|turn|remove|take|put|set|let|have|get rid|drop|replace|swap|call|name|use|more|fewer|less|slow|speed|start|end|i need|i want|it (?:should|needs)|the \w+ (?:should|needs?|are|is)|he|she|the|(?:' + '|'.join(['two', 'three', 'four', 'five', 'six', r'\d+']) + r') (?:lives|hearts|levels))\b)')
+CHANGE = re.compile(r'^(?:(?:ok|okay|no|now|and|also|but|please|then|actually|wait|instead|(?:can|could|would) you(?: please)?|i want(?: you)?(?: to)?|lets|id like(?: to)?) )*(?:(?:make|add|give|change|turn|remove|take|put|set|let|have|get rid|drop|replace|swap|call|name|use|more|fewer|less|slow|speed|start|end|i need|i want|it (?:should|needs)|the \w+ (?:should|needs?|are|is)|he|she|the|(?:' + '|'.join(['two', 'three', 'four', 'five', 'six', r'\d+']) + r') (?:more )?(?:lives|hearts|levels))\b)')
 EDITOR = re.compile(r'\b(?:this|that|selected|node|sprite|scene|camera|script|inspector|material|collision|property|instance|folder|file|input map)\b')
 NUMBER = r'\d+|' + '|'.join([*enginewords.SMALL, *enginewords.TENS])
 
 
 def plain(text):
     return ' '.join(reflex.plain(text).replace("'", '').replace('-', ' ').split())
+
+
+# These are games only as what he wants made, not in "add a runner" or "a sprite for the racer"
+SHORT = re.compile(r'(?:make|build|create|design|whip up|do|want|need|like|love|have|give(?: me)?|quick one|throw together|put together)(?: me)?(?: an?| another)?(?: (?!for\b|to\b|the\b|of\b|with\b|sprite\b)\w+){0,5}? (?:sims?|simulators?|puzzles?|runners?|racers?|arcade|rpg|roguelikes?)(?= (?:where|with|about|through|on|in|set|of|like|for)\b|$)')
 
 
 def whole(text):
@@ -31,14 +36,16 @@ def whole(text):
     # "The moving platform", "my pause menu": those are there already, in his own project
     if not begin or len(words) >= 600 or re.match(r'(?:the|my(?! own)|this|that|his|her|their|its|these|those|every|each|all)\b', words[begin.end():]):
         return False
-    return bool(not OTHER.search(words) and (GAME.search(words) or PART.search(words)))
+    return bool(not OTHER.search(words) and (GAME.search(words) or PART.search(words) or SHORT.search(words)))
 
 
-def change(text, form):
-    """He asks for something else in the game that was made last."""
+def change(text, form, playing=False):
+    """He asks for something else in the game that was made last. playing: it runs in front of him, so it is what he talks about."""
     words = plain(text)
     if OTHER.search(words) or EDITOR.search(words) or not CHANGE.match(words + ' '):
         return False
+    if playing:
+        return True
     names = [form.get('title', ''), gameplan.table(form.get('hero')).get('name', ''), *(x.get('name', '') for x in gameplan.rows(form.get('things')) + gameplan.rows(form.get('upgrades')))]
     known = {gamelooks.stem(w) for n in names for w in re.findall(r'[a-z]{3,}', str(n).casefold())}
     common = (r'\b(?:jump\w*|faster|slower|speed|harder|easier|levels?|lives|life|hearts?|timer?|seconds|boss|enem(?:y|ies)|score|music|sounds?|hero|player|coins?|title|background|night|snow\w*|dark\w*|bigger|smaller|shoots?|weapon|'
@@ -103,7 +110,18 @@ def simple(text):
 
 
 def adjust(form, text):
-    """A plain change done here: the new form, or None when a brain has to read it."""
+    """Plain changes done here, one after the other: the new form, or None when a brain has to read it."""
+    import gameseen
+    new = form
+    for part in gameseen.changes(text) or [None]:
+        new = part and adjust_one(new, part.words)
+        if not new:
+            return None
+    new['asked'] = [dict(words=text, by='set')]
+    return new
+
+
+def adjust_one(form, text):
     words = plain(text)
     words = re.sub(r'^(?:(?:ok|okay|no|now|and|also|but|please|then|actually|wait|can you|could you|would you|i want you to|i want|id like|lets) )+', '', words)
     words = re.sub(r'(?: (?:please|now|too|instead|a (?:bit|little)|much|way|in (?:the|my) game))+$', '', words)
@@ -111,7 +129,6 @@ def adjust(form, text):
     s = new.setdefault('set', {}) if isinstance(new.get('set', {}), dict) else {}
     new['set'] = s
     things = new['things'] = gameplan.rows(new.get('things'))
-    new['asked'] = [dict(words=text, by='set')]
     by = lambda key, part: s.__setitem__(key, round(gameplan.number(s.get(key), .5, 2, 1.0) * part, 2)) or new
     more = '(?:a (?:bit|little) |much |way |even |slightly )?'
     hero = gameplan.name(gameplan.table(new.get('hero')).get('name'), 'hero').casefold()
@@ -124,10 +141,48 @@ def adjust(form, text):
         return by('hero_speed', 1.25 if 'faster' in m[0] else .8)
     if m := re.fullmatch(rf'(?:make )?(?:the |all )?(?:enem(?:y|ies)|monsters?|bad guys) (?:move |walk |go )?{more}(faster|slower)', words):
         return by('enemy_speed', 1.35 if m[1] == 'faster' else .7)
+    if m := re.fullmatch(rf'(?:(?:make )?(?:the |all (?:the )?)?(?P<a>\w+(?: \w+)?) (?:are |is |move |go )?(?:too )?(?P<b>faster|slower|fast|slow)|(?P<c>slow|speed) (?:the |all (?:the )?)?(?P<d>\w+(?: \w+)?) (?:down|up)|(?P<c2>slow|speed) (?:down|up) (?:the )?(?P<d2>\w+(?: \w+)?))', words):
+        # One sort of them: "the bats are too fast", "slow the hedgehogs down"
+        who, how = m['a'] or m['d'] or m['d2'], m['b'] or m['c'] or m['c2']
+        part = .7 if how in ('slower', 'slow') and m['b'] != 'slow' or m['b'] == 'fast' else 1.35
+        what = {gamelooks.stem(w) for w in who.split()}
+        if what & {'enemy', 'monster', 'guy'}:
+            return by('enemy_speed', part)
+        for t in things:
+            if what <= {gamelooks.stem(w) for w in str(t.get('name', '')).casefold().split()} and str(t.get('is')) in ('enemy', 'hazard', 'boss'):
+                t['speed'] = round(gameplan.number(t.get('speed'), .4, 2.2, 1.0) * part, 2)
+                return new
+        return None
     if m := re.fullmatch(rf'(?:make |give |i want |set )?(?:it |me |us |that )?(?:have |to )?({NUMBER}|more|one more|another|fewer) (levels?|stages?|lives|life|hearts?)(?: instead)?', words):
         key, now = ('levels', gameplan.number(s.get('levels'), 1, 10, 1)) if m[2][0] in 'ls' and not m[2].startswith('li') else ('lives', gameplan.number(s.get('lives'), 1, 9, 3))
         s[key] = {'more': now + 2, 'one more': now + 1, 'another': now + 1, 'fewer': max(1, now - 1)}.get(m[1]) or enginewords.number(m[1])
         return new
+    if m := re.fullmatch(rf'(?:(?:add|make|give (?:me|it)|put in|i want|there should be) )?(?:a |an |the )?(?:(second|third|fourth|fifth|({NUMBER}) more|new|next|extra|another|one more) levels?|level)', words):
+        now = gameplan.number(s.get('levels'), 1, 10, 1)
+        s['levels'] = {'second': max(2, now + (now > 1)), 'third': 3, 'fourth': 4, 'fifth': 5}.get(m[1]) or now + (enginewords.number(m[2]) if m[2] else 1)
+        return new
+    if m := re.fullmatch(r'(?:make|turn|change|swap|replace|switch) (?:the |my |all (?:the )?)?(\w+(?: \w+)??)(?: (?:into|to be|to|with|for|be))?(?: (?:an?|the|some))? (\w+(?: \w+)?)', words):
+        # "Make the fox a cat": whoever it is, he keeps everything but his figure and his name
+        old, called = {gamelooks.stem(w) for w in m[1].split()}, m[2]
+        figure = gamelooks.known(called)
+        rows = [r for r in [gameplan.table(new.get('hero')), *things] if old and old <= {gamelooks.stem(w) for w in str(r.get('name', '')).casefold().split()}]
+        if not rows and m[1] in ('hero', 'player', 'character', 'main character'):
+            rows = [gameplan.table(new.get('hero'))]
+        linked = re.search(rf'\b(?:an?|into|to|with|for|be)(?: (?:an?|the|some))? {re.escape(called)}$', words)
+        if figure and linked and len(rows) == 1 and figure == gamelooks.known(called.split()[-1]) and called.split()[0] not in ('more', 'less', 'bigger', 'smaller', 'faster', 'slower', 'big', 'small'):
+            rows[0].update(name=gamelooks.singular(called) if ' ' not in called else called, look=figure)
+            rows[0].pop('color', None)
+            if tint := gamelooks.color(called.split()[0], ''):
+                rows[0]['color'] = tint
+            return new
+    if m := re.fullmatch(r'(?:make )?(?:it|the game|this) (?:is )?(?:too )?(harder|easier|hard|easy|more difficult|less difficult|difficult)', words):
+        harder = m[1] in ('harder', 'more difficult') or 'too easy' in words
+        foes = [t for t in things if t.get('is') == 'enemy']
+        if not foes:
+            return None
+        for t in foes:
+            t['count'] = max(1, gameplan.number(t.get('count'), 1, 99, 2) + (1 if harder else -1))
+        return by('enemy_speed', 1.25 if harder else .75)
     if re.fullmatch(r'(?:remove|get rid of|take (?:out|away)|drop|no) (?:the )?(?:timer?|clock|time limit)', words):
         s['timer'] = 0
         return new
@@ -140,7 +195,7 @@ def adjust(form, text):
         look = gamelooks.known(m[1] or '') or 'devil'
         things.append({'is': 'boss', 'name': m[1] if m[1] and gamelooks.known(m[1]) else 'boss', 'look': look, 'health': 0})
         return new
-    if m := re.fullmatch(rf'(?:make it|let it be|put it|set it|change (?:it|the (?:place|theme|background)) to|it should be)(?: (?:in|at|to|on))?(?: (?:the|a|an))? ?({"|".join(gameplan.THEMES)}|snowy|underwater|spooky|winter|jungle|beach|dark)(?: (?:theme|place|world|level))?', words):
+    if m := re.fullmatch(rf'(?:make it|let it be|put it|set it|change (?:it|the (?:place|theme|background)) to|it should be)(?: (?:in|at|to|on))?(?: (?:the|a|an))? ?({"|".join(gameplan.THEMES)}|snowy|underwater|spooky|winter|jungle|beach|dark)(?: ?time)?(?: (?:theme|place|world|level))?', words):
         new['theme'] = dict(snowy='snow', winter='snow', underwater='sea', spooky='haunted', jungle='forest', beach='sea', dark='night').get(m[1], m[1])
         return new
     if m := re.fullmatch(rf'(?:add |put in |give me |i want |make it |make )?(?:the )?({NUMBER}|more|some more|a few more|fewer|less|a couple more)(?: of the)? ((?:\w+ )?\w+)', words):
