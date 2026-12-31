@@ -1,8 +1,6 @@
 """Which native editors need the whole text before typing, and what a yes covers."""
 import collections
-import contextlib
 import re
-import time
 
 import deaf
 
