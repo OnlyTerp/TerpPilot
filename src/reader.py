@@ -31,11 +31,10 @@ import privacy
 import pagelist
 import quickchoices
 import reflex
-import undo
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
 from outside import PRIVATE as SAFES          # password managers
-from pc import Trouble
+from pc import Trouble, Unmatched
 
 U = page.U
 MOST = 128_000                              # letters that go to the model at once, 30 to 50 full pages. It fits into one conversation, with some questions after it
@@ -54,6 +53,8 @@ ORDER = re.compile(r"\b(?:send|reply|delete|buy|order|paste|copy|save|remind|tra
 STOPS = set("the this that what when where which who why how and for you your are was were does did can could would should get have has had with from into about there here page say says tell mean means "
             "document pdf file text not its it's all any out one see show".split())
 NOTHING = "NOT THERE:"
+CALENDAR = re.compile(r"(?i)calend[ae]r|kalender|agenda|schedule|calendrier")
+NEXT = re.compile(r"(?i)(?:go to |show )?(?:the )?(?:next|following|n\u00e4chste\w*|siguiente|suivant\w*|pr\u00f3xim\w*|successiv\w*)(?: (?:week|month|day|days|period|year|page|woche|monat|tag|semana|mes|mois|semaine|settimana|mese))?|[>\u203a\u2192\u25b6]")
 ORDERED = "THIS IS AN ORDER"                # about the open file of a code editor: he wants it changed, or to be somewhere in it, and an answer would only tell him where
 # What others wrote under a video or an article. Many pages fetch it only once somebody scrolls there, and until then nothing but the word stands there.
 OTHERS = re.compile(r"(?i)\b(?:comment(?:s|ers?|ators?)?|kommentar\w*|comentari\w+|commentaires?|commenti|reactions?|(?:people|viewers|everyone|everybody|folks|fans|others|they)(?:['’]re| are| all)* (?:say(?:ing)?|think(?:ing)?|feel(?:ing)?|writ(?:e|ing)|reply(?:ing)?)|(?:people|viewers|fans)(?:['’]s)? (?:opinions?|thoughts))\b")
@@ -312,7 +313,7 @@ class Reader:
             got.text = "\n".join(x for x in got.text.split("\n") if not any(y in x for y in inside if len(y) > 3))
             got.near = "\n".join(x for x in got.near.split("\n") if not any(y in x for y in inside if len(y) > 3))
             return
-        if not file or not whole or not file.shown.strip():
+        if not file or not whole or not file.text.strip():
             return
         rest, line = got.text.replace(tidy(file.shown), ""), file.line or 1
         parts = [file.state()]
@@ -600,10 +601,15 @@ class Reader:
         if not openfile.fits(window):
             raise Trouble("openfile works only in the file that is open in VS Code")
         self.UNSEEN = False
-        editor = codewindow.Editor(self.host.terppilot, window.read())
-        status, say, _ = editor.change() or ("fail", "his words fit no single place in this file, or the cursor is not in it. Ask him what to change, or say that it was not done", 0)
+        me = self.host.terppilot
+        editor, me.by_hand = codewindow.Editor(me, window.read()), None
+        done = codewindow.change(me, editor)
+        if not done and me.by_hand:
+            raise Trouble("nothing was changed: the editor did not let me mark that place. Do it with the keys: go to the place, mark what goes, and type what comes there")
+        status, say, _ = done or ("fail", "his words fit no single place in this file, or the cursor is not in it", 0)
         if status != "done":
-            raise Trouble(f"it needs an answer from him first: {say}" if status == "ask" else say)
+            raise Trouble((f"this change needs an answer from him: {say}" if status == "ask" else say).rstrip(".") +
+                          ". Whatever else he asked for and does not need this change, do that first, each once. Then ask him what to change, or say that it was not done")
         return say
 
     @staticmethod
@@ -725,6 +731,16 @@ class Reader:
             text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
         self.respond(got, ask, about, text, window, turn)
 
+    answered = 0, ""            # the last answer from a page or a file, and when: "fix it" is about what it found
+    paged = None, 0             # the request for which a calendar was read, and how often it was not there
+
+    @staticmethod
+    def onward(got, window):
+        """What a calendar calls its way to the next week or month, or nothing. It shows one at a time, and what is not in that one is not missing."""
+        if not hasattr(window, "tap") or not CALENDAR.search(f"{got.title} {getattr(window, 'url', '')} {got.text[:3000]}"):
+            return ""
+        return next((r["label"] for r in window.body if r.get("role") in ("Button", "Hyperlink") and NEXT.fullmatch((r.get("label") or "").strip())), "")
+
     def room(self, start=True):
         """start: False when another model answers. Then this one is not started, which takes seconds and a question to it, only to hear how much it takes."""
         mind = self.host.brain("read")
@@ -766,14 +782,20 @@ class Reader:
         again = lambda: mind.real is not None and not mind.lock.locked() and not mind.real.gone() and self.known == (mind.real, text)      # else it may get a new conversation, which has read nothing
         ask_with = lambda look: self.question(got, ask, about, text, look, gaps, long, again())
         out, none, spoken = about == "sum" and not look and self.lent(self.question(got, ask, about, text, look, gaps, long, False), turn) or (None, None, None)
+        onward = about in ("", "ask") and self.onward(got, window)
         if out is None:
-            out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more)
+            out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more or bool(onward))
             self.known = mind.real, text
         if got.file and out.upper().startswith(ORDERED):
             raise Trouble('nothing was done yet: he did not ask, he wants the file changed or to be at a place in it. A change: {"do":"openfile"}. A place: {"do":"openfile","line":its line number}')
         if none and more:          # the text does not have it, but a picture on the page might
             gaps.append("the pictures on it only as far as they show")
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
+        if none and onward:
+            goal, times = self.host.said, self.paged[1] + 1 if self.paged[0] == self.host.said else 1
+            self.paged = goal, times
+            if times < 4:
+                raise Unmatched(f"it does not stand in the part of the calendar that shows now, and nothing was said to him yet. If what he means can lie in another week or month, press {onward!r} or the way back and ask again with page. Only if it cannot, tell him that it is not there")
         if gaps and (none or about in ("sum", "change")):
             out += f" I read {', and '.join(gaps[:2])}."
         self.tell(f"{out} {got.note}" if got.note and not text_given else out, spoken)
@@ -850,6 +872,7 @@ class Reader:
     def tell(self, text, spoken=""):
         """The whole answer. What is not said yet follows when the voice is done with the first sentence."""
         self.outcome, rest = text, text.removeprefix(spoken).strip()
+        self.answered = time.monotonic(), text
         if not spoken or self.host.s.mode:          # quiet: all of it stands in the bar
             self.say(text)
         elif rest:

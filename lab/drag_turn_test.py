@@ -75,7 +75,7 @@ class DragTurn(unittest.TestCase):
         s.host.s, s.host.terppilot = s, p
         hand = strokes.Strokes.__new__(strokes.Strokes)
         hand.host = s.host
-        s.host.owner = lambda op: hand if op == 'drag' else None
+        s.host.owner, s.host.quick = lambda op: hand if op == 'drag' else None, lambda *a: None
         def plan(prompt):
             if cards[2] == target:
                 return [dict(do='done', say='Moved Alpha.')]

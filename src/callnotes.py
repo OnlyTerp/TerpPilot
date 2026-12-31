@@ -22,9 +22,7 @@ import numpy as np
 import ears
 import hearsay
 import listen
-import mailweb
 import minutes
-import page
 import parts
 import pc
 import reflex
@@ -964,28 +962,13 @@ class Callnotes:
         if not (got["tasks"] or got["decided"] or t.written):
             return "I heard no decision and no task in that call, so there is nothing to write."
         subject, text = self.letter(t)
-        if home := self.web_mail():
-            google = mailweb.site(home)[0] == "google"
-            url = home + (f"?view=cm&fs=1&su={quote(subject)}&body={quote(text)}" if google else f"deeplink/compose?subject={quote(subject)}&body={quote(text)}")
-            where = "Gmail" if google else "Outlook"
-        else:
-            url, where = f"mailto:?subject={quote(subject)}&body={quote(text)}", "your mail program"
-            if len(url) > 2000:                 # Windows cuts longer ones off without a word
-                self.host.system.clip.text(text)
-                url, where = f"mailto:?subject={quote(subject)}", "your mail program, and its text is on your clipboard: it was too long to hand over"
+        url, cut = f"mailto:?subject={quote(subject)}&body={quote(text)}", ""
+        if len(url) > 2000:                     # Windows cuts longer ones off without a word
+            self.host.system.clip.text(text)
+            url, cut = f"mailto:?subject={quote(subject)}", " The text was too long to hand over, so it is on your clipboard."
+        at = self.kept_as_text(t)
         os.startfile(url)
-        unsure = sum(not x["who"] for x in got["tasks"])
-        return f"The draft is in {where}. It is not sent, and nobody stands in To yet." + (f" {'One task has' if unsure == 1 else f'{unsure} tasks have'} no name, look for (who?)." if unsure else "")
-
-    def web_mail(self):
-        """The address of his mailbox, if one is open in a browser."""
-        try:
-            for h, pid, title in list(self.windows()):
-                if re.search(r"(?i)\b(?:gmail|outlook|mail)\b", title) and (home := mailweb.base(page.address(h) or "")):
-                    return home
-        except Exception as e:
-            self.host.log("note", text=f"callnotes: {type(e).__name__}")
-        return ""
+        return f"I asked your mail program for a new mail with your notes. If nothing opened, the notes are still in the file {at.name}.{cut}"
 
     def windows(self):
         import native
@@ -1078,14 +1061,16 @@ class Callnotes:
 
     def file(self, step):
         """The notes as a text to read, in the editor for texts."""
-        t = self.which(step)
+        os.startfile(self.kept_as_text(self.which(step)))
+        return "The notes are open."
+
+    def kept_as_text(self, t):
         lines, names, got = t.look()
         clock = lambda x: time.strftime("%H:%M:%S", time.localtime(x["at"]))
         text = "\r\n".join([f"Call on {time.strftime('%Y-%m-%d %H:%M', time.localtime(t.at))}" + (f", {t.app}" if t.app else ""), "Written down by a machine on this PC. Names and words can be wrong.", "", self.whole(t, got).replace(". ", ".\r\n"), "", *(f"{clock(x)}  {t.whose(x['v'], names)}: {x['text']}" for x in lines), ""])
         at = self.home / (self.stem(t) + ".txt")
         pc.keep(at, text)
-        os.startfile(at)
-        return "The notes are open."
+        return at
 
     def delete(self, step):
         t = self.which(step)

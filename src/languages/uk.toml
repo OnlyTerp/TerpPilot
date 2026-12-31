@@ -481,6 +481,7 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 [uk.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ось твоя гра. Натисни пробіл або клацни, щоб грати. Щоб змінити її, скажи, наприклад, «зроби зірки швидшими»."
 "I can't take this back." = "Це я не можу скасувати."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Введення перервано, і текст уже не такий, як був. Можливо, Ctrl+Z поверне його до попереднього вигляду. Іноді потрібно натиснути кілька разів. Будь ласка, перевірте текст."
 "Should I save it under another name?" = "Зберегти під іншим ім'ям?"
 "Which name should I use?" = "Яке ім'я використати?"
 "Where should I save it instead?" = "Куди зберегти замість цього?"

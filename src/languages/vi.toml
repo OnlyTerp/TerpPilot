@@ -298,6 +298,7 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 [vi.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Trò chơi của bạn đây. Nhấn phím cách hoặc bấm chuột để chơi. Muốn đổi, hãy nói chẳng hạn “làm các ngôi sao nhanh hơn”."
 "I can't take this back." = "Việc này tôi không thể hoàn tác."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Tôi đã dừng giữa lúc viết và văn bản không còn như trước. Nhấn Ctrl+Z có thể khôi phục văn bản. Đôi khi bạn phải nhấn vài lần. Vui lòng kiểm tra lại văn bản."
 "Should I save it under another name?" = "Lưu dưới tên khác nhé?"
 "Which name should I use?" = "Dùng tên nào?"
 "Where should I save it instead?" = "Lưu ở đâu thay vào đó?"

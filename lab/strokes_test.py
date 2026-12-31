@@ -532,7 +532,10 @@ def painted():
     """A name that a program only paints is not double-clicked, for nobody knows what that opens. A scene in Godot's own list is."""
     from types import SimpleNamespace as Fake
     from unittest.mock import patch
-    import injection_test as rig, pc, strokes
+    import native, pc, sent, strokes
+    real = [(m, n, getattr(m, n)) for m, n in ((native, "kind"), (sent, "veiled"), (strokes, "picture"))]
+    import injection_test as rig                # puts made-up answers in their place, and the desktop part after this one looks at real windows
+    for m, n, was in real: setattr(m, n, was)
     for app in ("Godot_v4.8-stable_win64.exe", "example.exe"):
         for role in ("Text", "Button"):
             for text in ("main.tscn", "old level.scn", "x.exe", "Installer.msi", "task.py", "tool.lnk", "tscn", "Run x.tscn.exe", "Delete", "Delete x.tscn", "Buy", "project.godot"):

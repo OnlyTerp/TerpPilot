@@ -291,6 +291,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 [da.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Her er dit spil. Tryk på mellemrum eller klik for at spille. Sig for eksempel „gør stjernerne hurtigere“ for at ændre det."
 "I can't take this back." = "Det kan jeg ikke tage tilbage."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppede midt i skrivningen, og teksten er ikke som før. Ctrl+Z kan måske gendanne den. Nogle gange skal du trykke flere gange. Tjek venligst teksten."
 "Should I save it under another name?" = "Skal jeg gemme det under et andet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruge?"
 "Where should I save it instead?" = "Hvor skal jeg gemme det i stedet?"

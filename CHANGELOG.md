@@ -192,7 +192,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Ship on your own.** With the add-ons `hub` and `git` on: why a build failed, what a pull request really does, release notes as a draft, commit messages you read first. Try this: "Why is the build red?" or "Review this PR."
 - **Spreadsheets by voice.** Totals by month, who owes the most, overdue invoices, clean names, charts, a summary or five slides. Select a table with its headings. Try this: "Total these by month."
 - **Paperwork in File Explorer.** Put selected invoice PDFs into a table, fill a PDF form from another PDF, rename or join PDFs. You check the plan before anything happens. Try this: "Put these invoices in this sheet."
-- **Mail in Thunderbird and Outlook on this PC.** Find, answer, shorten, archive, save what is attached. Before it sends, you see who gets it and what it says. Classic Outlook was not tried with a real one yet. Try this: "What needs an answer today?"
+- **Mail in Thunderbird and Outlook on this PC.** Find, answer, archive, save what is attached. Before it sends, you see who gets it and what it says. Its window has to be in front. Classic Outlook was not tried with a real one yet. Try this: "What needs an answer today?"
 - **Slack, Discord and Teams.** Hear what you missed, and it stays unread. Before a message goes out you see who gets it and where. Set the app to English; not yet tried with real accounts. Try this: "What did I miss in design?" Then "Answer in the thread: the lighter one."
 - **Notes of a call.** It writes a call down on your PC, only when you say so, and the bar shows it. Then ask what was decided and who promised what. Tell the others that you take notes. Try this: "Take notes on this call." [More](docs/APPS.md#calls-and-meetings)
 - **Show a window in your call.** It asks first, with the name of the window. Try this: "Share this window." Then "Stop sharing."
@@ -211,10 +211,19 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
+- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. The same holds for cells in a Google sheet. In a text box, if writing breaks off, TerpPilot tells you. Ctrl+Z may bring your text back, sometimes only after several presses. Please check it. Try this in Writer: "Sort this list alphabetically."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
+- **Changes in the open file of VS Code** reach the file, also when a name or a text changes in every place or lines go out. One "undo that" takes it back. Try this: "Rename total to amount in this file."
+- The small helper for Blender goes in by itself, also with the bar lying over the Blender window.
+- Files that you name go into a zip alone, not all of their folder. Try this: "Zip the contract and the invoice in Downloads."
+- A file that tells coding agents what to do, such as `AGENTS.md`, is only changed in VS Code after you have seen the new text.
+- In a program, picking something in a tree or a table no longer asks because of its name, such as a part called Stake.
+- In a calendar on a web page it turns to the next week before it says that something is not there. Try this: "When is the dentist next week?"
+- "Make all the text bigger" is one step bigger in Writer and Word, and nobody asks which size.
 - After your no to a step, nothing that depended on it is done either, and most mails, payments, merges and deletions are left on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."
@@ -225,7 +234,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A new point in a list** of a Writer or Word document gets a line of its own with the list's own mark or number, and is no longer added to the last point. Try this: "Add a point to the end of the list: call the van."
 - **"The first one" on any page.** It takes the page's own list, leaves out adverts, and asks your AI when two lists could be meant. Try this: "Open the newest one."
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
-- "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
+- In Thunderbird and Outlook on this PC, "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
 - **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. Buttons that withdraw, transfer or swap money ask in more languages too.
 - An answer to your next order is no longer taken for the name of an app that it could not find. Try this after a missing app: "What time is it in Tokyo?"
 - A thing in your Blender, Godot or Studio scene is no longer taken for the window of the same name. Try this in Blender: "Put the crate in the middle."
@@ -267,6 +276,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - With the program in another language than English, your AI can still end a timer or something it watches for without asking, though you did not mention it.
+- An entry on a calendar page can be called done although it was not saved. Please check.
 - Marking text far below what is in sight does not work yet. TerpPilot tells you when it could not.
 - In Firefox, a long text with many emoji can lose one of them. Read it over before you send it.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.

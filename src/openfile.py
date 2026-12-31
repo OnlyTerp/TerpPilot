@@ -19,6 +19,9 @@ INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
 BOXES = ('native-edit-context', 'inputarea monaco-mouse-cursor-text')
+
+EDIT = ('nothing was changed: the code in this editor takes no set. Use {"do":"openfile"} for a change in it, which finds the place in all of the file, writes it and checks it. '
+        'In an empty or new file type at the cursor instead')
 INNER = re.compile(r"(?i)chat|notebook|diff|merge|zone|output|repl|comment|interactive|peek")     # an editor in the editor: not the file
 DOT = "\u25cf"                                # in the title of a window whose file is not saved
 AT = re.compile(r"Ln ([\d.,\u202f\xa0' ]+), Col ")
@@ -168,7 +171,7 @@ def unlisted(window):
         client = page.client()
         el = client.ElementFromHandle(window.at["window_id"]).FindFirst(4, client.CreatePropertyCondition(page.FOCUS, True))
         if el and not el.CurrentIsPassword and el.CurrentClassName in BOXES:
-            return dict(role="Edit", label=el.CurrentName or "", el=el, id=None, value="", focused=True)
+            return dict(role="Edit", label=el.CurrentName or "", el=el, id=None, value="", focused=True, unseen=el.CurrentClassName == 'native-edit-context')
     except (page.comtypes.COMError, ValueError, AttributeError):
         pass
 
@@ -276,6 +279,8 @@ def of(window, *, saved_only=False):
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name, mute = its_name(row), False
+    if row.get("unseen") and path:                  # what stands in the box is the sentence about screen readers, not its name
+        name = os.path.basename(path)
     if path and os.path.basename(path).casefold() != name.casefold():
         try:
             mute = silent(row["el"], client, window.title, path)
@@ -380,7 +385,7 @@ def note(window):
     if not (file.text if file.silent else file.shown).strip():
         return ""
     return (f"\n{file.state()} Its box above shows only the first letters or nothing, so never say that something is not in it. What he wants decides the step:\n"
-            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
-            "Do not look for the place first, and never type or set code yourself.\n"
+            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change. It takes his own words, finds the place in all of the file, changes it and checks it. '
+            "Do not look for the place first, and never type or set code yourself. Then go on with whatever else he asked for; done only when nothing is left.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'
             '- He asks something about it: {"do":"page","ask":...} reads all of it, with line numbers.')

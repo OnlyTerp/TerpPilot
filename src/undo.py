@@ -27,6 +27,7 @@ import native
 import pc
 import saves
 import small
+import tongue
 import words
 import undokeep
 
@@ -1293,7 +1294,9 @@ def wrote(me, window, row, id, was, ours, way="set"):
 
 
 class Whole:
-    """A text of several lines is changed as a whole or not at all. If its writing breaks off, what stood there is put back at once and looked at, so that half of a list in the new order and half in the old one never stays."""
+    """A text of several lines is changed as a whole or not at all. If its writing breaks off, what stood there is put back at once and looked at, so that half of a list in the new order and half in the old one never stays.
+    After his stop no key is pressed any more for that: what cannot be put back whole leaves the text as it is, and he hears how Ctrl+Z can bring it back."""
+    LEFT = "I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it."
 
     def __init__(self, me, step, window):
         row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
@@ -1342,7 +1345,8 @@ class Whole:
         deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
         same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
         drop = lambda: deed and self.me.past.drop(deed)
-        me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
+        back = "Ctrl+Z may bring his text back, sometimes only after several presses"
+        me, stopped, half = self.me, self.me.halted, f"Part of the new text stands there now, and his could not be put back whole. Tell him to look at it, and that {back}"
         if self.begun is None:                  # nothing of ours went in, so there is nothing to take back
             drop()
             return ""
@@ -1362,7 +1366,7 @@ class Whole:
             if not wiped and self.his(self.now()):
                 return half                     # he wrote there meanwhile, and that is not for us to take away
             if not wiped and self.his_cut(self.now()):
-                return "He used this box while the new text was going in, so it was left as it is now. Tell him to look at it"
+                return f"He used this box while the new text was going in, so it was left as it is now. Tell him to look at it, and that {back}"
             me.past.busy, me.halted = True, False
             try:
                 for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more

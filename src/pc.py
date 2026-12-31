@@ -57,6 +57,9 @@ class ByHand(Unmatched):
 class PutBack(Unmatched):
     """A quick path got nowhere, and only opened something to look and closed it again. The keys it pressed for that do not count, so the brain may still go its own way."""
 
+class WithoutHelper(Unmatched):
+    """Only installing Godot's optional helper was declined, not the original request."""
+
 
 class ReplyExpired(Declined):
     """This particular reply timed out before dispatch. Its approval cannot be reused."""

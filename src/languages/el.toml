@@ -340,6 +340,7 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 [el.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ορίστε το παιχνίδι σου. Πάτα το κενό ή κάνε κλικ για να παίξεις. Για αλλαγή πες για παράδειγμα «κάνε τα αστέρια πιο γρήγορα»."
 "I can't take this back." = "Αυτό δεν μπορώ να το πάρω πίσω."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Σταμάτησα ενώ έγραφα και το κείμενο δεν είναι πια όπως πριν. Το Ctrl+Z ίσως το επαναφέρει. Μερικές φορές χρειάζεται να το πατήσεις αρκετές φορές. Έλεγξε το κείμενο, σε παρακαλώ."
 "Should I save it under another name?" = "Να το αποθηκεύσω με άλλο όνομα;"
 "Which name should I use?" = "Ποιο όνομα να χρησιμοποιήσω;"
 "Where should I save it instead?" = "Πού να το αποθηκεύσω αντ' αυτού;"

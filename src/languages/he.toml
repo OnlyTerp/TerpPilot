@@ -444,6 +444,7 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 [he.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "הנה המשחק שלך. לחץ על רווח או הקלק כדי לשחק. כדי לשנות אותו, אמור למשל “תעשה את הכוכבים מהירים יותר”."
 "I can't take this back." = "את זה אני לא יכול לבטל."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "עצרתי באמצע הכתיבה והטקסט כבר לא כפי שהיה. ייתכן שלחיצה על Ctrl+Z תשחזר אותו. לפעמים צריך ללחוץ כמה פעמים. נא לבדוק את הטקסט."
 "Should I save it under another name?" = "לשמור את זה בשם אחר?"
 "Which name should I use?" = "באיזה שם להשתמש?"
 "Where should I save it instead?" = "לאן לשמור את זה במקום?"

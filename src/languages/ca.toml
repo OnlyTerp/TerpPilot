@@ -292,6 +292,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 [ca.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aquí tens el teu joc. Prem Espai o fes clic per jugar. Per canviar-lo, digues per exemple «fes les estrelles més ràpides»."
 "I can't take this back." = "Això no ho puc desfer."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "He parat mentre escrivia i el text ja no és com abans. Pot ser que Ctrl+Z el recuperi. De vegades cal prémer les tecles més d’una vegada. Comprova el text, si us plau."
 "Should I save it under another name?" = "El deso amb un altre nom?"
 "Which name should I use?" = "Quin nom faig servir?"
 "Where should I save it instead?" = "On el deso en lloc d'això?"

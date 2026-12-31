@@ -256,6 +256,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 [fi.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tässä on pelisi. Pelaa painamalla välilyöntiä tai napsauttamalla. Muuta sitä sanomalla vaikka ”tee tähdistä nopeampia”."
 "I can't take this back." = "Tätä en voi perua."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Lopetin kirjoittamisen kesken, eikä teksti ole enää ennallaan. Ctrl+Z saattaa palauttaa sen. Joskus näppäimiä pitää painaa useita kertoja. Tarkista teksti."
 "Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
 "Which name should I use?" = "Mitä nimeä käytän?"
 "Where should I save it instead?" = "Minne tallennan sen sen sijaan?"

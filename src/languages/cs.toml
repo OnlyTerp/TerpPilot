@@ -309,6 +309,7 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 [cs.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tady je tvoje hra. Stiskni mezerník nebo klikni a hraj. Pro změnu řekni třeba „zrychli hvězdy“."
 "I can't take this back." = "Tohle nejde vzít zpět."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Psaní se přerušilo a text už není jako dřív. Ctrl+Z ho možná obnoví. Někdy je třeba stisknout klávesy několikrát. Zkontroluj prosím text."
 "Should I save it under another name?" = "Mám to uložit pod jiným jménem?"
 "Which name should I use?" = "Jaké jméno mám použít?"
 "Where should I save it instead?" = "Kam to mám místo toho uložit?"

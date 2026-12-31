@@ -74,7 +74,7 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
          '{{"do":"mail","act":"send"}} sends the draft that is open. Only when he says so. If he says tell, send, forward or let somebody know, give "send":true in the step that writes it\n'
          '{{"do":"mail","act":"archive"}}, "delete" and "unread": the chosen mails, or "from":["Nike"]. {{"do":"mail","act":"unsubscribe"}} for the open one\n'
          '{{"do":"mail","act":"files","to":"Invoices"}} saves what is attached to the open mail in that folder\n'
-         + mailstore.MANNER + 'They ask him where a yes is needed, and report by themselves: after all of them but find only {{"do":"done"}}.')
+         + mailstore.MANNER + 'They ask him where a yes is needed and report by themselves: do not say it again. Then go on with whatever else he asked for; {{"do":"done"}} only when nothing is left.')
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 

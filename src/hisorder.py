@@ -174,6 +174,22 @@ def says(kind, text):
     return None if unclear else False
 
 
+# Somebody is told, asked or given something. An agent's name in front does it as well: "Codex, add a dark theme"
+AGENTS = r"(?:claude(?: code)?|codex|antigravity|omp|hermes|tern|t3(?: code)?|grok(?: ?bot)?|gemini|aider|open ?code|agent)"
+PASSES = re.compile(rf"\b(?:tell|ask|let|have|get|give|show|send|reply|answer|respond|write|message|ping|forward|pass|hand|paste|post|say|brief|compare|start|new|make|want|need|check|work|continue|go on|go ahead|"
+                    rf"sag\w*|frag\w*|lass\w*|gib|schick\w*|schreib\w*|antwort\w*|bitte|leite|starte?|neue\w*|vergleich\w*|soll\w*|di(?:le|les)?|pregunt\w*|p[i\u00ed]de\w*|manda\w*|env[i\u00ed]a\w*|dale|escr[i\u00ed]be\w*|respond\w*|haz|pasa\w*|compara\w*|nuevo|que)\b"
+                    rf"|^\W*(?:(?:hey|ok|okay|and|now|please|hallo|hola)\W+)*{AGENTS}\b")
+FOR_ME = re.compile(r"\b(?:(?:tell|show|give|let|say to) (?:me|us)|(?:sag|zeig|gib|schick) (?:mir|uns)|dime|dame|mu[e\u00e9]strame)\b")
+
+
+def sends(order):
+    """Do his words hand anything on to somebody? A question about an agent, or a page to be read to him, does not. None: nobody can tell."""
+    order = clean(str(order or "").split(" user: ")[0])
+    if tongue.code not in KNOWN or len(order.split()) < 3:
+        return None
+    return any(PASSES.search(FOR_ME.sub(" ", s)) and not (onlyasked.asks(s) or ASKS.match(s.strip()) and not re.match(r"\W*have (?!i\b|we\b|you\b|they\b)", s)) for s in SENTENCE.split(order))
+
+
 def ordered(kind, order):
     """order: his words of this request as host.order gives them, with what he said before behind " user: " where they lean on it."""
     now, *before = str(order or "").split(" user: ")

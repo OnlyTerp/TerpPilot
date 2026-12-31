@@ -343,6 +343,7 @@ ON_SCREEN = re.compile(r"(?i)\b(?:this|these|those|it|here|marked|selected|highl
 WHAT_SONG = re.compile(r"(?i)\b(?:lyrics?|songtext|liedtext|paroles|(?:what|which|name of|title of|called)\b.{0,20}\b(?:song|track|tune)|who(?:'s| is| are|'re)? (?:sings?|singing|rapping|raps|this by|this artist|the (?:artist|singer))|who(?:'s| is) this (?:song|track|tune) by|who made this (?:song|track|beat|tune))\b")
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
+NAMES = {"TreeItem", "DataItem", "HeaderItem", "Header", "TabItem", "Tree", "Table", "List", "Document", "Window"}        # in a program these are called what he called them, or only show something: a part called Stake, a tab called Orders
 ROW_NAME = re.compile(r"(?i)\b(?:name|id|identifier|recipient|customer|payee|account|e-?mail)\b|\b(?:invoice|order)\s*(?:number\b|no\b|#)")
 ENGLISH = {"System", "Minimize", "Maximize", "Restore", "Close"}
 
@@ -2792,6 +2793,8 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if effects.FINISHES.fullmatch(label) and hasattr(window, "tap") and effects.changes_password(window):
             raise His("other", effects.SENSITIVE_WHY["password_change"])
+        if row["role"] == "ListItem" and not hasattr(window, "tap") and not window.blind:
+            return None                         # the name of a thing in a program's list
         kind = effects.sensitive(label, nearby, dialog, window)
         if kind == "password_change" and row["role"] == "Hyperlink" and re.match(r"(?i)https?://[^#]+$", str(row.get("value") or "")):
             kind = None                         # it only leads to that page
@@ -2844,6 +2847,8 @@ class TerpPilot:
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
+        if role in NAMES and not page and not window.blind or role == "TreeItem" and openfile.fits(window):
+            return None                         # picking one is no deed, whatever it is called
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
@@ -2856,7 +2861,7 @@ class TerpPilot:
                 return asks                     # "\u540c\u610f\u3059\u308b" is a plain yes in its language, and agreeing asks with no question above it as well
             few = lambda x: len(x.split()) <= 4 and (page or window.blind or role in ("Image", "Text")) and ((STRONG.search if window.blind else STRONG.match)(x) or FIRST.search(x) or (role != "Text" or window.blind and len(x.split()) < 3) and (effects.effect(x) or deed(x)))
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
-            return name if some(few) or some(effects.alone) or some(ends) else None
+            return name if some(few) or some(lambda x: (kind := effects.alone(x)) and (kind != "buy" or page or window.blind or role != "ListItem")) or some(ends) else None
         if role == "Hyperlink":
             if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(tongue.spare(x)) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
@@ -3406,7 +3411,7 @@ class TerpPilot:
                 if getattr(e, "left", False):   # he hears this one himself
                     why = {"His text is back as it was": "Your text is back as it was", "His text is back as it was. What he typed just then is gone, so he has to type it again": "Your text is back as it was. What you typed just then is gone, so type it again",
                            "The text from before is back. What he changed in it meanwhile is not, so tell him that": "The text from before is back. What you changed in it meanwhile is not"}.get(
-                        why, "Look at the text there: it is not as it was")
+                        why, "Look at the text there: it is not as it was. Ctrl+Z may bring it back, sometimes only after several presses")
                 e.args = (f"{str(e).rstrip('.')}. {why}", *e.args[1:])        # the same one: some carry more than their words
             raise
         except BaseException:
@@ -5939,6 +5944,8 @@ class TerpPilot:
                 pieces = [goal]                 # build the course and prove it in Play, including any correction
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "engine", "whole", goal, self.window):
                 pieces = [goal]                 # "set the spawn timer to two seconds and make it autostart": no timer of his, and "it" is that node
+            if self.host and not (self.guest or armed) and (len(pieces) > 1 or onejob.loose(goal)) and any(onejob.left_out(self.host.quick(piece, self.window), goal, pieces) for piece in pieces):
+                return None                     # "run the game and mute the sound": not the first half alone
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 if not all(reflex.clock(reflex.plain(tongue.en(p))) for p in pieces):
                     return None                 # "wake me at seven and play music": the music is for seven, too
@@ -6334,6 +6341,8 @@ class TerpPilot:
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
         reminded = False                    # that an order for his calendar or his mail is still open
+        native_at, native_window, outstanding = 0, None, ""     # the last step with a receipt of its own, in which window; what of his words no step covers yet
+        unedited, edited_at, nudged = "", 0, set()       # why the change in the open file was not made, and after how many steps that was
         unproven, halves, kept, asked = False, False, True, ""     # asked: what it was told already that he may miss. halves: was it asked already whether one step was all of it. kept: is what the brain was told last still in its conversation
         acted = False                           # has the brain done anything for it yet
         basis, lost, unheard, text = None, 0, "", ""        # the page the brain is asked about, see outdated() in page.py; how many answers came too late for theirs; what the last question said besides the window; the skill that went with it
@@ -6422,6 +6431,9 @@ class TerpPilot:
                     return "", remaining, False
                 return (remaining + " Check whether work is still running. Continue only unfinished work. Do not repeat completed actions.",
                         remaining, False)
+
+        def unfinished():
+            return finish("unverified", f'{self.report} I could not confirm this part: "{outstanding}".'.strip())
 
         def more_than_done():
             """It says that it is done. Is there a part of his request with nothing to show for it? See truth.py. What the window shows gets a moment to come up."""
@@ -7056,6 +7068,9 @@ class TerpPilot:
                     return finish(status, say)
                 try:
                     step = self.in_order(proper(item), goal)
+                    if outstanding and (onejob.repeats(step, self.steps) or step.get("do") in ACTIONS and self.window and self.window.at["window_id"] == native_window):
+                        self.drop()             # not even by hand in the same window
+                        return unfinished()
                     self.sent_off, agreed = False, self.approval_count
                     if step.get("do") == "key" and not shortcut and self.window and (shortcut := Shortcut.read(step, self.window)):
                         step = shortcut.steps.pop()
@@ -7730,6 +7745,11 @@ class TerpPilot:
                                 return finish(*result.end())
                             if result.status != "done":
                                 unsettled = calls               # what it wrote in this same reply, it wrote without knowing that
+                            if step["do"] == "openfile" and "line" not in step:
+                                unedited = ""
+                            if not outstanding and (step["do"] == "chat" or getattr(step, "native", False)):
+                                native_at = len(self.steps)
+                                native_window = self.window and self.window.at["window_id"]
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -7859,6 +7879,8 @@ class TerpPilot:
                     if recovery and slip and not checked and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
+                    if step.get("do") == "openfile" and "line" not in step:
+                        unedited, edited_at = trouble, len(self.steps)
                     if checked:
                         if (step["do"], step.get("act")) in turned:
                             self.drop()
@@ -7994,6 +8016,8 @@ class TerpPilot:
                 trouble, kind, fault = why, None, False
             if kind in ("answer", "done") and not trouble and not ending.get("expect") and not (self.doubt and self.doubt.status == "unproven") and settled.ends(self, kind, unsettled == calls):
                 return finish(kind, ending.get("say") or "")          # it has nothing to show against what the step itself says. Where nobody saw it, it may still look
+            if outstanding and native_at == len(self.steps) and not more and (trouble or kind not in GOING and kind not in ("ask", "fail", "declined")):
+                return unfinished()             # one more answer, not another try at the same act
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document
@@ -8112,6 +8136,16 @@ class TerpPilot:
                 trouble = (owed + ' For a PDF copy use {"do":"write","file":"Name.pdf","in":"Documents"} with the name and destination '
                            'he gave. Do not add the slide again. Ask if his destination is ambiguous.')
                 reminded, kind, fault = True, None, False
+            if unedited and not trouble and not more and not any(s["do"] in ("key", "type", "set", "menu") for s in self.steps[edited_at:]):       # else it was done by hand
+                if kind in ("ask", "fail") and "rest" not in nudged and calls < turns and len(self.steps) == edited_at < onejob.besides(goal):
+                    nudged.add("rest")          # the question about one part must not cost him the others
+                    trouble, kind, fault = (f"before you {kind}: he also asked for more than that change. His words: {json.dumps(goal, ensure_ascii=False)}. Do now, each once, the other parts that do not need the change. "
+                                            "Leave out what needs it, such as copying, running or sending that same file, and do not try the change again. Then end with that one question, or say what was not done"), None, False
+                elif kind == "done":
+                    if "done" in nudged or calls >= turns:
+                        return finish("unverified", f"{self.report} The change in the open file was not made.".strip())
+                    nudged.add("done")
+                    trouble, kind, fault = f"the change in the open file was not made: {unedited}. Do not say that all of it is done. End with ask or fail, and say what was done and what was not", None, False
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
@@ -8315,6 +8349,10 @@ class TerpPilot:
                     return finish("unproven", gap[1])
                 self.warned.add(gap[0])
                 trouble, fault = gap[0], False
+            if kind == "done" and not trouble and native_at and native_at == len(self.steps) and (outstanding := onejob.outstanding(goal, self.steps)):
+                if calls >= turns:
+                    return unfinished()
+                trouble, fault = f"Still open from his words: {json.dumps(outstanding, ensure_ascii=False)}. Do only that. Do not repeat any completed step", False
             if kind == "done" and not trouble and (gap := more_than_done()):
                 if gap[0] and gap[0] not in self.warned and calls < turns and not (asked and (halves and "says nothing about" in gap[0] or (about := re.findall(r'"[^"]+"', gap[0])) and all(x in asked for x in about))):        # once is enough for one thing, whoever saw it
                     self.warned.add(gap[0])

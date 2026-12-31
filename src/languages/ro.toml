@@ -301,6 +301,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 [ro.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Iată jocul tău. Apasă Spațiu sau dă clic ca să joci. Ca să-l schimbi, spune de exemplu „fă stelele mai rapide”."
 "I can't take this back." = "Asta nu o pot anula."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "M-am oprit în timp ce scriam, iar textul nu mai este ca înainte. Este posibil ca Ctrl+Z să îl readucă la forma inițială. Uneori trebuie să apeși de mai multe ori. Te rog să verifici textul."
 "Should I save it under another name?" = "Să-l salvez sub alt nume?"
 "Which name should I use?" = "Ce nume să folosesc?"
 "Where should I save it instead?" = "Unde să-l salvez în schimb?"

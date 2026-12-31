@@ -519,6 +519,8 @@ def asks(me, step, part=None, window=None):
         if what in LISTS and isinstance(step, door.Given):          # the mail programs show which ones, unless it is the one he means
             step.doubt = not his_kind(me, what, kinds) or bool(MANY.search(order)) or bool(WHICH.search(order)) and order
             continue
+        if what == "send":
+            step.doubt = hisorder.sends(order) is False         # a message to another agent is shown with all its words once set, see agents.py
         if what == "press":
             labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]
             deed = next((d for x in labels if (d := effects.effect(x) or effects.settles(x))), None)

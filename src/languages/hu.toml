@@ -312,6 +312,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 [hu.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Itt a játékod. A játékhoz nyomd meg a szóközt, vagy kattints. Ha változtatnál, mondd például: „legyenek gyorsabbak a csillagok”."
 "I can't take this back." = "Ezt nem tudom visszavonni."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Írás közben leálltam, és a szöveg már nem olyan, mint korábban. A Ctrl+Z talán visszaállítja. Néha többször is meg kell nyomni. Kérlek, ellenőrizd a szöveget."
 "Should I save it under another name?" = "Elmentsem más néven?"
 "Which name should I use?" = "Milyen nevet használjak?"
 "Where should I save it instead?" = "Hova mentsem helyette?"

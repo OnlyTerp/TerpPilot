@@ -362,6 +362,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 [hr.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Evo tvoje igre. Pritisni razmaknicu ili klikni za igru. Za promjenu reci na primjer „ubrzaj zvijezde“."
 "I can't take this back." = "Ovo ne mogu vratiti."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanje je prekinuto i tekst više nije kao prije. Ctrl+Z možda će ga vratiti. Ponekad treba pritisnuti tipke nekoliko puta. Provjeri tekst, molim te."
 "Should I save it under another name?" = "Da to spremim pod drugim imenom?"
 "Which name should I use?" = "Koje ime da upotrijebim?"
 "Where should I save it instead?" = "Gdje da to umjesto toga spremim?"

@@ -497,6 +497,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 [bg.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ето твоята игра. Натисни интервал или щракни, за да играеш. За промяна кажи например „направи звездите по-бързи“."
 "I can't take this back." = "Това не мога да го върна."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Спрях да пиша и текстът вече не е както преди. Ctrl+Z може да го възстанови. Понякога трябва да натиснеш клавишите няколко пъти. Моля, провери текста."
 "Should I save it under another name?" = "Да го запазя ли под друго име?"
 "Which name should I use?" = "Кое име да използвам?"
 "Where should I save it instead?" = "Къде да го запазя вместо това?"

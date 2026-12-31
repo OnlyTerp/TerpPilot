@@ -318,6 +318,7 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 [th.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "นี่คือเกมของคุณ กดเว้นวรรคหรือคลิกเพื่อเล่น ถ้าอยากเปลี่ยน พูดเช่น “ทำให้ดาวเร็วขึ้น”"
 "I can't take this back." = "เรื่องนี้ย้อนกลับไม่ได้"
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "ฉันหยุดเขียนกลางคันและข้อความไม่เหมือนเดิมแล้ว การกด Ctrl+Z อาจช่วยให้ข้อความกลับมาเหมือนเดิม บางครั้งอาจต้องกดหลายครั้ง โปรดตรวจสอบข้อความ"
 "Should I save it under another name?" = "บันทึกด้วยชื่ออื่นไหม"
 "Which name should I use?" = "ใช้ชื่ออะไรดี"
 "Where should I save it instead?" = "จะบันทึกไว้ที่ไหนแทน"

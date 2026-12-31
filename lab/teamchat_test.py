@@ -140,6 +140,10 @@ def words(_=None):
     says = {"anything important in Slack?": dict(act="missed"), "what did I miss in design": dict(act="missed", channel="design"), "who's waiting for me?": dict(act="waiting"), "what does Sofia want": {"act": "read", "from": "sofia"}, "mute this until tomorrow": dict(act="mute", until="tomorrow"),
             "unmute this chat": dict(act="mute", off=True), "mark it unread, I'll do that later": dict(act="unread"), "react with a thumbs up": dict(act="react", emoji="thumbs up"), "drop a heart on Juno's sketch": {"act": "react", "emoji": "heart", "from": "juno"}, "set my status to lunch till one": dict(act="status", text="Lunch", until="one"), "clear my status": dict(act="status", clear=True)}
     for text, want in says.items(): got = sure(text); check(f"understood at once: {text}", got and all(got.get(k) == v for k, v in want.items()), got)
+    for text in ("catch me up on support then open Chrome", "what did I miss in design and set a timer for ten minutes"):
+        got = sure(text); check(f"the next order is not a channel name: {text}", not got, got)
+    got = sure("go to arts-and-crafts and tell me what's new")
+    check("one channel and one request for its news", got and got.get("channel") == "arts and crafts" and got["act"] == "missed", got)
     left = ["mute this", "mute me", "unmute my microphone", "tell Ana I'm late", "what does it say", "what does this want", "open my status page", "what's waiting in my cart", "set my status to lunch and tell Ana", "I like this chat", "mark this as done"]
     check("what is not clear, or about something else, is left to the others", not [x for x in left if sure(x)], [(x, sure(x)) for x in left if sure(x)])
     check("without a chat in front only the name of one makes it about that", not sure("what did I miss", "") and not sure("who's waiting for me", "") and sure("anything urgent in Discord", "") == dict(act="missed", more=True, do="chat", sure=True) | {"in": "discord"}, sure("anything urgent in Discord", ""))

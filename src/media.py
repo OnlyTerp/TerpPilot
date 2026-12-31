@@ -1600,9 +1600,15 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
     # ---- files --------------------------------------------------------------------
     def those(self, e, window):
         """The files or the folder a step names, else what is marked in the folder window in front, else that folder."""
+        files = e.get("file")
+        files = [x for x in (files if isinstance(files, list) else [files]) if x not in (None, "")]
         if e.get("in"):
-            return [], self.place(e["in"])
-        if e.get("file") not in (None, "", []):
+            folder = self.place(e["in"])
+            if not files or files[0] in ("*", "*.*", "all"):
+                return [], folder
+            if all((folder / str(x)).exists() for x in files):         # the folder only says where they lie
+                return [folder / str(x) for x in files], None
+        if files:
             return self.pick(e), None
         marked, folder = self.marked(window)
         return marked, folder

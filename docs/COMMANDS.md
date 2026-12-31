@@ -260,8 +260,8 @@ More: [Routines and reminders](ROUTINES.md).
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
 - "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
-- "Find the email from Katrin about the deposit." "Write her that Friday works." In Thunderbird, or Gmail or Outlook in your browser. The answer is written and not sent. Then "shorter", "a bit warmer", and "send it", which asks first.
-- "What needs an answer today?" "Save the attachment to my invoices folder." "Archive all of these." "Move the 3 o'clock to tomorrow and tell them." With your mail or calendar in front.
+- "Find the email from Katrin about the deposit." "Write her that Friday works." In Thunderbird, or Gmail or Outlook in your browser. The answer is written and not sent. In Thunderbird then "send it", which asks first.
+- "What needs an answer today?" "Save the attachment to my invoices folder." "Archive all of these." "Move the 3 o'clock to tomorrow and tell them." With Thunderbird in front.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
 - "Add milk to my shopping list." "What's on my shopping list?" You can take things off by name or by their place: the second and the fourth.

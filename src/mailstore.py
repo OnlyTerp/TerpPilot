@@ -39,7 +39,13 @@ MANNER = ('A mail is written the way he writes: short, his words, his language, 
 PEOPLE = re.compile(r"([^<>()@;,]{0,60}?) ?[(<]?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)[)>]?")
 plain = lambda text: " ".join(words.clean(str(text or "")))
 
-everybody = lambda who: undo.listed([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
+
+
+def everybody(who):
+    """Who they are, to be said: up to three by name, and how many more people."""
+    names = list(dict.fromkeys(n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who))
+    return undo.listed(names) if len(names) < 4 else f"{names[0]}, {names[1]} and {len(names) - 2} more people"
+
 
 
 def addressed(who):
@@ -357,11 +363,6 @@ class Thunderbird:
             if m.mail and not out.get(m.mail.casefold(), Person("", "")).name:
                 out[m.mail.casefold()] = Person(m.name, m.mail)
         return [p for key, p in out.items() if key not in me and not MACHINE.match(p.mail)]
-
-    def own(self, mail="", most=3):
-        """The last things he wrote, to this person if there are any: how he sounds."""
-        mine = [m for m in self.ask(lambda db: self.rows(db)) if m.mine and m.text.strip()]
-        return ([m for m in mine if mail and mail.casefold() in m.to.casefold()] or mine)[:most]
 
     # ---- the calendars
     def calendars(self):

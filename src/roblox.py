@@ -545,6 +545,9 @@ class Roblox:
     PROMPT = '''{"do":"roblox","words":"play"}'''
     SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
+    # Most people have not set up Studio's own connection. Then the sentences above would all end in a refusal
+    ALONE = '''Roblox Studio is in front, and its own connection is not set up. {"do":"roblox","words":"play"} works all the same, and so do: stop the test; group these as Arena; undo; publish. Everything else goes as in any program: the menus, the buttons and what you see in the picture.'''
+
     def __init__(self, host):
         self.host = host
         self.last = self.access = self.observed = None
@@ -618,7 +621,9 @@ class Roblox:
             return row, (wid, pid, place, stamp)
 
     def around(self):
-        return self.SAYS if studio(self.host.desktop.current()) else ""
+        if not studio(self.host.desktop.current()):
+            return ""
+        return self.SAYS if getattr(self.host.addons.get("servers"), "all", {}).get("roblox") else self.ALONE
 
     def told(self, step):
         return "Roblox Studio: " + str(step.get("act") or step.get("words") or "")
@@ -843,7 +848,9 @@ class Roblox:
                 return self.describe(issue, False) + (" Connect Studio for a repair." if act == "repair" else "")
             if act == "edit":
                 raise pc.Unmatched("I cannot edit the script without Studio's local connection.")
-            raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
+            if act in ("build", "adjust", "prove", "error", "fix"):
+                raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
+            raise pc.Unmatched("Studio's own connection is not set up, so use what is in the window: the properties, the menus and the buttons")       # nothing was done yet: it goes on as in 0.5.3
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
         if act in ("play", "stop"):

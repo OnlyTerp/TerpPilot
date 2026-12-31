@@ -321,6 +321,7 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 [zh.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "这是你的游戏。按空格键或点击即可开始。想修改的话，可以说“让星星快一点”。"
 "I can't take this back." = "这个我无法撤销。"
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "我在写入过程中停了下来，文字已经和原来不一样了。按 Ctrl+Z 或许能恢复原文，有时需要按好几次。请检查一下文字。"
 "Should I save it under another name?" = "要用别的名字保存吗？"
 "Which name should I use?" = "用哪个名字？"
 "Where should I save it instead?" = "那要保存到哪里？"

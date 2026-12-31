@@ -721,6 +721,8 @@ class Mailweb:
         if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
             return self.reply_both(step, window, *names)
         if program := self.more.program(window):
+            if isinstance(step, door.Given):
+                step.native = True              # the draft can close before the planner says it is done
             return program.serve(step, window)
         if window is None or not hasattr(window, "tap") or not base(window.read().url):
             raise Trouble("there is no Gmail or Outlook mail page in front")

@@ -287,6 +287,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 [nl.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Hier is je spel. Druk op spatie of klik om te spelen. Zeg bijvoorbeeld “maak de sterren sneller” om het te veranderen."
 "I can't take this back." = "Dit kan ik niet terugdraaien."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Ik ben tijdens het schrijven gestopt en de tekst is niet meer zoals hij was. Met Ctrl+Z kun je de tekst misschien herstellen. Soms moet je meermaals drukken. Controleer de tekst alsjeblieft."
 "Should I save it under another name?" = "Zal ik het onder een andere naam opslaan?"
 "Which name should I use?" = "Welke naam zal ik gebruiken?"
 "Where should I save it instead?" = "Waar zal ik het in plaats daarvan opslaan?"

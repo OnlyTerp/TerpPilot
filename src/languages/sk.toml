@@ -326,6 +326,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 [sk.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tu je tvoja hra. Stlač medzerník alebo klikni a hraj. Na zmenu povedz napríklad „zrýchli hviezdy“."
 "I can't take this back." = "Toto nemôžem vziať späť."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Písanie sa prerušilo a text už nie je ako predtým. Ctrl+Z ho možno obnoví. Niekedy treba klávesy stlačiť viackrát. Skontroluj, prosím, text."
 "Should I save it under another name?" = "Mám to uložiť pod iným menom?"
 "Which name should I use?" = "Aké meno mám použiť?"
 "Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"

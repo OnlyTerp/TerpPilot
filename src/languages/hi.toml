@@ -373,6 +373,7 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 [hi.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "यह रहा आपका गेम। खेलने के लिए स्पेस दबाएँ या क्लिक करें। बदलने के लिए कहें, जैसे “तारों को तेज़ करो”।"
 "I can't take this back." = "इसे मैं वापस नहीं ले सकता।"
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "लिखते समय काम रुक गया और अब पाठ पहले जैसा नहीं है। Ctrl+Z दबाने से यह वापस आ सकता है। कभी-कभी इसे कई बार दबाना पड़ता है। कृपया पाठ जाँच लें।"
 "Should I save it under another name?" = "क्या इसे किसी और नाम से सेव करूँ?"
 "Which name should I use?" = "कौन सा नाम इस्तेमाल करूँ?"
 "Where should I save it instead?" = "इसकी जगह इसे कहाँ सेव करूँ?"

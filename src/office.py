@@ -265,13 +265,22 @@ def bgr(rgb, none):
     return none if rgb is None else (rgb & 255) << 16 | rgb & 0xFF00 | rgb >> 16
 
 
-def looks(how, may, kinds):
-    """The looks that were asked for, or what is wrong with them."""
+SIZES = (6, 7, 8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48, 54, 60, 72, 80, 88, 96)
+STEPS = {"bigger", "smaller"}
+
+
+def stepped(size, way):
+    """One step up or down from this size, as the button in the program does it."""
+    return next((x for x in SIZES if x > size), size) if way == "bigger" else next((x for x in reversed(SIZES) if x < size), size)
+
+
+def looks(how, may, kinds, steps=()):
+    """The looks that were asked for, or what is wrong with them. steps: sizes that may be said without a number."""
     if not isinstance(how, dict) or not how or set(how) - may:
         raise Trouble(f"looks are {', '.join(sorted(may))}")
     if how.get("align", "left") not in ("left", "center", "right") or how.get("width", "fit") != "fit" or "as" in how and how["as"] not in kinds:
         raise Trouble(f"align is left, center or right, width is fit, and as is one of {', '.join(sorted(kinds))}")
-    if "size" in how and not (isinstance(how["size"], (int, float)) and 4 <= how["size"] <= 200):
+    if "size" in how and how["size"] not in steps and not (isinstance(how["size"], (int, float)) and 4 <= how["size"] <= 200):
         raise Trouble("a size is a number from 4 to 200")
     for k in {"color", "fill"} & set(how):
         colour(how[k])
@@ -721,9 +730,30 @@ class Writer(Libre):
         r = r.getText().createTextCursorByRange(r)
         if "as" in how:
             self.style(r, how["as"])
+        if how.get("size") in STEPS:
+            self.resize(r, how["size"])
+            how = {k: v for k, v in how.items() if k != "size"}
         self.paint(r, how, "CharBackColor")
         if "align" in how:
             r.ParaAdjust = dict(left=0, right=1, center=3)[how["align"]]
+
+    def stretches(self, of):
+        """The pieces of a text that look the same all through."""
+        def each(of):
+            some = of.createEnumeration()
+            while some.hasMoreElements():
+                yield some.nextElement()
+        for p in each(of):
+            if p.supportsService("com.sun.star.text.TextTable"):
+                for name in p.getCellNames():
+                    yield from self.stretches(p.getCellByName(name))
+            else:
+                yield from (x for x in each(p) if x.TextPortionType == "Text")
+
+    def resize(self, r, way):
+        """Each stretch from the size that it has, so that a heading stays larger than its text."""
+        for x, size in [(x, x.CharHeight) for x in self.stretches(r)]:
+            x.CharHeight = float(stepped(size, way))
 
     def count(self):
         return self.doc.WordCount
@@ -1369,7 +1399,9 @@ class Word:
         for k, name in (("bold", "Bold"), ("italic", "Italic"), ("underline", "Underline")):
             if k in how:
                 setattr(r.Font, name, int(bool(how[k])))
-        if "size" in how:
+        if how.get("size") in STEPS:
+            r.Font.Grow() if how["size"] == "bigger" else r.Font.Shrink()       # also where it has several
+        elif "size" in how:
             r.Font.Size = float(how["size"])
         for k, thing, name in (("color", r.Font, "Color"), ("fill", r.Shading, "BackgroundPatternColor")):
             if k in how:
@@ -1589,7 +1621,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 {"do":"doc","change":"exact words from one paragraph","to":"new words"}   "all":true for every place.
 {"do":"doc","remove":"exact words of one paragraph"}   deletes that whole paragraph. {"do":"doc","save":true}   saves the file, only when he asks for it. No key and no click for that.
 {"do":"doc","order":["exact words of the line that is to be first","of the second","of the last"]}   sort, swap or move the lines of a list: all of its lines, in the new order, in one step. Never change or add for that.
-{"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. Looks: bold, italic, underline, color, fill, size, align, as.
+{"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. Looks: bold, italic, underline, color, fill, size, align, as. size: a number, or "bigger" or "smaller" when he names none: that is one step and can be undone, so do not ask which.
 {"do":"doc","read":2}     the second part of a long text; then look.
 {"do":"doc","draft":"slides","count":5}   new slides from this text or from what is marked, count only if he said one. Also "offer", "letter", "report", "minutes", "checklist", "summary": a new document. Never write its words yourself: they are written, laid out and checked there.
 They are checked here, so end with done and no checks. Answer questions about the text from it."""
@@ -1954,7 +1986,11 @@ They are checked here, so end with done and no checks. Answer questions about th
                 with app.turn(title):
                     back = go()
             except Exception as e:
-                if stood is None or app.text() == stood:
+                if stood is None:
+                    raise
+                if app.text() == stood:
+                    if isinstance(e, Trouble):
+                        raise Trouble(f"{e}. The text is as it was") from e
                     raise
                 raise Trouble(f"{e}. Not all of it could be put back, so the text is not as it was. Tell him to look at it") from e
             at = getattr(window, "at", {})
@@ -2830,9 +2866,9 @@ They are checked here, so end with done and no checks. Answer questions about th
                     app.rewrite(spots[i], words)
             there, now = self.told_apart(app)
             if [x.strip("\r\x07") for x in now] != [new[places.index(i)] if i in places else x.strip("\r\x07") for i, x in enumerate(text)]:
-                raise Trouble("the lines did not come to stand in that order. His text is as it was")
+                raise Trouble("the lines did not come to stand in that order")
             if [app.point(there[i]) for i in places] != kinds:
-                raise Trouble("the lines did not stay points of that list. His text is as it was")
+                raise Trouble("the lines did not stay points of that list")
             return f"Put the {len(places)} lines in that order."
         return None, go
 
@@ -2843,12 +2879,13 @@ They are checked here, so end with done and no checks. Answer questions about th
         mine = points.bare(old).strip()
         there = [x for x in lines if x in text and x != mine]
         ordered = points.ordered(goal)
-        whole = all(points.bare(app.words(app.whole(r)).strip("\r\x07")).strip() == mine for r in spots)
-        if whole and there and (ordered or not any(x.casefold() in goal.casefold() for x in there)) or whole and ordered and not lines and not re.search(r"(?i)\b(?:delete|remove|drop|cut|take|erase|without|strike|cross)\b", goal):
+        doubled = there and (ordered or not any(x.casefold() in goal.casefold() for x in there))
+        gone = ordered and not lines and not re.search(r"(?i)\b(?:delete|remove|drop|cut|take|erase|without|strike|cross)\b", goal)
+        if (doubled or gone) and all(points.bare(app.words(app.whole(r)).strip("\r\x07")).strip() == mine for r in spots):
             raise Trouble("nothing was changed: done line by line, one line would stand there twice and another one would be gone. Use order, with all lines of the list in their new order, in one step")
 
     def doc_look(self, app, how, step):
-        how, on = looks(how, {"bold", "italic", "underline", "color", "fill", "size", "align", "as"}, set(Word.STYLES)), step.get("on")
+        how, on = looks(how, {"bold", "italic", "underline", "color", "fill", "size", "align", "as"}, set(Word.STYLES), STEPS), step.get("on")
         spots = [app.everything()] if on == "all" else self.spots(app, str(on)) if on else app.marked() or [app.here()]
         if not spots:
             raise Trouble(f"{str(on)[:80]!r} is not in the text")

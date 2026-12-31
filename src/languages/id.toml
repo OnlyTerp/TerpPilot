@@ -303,6 +303,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 [id.says]
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ini game kamu. Tekan spasi atau klik untuk bermain. Untuk mengubahnya, katakan misalnya “buat bintangnya lebih cepat”."
 "I can't take this back." = "Ini tidak bisa kubatalkan."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Saya berhenti saat menulis dan teksnya tidak lagi seperti semula. Ctrl+Z mungkin bisa mengembalikannya. Terkadang tombolnya perlu ditekan beberapa kali. Tolong periksa teksnya."
 "Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
 "Which name should I use?" = "Nama apa yang harus saya pakai?"
 "Where should I save it instead?" = "Di mana saya harus menyimpannya?"

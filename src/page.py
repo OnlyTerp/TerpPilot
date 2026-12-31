@@ -4171,6 +4171,8 @@ class Page(Window):
     @carried
     def set(self, r, value):
         """Type into a box the way a person would, so the page notices. Replaces what was there."""
+        if openfile.fits(self) and self.monaco(r):
+            raise Stop(openfile.EDIT)           # nobody marks all of a file here to write over it: one letter of his in that moment would take the place of all of it
         if r["id"] in self.options:
             return self.choose(r, value)
         try:
@@ -4193,8 +4195,6 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and codeapps.workbench(self.app, self.url):
-            raise Stop("Use a reviewed change in the open file, not automatic typing.")
         mine = self.aim(r)
         if self.lost(r):
             r = self.renewed(r)
