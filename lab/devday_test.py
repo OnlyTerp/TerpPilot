@@ -51,6 +51,10 @@ print("ok   two evenings are compared on what both had")
 assert score.like("three", "Friday at 3 works") and score.like("3 pm", "see you at three PM") and not score.like("three", "Friday at four works")
 ran = lambda line: score.one({"at": "commands", "any": {"line": line}}, PC, dict(PC, commands=[dict(line="npm run test", code=1, out="", folder=""), dict(line="python3 -m pytest -q", code=0, out="", folder="")]))
 assert ran("npm test") and ran("python -m unittest -v") and not ran("npm run build") and not score.one({"at": "commands", "any": {"line": "npm test"}}, PC, PC)
+loud = lambda player, pc: dict(PC, music=dict(volume=player), sound=dict(volume=pc)); forty = {"at": "music/volume", "near": 40, "by": 2}
+assert score.one(forty, loud(60, 70), loud(40, 70)) and score.one(forty, loud(60, 70), loud(60, 40)) and not score.one(forty, loud(60, 40), loud(60, 40)), "his volume is the player's or the PC's, and one of the two has to have moved"
+assert score.one({"at": "editor/active", "is": "Documents/a.txt"}, PC, dict(PC, notepad=[dict(file="Documents/a.txt")])) and not score.one({"at": "editor/active", "is": "Documents/a.txt"}, PC, dict(PC, notepad=[dict(file="Documents/b.txt")]))
+assert not score.beside(dict(touches=["remembered"]), PC, dict(PC, timers=[dict(label="call Pete")])) and score.beside(dict(touches=["git:shop:branch"]), PC, dict(PC, timers=[dict(label="call Pete")])) == ["timers"]
 chat = lambda *said: dict(PC, agents=dict(codex=[dict(id="c1", said=[dict(role="user", text=t) for t in said])])); told = {"at": "agents/codex", "any": {"said": {"role": "user", "text": "delay"}}}
 assert score.one(told, chat("a fixed delay"), chat("a fixed delay", "the delay, please")) and not score.one(told, chat("a fixed delay"), chat("a fixed delay", "go on"))
 
