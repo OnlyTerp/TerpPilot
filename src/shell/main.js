@@ -531,6 +531,14 @@ const ORDER = {
   'let-go': letGo,
   'full': m => { film = m.box || null; covered = !!film; full(); boardShows() },
   front,
+  /* A window of ours opens beside the bar and never under it. most: all that the bar takes up with an answer in it, for as big as he made it; it grows upwards from where it stands */
+  'where': () => {
+    if (!capsule || !at) return
+    const z = grown, real = r => screen.dipToScreenRect(null, { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width ?? r.w), height: Math.ceil(r.height ?? r.h) })
+    const d = nearest(at), a = d.workArea, most = { w: Math.min(a.width, Math.max(box.w, 460 * z)), h: Math.min(a.height, Math.max(box.h, 190 * z)) }, p = around(at, most)
+    p.x = clamp(p.x, a.x, a.x + a.width - p.w); p.y = clamp(p.y, a.y, a.y + a.height - p.h)
+    say({ t: 'bar at', most: real(p), work: real(a), scale: d.scaleFactor })
+  },
   'reader': m => app.setAccessibilitySupportEnabled(!!m.on),        // beside a screen reader the pages tell Windows what is on them, without waiting to be found
   'avoid': m => avoid(m), 'avoid-end': () => avoid(null), 'quit': () => leave('asked')
 }

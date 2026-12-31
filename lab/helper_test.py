@@ -49,7 +49,7 @@ HOMELY = '[helper]\nuse="local"\nmodel="small-one"\n'
 def fresh(text="", **answers):
     """A host with these models, and what was asked of each since."""
     parts.NOW = setup(text); Model.made = []; ANSWERS.clear(); ANSWERS.update(dict(brain="usual", thinker="thinker", helper="small") | answers)
-    s = F(push=lambda **k: None, log=lambda kind, **f: NOTES.append(f), approve=None, hands=None, desktop=F(front=None), data=HOME, terppilot=F(goal="", report="", wish=lambda: ""), state="live", active=None, pending=None, speaking=False, playing=0.0, mode="", recent=[], stop=None, worker=None)
+    s = F(push=lambda **k: None, log=lambda kind, **f: NOTES.append(f), approve=None, hands=None, desktop=F(front=None), data=HOME, terppilot=F(goal="", report="", wish=lambda: ""), state="live", active=None, pending=None, speaking=False, playing=0.0, mode="", recent=[], stop=None, worker=None, asking=threading.RLock(), secrets=[])
     s.spoken = []; h = hosts.Host(s); h.say = lambda t, exact=False: s.spoken.append(t); h.private = lambda: None; NOTES.clear(); return h
 
 
@@ -130,7 +130,7 @@ def jobs():
     h = fresh(HOMELY, helper="In Bonn sind es 12 Grad, bis 19."); check("the weather in his language", sky(h).startswith("In Bonn") and who() == (1, 0, 0), who())
     h = fresh(HOMELY, helper="In Bonn sind es 21 Grad, bis 19.", brain="In Bonn sind es 12 Grad, bis 19."); check("  with another number it is not used", "12 Grad" in sky(h) and who() == (1, 1, 0), who()); tongue.code = was
     lines = [("a", "hi")] * 9; chat = lambda h: onair.Onair.do_chat(F(host=h, open_chat=lambda step: ((True, "x", "", None), lines)), dict(sum=True))
-    h = fresh(HOMELY, helper="They say hi."); check("what the live chat is about", chat(h) == "They say hi." and who() == (1, 0, 0), who())
+    h = fresh(HOMELY, helper="They say hi."); check("what the live chat is about", chat(h) is None and h.s.spoken == ["They say hi."] and who() == (1, 0, 0), who())
 
 
 def videos():

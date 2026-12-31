@@ -123,6 +123,7 @@ never = ["ngga", "kagak", "kaga", "nda", "ogah", "jgn", "janganlah", "gausah", "
 spares = ["=riwayat tarik dana", "(buka|lepas|batalkan) (blokir|pemblokiran)", "blokir (iklan|semua iklan|cookie|semua cookie|cookie pihak ketiga|pop up|pop-up|jendela pop-up|pelacak|pelacakan|gambar)", "daftar blokir", "keluar dari (layar penuh|mode layar penuh|mode penyamaran|mode baca)", "tinggalkan (komentar|ulasan|balasan|halaman|halaman ini|situs|situs ini)", "(ongkos|biaya|tanggal|alamat|estimasi|waktu|opsi|metode) kirim", "(belum|cara|metode|total|opsi|riwayat|batas) bayar", "(cara|riwayat|harga|daftar) beli", "(harga|cara) jual", "jual beli", "hapus centang", "pesan (terkirim|terhapus)", "daftar belanja", "daftar sewa", "riwayat sewa", "riwayat top up"]
 
 [id.do]
+"make me a small game" = ["(buatkan|buat) [aku |saya ](game|gim) (kecil|sederhana)"]
 "change {x} to {words} in this text" = ["(ubah|ubahlah|ganti|gantilah) {x} (jadi|menjadi|ke) {words} di teks ini"]
 "replace {x} with {words}" = ["(ganti|gantilah|ubah|ubahlah) {x} dengan {words}"]
 "press enter" = ["(tekan|pencet) [tombol ]enter"]
@@ -300,6 +301,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ini game kamu. Tekan spasi atau klik untuk bermain. Untuk mengubahnya, katakan misalnya “buat bintangnya lebih cepat”."
 "I can't take this back." = "Ini tidak bisa kubatalkan."
 "Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
 "Which name should I use?" = "Nama apa yang harus saya pakai?"
@@ -707,6 +709,10 @@ blank = "titik-titik"
 "I could not see whether the step before that worked" = "Saya tidak bisa melihat apakah langkah sebelumnya berhasil"
 
 [id.cards]
+"The page and your words go to {}" = "Halaman dan kata-katamu dikirim ke {}"
+"Nothing leaves this PC" = "Tidak ada yang keluar dari PC ini"
+"Make a small game in a new folder and start it in your browser" = "Menaruh game kecil di folder baru dan menjalankannya di browser"
+"It is ready-made. Nothing leaves this PC." = "Sudah jadi. Tidak ada yang keluar dari PC ini."
 "Play {} on W in {}" = "Putar {} dengan W di {}"
 "Discard unsaved changes and restore the version on disk" = "Buang perubahan yang belum disimpan dan kembalikan versi di disk"
 "Create {} beside {}" = "Buat {} di samping {}"
@@ -1418,6 +1424,8 @@ example = "Misalnya: {}. Atau tanya saya bisa apa."
 easy = "Yang mudah untuk mulai: “{}”."
 
 [id.hello.try]
+"open Notepad" = "buka Notepad"
+"make me a small game" = "buatkan aku game kecil"
 "open YouTube" = "buka YouTube"
 "play the second video" = "putar video kedua"
 "search for lofi beats" = "cari lofi"

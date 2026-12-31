@@ -58,6 +58,7 @@ words = ["null", "en", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni",
 more = { "ett" = 1, "et" = 1, "ei" = 1, "syv" = 7, "tyve" = 20, "tjuefem" = 25, "tretti" = 30, "tredve" = 30, "trettifem" = 35, "førti" = 40, "førtifem" = 45, "femti" = 50, "seksti" = 60, "sytti" = 70, "åtti" = 80, "nitti" = 90, "hundre" = 100 }
 
 [no.do]
+"make me a small game" = ["(lag|bygg) et (lite|enkelt) spill [til meg]"]
 "change {x} to {words} in this text" = ["(endre|endrer|bytt|bytte|erstatt|erstatte) {x} (til|med|mot) {words} i denne teksten"]
 "replace {x} with {words}" = ["(erstatt|erstatte|bytt|bytte|endre) {x} (med|til|mot) {words}"]
 "press enter" = ["trykk [på ](enter|entertasten|linjeskift)"]
@@ -235,6 +236,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Her er spillet ditt. Trykk mellomrom eller klikk for å spille. Si for eksempel «gjør stjernene raskere» for å endre det."
 "I can't take this back." = "Dette kan jeg ikke ta tilbake."
 "Should I save it under another name?" = "Skal jeg lagre det under et annet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruke?"
@@ -695,6 +697,10 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"The page and your words go to {}" = "Siden og ordene dine går til {}"
+"Nothing leaves this PC" = "Ingenting forlater denne PC-en"
+"Make a small game in a new folder and start it in your browser" = "Legge et lite spill i en ny mappe og starte det i nettleseren"
+"It is ready-made. Nothing leaves this PC." = "Det er allerede laget. Ingenting forlater denne PC-en."
 "Play {} on W in {}" = "Spille {} med W i {}"
 "Discard unsaved changes and restore the version on disk" = "Forkast endringer som ikke er lagret, og hent versjonen på disken"
 "Create {} beside {}" = "Lag {} ved siden av {}"
@@ -1405,6 +1411,8 @@ example = "For eksempel: {}. Eller spør hva jeg kan."
 easy = "Noe lett å begynne med: “{}”."
 
 [no.hello.try]
+"open Notepad" = "åpne Notepad"
+"make me a small game" = "lag et lite spill til meg"
 "open YouTube" = "åpne YouTube"
 "play the second video" = "spill den andre videoen"
 "search for lofi beats" = "søk etter lofi"

@@ -38,8 +38,9 @@ def _too_shallow(job, limit):
 
 class Hub:
     def __init__(self, adapters: Optional[Dict[str, Adapter]] = None):
-        self.apps = adapters or {n: get_adapter(n) for n in app_names()}
-        self._pool = ThreadPoolExecutor(2 * len(self.apps), thread_name_prefix="agents")
+        # Only without an argument are these the real programs of this PC. None at all stay none.
+        self.apps = {n: get_adapter(n) for n in app_names()} if adapters is None else adapters
+        self._pool = ThreadPoolExecutor(2 * len(self.apps) or 1, thread_name_prefix="agents")
         self._asking: dict = {}
         self._lock = Lock()
         self._late: WeakKeyDictionary = WeakKeyDictionary()

@@ -683,6 +683,7 @@ function Test-Health {              # shows what doctor.py says while it says it
     }
     $script:ok = $LASTEXITCODE      # 0 all there, 2 only a sign-in is missing
     if ($right) { Note "$right things are in order" }
+    $script:thinks = [bool]($said -match '^\s+FIX\s') -and -not ($said -match '^\s+FIX\s+(?!Signed in to |Brain, |Thinker, |Model server at |It has |Key in |\S.* accepts the key)\S')          # all that is missing is what thinks along, and TerpPilot starts without that
     $script:deaf = [bool]($said -match '^\s+NOTE\s+Microphone\s*$')
     try { [Console]::OutputEncoding = $was } catch {}
     foreach ($first in '^    Do this first, for: (.+)', '^\s+FIX\s+(?!Signed in to )(\S.*)') {          # it knows best what comes first: the line that failed first may only be a consequence
@@ -696,6 +697,12 @@ while ($true) {
     $gap = Test-Health
     Write-Host ''
     if ($ok -in 0, 2) { break }
+    if ($thinks -and $gap -and $newcomer -and -not $Yes) {          # nobody waits here for a server or a key: short commands need none, and the rest joins by itself, see offline.py
+        Warn $gap.what
+        Warn $gap.fix
+        Write-Host ''
+        break
+    }
     Write-Host '  Almost. This is what to do next:' -ForegroundColor Yellow
     $again = $gap.fix -match 'install\.cmd -Keep(?: -Gpu (on|off))?'
     $hear = if ($again) { $Matches[1] }
@@ -723,7 +730,7 @@ $voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts;
 $listens = $voice -ne 'none' -and $(try { [IO.File]::ReadAllText((Join-Path $Root 'data\settings.json')) | ConvertFrom-Json } catch {}).wake -eq $true         # you chose that it waits for its name between calls
 $first = "$(if ($listens) { 'say `"Hey Terp, open Notepad`". Or ' })press $(if ($voice -eq 'none' -or $deaf) { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open Notepad"
 Write-Host '  Ready.' -ForegroundColor Green
-$rest = if ($ok -eq 2) { 'That works before you sign in. For everything longer, click Sign in on the bar.' }
+$rest = if ($ok -eq 1) { 'That works already. For everything longer it needs the model named above, and looks for it by itself.' } elseif ($ok -eq 2) { 'That works before you sign in. For everything longer, click Sign in on the bar.' }
 $goes = $false
 if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themselves after this, so nobody is asked twice
     Write-Host "  When its small bar is at the bottom of your screen, $first" -ForegroundColor Green
