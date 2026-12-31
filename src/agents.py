@@ -994,7 +994,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     pull_turn, retry_eyes = 0, False            # a cancelled lookup cannot create another watch
     wording, draft, beginning, warmed = {}, None, None, -1e9       # nothing is being worked out for him, see write_out()
     AGAIN = .5                                  # seconds after his no in which he may already have said what should be different
-    choices = None                              # the threads behind the last "Which one?"
+    choices = asked_which = None                # the threads behind the last "Which one?", now and at the end of the last request
     LOOKS, AWAY = 8, 20                         # seconds between two looks for a closed chat; how many misses until he is told
     WATCHES, READS, HOLDS = 30, 12, 30          # seconds between two looks who waits for him; how long he has a question to himself that is in front of him; how long one waits for him to finish
 
@@ -2052,6 +2052,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return conv if time.time() - at < 120 else None
 
     def noted(self, goal, r):
+        if self.choices is self.asked_which:
+            self.choices = None                 # he asked for something else since
+        self.asked_which = self.choices
         steps = r.get("steps")
         if not steps or steps[-1].get("do") != "agent":
             self.other_report = time.time()

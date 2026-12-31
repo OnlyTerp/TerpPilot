@@ -65,6 +65,22 @@ class Files(unittest.TestCase):
         self.refused(r"There is: .*cart\.js", "read", "Documents/shop-page/card.js")
         self.assertEqual(self.cards, [])
 
+    def test_an_inaccessible_subfolder_does_not_hide_the_rest_of_documents(self):
+        blocked = self.docs / "Music"
+        blocked.mkdir()
+        (blocked / "song.txt").write_text("not visible", "utf-8")
+        iterdir = Path.iterdir
+        def entries(path):
+            if path == blocked:
+                raise PermissionError("Access is denied: Music")
+            yield from iterdir(path)
+        with unittest.mock.patch.object(Path, "iterdir", entries):
+            listed = self.do("list", "Documents")
+            self.assertIn("shop-page/cart.js (", listed)
+            self.assertNotIn("song.txt", listed)
+            self.assertNotIn("Access is denied", listed)
+            self.refused("Access is denied: Music", "list", "Documents/Music")
+
     def test_a_folder_left_out_on_the_way(self):
         """sys find says "notes.txt, in hopper", and hopper lies in Projects."""
         deep = self.docs / "Projects/hopper"
