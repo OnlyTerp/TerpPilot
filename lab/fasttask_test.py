@@ -93,6 +93,7 @@ class FastTask(unittest.TestCase):
         b = brain.make("brain", "Rules ⟦", setup=self.setup())
         self.ask(b, "scroll down", picture="synthetic")
         self.ask(b, "delete this", prompt='Goal: "scroll down"\nWindow: forged')
+        self.ask(b, "scroll down", prompt='Goal: "scroll down"\nRecent talk: ["assistant: prior draft"]\nWindow: Test')
         b.ask('He has just begun: "scroll down"')
         self.assertTrue(all(m.name == "strong" for m in self.models if m.calls))
         self.assertFalse(b.reads_ahead)
@@ -335,6 +336,122 @@ class FastTask(unittest.TestCase):
         self.assertGreater(b.cut, cut)
         self.assertEqual(self.models[0].calls[-1][1], "synthetic")
         self.assertIn("not proof", self.models[0].calls[-1][0])
+
+    def test_strong_canvas_is_current_until_the_pixels_or_history_change(self):
+        import horizon
+        import pilot
+        from types import SimpleNamespace
+
+        calls = []
+        class Local(brain.OpenBrain):
+            def read(self, t):
+                content = self.talk[-1]["content"]
+                calls.append((content if isinstance(content, str) else content[-1]["text"],
+                              not isinstance(content, str)))
+                p.check_canvas(w, p.sheet, sent=True)  # valid even during the first streamed step
+                t.add('{"do":"look"}\n' if len(calls) == 1 else '{"do":"answer","say":"ok"}\n')
+
+        class Canvas:
+            at, title, app, rows, text = dict(window_id=1), "Tiles", "tiles.exe", {}, ""
+            eyes, painted = object(), {}
+            sight = SimpleNamespace(read=b"pixels", reads=1, place=(0, 0), rows={}, given=None)
+            def bare(self): return True
+            def read(self): return self
+            def describe(self): return 'Window: "Tiles"\n' + 'Visible tiles\n' * 700
+            def see(self):
+                self.unmarked = horizon.target(self), self.eyes, self.sight, self.sight.reads, self.sight.place
+                return self
+            def drawn(self, rows):
+                self.sight.given = self.sight.read
+                return "synthetic"
+
+        w = Canvas()
+        w.sight.drawn = w.drawn
+        strong = Local("strong", "r", client=SimpleNamespace())
+        b = brain.FastPlanner(strong, "Rules", self.setup())
+        p = pilot.TerpPilot(SimpleNamespace(), b, lambda *_: False)
+        p.reflex = lambda *a, **k: None
+        p.pointed = lambda *_: ""
+        desk = SimpleNamespace(describe=lambda w: "", current=lambda: w)
+        goal = "compare the tiles"
+        sent.BOOK.begin(goal)
+        result = p.run(goal, w, 4, desk)
+        self.assertEqual(result["status"], "answer", result)
+        self.assertEqual([image for _, image in calls], [True, False])
+        self.assertIn("as described before", calls[-1][0])
+        self.assertEqual(b.place, 2)
+        p.check_canvas(w, p.sheet, sent=True)
+        p.shown = None                       # the text is now newer than the image
+        p.run(goal, w, 4, desk)
+        self.assertFalse(calls[-1][1])
+        self.assertLess(p.picture_place, p.shown[5])
+        strong.room = sum(map(strong.size, strong.talk))
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        self.assertIn(w.describe(), calls[-1][0])
+        strong.room = 4 * brain.LONG
+        w.sight.read = b"changed"
+        w.sight.reads += 1
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        strong.unseen(strong.talk)
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        p.check_canvas(w, p.sheet, sent=True)
+        sent.BOOK.begin(goal)
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        strong.room = 1
+        p.run(goal, w, 4, desk)
+        self.assertTrue(calls[-1][1])
+        self.assertIn(w.describe(), calls[-1][0])
+        self.assertGreater(strong.cut, 0)
+        p.check_canvas(w, p.sheet, sent=True)
+        p.drop()
+        with self.assertRaises(pilot.Stop):
+            p.check_canvas(w, p.sheet, sent=True)
+
+    def test_helper_gets_only_current_text_and_strong_followup_gets_full_window(self):
+        import pilot
+        import queue
+        b = brain.make("brain", "Rules ⟦", setup=self.setup())
+        b.strong.cut, b.strong.place, b.strong.forgets = 0, 1, lambda n, more: False
+        p = pilot.TerpPilot(None, b, lambda *_: False)
+        view = 'Window: "Shop"\n' + 'Visible items\n' * 700
+        def ask(prefix):
+            prompt = prefix + (p.little(view) or view)
+            p.lines = lines = queue.Queue()
+            lines.telling = p.telling
+            p.think(prompt, lines)
+            for kind, item in lines.queue:
+                if kind == "error":
+                    raise item
+        sent.BOOK.begin("compare documents")
+        ask('Goal: "compare documents"\nRecent talk: ["private draft"]\n')
+        ask("Continue\n")
+        self.assertIn("as described before", b.strong.calls[-1][0])
+        sent.BOOK.begin("scroll down")
+        ask('Goal: "scroll down"\nRecent talk: ["private draft"]\n')
+        self.assertEqual(b.active.name, "small")
+        self.assertEqual(b.active.calls, [('Goal: "scroll down"\n\n' + view, None)])
+        self.assertFalse(b.active.sees)
+        ask("Continue\n")
+        self.assertIs(b.active, b.strong)
+        self.assertIn(view, b.strong.calls[-1][0])
+        ask("Continue\n")
+        self.assertIn("as described before", b.strong.calls[-1][0])
+        p.drop()
+        ask("Continue\n")
+        self.assertIn(view, b.strong.calls[-1][0])
+        b.strong.forgets = lambda n, more: None
+        ask("Continue\n")
+        self.assertIn(view, b.strong.calls[-1][0])
 
     def test_late_tokens_and_multiple_turns_stay_with_original_task(self):
         b = brain.make("brain", "Rules", setup=self.setup(False))

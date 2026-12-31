@@ -140,6 +140,33 @@ l, w, b = planner(answers); l.run("one", w, 4, desk); b.cut = 1; l.run("two", w,
 class Little(brain.OpenBrain):
     """A model at home with room for two of these windows. What it is asked goes nowhere; it is written down what it still knew by then."""
     def read(self, t): self.knew.append(([m["content"] for m in self.talk if m["role"] == "user"], self.w.describe())); t.add('{"do":"answer","say":"%s"}\n' % ("ok " * self.wordy))
+
+def fast_windows():
+    """Fast mode can refer back only within one live request on the strong model."""
+    from unittest.mock import patch
+    l, w, _ = planner(answers)
+    strong = Little("m", "r", client=Fake())
+    strong.knew, strong.w, strong.wordy = [], w, 1
+    l.brain = brain.FastPlanner(strong, "r", {})
+    goal = "compare these orders"
+    with patch.object(sent, "BOOK", sent.Book()):
+        sent.BOOK.begin(goal)
+        l.run(goal, w, 4, desk)
+        l.run(goal, w, 4, desk)
+        w.lines[20] = '[18] hyperlink "Changed"'
+        l.run(goal, w, 4, desk)
+        sent.BOOK.begin(goal)                   # same wording, another request
+        l.run(goal, w, 4, desk)
+        strong.room = 1                        # this question removes even the last full window
+        l.run(goal, w, 4, desk)
+    known, kinds = Knows(), []
+    for questions, window in strong.knew:
+        kinds.append(known.hears(questions[-1]))
+        if known.text != window: kinds.append("WRONG")
+    check("fast planning reuses only the same task's retained strong window",
+          kinds == ["whole", "same", "changes", "whole", "whole"] and strong.cut, (kinds, strong.cut))
+fast_windows()
+
 l, w, b = planner(answers, Big(50)); l.brain = b = Little("m", "r", context=2000, client=Fake()); b.knew, b.w, b.wordy = [], w, 1
 b.ask("old " * 1100); l.run("one", w, 4, desk); w.lines[8] = '[6] hyperlink "Changed"'; l.run("two", w, 4, desk)
 known = Knows(); kinds = [known.hears(x) for x in b.knew[-1][0]]

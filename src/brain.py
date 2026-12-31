@@ -1294,6 +1294,11 @@ class OpenBrain(Web):
             number -= 1
         return number < self.cut
 
+    def has_picture(self, number):
+        """A routed request can lose its picture without losing the question."""
+        i = 1 + 2 * (number - self.cut)
+        return 0 < i < len(self.talk) and not isinstance(self.talk[i]["content"], str)
+
     def ask(self, text, on_text=None, picture=None):
         if picture and not self.sees:
             text, picture = text + sent.NO_PICTURE, None
@@ -1611,12 +1616,13 @@ class HelperFailed(line.NoReplay):
 class FastPlanner:
     """Opt-in first steps on the configured helper; no hedging or failure fallback.
 
-    Each helper request is fresh. Increasing cut forces the planner to describe
-    the whole window next time, rather than sharing another model's deltas.
-    The strong conversation never goes to the helper.
+    Only a continuation of the same task on the strong planner can refer to
+    an earlier observation. Each helper gets a new conversation and a full view.
     """
     short, slow, careful, reads_ahead = False, False, True, False
-    place, hurry = None, ""
+    hurry = ""
+    cut = property(lambda self: (self.turn, getattr(self.strong, "cut", None), self.task))
+    place = property(lambda self: getattr(self.strong, "place", None))
     sees = property(lambda self: self.strong.sees)
     home = property(lambda self: self.strong.home)
     dropped = property(lambda self: self.cancel.is_set() or getattr(self.active, "dropped", False))
@@ -1624,12 +1630,22 @@ class FastPlanner:
     def __init__(self, strong, system, setup):
         self.strong = self.active = strong
         self.system, self.setup = system, setup
-        self.cut, self.previous, self.task = 0, "", None
+        self.turn, self.previous, self.task = 0, "", None
         self._lock = threading.Lock()
         self.cancel = threading.Event()
 
     def __getattr__(self, name):
         return getattr(self.active, name)
+
+    @staticmethod
+    def _active_task():
+        """Assumes sent.BOOK.lock is already held."""
+        return sent.BOOK.list[-1] if sent.BOOK.list and not sent.BOOK.list[-1].over else None
+
+    @staticmethod
+    def current():
+        with sent.BOOK.lock:
+            return FastPlanner._active_task()
 
     @staticmethod
     def _current(task, cancel):
@@ -1638,9 +1654,35 @@ class FastPlanner:
             cancel.set()
         return not cancel.is_set()
 
-    def ask(self, text, on_text=None, picture=None):
+    def _next_cut(self, task, dropped=False):
+        """The strong conversation a picture or a delta would go to. A fresh
+        helper can get neither, and the turn after a helper starts afresh."""
+        turn, cut, last = self.cut
+        if (task is None or task is not last or self.active is not self.strong or dropped
+                or self.dropped or cut is None or self.place is None or not callable(getattr(self.strong, "forgets", None))):
+            turn += 1
+        return turn, cut, task
+
+    def next_cut(self, dropped=False):
+        return self._next_cut(self.current(), dropped)
+
+    def forgets(self, number, more):
+        forgets = getattr(self.strong, "forgets", None)
+        return not callable(forgets) or forgets(number, more) is not False
+
+    def has_picture(self, cut, number):
+        if (self.active is not self.strong or self.dropped or self.task is not self.current()
+                or cut[0] != self.turn or cut[2] is not self.task):
+            return False
+        if isinstance(self.strong, OpenBrain):
+            # Older questions may have gone while this one was appended.
+            return number is not None and self.strong.has_picture(number)
+        return cut == self.cut
+
+    def ask(self, text, on_text=None, picture=None, *, observation=None):
         # Reserve the token before waiting for the receipt. Stop never waits for that lock.
         with self._lock:
+            dropped = self.dropped
             self.cancel.set()                   # a late answer keeps its own cancelled token
             self.cancel = cancel = threading.Event()
             previous, self.previous = self.previous, ""
@@ -1648,13 +1690,14 @@ class FastPlanner:
         with sent.BOOK.lock, self._lock:
             if cancel.is_set():
                 return Timed(None).done()
-            task = sent.BOOK.list[-1] if sent.BOOK.list and not sent.BOOK.list[-1].over else None
+            task = self._active_task()
+            self.turn, _, task = self._next_cut(task, dropped)
             goal = task.goal if task else ""
             origin, old = self.task, self.active
             self.task, self.active = task, self.strong
-            self.cut += 1
         simple = (task is not origin and not picture and EASY.fullmatch(goal.strip().rstrip("."))
                   and text.startswith("Goal: " + json.dumps(goal, ensure_ascii=False))
+                  and (observation is not None or "\nRecent talk:" not in text)
                   and not any(mark in text for mark in ("as described before", "Steps that already ran", "\nProblem:", "\n+ ", "\n- ")))
         if old is not self.strong:
             old.close()
@@ -1671,6 +1714,10 @@ class FastPlanner:
             return self.strong.ask(text, on_text, picture)
 
         try:
+            if observation is not None:
+                # The ordinary prompt can also contain recent talk and an earlier
+                # reply. Only the current goal and window belong to this helper.
+                text = "Goal: " + json.dumps(goal, ensure_ascii=False) + "\n\n" + observation
             m = dict(self.setup["helper"], effort="none", sees=False)
             # extra_body can override reasoning_effort in OpenAI-compatible SDKs.
             m["extra"] = {**m.get("extra", {}), "reasoning_effort": "none",
@@ -1734,7 +1781,8 @@ class FastPlanner:
             return self.active
 
     def drop(self):
-        return self._discard().drop()
+        self._discard().drop()
+        return False        # even a client that keeps the text can discard its image
 
     def warm(self, ask=None):
         self.strong.warm(ask) if ask else self.strong.warm()
