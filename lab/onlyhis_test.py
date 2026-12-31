@@ -161,6 +161,46 @@ if "pieces" in sys.argv or len(sys.argv) == 1:
     s.terppilot.provisional = None
     s.went_on(s.going, dict(do="open", app="notepad"))
     check("the first step can still be taken back during the correction window", s.terppilot.provisional is not None)
+    for alone in (True, False):
+        text = "Send the draft and set a timer for ten minutes."
+        s = session(alone)
+        says(s, HE, text, like=.38)
+        if not alone: deliver(s, text)
+        says(s, SHE, "Yes.")
+        says(s, HE, "Yes.", like=.38)
+        check(f"only his yes may release the waiting order: {alone=}", not orders(s, .1) and len(s.told) == 1)
+        says(s, HE, "Don't send it!")
+        says(s, HE, "Yes.")
+        check("his yes reaches the queue", until(lambda: not s.jobs.empty()))
+        if not s.jobs.empty():
+            _, _, talk, _ = s.jobs.queue[0]
+            b = s.terppilot.bars
+            b.new_order(talk.replay, text)
+            b.new_order(talk.replay, "Send the draft", part=True)
+            b.told()
+            try: b.let_out({"send"}, "send", 1)
+            except bars.Said: blocked = True
+            else: blocked = False
+            check("the veto survives replay, but does not take the timer out", blocked and not b.off("set a timer for ten minutes."))
+        says(s, HE, "Yes.")
+        check(f"just the held order, once: {alone=}", orders(s, .3) == [text])
+        s = session(alone)
+        says(s, HE, text, like=.38)
+        if not alone: deliver(s, text)
+        s.active = "Edit the report"
+        says(s, SHE, "Stop.")
+        check("stop drops everything held", not s.onlyhis.waiting and s.terppilot.halted)
+        s.active = None
+        says(s, HE, "Yes.")
+        check("a late yes cannot replay it or become another job", not orders(s, .3))
+        s = session(alone)
+        says(s, HE, text, like=.38)
+        if not alone: deliver(s, text)
+        says(s, HE, "No.")
+        if not alone: deliver(s, "No.")
+        says(s, HE, "Open the calculator.")
+        if not alone: deliver(s, "Open the calculator.")
+        check("his no belongs to the question, not his next order", orders(s, .5) == ["Open the calculator."])
     if "pieces" in sys.argv:
         print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))
 
@@ -169,11 +209,11 @@ if "stops" in sys.argv:
     def runs(s):
         s.active = "Write the report"; s.stops, s.holds = [], []; s.stop = lambda *a, **k: s.stops.append(1) or setattr(s, "active", None); s.terppilot.hold = lambda *a, **k: s.holds.append(1) or True; s.terppilot.release = lambda *a: None; s.terppilot.halted = False; return s
     s = runs(session()); says(s, HE, "Stop.", .5); check("his stop ends it at once", s.stops)
-    s = runs(session()); says(s, SHE, "Stop.", .5); check("hers holds it, and he is asked", not s.stops and s.holds and s.told == ["Was that you? Say Hey Terp, stop."], (s.stops, s.told)); says(s, HE, "Hey Terp, stop."); check("  with his phrase in front it ends at once", s.stops)
+    s = runs(session()); says(s, SHE, "Stop.", .5); check("hers ends it without a second request", s.stops == [1] and not s.holds and not s.told, (s.stops, s.told))
     for text in ("Stop.", "Stop the job.", "Stop it right now."):
-        s = runs(session()); says(s, HE, text, .8, like=.05); first = bool(s.stops); time.sleep(1.2); says(s, HE, text, .8, like=.05); check(f"hoarse, he sounds like somebody else: held, and the second one ends it: {text}", not first and s.holds and s.stops, (first, s.stops))
+        s = runs(session()); says(s, HE, text, .8, like=.05); check(f"hoarse, he sounds like somebody else: the first stop counts: {text}", s.stops == [1] and not s.holds, (s.holds, s.stops))
     s = runs(session()); says(s, HE, "Stop.", .5, like=.45); check("a bare stop is short, and nearly his is enough", s.stops)
-    s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("a stop that is not surely his is never dropped: held, and asked", not s.stops and s.holds and s.told); time.sleep(1); says(s, HE, "Stop the job.", .9, like=.38); check("  a second one ends it", s.stops)
+    s = runs(session()); says(s, HE, "Stop the job.", .9, like=.38); check("an uncertain stop ends it immediately", s.stops == [1] and not s.holds and not s.told)
     s = runs(session()); says(s, SHE, "No, leave it, I'll do it later."); check('"No, leave it" to somebody else ends nothing', not s.stops)
 
     def job():
@@ -203,7 +243,7 @@ if "stops" in sys.argv:
         s.terppilot.bars.told(); check(f"six seconds of silence behind {text!r} at {like}{', over a video' if plays else ''}: it stays out", s.stops or out(s) == kinds, (out(s), s.stops))
     s = barred("Don't send it!", .05); line = [m["text"] for m in s.pushed if m["t"] == "note"]; out(s); out(s); check("  one line says what was left out", sum("Sending was left out" in m.get("text", "") for m in s.pushed) == 1, s.pushed)
     says(s, HE, "Now send it.", like=.38); check("  nobody lifts it who is not surely he", out(s) == ["send"]); says(s, SHE, "Go on."); check("  nor she", out(s) == ["send"]); says(s, HE, "Now send it."); check("  he does", out(s) == [], out(s))
-    s = barred("Stop the job.", .05); says(s, HE, "Hey Terp, go on."); check("  or with his phrase", out(s) == [] and not s._stop_doubt, out(s)); s = barred("Stop the job.", .05); until(lambda: s.asks); s.onlyhis.goes_on(); check("  or with a click, for which there is a card", out(s) == [] and s.asks and s.asks[0][2]["press"], s.asks)
+    s = barred("Don't send it!", .05); says(s, HE, "Hey Terp, go on."); check("  or with his phrase", out(s) == [] and not s._stop_doubt, out(s)); s = barred("Don't send it!", .05); until(lambda: s.asks); s.onlyhis.goes_on(); check("  or with a click, for which there is a card", out(s) == [] and s.asks and s.asks[0][2]["press"], s.asks)
     s = barred("No, leave it, I'll do it later.", .05); check("  but talk that only sounds like it bars nothing for good", out(s) == [], out(s))
     s = job(); says(s, SHE, "Set a timer for ten minutes."); check("  an order of somebody else holds nothing", not s.holds and orders(s) == [])
     print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))
@@ -248,12 +288,12 @@ if "unheard" in sys.argv:
 s = session(); says(s, HE, "Set a timer for ten minutes."); check("his order is done", orders(s) == ["Set a timer for ten minutes."])
 s = session(); says(s, SHE, "Dinner is at seven, call your mother."); says(s, SHE, "What time is your appointment tomorrow?"); check("somebody else's is not, and nobody is asked", orders(s) == [] and not s.told, s.told)
 says(s, HE, "What time is it?"); check("  and his next one is", orders(s) == ["What time is it?"])
-s = session(); says(s, HE, "Set a timer for ten minutes.", like=.38); check("not surely his: it waits, and he is asked once, in one sentence", orders(s) == [] and s.told == ["Was that you? Say Hey Terp, and I do it."], s.told); check("  a click lets it through as well", s.asks and s.asks[0][2]["press"])
+s = session(); says(s, HE, "Set a timer for ten minutes.", like=.38); check("not surely his: it waits, and he is asked once", orders(s) == [] and len(s.told) == 1 and "yes" in s.told[0], s.told); check("  a click lets it through as well", s.asks and s.asks[0][2]["press"])
 says(s, HE, "Hey Terp.", .6); check("  his phrase lets it through", orders(s) == ["Set a timer for ten minutes."])
-says(s, HE, "Delete the last paragraph.", like=.38); check("  the next one waits too, and he is not told aloud again", orders(s, 1.5) == [] and len(s.told) == 1); says(s, HE, "Hey Terp, what time is it?", like=.38); got = orders(s); check("  with his phrase in front it is done at once, and what waited is not", len(got) == 1 and got[0].lower().endswith("what time is it?"), got)
-s = session(); says(s, HE, "Open the browser.", like=.38); check("not surely his, and it only opens something: as before", orders(s) == ["Open the browser."] and not s.told)
+says(s, HE, "Delete the last paragraph.", like=.38); check("  the next one waits too, and he is not told aloud again", orders(s, 1.5) == [] and len(s.told) == 1); says(s, HE, "Hey Terp, what time is it?"); got = orders(s); check("  a new request in his voice replaces the old one", len(got) == 1 and got[0].lower().endswith("what time is it?"), got)
+s = session(); says(s, HE, "Open the browser.", like=.38); check("even opening something waits for his yes", not orders(s, .3) and s.onlyhis.waiting and len(s.told) == 1)
 s = session(); s.yes = True; says(s, HE, "Set a timer for ten minutes.", like=.38); check("he clicks: done", orders(s) == ["Set a timer for ten minutes."])
-s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = orders(s); check("with the phrase in front it counts whoever says it, and nothing is learned from her", len(got) == 1 and s.onlyhis.voices.says((by(SHE), 2.0)) == "other", got)
+s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = orders(s); check("the phrase alone gives her no orders and nothing is learned from her", not got and s.onlyhis.voices.says((by(SHE), 2.0)) == "other", got)
 
 s = session(); says(s, HE, "What time is it?"); orders(s, 1.5); s.turn_here("Delete the last paragraph.", P() - 1, P()); check("a phrase of which nobody said whose it was waits as well", orders(s) == [] and s.told, s.told)
 
@@ -317,7 +357,7 @@ def behind(who, plays, *, follows=False):
     hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
     try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran
     finally: hisvoice.place = real
-check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  his own words behind it are one, and with nothing playing anybody's", behind(HE, True) and behind(SHE, False))
+check("a video talks on behind his phrase: no request", behind(SHE, True) == []); check("  only his own words count even with nothing playing", behind(HE, True) and not behind(SHE, False) and behind(HE, False))
 check("the next phrase does not inherit Hey Terp", not behind(SHE, False, follows=True) and behind(HE, False, follows=True))
 
 # ---- the network itself

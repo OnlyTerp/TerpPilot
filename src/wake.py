@@ -908,12 +908,12 @@ class Wake:
         text = addressed.plain(text)
         only = getattr(s, "onlyhis", None)      # a stand-in has none
         follow = self.mode == "said" and not self.lead_in and self.caller
-        if only and only.on and follow and at > self.hung_up and not s.played(text, began, at):
-            # The start phrase belonged to the previous request. Check the next piece before recall, addressed.follows or adds_behind can join it.
-            sound = np.concatenate(self.sounded) if self.sounded else np.empty(0, np.float32)
+        if only and only.on and (follow or self.mode == "said" and only.voices.known()) and at > self.hung_up and not words.is_stop(text) and not s.played(text, began, at):
+            # Neither the wake phrase nor the previous request identifies the person saying these words.
+            sound = np.concatenate(self.sounded[self.lead_in:]) if self.sounded[self.lead_in:] else np.empty(0, np.float32)
             m = only.heard(sound, text, began, at - self.quiet * FRAME / RATE, True)
             only.woke = m.who
-            if m.who != "his" and not words.is_stop(text):
+            if m.who != "his":
                 if onlyhis.brakes(text):
                     s.bar(text, began)
                 if only.holds_pieces(text, [m]):
@@ -958,13 +958,14 @@ class Wake:
         text = rest or text
         said = self.mode == "said" and (began, ended)
         plays = began - getattr(getattr(s, "speakers", None), "sounding", -1e9) < 2
-        if only and not follow:
+        if only and not follow and not (only.on and only.voices.known()):
             only.woke = ""
-        if only and not follow and said and self.sounded[self.lead_in:] and self.caller:
+        if only and not follow and said and self.sounded[self.lead_in:] and self.caller and not words.is_stop(text):
             if plays and not onlyhis.one_voice(np.concatenate(self.caller), np.concatenate(self.sounded[self.lead_in:])):
                 s.log("lost", why="another voice than the one that said the phrase, and this PC plays something")
                 return False
-            threading.Thread(target=only.by_phrase, args=(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began), only.on and only.hands()), daemon=True).start()        # his request does not wait for that
+            if only.on and not only.voices.known():
+                threading.Thread(target=only.by_phrase, args=(np.concatenate(self.caller if plays else self.sounded), plays or s.whose.aside(text, began), only.hands()), daemon=True).start()
         if said and self.sounded:               # he may go on, and then all of it is read again as one
             s.ears.keep(np.concatenate(self.sounded), began, ended)
             if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about

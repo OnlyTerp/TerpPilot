@@ -113,10 +113,10 @@ class Bars:
         self.since, self.goal = 0.0, ""     # when the order at work began, and its words then
         self.fresh = lambda: ()             # what he has said this moment and nobody has looked at yet: that takes a few thousandths of a second, and a step can be just as fast
         self.passing = set(), None          # the step that was let out last: its kinds, and whether it is about something that he took back
-        self.at_part, self.held = "", set()     # the part whose step passed here last, and those of which something was held
+        self.at_part, self.skipped = "", set()  # the part whose step passed here last, and those of which something was held
 
-    def forbid(self, kinds, wants, said, began, held=False):
-        """"Don't save it": from now on no step of that kind is let through. Gives those it comes too late for. held: nobody knows for certain who said it, so only he can lift it, and silence does not."""
+    def hears(self, said, began, kinds=frozenset(), wants=frozenset(), firm=False, bound=None):
+        """Record his words once, in the scope of the part that was running when he said them."""
         with self.lock:
             self.heard.append((began, set(kinds), set(wants), said, firm, self.at_part if bound is None else bound))
 
@@ -160,32 +160,36 @@ class Bars:
         self.at_part = mine[0] if len(mine) == 1 else ""
         for said in self.reading():
             if (back := takeback.read(said)) and any(back.hits(p, self.at_part) for p in mine):
-                self.held.update(p for p in mine if back.hits(p, self.at_part))
+                self.skipped.update(p for p in mine if back.hits(p, self.at_part))
                 return said
         if not self.heard:
             return ""
         for part in mine:
             if said := self.off(part):
-                self.held.add(part)
+                self.skipped.add(part)
                 return said
         return ""
 
-    def forbid(self, kinds, wants, said, began, firm=False):
-        """"Don't save it": from now on no step of that kind is let through. Gives those it comes too late for. firm: only one part of the order deletes, so that one is meant for good."""
+    def apply(self, began, kinds, wants, said, firm):
+        for kind in wants - kinds:
+            if kind in self.said and began > self.said[kind][0]:
+                del self.said[kind]
+                self.held.pop(kind, None)
+                self.unbarred[kind] = began, ""
+        for kind in kinds:
+            at, words_then = self.unbarred.get(kind, (-1e9, ""))
+            if began <= at or words_then == words.clean(said) and began - at < 5:
+                continue                        # the slower listener writes down what is settled by now
+            self.said[kind] = began, said, kind == "delete" and not firm or kind in wants
+
+    def forbid(self, kinds, wants, said, began, firm=False, *, held=False):
+        """firm: the only deletion in a longer order. held: the speaker was uncertain, so only a sure release counts."""
         with self.lock:
             if kinds or wants:
                 self.hears(said, began, kinds, wants, firm)
-            for kind in wants - kinds:
-                if kind in self.said and began > self.said[kind][0]:
-                    del self.said[kind]
-                    self.held.pop(kind, None)
-                    self.unbarred[kind] = began, ""
-            for kind in kinds:
-                at, words_then = self.unbarred.get(kind, (-1e9, ""))
-                if began <= at or words_then == words.clean(said) and began - at < 5:
-                    continue                    # the slower listener writes down what is settled by now
-                self.said[kind] = began, said, kind == "delete" or kind in wants
-                if held:
+                self.apply(began, kinds, wants, said, firm)
+            if held:
+                for kind in kinds & self.said.keys():
                     self.held.setdefault(kind, False)
             late = [d for d in [*self.gone_out, *([self.leaving] if self.leaving else [])] if d.kinds & kinds and not d.told] if kinds else []
             for d in late:
@@ -203,10 +207,19 @@ class Bars:
         """A new request. What he said about the one before does not hold for it, only what he said since it began.
         part: it is the next part of an order that began then. others: an order of several parts waits for this one to end, and what he said about that is still needed."""
         with self.lock:
-            since = began or time.perf_counter()
-            self.said = {k: b for k, b in self.said.items() if b[0] > since}
+            self.passing = set(), None
+            self.since, self.goal, self.at_part = began or time.perf_counter(), str(goal or ""), goal if part else ""
+            self.said = {}
+            self.unbarred = {k: v for k, v in self.unbarred.items() if v[0] > self.since}
+            for at, kinds, wants, said, firm, _ in sorted(self.heard, key=lambda x: x[0]):
+                if at > self.since:
+                    self.apply(at, kinds, wants, said, firm)
             self.held = {k: h for k, h in self.held.items() if k in self.said}
-            self.gone_out = []
+            if not (part or others):
+                self.heard = [x for x in self.heard if x[0] > self.since]
+                self.skipped.clear()
+            if not part:
+                self.gone_out = []
 
     def free(self):
         """He said surely that it may go on, or clicked."""
@@ -230,12 +243,17 @@ class Bars:
                 d.told = True
         return late
 
-    def heed(self, kinds):
-        if bar := self.barred(kinds):
-            for kind in [k for k in kinds if self.held.get(k) is False]:
-                self.held[kind] = True
-                self.tell and self.tell(kind)
-            raise Said(f"not done: he has just said {json.dumps(bar[1][:80], ensure_ascii=False)}. Leave that out, also by any other way, and go on with the rest of his request")
+    def heed(self, kinds, holds=None):
+        """At the press, check the kind, the named part and words that are still being read."""
+        bar = self.barred(kinds) or kinds and next(((0, x) for x in self.reading() if words.forbids(x)[0] & set(kinds)), None)
+        if said := bar[1] if bar else holds and holds():
+            if self.at_part:
+                self.skipped.add(self.at_part)
+            for kind in kinds:
+                if self.held.get(kind) is False:
+                    self.held[kind] = True
+                    self.tell and self.tell(kind)
+            raise Said(f"not done: he has just said {json.dumps(said[:80], ensure_ascii=False)}. Leave that out, also by any other way, and go on with the rest of his request")
 
     def again(self):
         """The same look once more, right before the thing itself, where a step takes a while from being let out to that: see door.before_effect. He may have said it since."""

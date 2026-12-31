@@ -218,11 +218,6 @@ class Voices:
             best = [(g.like(got) - g.limit, g.gap) for g in groups]
             return "his" if max(best)[0] >= 0 else "other" if all(far < -gap for far, gap in best) else "unsure"
 
-    def nearly(self, got):
-        """For half a second of voice. A bare "Stop." is too short to be surely anybody's: of his, one in three was not. With this it is 2 to 6 in 100, and 3 to 5 in 100 of the others' get through."""
-        with self.guard:
-            return bool(got) and max((g.like(got) - g.limit for g in self.looks("")), default=-1) > -.12
-
     def far(self, got):
         """More like somebody else than like him, though not surely so."""
         with self.guard:

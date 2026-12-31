@@ -520,7 +520,7 @@ class Runs:
                         self.target.bound = after_condition(self.target.bound)
                     elif cue and cue.get("did"):
                         windows[at] = Branch(self.target.entry, self.target.bound)
-                if kept and not cue and on() and r.get("status") != "stopped" and not r.get("lost_target") and (ask in kept.held or r.get("left_out")):         # he took it back while it was at work, and the act itself was held
+                if kept and not cue and on() and r.get("status") != "stopped" and not r.get("lost_target") and (ask in kept.skipped or r.get("left_out")):         # he took it back while it was at work, and the act itself was held
                     course.mark(run, at, "skipped")
                     continue
                 if not on() and r.get("status") in FINE:        # it was through before he said stop, so it is not done again

@@ -3643,6 +3643,26 @@ def stream_buttons_need_a_yes():
 
 TESTS += (stream_buttons_need_a_yes,)
 TESTS += (names_are_not_a_payment,)
+
+def a_yes_for_the_speaker_is_not_a_yes_to_send():
+    import hisvoice, onlyhis
+    from whose import Whose
+    s = fresh()
+    s.whose = Whose(s.mixed)
+    s.onlyhis = s.whose.only = onlyhis.OnlyHis(s, hisvoice.Voices())
+    s.wanted = lambda *a, **k: None
+    s.speak = s.told.append
+    now, text = time.perf_counter(), "Send the draft."
+    s.onlyhis.asks(text, "unsure", [onlyhis.Moment(now - 1, now, text, None, "unsure")])
+    s.pending = dict(what='Press "Send"', done=threading.Event(), yes=False)
+    answer = onlyhis.Moment(now, now + .5, "Yes.", None, "his")
+    try:
+        return s.onlyhis.reply("Yes.", answer) and s.onlyhis.waiting.text == text and not s.pending["done"].is_set() and s.jobs.empty()
+    finally:
+        s.onlyhis.lets_go()
+
+
+TESTS += (a_yes_for_the_speaker_is_not_a_yes_to_send,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

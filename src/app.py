@@ -2704,6 +2704,8 @@ class Session:
             return
         capture = capture or self.voice_capture()
         now, (earlier, until) = time.perf_counter(), self.piece
+        if self.voice_stop(text, ended):
+            return
         if self.state != "live" or self.played(text, began, ended) or cut != self.speech_cut or self.doubtful(text, began, ended):
             return
         if self.practised(text, began, ended):
@@ -3269,12 +3271,23 @@ class Session:
                        and not head.waits and head.text is None and not head.begun and not head.added
                        for epoch, goal, _, head in self.jobs.queue)
 
+    def voice_stop(self, text, ended):
+        """Do not wait for speaker verification or let the second listener stop the replacement."""
+        if not self.onlyhis.on or self.state != "live" or self.mode in ("dictate", "hold") or self.practising or not words.is_stop(text):
+            return False
+        if self.off[0] < ended:
+            self.stop(said=text)
+            self.put_off = words.clean(text)
+        return True
+
     def takes_turn(self, text, began, ended, *, capture=None):
         """Says whether these words go on to the brain, or are part of what does."""
         cut = self.speech_cut
         if capture is not None and not self.current_phrase(capture):
             return True                         # do not resume speech or drop the new call's head
         capture = capture or self.voice_capture()
+        if self.voice_stop(text, ended):
+            return True
         heard, perhaps = getattr(self.ears, "perhaps", ("", ""))
         perhaps = perhaps if text == heard and not (self.mode or self.pending or self.quoting(began) or self.choosing()) else ""       # it sounded like "Hey OMP"
         if self.state != "live" or self.played(text, began, ended) or self.doubtful(perhaps or text, began, ended):
@@ -3850,8 +3863,8 @@ class Session:
         talk.origin = self.spoken_at
         return talk
 
-    def deliver_turn(self, text, ended, epoch, cut, head, *, confirmed=False):
-        if not confirmed and self.onlyhis.holds(text, self.onset, ended):
+    def deliver_turn(self, text, ended, epoch, cut, head, *, replay=None):
+        if not replay and self.onlyhis.holds(text, self.onset, ended):
             return head and head.over(None)
         maybe, self.address_maybe = self.address_maybe, None
         if self.alone and maybe and addressed.parts(text)[0] == addressed.parts(maybe[0])[0]:
@@ -3867,7 +3880,8 @@ class Session:
         if say := self.onlyhis.asked(text):
             head and head.over(None)
             return self.speak(say)
-        text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
+        if not replay:
+            text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
         self.push(t="heard", text=text, final=True)
         self.log("heard", text=text)
         self.recent = (self.recent + [("user", text)])[-8:]
@@ -3951,10 +3965,11 @@ class Session:
         self.going = on
         talk = self.recent[-8:]
         local = addressed.candidate(self, text)
-        if local:
+        if local or replay:
             # Recognition and the queue can both outlast the question he answered.
             talk = self._VoiceHistory(talk)
             talk.entered = int(ended * 1_000_000_000)
+            talk.replay = replay and replay.began
         self.jobs.put((epoch, text, self.voice_history(talk), "local-final" if local else None))
 
     def ends(self, text):
@@ -4321,12 +4336,13 @@ class Session:
         kinds, wants, _ = words.forbids(text)
         if preview and wants:
             wants &= kinds                      # "now send it" can still become "now send it?"
-        if wants and self.terppilot.bars.held and not self.onlyhis.surely(text, began, who):
-            wants = set()
-        if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
-                or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
+        if (not (kinds or wants or not preview and (takeback.read(text) or self.terppilot.bars.heard))
+                or self.mode in ("dictate", "hold") or not self.order_runs() or self.terppilot.halted
+                or self.far() or self.quoting(began) or addressed.mentions(text)):
             return
         parts, bars = self.parts_now(), self.terppilot.bars
+        if wants and bars.heard and not self.onlyhis.surely(text, began, who):
+            wants = set()
         if not (kinds or wants):
             if back := takeback.read(text):
                 hit = [done for x, done in parts if back.hits(x, bars.at_part)]
@@ -4336,7 +4352,7 @@ class Session:
                     if self.state == "live":
                         self.speak(say)
             else:
-                hit = any(takeback.wants(text, x) and bars.off(x) for x, _ in parts)
+                hit = any(takeback.wants(text, x) and bars.off(x) for x, _ in parts) and self.onlyhis.surely(text, began, who)
             if hit:
                 bars.hears(text, began)
                 if back and (p := self.pending) and p.get("job") and bars.at_part and bars.off(bars.at_part):
@@ -5761,7 +5777,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
-            self.onlyhis.lets_go()
+            self.onlyhis.stopped()
             self.usual.clear()
             self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
@@ -6460,10 +6476,9 @@ class Session:
     def left_out(self, text, entered):
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
         only = not self.mode and self.only_leaves(text)
-        self.forbid(text, entered / 1e9)
+        self.forbid(text, entered / 1e9, who="phrase" if getattr(getattr(self, "wake", None), "spoken", False) else "typed")
         if not only:
             return False
-        self.forbid(text, time.perf_counter(), who="phrase" if getattr(getattr(self, "wake", None), "spoken", False) else "typed")
         with self.lane:
             if self.terppilot.halted or not self.order_runs():
                 return False
@@ -6990,7 +7005,12 @@ class Session:
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
                 self.wake_result = None
                 self.last, self.hush = None, False
-            self.terppilot.bars.new_order(more.began or more.ended if more else None)
+            self.terppilot.bars.fresh = self.just_said
+            of = door.ask(self.host, "habits", "part_of", goal, other=0, broke=0) if errand and errand.waits else 0
+            began = more.began or more.ended if more else None
+            if not more and getattr(errand, "entered", None):
+                began = max(errand.entered / 1e9, self.__dict__.get("over_at", 0.0))
+            self.terppilot.bars.new_order(of or getattr(talk, "replay", None) or began, goal, bool(of), bool(errand and errand.waits) or bool(self.parted()))
             slow = threading.Timer(4, lambda job=self.job: self.job is job and self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and not self.speaking and not self.terppilot.halted and self.speak(f"{WAIT[0]} {self.heard_so(more.text if more else goal)}".strip()))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
