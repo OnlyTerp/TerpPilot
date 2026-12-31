@@ -5,7 +5,7 @@ from .spoken import COLOR, N, numbers
 
 
 CORRECTION = r'\b(?:actually|no|instead|rather|scratch that|i mean|make that|wait|sorry|change that|change (?:my|your) mind|correct (?:myself|yourself|that)|on second thought)\b'
-QUESTION = re.compile(r"(?i)\b(?:why|what|where|which(?! (?:is|are) (?:(?:about|around|roughly|nearly) )?(?:\d|an? |half|one|two|three|four|five|six|seven|eight|nine|ten))|how (?!about)|should (?:i|we)|would i|can i|could i|"
+QUESTION = re.compile(r"(?i)\b(?:why|what|(?:^|(?:tell me|show me|know|see|ask) )(?:where|which)|where (?:is|are|do|does|did|can|should)|which (?:one|of)|how (?!about)|should (?:i|we)|would i|can i|could i|"
                       r"is it|are there|will it|explain|tell me|show me how)\b|^\s*when\b")
 
 

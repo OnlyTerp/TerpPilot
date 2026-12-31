@@ -158,6 +158,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
 | `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
+| `src/gameseat.py` | where the small game opens beside the bar, and whether he is playing in it |
 | `src/wrappers.py` | what comtypes writes the first time to speak to Windows' accessibility, made by one program at a time and never half |
 | `src/jobs.py` | "what was I doing?": one list over the parts that have jobs, with go on and forget. It keeps nothing itself; `add` takes one more store |
 | `src/problems.py` | the problems the bar can name, and the one button that helps with each |
@@ -184,6 +185,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/workbook.py`, `src/paperwork.py`, `src/register.py`, `src/briefing.py`, `src/assets.py` | the table in front, documents marked in File Explorer, rows for a list of invoices, a summary or slides, game files marked in File Explorer |
 | `src/teamchat.py`, `src/charts.py`, `src/markets.py`, `src/market.py` | Slack, Discord and Teams, price charts and pages of pairs, and a price read from a search |
 | `src/ramble.py`, `src/recall.py`, `src/addressed.py`, `src/agentdesk.py` | messages to agents: thinking aloud put in order, taking one back, "Hey Hermes", "what is everyone doing?" |
+| `src/mandate.py`, `src/hisorder.py`, `src/onlyasked.py` | the gate for every step that a model writes: what each kind of step can do, whether his own words order that, and what he is asked when they do not. A kind of step that is not in its table is refused, and `lab/mandate_traps_test.py` is red until every act has been read and named |
 | `src/unasked.py`, `src/settled.py`, `src/bars.py`, `src/stepfresh.py`, `src/physical.py` | what the user did not mention stays, what goes out waits for what came before, "don't save it", whether a control is still the one that was chosen, and the real mouse and keyboard as the last way |
 | `src/turnon.py`, `src/addon_words.toml` | the offer to switch on an add-on that fits what was asked |
 | `src/hello.py`, `src/welcome.py` | the first minute, and the page of the installer |

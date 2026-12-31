@@ -25,7 +25,7 @@ class Brain:
     def ask(b, prompt, feed, picture=None):
         b.asked.append(prompt); b.dropped, c = False, b.call
         has = [all(w in words.clean(c.terppilot.goal) for w in words.clean(x)) for x in c.halves]
-        for n in range(c.steps + 1):
+        for n in range(c.steps if prompt.startswith("Problem: that was one part of the job") else 0, c.steps + 1):          # reminded of the rest, it says again that it is through
             end = time.perf_counter() + (c.pace if n else c.think)
             while time.perf_counter() < end and not b.dropped: time.sleep(.01)
             if b.dropped: break
@@ -270,7 +270,8 @@ def greetings():
     c = Call(("Set a timer for 25 minutes.", "Stop."), "local", think=.05).play(.6)
     check("a known timer is neither sent to the planner nor started before Stop", not c.terppilot.brain.asked and not c.did, c.terppilot.brain.asked)
     c = Call(("Set a timer for 25 minutes", "and put a green shade on the lamp."), "local", think=.05).play(.6)
-    check("the timer did not swallow the second request", len(c.terppilot.brain.asked) == 1 and ids(c) == [2],
+    first, *more = c.terppilot.brain.asked          # this brain forgets the timer: it is reminded, and does not do the lamp twice
+    check("the timer did not swallow the second request", "timer for 25 minutes and put a green shade" in str(first) and len(more) == 1 and "Problem: that was one part of the job" in str(more) and "Set a timer" in str(more) and ids(c) == [2],
           (c.terppilot.brain.asked, c.did))
 
 

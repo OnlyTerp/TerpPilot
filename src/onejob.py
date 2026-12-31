@@ -39,7 +39,7 @@ QUALIFIES = re.compile(r"(?i)\b(?:but not|except for|unless|because|only if|(?<!
 JOINT = re.compile(r"(?i)(?:[.!?;,]\s+|\s+(?:and(?: then)?|then)\s+)(?:then |and )?")
 LINK = re.compile(r"(?i)\b(?:then|and)\b|[,;.!?]\s")
 # These say how the first part is to come out, and order nothing of their own: "a chest that opens, export as glTF", "merge these and leave page three out"
-SAME = re.compile(r"(?i)(?:export(?: it| this| that)? (?:as|to|for)\b(?!.*(?:[,;]| and | then ))|scale for\b|leave [\w\s]{1,40} out\W*$|how many dropped frames\W*$|(?:call|name) it\b(?!.*(?:[,;]| and | then )))")
+SAME = re.compile(r"(?i)(?:export(?: it| this| that)? (?:as|to|for)\b(?!.*(?:[,;]| and | then ))|scale for\b|leave [\w\s]{1,40} out\W*$|how many dropped frames\W*$|(?:just |only )*keep (?:just |only )*(?:the )?originals?\W*$|(?:call|name) it\b(?!.*(?:;|,(?! but (?:leave out|without|keep|no)\b)| and | then )))")
 ORDER = re.compile(r"(?i)(?:" + "|".join(sorted(VERBS)) + r"|unmute|pause|play|scroll|summarize|press|next|previous|go)\b")
 
 

@@ -112,6 +112,7 @@ words = ["zero", "u", "dos", "tres", "quatre", "cinc", "sis", "set", "vuit", "no
 more = { "un" = 1, "una" = 1, "dues" = 2, "huit" = 8, "desset" = 17, "dihuit" = 18, "denou" = 19, "vint-i-dos" = 22, "vint-i-quatre" = 24, "vint-i-cinc" = 25, "trenta" = 30, "trenta-cinc" = 35, "quaranta" = 40, "quaranta-cinc" = 45, "cinquanta" = 50, "cinquanta-cinc" = 55, "seixanta" = 60, "setanta" = 70, "setanta-cinc" = 75, "vuitanta" = 80, "noranta" = 90, "cent" = 100 }
 
 [ca.do]
+"make me a small game" = ["(fes-me|crea'm|fes|crea) un joc (petit|senzill)"]
 "change {x} to {words} in this text" = ["(canvia|canviar|substitueix|substituir|reemplaça|reemplaçar) {x} per {words} en aquest text"]
 "replace {x} with {words}" = ["(canvia|canviar|substitueix|substituir|reemplaça|reemplaçar) {x} per {words}"]
 "press enter" = ["prem [la tecla ](retorn|intro|enter)"]
@@ -289,6 +290,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "leave the call" = ["(surt|surt-te) de la (trucada|reunió)", "penja la trucada", "abandona la (trucada|reunió)"]
 
 [ca.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aquí tens el teu joc. Prem Espai o fes clic per jugar. Per canviar-lo, digues per exemple «fes les estrelles més ràpides»."
 "I can't take this back." = "Això no ho puc desfer."
 "Should I save it under another name?" = "El deso amb un altre nom?"
 "Which name should I use?" = "Quin nom faig servir?"
@@ -696,6 +698,10 @@ blank = "buit"
 "I could not see whether the step before that worked" = "No he pogut veure si el pas anterior ha funcionat"
 
 [ca.cards]
+"The page and your words go to {}" = "La pàgina i les teves paraules van a {}"
+"Nothing leaves this PC" = "Res no surt d'aquest PC"
+"Make a small game in a new folder and start it in your browser" = "Posar un joc petit en una carpeta nova i obrir-lo al navegador"
+"It is ready-made. Nothing leaves this PC." = "Ja està fet. Res no surt d'aquest PC."
 "Play {} on W in {}" = "Reproduir {} amb W a {}"
 "Discard unsaved changes and restore the version on disk" = "Descartar els canvis sense desar i recuperar la versió del disc"
 "Create {} beside {}" = "Crear {} al costat de {}"
@@ -1409,6 +1415,8 @@ example = "Per exemple: {}. O pregunta què sé fer."
 easy = "Una cosa fàcil per començar: «{}»."
 
 [ca.hello.try]
+"open Notepad" = "obre Notepad"
+"make me a small game" = "fes-me un joc petit"
 "open YouTube" = "obre YouTube"
 "play the second video" = "posa el segon vídeo"
 "search for lofi beats" = "busca lofi"
