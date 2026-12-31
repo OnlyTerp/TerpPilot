@@ -250,6 +250,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             raw = new.encode(written(had) if had else "utf-8")
         except UnicodeEncodeError as e:
             raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
+        if had is not None and base != self.scratch():
+            fileproof.guard(self.host, "write", [path])
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
         if base != self.scratch() and not mandate.steered(self.host, path, new, base) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
@@ -424,6 +426,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
+        fileproof.guard(self.host, "copy", [path], folder=to.parent, output=to)
         if not mandate.arrives(self.host, path, to) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
