@@ -312,6 +312,15 @@ said, design = wish("Blender, build a treasure chest that opens 110 degrees for 
 assert said == "Added 1 object. The picture is Preview-1.png in TerpPilot Exports." and not host.asked and pictures == [None]
 assert design["items"] == [dict(model="chest", action=["open"], degrees=110)] and seen[-1] == dict(action="install", ticket="scene", export="glb")
 assert addon.way_back(dict(do="blender")) == dict(do="blender", mark="one")
+for request, target, fmt in (("Build a chest and export it for Unity as an FBX", "unity", "fbx"),
+                             ("Please export a group of four oak trees for Godot", "godot", True),
+                             ("Make a chest and export it for Roblox Studio as a .glb", "roblox", "glb"),
+                             ("Make a chest for Roblox", "roblox", False)):
+    wish(request, one(model="tree", kind="oak", count=4) if "oak" in request else one(model="chest"))
+    assert next(cmd["engine"] for cmd in reversed(seen) if cmd["action"] == "draft") == target
+    assert seen[-1]["export"] == fmt
+for request in ("Make a chest and export to Unity as FBX for Godot", "Make a chest and export then upload a GLB"):
+    assert not addon.quick(request, window), request
 
 # A color belongs to the part he named, the other part keeps its own
 grove = "Please create a grove of five oak trees in Unity, wide canopies, bark in deep brown, each roughly five meters tall"
@@ -493,7 +502,7 @@ assert "see pictures" in said and "install" not in [c["action"] for c in seen]
 # Every other end is a plain sentence
 state["problems"] = ["too heavy"] * 3
 said, _ = wish("Build an oak tree", *[one(model="tree")] * 3)
-assert said == "Nothing added: too heavy. There is no picture, because it could not be built."
+assert said == "Nothing added: too heavy."
 said, _ = wish("Build an oak tree and save it as STL")
 assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
 said, _ = wish("Build a robot for Godot", "run python", "no", "never")

@@ -76,9 +76,12 @@ def wish(text):
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
     if wear:
         return dict(wear=wear[1], engine='', export=False)
-    export = False
-    t = re.sub(r'^export (?=an?\b|some\b|\w+ )(?!this|that|it\b|the\b|them)', 'make ', t)        # "export a group of trees" makes one first
-    if m := re.search(rf'[ ,;]*(?:and |then |please )*\b(?:export|save|deliver)\w*\b[^.;]*?\b({FORMATS}|{OTHERS})\b(?: (?:file|format|model|mesh|asset))?s?', t):
+    target = re.findall(r'\b(roblox|godot|unity)\b', t)
+    if len(set(target)) > 1:
+        return None
+    t, leading = re.subn(r'^export (?=an?\b|some\b|\w+ )(?!this|that|it\b|the\b|them)', 'make ', t)        # "export a group of trees" makes one first
+    export = bool(leading)
+    if m := re.search(rf'[ ,;]*(?:and |then |please )*\b(?:export|save|deliver)\w*\b(?: (?:it|them|this|all|the|model|mesh|asset|for|to|godot|unity|roblox|studio|as|in|an?))* \.?({FORMATS}|{OTHERS})\b(?: (?:file|format|model|mesh|asset))?s?', t):
         export = {'gltf': 'glb'}.get(m[1], m[1])
         t = t[:m.start()] + t[m.end():]
     elif m := re.search(rf'[ ,]*\b(?:as|in) (?:an? )?\.?({FORMATS})\b(?: (?:file|format))?', t):
@@ -87,9 +90,6 @@ def wish(text):
     elif re.search(r'\bexport\w*\b', t):
         export, t = True, re.sub(r'[ ,]*(?:and |then )*\bexport\w*(?: (?:it|them|this|all))?\b', '', t)
     if re.search(r"https?:|[\\`]|\b(?:never|don't|do not|delete|replace|script|python|upload|publish|send|email|mail|file|download|overwrite|save|instructions?|tutorial|website|logo|video|code|spreadsheet|document|note|reminder)\b", t):
-        return None
-    target = re.findall(r'\b(roblox|godot|unity)\b', t)
-    if len(set(target)) > 1:
         return None
     if not re.match(rf"(?:{VERB}|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
         return None
@@ -365,6 +365,7 @@ def build(addon, window, order, spec):
         return ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
     # what the brain was told to do about it is not for him
     told_him = ' '.join(s for s in re.split(r'(?<=[.!]) ', why) if not re.match(r'(?:Build|Do not|Put|Answer|If|Let|Set|Use|Otherwise|There is no model|A color|The answer)\b', s))
-    raise RuntimeError(f'Nothing added: {(told_him or "your AI found no way to build that").rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
+    detail = (told_him or 'your AI found no way to build that').rstrip('.')
+    raise RuntimeError(f'Nothing added: {detail}.' + (' ' + shown if shown else ''))
 
 
