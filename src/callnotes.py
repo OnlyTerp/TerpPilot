@@ -371,7 +371,7 @@ class Callnotes:
         if self.on and LOST.fullmatch(t):
             return go("just")
         if not back and not self.there():
-            return go("none") if not self.saved() and re.search(rf"\b(?:{CALL})\b", t) and any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, OPEN, MODEL)) else None
+            return go("none") if re.search(rf"\b(?:{CALL})\b", t) and any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, OPEN, MODEL)) else None
         about_call, near = bool(SURE_CALL.search(t)) or back, self.near()
         lately = near and bool(self.told_of) and time.monotonic() - self.used < JUST_NOW          # "that" is what he was told a moment ago
         sure = lambda which: (near or about_call) and (about_call or lately or not LOOSE[which].search(t))
