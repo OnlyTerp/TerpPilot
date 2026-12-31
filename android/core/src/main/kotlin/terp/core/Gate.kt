@@ -888,13 +888,33 @@ object Gate {
         return null
     }
 
-    /** Map a point or the start of a swipe using the actual display. Ignore any id proposed by the brain. */
+    /** Map a point, the start of a swipe, or any point of a draw gesture using the actual display. Ignore any id proposed by the brain. */
     fun at(step: Step, s: Screen, width: Int, height: Int): Row? {
+        if (width < 1 || height < 1) return null
+        if (step.act == "draw") {
+            val strokes = step.raw["strokes"] as? JsonArray ?: return null
+            val hits = mutableListOf<Row>()
+            for (stroke in strokes) {
+                val points = stroke as? JsonArray ?: return null
+                for (pt in points) {
+                    val pair = pt as? JsonArray ?: return null
+                    if (pair.size != 2) return null
+                    val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+                    val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+                    if (x !in 0..1000 || y !in 0..1000) return null
+                    val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
+                    val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
+                    for (row in s.rows) if (row.box.has(px, py)) hits.add(row)
+                }
+            }
+            hits.firstOrNull { it.secret }?.let { return it }
+            return hits.filter { it.kind.pressable }.minByOrNull { it.box.area }
+        }
         val from = step.raw["from"] as? JsonArray
         fun fromAt(i: Int) = (from?.getOrNull(i) as? JsonPrimitive)?.content?.toIntOrNull()
         val x = if (step.act == "swipe") fromAt(0) else step.int("x")
         val y = if (step.act == "swipe") fromAt(1) else step.int("y")
-        if (x == null || y == null || x !in 0..1000 || y !in 0..1000 || width < 1 || height < 1) return null
+        if (x == null || y == null || x !in 0..1000 || y !in 0..1000) return null
         val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
         val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
         val hits = s.rows.filter { it.box.has(px, py) }
@@ -1244,10 +1264,16 @@ object Gate {
                 if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
                 return press(step, r, s, typed, spoken, known, written)
             }
-            "point", "swipe" -> {
+            "point", "swipe", "draw" -> {
                 val on = field("on")
                 val where = place(s)
                 val (line, action) = when {
+                    step.act == "draw" -> {
+                        val strokes = step.raw["strokes"] as? JsonArray
+                        val start = (strokes?.firstOrNull() as? JsonArray)?.firstOrNull()?.toString().orEmpty()
+                        val end = (strokes?.lastOrNull() as? JsonArray)?.lastOrNull()?.toString().orEmpty()
+                        Line(Line.Key.GATE_SWIPE, start, end, on, where) to Event.Hold.Action.SWIPE
+                    }
                     step.act == "swipe" -> Line(Line.Key.GATE_SWIPE, step.raw["from"].toString(), step.raw["to"].toString(), on, where) to Event.Hold.Action.SWIPE
                     field("how") == "hold" -> Line(Line.Key.GATE_LONG_PRESS_AT, step.int("x").toString(), step.int("y").toString(), on, where) to Event.Hold.Action.HOLD
                     else -> Line(Line.Key.GATE_TAP_AT, step.int("x").toString(), step.int("y").toString(), on, where) to Event.Hold.Action.TAP
@@ -1419,7 +1445,7 @@ object Gate {
     // What was added while it ran stands behind " . ". There "send it" alone is enough.
     private val sendDraft = Regex("""\b(?:and|then) (?:send|post|publish|submit)(?: it| the draft)?[.!]?(?:$| \. )|""" +
         """ \. (?:(?:ok|okay|yes|now|please|just|and|then|go ahead and|you can)[, ]+)*(?:send|post|publish|submit)(?: (?:it|that|this|the draft))?(?: (?:now|please|to \p{L}+))*[.!]?(?:$| \. )""")
-    private val reaching = setOf("click", "hold", "key", "point", "swipe")
+    private val reaching = setOf("click", "hold", "key", "point", "swipe", "draw")
     private val composes = Regex("""\b(?:write|draft|compose|type)\b""")
     private val opensDraft = Regex("""(?:new )?(?:message|text)""")
     private val opensReply = Regex("""reply(?: (?:to )?all)?""")
@@ -1452,7 +1478,7 @@ object Gate {
         if (row != null && row.kind.holdsText && !enter) return null
         val effects = when (step.act) {
             "key" -> if (enter) "send" else step.string("keys").orEmpty()
-            "point", "swipe" -> step.string("on").orEmpty()
+            "point", "swipe", "draw" -> step.string("on").orEmpty()
             "click", "hold" -> ""
             "set" -> "change " + step.string("value").orEmpty()
             "go" -> "open " + step.string("url").orEmpty()
@@ -1487,7 +1513,7 @@ object Gate {
             val hit = actions.any { a -> if (verb == "book" || verb == "reserv") a in same else a.startsWith(verb) || same.any { a.startsWith(it) } } ||
                 "call" in same && row != null && number.matches(plain(title(row))) ||
                 "allow" in same && row != null && permission.containsMatchIn(s.pack) && !denies.matches(plain(title(row)))
-            val uncertain = verb != "forget" && (step.act in setOf("swipe", "point") ||
+            val uncertain = verb != "forget" && (step.act in setOf("swipe", "point", "draw") ||
                 row != null && !row.kind.holdsText && (unknown(row) || proceeds.containsMatchIn(plain(title(row)))) &&
                 riskPrompt(step, s) != null)
             if (hit || uncertain) {

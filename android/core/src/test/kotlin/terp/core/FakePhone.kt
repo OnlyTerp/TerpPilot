@@ -17,6 +17,7 @@ open class FakePhone(
     override var locked = false
     override var width = 1080
     override var height = 1920
+    override var keyboardOpen = false
     var focus: Int? = null
     var installed = listOf(AppInfo(app, pack))
     var front: Screen? = this
@@ -34,6 +35,7 @@ open class FakePhone(
         if (r.kind.holdsText) focus = r.id
     }
     var onKey: FakePhone.(PhoneKey) -> Unit = {}
+    var onDraw: FakePhone.(List<List<Pair<Int, Int>>>) -> Unit = { photo = photo?.let { it + 1.toByte() } }
     var onServe: FakePhone.(Step) -> String = { "" }
 
     fun replace(r: Row) { rows = rows.map { if (it.id == r.id) r else it } }
@@ -74,6 +76,10 @@ open class FakePhone(
     override fun tap(x: Int, y: Int, long: Boolean) { did += "tap $x $y $long" }
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long) {
         did += "swipe $fromX $fromY $toX $toY"
+    }
+    override fun draw(strokes: List<List<Pair<Int, Int>>>) {
+        did += "draw ${strokes.size}"
+        onDraw(strokes)
     }
     override suspend fun picture(keep: Boolean): ByteArray? { pictures++; return if (keep) kept ?: photo else photo }
     override fun facts() = details
