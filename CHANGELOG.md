@@ -48,7 +48,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
-- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. The same holds for cells in a Google sheet. In a text box, if writing breaks off, TerpPilot tells you, and Ctrl+Z brings your text back. Try this in Writer: "Sort this list alphabetically."
+- **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. The same holds for cells in a Google sheet. In a text box, if writing breaks off, TerpPilot tells you. Ctrl+Z may bring your text back, sometimes only after several presses. Please check it. Try this in Writer: "Sort this list alphabetically."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.

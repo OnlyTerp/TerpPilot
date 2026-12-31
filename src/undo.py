@@ -25,6 +25,7 @@ import native
 import pc
 import saves
 import small
+import tongue
 import words
 
 FRONT, END = r"^(?:(?:okay|ok|no|wait|stop|actually|ugh|shit|oh|and|now|please|yo|terp) )*", r"(?: (?:please|bro|man|again|now))*$"
@@ -1091,7 +1092,7 @@ def wrote(me, window, row, id, was, ours, way="set"):
 
 class Whole:
     """The writing of a text of several lines broke off. Nothing is written back: whichever way that is done, what he types in that very moment can be gone. So he hears whether the text is still as it was."""
-    LEFT = "I stopped while writing. The text is not as it was: Ctrl+Z brings it back."
+    LEFT = "I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it."
 
     def __init__(self, me, step, window):
         row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
@@ -1136,7 +1137,7 @@ class Whole:
                 same = lines_of(last) == lines_of(self.old)
         if same and deed:
             self.me.past.drop(deed)
-        return "" if same else self.LEFT
+        return "" if same else tongue.say(self.LEFT)
 
 
 def lines_of(text):
