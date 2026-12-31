@@ -4136,8 +4136,9 @@ class Session:
         kinds, wants, _ = words.forbids(text)
         if preview and wants:
             wants &= kinds                      # "now send it" can still become "now send it?"
-        if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
-                or self.terppilot.halted or not (kinds or wants or not preview and (takeback.read(text) or self.terppilot.bars.heard)) or not self.order_runs()):
+        if (not (kinds or wants or not preview and (takeback.read(text) or self.terppilot.bars.heard))
+                or self.mode in ("dictate", "hold") or not self.order_runs() or self.terppilot.halted
+                or self.far() or self.quoting(began) or addressed.mentions(text)):
             return
         parts, bars = self.parts_now(), self.terppilot.bars
         if not (kinds or wants):
