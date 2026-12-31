@@ -32,7 +32,7 @@ BRAND = re.compile(r"\W*(?:Google Chrome|Chromium|Microsoft\W+Edge|Brave|Opera|V
 FOX = re.compile(r"(?i)(?:Mozilla Firefox|Firefox(?: (?:Nightly|Developer Edition|Enterprise))?|Nightly|Zen Browser|LibreWolf|Waterfox|(?:Ablaze )?Floorp)")
 NEAR_FOX = re.compile(r"(?i)\b(?:Firefox|Zen Browser|LibreWolf|Waterfox|Floorp)\b")
 HEADS = [(re.compile(r), title) for r, title in (
-    (r"Goal: |Now he said it\. Goal: |The goal was misheard|He has just begun|He went on talking", "What you asked"), (r"Recent talk:|Only Goal is to be done", "What was said before"), (r"Problem: ", "What had not worked"),
+    (r"Goal: |Now he said it\. Goal: |The goal was misheard|He has just begun|He went on talking", "What you asked"), (r"Recent talk:|Only Goal is ", "What was said before"), (r"Problem: ", "What had not worked"),
     (r"What came back|What they brought back|What was looked up", "What its steps brought back"), (r"Steps that already ran", "What was done already"), (r"The picture shows", "The picture"),
     (r"Window: |The window (?:now:|is as|in front|cannot)", "The window"), (r"Window \d+ was read|Read just now|This goal reaches", "Another window"), (r"Open windows:", "What else is open"),
     (r"Now: ", "The time, the PC and what it remembers"), (r"What you know about", "What it remembers about you"), (r"What they want now: ", "What you asked"))]

@@ -7,6 +7,8 @@ The real planner loop, ledger and rules. The brain is taken to be wrong: for a n
 when it is told to leave them. The window, the list, the timers and the notes are made up. No model, no window, no sound.
 """
 from here import LAB, ROOT
+import json
+import queue
 import random
 import sys
 import unittest
@@ -200,6 +202,29 @@ class Rules(unittest.TestCase):
 
     def test_the_brain_hears_nothing_with_the_first_order(self):
         self.assertEqual(earlier.Orders().told("Add milk"), "")
+
+    def test_the_whole_rule_once_and_then_one_line(self):
+        o = self.orders(("What time is it in Porto?", "answer", []))
+        whole, line = o.told("Add milk"), o.told("Add milk", True)
+        self.assertIn("do not ask about it", whole); self.assertLess(len(line), 57)
+        self.assertTrue("Only Goal is an order" in line and "is over" in line, line)
+        o = self.orders(("Change the deadline in notes.txt", "ask", []))
+        line = o.told("Friday", True)
+        self.assertTrue(all(x in line for x in ("Change the deadline in notes.txt", "he went on to something else", "not wanted any more", "his answer to the question you asked last")), line)
+
+    def test_a_brain_that_has_forgotten_reads_the_whole_rule_again(self):
+        l = pilot.TerpPilot(None, Fake(cut=0), lambda *a: False); l.ledger.orders = self.orders(("What time is it in Porto?", "answer", []))
+        whole, ask = "Do nothing else of it, and do not ask about it", lambda text, on_text=None, picture=None: {}
+        l.brain.ask = ask
+        self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, True])        # neither went out
+        given_up = queue.Queue(); given_up.unwanted = True; l.think(l.overs("Add milk"), given_up); self.assertIn(whole, l.overs("Add eggs"))
+        for text in (f"Goal: {json.dumps(l.overs('Add milk'))}\n", "Goal: \"Add milk\"\nWindow: \"A page\"\nVisible part:" + l.overs("Add milk")):          # his order or a page says the same words
+            l.think(text, queue.Queue()); self.assertIn(whole, l.overs("Add eggs"))
+        l.think(l.overs("Add milk"), queue.Queue()); self.assertNotIn(whole, l.overs("Add eggs"))
+        l.think(l.overs("Add eggs"), queue.Queue()); self.assertNotIn(whole, l.overs("Add tea"))
+        l.brain.cut = 1; self.assertIn(whole, l.overs("Add tea"))
+        l.think(l.overs("Add tea"), queue.Queue()); l.brain = Fake(cut=1, name="another", ask=ask); self.assertIn(whole, l.overs("Add salt"))
+        l.ledger.orders = earlier.Orders(); self.assertEqual(l.overs("Add rice"), "")
 
     def test_a_secret_is_not_kept(self):
         o = earlier.Orders(); o.note("the code is 481223", "done", True)
