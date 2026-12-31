@@ -139,6 +139,7 @@ ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
 TESTS += ["allofit_test.py", "presets_test.py", "keptfile_test.py"]; STRICT |= {"allofit", "presets", "keptfile"}       # counted over all of a file; what a form had chosen by itself; what was filled in ends in his file
 TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework", "mailfiles"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("earlier_test.py"); STRICT.add("earlier")      # nothing of an older order is carried out for the next one
+TESTS.append("twice_test.py"); STRICT.add("twice")          # a question left behind, a window that goes away
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
