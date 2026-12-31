@@ -137,6 +137,7 @@ def rules(plan, proof):
         (r'(?:moving|sliding|swaying) platforms?', did('slide', 'lift'), 'the hero rode on a moving platform'), (r'(?:crumbling|falling|breaking) platforms?', did('crumble'), 'a platform crumbled under the hero'),
         (r'(?:bouncy|bouncing) (?:platforms?|mushrooms?|pads?)|trampolines?', did('spring'), 'it threw the hero high up'),
         (r'climb\w*', plan['shape'] == 'up' and did('jump'), 'the hero climbed to the top'),
+        (r'fl(?:y|ies|ying|oats?|oating)(?= |$)', 'fly' in moves or part == 'flap' or part == 'shower' and p.get('way') == 'left' or p.get('free') is True, 'the hero flew'),
         (GOES, walks or part == 'cross', 'the hero went about with the keys'),
         (r'driv\w*', 'drive' in moves, 'the hero drove'),
         (r'(?:shoot\w*|fir\w+|blast\w*|zap\w*)(?: (?:laser|lasers|shots?|bullets?|beams?|bolts?))?|lasers?', did('fire'), f'the hero shot {sum(seen.get("fire", {}).values())} times'),
@@ -155,7 +156,7 @@ def rules(plan, proof):
         for name in {plan.kind_name, *(k for k, v in gameplan.ALSO.items() if v == plan.kind_name)}:
             if name not in ('puzzle', 'arcade', 'shooter', '3d', 'maze') or name == plan.kind_name:
                 out.append((rf'(?:{re.escape(name.casefold())})s?(?:[- ]?(?:style|like))?', True, f'it is a {plan.kind_name}'))
-    theme = {'space': 'space|galaxy|outer space|starry', 'snow': 'snow|snowy|icy|winter', 'sea': 'sea|ocean|underwater', 'city': 'city', 'neon': 'neon|city|cyberpunk', 'castle': 'castle|dungeon', 'school': r'school(?:room)?(?: (?:hall(?:way)?|gym|class(?:room)?|corridor))?|gym|gymnasium|classroom|hallway'}.get(plan['theme'], plan['theme'])
+    theme = {'space': 'space|galaxy|outer space|starry', 'snow': r'snow|snowy|icy|winter|christmas(?:[- ]themed)?', 'haunted': 'haunted|spooky|graveyard|cemetery|halloween', 'sea': 'sea|ocean|underwater', 'city': 'city', 'neon': 'neon|city|cyberpunk', 'castle': 'castle|dungeon', 'school': r'school(?:room)?(?: (?:hall(?:way)?|gym|class(?:room)?|corridor))?|gym|gymnasium|classroom|hallway'}.get(plan['theme'], plan['theme'])
     out.append((rf'(?:through|in|across|over|around|on|at|into|along)? ?(?:an? |the |his |her )?(?:{theme})(?: (?:exploration|adventure|background|setting|world|level))?', True, f'the background is the {plan["theme"]}'))
     if m := re.match(r'(\d+) cards', next((f for f in plan.facts if re.match(r'\d+ cards', f)), '')):
         number = [w for w, n in gameplan.NUMBERS.items() if n == int(m[1])]
@@ -165,9 +166,20 @@ def rules(plan, proof):
 
 def proven(words, plan, proof):
     """The line that proves it, or '' when a word is left that neither the drawing nor the test covers."""
+    lines, left = looked(words, plan, proof)
+    return '' if left else lines
+
+
+def rest(words, plan, proof):
+    """What of his words is not covered, from the first such word to the last: "flies over a graveyard" when the pumpkin itself is there."""
+    lines, left = looked(words, plan, proof)
+    return left if lines else ''
+
+
+def looked(words, plan, proof):
     text = ' '.join(re.sub(r"[^\w' -]", ' ', words.casefold()).split())
     if gameplan.sure(words, plan):
-        return 'counted'
+        return 'counted', ''
     lines, seen = [], proof.get('seen') or {}
     there = nouns(plan, proof)
     named = []
@@ -208,6 +220,6 @@ def proven(words, plan, proof):
         for m in re.finditer(pattern, text):
             if m[0].strip() and not all(covered[m.start():m.end()]):
                 cover(m, line)
-    left = [m[0] for m in re.finditer(r"[\w'-]+", text) if not all(covered[m.start():m.end()])]
-    left = [w for w in left if w not in SOFT and w not in gameplan.FILLER and w not in ('for', 'near', 'top', 'something', 'someone', 'where', 'plus', 'along', 'every', 'each', 'way', "'s")]
-    return '; '.join(lines) if lines and not left else ''
+    left = [m for m in re.finditer(r"[\w'-]+", text) if not all(covered[m.start():m.end()])]
+    left = [m for m in left if (w := m[0]) not in SOFT and w not in gameplan.FILLER and w not in ('for', 'near', 'top', 'something', 'someone', 'where', 'plus', 'along', 'every', 'each', 'way', "'s")]
+    return '; '.join(lines), text[left[0].start():left[-1].end()] if left else '' if lines else text

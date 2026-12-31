@@ -419,8 +419,10 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
             except (ValueError, RuntimeError, OSError):
                 pass                        # nobody answers, or nothing that can be read: these stay open
     for w in left:
-        if w.state != YES and gamesure.proven(w.name, plan, proof):
-            w.name = short(w.words)         # the ball is there, only "spinning" is not: "Not in it: ball" would be wrong
+        if w.state != YES and not change and (gone := gamesure.rest(w.words, plan, proof)):
+            w.name = gone if len(gone.split()) > 2 else short(w.words)                   # the ball is there, only "spinning" is not: "Not in it: ball" would be wrong
+        elif w.state != YES and gamesure.proven(w.name, plan, proof):
+            w.name = short(w.words)
     for w in [w for w in left if w.state == OPEN][1:]:
         w.state, w.proof = NO, 'nobody could find it'          # one doubt is honest, a list of them helps nobody
     return wanted

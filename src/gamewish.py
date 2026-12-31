@@ -204,6 +204,9 @@ def adjust_one(form, text):
         return new
     if m := re.fullmatch(rf'(?:add |put in |give me |i want |make it |make )?(?:the )?({NUMBER}|more|some more|a few more|fewer|less|a couple more)(?: of the)? ((?:\w+ )?\w+)', words):
         what = {gamelooks.stem(w) for w in m[2].split()} - {'more'}
+        if what <= {'enemy', 'monster', 'guy', 'bad', 'baddy', 'obstacle', 'danger', 'trap'}:       # whatever hurts, if nothing is called just that
+            foes = [t for t in things if t.get('is') == 'enemy'] or [t for t in things if t.get('is') == 'hazard']
+            what = {gamelooks.stem(w) for w in str(foes[0].get('name', '')).casefold().split()} if foes else what
         for t in things:
             if what and what <= {gamelooks.stem(w) for w in str(t.get('name', '')).casefold().split()} | {{'enemy': 'enemy', 'pickup': 'pickup'}.get(str(t.get('is')), '')}:
                 now = gameplan.number(t.get('count'), 1, 99, 6 if t.get('is') == 'pickup' else 2)

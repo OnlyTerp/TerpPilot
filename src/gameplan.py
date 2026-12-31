@@ -828,7 +828,7 @@ def walk(plan, frame, form, floor, misses):
             continue
         if role == 'hide' and side:
             t['count'] = 1
-        most = dict(pal=1 if shape != 'slope' else 0, pickup=14 if side else 20, foe=(4 if side else 6) if shape not in ('islands', 'maze') else 4, hazard=(3 if side else 9) if shape not in ('islands', 'maze') else 3, friend=2, shop=1, post=3 if side else 2 if shape == 'islands' else 0, hide=4, zone=1 if side else 3 if shape in ('open', 'wide') else 0, block=6, boss=1, patch=1, chore=4 if side or shape in ('islands', 'maze') else 8, stall=1).get(role, 1)
+        most = dict(pal=1 if shape != 'slope' else 0, pickup=14 if side else 20, foe=(6 if side else 9) if shape not in ('islands', 'maze') else 5, hazard=(4 if side else 9) if shape not in ('islands', 'maze') else 3, friend=2, shop=1, post=3 if side else 2 if shape == 'islands' else 0, hide=4, zone=1 if side else 3 if shape in ('open', 'wide') else 0, block=6, boss=1, patch=1, chore=4 if side or shape in ('islands', 'maze') else 8, stall=1).get(role, 1)
         if side and any(o['role'] == 'zone' for o in things) and 'glide' not in moves:
             pass
         if t['count'] > most:
