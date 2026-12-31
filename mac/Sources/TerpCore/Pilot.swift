@@ -288,7 +288,7 @@ public final class Pilot: @unchecked Sendable {
     private static let searchCommand = Rule(#"^(?:search|look up|google|suche|such)\b"#)
     // The words come from the user, not the page or a planner response.
     // Keep the restriction for every turn, including after another look.
-    private static let reading = Rule(#"(?:(?:read|summari[sz]e|explain|describe)(?: me| out| aloud| out loud)? (?:this|the|that|my)(?: current| open| visible)? (?:web ?page|page|article|document|message|e?mail|note|file|pdf|screen|window)(?: (?:from [\w' -]{1,40}|in (?:a few|three|short|bullet)[\w -]{0,25}|to me|out loud|aloud)){0,3}|what does (?:this|the|that) (?:page|webpage|article|document|message|e?mail|note|file|pdf|screen|window) say(?: about .+)?|(?:lies|erkläre) (?:mir )?(?:diese|die) seite(?: vor)?)"#)
+    private static let reading = Rule(#"(?:(?:read|summari[sz]e|explain|describe)(?: me| out| aloud| out loud)? (?:this|the|that|my)(?: current| open| visible)? (?:web ?page|page|article|document|message|e?mail|note|file|pdf|screen|window)(?: (?:from(?: (?!(?:and|then|or|but|to|in)\b)[\w'-]+){1,5}|in (?:a few|three|short|bullet)(?: (?!(?:and|then|or|but)\b)[\w-]+){0,3}|to me|out loud|aloud)){0,3}|what does (?:this|the|that) (?:page|webpage|article|document|message|e?mail|note|file|pdf|screen|window) say(?: about .+)?|(?:lies|erkläre) (?:mir )?(?:diese|die) seite(?: vor)?)"#)
     private static let quotedTitle = Rule(#"["“”„][^"“”„]*["“”„]|(?<!\w)['‘][^'’]*['’](?!\w)"#)
     private static let namedGuide = Rule(#"(?:please )?(?:read|use) (?:(?:the|my) )?(?:(?:(?:local|installed) )?(.+?) skill|(?:local|installed) (?:guide|skill) (.+?))(?: please)?[.!?]?"#, .caseInsensitive)
     private static let quotedName = Rule(#""([^"]+)"|“([^”]+)”|'([^']+)'|‘([^’]+)’|„([^“]+)“|«([^»]+)»"#)
@@ -2395,12 +2395,14 @@ public final class Pilot: @unchecked Sendable {
     }
     /// What the brain was told is open. A window of the same app that was not among it came from our own step.
     private var told1: Set<Int> = []
-    private static let createsWindow = Rule(#"\b(?:new|open|neu|öffnen|nouveau|ouvrir|nuevo|abrir)\b"#, .caseInsensitive)
+    // A command that needs more from the user ends in "…", in every language, and opens a window for it. These open one without saying so.
+    private static let bringsWindow = Rule(#"(?:…|\.\.\.)$|^(?:new|open|reply|forward|redirect|duplicate|get info|show info|compose|neu(?:e[rsn]?)?|öffnen|antworten|weiterleiten|umleiten|duplizieren|informationen|nouve(?:au|lle)|ouvrir|répondre|nuev[oa]|abrir|responder|nuov[oa]|apri|rispondi|nov[oa])\b"#, .caseInsensitive)
     private func newWindow() async {
         guard ran.contains(where: { ["menu", "key", "click"].contains($0.act) }), let s = screen, !s.isBrowser, !s.display, Self.followTarget == nil else { return }
+        // Such a window can come a moment later. After any other command one look is enough.
         let wait = ran.last.map { step in
-            step.act == "menu" && Self.createsWindow.has(step.strings("path").last ?? "")
-                || step.act == "key" && ["cmd+n", "cmd+o", "cmd+shift+n"].contains((step.string("keys") ?? "").lowercased())
+            let command = step.act == "menu" ? step.strings("path").last : step.act == "key" ? step.string("keys").flatMap(Chord.init).flatMap { s.command($0)?.last ?? ($0.mods == [.cmd] && ["n", "o"].contains($0.key) ? "New" : nil) } : nil
+            return command.map(Self.bringsWindow.has) ?? false
         } ?? false
         for attempt in 0..<(wait ? 8 : 1) {
             if let f = desktop.current(), f.key != s.key, !f.isClosed, !s.bundle.isEmpty, f.bundle == s.bundle, !told1.isEmpty, !told1.contains(f.key), (try? f.read()) != nil, f.dialog == nil { brought.insert(f.key); screen = f; typed = nil; draft = nil; return }

@@ -1,0 +1,22 @@
+name: mac-judge-before
+on:
+  push:
+    branches: [omp/next-macjudge]
+    paths: [.github/workflows/mac-judge-before.yml]
+permissions:
+  contents: read
+jobs:
+  before:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults: { run: { working-directory: mac, shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: |
+          for r in b2b72a275 d053975b4; do
+            echo "== $r"; rm -rf Sources; git checkout -q $r -- Sources
+            [ $r = d053975b4 ] && rm -f Tests/TerpCoreTests/MacReaderAuditTests.swift
+            swift build --build-tests 2>&1 | grep -E "error|Complete" | head -20
+            swift test --skip-build --no-parallel --filter MacJudgeTests 2>&1 | grep -E "JUDGE|recorded an issue|failed after|passed after|Test run" | cut -c1-400 || true
+          done

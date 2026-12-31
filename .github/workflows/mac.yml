@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macnext, omp/next-macfresh, omp/next-macreal, omp/next-macopen, omp/next-macreader]
+    branches: [try-mac, main, omp/next-macjudge]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -26,16 +26,7 @@ jobs:
       - run: sw_vers; xcodebuild -version; swift --version
       - run: swift build --build-tests
       - name: Focused Mac regressions
-        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|MacFresh|NamedSpaceTests|ACommandThatFailed|OpenTargetTests|MacReaderAuditTests'
-      - name: Replay the frozen Mac comparison
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/next-macfresh')
-        run: python3 Support/replay_test.py
-      - uses: actions/upload-artifact@v5
-        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/next-macfresh')
-        with:
-          name: Mac-replay-${{ github.sha }}
-          path: ${{ runner.temp }}/score
-          retention-days: 7
+        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|MacFresh|NamedSpaceTests|ACommandThatFailed|OpenTargetTests|MacReaderAuditTests|MacJudgeTests'
       # Several suites measure elapsed time on the same runner (a 300 ms
       # first chunk, admission cancellation, click guards). Keep the real
       # deadlines and all test cases, without racing other suites for CPU.
@@ -57,7 +48,7 @@ jobs:
       - name: What build.sh does with a certificate, with stand-ins for Apple
         run: ./Support/build_test.sh
       - name: Verify the disk image and record its source
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/next-macfresh')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/try-mac'
         shell: bash
         run: |
           set -euo pipefail
@@ -79,7 +70,7 @@ jobs:
           git rev-parse HEAD:mac >> build/REVISION
           (cd build && shasum -a 256 TerpPilot.dmg REVISION > SHA256SUMS.txt)
       - name: Retain the tested image for release review
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/next-macfresh')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/try-mac'
         uses: actions/upload-artifact@v5
         with:
           name: TerpPilot-Mac-${{ github.sha }}-${{ github.run_attempt }}

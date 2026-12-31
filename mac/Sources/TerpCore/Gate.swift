@@ -10,7 +10,7 @@ public enum Gate {
 
     // On a button these count wherever they stand, and those in `first` only as its first word: "Post" sends something, "Like Priya's post" does not.
     private static let strong = Rule(#"\b(delete|remove|erase|discard|clear (?:all|everything|history|data|cache|cookies|browsing data)|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|(?:sign|log)[ -]?(?:out|off)|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the )?(?:subscription|membership|plan|order|account|booking|reservation)|close (?:my |your |the )?account|(?:do not|don['’]t) save|revert|to (?:the )?(?:trash|bin))\b"#, .caseInsensitive)
-    private static let first = Rule(#"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|reset|submit|post|repost|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to trash|force quit|quit|call|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|sign(?! ?(?:in|up)\b)|order(?! by| history| status| details))\b"#, .caseInsensitive)
+    private static let first = Rule(#"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|reset|submit|post|repost|share|reply|transfer(?! (?:history|status|details?|limits?)\W*$)|trade|restart|install|allow|always allow|grant|merge(?! (?:all )?(?:windows|cells)\b)|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to trash|force quit|quit|call|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|sign(?! ?(?:in|up)\b)|order(?! (?:by|history|status|details|dates?|numbers?|tracking)\b))\b"#, .caseInsensitive)
     // What costs money, lets somebody in, shows something to everybody, or cannot be brought back, in the longer words that buttons use for it.
     private static let grown = Rule(#"\b(?:"# + [
         // money
@@ -46,7 +46,7 @@ public enum Gate {
     }
     private static let searchy = Rule(#"\bsearch|\bfind\b|look ?up|filter|address bar|address and|^address$|jump to|spotlight"#, .caseInsensitive)
 
-    private static let unlocks = Rule(#"^open\b"#, .caseInsensitive)
+    private static let unlocks = Rule(#"^(?:open|öffnen|ouvrir|abrir|apri)\b"#, .caseInsensitive)
     private static let pastes = Rule(#"\b(?:paste|run|execute)\b"#, .caseInsensitive)
     private static let sends = Rule(#"\b(send|submit|post|publish|share|reply|tweet|repost|enviar|publicar|envoyer|publier|invia|pubblica)\b"#, .caseInsensitive)
     private static let payment = Rule(#"\b(?:pay|payment|charge|deposit|withdraw|swap|transfer|refund|payout|bezahlen|pagar|payer|paga)\b"#, .caseInsensitive)
@@ -340,18 +340,30 @@ public enum Gate {
     /// In an editor a shortcut can build, run or open the terminal, wherever the cursor is.
     private static func drives(_ keys: String, _ s: Screen) -> Bool { editor.has(s.bundle) && Chord(keys).map { !$0.mods.isDisjoint(with: [.cmd, .ctrl]) } ?? false }
 
+    // What the editor's own menu says the shortcut does, and only what looks about, saves or takes back.
+    private static let looks = Rule(#"^(?:undo|redo|save|open quickly|find|go to (?!terminal)|jump to|next|previous|zoom|actual size|select|(?:show|hide) (?:navigator|inspectors?|project navigator|minimap|sidebar)|widerrufen|wiederholen|sichern|speichern|suchen|gehe zu|schnell öffnen)\b"#, .caseInsensitive)
+    private static func edits(_ keys: String, _ s: Screen, _ box: Row?) -> Bool {
+        guard editor.has(s.bundle), !shellBox.has((box?.label ?? "") + " " + (box?.hint ?? "")), let path = Chord(keys).flatMap(s.command), path.count > 1, let last = path.last else { return false }
+        return looks.has(last) && !path.dropFirst().contains { shellBox.has($0) || launcher.has($0) || pastes.has($0) }
+    }
+
     /// Text as it stands before the yes. What does not fit is never left out silently.
     static func whole(_ t: String, _ most: Int = 600) -> String {
         let f = t.flat
         return f.count <= most ? f : "\(f.prefix(most)) … and \(f.count - most) more characters"
     }
 
+    // "Undo Delete" brings it back. Apple's German for it is also the word for revoking something.
+    private static let undo = Rule(#"^(?:undo|widerrufen)\b"#, .caseInsensitive)
+    private static func undoes(_ path: [String]) -> Bool { path.count == 2 && ["edit", "bearbeiten"].contains(path[0].lowercased()) && undo.has(path[1]) }
     static func label(_ name: String) -> Bool { judged(name) || { let p = plain(name); return p != name && judged(p) }() }
     private static let movesMoney = Rule(#"^(?:charge (?:the |this |my )?(?:card|account|customer)|(?:send|return|move|transfer|release) (?:the )?(?:funds|cash|money)|(?:add|continue(?: for)?|deposit|redeem|send|charge|return|pay|transfer|withdraw)\s*(?:\p{Sc}\s*\d|\d[\d.,]*\s*(?:\p{Sc}|USD|EUR|GBP|dollars?|euros?)))"#, .caseInsensitive)
     private static func money(_ name: String) -> Bool {
-        MoneyControls.deed.has(name) || movesMoney.has(name) || MoneyControls.button.full(MoneyControls.bare.replace(name, " ").flat) != nil
+        MoneyControls.deed.has(name) || movesMoney.has(name) || MoneyControls.settles(name)
     }
-    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || sendControl.full(name) != nil || foreign(name) || GermanControls.risky(name) || money(name) }
+    /// The other last buttons of a web page. In a program "Bewerben" or "Vertrag beenden" is often only the way to a form.
+    private static func settles(_ name: String) -> Bool { name.count <= 80 && MoneyControls.page.has(plain(name)) }
+    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || sendControl.full(name) != nil || foreign(name) || MoneyControls.risky.has(name) || GermanControls.risky(name) || money(name) }
     // Letters of other alphabets that look like ours, and the small capitals.
     private static let twins: [Character: String] = {
         let same = zip("аеорсухіјѕԁһӏԛԝвкмнтАВЕКМНОРСТУХІЈЅԌԚԜαεορυχικντΑΒΕΖΗΙΚΜΝΟΡΤΥΧⅼƖǀıɡᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "aeopcyxijsdhlqwbkmhtABEKMHOPCTYXIJSGQWaeopuxikvtABEZHIKMNOPTYXlllIgabcdefghijklmnoprstuvwyz").map { ($0.0, String($0.1)) }
@@ -386,7 +398,8 @@ public enum Gate {
     private static let guards = Rule(#"\b(?:firewall|filevault|gatekeeper|stealth mode|lockdown mode|remote (?:login|management|access|desktop|application scripting|apple events)|(?:screen|file|media|internet|content|printer|location) sharing|two[- ]?(?:factor|step)|2fa|mfa|multi-?factor|passkeys?|security keys?|guest user|automatic(?:ally)? log ?in|developer mode|private (?:account|profile|repository))\b|"#
         + #"^\W*(?:(?:make|set) )?(?:(?:it|this|my \w+) )?(?:to )?public(?! (?:holiday|transport|transit))\b|^\W*(?:every ?(?:one|body)|any(?:one|body))\b"#, .caseInsensitive)
     // Nothing on these pages of the System Settings lets anybody in. On all the others every switch asks, also where a Mac speaks another language and the page is not recognised.
-    private static let calm: Set<String> = ["appearance", "desktop dock", "displays", "wallpaper", "screen saver", "sound", "keyboard", "mouse", "trackpad", "notifications", "focus", "control center", "menu bar", "battery", "date time", "language region", "spotlight", "game center", "printers scanners"]
+    private static let calm: Set<String> = ["appearance", "desktop dock", "displays", "wallpaper", "screen saver", "sound", "keyboard", "mouse", "trackpad", "notifications", "focus", "control center", "menu bar", "battery", "date time", "language region", "spotlight", "game center", "printers scanners",
+                                           "erscheinungsbild", "schreibtisch dock", "hintergrundbild", "bildschirmschoner", "ton", "tastatur", "maus", "mitteilungen", "fokus", "kontrollzentrum", "menuleiste", "batterie", "datum uhrzeit", "sprache region", "drucker scanner"]
     private static func protects(_ s: Screen) -> Bool { s.bundle.lowercased() == "com.apple.systempreferences" && !calm.contains(Words.joined(s.title.replacingOccurrences(of: "&", with: " "))) }
     /// `to`: what is chosen in it.
     private static func opens(_ r: Row, _ s: Screen, to value: String = "") -> String? {
@@ -399,6 +412,8 @@ public enum Gate {
         default: return nil
         }
     }
+    // All there is to an entry of a program's list that works like a menu. "Buy" and "Checkout" are more often what somebody called a note or a reminder.
+    private static let deletes = Rule(#"\W*(?:delete|remove|erase|discard|uninstall|send|publish|sign out|log ?out|unsubscribe|(?:move )?to (?:the )?(?:trash|bin)|loschen|entfernen|senden|veroffentlichen|abmelden|supprimer|effacer|envoyer|publier|eliminar|borrar|enviar|publicar|elimina|cancella|invia|pubblica|excluir|apagar)\W*"#, .caseInsensitive)
     private static func foreign(_ name: String) -> Bool { abroad.has(name) || abroad.has(name.folding(options: .diacriticInsensitive, locale: nil)) }
     /// A few words that begin with something risky. For things that are not buttons, but may work like one.
     private static func acts(_ name: String) -> Bool { does(name, 4) || { let p = plain(name); return p != name && does(p, 4) }() }
@@ -429,7 +444,7 @@ public enum Gate {
         case "set", "type", "key", "replace":
             let what = step.string(["set": "value", "type": "text", "key": "keys", "replace": "text"][step.act]!) ?? ""
             let box = step.act == "set" ? s.row(step.id) : s.focused()
-            if isShell(s, box) || step.act == "key" && drives(what, s), !(step.act == "key" && reads(what, s)) {
+            if isShell(s, box) || step.act == "key" && drives(what, s), !(step.act == "key" && (reads(what, s) || edits(what, s, box))) {
                 let value = whole(what.replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\n", with: " ⏎ "))
                 present(.type(value, inApp: app, noBox: false))
                 return "Type “\(value)” in \(app)"
@@ -464,8 +479,9 @@ public enum Gate {
                let spoken, openingGoal.has(Reflexes.civil(spoken)), let why = opening([r.name]) {
                 return why
             }
+            if r.kind == .menu, unlocks.has(r.name), let why = files(s) { return why }
             if let words = s.dialog, r.kind == .button || [.link, .text].contains(r.kind) && r.name.count < 25 && (steps.has(r.name) || GermanControls.steps.has(r.name)), let why = dialog(r.name, words, in: s) { return why }
-            if r.kind == .button, let t = typed, !t.text.isEmpty,
+            if r.kind == .button, let t = typed, !t.text.isEmpty, !searches(t.box),
                r.name.flat.isEmpty || !r.name.unicodeScalars.contains(where: { $0.properties.isAlphabetic || CharacterSet.decimalDigits.contains($0) }) {
                 let shown = r.name.flat.isEmpty ? "an unnamed button" : "“\(r.name.flat.cut(40))”"
                 return "Press \(shown) in \(app): “\(whole(t.text))”"
@@ -476,7 +492,7 @@ public enum Gate {
             }
             if !r.web, r.kind == .row, s.bundle.lowercased() != "com.apple.finder",
                !r.name.contains("."), r.name.split(separator: " ").count <= 2,
-               strong.full(r.name.flat) != nil || strong.full(plain(r.name.flat)) != nil {
+               deletes.full(plain(r.name.flat)) != nil {
                 return r.name.flat.cut(200)
             }
             let creation = webCreation(step, s)
@@ -516,7 +532,7 @@ public enum Gate {
             }
             if pastes.has(last), isShell(s, s.focused()) { return "\(path.joined(separator: " › ")) in \(app)" }       // what is pasted there can run
             if path.dropFirst().contains(where: { unlocks.has($0) }), let why = files(s) { return why }
-            return path.dropFirst().contains(where: label) ? path.joined(separator: " › ") : nil          // "Move to Trash › Selected Items"
+            return !undoes(path) && path.dropFirst().contains(where: label) ? path.joined(separator: " › ") : nil          // "Move to Trash › Selected Items"
         default:
             return nil
         }
@@ -524,12 +540,28 @@ public enum Gate {
 
     static let openingGoal = Rule(#"^(?:open|double ?click|launch|play|view|show(?: me)?|go (?:in|into|to)|look (?:at|in|into))\b"#)
     private static let steps = Rule(#"^\W*(?:ok|okay|yes|continue|proceed|next|done|apply|agree|accept|go on|do it|sure)\b"#, .caseInsensitive), backs = Rule(#"^\W*(?:cancel|no|not now|don['’]?t|keep|back|close|later|abbrechen|nein|annuler|non|cancelar|annulla|help|learn more|show)\b"#, .caseInsensitive)
-    private static let noStep = Rule(#"^\W*(?:no|no,? thanks|leave|nein|non|nee|nie|não|нет|いいえ)\W*$"#, .caseInsensitive)
-    private static let savesWork = Rule(#"\b(?:sav(?:e|ed|ing)|unsaved|keep|lose|lost|speichern|enregistrer|guardar|salvare?|salvar|opslaan)\b"#, .caseInsensitive)
+    private static let noStep = Rule(#"^\W*(?:no|no,? thanks|leave|nein|nein,? danke|non|nee|nie|não|нет|いいえ)\W*$"#, .caseInsensitive)
+    // Without accents. A "No" to these loses what was written, but not one to keeping a password or to an offer.
+    private static let savesWork = Rule(#"\b(?:sav(?:e|ed|ing)|unsaved|keep|lose|lost|speichern|gespeichert|sichern|gesichert|behalten|verloren|enregistrer|guardar|salvare?|salvar|opslaan)\b"#, .caseInsensitive)
+    private static let changed = Rule(#"\b(?:unsaved|changes|edits|draft|document|anderungen|entwurf|dokument)\b"#, .caseInsensitive)
+    private static let declined = Rule(#"\b(?:passwor[dt]s?|passcode|passkey|kennwort|log-?in|sign-?in|cards?|kreditkarte|karte|payment|zahlungs\w+|newsletter|contrasena|tarjeta|mot de passe|carte|senha|cartao)\b|\d ?%|\p{Sc} ?\d|\d ?\p{Sc}"#, .caseInsensitive)
+    private static func losesWork(_ words: String) -> Bool { let w = plain(words); return savesWork.has(w) && (changed.has(w) || !declined.has(w)) }
+    // A sum above the button. "Continue" goes on to pay it, "Continue shopping" does not.
+    private static let priced = Rule(#"\b(?:total|totale|gesamt(?:summe|betrag|preis)?|summe|endbetrag|importe|montant)\b\W{0,6}(?:\p{Sc}\s?\d[\d.,]*|\d[\d.,]*\s?(?:\p{Sc}|(?:usd|eur|gbp)\b))"#, .caseInsensitive)
+    private static let onward = Rule(#"(?:\W*(?:ok|okay|yes|sure|continue|proceed|next|done|finish|confirm|submit|apply|agree|accept|go|on|ahead|do it|now|please|ja|weiter|fortfahren|fertig|anwenden|jetzt|oui|continuer|valider|suivant|si|continuar|aceptar|siguiente|continua|avanti|conferma|sim|aceitar)\b\W*)+"#, .caseInsensitive)
     // What an "OK" under it would mean.
-    private static let grave = Rule(#"\b(?:allow|access|permission|grant|permanently|can(?:['’]t|not) be undone|are you (?:really |absolutely )?sure|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may) be (?:lost|deleted|removed|erased|cleared|published)|for good|irreversible|sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot)\b|\b(?:order )?total\W{0,6}(?:[$€£¥₹]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£¥₹]|(?:usd|eur|gbp)\b))"#, .caseInsensitive)
+    private static let grave = Rule(#"\b(?:allow|access|permission|grant|permanently|can(?:['’]t|not) (?:be undone|undo)|are you (?:really |absolutely )?sure|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may) be (?:lost|deleted|removed|erased|cleared|published)|for good|irreversible|sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot)\b"#, .caseInsensitive)
     private static let closes = Rule(#"^\W*(?:close|keep)(?: (?:anyway|it|file|tab|window|download))?\W*$"#, .caseInsensitive), lost = Rule(#"\b(?:unsaved|(?:will|may|might) be lost|(?:lose|losing) (?:\w+ ){0,3}(?:changes|work|edits)|(?:harm|damage) your|malware|malicious|dangerous)\b"#, .caseInsensitive)
-    private static func concern(_ word: String) -> Bool {
+    // "3 files were deleted" and "Could not install the update" only tell what is over. What is still to come, or asked, does not count as that.
+    private static let over = Rule(#"^\W*(?:how to|tip|learn)\b|\b(?:was|were|has been|have been|could ?n(?:o|['’])t|could not|failed|unable)\b"#, .caseInsensitive)
+    private static let ahead = Rule(#"\?|\b(?:will|would|about to|going to|cannot|can['’]t|permanently|undone|recovered|restored|lost|by (?:clicking|continuing|pressing)|if you|continue)\b"#, .caseInsensitive)
+    private static let sentence = Rule(#"[^.!?\n]+[.!?]*"#)
+    private static func concern(_ words: String) -> Bool {
+        guard concerns(words) else { return false }
+        let grim = sentence.all(words).compactMap { $0[0] }.filter(concerns)
+        return grim.isEmpty || grim.contains { !over.has($0) || ahead.has($0) }
+    }
+    private static func concerns(_ word: String) -> Bool {
         label(word) || strong.has(word) || grave.has(word) || grave.has(plain(word)) || GermanControls.grave.has(word)
     }
     private static let cancelSubscription = Rule(#"\bcancel (?:my |your |the |this )?subscription\b"#, .caseInsensitive)
@@ -549,13 +581,13 @@ public enum Gate {
             }
         }
         // "No" under "Save changes?" discards work.
-        if noStep.full(name) != nil, let about = words.first(where: { savesWork.has(plain($0)) }) {
+        if noStep.full(name) != nil, let about = words.first(where: losesWork) {
             return "\(name.cut(60)), in the dialog “\(whole(about, 400))”"
         }
         // "Close" and "Keep" go back, unless the dialog says that this is what does the harm.
         if closes.has(name), let about = words.first(where: { lost.has(plain($0)) }) { return "\(name.cut(60)), in the dialog “\(whole(about, 400))”" }
         guard !label(name), GermanControls.back.full(name) == nil, !backs.has(name) || steps.has(name),
-              let about = words.first(where: concern) else { return nil }
+              let about = words.first(where: concern) ?? (name.split(separator: " ").count < 2 || onward.full(plain(name)) != nil ? words.first(where: { priced.has(plain($0)) }) : nil) else { return nil }
         return "\(name.isEmpty ? "A button" : name.cut(60)), in the dialog “\(whole(about, 400))”"
     }
 
@@ -656,32 +688,47 @@ public enum Gate {
         return "Use MCP tool \(label): \(json)\n\(mcpNotice)"
     }
 
+    // The name of a page that tells how something is done: "How to delete your account". A second thing in it, "What is Premium Buy Premium", takes that away again.
+    private static let asksHow = Rule(#"^\W*(?:(?:how (?:to|do i|do you|can i|does)|what (?:is|are|does|happens (?:if|when))|why (?:do|does|is|are|did)|where (?:is|are|can i|do i)|when (?:is|are|does|will)|wie (?:kann ich|kann man|funktioniert|lange|viel)|was (?:ist|sind|kostet|bedeutet|passiert)|wo (?:kann ich|finde ich)|warum (?:ist|sind|wird|kann))\b)[ \p{L}\d'’-]+\??\s*$"#, .caseInsensitive)
+    private static let joins = Rule(#"\b(?:and|or|then|now|today|und|oder|jetzt|heute|dann)\b"#, .caseInsensitive)
+    private static func titled(_ name: String) -> Bool {
+        guard name.count <= 120, plain(name).flat.count == name.count, asksHow.has(name), !joins.has(name) else { return false }
+        // In a name with capitals inside, a button may begin at any of them. German writes every noun that way.
+        guard !Rule(#"^\W*w(?:ie|as|o|arum)\b"#, .caseInsensitive).has(name) else { return true }
+        let lead = Rule(#"^\W*\w+ (?:to|do i|do you|can i|does|is|are|did|will|do|happens if|happens when) \S+"#, .caseInsensitive).find(name)?.range.upperBound ?? name.startIndex
+        let rest = name[lead...].split(separator: " ")
+        return !rest.indices.contains { rest[$0].first?.isUppercase == true && acts(rest[$0...].prefix(4).joined(separator: " ")) }
+    }
+
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {
         let name = r.name.flat
         switch r.kind {
         case .field, .area, .popup, .slider: return nil
         case .row, .tab, .image, .radio, .checkbox:         // picking something, however it is worded; but web menus are made of these too
-            return r.web && acts(name) ? name : nil
+            return r.web && (acts(name) || [.row, .image].contains(r.kind) && name.split(separator: " ").count <= 4 && settles(name)) ? name : nil
         case .text: return acts(name) ? name : nil          // plain words that can be pressed are a button somebody drew
         case .link:
-            if money(name) || money(plain(name)) || name.count <= 60 && (riskyLink.has(name) || riskyLink.has(plain(name)) || GermanControls.riskyLink(name)) || buys.full(name) != nil || buys.full(plain(name)) != nil || arrives(r.url) { return name.isEmpty ? "A link to \(whole(r.url, 100))" : name.cut(200) }
             let goes = URL(string: r.url).map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.fragment == nil } ?? false
+            if goes, !arrives(r.url), titled(name) { return nil }
+            if money(name) || money(plain(name)) || name.count <= 60 && (riskyLink.has(name) || riskyLink.has(plain(name)) || GermanControls.riskyLink(name)) || buys.full(name) != nil || buys.full(plain(name)) != nil || arrives(r.url) { return name.isEmpty ? "A link to \(whole(r.url, 100))" : name.cut(200) }
             // A real destination does not make "Send" safe: an anchor can
             // submit a message before navigating to a receipt.
-            return (!goes || sends.has(name) || GermanControls.sends.has(name)) && acts(name) ? name : nil
+            return (!goes || sends.has(name) || GermanControls.sends.has(name)) && acts(name) || !goes && settles(name) ? name : nil
         default:
             if name.isEmpty { return nil }
             let detail = r.buttonDetails.first { $0 != name && (label($0) || isCodeAction($0)) }
-            guard label(name) || detail != nil else { return nil }
+            guard label(name) || r.web && settles(name) || detail != nil else { return nil }
             let shown = detail.map { name.cut(80) + " — " + $0.cut(200) } ?? name.cut(200)
             return typed.map { $0.text.isEmpty ? shown : "\(shown): “\(whole($0.text))”" } ?? shown
         }
     }
 
     private static let codeAction = Rule(#"\b(?:delete|remove|trash|destroy|discard|send|submit|publish|tweet|checkout|purchase|buy|pay|logout|signout|install|uninstall)\b"#, .caseInsensitive)
+    private static let company = Rule(#"paypal"#, .caseInsensitive)
     private static let camelSplit = Rule(#"(?<=[a-z])(?=[A-Z])|[_-]+"#)
     private static func isCodeAction(_ text: String) -> Bool {
-        !text.isEmpty && codeAction.has(camelSplit.replace(text, " "))
+        // "btnDelete" and "send-button" are names in code. A sentence about something is none, and neither is the name of a company.
+        !text.isEmpty && !text.contains(where: \.isWhitespace) && codeAction.has(camelSplit.replace(company.replace(text, "paypal"), " "))
     }
 
     /// Describe the actual keystroke in a native file panel. A path in a
@@ -735,7 +782,7 @@ public enum Gate {
         // A shortcut is judged by the menu command behind it: ⇧⌘D sends the mail.
         if !c.mods.isDisjoint(with: [.cmd, .ctrl, .alt]) {
             let path = s.command(c), name = path?.last ?? ""
-            if let path, label(name) || path.dropFirst().contains(where: label) { return "\(path.dropFirst().joined(separator: " › ")) (\(keys)) in \(s.app)" + ((sends.has(name) || GermanControls.sends.has(name)) && at?.kind.holdsText == true && !at!.value.isEmpty ? ": “\(whole(s.whole(at!)))”" : "") }
+            if let path, !undoes(path), path.dropFirst().contains(where: label) { return "\(path.dropFirst().joined(separator: " › ")) (\(keys)) in \(s.app)" + ((sends.has(name) || GermanControls.sends.has(name)) && at?.kind.holdsText == true && !at!.value.isEmpty ? ": “\(whole(s.whole(at!)))”" : "") }
             if c.key == "q", c.mods.contains(.cmd) {
                 present(.quit(s.app, keys: keys))
                 return "Quit \(s.app) (\(keys))"
