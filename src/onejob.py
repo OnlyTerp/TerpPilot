@@ -140,16 +140,21 @@ MADE_OF = re.compile(r"(?i)\b(?:as|to|into) (?:an? |the )?(?:new )?(?:csv|tsv|js
 
 def names_text(goal):
     """An order of one part about a text file that he names as one: "the chain in the parts csv is wrong". Then the file steps are the way, and the planner has to know them. Not for a table on a page that shall become one."""
-    return bool(TEXT_KIND.search(goal)) and not MADE_OF.search(goal) and not LOOKS_FOR.match(LEAD.sub("", goal))
+    return bool(TEXT_KIND.search(goal)) and not MADE_OF.search(goal) and not looks_for(goal)
 
 
 LOOKS_FOR = re.compile(r"(?i)(?:find|search|look for|locate|where|show|open|is there|do i have)\b")
 
 
+def looks_for(goal):
+    """The file itself is looked for or opened. "Where is oldSum called in lib.ts" asks for what stands in it."""
+    return bool(LOOKS_FOR.match(LEAD.sub("", goal))) and not re.search(r"(?i)\b(?:in|inside|within) (?:the |my |our )?(?:file )?" + FILE.pattern[4:], goal)
+
+
 def text_work(goal, found):
     """A file of text was found for more than to be found or opened: the file steps need to know where it lies."""
     import filework
-    return not LOOKS_FOR.match(LEAD.sub("", goal)) and any(os.path.splitext(str(x))[1][1:].casefold() in filework.TEXTS for x in found[:5])
+    return not looks_for(goal) and any(os.path.splitext(str(x))[1][1:].casefold() in filework.TEXTS for x in found[:5])
 
 
 # The shortcut grammar intentionally doesn't split "then change". For display only,

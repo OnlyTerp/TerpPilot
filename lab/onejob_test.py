@@ -40,7 +40,7 @@ class Words(unittest.TestCase):
             self.assertFalse(onejob.several(x), x)
 
     def test_a_text_file_that_he_names_as_one(self):
-        for x in ("In the parts csv the code of the chain is wrong, it should be 0042", "beans go to bed 4 in plants.csv", "set the volume in settings.json to 40", "Which visit in door.log took the longest?"):
+        for x in ("In the parts csv the code of the chain is wrong, it should be 0042", "beans go to bed 4 in plants.csv", "set the volume in settings.json to 40", "Which visit in door.log took the longest?", "Where is oldSum still called in lib.ts in the calc-lib project?", "Find every TODO in parser.py"):
             self.assertTrue(onejob.names_text(x), x)
         for x in ("open plants.csv", "save this table as a csv", "export the orders to csv", "find the json of the robot", "turn on dark mode", "send Anna the plants.csv"):
             self.assertFalse(onejob.names_text(x), x)
