@@ -6829,6 +6829,8 @@ class TerpPilot:
                                 return final
                             return finish("unverified", str(e))
                         self.stuck = None
+                        if recovery and step["do"] == "sys" and step.get("act") in ("find", "recent"):
+                            recovery.listed()
                         if way := skills if step["do"] == "skill" and not step.get("act") else getattr(self.host and self.host.owner(step["do"]), "recipe", None):         # that only opened a text to go by, so nothing is done yet
                             self.steps.pop()
                             self.served -= 1

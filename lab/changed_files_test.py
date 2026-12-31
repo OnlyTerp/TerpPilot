@@ -129,6 +129,18 @@ class Changed(unittest.TestCase):
             for said in ("open the latest page 09", "open page 09"):
                 self.assertIn("page 09.txt", self.find(said, words="page 09")[0], said)
 
+    def test_an_older_list_is_not_offered_and_no_answer(self):
+        _, s = self.recent("what are my newest files")
+        s.kept, s.clip = dict(layouts={}), Fake(now=("nothing", 0))
+        with patch.object(system.carry, "seen", return_value=[]):
+            for said, hidden in (("What was the last thing I saved?", True), ("Open the document I changed just now.", True), ("open the second one", False), ("read me the first", False)):
+                s.host.said = s.host.terppilot.goal = said
+                self.assertEqual("Found files" not in s.around(), hidden, said)
+                self.assertEqual(bool(s.undated(said, f"That is {Path(s.every[0]).name}.", [])), hidden, said)
+            s.host.terppilot.steps = [dict(do="sys", act="recent")]
+            s.host.said = s.host.terppilot.goal = "What was the last thing I saved?"
+            self.assertIn("Found files", s.around())           # once this request has looked, the list is its own
+
     def test_three_files_are_three(self):
         _, s = self.recent("open my three newest files")
         opened = []
@@ -148,6 +160,7 @@ class Changed(unittest.TestCase):
                                    ("prop:System.ItemNameDisplay;", [dict(do="click", id=3)], True), ("prop:System.ItemNameDisplay;", [dict(do="sys", act="recent")], False)):
             with patch.object(system.carry, "seen", return_value=[(1, str(self.docs / "kit"), [])]), patch.object(system.carry, "view", return_value=dict(sort=sort)):
                 self.assertEqual(bool(s.undated(said, say, steps)), wrong, (sort, steps))
+                self.assertEqual(bool(s.undated("What was the last thing I saved?", say, steps)), not any(x["do"] == "sys" for x in steps), (sort, steps))        # that is about all folders
                 self.assertEqual(s.undated("is page 00 in here", "Yes, page 00.txt is there.", steps), "")
                 self.assertEqual(s.undated("what is the latest iPhone", "The latest one came out in September.", steps), "")
 

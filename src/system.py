@@ -2180,7 +2180,7 @@ WHEN = r"today|yesterday|last night|tonight|this morning|this week|last week|thi
 THINGS = r"video|recording|clip|pdf|picture|photo|image|screenshot|document|spreadsheet|file|download|zip|folder"
 DATES = r"(?:sav|download|add|creat|chang|modif|edit|touch|made|put|got|arriv|land|work)\w*"
 # He means what is newest, whatever it is called: then only dates can tell which one it is
-RECENT = re.compile(rf"(?i)\b(?:newest|latest|recent(?:ly)?|lately|what(?:'s| is) new|just (?:\w+ )?{DATES}|last (?:(?:few|couple of|\w+) )?(?:{THINGS}|thing|item|stuff)s?|{DATES}(?: \w+){{0,3}} last|last(?: \w+){{0,3}} {DATES})\b")
+RECENT = re.compile(rf"(?i)\b(?:newest|latest|freshest|most current|recent(?:ly)?|lately|what(?:'s| is) new|just (?:\w+ )?{DATES}|last (?:(?:few|couple of|\w+) )?(?:{THINGS}|thing|item|stuff)s?|{DATES}(?: \w+){{0,3}} (?:last|just now|a (?:moment|second|minute|bit|while) ago)|last(?: \w+){{0,3}} {DATES})\b")
 BY_DATE = re.compile(r"(?i)prop:-system\.datemodified;")          # how File Explorer writes "newest first"
 POINTS = re.compile(r"(?i)\b(?:here|this|these|folder|directory|window|explorer|tab)\b")          # he means the folder in front of him
 ALL_FOLDERS = {"all", "all folders", "any", "any folder", "anywhere", "everywhere", "everything", "every folder", "pc", "my pc", "this pc", "the pc", "computer", "my computer"}
@@ -2425,7 +2425,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def around(self):
         kind, n = self.clip.now
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
-        if self.found and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
+        if self.found and time.time() - self.fresh < 600 and not self.wants_newest() and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
             more = len(self.whole()) - len(self.found[:8])
             lines.append(f"The file from before, only for when he says it or the file (n 1): {json.dumps(os.path.basename(self.found[0]), ensure_ascii=False)}" if len(self.found) == 1 else "Found files: " + "; ".join(f"{i}. {json.dumps(os.path.basename(p), ensure_ascii=False)}" for i, p in enumerate(self.found[:8], 1)) + (f"; and {more} more" if more > 0 else ""))
         if self.kept["layouts"]:
@@ -3106,15 +3106,18 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         return out
 
     def undated(self, goal, say, steps):
-        """Why this answer cannot tell what is newest: it names files that stand in an open folder, and nothing put them in the order of their dates."""
+        """Why this answer cannot tell what is newest: it names files of an open folder or of an older list, and nothing in this request looked at their dates."""
         plain_ = lambda text: str(text or "").replace("\u2019", "'")
         if any(s.get("do") == "sys" and s.get("act") in ("recent", "find") for s in steps) or not (RECENT.search(plain_(tongue.en(goal))) or RECENT.search(plain_(say))):
             return ""
         low = str(say or "").casefold()
-        for h, names in self.on_show():
-            if any(len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", low) for stem in (os.path.splitext(x)[0].casefold() for x in names)) and not BY_DATE.match(str(carry.view(h, 1).get("sort") or "")):
-                return 'nothing has looked at the dates yet, and the open folder is not sorted by them, so nobody knows which file is newest. Write {"do":"sys","act":"recent"} first, with "in" only if he named a folder or said "here"'
-        return ""
+        told = lambda names: any(len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", low) for stem in (os.path.splitext(x)[0].casefold() for x in names))
+        shown = [h for h, names in self.on_show() if told(names)]
+        if not shown and not told(os.path.basename(p) for p in getattr(self, "every", None) or ()):
+            return ""
+        if shown and (tongue.code != "en" or POINTS.search(str(goal))) and all(BY_DATE.match(str(carry.view(h, 1).get("sort") or "")) for h in shown):
+            return ""                           # that folder is what he asked about, and it stands there newest first
+        return 'nothing has looked at the dates for this request yet. Write {"do":"sys","act":"recent"} first, with "in" only if he named a folder or said "here"'
 
     def do_find(self, step, window):
         kind, where = str(step.get("kind") or ""), step.get("in")
