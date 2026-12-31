@@ -782,6 +782,19 @@ def asked(card):
     return question(says) and says, card.get("cost"), card.get("head"), card.get("to")
 
 
+def approval_key(card, *, batch):
+    """Keep the details of this question before the card is handed to the approval callback."""
+    def freeze(value):
+        if isinstance(value, (list, tuple)):
+            return tuple(map(freeze, value))
+        if isinstance(value, dict):
+            return frozenset((k, freeze(v)) for k, v in value.items())
+        return value
+
+    fields = ("does", "lines", "new") if batch else ("names",)
+    return freeze(asked(card) + tuple(card.get(k) for k in fields))
+
+
 # What runs on by itself, and what only says how far something is.
 RUNS = re.compile(r"(?i)\b(?:\d[\d.,]*|an?|a few) ?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|days?|moments?) (?:ago|left|remaining)\b|\bin \d+ ?(?:s|secs?|seconds?)\b|\bjust now\b|\b\d[\d.,]*[kmb]?\+? (?:likes?|views?|viewers?|watching|online|unread)\b|^\(\d+\+?\) |"
                   r"^\W*(?:(?:time|elapsed|now|clock|uptime|refreshed|updated|last \w+)\W+)*\d{1,2}:\d\d(?::\d\d)?(?: ?[ap]m| ?/ ?[\d:]+)?\W*$")

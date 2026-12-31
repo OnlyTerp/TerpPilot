@@ -3428,6 +3428,7 @@ class TerpPilot:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=chosen)
             told = self.beside(step, window, what)
+            approval = effects.approval_key(told, batch=False)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
                 if not background:
@@ -3471,7 +3472,9 @@ class TerpPilot:
             check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
-            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
+            if (not there or now != seen
+                    or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what
+                    or effects.approval_key(by_now := self.beside(step, window, what), batch=False) != approval):
                 self.meant = what, chosen
                 why, same = "the window changed while waiting for approval, so the approval was dropped", twins(window, row) if row else []
                 if painted or has() or term or colour_point is not None:    # no card can tell him what changed in a picture: another conversation, the same Send. In a terminal "y" was the answer to another question. The brain looks again first
@@ -3483,7 +3486,7 @@ class TerpPilot:
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
             if gate:                            # the same thing stands there, looked up above by its line. From here on it may not change any more
                 gate.begin(window, step)
-            self.agreed |= {(place(window), x) for x in told.get("names", ())}
+            self.agreed |= {(place(window), x) for x in by_now.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
         if background:
             if gate:

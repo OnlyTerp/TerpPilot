@@ -565,6 +565,7 @@ More: specific ids, per-item buttons, columns, skip.'''
         address = self.window.url if self.web else None
         what = f'Press "{label}" once for these {len(items)} items'
         card = self.batch_card(before, what, label)
+        approval = effects.approval_key(card, batch=True)
         previous, L.card = L.card, card
         try:
             for at in range(0, len(lines), CARD):
@@ -586,7 +587,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                     self.pressed.append((x["parts"], row["label"]))
                     self.half = ""
                 marked += 1
-            self.apply(items, label, before, card, address)
+            self.apply(items, label, before, what, approval, address)
             ticks = flat(label) in ("save", "apply", "update", "done", "ok") and bool(re.search(r"\b(?:tick|check|select|enable|choose|turn on)\b", flat(L.wish())))
             proved = self.results(items, label, before, address, ticks)
             if ticks and len(proved) == len(items) == self.total:
@@ -620,7 +621,7 @@ More: specific ids, per-item buttons, columns, skip.'''
             return self.terppilot.beside(dict(do="click", id=row["id"]), self.window, what)
         return effects.card(what, {}, rows, label=label)
 
-    def apply(self, items, label, before, card, address):
+    def apply(self, items, label, before, what, approval, address):
         """Check the entire selection again at the point of the one shared press."""
         question = f'I did not find just one available "{label}". Which button should I use?'
         end = time.perf_counter() + 1.5
@@ -657,8 +658,8 @@ More: specific ids, per-item buttons, columns, skip.'''
                 count = re.search(r"\b(\d[\d,.]*)(?: \w+){0,2} selected\b|\bselected[: (]+(\d[\d,.]*)", text)
                 if re.search(r"\bselect all[: (]+\d", text) or count and (count[1] or count[2]) != str(len(items)):
                     raise pilot.Stop("The page offers a different selection. Which items should I use?")
-            live = self.batch_card(rows, card["what"], label)
-            if effects.asked(live) != effects.asked(card) or any(live.get(k) != card.get(k) for k in ("does", "lines", "new")):
+            live = self.batch_card(rows, what, label)
+            if effects.approval_key(live, batch=True) != approval:
                 raise pilot.Stop("The action changed. Which button should I use?")
             self.terppilot.check()
 
