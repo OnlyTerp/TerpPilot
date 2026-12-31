@@ -199,6 +199,7 @@ public enum GermanText {
         case "Log out of this Mac": return "Von diesem Mac abmelden"
         case "Empty the Trash. What is in it is gone for good": return "Den Papierkorb leeren. Der Inhalt ist dann endgültig weg"
         case "Turn off Wi-Fi": return "WLAN ausschalten"
+        case "Turn on Wi-Fi": return "WLAN einschalten"
         case "Put this Mac to sleep": return "Diesen Mac in den Ruhezustand versetzen"
         default: break
         }
