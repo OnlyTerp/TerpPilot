@@ -770,6 +770,121 @@ class Arrival(unittest.TestCase):
         self.assertFalse(self.r.asked)
         self.assertEqual(other.read_text(), 'wrong')
 
+    def test_a_named_editor_must_be_in_front_before_the_first_key(self):
+        documents = [self.source / name for name in ('Minutes.txt', 'Memo.txt')]
+        for path in documents:
+            path.write_bytes(b'other')
+        for app, kind in [('notepad.exe', I.Native), ('chrome.exe', I.Page), ('Code.exe', I.Page)]:
+            for goal in ('Add a line to my minutes: Paul to bring the sign.', 'Put Paul into minutes.txt',
+                         'In the minutes document write Paul', 'In notes 2.txt, type Paul',
+                         'Add Paul to the note called Minutes', 'Write Paul in the Minutes tab',
+                         'Add Paul to the file called Memo', 'In Memo.txt write Paul',
+                         'In Documents/notes.txt type Paul'):
+                w = kind(I.box('Text', focused=True, value='Ines'), app=app, title='*notes.txt - Editor')
+                r = I.Rig(w, [I.into(1, 'Paul')], goal, files=list(map(str, documents)))
+                with self.subTest(app=app, goal=goal):
+                    self.assertEqual(w.rows[1]['value'], 'Ines')
+                    self.assertEqual(r.reply['status'], 'ask', r.reply)
+                    self.assertFalse(r.asked)
+        for goal in ('Type Paul here', 'In this document write Paul', 'Type Paul', 'Type minutes.txt here',
+                     'In notes.txt write Paul', 'Write Paul in the notes document'):
+            w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='*notes.txt - Editor')
+            with self.subTest(goal=goal):
+                I.Rig(w, [I.into(1, 'Paul')], goal)
+                self.assertEqual(w.rows[1]['value'], 'Paul')
+
+    def test_a_form_field_is_not_the_file_in_another_part(self):
+        for action in ('rename notes.txt in my documents to old.txt', 'move notes.txt to Desktop',
+                       'delete notes.txt', 'copy notes.txt to bills.txt'):
+            for goal in (f'Put Rome into the City box and {action}', f'{action}, then put Rome into the City box'):
+                for title in ('Shipping', 'report.txt - Draftpad'):
+                    w = I.Page(I.box('City', focused=True), app='chrome.exe', title=title)
+                    with self.subTest(goal=goal, title=title):
+                        I.Rig(w, [I.into(1, 'Rome')], goal)
+                        self.assertEqual(w.rows[1]['value'], 'Rome')
+
+    def test_a_page_without_a_document_is_not_an_editor(self):
+        w = I.Page(I.box('Text', focused=True), app='chrome.exe', title='Shipping')
+        I.Rig(w, [I.into(1, 'Rome')], 'In directions.txt type Rome')
+        self.assertEqual(w.rows[1]['value'], 'Rome')
+
+    def open_plan(self):
+        self.w = I.Native(I.box('Text', focused=True), title='Plan.txt - Notepad', app='notepad.exe')
+        self.r = I.Rig(self.w, [], 'hello')
+        self.r.host.system.files = self.s.files
+
+    def test_only_a_full_filename_binds_without_other_evidence(self):
+        self.open_plan()
+        reply = self.execute('In the minutes document write Paul', I.into(1, 'Paul'))
+        self.assertEqual(self.w.rows[1]['value'], 'Paul', reply)
+        reply = self.execute('In minutes.txt write Mark', I.into(1, 'Mark'))
+        self.assertEqual(self.w.rows[1]['value'], 'Paul', reply)
+        self.assertEqual(reply['status'], 'ask')
+        self.assertIn('minutes.txt', reply['say'])
+        self.assertIn('Plan.txt', reply['say'])
+        self.assertIn('new', reply['say'])
+
+    def test_a_plain_name_can_be_another_open_document_or_a_real_file(self):
+        for source in ('window', 'disk'):
+            self.open_plan()
+            self.r.host.system.windows = (lambda: [(8, 9, 'notepad.exe', 'minutes.txt - Notepad')]) if source == 'window' else list
+            if source == 'disk':
+                (self.source / 'minutes.txt').write_text('old')
+            with self.subTest(source=source):
+                reply = self.execute('In the minutes document write Paul', I.into(1, 'Paul'))
+                self.assertEqual(self.w.rows[1]['value'], '', reply)
+                self.assertEqual(reply['status'], 'ask')
+
+    def test_an_app_or_a_purpose_does_not_name_a_document(self):
+        for goal in ('Paste Paul into my notes app', 'Paste Paul into the note for tomorrow',
+                     'Type Paul in my memo document', 'Type Paul in the memo file'):
+            w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='Plan.txt - Notepad')
+            with self.subTest(goal=goal):
+                I.Rig(w, [I.into(1, 'Paul')], goal)
+                self.assertEqual(w.rows[1]['value'], 'Paul')
+
+    def test_saving_the_sheet_is_not_its_name(self):
+        w = I.Native(app='excel.exe', title='Accounts.xlsx - Excel')
+        writes = []
+        office = Fake(DO={'cells'}, serve=lambda step, w: writes.append(step['set']) or 'Written')
+        r = I.Rig(w, [], 'hello', parts={'office': office})
+        r.L.order = r.L.spoken = 'Set the fee of the Gull to 95 and save the sheet'
+        r.L.serve(dict(do='cells', row=dict(Boat='Gull'), set=dict(Fee=95)), w)
+        self.assertEqual(writes, [dict(Fee=95)])
+
+    def test_a_tab_name_in_the_step_is_not_the_active_sheet(self):
+        for active, on in [('Ledger', 'Budget'), ('Budget', 'Ledger'), ('Budget', 'Budget')]:
+            writes = []
+            office = Fake(DO={'cells'}, fits=lambda w: True, ask=lambda w, f, *a: f(Fake(sheet=1, title=lambda: active, names=lambda: ['Budget', 'Ledger'])),
+                          serve=lambda step, w: writes.append(step['on']) or 'Written')
+            w = I.Native(app='excel.exe', title='Accounts.xlsx - Excel')
+            r = I.Rig(w, [], 'hello', parts={'office': office})
+            r.host.office = office
+            r.L.order = r.L.spoken = 'On the Budget sheet put 35 in A1'
+            step = dict(do='cells', on=on, put=[[35]], at='A1')
+            with self.subTest(active=active, on=on):
+                if active == on:
+                    r.L.serve(step, w)
+                    self.assertEqual(writes, ['Budget'])
+                else:
+                    with self.assertRaises(small.Which):
+                        r.L.serve(step, w)
+                    self.assertFalse(writes)
+
+    def test_a_document_we_read_is_not_the_one_we_write(self):
+        for goal in ('Put the first line of a.txt into b.txt', 'Open a.txt and write its text into b.txt',
+                     'Add the numbers of a.txt to b.txt', 'Write hi in c.txt and bye in b.txt'):
+            for name in ('a.txt', 'b.txt'):
+                w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+                with self.subTest(goal=goal, name=name):
+                    I.Rig(w, [I.into(1, 'Paul')], goal)
+                    self.assertEqual(w.rows[1]['value'], 'Paul' if name == 'b.txt' else '')
+
+    def test_the_full_name_is_checked_even_with_to_in_the_title(self):
+        for name in ('Back to School.txt', 'School.txt'):
+            w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+            I.Rig(w, [I.into(1, 'Paul')], 'In Back to School.txt add Paul')
+            self.assertEqual(w.rows[1]['value'], 'Paul' if name.startswith('Back') else '')
     def test_writing_the_minutes_by_path_cannot_change_the_open_notes(self):
         self.r.host.data = self.source / 'data'
         part = filework.Filework(self.r.host)

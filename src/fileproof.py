@@ -419,8 +419,18 @@ LABEL = re.compile(rf'(?:(?P<kind>{KIND}) (?:named |called |titled )?["\u201c]?(
                    rf'|(?P<name>[\w ._-]{{1,100}}?) (?P<after>{KIND})\b|(?P<plain>minutes|notes)\b(?!\.\w))')
 
 
+DISK_ACTION = r'(?:rename|move|copy|delete|remove|shift|upload|attach|save|export|put a copy of)'
+EDIT_BOUNDARY = re.compile(rf'(?:[.,;] *(?:(?:and|then) )*| (?:and then|then|and) )'
+                           rf'(?=(?:please )?(?:{DISK_ACTION}|write|type|put|append|add|change|edit|update|replace|in|on)\b)')
+
+
 def document(text):
     """A named destination, including a tab or a sheet without an extension."""
+    # The target of "rename a.txt to b.txt" isn't where the typing goes,
+    # regardless of which comes first. Keep joins inside a file name.
+    if re.search(rf'\b{DISK_ACTION}\b', text):
+        text = ', '.join(part for part in EDIT_BOUNDARY.split(text)
+                         if not re.match(rf'{START}{DISK_ACTION}\b', part))
     import files_kept
     targets, indirect, end = [], [], 0
     for at in EDIT_AT.finditer(text):
@@ -459,6 +469,19 @@ def document(text):
     return targets or indirect
 
 
+def writing(step):
+    do = step['do']
+    if do == 'key':
+        key = str(step.get('keys', '')).casefold()
+        return len(key) == 1 or key in ('ctrl+a', 'ctrl+v', 'ctrl+x', 'ctrl+s', 'ctrl+end', 'ctrl+home', 'shift+insert',
+                                        'enter', 'space', 'backspace', 'delete', 'del', 'tab', 'ctrl+z', 'ctrl+y')
+    if do == 'menu':
+        return bool(re.search(r'\b(?:paste|cut|delete|save|replace|select all)\b', str(step.get('path')), re.I))
+    if do in ('doc', 'cells', 'gdoc', 'gsheet'):
+        return not any(k in step for k in ('read', 'find', 'count', 'sheet'))
+    return do in ('set', 'type') or do == 'openfile' and not step.get('line') or do == 'sys' and step.get('act') == 'paste'
+
+
 def matches_document(want, actual, places):
     if not actual:
         return False
@@ -468,8 +491,82 @@ def matches_document(want, actual, places):
         not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
 
 
-def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None):
+def other_document(system, files, places, name):
+    """Evidence for a plain name: a window, a real search result or a file on disk."""
+    import manyeyes
+    if not system or getattr(getattr(system.host, 'terppilot', None), 'guest', None):
+        return False
+    if any(matches_document(name, manyeyes.document(title), places) for _, _, _, title in system.windows()):
+        return True
+    if any(matches_document(name, p, places) and os.path.isfile(p) for p in system.whole()):
+        return True
+    if not hasattr(files, 'disk_names'):
+        return False
+    roots = [p for k in ('documents', 'desktop', 'downloads', 'projects', 'onedrive') for p in places.get(k, ())]
+    leaf = name.rsplit('/', 1)[-1]
+    rows, _ = files.disk_names(roots, lambda n: n == leaf or n.startswith(leaf + '.'), time.perf_counter() + .4)
+    return any(ext != 'folder' and matches_document(name, Path(d, n), places) for d, n, ext, *_ in rows)
+
+
+def editor(host, window, step, targets, system, files, places):
+    """Check what would receive the edit, not the name in the planner's last look."""
+    import fresh
+    import manyeyes
+    import native
+    import openfile
+    import small
+    import files_kept
+    kind, want = targets[0]
+    title = native.title(window.at['window_id']) if isinstance(window, fresh.Fresh) else window.title
+    actual = manyeyes.document(title or '').strip(' *\u25cf\u2022')
+    office = getattr(host, 'office', None)
+    paper = office and office.fits(window)
+    code = openfile.fits(window)
+    if not (code or paper or files_kept.NAME.fullmatch(actual)):
+        return
+    if kind in ('sheet', 'worksheet') or kind == 'tab' and step['do'] in ('cells', 'gsheet'):
+        if paper:
+            sheet = office.ask(window, lambda app: (app.title(), app.names()) if hasattr(app, 'sheet') else None, 1.5, True)
+            if not sheet:
+                return
+            actual, names = sheet
+        else:
+            tabs = [r for r in window.rows.values() if r.get('role') == 'TabItem']
+            actual = next((r['label'] for r in tabs if r.get('selected')), '')
+            names = [r['label'] for r in tabs]
+        if want in map(str.casefold, names) and (actual.casefold() != want or str(step.get('on') or want).casefold() != want):
+            raise small.Which(f'Which sheet should I edit? You named {words.shown(want)}.')
+        return
+    if code:
+        import page
+        box = openfile.box(window)
+        if not box or step['do'] == 'set' and step.get('id') != box['id']:
+            actual = ''
+        else:
+            actual = openfile.its_name(box)
+            if any('/' in name for _, name in targets):
+                try:
+                    client = page.client()
+                    actual, _ = openfile.tab(client.ElementFromHandle(window.at['window_id']), box['el'], client, title)
+                except (page.comtypes.COMError, ValueError, AttributeError):
+                    actual = ''
+    elif paper:
+        filed = office.filed(window)
+        if filed and filed[0]:
+            actual = filed[0]
+    if any(matches_document(name, actual, places) for _, name in targets):
+        return
+    here = words.shown(Path(actual).name) if actual else 'the current document'
+    if other_document(system, files, places, want):
+        raise small.Which(f'I have {here} in front. Please bring {words.shown(want)} to the front. Which {kind} should I edit?')
+    if files_kept.NAME.fullmatch(want):
+        raise small.Which(f"I couldn't find {words.shown(want)}. Should I write in {here} or make a new file?")
+
+
+def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None, window=None):
     """Check the resolved paths before any effect, even if no Order was recognized."""
+    if how == 'editor' and (window is None or not writing(step)):
+        return
     import pointing
     import small
     job = getattr(host, 'terppilot', None)
@@ -487,6 +584,10 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
     files = getattr(system, 'files', None)
     places = getattr(files, 'places', {})
+    if how == 'editor':
+        if target := document(text):
+            editor(host, window, step, target, system, files, places)
+        return
     chosen = list(map(Path, paths))
     if how == 'save':
         # In a Save As only the output can be replaced, not the input.
