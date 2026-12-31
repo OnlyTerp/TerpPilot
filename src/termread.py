@@ -27,7 +27,7 @@ SHOWN = (r"--(?:stat|shortstat|numstat|name-only|name-status|summary|oneline|gra
 FLAGS = {
     "status": r"-(?:s|b|sb|bs|v|uno|unormal|uall)|--(?:short|branch|long|show-stash|porcelain(?:=v[12])?|untracked-files(?:=(?:no|normal|all))?|ahead-behind)",
     "branch": rf"-(?:a|r|v|vv|av|avv|rv|va|l)|--(?:all|remotes|list|show-current|verbose|merged|no-merged|contains|no-color|sort=[\w:-]+|format={TEXT}|column|points-at)",
-    "log": SHOWN, "show": SHOWN, "diff": SHOWN, "shortlog": r"-(?:s|n|e|sn|ns|sne|nse)|--(?:summary|numbered|email|all|no-merges)",
+    "log": SHOWN + "|--not", "show": SHOWN, "diff": SHOWN, "shortlog": r"-(?:s|n|e|sn|ns|sne|nse)|--(?:summary|numbered|email|all|no-merges)",
     "blame": r"-(?:L ?\d+,\+?\d+|w|s|e|f|l|t)|--(?:date=[\w:-]+|show-name|show-email)", "reflog": rf"-(?:n ?{NUMBER}|{NUMBER})|--(?:date=[\w:-]+|all|max-count={NUMBER}|oneline|format={TEXT}|pretty={TEXT})",
     "describe": r"--(?:tags|all|always|long|dirty|abbrev=\d+|exact-match|contains)", "rev-parse": r"--(?:short(?:=\d+)?|abbrev-ref|show-toplevel|show-prefix|is-inside-work-tree|verify|symbolic-full-name)",
     "rev-list": rf"--(?:count|all|no-merges|merges|left-right|first-parent|max-count={NUMBER}|since={TEXT}|until={TEXT}|author={TEXT}|branches|remotes)|-(?:n ?{NUMBER}|{NUMBER})",

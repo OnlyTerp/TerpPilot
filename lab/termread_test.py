@@ -45,7 +45,8 @@ Get-ChildItem -Recurse -Filter *.py | Get-Content | Measure-Object -Line
 (Get-ChildItem src -Recurse -Filter *.py | Get-Content | Measure-Object -Line).Lines
 git config user.name; git config user.email
 Get-Content .gitignore
-Test-Path .gitignore'''.splitlines()
+Test-Path .gitignore
+git log --branches --not --remotes --oneline'''.splitlines()
 ASKS = r'''git push
 git fetch --dry-run
 git branch new

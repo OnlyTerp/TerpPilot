@@ -300,6 +300,8 @@ def inspect(folder, args):
         argv = program('npm', folder) + [*rest, '--ignore-scripts', '--offline', '--no-audit', '--no-fund']
         cwd = folder
     else:
+        if not lent('build', 'project').which(rest[0], str(folder)):
+            return f'{rest[0]} is not installed, or Windows does not find it.'
         argv = program(rest[0], folder) + (['version'] if rest[0] == 'go' else ['--version'])
         cwd = Path(argv[0]).parent
     work = lent('build', 'runner').Work(argv, str(cwd), 'read', 12, lambda job: None)

@@ -4403,6 +4403,8 @@ class TerpPilot:
 
     def spot(self, step, window, row):
         """The place in the picture that a step means. Raises when that is not clear."""
+        if (step["do"] == "point" or row and row.get("role") == "Icon") and scenekeys.fits(window) and not re.search(r"(?i)\b(?:where|point (?:at|to|out))\b", getattr(self, "goal", "") or ""):
+            raise Stop('in Blender you press it yourself: {"do":"scene","id":12,"click":"the wrench tab"}, with its number or "at":[x,y]. Do not send him there')
         if step["do"] == "point":
             if not window.painted:
                 self.check_canvas(window, self.sheet, sent=True)
