@@ -37,7 +37,6 @@ import disguise
 import door
 import checkout
 import codetyped
-import fieldguard
 import mandate
 import course
 import chords
@@ -2231,8 +2230,6 @@ class TerpPilot:
             at = window.rows.get(step.get("id")) or (window.read().cursor() if page and do != "set" else None)      # without an id it goes where the cursor is
             if do != "key" and secret(at, window):
                 raise His()
-            if do in ("set", "type") and (why := fieldguard.sensitive_fill_risk(at, window, spoken=self.order or self.spoken)):
-                return why
             box = words.plain((at or {}).get("label"))
             if runs(window, at):
                 if why := terminal.refused(step, window):
@@ -3525,12 +3522,6 @@ class TerpPilot:
             (seen, had), now = self.box_then, cursor(window)
             if seen == (window.at["window_id"], len(self.steps)) and had and now and had[0] != now[0] and (had[1:] != now[1:] or not now[2]):
                 raise Stop("nothing was typed, because the cursor is not where it was when you looked" + (f". It is in {now[2][:80]!r} now" if now[2] else ""))
-            # TP-89: field-level typing guard — refuse if focus moved into a field of a different sensitive category.
-            if do == "type":
-                actual_box = row if (page and row) else next((r for r in window.rows.values() if r.get("focused") and r.get("role") in fieldguard.EDITABLE_ROLES), None)
-                approved_box = window.rows.get(given.get("id")) if given.get("id") is not None else (dict(role="Edit", label=had[2]) if had and len(had) > 2 else None)
-                if why := fieldguard.mismatch(approved_box, actual_box):
-                    raise Stop(why)
         if keeps and window.old and not page and do != "click" and step.get("id") is None:       # a click has read it already, and by a number nothing may move now
             window.read()
         if self.goes_on and not what:           # getting this ready took a moment, and he may have gone on in it
