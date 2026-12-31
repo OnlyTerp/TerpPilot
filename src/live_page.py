@@ -675,16 +675,23 @@ class LiveBrowser:
             self._cmd_id += 1
             cid = self._cmd_id
             payload = {"id": cid, "method": method, "params": params or {}}
-            ws.settimeout(timeout)
-            try:
-                ws.send(json.dumps(payload))
+            def _recv_until(sock: Any, want_id: int, limit_s: float) -> dict[str, Any]:
+                end_t = time.monotonic() + max(0.5, float(limit_s))
                 while True:
-                    raw = ws.recv()
+                    rem = end_t - time.monotonic()
+                    if rem <= 0.0:
+                        raise TimeoutError(f"CDP {method} timed out after {limit_s:.1f}s")
+                    sock.settimeout(rem)
+                    raw = sock.recv()
                     msg = json.loads(raw)
-                    if msg.get("id") == cid:
+                    if msg.get("id") == want_id:
                         if "error" in msg:
                             raise RuntimeError(f"CDP {method} error: {msg['error']}")
                         return msg.get("result", {})
+
+            try:
+                ws.send(json.dumps(payload))
+                return _recv_until(ws, cid, timeout)
             except Exception:
                 # Reconnect once if target navigated / socket hiccupped
                 try:
@@ -699,15 +706,8 @@ class LiveBrowser:
                 self._cmd_id += 1
                 cid = self._cmd_id
                 payload["id"] = cid
-                ws.settimeout(timeout)
                 ws.send(json.dumps(payload))
-                while True:
-                    raw = ws.recv()
-                    msg = json.loads(raw)
-                    if msg.get("id") == cid:
-                        if "error" in msg:
-                            raise RuntimeError(f"CDP {method} error: {msg['error']}")
-                        return msg.get("result", {})
+                return _recv_until(ws, cid, timeout)
 
     def navigate(self, url: str, wait_s: float = 0.4) -> None:
         self.cdp("Page.navigate", {"url": url})
