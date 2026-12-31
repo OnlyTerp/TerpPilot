@@ -64,6 +64,33 @@ def stands_in(text, read):
     return False
 
 
+class InvalidCapture(OSError):
+    """The driver returned a picture that cannot tell us what is visible."""
+
+
+def driver_picture(data):
+    """Keep only visible colours, in the same eight-bit BGR pixels as an ordinary screenshot."""
+    try:
+        raw = np.frombuffer(base64.b64decode(data, validate=True), np.uint8)
+        image = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
+    except (TypeError, ValueError, cv2.error):
+        image = None
+    if image is None or image.dtype not in (np.uint8, np.uint16):
+        raise InvalidCapture("Windows gives no picture of it right now")
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    elif image.shape[2] == 4:
+        alpha = image[:, :, 3]
+        if not alpha.any():
+            raise InvalidCapture("Windows gives no picture of it right now")
+        image = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+        if not alpha.all():
+            image[alpha == 0] = 0
+    elif image.shape[2] != 3:
+        raise InvalidCapture("Windows gives no picture of it right now")
+    return image if image.dtype == np.uint8 else (image >> 8).astype(np.uint8)
+
+
 def capture(window):
     """The window as it looks, also behind others, as (picture, where its corner is on the screen, screen pixels to one of its own, size of the text)."""
     hwnd, k = window.at["window_id"], 1.0
@@ -76,9 +103,9 @@ def capture(window):
             raise OSError(str(e))
     else:                                       # the driver's own picture: its presses are counted in the pixels of that
         r = window.hands.call("get_window_state", **window.at, include_accessibility_tree=False, max_image_dimension=0)
-        if not r["ok"] or not r["image"]:
+        if not r["ok"]:
             raise OSError(r["text"][:200])
-        image, box = cv2.imdecode(np.frombuffer(base64.b64decode(r["image"]), np.uint8), 1), w.RECT()
+        image, box = driver_picture(r.get("image")), w.RECT()
         c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
         corner = box.left, box.top
         if stretch > 1.01:
@@ -1111,7 +1138,7 @@ class Sight:
         return cv2.dilate(mask.astype(np.uint8), np.ones((round(24 * self.size) | 1,) * 2, np.uint8)) > 0
 
     def after(self, window, before, box=None, wait=1.2):
-        """Return "here" or "elsewhere" for a change, "" for no change, None when motion hides the result."""
+        """Return "here" or "elsewhere" for a change, "" for no change, None if motion or an invalid picture hides the result."""
         before, mask = before
         # Even over video the toolbar may be still. Give it a brief chance to settle.
         if mask.all():
@@ -1126,6 +1153,8 @@ class Sight:
             time.sleep(.03)
             try:
                 now = self.shot(window)
+            except InvalidCapture:
+                return None
             except OSError:
                 hwnd = w.HWND(window.at["window_id"])
                 if not u.IsWindow(hwnd) or not u.IsWindowVisible(hwnd) or u.IsIconic(hwnd):
