@@ -1081,4 +1081,72 @@ class PilotTest {
             assertTrue(holds.isEmpty())
         }
     }
+
+    @Test fun `duplicate control ids at initial read fail before model input or press`() = runBlocking {
+        val duplicates = listOf(Row(2, Kind.BUTTON, "Back"), Row(2, Kind.BUTTON, "Next"))
+        for (request in listOf("Continue to the next step", "press next")) {
+            events.clear()
+            val phone = FakePhone(duplicates)
+            val model = Prepared("""{"do":"click","id":2}""", failed)
+            val result = pilot(model, phone) { true }.run(request)
+            assertEquals(request, Status.FAIL, result.status)
+            assertEquals(request, Line.Key.SCREEN_CHANGED_LOOK.english, result.say)
+            assertEquals(request, 1, phone.reads)
+            assertTrue(request, model.asked.isEmpty())
+            assertTrue(request, phone.did.isEmpty())
+            assertTrue(request, holds.isEmpty())
+            assertFalse(request, events.any { it is Event.Repair })
+        }
+        // Duplicate ids appearing on the planner's first view also stop before asking the model.
+        events.clear()
+        val phone = FakePhone(listOf(Row(1, Kind.BUTTON, "Back"), Row(2, Kind.BUTTON, "Next"))).apply {
+            onRead = { if (reads == 2) rows = duplicates }
+        }
+        val model = Prepared("""{"do":"click","id":2}""", failed)
+        val result = pilot(model, phone) { true }.run("Continue to the next step")
+        assertEquals(Status.FAIL, result.status)
+        assertEquals(Line.Key.SCREEN_CHANGED_LOOK.english, result.say)
+        assertEquals(2, phone.reads)
+        assertTrue(model.asked.isEmpty())
+        assertTrue(phone.did.isEmpty())
+        assertTrue(holds.isEmpty())
+        assertFalse(events.any { it is Event.Repair })
+    }
+
+    @Test fun `a duplicate id added during approval drops the yes without pressing or repairing`() = runBlocking {
+        val phone = FakePhone(form.rows).apply { onPress = form.onPress }
+        val model = Prepared(press + saved, press)
+        val result = pilot(model, phone) {
+            phone.rows += Row(2, Kind.BUTTON, "Next")
+            true
+        }.run(goal)
+        assertEquals(Status.FAIL, result.status)
+        assertEquals(Line.Key.SCREEN_CHANGED_DROPPED_YES.english, result.say)
+        assertEquals(1, holds.size)
+        assertEquals(1, model.asked.size)
+        assertTrue(phone.did.isEmpty())
+        assertFalse(events.any { it is Event.Repair })
+    }
+
+    @Test fun `distinct ids with identical names remain usable by number`() = runBlocking {
+        val first = Row(2, Kind.BUTTON, "Next", box = Box(0, 100, 500, 200))
+        val second = Row(3, Kind.BUTTON, "Next", box = Box(0, 300, 500, 400))
+        val pressed = mutableListOf<Int>()
+        val phone = FakePhone(listOf(first, second)).apply { onPress = { pressed += it.id } }
+        val p = pilot(phone = phone)
+        assertEquals(Status.ASK, p.run("press next").status)
+        assertEquals(Status.DONE, p.run("two").status)
+        assertEquals(listOf(3), pressed)
+        assertEquals(listOf("press Next"), phone.did)
+    }
+
+    @Test fun `metadata only app launch still works when the current screen has duplicate ids`() = runBlocking {
+        val phone = FakePhone(listOf(Row(2, Kind.BUTTON, "Back"), Row(2, Kind.BUTTON, "Next"))).apply {
+            installed = listOf(AppInfo("Practice", "example.practice"))
+        }
+        val result = pilot(phone = phone).run("Open Practice")
+        assertEquals(Status.DONE, result.status)
+        assertEquals(listOf("open Practice"), phone.did)
+        assertEquals(0, phone.reads)
+    }
 }
