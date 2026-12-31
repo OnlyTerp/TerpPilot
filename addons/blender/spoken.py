@@ -133,6 +133,31 @@ def check_copy(order, command):
         raise RuntimeError('Use only the new folder he named.')
 
 
+# When Blender has the selection and the level is open, "park the taxi
+# beside the house" names both ends without saying either program's name.
+OBJECT = re.compile(r'\b(?:taxi|cab|car|truck|trees?|pines?|oaks?|chair|armchair|sofa|couch|bed|bench|table|crate|barrel|rock|boulder|sword|axe|lamp|lantern|mage|wizard|barbarian|knight|hero|character)\b')
+PLACE = re.compile(r'\b(?:next to|beside|near|by|along|alongside|down|lining|line|around|either side of|on both sides of) (?:the |my |that |this )?[a-z]\w*\b')
+WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
+
+
+def transfer(order):
+    """Only a hand-off of something already there; 'make a tree' is a different job."""
+    t = order.casefold().replace('’', "'")
+    if re.search(r"^(?:an?|some|\d+) |\b(?:like|love|want|give me) (?:an?|some|\d+)\b|\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
+        return ''
+    thing = OBJECT.search(t)
+    if not (thing or re.search(r'\b(?:this|it|that|these|selected|selection|model)\b', t)):
+        return ''
+    if re.search(r'\broblox\b', t):
+        return 'roblox' if re.search(r'\b(?:export|give|get|save|need|want|take|make|prep|ready|bring|use|put|drop|have|grab|for)\b', t) else ''
+    if thing and (WALK.search(t) or PLACE.search(t)):
+        return 'godot'
+    if re.search(r'\b(?:godot|level|game|scene|project|map)\b', t) and re.search(
+            r'\b(?:export|put|place|drop|bring|import|move|park|sit|stand|stick|pop|plop|set|plant|line|add|get|want|need|throw|toss|have|into|in my|goes)\b', t):
+        return 'godot'
+    return ''
+
+
 def selection_copy(order, words):
     """A model hand-off is one export, never a sequence of edits to his selection."""
     m = re.fullmatch(r'(?i)export (?:the )?(?:selection|selected model|this|it) for (godot|roblox)(?: studio)?[.!]?', words.strip())
@@ -140,19 +165,23 @@ def selection_copy(order, words):
         return
     target = m[1].lower()
     t = numbers(order.casefold().replace('’', "'"))
+    # A protected landmark is neither the subject nor a ban on
+    # moving the model. Do not strip protection of the model itself.
+    t = re.sub(r"\b(?:don'?t|do not|never|without) (?:move|touch|change|moving|touching|changing) (?:the |my )?(?:lamp|lights?|original|source)\b", "", t)
     named = re.search(r'\b(?:select|pick) (?:the )?([\w. -]{1,60}?) in blender\b', t)
-    if (set(re.findall(r'\b(?:roblox|godot)\b', t)) != {target}
-            or not (named or re.search(r'\b(?:export|selected|selection|model|mesh|kit)\b', t))
-            or not re.search(r'\b(?:export|put|place|drop|bring|import|move|send|take|add|get|into|in my|in the)\b', t)
-            or re.search(r'\b(?:how do|how can|should i|what if|can i|would i|why|whether|explain)\b', t)):
+    explicit = (set(re.findall(r'\b(?:roblox|godot)\b', t)) == {target}
+                and (named or re.search(r'\b(?:export|selected|selection|model|mesh|kit)\b', t))
+                and re.search(r'\b(?:export|put|place|drop|bring|import|move|send|take|add|get|into|in my|in the)\b', t))
+    if (not explicit and transfer(order) != target
+            or re.search(r'\b(?:how do|how can|should i|what if|would i|why|whether|explain|tell me about|unity|unreal)\b|^can i (?!get|have)', t)):
         raise RuntimeError('Say which game you want this selection exported for.')
-    if re.search(r"\b(?:don'?t|do not|never|without|not) (?:export|import|add|move|send|use|put|include)|\b(?:except|excluding|instead of (?!\d)|fbx|obj|overwrite|replace|delete|publish|upload|script|python|console|feet|foot|inches|yards)\b", t):
+    if re.search(r"\b(?:don'?t|do not|never|without|not) (?:export|import|add|move|send|use|put|place|park|drop|give|bring|walk|include)|\b(?:except|excluding|instead of (?!\d)|fbx|obj|overwrite|replace|delete|publish|upload|script|python|console|feet|foot|inches|yards)\b", t):
         raise RuntimeError('Select only the model to export and name one destination.')
     t = re.sub(rf'\b(?:not|instead of|rather than)\s+{N}\s*[- ]?(?:{UNIT}|studs?)\b', '', t)
     sizes = list(re.finditer(rf'(?<![\w.-])({N})\s*[- ]?({UNIT}|studs?)\b(?:[- ]+(tall|high|wide|across|deep|long))?', t))
     value, axis = 0, 'height'
     if sizes:
-        if len({x[1] for x in sizes}) > 1 and not (MIND.search(t) or re.search(r'\b(?:chang\w*|switch\w*|correction|from)\b', t)):
+        if len({x[1] for x in sizes}) > 1 and not (MIND.search(t) or re.search(r'\b(?:chang\w*|switch\w*|correction|from|revising|should be)\b', t)):
             raise RuntimeError('Give one final size for the selection.')
         last = sizes[-1]
         if last[2].startswith('unit') or re.search(r'\b(?:currently|already|right now|measures)\b', t):
@@ -165,13 +194,20 @@ def selection_copy(order, words):
     clips = re.findall(r'(?i)\b(?:walk(?:ing)?|run(?:ning)?|idle)[_-][\w-]+', order)
     if not clips:
         clips = re.findall(r'(?i)\b(?:clip|animation)(?: name| named| called)?\s+["\']?(?!on\b|when\b|while\b|to\b)([\w-]+)', order)
-    if not clips and re.search(r'\bwalk(?:ing)?\b', t) and re.search(r'\bw\b', t):
+    if not clips and WALK.search(t):
         clips = ['Walk']
-    # Explicit "select X" is never permission for a preparatory edit.
-    # Check that X is already selected, or stop before publishing.
-    expected = named[1] if named and not re.search(r'\bselected\b', named[1]) else ''
-    return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected,
-                kit=bool(re.search(r'\bkit\b', t)), atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
+    # A landmark is not the subject. Pass only a name from his own words,
+    # never an object name invented by a planner or a preparatory select.
+    subject = PLACE.sub(' ', re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
+    if not named:
+        named = re.search(r'\b(?:model|object|mesh) (?:called|named) ([\w. -]{1,60}?)(?=\s+(?:in|into|for|to|from|and)\b|[,!?]|$)', subject.strip())
+    expected = named[1].strip() if named and not re.search(r'\bselected\b', named[1]) else ''
+    if not named and (thing := OBJECT.search(subject)):
+        suffix = re.match(r'\.\d+\b', subject[thing.end():])
+        expected = thing[0] + (suffix[0] if suffix else '')
+    kit = bool(re.search(r'\bkit\b', t) or re.search(r'\b(?:trees|pines|oaks)\b', t) and re.search(r'\b\d+\b', t))
+    return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected, exact_name=bool(named),
+                kit=kit, atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 
 

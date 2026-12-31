@@ -219,6 +219,12 @@ for order in ("Why would anyone need to lengthen the selected blade by 5 percent
         assert not seen
     else:
         raise AssertionError("An unsupported job became a partial change")
+# A placement of existing trees isn't a request to design a new grove.
+host.order = "Place ten of those trees along the trail"
+assert not addon.quick(host.order, window)
+assert addon.serve(dict(do="blender", words="export selection for game"), window) == "Read from Blender"
+assert seen[-1]["action"] == "gamecopy" and seen[-1]["kit"] and seen[-1]["target"] == "godot"
+seen.clear()
 host.order = "tell me about color theory"
 try:
     addon.serve(dict(do="blender", words="Export three versions as GLB: red white blue"), window)
