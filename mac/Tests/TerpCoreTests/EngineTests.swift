@@ -60,7 +60,8 @@ final class Fake: Screen {
         selection = t; return { [self] in guard selection == t else { throw Trouble("changed since") }; selection = old }
     }
     func shortcut(_ p: [String]) -> String? { p == ["File", "Export…"] ? "⇧⌘E" : nil }
-    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))") }
+    var onMenu: (Fake) -> Void = { _ in }
+    func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))"); onMenu(self) }
     var chromePaths: [[String]] = []
     func pressChromeNewTab(_ path: [String]) throws { chromePaths.append(path); did.append("Chrome New Tab") }
     func menuCommands() -> [[String]] { menus }

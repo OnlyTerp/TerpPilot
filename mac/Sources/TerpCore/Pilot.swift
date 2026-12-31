@@ -555,19 +555,21 @@ public final class Pilot: @unchecked Sendable {
         }
         return these.finish(result)
     }
-    private static let marking = Rule(#"\b(?:select|mark|highlight)\b"#)
+    private static func stamp(_ file: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date }
+    /// After Save: the file on the disk is another one than before.
+    private var savedPaper = false, openedPaper = false
+    private static let marking = Rule(#"^(?:select|mark|highlight)\b"#)
     private static let saving = Rule("save(?: (?:it|this|that|(?:this|the|my)(?: \\w+)? (?:file|document|text|page|script|code)|my (?:work|changes)|the changes))?")
     /// Whether it is saved the disk says, and not the window: many show nothing for it.
     private func save(_ file: URL, _ s: Screen) async -> Outcome {
         emit(.began); stopRolling()
-        func stamp() -> Date? { (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date }
-        let was = stamp(), name = "“\(file.lastPathComponent.flat.cut(80))”"
+        let was = Self.stamp(file), name = "“\(file.lastPathComponent.flat.cut(80))”"
         do {
             try await act(Step(["do": "menu", "path": ["File", "Save"]]))
             try? s.read()
             for _ in 0..<30 {
                 try check()
-                if let now = stamp(), now != was { return finish(.done, "Saved \(name).") }
+                if let now = Self.stamp(file), now != was { return finish(.done, "Saved \(name).") }
                 try? await Task.sleep(for: .milliseconds(70))
             }
             return finish(.unproven, "I chose Save, and \(name) on the disk is as it was. It may have had no changes.")
@@ -645,7 +647,7 @@ public final class Pilot: @unchecked Sendable {
         self.fix = fix; granted = fix?.granted ?? []
         if halted { return Outcome(status: .stopped, say: "", steps: [], ms: 0, usedModel: false, aloud: false, granted: granted) }
         steps = []; ran = []; filled = []; shownAs = [:]; aged = false; started = Date(); waited = 0; typed = nil; picked = false; draft = quick || Reflexes.isErase(tongue.command(goal)) ? draft : nil; marking = nil; shownMark = false; moved = false; held = false; self.guest = guest; words = guest ? "" : goal + " " + talk.filter { $0.hasPrefix("user:") }.joined(separator: " "); told = []; hushed = []; heard = ""; served = 0; usedModel = false; firstLook = [:]; shownIDs = []; prior = [:]; last = nil; eyes = false; glance = nil; before = nil; firstGlance = [:]; playing = false; after = nil; tallies = []; bulked = []
-        webCreation = nil; openers = [:]; leftOpen = []; told1 = []
+        webCreation = nil; openers = [:]; leftOpen = []; told1 = []; savedPaper = false; openedPaper = false
         ledgerRunning = false; ledgerResuming = false; ledgerGoal = nil
         screen = desktop.current(); spoken = goal
         let (pendingVolume, cancelledReply) = lock.withLock {
@@ -2046,6 +2048,10 @@ public final class Pilot: @unchecked Sendable {
             }
         } else if step.act == "menu" { try? s.read() }
         if !playing, ["click", "key", "menu"].contains(step.act) { try await notice(step, row, s) }
+        // In a list the name of a file is a field. Written there it would be changed without the question that a new name gets.
+        if step.act == "set", s.bundle == "com.apple.finder", let r = row, r.kind == .field, s.dialog == nil, r.label.flat.isEmpty, r.hint.flat.isEmpty {
+            throw News(description: #"nothing was written. For the name of a file use {"do":"files","act":"rename","item":"the old name","name":"the new name"}"#)
+        }
         // The name is written in a box that the Finder shows nobody, so it would never get there.
         if step.act == "menu", s.bundle == "com.apple.finder", let last = step.strings("path").last, ["Rename", "Rename…", "New Folder", "Cut"].contains(last) {
             throw News(description: last == "Cut" ? #"the Finder can't cut files. Use {"do":"files","act":"move","item":"...","to":"..."}, or "act":"copy""# : last == "New Folder" ? #"use {"do":"files","act":"folder","where":"here","name":"..."} for that"# : #"use {"do":"files","act":"rename","item":"the old name","name":"the new name"} for that"#)
@@ -2134,6 +2140,7 @@ public final class Pilot: @unchecked Sendable {
         guard stillValid() else { throw Trouble("the form changed before I could finish") }
         try ensureShowing(s, requireFocus: approved != nil)
         let t = Date(), name = row?.name, was = Press(step, row, s)
+        let paper = step.act == "menu" && step.strings("path").last == "Save" ? s.document : nil, stamp = paper.flatMap(Self.stamp)
         if let row, step.act != "mark" { emit(.touch(row.frame, amber: false)) }
         if playing, step.act == "click", let target = row { row = try await afterHighlight(target) }
         if ["click", "key", "menu"].contains(step.act) || prior.isEmpty { prior = Dictionary(s.rows.map { ($0.id, $0.looks) }, uniquingKeysWith: { a, _ in a }) }
@@ -2182,7 +2189,14 @@ public final class Pilot: @unchecked Sendable {
             switch step.act {
             case "click":
                 willPress(s, row!)
-                if s.bundle == "com.apple.finder", Self.opening.has(Reflexes.civil(spoken)) { try s.open(row!) } else { try s.press(row!) }
+                if s.bundle == "com.apple.finder", Self.opening.has(Reflexes.civil(spoken)) {
+                    try s.open(row!)
+                    let name = row!.label.flat.split(separator: ",").first.map(String.init) ?? ""
+                    for _ in 0..<25 where !openedPaper {
+                        try check()
+                        if let f = desktop.current(), f.key != s.key, !name.isEmpty, f.title.contains(name) { openedPaper = true } else { try? await Task.sleep(for: .milliseconds(100)) }
+                    }
+                } else { try s.press(row!) }
                 if row!.kind == .checkbox, approved == nil { let r = row!; keep { try s.read(); guard let now = s.row(r.id) else { throw Trouble("that box is not in the window any more") }; if now.selected != r.selected { try s.press(now) } } }
                 if !row!.kind.holdsText && !(typed != nil && row!.web) { typed = nil }
                 draft = nil
@@ -2268,6 +2282,9 @@ public final class Pilot: @unchecked Sendable {
                     try await changeTab(step, to: checkingTab) { try $0.menu(path) }
                     served += 1
                 } else { try s.menu(path) }
+                if let paper, let stamp {
+                    for _ in 0..<20 where !savedPaper { try check(); savedPaper = Self.stamp(paper) != stamp; if !savedPaper { try? await Task.sleep(for: .milliseconds(75)) } }
+                }
                 draft = nil; picked = true
             case "scroll": try s.scroll(step.string("way") ?? "down"); served += 1
             case "mark": marked = true; emit(.mark(row!.frame, row!.name.cut(40))); served += 1
@@ -2351,10 +2368,10 @@ public final class Pilot: @unchecked Sendable {
     /// What the brain was told is open. A window of the same app that was not among it came from our own step.
     private var told1: Set<Int> = []
     private func newWindow() async {
-        guard let act = ran.last?.act, ["menu", "key", "click"].contains(act), let s = screen, !s.isBrowser, !s.display, Self.followTarget == nil else { return }
+        guard ran.contains(where: { ["menu", "key", "click"].contains($0.act) }), let s = screen, !s.isBrowser, !s.display, Self.followTarget == nil else { return }
         for _ in 0..<8 {
-            if let f = desktop.current(), f.key != s.key, !f.isClosed, !s.bundle.isEmpty, f.bundle == s.bundle, !told1.isEmpty, !told1.contains(f.key), f.dialog == nil, (try? f.read()) != nil { screen = f; typed = nil; draft = nil; return }
-            guard act != "click", onDesktop(s) else { return }
+            if let f = desktop.current(), f.key != s.key, !f.isClosed, !s.bundle.isEmpty, f.bundle == s.bundle, !told1.isEmpty, !told1.contains(f.key), (try? f.read()) != nil, f.dialog == nil { screen = f; typed = nil; draft = nil; return }
+            guard ran.last?.act != "click", onDesktop(s) else { return }
             try? await Task.sleep(for: .milliseconds(60))
         }
     }
@@ -3245,6 +3262,7 @@ public final class Pilot: @unchecked Sendable {
             } else { back = try services.serve(step, screen) }
             if !back.isEmpty { told.append(String(back.prefix(4000))); heard += " " + back; if Knacks.of(step.act)?.quiet(step) == true { hushed.append(step.told(nil)) } }
         }
+        if step.act == "select" { moved = true }           // from here on "this" is what our own step marked
         let line = step.told(nil)
         steps.append(line); ran.append(Step(step.raw)); served += 1
         emit(.step(line, ok: true, ms: Int(1000 * Date().timeIntervalSince(t))))
@@ -3685,7 +3703,7 @@ public final class Pilot: @unchecked Sendable {
                 }
                 // Failure output remains data for the next explanation. A new
                 // model turn is not a fresh instruction to publish or submit.
-                if failedCommand && !["fail", "ask"].contains(step.act) || (failedAction || failed) && !["ask", "fail", "answer", "look", "see", "think", "done"].contains(step.act) &&
+                if failedCommand && !["fail", "ask"].contains(step.act) || (failedAction || failed) && !["ask", "fail", "answer", "look", "see", "think", "done", "files", "swap", "select"].contains(step.act) &&
                     (Self.hosted.contains(step.act) || ["point", "drag", "hold", "key", "menu"].contains(step.act) || screen.map { Gate.risk(step, $0, typed: written($0), spoken: spoken) != nil } == true) {
                     brain.stop()
                     if !failedAction && !failedCommand {
@@ -3915,6 +3933,7 @@ public final class Pilot: @unchecked Sendable {
                             if step.act == "type" { lostCursor = true }
                             throw error
                         }
+                        if openedPaper, !halves, batch == nil { brain.stop(); return finish(.done, "It is open, and in front now.") }
                         choice = nil
                         // A deliberate press on a numbered text field is a new
                         // destination only if that exact field got the cursor.
@@ -3973,6 +3992,9 @@ public final class Pilot: @unchecked Sendable {
                             return finish(.unproven, "I need one numbered press at a time to check the count.")
                         }
                         try await each(step)
+                    }
+                    else if step.act == "drag", !eyes, screen?.bundle == "com.apple.finder" {
+                        throw News(description: #"nothing was dragged. For files use {"do":"files","act":"move","item":"...","to":"..."}, or "act":"copy""#)
                     }
                     else if Self.reaching.contains(step.act) {
                         if let batch, gesture {
@@ -4190,8 +4212,12 @@ public final class Pilot: @unchecked Sendable {
                 case "done":
                     if already.isEmpty, !ran.isEmpty, ran.allSatisfy({ $0.act == "watch" }) { return finish(.done, after?.used?.vow ?? Self.promise) }
                     if ran.isEmpty, already.isEmpty, !e.say.isEmpty, tongue.wantsWords(goal) { return finish(.answer, e.say) }        // a question, and nothing was touched
+                    // Many windows show nothing for a saved file, and the disk does.
+                    if savedPaper, ran.last?.act == "menu", ran.last?.strings("path").last == "Save", batch == nil { return finish(.done, e.say.isEmpty ? "Saved it." : e.say) }
                     let expect = (e.raw["expect"] as? [Any] ?? [e.raw["expect"]].compactMap { $0 }).compactMap { $0 as? [String: Any] ?? ($0 as? String).map { ["shows": $0] } }.map(Step.init)
-                    if expect.isEmpty && batch?.gap == nil && served == ran.count && served > 0 {
+                    // A command, a file and a word say themselves whether they worked. What a window shows proves nothing about them.
+                    let sure = !ran.isEmpty && ran.allSatisfy { ["run", "files", "swap"].contains($0.act) }
+                    if expect.isEmpty || sure, batch?.gap == nil && served == ran.count && served > 0 {
                         let back = told.joined(separator: " ")
                         if back.isEmpty || !tongue.wantsWords(goal) && !ran.contains(where: { $0.act == "run" || $0.act == "mcp" || $0.act == "skill" }) || !e.say.isEmpty && told.isEmpty { return finish(.done, e.say.isEmpty ? steps.last ?? "" : e.say) }
                         kind = "look"                       // something came back that the brain has not seen yet

@@ -632,14 +632,14 @@ public final class AXScreen: Screen, @unchecked Sendable {
             if got == .failure { throw Unsure("\(app) reported a problem with \(r.name.json), and the window shows no change") }
             throw Trouble("\(r.name.json) could not be pressed")
         }
+        // In the Finder a click selects, and only a double click opens. A file that opened by a press on it would hide the folder it is in.
+        if bundle == "com.apple.finder", can.contains("AXOpen") || r.kind == .row {
+            if try !picked(e) { try click(r, e) }
+            return
+        }
         if r.kind == .row || AX.settable(e, kAXSelectedAttribute) {
             try showing()
             if AX.set(e, kAXSelectedAttribute, kCFBooleanTrue) == .success { return }
-        }
-        // In the Finder a click selects, and only a double click opens. A file that opened by a press on it would hide the folder it is in.
-        if bundle == "com.apple.finder", can.contains("AXOpen") {
-            if try !picked(e) { try click(r, e) }
-            return
         }
         if can.contains("AXOpen") {
             try showing()
@@ -657,11 +657,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
         var at = AX.element(e, kAXParentAttribute)
         for _ in 0..<4 {
             guard let list = at else { return false }
-            if AX.settable(list, kAXSelectedChildrenAttribute) {
+            if let how = [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute].first(where: { AX.settable(list, $0) }) {
                 try showing()
-                guard AX.set(list, kAXSelectedChildrenAttribute, [e] as CFArray) == .success else { return false }
+                guard AX.set(list, how, [e] as CFArray) == .success else { return false }
                 for _ in 0..<12 {
-                    if AX.elements(list, kAXSelectedChildrenAttribute).contains(where: { CFEqual($0, e) }) { return true }
+                    if AX.elements(list, how).contains(where: { CFEqual($0, e) }) { return true }
                     Thread.sleep(forTimeInterval: 0.03)
                 }
                 return false
@@ -1065,7 +1065,9 @@ public final class AXScreen: Screen, @unchecked Sendable {
     public func mark(_ words: String) throws {
         guard let (e, text) = prose() else { throw Pass() }
         let hits = Wording.places(of: words, in: text)
-        guard hits.count == 1, let r = hits.first else { throw Trouble("\(words.cut(60).json) stands there \(hits.count) times. Name one place, with the words around it") }
+        guard hits.count == 1, let r = hits.first else {
+            throw Trouble("\(words.cut(60).json) stands there \(hits.count) times, so nothing was selected." + (hits.isEmpty ? "" : #" Name one place, with the words around it. To change all of them: {"do":"swap","from":"...","to":"...","all":true}"#))
+        }
         try check(); try showing()
         guard select(e, r.location, r.length) else { throw Trouble("I couldn't select \(words.cut(60).json)") }
         for _ in 0..<20 { if range(e) == r { return }; Thread.sleep(forTimeInterval: 0.02) }
@@ -1400,7 +1402,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         if Words.clean(path.last!).contains("paste") { try neverSecret() }
         guard AX.get(at, kAXEnabledAttribute) as? Bool ?? true else {
             // Nothing was tried, so another way is still open.
-            throw News(description: "the menu command \(path.last!.json) is greyed out right now, so nothing was done." + (bundle == "com.apple.finder" ? #" For files use {"do":"files","act":"copy","item":"...","to":"..."}, or "act":"move""# : ""))
+            throw Trouble("the menu command \(path.last!.json) is greyed out right now, so nothing was done." + (bundle == "com.apple.finder" ? #" For files use {"do":"files","act":"copy","item":"...","to":"..."}, or "act":"move""# : ""))
         }
         try showing()
         let got = AX.perform(at, kAXPressAction)

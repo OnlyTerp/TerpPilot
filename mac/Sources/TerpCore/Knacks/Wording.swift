@@ -38,13 +38,17 @@ enum Wording {
     private static let order = Rule(#"^(?:(?:please|can you|could you|would you|now|and|then|just) )*(?:change|replace|swap|correct)(?: the words?)? (.+?) (?:to|with|for|by) (.+?)( everywhere\b.*| in (?:all|every) places?| throughout\b.*)?(?: (?:in|on|inside|from) (?:this|that|the|my)(?: \w+){1,3})?(?:,? (?:please|for me|thanks|thank you))?\s*[.!]?$"#, .caseInsensitive)
     /// These are settings of the Mac, whatever else the text says.
     private static let setting = Rule(#"^(?:(?:the|my) )?(?:volume|brightness|language|voice|speed|screen|tab|window|app|browser|brain|model|settings?)\b|^(?:this|that|it|these|those|them)$"#, .caseInsensitive)
+    private static let each = Rule(#"^(?:every|each|all(?: of)?(?: the)?) "#, .caseInsensitive), where_ = Rule(#" (?:in (?:this|that|the|here|my)|here)\b.*$"#, .caseInsensitive)
     /// "… to Mira in that note" says where, and is nothing to write. What is left of that is for a brain to sort out.
     private static let place = Rule(#"\b(?:in|on|inside|from|and|then|but) (?:this|that|the|my|then|also)\b"#, .caseInsensitive)
     private static let signs = CharacterSet(charactersIn: " \"“”„‘’'")
     static func heard(_ text: String) -> (from: String, to: String, all: Bool)? {
-        guard text.count < 300, !text.contains("\n"), let m = order.full(text.trimmingCharacters(in: .whitespaces)), let a = m[1]?.trimmingCharacters(in: signs), let b = m[2]?.trimmingCharacters(in: signs),
+        guard text.count < 300, !text.contains("\n"), let m = order.full(text.trimmingCharacters(in: .whitespaces)), var a = m[1]?.trimmingCharacters(in: signs), let b = m[2]?.trimmingCharacters(in: signs),
               !a.isEmpty, !b.isEmpty, a != b, !place.has(b), a.split(separator: " ").count <= 8, !setting.has(a), !Reflexes.goesOn(text) else { return nil }
-        return (a, b, m[3] != nil)
+        // "Every Berlin in this": how many, the words, and where.
+        let every = each.start(a) != nil
+        if every { a = where_.replace(each.replace(a, ""), "") }
+        return a.isEmpty ? nil : (a, b, m[3] != nil || every)
     }
     /// Whole words only: "art" does not stand in "start". Written the same first, and in any case only if there is none.
     static func places(of words: String, in text: NSString) -> [NSRange] {

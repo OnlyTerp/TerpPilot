@@ -6,7 +6,7 @@ import Testing
 @Suite struct MacRealTests {
     @Test(arguments: [
         ("Change Monday to Thursday", "Monday", "Thursday", false), ("please replace red wine with white wine everywhere", "red wine", "white wine", true), ("Correct Jon to John.", "Jon", "John", false),
-        ("Change the word Lena to Mira in that note.", "Lena", "Mira", false), ("Please change Berlin to Vienna everywhere it appears in this travel plan.", "Berlin", "Vienna", true),
+        ("Change the word Lena to Mira in that note.", "Lena", "Mira", false), ("Please change every Berlin in this to Vienna.", "Berlin", "Vienna", true), ("Please change Berlin to Vienna everywhere it appears in this travel plan.", "Berlin", "Vienna", true),
     ]) func otherWords(_ t: String, _ from: String, _ to: String, _ all: Bool) { let w = Wording.heard(t); #expect(w?.from == from && w?.to == to && w?.all == all) }
     @Test(arguments: ["change the volume to 30", "change this to a list", "swap it with the other one", "change language to French", "change Monday", "replace the first line", "change Monday to Friday in the first line and the title", "replace the salad with bread and then save"])
     func notWords(_ t: String) { #expect(Wording.heard(t) == nil) }
@@ -119,6 +119,14 @@ import Testing
         #expect(s.did == (works ? ["menu Go/Go to Line/Column…", "type 12", "key return"] : ["menu Go/Go to Line/Column…"]))
     }
 
+    @Test func aCommandNeedsNoWordInTheWindow() async {
+        final class Taker: Services { func serve(_ step: Step, _ screen: Screen?) throws -> String { "The command worked." }; func facts() -> String { "" } }
+        let end = #"{"do":"done","expect":[{"shows":"made.txt"}],"say":"Made it."}"#, (p, brain) = pilot(Desk(Fake(form)), [#"{"do":"run","command":"touch made.txt"}"# + "\n" + end, end], Taker())
+        p.approve = { _ in true }
+        #expect(await p.run("Run touch made.txt")?.status == .done); #expect(brain.asked.count == 2)
+    }
+    @Test(arguments: ["which git branch am I on right now?", "What's the current branch?", "tell me what branch we're on"]) func theBranch(_ t: String) { if case .read(.branch)? = Project.job(t) {} else { Issue.record("\(t)") } }
+
     @Test(arguments: [true, false]) func theDiskSaysWhetherItIsSaved(_ writes: Bool) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("terp-save-\(UUID().uuidString).txt"); try Data("a".utf8).write(to: file); defer { try? FileManager.default.removeItem(at: file) }
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
@@ -126,6 +134,23 @@ import Testing
         s.onRead = { w in if writes, w.did == ["menu File/Save"] { try? Data("b".utf8).write(to: file) } }
         let (p, brain) = pilot(Desk(s), [])
         #expect(await p.run("Save this file", direct: true)?.status == (writes ? .done : .unproven)); #expect(brain.asked.isEmpty && s.did == ["menu File/Save"])
+    }
+    /// VS Code shows no word for it, and the brain took git's M for a file that is not saved.
+    @Test(arguments: [true, false]) func aBrainsSaveIsProvenByTheDisk(_ writes: Bool) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("terp-save-\(UUID().uuidString).txt"); try Data("a".utf8).write(to: file); defer { try? FileManager.default.removeItem(at: file) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
+        let s = Fake([Row(id: 1, kind: .area, label: "text")]); s.document = file; s.menus = [["File", "Save"]]
+        s.onMenu = { _ in if writes { try? Data("b".utf8).write(to: file) } }
+        let save = #"{"do":"menu","path":["File","Save"]}"# + "\n" + #"{"do":"done","expect":[{"shows":"text"}],"say":"Saved it."}"#
+        let (p, _) = pilot(Desk(s), [save, #"{"do":"done","expect":[{"shows":"text"}],"say":"Saved it."}"#])
+        #expect(await p.run("Keep what I wrote in this one")?.status == (writes ? .done : .unproven))
+    }
+    /// In a list the name of a file is a field, and a brain wrote the new name there. Nobody was asked.
+    @Test func aFileGetsNoNameWithoutTheQuestion() async {
+        let s = Fake([Row(id: 1, kind: .row, label: "Taxes, Folder"), Row(id: 2, kind: .field, label: "", value: "Taxes")]); s.app = "Finder"; s.bundle = "com.apple.finder"
+        let (p, brain) = pilot(Desk(s), [#"{"do":"set","id":2,"value":"Taxes 2025"}"#, #"{"do":"fail","say":"No."}"#])
+        _ = await p.run("Give the Taxes one the name Taxes 2025")
+        #expect(s.did.isEmpty && s.rows[1].value == "Taxes" && brain.asked[1].contains("rename"))
     }
     @Test func aLineThatIsTakenOutLeavesNone() {
         let t = "one\ntwo\nthree" as NSString
@@ -140,6 +165,8 @@ import Testing
         let (p, brain) = pilot(Desk(s), [gone, #"{"do":"swap","from":"the wine","to":""}"# + "\n" + #"{"do":"done","say":"I deleted it."}"#], own)
         p.approve = { _ in true }
         #expect(await p.run("Take the line about the wine away from there")?.status == .done); #expect(own.got == ["select", "swap"] && brain.asked[1].contains("only selected"))
+        let (r, _) = pilot(Desk(s), [gone, #"{"do":"fail","say":"No."}"#], own)
+        #expect(await r.run("Delete the line that says Mark brings the wine")?.status == .fail)          // a name, and no order to mark
         own.got = []; let (q, _) = pilot(Desk(s), [gone], own)
         #expect(await q.run("Highlight the words about the wine for me")?.status == .done); #expect(own.got == ["select"])
     }

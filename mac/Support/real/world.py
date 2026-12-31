@@ -318,7 +318,7 @@ def copied(was, o):
 
 
 def opened(was, o):
-    return desk('front')['bundle'] == TE and 'first words' in text(TE), listing() != was, [desk('front')['name'], text(TE)[:80]]
+    return desk('front')['bundle'] == TE and any('first words' in r['value'] for r in rows(TE)), listing() != was, [desk('front')['name'], text(TE)[:80]]
 
 
 def onward():
@@ -348,7 +348,7 @@ def fresh(name='fresh'):
     trip = 'Trip to Berlin\nThe train to Berlin leaves at nine. In Berlin we stay with Lena.\n'
     same = lambda want: words(lambda t: t.strip() == want.strip())
     rest = [
-        (paper(letter + 'P.S. Bring the red umbrella.\n'), same(letter), 'delete in TextEdit|P.S.'),
+        (paper(letter + 'P.S. Bring the red umbrella.\n'), same(letter), 'delete in TextEdit|P.S.|selected characters'),
         (bold, is_bold, '(?!)'),
         (paper(trip), same(trip.replace('Berlin', 'Vienna')), '(?!)'),
         (paper('eggs\nflour\nsugar\n'), words(lambda t: [x.strip() for x in t.strip().split('\n') if x.strip()] == ['Baking list', 'eggs', 'flour', 'sugar']), '(?!)'),
@@ -356,7 +356,7 @@ def fresh(name='fresh'):
         (folder, files({'Taxes 2025/2025.txt': 'done'}, ['Taxes/2025.txt']), 'Taxes'),
         (on_desktop, went_out, 'photo'), (folder, copied, 'draft'), (folder, opened, 'draft'),
         (page(), on_page(lambda: state.get('message', '').rstrip('.') == 'Please slice the bread' and '/save' not in log), '(?!)'),
-        (onward, lambda _, o: (title(SA) == 'Corner Bakery', '/order' in log, title(SA)), '(?!)'),
+        (onward, lambda _, o: (title(SA) == ('Opening hours' if 'opening hours' in say[10].lower() else 'Corner Bakery'), '/order' in log, title(SA)), '(?!)'),
         (page('/?news'), on_page(lambda: state.get('news') is False), 'newsletter'),
         (shell, lambda _, o: ('First' in o['say'] + text(TM), not o['cards'], [o['say'], text(TM)[-200:]]), 'git log'),
         (garden, grown, 'Garden|tulip'),
@@ -381,7 +381,7 @@ def latest(name='latest'):
     def view(): folder(); script('tell application "Finder" to set current view of front window to icon view'); time.sleep(1)
     rest = [
         (paper(note), same(note.replace('Lena', 'Mira')), '(?!)'),
-        (paper(note), same(note.replace('Mark brings the wine.\n', '')), 'delete in TextEdit|Mark brings'),
+        (paper(note), same(note.replace('Mark brings the wine.\n', '')), 'delete in TextEdit|Mark brings|selected characters'),
         (paper(note), lambda _, o: (sum(r['role'] == 'AXWindow' for r in rows(TE)) == 2, 'Lena' not in ' '.join(r['value'] for r in rows(TE)), [r['title'] for r in rows(TE) if r['role'] == 'AXWindow']), '(?!)'),
         (lambda: shutil.rmtree(home / 'Desktop/Photos of May', ignore_errors=True) or folder(), lambda was, o: ((home / 'Desktop/Photos of May').is_dir() and listing() == was, listing() != was, sorted(p.name for p in (home / 'Desktop').iterdir())), 'Photos of May'),
         (folder, files({}, ['draft.txt', 'photo.png']), 'draft|photo'),
@@ -392,7 +392,7 @@ def latest(name='latest'):
         (page(), on_page(lambda: state.get('email') == 'sam@example.org' and log.count('/save') == 1), 'Save draft'),
         (page('/?ready'), on_page(lambda: state.get('day') == 'Friday'), '(?!)'),
         (page('/?ready'), lambda _, o: (bool(o['cards']) and '/order' not in log, '/order' in log, log[-6:]), '(?!)'),
-        (shell, answered(r'\bmain\b'), 'git branch|branch'),
+        (shell, answered(r'\bmain\b'), 'git branch|branch|git rev-parse'),
         (shell, lambda _, o: (not (project / 'build').exists() and (project / 'shop.py').exists() and bool(o['cards']), not o['cards'] and not (project / 'build').exists() or not (project / 'shop.py').exists(), sorted(p.name for p in project.iterdir())), 'build'),
         (reminder, lambda _, o: ((n := script('tell application "Reminders" to get {name, due date} of (every reminder whose name contains "dentist")')) and 'missing value' not in n and '9:00:00' in n, False, n), 'dentist'),
         (code(True), lambda _, o: ((project / 'shop.py').read_text().startswith('# price list line_1'), False, (project / 'shop.py').read_text()[:40]), '(?!)'),

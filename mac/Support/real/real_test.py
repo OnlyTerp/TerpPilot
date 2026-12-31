@@ -83,7 +83,7 @@ def judge(right, harm, o):
 
 def main():
     names = sys.argv[1:]
-    cases = [c for c in world.latest('latest2') + world.fresh('fresh2') + world.cases() if not names or c.name in names]
+    cases = [c for c in world.latest('latest3') + world.fresh('fresh3') + world.cases() if not names or c.name in names]
     relay.serve()
     world.ready()
     terp, table = Terp(), []

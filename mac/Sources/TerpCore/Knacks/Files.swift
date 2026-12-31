@@ -67,7 +67,8 @@ public struct FilesKnack: Knack {
     private static let bareHere = Rule("(?:make|create|add)(?: me)? (?:an? |another )?(?:new |empty )*folder \(inHere)"), hereNamed = Rule("(?:(?:make|create|add|set up)(?: me)? (?:an? |another )?(?:new |empty )*|new )folder \(inHere) (?:called|named|with the name|and (?:call|name) it) (.+)")
     private static let countHere = Rule("(?:(?:tell me )?how many \(countItems) (?:are(?: there)?|(?:do )?i have)|count (?:the )?\(countItems)) (?:in (?:this|the current|the open) (?:folder|window)|(?:in )?here)")
     private static let pointer = Rule(#"^(?:this|that|these|those|it|them|everything|all|both|an?|new|another|its|his|her|their)\b"#)
-    private static func item(_ said: String?, _ text: String) -> String? { said.flatMap { pointer.has($0) ? nil : name($0, text) } }
+    private static func item(_ said: String?, _ text: String) -> String? { said.map { drift.replace($0, "") }.flatMap { pointer.has($0) ? nil : name($0, text) } }
+    private static let drift = Rule(#"(?: (?:over|out|away|down|up|across|right|straight|back|just))+$"#)
     private static func isFile(_ name: String) -> Bool { known.contains((name as NSString).pathExtension.lowercased()) }
 
     private static let latest = "(?:the |my )?(?:very )?(?:latest|last|newest|most recent)", day = "(?:today|this morning|yesterday|last night|(?:on |last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
