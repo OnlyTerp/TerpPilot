@@ -232,6 +232,13 @@ def answered(s, text, window):
                                              also=lambda name, a: name == 'sums' or isinstance(a, extras.Extra)))
 
 
+def at_hand(s, name, said, window):
+    """Does the built-in part for the project in front do this already? Then there is nothing to switch on. A server is another matter: only the add-on goes there."""
+    part = s.host.addons.get('projectwork')
+    return (bool(part) and name in ('git', 'repo', 'codefind') and not re.search(r'\b(?:push|pull|fetch|merge|behind|ahead|up to date|projects)\b', said)
+            and bool(door.ask(s.host, 'projectwork', 'front', window, other='', broke='', wait=.5)))
+
+
 def candidate(s, text, window):
     """Leave ordinary turns, including active built-ins, on the original fast path."""
     name = match(text, window)
@@ -239,7 +246,7 @@ def candidate(s, text, window):
         return ''
     if running(s, name) and command(text) == text:
         return name if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window) else ''
-    if running(s, TWINS.get(name)):
+    if running(s, TWINS.get(name)) or at_hand(s, name, clean(text), window):
         return ''
     return '' if not running(s, name) and answered(s, text, window) else name
 
