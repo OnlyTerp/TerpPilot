@@ -139,14 +139,30 @@ def left(schema, args):
     return None
 
 
-def why(tool, args, own=()):
-    """Why this call is more than looking, in a few words. None: by all that can be read it only looks. tool: as the server lists it."""
+def classify(tool, args, own=()):
+    """The first sign of more than looking as (source, explanation), or None. Only the source is safe for diagnostics."""
     hints, schema = tool.get("annotations") or {}, tool.get("inputSchema") or {}
     if hints.get("destructiveHint") is True or hints.get("readOnlyHint") is False:
-        return "its maker says it changes something"
+        return "annotation", "its maker says it changes something"
     about = " ".join(str(x or "") for x in (tool.get("title"), hints.get("title"), tool.get("description")))
     boxes = " ".join(str(b.get("description") or "") for n, b in (schema.get("properties") or {}).items() if n in args and isinstance(b, dict))
-    return called(tool["name"], {"api", "mcp", *own}) or told(about) or told(boxes) or filled(args) or left(schema, args)
+    if reason := called(tool["name"], {"api", "mcp", *own}):
+        return "name", reason
+    if reason := told(about):
+        return "description", reason
+    if reason := told(boxes):
+        return "field_description", reason
+    if reason := filled(args):
+        return "supplied_argument", reason
+    if reason := left(schema, args):
+        return "omitted_field", reason
+    return None
+
+
+def why(tool, args, own=()):
+    """Why this call is more than looking, in a few words. None: by all that can be read it only looks. tool: as the server lists it."""
+    decision = classify(tool, args, own)
+    return decision[1] if decision else None
 
 
 def boxes_in(args):
