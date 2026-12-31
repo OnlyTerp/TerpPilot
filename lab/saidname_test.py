@@ -88,7 +88,7 @@ class There(unittest.TestCase):
                 p.mkdir()
                 (p / "engine.py").write_text(CODE if p is shop else "x = 1", "utf-8")
             (shop / "wages.csv").write_text("x\n", "utf-8"); (shop / ".env").write_text("KEY=1", "utf-8"); (shop / "diary.txt").write_text("x", "utf-8")
-            index = {str(p): [(x.name,) for x in p.iterdir()] for p in (shop, other)}
+            index = {str(p): [(x.name, x.suffix[1:]) for x in p.iterdir()] for p in (shop, other)}
             self.assertEqual(saidname.opened("engine.py - shop - Visual Studio Code", index), os.path.join(str(shop), "engine.py"))
             self.assertEqual(saidname.opened("engine.py - Visual Studio Code", index), "")              # two of that name: nobody knows
             self.assertEqual(saidname.opened("Inbox - Outlook", index), "")
@@ -98,6 +98,11 @@ class There(unittest.TestCase):
             names = {n.text for n in place.names}
             self.assertLessEqual({"cust_id", "Tank", "flush_queue", "wages.csv", "minutes.docx", "summary_march.docx"}, names)
             self.assertFalse({".env", "diary.txt", "KEY"} & names)
+            with patch("native.titles", return_value=[(9, 1, "Program Manager")]), patch("native.kind", return_value="Progman"):
+                place = saidname.around(9, {"C:\\x": [("clientA-shop", "folder"), ("Haverkamp_offer.pdf", "pdf"), ("take_one.wav", "wav"), ("take_won.wav", "wav")]})
+            self.assertEqual(settle("Open Havercamp offer.pdf.", place).text, "Open Haverkamp_offer.pdf.")
+            self.assertEqual(settle("Open the client a shop folder.", place).text, "Open the clientA-shop folder.")
+            self.assertEqual(settle("Open take wun.", place).doubts, [])                    # neither is in front of him
 
     def test_what_the_steps_read(self):
         told = set()

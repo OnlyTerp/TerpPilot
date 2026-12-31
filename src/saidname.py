@@ -9,6 +9,7 @@ stays as it was heard. What does not sound like exactly one of them stays as wel
 Nothing leaves this PC here: only the names he said himself get another spelling.
 """
 import functools
+import itertools
 import os
 import re
 from pathlib import Path
@@ -72,7 +73,7 @@ def bits(text):
 
 
 class Name:
-    """One name that is there. text: as it is written. kind: code, file, folder, person or window. sure: is it surely a name of its own, and not only a word in the file?"""
+    """One name that is there. text: as it is written. kind: code, file, folder or person. sure: is it a name of its own and in front of him, and not only a word in the file or a file somewhere in his folders?"""
     __slots__ = ("text", "kind", "sure", "stem", "end", "bits", "flat")
 
     def __init__(self, text, kind, sure=True):
@@ -265,10 +266,10 @@ def fits(run, before, after, place):
         if len(said) == 1 and (flat in PLAIN and not (slot and slot[1]) or slot and slot[1] is None and not marked):
             return None
         same = [n for n in exact if slot is None or n.kind in slot[0]]
-        if not same:
+        if not same or len(said) == 1 and not marked and same[0].kind != "code" and not any(n.sure for n in same):
             return None
         names = sorted(same, key=lambda n: (slot[0].index(n.kind) if slot else 0, not n.sure))
-        other = next((n for n in names[1:] if n.text != names[0].text and n.kind == names[0].kind), None)
+        other = next((n for n in names[1:] if n.text != names[0].text and n.kind == names[0].kind and n.sure), None)
         return 0.0 if names[0].sure or len(said) > 1 else .15, names[0], other, 0
     if new or any(slot is None or n.kind in slot[0] for n in place.flats.get(flat, ())) or all(b in PLAIN or b in words.SMALL or b in likely.FIXED for b in said):
         return None
@@ -292,6 +293,12 @@ def fits(run, before, after, place):
     if len(said) == len(name.bits) > 1 and any(a != b and part(a, b) > (PART if slot and slot[1] else MUST) for a, b in zip(said, name.bits)):
         return None                             # "price tools" is not price_rules, however much of it is the same
     other = next((n for d, n in rows[1:] if n.flat != name.flat and d < first + APART), None)
+    if not (name.sure or name.kind == "code" or end) and len(name.bits) < 2:
+        return None                             # one everyday word, and nothing of that name is in front of him
+    if other and not (name.sure and other.sure):
+        if not name.sure:
+            return None                         # two that lie somewhere on this PC: whoever looks for it finds out
+        other = None
     return max(first, .001), name, other, limit
 
 
@@ -374,6 +381,9 @@ def around(front, index, recent=(), hides=None):
     for t in [t for h, _, t in rows if h != front and not hides(t)][:30]:
         if (m := TITLED.match(t)) and m["end"].casefold() in ENDINGS:
             names.append(Name(re.split(r"[\\/]", m["path"].strip())[-1], "file"))
+    if not whole:                               # nothing of his is in front: then it is one of the files in his folders, and has to sound just like it
+        near = (r for _, rows in sorted(index.items(), key=lambda d: d[0].count(os.sep)) for r in rows[:300] if not hides(r[0]))
+        names += [Name(r[0], "folder" if r[1] == "folder" else "file", False) for r in itertools.islice(near, MOST)]
     for t in recent:
         names += [Name(x, "file" if "." in x else "code") for x in NAMED.findall(str(t)[:2000])]
     return Place(names, file, whole)
