@@ -85,8 +85,15 @@ def layout(step, order, paths):
     if job == 'clips':
         if kind(source) != 'audio':
             raise Unsure('Select one recording.')
-        n = number(step.get('count'), 100, 2)
-        return folder, f'Split at pauses, trim and peak-normalize {n} WAV clips', [(Path(f'{stem}{i:02}.wav'), i) for i in range(1, n+1)]
+        n = step.get('count')
+        # "Each line" need not include a number. The proposed count still has
+        # to match the measured pauses, and every output is shown for approval.
+        each = re.search(r'\b(?:each|every|separate|individual) (?:spoken )?(?:lines?|cues?|clips?|steps?|phrases?)\b', text)
+        if not (each and not re.search(r'\d', text) and type(n) is int and 2 <= n <= 100):
+            n = number(n, 100, 2)
+        if re.search(r'\b(?:except|skip|exclude|leave .+ out)\b', text):
+            raise Trouble('Which cues should I keep? Splitting every line would include all of them.')
+        return folder, f'Split at pauses, trim and peak-normalize {n} WAV clips to -1 dBFS', [(Path(f'{stem}{i:02}.wav'), i) for i in range(1, n+1)]
     if 'second' in step:
         if source.suffix.lower() != '.mp4':
             raise Unsure('Select an MP4 for a video frame.')
@@ -154,19 +161,35 @@ def clips(path, count):
     import numpy as np
     with path.open('rb') as src:
         rate, pcm, rail = assets.samples(src)
-    threshold = rail / 200
-    active = ((pcm > threshold) | (pcm < -threshold)).any(axis=1)
-    # Locate active 10 ms blocks first, rather than an integer index for every sample.
+    # Measure the quiet part of this recording. A single spike, fan or quiet bed
+    # can otherwise turn several spoken lines into a single continuous clip.
     block = max(1, rate // 100)
-    ticks = np.flatnonzero(np.logical_or.reduceat(active, np.arange(0, len(active), block)))
-    breaks = np.flatnonzero(np.diff(ticks) > 30) + 1
-    found = len(breaks) + int(bool(len(ticks)))
-    if found != count:
-        raise Trouble(f'I found {found} parts separated by pauses of about 0.3 seconds, not {count}. No clips saved.')
-    for group in np.split(ticks, breaks):
-        start, end = int(group[0])*block, (int(group[-1])+1)*block
-        first = start + int(active[start:start+block].argmax())
-        last = min(len(active), end) - int(active[end-block:end][::-1].argmax())
+    levels = np.empty((len(pcm)+block-1)//block)
+    for offset in range(0, len(levels), 1024):
+        chunk = pcm[offset*block:(offset+1024)*block]
+        energy = np.einsum('ij,ij->i', chunk, chunk, dtype='f8')
+        sums = np.add.reduceat(energy, np.arange(0, len(chunk), block))
+        levels[offset:offset+len(sums)] = np.sqrt(sums/(block*pcm.shape[1]))
+    floor, loud = np.percentile(levels, (15, 90))
+    threshold = rail / 200
+    noisy = floor > threshold / 3
+    # Ignore quiet breaths in a pause, without letting a loud transient
+    # elsewhere in the recording set the threshold for the whole take.
+    ticks = np.flatnonzero(levels > max(threshold, floor * 2.8, loud * .08))
+    if not noisy:
+        active = ((pcm > threshold) | (pcm < -threshold)).any(axis=1)
+    groups = np.split(ticks, np.flatnonzero(np.diff(ticks) > 30)+1) if len(ticks) else []
+    if len(groups) != count:
+        times = ', '.join(f'{i} at {int(g[0])*block/rate:.2f}s' for i, g in enumerate(groups[:10], 1))
+        detail = f' Starts: {times}.' if times else ' No clear speech above the background.'
+        raise Trouble(f'I found {len(groups)} cues, not {count}.{detail} Which cue or take should I keep? No clips saved.')
+    for group in groups:
+        start, end = int(group[0])*block, min(len(pcm), (int(group[-1])+1)*block)
+        if noisy:
+            first, last = max(0, start-block), min(len(pcm), end+block)
+        else:
+            first = start + int(active[start:start+block].argmax())
+            last = end - int(active[int(group[-1])*block:end][::-1].argmax())
         data = pcm[first:last]
         peak = max(-int(data.min()), int(data.max()))
         yield rate, np.rint(data.astype('f4') * (29204 / peak)).astype('<i2')   # -1 dBFS
@@ -238,7 +261,7 @@ def run(owner, step, window):
         rows = [f'{p.name if step["job"] == "sort" else paths[0].name} → {name}' for name, p in items]
     if sum(len(row)+1 for row in rows) > 29000:
         raise Trouble('The list is too long to review. Select fewer files.')
-    if not owner.host.approve(f'{label} in new folder {target}, keeping originals', many=rows):
+    if not owner.host.approve(f'{label} in new folder {target}, keeping originals. Saved files only, not unsaved editor changes', many=rows):
         raise No('you said no')
 
     def current():

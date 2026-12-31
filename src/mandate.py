@@ -29,12 +29,14 @@ import effects
 import envelope
 import extras
 import hisorder
+import made
 import onlyasked
 import pc
 import tongue
 import unasked
 import words
 
+COPY = re.compile(r"(?i)export (?:an? |the )?(?:[\w# -]{1,40} )?copy of [\w][\w .%#-]{0,100} as glb(?: for godot)?")          # one name, no path
 LOOK = "look"
 # These stay inside his own work, and "undo that" or the program's own undo brings back what was there. edit: what he works on, and new files. note: his lists, notes and marks in here. view: how something is shown or played
 MILD = {"edit", "note", "view", "play", "draft"}
@@ -129,7 +131,7 @@ def can(step, part=None):
     act = act_of(step)
     if do not in TABLE:
         return ("note" if act in WRITES else LOOK) if do in SHIPPED else "any" if isinstance(part, extras.Extra) else None
-    if do == "blender" and step.get("words") == "export selection for game":          # a copy for his open level. The helper itself does it only when he ordered that
+    if do == "blender" and (step.get("words") == "export selection for game" or COPY.fullmatch(str(step.get("words") or ""))):          # a copy for his open level. The helper itself does it only when he ordered that
         return "edit"
     if do in ("roblox", "blender") and not act:
         first = (words.clean(str(step.get("words") or "")) or [""])[0]
@@ -518,6 +520,8 @@ def asks(me, step, part=None, window=None):
             continue
         if what in LISTS and isinstance(step, door.Given):          # the mail programs show which ones, unless it is the one he means
             step.doubt = not his_kind(me, what, kinds) or bool(MANY.search(order)) or bool(WHICH.search(order)) and order
+            continue
+        if what == "save" and made.saves(me, one):
             continue
         if what == "press":
             labels = [x for x in (flat(one.get(k)) for k in ("then", "press", "target")) if x]

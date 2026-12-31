@@ -94,6 +94,7 @@ import settled
 import sentproof
 import signals
 import small
+import taste
 import tastes
 import terminal
 import tongue
@@ -4944,6 +4945,7 @@ class TerpPilot:
                 pointing.check(self.host, step, window)
                 if doing or step["do"] in ("agent", "timer", "file", "filework", "play", "playit", "pc"):
                     door.before_effect(self)
+                made.meant(self, step)
                 back = call(step, window)
                 pointing.used(self.host, step, came=back)
             act = str(step.get("act") or "")
@@ -5445,6 +5447,7 @@ class TerpPilot:
                     return "file"
             return ""
 
+        made.over(self)
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.doubt = self.idle = self.inner = self.hazy = None
         self.proven = []
@@ -5509,7 +5512,7 @@ class TerpPilot:
         self.mandated, self.mandate_goal = frozenset(), goal if led else ""
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
-        made.begin(self, bool(joined))
+        made.begin(self, bool(joined), goal, window)
         self.came = []                      # what the steps of this request brought back so far
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
@@ -5770,6 +5773,8 @@ class TerpPilot:
             nonlocal second
             if source or local and horizon.watching(goal) or reflex.several(goal, desktop):
                 return None                     # do not execute the first half before noticing the other window
+            if not (self.shy or self.guest or self.open) and taste.step(made.before(self), goal, self.window):
+                return self.reflex(goal, start, desktop)          # "hm, that looks way too big, honestly" is one remark, whatever stands around it
             told, armed = len(already), getattr(getattr(self.host, "teach", None), "armed", None)
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
@@ -6521,6 +6526,8 @@ class TerpPilot:
                 status, say = "unproven", why
                 extra.pop("proof", None)
             say = with_receipts(status, say, extra)
+            if status == "done" and not self.guest:
+                say = " ".join(filter(None, (taste.answered(goal, say), made.behind(self))))
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 
@@ -7807,7 +7814,7 @@ class TerpPilot:
                 game = horizon.match(goal, self.window, talk, launch=not self.steps) if progress else None
                 tries.clear()               # those were about the first half of it
                 self.goal_split = len(self.goal) if not self.guest and goal.startswith(self.goal) else 0
-                if words.adds(goal.removeprefix(self.goal)):            # "and send it to Tom" means this request here, so no earlier one comes back with it
+                if words.adds(goal.removeprefix(self.goal)) or made.corrects(goal, goal.removeprefix(self.goal)):            # "and send it to Tom" means this request here, so no earlier one comes back with it
                     self.order = "" if self.guest else self.order.replace(self.goal, goal, 1)
                 self.spoken, self.goal = "" if self.guest else spoken, goal
                 manual += "" if self.guest or not desktop else ahead()
@@ -7820,6 +7827,8 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind == "done" and local and ending.get("expect") and made.blind(self):
+                ending = {k: v for k, v in ending.items() if k != "expect"}
             if kind in ("answer", "done") and not trouble and local and calls < turns and self.steps and not (game or mode) and (why := made.missing(ending, self, sent_on)):
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = why, None, False
@@ -8820,7 +8829,7 @@ class TerpPilot:
         try:
             self.check()
             back = None if self.guest else self.past.meant(reflex.plain(goal), goal) or undo.asked(reflex.plain(goal))        # what is on the list is his, also what a program did
-            extra = sure or (self.host.quick(goal, page) if self.host and not back else None)
+            extra = sure or (taste.step(made.before(self), goal, page) or self.host.quick(goal, page) if self.host and not back else None)
             if isinstance(extra, daywords.Pick) and extra.back:
                 back = extra.back
             if back and self.shy:

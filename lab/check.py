@@ -68,6 +68,9 @@ TESTS.append("phonenote_test.py")          # the add-on phonenote against a pret
 TESTS.append("knobs_test.py")
 TESTS.append("engine_test.py"); STRICT.add("engine")          # Godot by voice, against a stand-in for the helper inside it
 TESTS.append("engine_editors_test.py"); STRICT.add("engine_editors")
+TESTS.append("taste_test.py"); STRICT.add("taste")          # "that looks way too big": which thing, which property, how much
+TESTS.append("gameparts_test.py"); STRICT.add("gameparts")          # what one step of a job over several programs hands to the next, and that nothing he did not name is changed
+TESTS.append("media_exports_test.py"); STRICT.add("media_exports")          # sounds cut at their pauses, and only saved files of an open editor
 TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice

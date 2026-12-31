@@ -178,7 +178,7 @@ assert addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall a
 assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="Loot")
 host.order = "Make a gold copy 90 cm tall, actually red and 50 cm tall, and export the GLB for Godot in Loot."
 for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb in Loot",
-                 "export a red copy 0.5 meters tall as glb in Other", "export a red copy 5 meters tall as glb in Loot",
+                 "export a red copy 5 meters tall as glb in Loot",
                  "export a gold copy 0.5 meters tall as glb in Loot", "export a red copy 50 cm tall as glb in ../Loot"):
     count = len(seen)
     try:
@@ -187,6 +187,17 @@ for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb 
         assert len(seen) == count
     else:
         raise AssertionError(sentence)
+addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall as glb in Other"), window)
+assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="")          # a folder he never named is left out
+host.order = "Put the soldier into the Godot scene, about two meters tall, and paint it bright red. Actually, make it one and a half metres tall instead, and paint it dark green rather than red."
+addon.serve(dict(do="blender", words="export a dark green copy of Soldier 1.5 meters tall as glb"), window)
+assert (seen[-1]["value"], seen[-1]["color"], seen[-1]["name"]) == (1.5, "dark green", "Soldier")
+for old in ("export a dark green copy of Soldier 2 meters tall as glb", "export a bright red copy of Soldier 1.5 meters tall as glb"):
+    try:
+        addon.serve(dict(do="blender", words=old), window)
+    except RuntimeError:
+        continue
+    raise AssertionError(old)
 host.order = 'Give these two rocks a dark slate finish and export them as GLB.'
 count = len(seen)
 try:
@@ -353,6 +364,67 @@ for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you ma
     assert addon.quick(phrase, window), phrase
 for phrase in ("Make a new material", "Create a camera", "Build a render preview", "Make a backup copy", "Make a bit more room", "Create a bevel on this edge", "Design a new texture", "Make a little bigger circle", "I need a break", "I want a coffee"):
     assert not addon.quick(phrase, window), phrase
+# A thing he names that is no word of ours is looked up in the scene: what is selected may be another one
+LISTING = "Objects: Teddy, 0.5 m wide, 0.4 m deep, 0.6 m tall; Cone (selected), 1 m wide, 1 m deep, 1 m tall; LionBody, 1 m wide, 1 m deep, 1 m tall; LionHead, 0.5 m wide, 0.5 m deep, 0.5 m tall."
+addon.real.exchange = lambda at, command: seen.append(command) or dict(say=LISTING if command["action"] == "list" else "Read from Blender")
+game = dict(do="blender", words="export selection for game")
+host.order = "The teddy bear is too tiny, put it in my game level a metre and a half tall"
+addon.serve(dict(game), window)
+assert (seen[-1]["expected"], seen[-1]["exact_name"], seen[-1]["value"]) == ("Teddy", True, 1.5), seen[-1]
+for words in ("list the objects", "export a copy of Teddy 1.5 meters tall as glb"):
+    assert addon.serve(dict(do="blender", words=words), window)
+assert seen[-1]["name"] == "Teddy"
+host.order = "The lion is lovely, put it into my game level"
+count = len(seen)
+try:
+    addon.serve(dict(game), window)
+except RuntimeError as e:
+    assert "LionBody, LionHead" in str(e) and len(seen) == count + 1, e
+else:
+    raise AssertionError("the selected cone is no lion")
+host.order = "Put this into my game level"
+assert addon.serve(dict(game), window) and seen[-1]["expected"] == ""
+for order in ("Put it into my game level and leave the teddy alone", "Drop it in my game level, don't touch the teddy", "Put it in my game level next to the teddy"):          # nothing is named but what stays out: the selection
+    host.order = order
+    assert addon.serve(dict(game), window) and seen[-1]["expected"] == "", (order, seen[-1])
+host.order = "In Blender, make the teddy twice as big"
+assert addon.serve(dict(do="blender", words="scale Teddy by 2"), window)
+assert [c["action"] for c in seen[-2:]] == ["select", "scale"] and seen[-2]["name"] == "Teddy", seen[-2:]
+host.order = "Make the teddy the same height as the lion head and put both into my game level"          # a size that Blender measures, and only of what he names
+assert addon.serve(dict(do="blender", words="export a copy of Teddy as glb, 0.5 m tall"), window)
+assert (seen[-1]["action"], seen[-1]["name"], seen[-1]["value"]) == ("gamecopy", "Teddy", .5), seen[-1]
+for order, size in ((host.order, "0.9"), ("Make the teddy as tall as the lion head, no, 2 meters tall, for my game", "0.5"), ("Put the teddy next to the lion head in my game level", "0.5")):
+    host.order, count = order, sum(c["action"] == "gamecopy" for c in seen)
+    try:
+        addon.serve(dict(do="blender", words=f"export a copy of Teddy {size} m tall as glb"), window)
+    except RuntimeError:
+        assert sum(c["action"] == "gamecopy" for c in seen) == count
+    else:
+        raise AssertionError((order, size))
+host.order = "Read where the lamp stands and put it beside that in the game"                         # his answer to a question. The size stands in what he asked for before it
+for addon.real.earlier, works in (("Make the teddy two and a half metres high and put it into my game", True), ("", False)):
+    count = sum(c["action"] == "gamecopy" for c in seen)
+    try:
+        addon.serve(dict(do="blender", words="export a copy of Teddy 2.5 meters tall as glb for godot"), window)
+    except RuntimeError as e:
+        assert not works, e
+    assert sum(c["action"] == "gamecopy" for c in seen) == count + works
+addon.real.earlier = ""
+host.order = "Drop my crate into the game level and make it dark green"
+assert addon.serve(dict(do="blender", words="export a dark green copy of Crate as glb"), window) and seen[-1]["color"] == "dark green"
+assert addon.serve(dict(do="blender", words="export a copy of Crate as glb"), window).endswith("If he wants Crate green, export it again as a green copy.")
+host.order = "Put the teddy on the table in my game scene and keep the same brown colour"
+assert addon.serve(dict(game), window) and seen[-1]["expected"] == "Teddy", seen[-1]
+assert addon.serve(dict(do="blender", words="export a copy of Teddy as glb, keep its brown colour and stand it on the table"), window) == "Read from Blender"
+assert seen[-1]["name"] == "Teddy" and not seen[-1]["color"]
+try:
+    addon.serve(dict(do="blender", words="export a copy of Teddy as glb, make it dark blue"), window)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("a colour behind it was dropped")
+host.order = "Drop my crate and the barrel into the game level"
+assert addon.serve(dict(do="blender", words="export a copy of Crate as glb"), window) == "Read from Blender"
 seen.clear()
 state = dict(problems=[], catalog=CATALOG, absent=[])
 

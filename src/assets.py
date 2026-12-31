@@ -123,6 +123,8 @@ def parse(said, window):
         name = m[1] or m[2]
         said = said[:m.start()] + 'this file' + said[m.end():]
     text = reflex.plain(said)
+    if media.editor(window):
+        text = re.sub(r'^use (?:the |my )?(?:last )?saved (?:copy|file|version) (?:and )?', '', text)
     if not chores.folders(window) and not name:
         name = shown(window)
         if not name:

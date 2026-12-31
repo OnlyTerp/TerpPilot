@@ -150,6 +150,25 @@ class Gate(unittest.TestCase):
         got, asked = self.served(dict(do="engine", act="run"), "Run the game")
         self.assertEqual((len(got), asked), (1, []))
 
+    def test_what_he_wants_in_the_game_is_saved_there_with_one_yes_less(self):
+        import made
+        game = "Put the crate from Blender into my game"
+        save, copy = door.Given(do="engine", act="save"), door.Given(do="blender", words="export a dark green copy of Crate 1.5 meters tall as glb")
+        def me(order, clean=True, unsaved="Main.tscn"):
+            pilot = Fake(order=order, goal=order, talk=(), mandated=set(), guest=False, steps=[], host=Fake(addons=dict(engine=Fake(only_ours=lambda: True))))
+            made.of(pilot).clean, made.of(pilot).unsaved = clean, unsaved
+            return pilot
+        self.assertIsNone(mandate.asks(me(game), save))
+        self.assertIsNone(mandate.asks(me(game), copy))
+        for pilot, step in ((me(game, clean=False), save), (me(game, unsaved=""), save), (me("Make the report"), save), (me(game + ", but don't save it"), save), (me(game), door.Given(save, all_scenes=True)),
+                            (me(game), door.Given(do="blender", words="export this as fbx for unity")), (me(game), door.Given(do="blender", words="export a copy of ../../Crate as glb"))):
+            self.assertTrue(mandate.asks(pilot, step), (pilot.order, step))
+        self.assertTrue(mandate.left(me("Is the crate in my game already?"), save))
+        for first, asks in ((game, False), (game + ", but don't save it", True), (game + " and ask me before you save", True)):          # his answer to a question is an order by itself, and what he said before it still counts
+            pilot = me("Put it beside the lamp in the game scene and leave the lamp there")
+            pilot.talk = ["user: " + first, "assistant: Where should it stand?"]
+            self.assertEqual(bool(mandate.asks(pilot, save)), asks, first)
+
     def test_the_one_mail_he_means(self):
         for said, asks in (("Archive it", False), ("Archive this mail", False), ("Archive the mail from Lena", False), ("Archive the mail from Ada Berger", True), ("Archive all but this one", True), ("Archive every mail but this one", True), ("Write a poem", True)):
             with self.subTest(said):

@@ -327,6 +327,9 @@ class Chores:
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
         if act in ("assets", "set"):
             do = self.assets
+        if act in ("assets", "set", "small", "smaller", "jpg", "jpeg", "png", "pdf"):
+            import media
+            media.saved_source(window, getattr(self.host, "order", ""))
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
         self.halt = False
@@ -348,7 +351,14 @@ class Chores:
 
     def around(self):
         """The whole of it only over a folder. Every request would have to carry it otherwise."""
-        return self.SETS if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
+        window = getattr(getattr(self.host, "terppilot", None), "window", None)
+        if folders(window):
+            return self.SETS
+        if window:
+            import media
+            if media.editor(window):
+                return "File tools only see saved files. For unsaved layers or tracks, ask him to export a fresh copy and select it in Explorer. Never use the older disk file instead."
+        return ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")

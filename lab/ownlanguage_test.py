@@ -42,7 +42,11 @@ def everything():
     s = soak.session(); setup = parts.read("none"); setup["addons"]["use"] = list(host.ADDONS); real = threading.Thread.start
     import door
     threading.Thread.start = lambda t: real(t) if isinstance(t, door.Hand) else None       # a hand is what starts the parts. Without it nobody would, and this waits for ever
-    try: s.host.fill(s.host.addons, host.ADDONS, setup)
+    try:
+        # Use the test profile, not Explorer's registry or the machine's real folders.
+        folders = {n: [soak.OUT / n] for n in ("downloads", "desktop", "documents", "pictures", "music", "videos", "screenshots")}
+        with patch("system.places", return_value=folders):
+            s.host.fill(s.host.addons, host.ADDONS, setup)
     finally: threading.Thread.start = real
     assert not s.host.failed, s.host.failed
     s.host.obs.scenes = lambda way: (["Gaming", "Chat"], "Chat"); s.terppilot.window = Page(); return s
