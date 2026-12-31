@@ -185,9 +185,10 @@ class Surf:
     DO, WHOLE = {"web"}, True               # quick() gets his words as they came, because "on this page" matters here
     PROOF = "the page was read again"
     SHORT = '''web: {"do":"web","act":"no cookies"} or "close popup". {"do":"web","act":"zoom","to":"in"} or out. {"do":"web","act":"tab","text":"invoice"} the tab with this on its page.'''
+    WHEN = re.compile(r"(?i)\b(?:clos|shut|get rid|kill)\w*\b.*\btabs\b")          # his words that need all of PROMPT at once: closing the others is told there
     PROMPT = """
-    {"do":"web","act":"tab","text":"invoice"}     the open tab with this on its page, when no tab's name says so.
-    {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150."""
+    {"do":"web","act":"close tabs","of":"duplicates"}     or of a site, "youtube": he sees the list and says yes there, so do not ask yourself.
+    "tab" by page "text"; "no cookies" turns down a cookie notice; "close popup"; zoom "to": in/out/150."""
 
     def __init__(self, host):
         self.host, self.last, self.where, self.kept = host, None, "", False

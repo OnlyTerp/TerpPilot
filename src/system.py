@@ -2812,7 +2812,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
-    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (only where it lies), unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find, then file with "how":"move" (or "copy") and "to", not clipboard or drag
+    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open (also to view a picture; "with":"VLC"), show (where kept, not papers), unzip, delete, rename (find first, not menu; "to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find, then file with "how":"move" (or "copy") and "to", not clipboard or drag
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
