@@ -180,7 +180,7 @@ class Steps(private val onStep: (Step) -> Unit) {
 
     private companion object {
         val endings = setOf(
-            "look", "see", "done", "answer", "think", "ask", "fail",
+            "look", "see", "check form", "done", "answer", "think", "ask", "fail",
             "open", "go", "message", "dial", "event", "navigate", "settings"
         )
         @OptIn(ExperimentalSerializationApi::class)
@@ -310,7 +310,7 @@ fun Step.toldLine(name: String? = null): Line {
         "message" -> Line(Line.Key.STEP_MESSAGES)
         "dial" -> Line(Line.Key.STEP_DIALLER)
         "settings" -> field("page").let { p -> if (p.isEmpty()) Line(Line.Key.STEP_SETTINGS) else Line(Line.Key.STEP_SETTINGS_PAGE, pageLine(p) ?: p) }
-        "look" -> Line(Line.Key.STEP_READ_SCREEN)
+        "look", "check form" -> Line(Line.Key.STEP_READ_SCREEN)
         "see" -> Line(Line.Key.STEP_LOOKED_PICTURE)
         "done" -> Line(Line.Key.STEP_FINISHED)
         "answer", "tell" -> Line(Line.Key.STEP_ANSWERED)
