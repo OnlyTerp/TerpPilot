@@ -1176,6 +1176,10 @@ class Pilot(
             if (wantPhoto && model.sees && !listing.masked && page.rows.none { it.secret } && !page.partial && page.hidden == 0) {
                 picture = w.screen?.picture()?.copyOf()
                 if (picture != null && page != look().seen) throw Trouble(changedLine)
+                if (picture == null && w.screen?.keyboardOpen == true && page == look().seen) {
+                    return listing.text + "\nA picture is unavailable while the keyboard is open. " +
+                        """Use {"do":"key","keys":"close keyboard"} then {"do":"see"}."""
+                }
             }
             return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
         }

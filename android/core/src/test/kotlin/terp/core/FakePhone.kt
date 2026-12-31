@@ -17,6 +17,7 @@ open class FakePhone(
     override var locked = false
     override var width = 1080
     override var height = 1920
+    override var keyboardOpen = false
     var focus: Int? = null
     var installed = listOf(AppInfo(app, pack))
     var front: Screen? = this

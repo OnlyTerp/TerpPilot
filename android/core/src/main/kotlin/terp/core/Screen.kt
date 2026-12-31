@@ -97,6 +97,8 @@ interface Screen {
     /** The same number as long as it is the same window. */
     val key: Int
     val rows: List<Row>
+    /** Whether a soft keyboard window currently sits over this window. */
+    val keyboardOpen: Boolean get() = false
     /** There was more than could be read in time, so what is missing in [rows] may still be there. */
     val partial: Boolean get() = false
     /** The words of a dialog that is open here, or nothing. */
