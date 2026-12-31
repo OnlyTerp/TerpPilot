@@ -45,6 +45,17 @@ class Page(Web):
         self.opened = False
 
 
+class Wrapped(Page):
+    extra = 'all-staff'
+
+    @property
+    def body(self):
+        rows = super().body
+        if self.writing:
+            rows.insert(0, row('chip', 'Button', self.extra, at=(230, -80, 330, -60)))
+        return rows
+
+
 class MailFiles(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -53,7 +64,7 @@ class MailFiles(unittest.TestCase):
         self.page = Page(self.h)
         self.h.system = Fake(files=Fake(find=self.find))
         self.h.approve = self.approve
-        self.enterContext(patch.object(mailweb.page, 'tabs', self.page.tabs))
+        self.enterContext(patch.object(mailweb.page, 'tabs', lambda hwnd: self.page.tabs(hwnd)))
         self.enterContext(patch.object(mailweb.page, 'address', lambda hwnd: self.page.url))
         self.report = self.put('report.pdf', b'signed contract')
         self.enterContext(patch.object(mailattach, 'picker', lambda hwnd: self.page.opened))
@@ -130,7 +141,11 @@ class MailFiles(unittest.TestCase):
             h.order = h.terppilot.goal = h.terppilot.order = 'Send this email to Ana now'
             self.assertIn('Sent to', web.serve(action, native))
             self.assertEqual((w.count, len(h.cards)), (1, 1))
-            for expected in (ADDRESS, SUBJECT, TEXT):
+            if client in ('thunderbird.exe', 'outlook.exe'):
+                self.assertIn(ADDRESS, h.cards[0])
+            else:
+                self.check_page_card(h.cards[0])
+            for expected in (SUBJECT, TEXT):
                 self.assertIn(expected, h.cards[0])
 
     def test_planner_cannot_skip_mail_step_with_native_shortcut(self):
@@ -161,12 +176,64 @@ class MailFiles(unittest.TestCase):
         action = sentproof.interface(sentproof.bind(dict(do='key', keys='ctrl+enter'), 'attempt'), window, None)
         self.assertEqual(action.fingerprint, sentproof.fingerprint('attempt'))
 
+    def check_page_card(self, card):
+        self.assertIn('Check all recipients in the open draft.', card)
+        self.assertNotIn(ADDRESS, card)
+        self.assertNotIn('Ana Ruiz', card)
+
+    def test_a_changed_header_even_when_the_reader_misses_it(self):
+        for files in (None, ['report.pdf']):
+            with self.subTest(files=files):
+                self.page = Wrapped(self.h)
+                def approve(*args, **kwargs):
+                    self.approve(*args, **kwargs)
+                    self.page.extra = 'all-contractors'
+                    return True
+                self.h.approve = approve
+                with self.assertRaisesRegex(Trouble, 'changed'):
+                    self.order('Attach report.pdf and send it' if files else 'Send it', files)
+                self.assertEqual(self.page.events, ['card'])
+                self.check_page_card(self.h.cards[-1])
+
+    def test_last_change_after_upload_stops_the_press(self):
+        self.page = Wrapped(self.h)
+        self.h.order = self.h.terppilot.order = 'Attach report.pdf and send it'
+        step = sentproof.bind(dict(do='mail', act='send', attach=['report.pdf']), 'last-change')
+        step.before_press = lambda: setattr(self.page, 'extra', 'all-contractors')
+        with self.assertRaisesRegex(Trouble, 'changed'):
+            self.web.serve(step, self.page)
+        self.assertEqual(self.page.events, ['card', 'upload'])
+        self.assertEqual(sentproof.lookup(self.h, step.fingerprint, self.page).status, 'absent')
+
+    def test_unreadable_subject_is_not_supplied_by_the_order(self):
+        class Reply(Page):
+            @property
+            def body(self):
+                return [r for r in super().body if r['id'] != 'subject']
+        self.page = Reply(self.h)
+        self.h.approve = lambda *args, **kwargs: self.approve(*args, **kwargs) and False
+        with self.assertRaises(pilot.No):
+            self.order('Send it with subject Guess', subject='Guess')
+        self.check_page_card(self.h.cards[0])
+        self.assertIn('cannot read the subject', self.h.cards[0])
+        self.assertNotIn('Guess', self.h.cards[0])
+
+    def test_a_file_added_by_somebody_else_during_the_question(self):
+        def approve(*args, **kwargs):
+            self.page.files.append(('private.pdf', b'not ordered'))
+            return True
+        self.h.approve = approve
+        with self.assertRaisesRegex(Trouble, 'changed'):
+            self.order('Send it')
+        self.assertEqual(self.page.count, 0)
+
     def test_card_precedes_the_upload_and_send(self):
         result = self.order('Attach report.pdf and send it', ['report.pdf'])
         self.assertEqual(self.page.files, [('report.pdf', b'signed contract')])
         self.assertEqual(self.page.events, ['card', 'upload', 'send'])
         self.assertIn('Sent to', result)
-        for expected in (ADDRESS, SUBJECT, TEXT, 'report.pdf', '15 bytes'):
+        self.check_page_card(self.h.cards[0])
+        for expected in ('First upload these files, then press Send', SUBJECT, TEXT, 'report.pdf', '15 bytes', str(self.report.parent)):
             self.assertIn(expected, self.h.cards[0])
 
     def test_no_is_before_the_chooser(self):

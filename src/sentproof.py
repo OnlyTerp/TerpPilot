@@ -264,13 +264,14 @@ class Ticket:
         yield
 
     @contextmanager
-    def pressing(self):
+    def pressing(self, verify=None):
         import comtypes
         import pilot
         if private(self.host):
             raise Trouble("I can't keep a receipt in private mode. I didn't send or save anything.")
         if self.before_press:
             self.before_press()
+        control = verify() if verify else None
         self.host.terppilot.check()
         self.record('unknown')             # commit AND close before the irreversible operation
         try:
@@ -283,7 +284,7 @@ class Ticket:
             raise
         self.proven, self.pending = False, ''
         try:
-            yield
+            yield control
         except (OSError, Trouble, pilot.Stop, comtypes.COMError) as e:
             raise settled.Unsettled('unproven', self.unknown) from e
         if not self.proven:
