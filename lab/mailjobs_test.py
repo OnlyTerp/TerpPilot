@@ -260,14 +260,18 @@ class Jobs(unittest.TestCase):
         self.put("terms.pdf", b"t"), self.put("report.pdf", b"r"), self.put("copy.pdf", b"c")
         ana = "Ana", "ana@x.example"
         for deed in ("move report.pdf to my desktop", "read report.pdf to me", "open report.pdf", "delete report.pdf", "put report.pdf on my desktop", "archive report.pdf", "summarize report.pdf", "keep report.pdf", "do not attach report.pdf",
-                     "sign report.pdf", "compare report.pdf with last week", "forget report.pdf", "compress report.pdf", "translate the report.pdf"):
+                     "sign report.pdf", "compare report.pdf with last week", "forget report.pdf", "compress report.pdf", "translate the report.pdf", "also move report.pdf to my desktop", "also archive report.pdf", "please print report.pdf", "my report.pdf should stay here", "the report.pdf goes to my desktop", "with report.pdf do nothing", "this report.pdf is for me"):
             for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf to this mail and send it",
-                          f"Attach terms.pdf, {deed} and send this mail", f"Attach terms.pdf and send it before you {deed}", f"Attach terms.pdf and send it. Then {deed}", f"Attach terms.pdf and send this mail then {deed}"):
+                          f"Attach terms.pdf, {deed} and send this mail", f"Attach terms.pdf and send it before you {deed}", f"Attach terms.pdf and send it. Then {deed}", f"Attach terms.pdf and send this mail then {deed}", f"Attach terms.pdf and {deed} and send it",
+                          f"Attach terms.pdf \u2014 {deed} \u2014 and send it", f"Attach terms.pdf ({deed}) and send it"):
                 with self.subTest(order=order):
                     self.say(order)
                     with self.assertRaises(Trouble):
                         self.batch(["terms.pdf", "report.pdf"], ana)
                     self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
+            self.say(f"Attach terms.pdf {deed} and send it")          # said without a pause: rather one question more
+            with self.subTest(deed=deed), self.assertRaises(Trouble):
+                self.batch(["terms.pdf", "report.pdf"], ana)
         for order in ("The sign read attach report.pdf. Send this mail", "The page says attach report.pdf. Send this mail", "Send this mail. The letter reads: please attach report.pdf"):
             with self.subTest(order=order):
                 self.say(order)
@@ -278,7 +282,7 @@ class Jobs(unittest.TestCase):
             with self.subTest(order=order):
                 self.say(order)
                 self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
-        for order in ("Attach terms.pdf, copy.pdf and report.pdf", "Send this mail with terms.pdf, the copy.pdf and also report.pdf", "Open terms.pdf, copy.pdf and report.pdf and attach them"):
+        for order in ("Attach terms.pdf, copy.pdf and report.pdf", "Send this mail with terms.pdf, the copy.pdf and also report.pdf", "Attach terms.pdf and also copy.pdf and my report.pdf to this mail and send it", "Open terms.pdf, copy.pdf and report.pdf and attach them"):
             with self.subTest(order=order):
                 self.say(order)
                 self.assertEqual(len(self.batch(["terms.pdf", "copy.pdf", "report.pdf"], ana)), 3)

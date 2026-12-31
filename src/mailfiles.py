@@ -28,10 +28,14 @@ INTO = (r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|o
         r"|(?:leg\w*|füg\w*|pack\w*) (?:[^.;!?]|\.(?=\w)){1,80}? (?:bei|hinzu|in (?:die|jede|alle|diese) \w*mails?)\b")         # "add the plan to this email"
 ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
-# Where he goes on with something else, whatever that is: only the next file, "the ..." or a name with its file still belongs to what was before. "attach a.pdf, b.pdf and the plan, archive c.pdf"
-ON = (r"(?!(?:(?:also|too|auch|aussi|both|all|each|the|an?|my|his|her|their|our|this|that|these|those|one|two|three|from|in|to|for|with|as|d(?:ie|er|as|en|em)|ein\w*|mein\w*|sein\w*|ihr\w*|beide|für|von|aus|mit|im|les?|la|une?|mon|ma|mes|son|sa|ses|leurs?|à|de|pour|avec)\b|l['’])"
-      r"|" + FILE.pattern[4:] + r"|(?-i:[A-Z][\w'-]+) (?:the |den |die |das |le |la )?" + FILE.pattern[4:] + ")")
-CLAUSE = re.compile(r"(?i)(?:[,;]\s*+(?:(?:and|und|et|plus)\s++)?+|\s(?:and|und|et|plus|&)\s++)" + ON + r"|\s+(?=(?:then|before|after|once|while|because|until|unless|but|dann|bevor|nachdem|sobald|während|weil|aber|puis|avant|après|pendant|mais)\b)|(?<=[.!?])\s+")
+TITLE = r"(?:Mrs?|Ms|Miss|Dr|Prof|Frau|Fr|Herrn?|Hr|Mme|Mlle|Monsieur|Madame)"
+# What may stand before the next file of a list: "a.pdf, b.pdf and also the c.pdf", "a.pdf to Anna and b.pdf to Bob". And what may follow a file: a word that does something with it ("... should stay here") does not
+WORD = r"(?:(?:also|too|auch|aussi|both|all|each|the|an?|my|his|her|their|our|this|that|these|those|one|two|three|with|as well as|d(?:ie|er|as|en|em)|ein\w*|mein\w*|sein\w*|ihr\w*|beide|mit|les?|la|une?|mon|ma|mes|son|sa|ses|leurs?|avec|file|datei|fichier|copy of)\b|l['’])\s*+"
+ENDS = r"(?=\s*(?:$|[.,;:!?)\"”—–&-]|(?:(?:jede|diese|meine|unsere|de|die|das)\w* e?-?mails?|and|und|et|plus|to|for|from|in|into|on|with|at|by|via|too|also|as|please|attached|enclosed|an|bei|mit|für|von|aus|zu|im|auch|bitte|à|pour|avec|de|dans|aussi|then|before|after|once|while|so|because|if|when|but|unless|until|instead|unchanged|dann|bevor|nachdem|weil|aber|puis|avant|après)\b))"
+MAN = r"(?-i:[A-Z][\w'-]+) "
+ON = rf"(?!(?:{WORD})*(?:{MAN}(?:{WORD})*)?{FILE.pattern[4:]}{ENDS}|(?:{WORD})+(?:(?!{FILE.pattern[4:]}|(?:goes|go|stays?|should|is|are|was|can|must|needs?|has|will|belongs?|gets?|comes?|bleib\w*|soll\w*|muss|ist|kommt|geht|reste\w*|doit|va)\b)[\w'-]++\s*+){{1,3}}{ENDS})"
+CLAUSE = re.compile(rf"(?i)(?:(?:[,;(]|\s[—–-]\s|[—–])\s*+(?:(?:and|und|et|plus)\s++)?+|\s(?:and|und|et|plus|&)\s++){ON}" + r"|\s+(?=(?:then|before|after|once|while|because|until|unless|but|dann|bevor|nachdem|sobald|während|weil|aber|puis|avant|après|pendant|mais)\b)|(?<=[.!?])\s+")
+GAP = re.compile(rf"(?i)(?:\s*(?:to|for|an|für|à|pour) (?:{TITLE} )?(?:{MAN.strip()} ?)+(?:'s mail)?)?\s*(?:\s|[,;&]|and\b|und\b|et\b|plus\b|{WORD}|{MAN})*\s*")
 NOUN = re.compile(r"(?i)\b(?:the|this|that|my|his|her|your|an?|each|every|new|by|per|via|die|der|den|diese[rnm]?|meine[rnm]?|eine[rnm]?|le|la|ce|cet|mon|par)\s+$")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
@@ -65,7 +69,6 @@ FILES_WORD = re.compile(r"(?i)\b(?:files?|documents?|pdfs?|copy|copies|attachmen
 ELSE = re.compile(r"(?i)\s*(?:(?:anything|nothing|any|sonst|rien) )?(?:else|more|other|sonst|weiter\w*|andere\w*|d['’]autres?|autre\w*)\b")
 
 
-TITLE = r"(?:Mrs?|Ms|Miss|Dr|Prof|Frau|Fr|Herrn?|Hr|Mme|Mlle|Monsieur|Madame)"
 # Inside one part: "attach plan.pdf and skip Ben" is two things. "If it won't attach" and "nothing without the plan" rule nothing out
 CUT = re.compile(r"(?i),? (?:(?:and|but|then|und|aber|dann|et|mais|puis) )?(?=(?:skip|leave|forget|exclude|omit|drop|lass\w*|vergiss|oublie\w*|laisse\w*)\b)|,? (?:and|but|und|aber|et|mais) (?=(?:don['’]?t|do not|not|never|without|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+)\b)")
 OUT = re.compile(r"(?i)\bleave\b.*\bout\b|\b(?:omit|drop)\b|\blass\w*\b.*\bweg\b|\boublie\w*|\blaisse\w*\b.*\bde côté\b")
@@ -132,6 +135,16 @@ def own_words(order):
     return ' '.join(part for part in PARTS.split(order) if not HEARSAY.search(ALOUD.sub('', part)))
 
 
+def listed(said):
+    """The same words with only those file names left that are one list: the first one, and each that follows as the next of it."""
+    out, at, on = "", 0, None
+    for hit in FILE.finditer(said):
+        gap = said[at:hit.start()]
+        good = re.match(ENDS, said[hit.end():], re.I) and (on and GAP.fullmatch(gap) if on is not None else not re.search(r"(?i)\s(?:e-?mail|mail|message|draft|reply)\b(?!.*\b(?:with|mit|avec|and|und|et|plus|including)\b)", gap))
+        out, at, on = out + gap + (hit[0] if good else " "), hit.end(), bool(good)
+    return out + said[at:]
+
+
 def of_mail(text):
     """His words for what goes along: of each clause with "attach" or "send" what stands behind it, or all of it for "I want the plan attached". A file that stands anywhere else is not on the mail."""
     out, before = [], []
@@ -139,10 +152,10 @@ def of_mail(text):
         some = [m.start() if re.match(r"(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|leg\w*|füg\w*|pack\w*|joins|joign\w*)\b", m[0]) else 0 for m in [ATTACH.search(clause)] if m]
         some += [m.start() for m in SEND.finditer(clause) if not NOUN.search(clause[:m.start()])][:1]
         if some:
-            said = clause[min(some):]
+            said, it_ = clause[min(some):], ""
             if before and not FILE.search(said) and (it := re.match(r"(?i)(?:attach|enclose|add|include|put) (?:(it|that|this file)|them|both|these)\b", said)) and (len(before) == 1 or not it[1]):
-                said += " " + " and ".join(before)          # "open offer.pdf and attach it"
-            out.append(said)
+                it_ = " " + " and ".join(before)            # "open offer.pdf and attach it"
+            out.append(listed(said) + it_)
         before = FILE.findall(clause) or before
     return out
 
