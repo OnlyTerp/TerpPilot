@@ -214,6 +214,7 @@ def lines():
     check("what is written with a backslash", ics.told(r"a\, b\; c\\n d\ne\N\"") == 'a, b; c\\n d e "', ics.told(r"a\, b\; c\\n d\ne\N\""))
     raw = cal(E + "20261223T100000\nSUMMARY:x\nLOCATION:Room 1"); want = on(raw)
     check("small letters are read too", on(raw.replace(b"BEGIN:VEVENT", b"begin:vevent").replace(b"END:VEVENT", b"End:VEvent").replace(b"DTSTART", b"dtstart").replace(b"TZID=", b"tzid=")) == want == "12-23 10:00")
+    check("a small t between the date and time keeps the hour", on(raw.replace(b"20261223T", b"20261223t")) == want)
     check("empty lines and lines that are none do not matter", on(raw.replace(b"\r\n", b"\r\n\r\nno line at all\r\n;=:\r\n:\r\nX-\xff\xfe:\xff\r\n")) == want)
     got = ics.Calendar(cal(E + "20261223T100000").replace(b"SUMMARY:e0", b"SUMMARY:caf\xe9"), HOME).between(at("2026-12-01"), at("2027-01-01")); check("letters in another code do not lose the entry", [e.name for e in got] == ["caf\ufffd"], got)
     check("how long it lasts", [ics.lasting(x) for x in ("P1W", "P2D", "PT1H30M", "P1DT2H3M4S", "+PT45S", "-PT15M", " pt5m ", "PT0S")] == [(7, 0), (2, 0), (0, 5400), (1, 7384), (0, 45), (0, 0), (0, 300), (0, 0)])

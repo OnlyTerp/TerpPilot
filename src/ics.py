@@ -249,7 +249,7 @@ class Rule:
 # ---- the file --------------------------------------------------------------------
 def moment(text):
     """"20260105T090000Z": the time on the wall there, and whether it is only a day."""
-    m = re.match(r"(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?)?", text.strip())
+    m = re.match(r"(\d{4})(\d\d)(\d\d)(?:[Tt](\d\d)(\d\d)(\d\d)?)?", text.strip())
     y, mo, d, h, mi, s = (int(x or 0) for x in m.groups())
     return datetime(y, mo, d, h, mi, min(s, 59)), m[4] is None
 

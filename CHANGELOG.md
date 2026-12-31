@@ -2,6 +2,12 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.4.2
+
+### Fixed
+
+- **Calendar meetings keep their time when the file uses a lowercase t.** Try importing a meeting that starts at 20261223t100000 and asking about 23 December. It should start at 10 AM instead of lasting all day.
+
 ## 0.5.4.1
 
 A small release: one new request, three things in the settings, and many repairs.
