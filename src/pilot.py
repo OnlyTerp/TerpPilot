@@ -8128,6 +8128,8 @@ class TerpPilot:
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 if expect and self.served == len(self.steps) and self.ledger.on_disk():        # what the window in front shows is no news of files that were read back on the disk
                     expect = []
+                if not self.steps and (plan := self.ledger.plan) and plan.fits and self.ledger.on_disk():       # his correction asks for what stands there already, see ledger.results
+                    return finish("done", ending.get("say", ""), proof=["read back"])
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known

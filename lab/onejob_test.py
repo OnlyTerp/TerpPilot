@@ -302,6 +302,31 @@ class Goes(ledger_test.Lab):
         self.assertEqual((r["status"], (folder / "names.csv").read_text(), (folder / "total.txt").read_text()), ("done", "Bo", "1"), r)
         self.assertEqual(len(cards), 3)
 
+    def test_a_correction_that_is_so_already(self):
+        """Nothing has to change. It is held against the files once, and then he hears that, not six more questions and "I couldn't verify"."""
+        goal = "In Documents/Press, write names.csv with the paid names and write total.txt with the number of them."
+        for lazy in (False, True):
+            with self.subTest(lazy=lazy):
+                def plan(text, p):
+                    if not (folder / "total.txt").exists():
+                        return [dict(do="file", act="write", path="Documents/Press/names.csv", text="Ada"), dict(do="file", act="write", path="Documents/Press/total.txt", text="1"), dict(do="look")]
+                    if lazy and "compare once" in text and "Hold on" in text:
+                        return [dict(do="file", act="write", path="Documents/Press/names.csv", text="Bo"), dict(do="file", act="write", path="Documents/Press/total.txt", text="1 name"), dict(do="look")] if (folder / "names.csv").read_text() == "Ada" else [dict(do="done", say="Done.")]
+                    if lazy and p.steps and "Read it first" in text:
+                        return [dict(do="file", act="read", path="Documents/Press/names.csv"), dict(do="file", act="read", path="Documents/Press/total.txt"), dict(do="look")]
+                    return [dict(do="done", say="Done.")]
+                w = Form(fields=FIELDS)
+                p, folder = self.project(w, plan, f"already-{lazy}")
+                self.assertEqual(self.say(p, goal, w)["status"], "done")
+                had = len(p.brain.prompts)
+                r = self.say(p, "Hold on, only take the ones that are marked as paid.", w)
+                self.assertEqual(r["status"], "done", r)
+                if lazy:
+                    self.assertEqual((folder / "names.csv").read_text(), "Bo")
+                else:
+                    self.assertEqual(len(p.brain.prompts) - had, 2)
+                    self.assertIn("I changed nothing", r["say"])
+
     def test_every_end_takes_its_tools_away(self):
         goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
         for end in ("done", "fail", "stopped", "ask"):

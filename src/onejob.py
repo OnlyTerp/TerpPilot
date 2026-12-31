@@ -283,7 +283,9 @@ def not_yet(ending, pilot, sent_on):
     """Why a job of several parts does not end here yet, or nothing. It is sent on once, and again only after it got something done. What it says after that counts."""
     say = str(ending.get("say") or "")
     if ending["do"] == "done" and not pilot.steps:
-        return ""
+        # It changes nothing for his correction. That can be right, but not unseen: the files are held against it once.
+        now = pilot.ledger.results(True) if not sent_on and getattr(pilot, "ledger", None) and pilot.ledger.joined and pilot.ledger.plan else {}
+        return compare(now, pilot.ledger.plan) if now else ""
     if sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or PAUSE.search(pilot.goal):
         return ""
     if ending["do"] == "ask":
@@ -448,6 +450,7 @@ class Checklist:
         self.withdrawn, self.blocked, self.changed, self.inverse = set(), set(), "", ""
         self.replaced, self.fields = {}, {}
         self.since = 0                  # where the work after his latest correction begins
+        self.fits = False               # held against his correction, and what stood there needs no change
         self.compared = {}              # the files as they were when their text was last held against his words
         self.kept, self.when = {}, {}           # the files he wants left alone, as they were at the start; when a result was asked for anew
         self.soft, self.held = set(), set()     # results that his correction may concern although he did not name them; those of them that were held against it
@@ -457,7 +460,7 @@ class Checklist:
         said = PIVOT.sub("", said).strip(" .!?")
         self.changed, self.inverse = said, ""
         after = self.since = job.more + len(job.did)
-        self.soft, self.held = set(), set()
+        self.soft, self.held, self.fits = set(), set(), False
         before = dict(self.wants)
         try:
             self._revise(said, job, withdraw, after)

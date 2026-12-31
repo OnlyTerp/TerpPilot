@@ -537,14 +537,15 @@ class Ledger:
         """Are the results of this job only files, and is each one there and as it was written? Then no window can prove more."""
         return bool(self.job and self.plan and self.plan.wants and all(onejob.FILE.search(x) and x.split()[0] in ("write", "read") for x in self.plan.wants) and not self.missing(final=True))
 
-    def results(self):
+    def results(self, unchanged=False):
         """What the written files say now, for one comparison with his words before the end. Again only after something was written since."""
         import undo
         files, plan = (getattr(self.pilot.host, "addons", None) or {}).get("filework"), self.plan
         if not files or not self.job or not plan or plan.blocked:
             return {}
         self.job.absorb(self.pilot.steps)
-        if not any(e["do"] in ("file", "write") and e["ok"] and e["what"].startswith(("wrote ", "changed ", "copied ")) for i, e in enumerate(self.job.did, self.job.more) if i >= plan.since):
+        wrote = any(e["do"] in ("file", "write") and e["ok"] and e["what"].startswith(("wrote ", "changed ", "copied ")) for i, e in enumerate(self.job.did, self.job.more) if i >= plan.since)
+        if not wrote and not unchanged:
             return {}                           # nothing was written since his last correction
         plan.held = set(plan.soft)              # what stood there before his correction may still be right: the comparison says so
         if not self.on_disk():
@@ -552,8 +553,9 @@ class Ledger:
             return {}
         paths = self.wrote()
         marks = {name: undo.mark(path) for name, path in paths.items()}
-        if not marks or marks == self.plan.compared:
+        if not marks or marks == self.plan.compared and not unchanged:
             return {}
+        plan.fits = not wrote
         self.plan.compared, out = marks, {}
         for name, path in paths.items():
             with contextlib.suppress(Trouble, OSError):          # an Office file is read back by the part that wrote it
@@ -605,6 +607,8 @@ class Ledger:
         elif speaks:
             result.update(status="unproven" if status in ("done", "answer") else status, say=" ".join(filter(None, ("" if status == "done" else say, onejob.written(self.wrote(), self.place()), *speaks))))
             result.pop("proof", None)
+        elif status == "done" and self.plan.fits and not self.pilot.steps:
+            result["say"] = f"I looked again: {onejob.together(self.wrote().values(), self.place())} fits that already, so I changed nothing."
         elif status == "done" and (self.plan.wants or self.plan.inverse):
             # The planner can neither add accomplishments nor contradict the readbacks.
             note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
