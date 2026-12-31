@@ -189,8 +189,30 @@ workspace:WaitForChild("Log").Lamp.Material = Enum.Material.Neon
         self.assertTrue(got.ok, got)
         self.assertRegex(told, r"Chest shakes to and fro, \d+ times, by up to 0\.2")
         self.assertRegex(told, r"Lamp \(only on Player1's own screen\) glows")
-        self.assertRegex(told, r"> Player2 walks into or onto Torch\n.*Player2 holds Torch")
+        self.assertRegex(told, r"(?s)> Player2 walks into or onto Torch\n.*Player2 holds Torch")
         self.assertIn("> Player2 leaves the game", told)
+
+    def test_a_wave_of_his_own_arm_and_a_glance_are_seen(self):
+        code = '''=== build
+npc("Keeper", root, v3(0, 0, -20), {})
+=== server Main
+local Players = game:GetService("Players")
+local keeper = workspace:WaitForChild("Look").Keeper
+task.wait(3)
+local player = Players:GetPlayers()[1]
+local arm = player.Character.RightUpperArm.RightShoulder
+local rest = arm.C0
+for i = 1, 20 do arm.C0 = rest * CFrame.Angles(0, 0, math.rad(130 + (i % 4) * 15)) task.wait(.1) end
+arm.C0 = rest
+local at = keeper:GetPivot().Position
+local to = player.Character:GetPivot().Position
+keeper:PivotTo(CFrame.lookAt(at, Vector3.new(to.X, at.Y, to.Z)))
+'''
+        proof = p.Proof("x", "Look", "", (("Keeper", "x"),), ("x",), (), 'me:near("Keeper", 5)\nwait(6)\nmust("he is there", function() return seen("Keeper") end)')
+        _, got, _, _ = p.Trial().run(proof, built(code))
+        told = p.story(got)
+        self.assertRegex(told, r"RightHand on Player1's body wobbles")
+        self.assertRegex(told, r"Keeper turns, and now faces Player1")
 
     def test_the_answers_are_read(self):
         proof, wrong = p.understood("it opens only for two coins", 'NAME Coin Door\nSAY x\nTHINGS\n1. Door | a door\nMUST\n1. a\nNOT\n1. b\n=== play\n```lua\nme:touch("Gate")\nmust("a", function() return seen("Door") end)\n```\nThis script checks the door for him.')

@@ -59,7 +59,11 @@ local function look_(x)                         -- what can be seen or heard of 
     if x:IsA('BasePart') then
         if limb(x) then
             f.color = tint(x.Color)
-            if x.Name ~= 'HumanoidRootPart' then f.seen = x.Transparency < .95 end
+            if x.Name ~= 'HumanoidRootPart' then
+                f.seen = x.Transparency < .95
+                local r = x.Parent:FindFirstChild('HumanoidRootPart')
+                if r and (x.Name:find('Hand') or x.Name:find('Foot') or x.Name == 'Head' or x.Name == 'UpperTorso') then f.turn = r.CFrame:ToObjectSpace(x.CFrame) end
+            end
             return f
         end
         f.seen, f.solid = x.Transparency < .95, x.CanCollide
@@ -122,7 +126,16 @@ local function close_(e)                        -- one movement, from its beginn
     if (e.flips or 0) >= 2 and e.most < 12 then
         if e.k == 'turn' then say(`{e.name} wobbles, turning to and fro {e.flips + 1} times{span}`, e.from) return end
         say(`{e.name} {if e.k == 'pos' then 'shakes to and fro' else 'changes size to and fro'}, {e.flips + 1} times, by up to {math.floor(e.most * 100 + .5) / 100}` .. (if differ(e.a, e.b) then `, and ends at {tellof(e.k, e.b)}` else ', and is back where it was') .. span, e.from)
-    elseif e.k == 'turn' then say(`{e.name} turns{span}`, e.from)
+    elseif e.k == 'turn' then
+        local to = ''
+        if e.x and e.x:IsA('BasePart') and not limb(e.x) then
+            for _, p in players:GetPlayers() do
+                local r = p.Character and p.Character:FindFirstChild('HumanoidRootPart')
+                local way = r and (r.Position - e.x.Position) * Vector3.new(1, 0, 1)
+                if way and way.Magnitude > .5 and way.Unit:Dot(e.x.CFrame.LookVector) > .94 then to = ', and now faces ' .. p.Name end
+            end
+        end
+        say(`{e.name} turns{to}{span}`, e.from)
     else
         if not e.far and not differ(e.a, e.b) then return end
         local way = if e.far then `, on the way as far as {tellof(e.k, e.far)}` else ''
@@ -132,7 +145,7 @@ end
 local function describe(x, f)
     f = f or look_(x) or {}
     local bits = {x.ClassName}
-    if f.pos and x:IsA('BasePart') then table.insert(bits, `at {v_(f.pos)} size {v_(f.size)}`) elseif f.pos then table.insert(bits, `on the screen at {n_(f.pos.X)}, {n_(f.pos.Y)}, {n_(f.wide.X)} x {n_(f.wide.Y)} of 1280 x 720`) end
+    if f.pos and x:IsA('BasePart') then table.insert(bits, `at {v_(f.pos)} size {v_(select(2, box(x)) or f.size)}`) elseif f.pos then table.insert(bits, `on the screen at {n_(f.pos.X)}, {n_(f.pos.Y)}, {n_(f.wide.X)} x {n_(f.wide.Y)} of 1280 x 720`) end
     if f.color then table.insert(bits, f.color) end
     if f.material and f.material ~= 'SmoothPlastic' then table.insert(bits, f.material) end
     if f.text then table.insert(bits, `"{f.text}"`) end
@@ -184,11 +197,11 @@ local function people()                         -- the players themselves, the c
     f['the fog ends at'], f['the sky light is'] = n_(lighting.FogEnd), n_(lighting.Brightness)
     return f
 end
-local function step_(key, name, k, a, b)
+local function step_(key, name, k, a, b, x)
     local now_ = at_()
     if MOVES[k] and typeof(a) == typeof(b) and a ~= nil then
         local e = running_[key]
-        if not e then e = {name = name, k = k, a = a, from = now_, last = now_} running_[key] = e end
+        if not e then e = {name = name, x = x, k = k, a = a, from = now_, last = now_} running_[key] = e end
         if typeof(b) ~= 'number' then            -- to and fro: a shake, a wobble, a bounce
             local function v(x) return if typeof(x) == 'CFrame' then x.LookVector + x.UpVector * 1.3 else x end
             local d = v(b) - v(e.b or e.a)
@@ -214,7 +227,7 @@ local function step_(key, name, k, a, b)
         if b ~= nil and a == nil then return end
     else say(`{name}: {k} {tostring(a or 'none')} -> {tostring(b or 'none')}`) end
 end
-local lastLook = -1
+local lastLook, lost, gone_ = -1, {}, {}
 local function record(firstTime)
     if host.clock() - lastLook < .09 and not firstTime then return end
     lastLook = host.clock()
@@ -231,12 +244,13 @@ local function record(firstTime)
             continue
         end
         f.name_ = title(x)
+        if f.pos and x:IsA('BasePart') and f.pos.Y < -60 and not lost[x.Name] then lost[x.Name] = true table.insert(gone_, x.Name) end
         if f.seen ~= old.seen then
             if f.seen and x:IsA('GuiObject') then say(`{f.name_} becomes visible: {describe(x, f)}`) else step_(x, f.name_, 'seen', old.seen, f.seen) end
         end
         for k in WORD do if k ~= 'seen' and f[k] ~= old[k] and not (f.seen == false and k == 'text') then step_(x, f.name_, k, old[k], f[k]) end end
         for _, k in {'pos', 'turn', 'size', 'wide', 'volume', 'bright', 'rate', 'health', 'speed', 'jumpheight'} do
-            if (f[k] ~= nil or old[k] ~= nil) and differ(old[k], f[k]) then step_(tostring(k) .. f.name_ .. tostring(x:GetDebugId()), f.name_, k, old[k], f[k]) end
+            if (f[k] ~= nil or old[k] ~= nil) and differ(old[k], f[k]) then step_(tostring(k) .. f.name_ .. tostring(x:GetDebugId()), f.name_, k, old[k], f[k], x) end
         end
         for _, k in {'color', 'ink', 'material'} do if f[k] ~= old[k] and f[k] and old[k] then say(`{f.name_} turns {if k == 'ink' then 'its writing ' else ''}{old[k]} -> {f[k]}`) end end
         known[x] = f
@@ -265,11 +279,13 @@ end
 
 ---------------------------------------------------------------------------------------------- what the script can say
 local out, ended, soft = {}, false, q.soft
-local results = {log = log, checks = out}
+local results = {log = log, checks = out, fell = gone_}
 local function halt() ended = true error('TP:halt', 0) end
 local function miss(text) if soft then return nil end table.insert(out, {ok = false, text = text, why = text}) halt() end
+local actor = {}
 local function thing(name)
     if name == nil then return nil end
+    if getmetatable(name) == actor then return name.player.Character end
     if typeof(name) == 'Instance' then return if name:IsDescendantOf(game) then name else nil end
     if type(name) ~= 'string' then error(`touch, near, seen, playing and the like need a name in quotes or an instance, not a {typeof(name)}`, 0) end
     return nearest(name)
@@ -282,8 +298,7 @@ local function as_(who, fn, ...)
     if not got[1] then error(got[2], 0) end
     return table.unpack(got, 2, got.n)
 end
-local function known_(x) return if typeof(x) == 'Instance' then x.Name else tostring(x) end
-local actor = {}
+local function known_(x) return if getmetatable(x) == actor then x.player.Name elseif typeof(x) == 'Instance' then x.Name else tostring(x) end
 actor.__index = function(self, k)
     if actor[k] then return actor[k] end
     if k == 'Character' or k == 'Name' or k == 'Team' or k == 'UserId' then return self.player[k] end
@@ -293,6 +308,7 @@ actor.__index = function(self, k)
     if ok then return v end
     error(`a player has no verb or property "{tostring(k)}"`, 0)
 end
+local side_
 local function verb(name, needs, word, fn)
     actor[name] = function(self, x, ...)
         if getmetatable(self) ~= actor then error(`write me:{name}(...) with a colon`, 0) end
@@ -318,9 +334,12 @@ local function verb(name, needs, word, fn)
         record()
         if name == 'touch' or name == 'stand' or name == 'walk' then       -- what really was in his way or under his feet
             local list, own = {}, false
+            for n, o in side_ or {} do if o.Parent and o.CanTouch and not met[n] then met[n] = o end end
+            side_ = nil
             for n, o in met do if o.Parent and o.CanTouch then table.insert(list, n) if target and (o == target or o:IsDescendantOf(target)) then own = true end end end
             table.sort(list)
-            if target and target:IsA('PVInstance') and not own and target.Parent then say(`  he does not get to {known_(target)} itself, he runs into: {if #list > 0 then table.concat(list, ', ', 1, math.min(#list, 5)) else 'nothing'}`) end
+            if own and target:IsA('Model') then say(`  he touches: {table.concat(list, ', ', 1, math.min(#list, 6))}`)
+            elseif target and target:IsA('PVInstance') and not own and target.Parent and not target:IsDescendantOf(self.player.Character) then say(`  he does not get to {known_(target)} itself, he runs into: {if #list > 0 then table.concat(list, ', ', 1, math.min(#list, 5)) else 'nothing'}`) end
         end
         if type(bad) == 'string' then
             say('  that did not work: ' .. bad)
@@ -328,7 +347,20 @@ local function verb(name, needs, word, fn)
         end
     end
 end
-verb('touch', true, function(x) return 'walks into or onto ' .. x end, function(x) return touch(x) end)
+verb('touch', true, function(x) return 'walks into or onto ' .. x end, function(x)
+    local at, size = box(x)
+    if at and fact.solid(x) and size.Y >= 1.5 and size.Y < 8 and not x:FindFirstChildWhichIsA('Humanoid', true) then      -- from where he comes, against its side, before he hops on
+        local spot, way = beside(x, 2.2)
+        put(spot) table.clear(met) task.wait(.05)
+        local since, own = host.clock(), false
+        while human() and host.clock() - since < .5 and not own do
+            human():MoveTo(Vector3.new(at.X, spot.Y, at.Z)) task.wait(.05)
+            for _, o in met do if o == x or o:IsDescendantOf(x) then own = true end end
+        end
+        if own then if human() and body() then human():MoveTo(body().Position) end side_ = table.clone(met) end
+    end
+    return touch(x)
+end)
 verb('stand', true, function(x, n) return `stands on or in {x}` .. (if n then ` for {n} s` else '') end, function(x, n) local bad = touch(x, true) if n then task.wait(n) end return bad end)
 verb('near', true, function(x, n) return `goes near {x} ({n or 4} studs from its edge)` end, function(x, n) local at = beside(x, n or 4) put(at) face(x) task.wait(.1) end)
 verb('walk', true, function(x) return 'walks to ' .. x end, function(x) return acts.walk({}, x) end)

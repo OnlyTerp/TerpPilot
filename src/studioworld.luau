@@ -929,7 +929,9 @@ METHODS.Instance = {
             if limit and now - since >= limit then return nil end
             if not warned and now - since > 5 then
                 warned = true
-                note(`Infinite yield possible on '{path(x)}:WaitForChild("{name}")'`)
+                local near = {}
+                for i, c in D(x).children do if i <= 12 then table.insert(near, D(c).props.Name) end end
+                note(`Infinite yield possible on '{path(x)}:WaitForChild("{name}")'. In it there {if #near == 0 then 'is nothing' else 'are only: ' .. table.concat(near, ', ')}`)
             end
             pause(0)
         end
@@ -2151,6 +2153,14 @@ X.LIMBS = {
     {'RightUpperArm', 1, 1.2, 1, 1.5, .4}, {'LeftLowerArm', 1, 1, 1, -1.5, -.4}, {'RightLowerArm', 1, 1, 1, 1.5, -.4}, {'LeftHand', 1, .3, 1, -1.5, -.9}, {'RightHand', 1, .3, 1, 1.5, -.9},
     {'LeftUpperLeg', 1, 1.2, 1, -.5, -1.6}, {'RightUpperLeg', 1, 1.2, 1, .5, -1.6}, {'LeftLowerLeg', 1, 1.2, 1, -.5, -2.2}, {'RightLowerLeg', 1, 1.2, 1, .5, -2.2}, {'LeftFoot', 1, .3, 1, -.5, -2.85}, {'RightFoot', 1, .3, 1, .5, -2.85},
 }
+-- How an R15 body hangs together: from which part, the name of the Motor6D in the limb, and where it turns
+X.HANGS = {
+    LowerTorso = {'HumanoidRootPart', 'Root', 0, -.8}, UpperTorso = {'LowerTorso', 'Waist', 0, -.6}, Head = {'UpperTorso', 'Neck', 0, .95},
+    LeftUpperArm = {'UpperTorso', 'LeftShoulder', -1.1, .8}, LeftLowerArm = {'LeftUpperArm', 'LeftElbow', -1.5, 0}, LeftHand = {'LeftLowerArm', 'LeftWrist', -1.5, -.8},
+    RightUpperArm = {'UpperTorso', 'RightShoulder', 1.1, .8}, RightLowerArm = {'RightUpperArm', 'RightElbow', 1.5, 0}, RightHand = {'RightLowerArm', 'RightWrist', 1.5, -.8},
+    LeftUpperLeg = {'LowerTorso', 'LeftHip', -.5, -1}, LeftLowerLeg = {'LeftUpperLeg', 'LeftKnee', -.5, -1.9}, LeftFoot = {'LeftLowerLeg', 'LeftAnkle', -.5, -2.7},
+    RightUpperLeg = {'LowerTorso', 'RightHip', .5, -1}, RightLowerLeg = {'RightUpperLeg', 'RightKnee', .5, -1.9}, RightFoot = {'RightLowerLeg', 'RightAnkle', .5, -2.7},
+}
 function X.spawnAt(player)
     local spots, team = {}, get(player, 'Team')
     each(workspace, function(x)
@@ -2175,21 +2185,25 @@ local function load(player)
     local model = new('Model', get(player, 'Name'))
     local at = X.spawnAt(player)
     local first
+    local made = {}
     for _, l in X.LIMBS do
         local p = new('Part', l[1])
         D(p).props.Size, D(p).props.CFrame = v3(l[2], l[3], l[4]), product(at, CF.new(l[5], l[6], 0))
         D(p).props.CanCollide = l[1] == 'UpperTorso' or l[1] == 'Head'
         D(p).props.Transparency = if l[1] == 'HumanoidRootPart' then 1 else 0
         setParent(p, model)
-        if first then
-            local m = new('Motor6D', l[1] .. 'Joint')
-            D(m).props.Part0, D(m).props.Part1, D(m).props.C0 = first, p, CF.new(l[5], l[6], 0)
-            setParent(m, p)
-        else
+        made[l[1]] = {p, l[5], l[6]}
+        if not first then
             first = p
             local a = new('Attachment', 'RootAttachment')
             setParent(a, p)
         end
+    end
+    for name, h in X.HANGS do
+        local m, a, b = new('Motor6D', h[2]), made[h[1]], made[name]
+        D(m).props.Part0, D(m).props.Part1 = a[1], b[1]
+        D(m).props.C0, D(m).props.C1 = CF.new(h[3] - a[2], h[4] - a[3], 0), CF.new(h[3] - b[2], h[4] - b[3], 0)
+        setParent(m, b[1])
     end
     local hu, starter = new('Humanoid'), services.StarterPlayer
     for k, from in {WalkSpeed = 'CharacterWalkSpeed', JumpPower = 'CharacterJumpPower', JumpHeight = 'CharacterJumpHeight', UseJumpPower = 'CharacterUseJumpPower'} do D(hu).props[k] = get(starter, from) end
@@ -2524,6 +2538,10 @@ function X.construct()                      -- run the model's plan here and giv
     setParent(shared, services.ReplicatedStorage) setParent(store, services.ServerStorage)
     local slips = {}
     local function make(class, parent, props)
+        if class == 'Folder' and typeOf(props) == 'table' and props.Name == q.name then       -- the folders of this build are there already
+            local own = if parent == nil or parent == workspace then root elseif parent == services.ReplicatedStorage then shared elseif parent == services.ServerStorage then store else nil
+            if own then return own end
+        end
         local x = env.Instance.new(class)
         if isA(D(x), 'BasePart') then x.Anchored, x.Material = true, Enum.Material.SmoothPlastic end
         if props and typeOf(props) ~= 'table' then fail('make(class, parent, {properties})', 2) end

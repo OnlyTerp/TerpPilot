@@ -13,7 +13,7 @@ Players. `me` is Player1, a real player with keys and a screen, 5 studs tall, on
   me:use(x) uses its ProximityPrompt, ClickDetector or on-screen button · me:press("E") · me:hold("LeftShift") · me:release("LeftShift") · me:jump() · me:doubleJump() · me:climb(x, 2) · me:sit(x) · me:fall(30)
   me:equip(x) · me:swing() uses the tool in his hand · me:attack(x) one hit with his tool · me:unequip() · me:type(x, "text") · me:die() · me:respawn() after me:die(): waits until he is back · me:health(20) sets his health
   Swing, attack and equip need a Tool that stands in THINGS (say whether everybody has it from the start or where it lies).
-  me:give("Coins", 10) sets a number that the game keeps for him. Only to reach a state quickly (rich, nearly dead). What he earns by playing is earned by playing.
+  me:give("Coins", 10) sets a number that the game keeps for him. Only to reach a state quickly (rich, nearly dead). What he earns by playing is earned by playing. me:give("sky.time", 22) makes it ten in the evening.
   p2 can touch, stand, near, walk, go, leave, use (prompts, clicks), equip, swing, attack, die, give, health, and p2:quit() leaves the game. p2 can press no keys and no screen buttons: whatever hangs on a key is tested with me, and p2 only stands by.
 Readings, all about what is there right now. x is a name in quotes from your THINGS, or an instance. If there is no such thing they say false, "" or nil, never an error.
   thing(x) the instance or nil · things(x) the list (Coin means Coin1, Coin2 ...) · count(x) how many can be seen · seen(x) it is there and can be seen (a part, a label on the screen, a trail, an outline) · text(x) all writing on it · screen() all writing on his screen
@@ -42,9 +42,9 @@ SAY one short line to him: what he will get, with every number, colour and condi
 THINGS
 Name | what it is and does: part, figure (npc), tool, label or button on the screen, sound, light, trail... with what the builder has to know (where it is, how long, how much, which key)
 MUST
-1. what a player sees or hears when it works, in order, beginning with what he does
+1. what a player sees or hears when it works, in order, beginning with what he does (one to four lines)
 NOT
-1. what must not happen: the other side of each condition, or what he complained about
+1. what must not happen: the other side of each condition, or what he complained about (one to three lines)
 === play
 the script
 
@@ -59,12 +59,13 @@ Rules for a good script
 - What comes from another cause does not count: walking alone moves him, a sound of a coin is not the sound of the door. Ask for the thing itself: playing("LockedSound").
 - Something between two players needs join(). A round, a team, "last one standing": play it with both.
 - He can only do what a player can do. Never read the scripts' own numbers when something can be seen instead.
+- The smallest thing that is really what he said. Nothing beside it: no coins, reward, sound, glow, camera shake, message, sign, timer, reset or second player, unless he speaks of it or his wish cannot be seen without it. Each extra is one more thing that can go wrong, and he did not ask for it. "Make the chest shake before it opens" is a chest that shakes and then opens, and no more.
 - Two to six THINGS, all of them things of his game. Nothing that is there only for the test. One thing, one name.
 - Whatever your script needs to know stands in THINGS, exactly: names as in the script, key, seconds, amount. The builder sees THINGS, MUST, NOT and the script. Do not invent more things than needed, nothing just for measuring, and ask for no exact place, size, colour or wording that he did not say, unless it stands in THINGS.
 - Allow a second of slack in every time. Things that he touches react within a moment. After touch he still stands there.
 - Sounds: only that the right one plays at the right moment. How it sounds, how it feels and what is pretty can't be tested here.
 - Real money, his friends list, saving between visits and pictures from the store can't be had here. Music: a looping built-in sound stands in for his track.
-- 8 to 40 lines.
+- 8 to 30 lines, four to ten checks.
 
 Example. He says: {example}'''
 
@@ -122,15 +123,19 @@ Rules for scripts:
   - Settings (seconds, amounts, keys) at the top of the script as locals.
   - Take positions from the parts, never write world coordinates into a script.
   - Things that touch: check hit.Parent for a Humanoid and get the player with Players:GetPlayerFromCharacter. Give every trigger its own debounce, per player where several can use it. A character comes back after dying: use CharacterAdded, and do it for the present character too. Handle Players:GetPlayers() as well as PlayerAdded.
-  - Touched does not fire between two anchored parts, and not again while somebody stands still on the part. For "while he is in it" compare positions of each HumanoidRootPart with the part in a loop every 0.1 seconds.
+  - A thing that he touches, bumps into or walks up to: give it an invisible part around it, 1 stud larger on every side and down to the floor (Transparency = 1, CanCollide = false, Anchored), and connect to the Touched of that. Never only to one inner piece of a Model: he may bump into another piece first.
+  - Touched fires for a player's body against an anchored part, but not between two anchored parts, and not again while somebody stands still on the part. For "while he is in it" compare positions of each HumanoidRootPart with the part in a loop every 0.1 seconds.
+  - A Cylinder lies along its x axis: a round floor or pillar is Size = v3(height, width, width) with CFrame = cf(x, y, z) * CFrame.Angles(0, 0, math.rad(90)).
   - Anchored parts move with TweenService or CFrame. A loose part needs Anchored = false. A Model is moved with PivotTo.
   - A zone that he walks into (water, a portal, a trigger) has CanCollide = false and is at least 6 studs high. The middle of his HumanoidRootPart is 3 studs above his feet: compare only X and Z with the zone.
   - The server decides, the client shows. Client tells server through a RemoteEvent in shared, and the server checks it again: who sent it, how far away he is, how often. Values that only a LocalScript changes don't count.
   - What moves for everyone is moved by the server. Camera, ScreenGui and keys only on the client. Text on a screen lives in a ScreenGui that the build section makes in game.StarterGui with ResetOnSpawn = false; a LocalScript finds it with player:WaitForChild("PlayerGui"):WaitForChild("ThatGui"). The one in StarterGui is only the template.
-  - A Tool is made in game.StarterPack with a Handle part (Anchored = false, CanCollide = false). Each player gets a copy, so its code goes into the tool itself: === server Hit in Sword, local tool = script.Parent, tool.Activated.
+  - A Tool is made in game.StarterPack with a Handle part (Anchored = false, CanCollide = false). Each player gets a copy, so its code goes into the tool itself: === server Hit in Sword, local tool = script.Parent, tool.Activated. Its other parts are unanchored, stand around the Handle and are welded to it with weld(handle, part).
   - Something to pick up and carry: either a Tool made in root with a Handle part (Anchored = false, CanCollide = true, lying on a table or the ground); whoever walks over the Handle has it in his hand, and earlier tools go into his Backpack. Or a plain part whose Touched hides it and counts it for that player. Never in StarterPack: then everybody has it from the start.
   - Numbers of a player: an IntValue in a Folder named leaderstats in the player, made by the server when he joins.
   - Something that follows a player's body (trail, glow, thing on his back): the server puts it into his Character on CharacterAdded. A Trail needs Attachment0 and Attachment1, two Attachments on the HumanoidRootPart some studs apart; switch Enabled.
+  - To move a player's own arm, head or leg (a wave, a nod, a bow): his body is R15 and hangs on Motor6Ds in the limb itself: character.RightUpperArm.RightShoulder, LeftUpperArm.LeftShoulder, RightLowerArm.RightElbow, Head.Neck, UpperTorso.Waist, RightUpperLeg.RightHip and so on. On the server: local rest = joint.C0, then joint.C0 = rest * CFrame.Angles(0, 0, math.rad(150)) in small steps, and rest again at the end. Everybody sees it.
+  - A figure (npc) looks at somebody: turn its whole Model with PivotTo(CFrame.lookAt(position, target at the same height)) in a loop every 0.1 seconds while he is near, and back afterwards.
   - To take the camera: camera.CameraType = Enum.CameraType.Scriptable, tween camera.CFrame, then back to Enum.CameraType.Custom. To shake it: humanoid.CameraOffset with small random numbers for a moment, then Vector3.zero.
   - Current calls only: task.wait, task.spawn, task.delay, AssemblyLinearVelocity, workspace:Raycast, Instance.new without a second argument. Not possible: loadstring, _G, HttpService, MarketplaceService, DataStoreService, asset ids, Animations, MeshPart, BrickColor, GetMouse, HingeConstraint.
   - Sounds that exist on every PC: rbxasset://sounds/electronicpingshort.wav (coin, pling, beep), rbxasset://sounds/button.wav (click), rbxasset://sounds/snap.mp3 (snap, clink), rbxasset://sounds/bass.wav (deep boom), rbxasset://sounds/victory.wav, rbxasset://sounds/swordslash.wav, rbxasset://sounds/swoosh.wav, rbxasset://sounds/splat.wav, rbxasset://sounds/hit.wav. No others. A sound that everybody hears is a Sound in a part, played by the server. Put it into something that stays: when its part is destroyed it is cut off.
@@ -189,7 +194,7 @@ NOT
 {nots}
 
 Then it was built and played. You see what stands there and what happened, second by second. Lines with > are what the players did, all others what the world did. Names prove nothing, only what happens.
-How to read the log: it is complete. Each change is written once, at the second it happens: movement, light, glow, trail, particles, sound, text, colour, numbers, health, walk speed, camera, sky. What is not mentioned did not change. A trail that switched on stays on until it says "switches off"; the camera is the usual one behind the player until it says "led by a script"; a door that is not mentioned stayed as it was. A trail draws itself behind whatever it is on as that moves. On the screen 0, 0 is the top left corner, so a smaller second number is higher up. So "no line about it" means that it did not happen, never that it is unknown.
+How to read the log: it is complete. Each change is written once, at the second it happens: movement, light, glow, trail, particles, sound, text, colour, numbers, health, walk speed, camera, sky. What is not mentioned did not change. After a movement or a turn a thing stays as it is then, until the next line about it: a head that "turns, and now faces Player1" goes on facing him. A trail that switched on stays on until it says "switches off"; the camera is the usual one behind the player until it says "led by a script"; a door that is not mentioned stayed as it was. A trail draws itself behind whatever it is on as that moves. On the screen 0, 0 is the top left corner, so a smaller second number is higher up. So "no line about it" means that it did not happen, never that it is unknown.
 WHAT STANDS THERE
 {scene}
 
@@ -225,7 +230,7 @@ READER = '''A hobby Roblox maker asked for this, in his own words:
 "{wish}"
 
 Somebody built something and a tester played it. You see only the log of that play: first what stands in the place, then second by second what the players did (lines with >) and what the world did. Names were given by the builder. A name proves nothing: "WaveSpot" need not wave, and a "LockedSound" that plays when the door opens is wrong. Believe only what happens.
-How to read the log: it is complete. Each change is written once, at the second it happens: movement, light, glow, trail, particles, sound, text, colour, numbers, health, walk speed, camera, sky. What is not mentioned did not change. A trail that switched on stays on until it says "switches off"; the camera is the usual one behind the player until it says "led by a script"; a door that is not mentioned stayed as it was. A trail draws itself behind whatever it is on as that moves. On the screen 0, 0 is the top left corner, so a smaller second number is higher up. So "no line about it" means that it did not happen, never that it is unknown.
+How to read the log: it is complete. Each change is written once, at the second it happens: movement, light, glow, trail, particles, sound, text, colour, numbers, health, walk speed, camera, sky. What is not mentioned did not change. After a movement or a turn a thing stays as it is then, until the next line about it: a head that "turns, and now faces Player1" goes on facing him. A trail that switched on stays on until it says "switches off"; the camera is the usual one behind the player until it says "led by a script"; a door that is not mentioned stayed as it was. A trail draws itself behind whatever it is on as that moves. On the screen 0, 0 is the top left corner, so a smaller second number is higher up. So "no line about it" means that it did not happen, never that it is unknown.
 {place}
 WHAT STANDS THERE
 {scene}
@@ -275,6 +280,7 @@ class Played:
     errors: tuple = ()                          # of the build's scripts
     broken: str = ""                            # the script itself can't run
     seconds: float = 0
+    fell: tuple = ()                            # parts that left the world downwards
 
     @property
     def ok(self):
@@ -334,6 +340,13 @@ def missing_names(proof):
     return [n for n in named(proof) if n.casefold() not in names and re.sub(r"\d+$", "", n.casefold()) not in names and re.sub(r"s$", "", n.casefold()) not in names and not any(re.sub(r"\d+$", "", x) == n.casefold() for x in names)]
 
 
+EXTRAS = {"coins or points": (r"\b(?:coins?|points?|scores?|money|cash|gold pieces|gems?)\b", r"coin|point|scor|money|cash|gold|gem|buy|sell|shop|price|cost|earn|spend|pay|tycoon|board|collect"),
+          "a camera shake": (r"\bcamera shakes?\b|\bshaking\(\)|\bscreen shakes?\b", r"camera|screen|shak|quake|rumbl|stomp"),
+          "a sound": (r"\bsounds?\b|\bheard\(|\bplaying\(", r"sound|noise|music|song|hear|play|beep|ping|clink|click|creak|hum|roar|bang|boom|ring|bell|chime|whoosh|audio|loud|quiet|voice|sing|splash|thud|drum|horn|alarm|crack|growl|howl|jingle|squeak|squish|rustl|tick"),
+          "another player": (r"\bjoin\(\)", r"player|people|friend|someone|somebody|everyone|everybody|anyone|they|team|tag|other|only|each|who|key|enem|multiplayer|pvp|together|own|round|race|win"),
+          "a light or glow": (r"\blit\(", r"glow|light|lamp|bright|shin|neon|flash|dark|night|torch|fire|lit|warn|highlight|spark|magic|beam|laser|lantern")}
+
+
 def wrongs(proof):
     wrong = []
     if not proof.play:
@@ -347,6 +360,10 @@ def wrongs(proof):
         wrong.append("the script uses a tool, and THINGS has none: say what the player holds and where he gets it")
     if re.search(r"\bor true\b|function\(\) return true end", proof.play):
         wrong.append("a check that is always true checks nothing (or true)")
+    if "join()" not in proof.play and any(re.search(r"(?i)\bplayer ?2|\bp2\b|(?:an|the)other player|somebody else|someone else|other players", x) for x in (*proof.must, *proof.nots)):
+        wrong.append("MUST or NOT speaks of another player, and the script never lets one in with join(). Play it, or leave it out if his sentence is not about that")
+    if more := [name for name, (has, said) in EXTRAS.items() if re.search(rf"(?i){has}", " ".join(proof.must) + "\n" + proof.play) and not re.search(rf"(?i){said}", proof.text)]:
+        wrong.append("he never spoke of " + " or ".join(more) + ". Leave that out everywhere: THINGS, MUST, NOT and script")
     if "must(" not in proof.play:
         wrong.append("the script has no must")
     if "stays(" not in proof.play and NOTS.search(proof.text):
@@ -370,7 +387,7 @@ def played(proof, trees, *, soft=False, seconds=45, life=None):
     if got.get("stopped"):
         checks.append(dict(ok=False, text="the play", why=str(got["stopped"])[:300]))
     log = sorted((x for x in rows.get("log") or () if len(x) > 1), key=lambda x: (x[0], x[2] if len(x) > 2 else 0))
-    return Played(tuple(checks), tuple((x[0], x[1]) for x in log), tuple(map(tuple, rows.get("scene") or ())), tuple(got.get("errors") or ()), broken, got.get("seconds") or 0)
+    return Played(tuple(checks), tuple((x[0], x[1]) for x in log), tuple(map(tuple, rows.get("scene") or ())), tuple(got.get("errors") or ()), broken, got.get("seconds") or 0, tuple(rows.get("fell") or ()))
 
 
 def story(p, most=130, last=0):
@@ -447,6 +464,7 @@ class Trial:
             faults += [f"{x} is partly outside the screen" for x in idle.get("off") or ()] + [f"{x} has no size on the screen" for x in idle.get("blank") or ()]
             if not idle.get("alive"):
                 faults.append("the player dies without doing anything")
+        faults += [f"{x} falls out of the world during the play. Weld it to what it belongs to (a tool's parts to its Handle), or anchor it" for x in got.fell if not self.loose(proof, x)]
         faults += [f"script error: {e}" for e in got.errors]
         still = {c["text"] for c in dead.checks if c.get("ok")} if dead else set()
         proven = any(c.get("ok") and c.get("kind") == "must" and c["text"] not in still for c in got.checks)
@@ -559,12 +577,12 @@ def score(x):
     return x.agreed, x.green, bool(x.tree), sum(1 for c in x.played.checks if c.get("ok")) - 2 * len(x.faults) - 5 * bool(x.played.broken)
 
 
-def made(ask, text, outline="", others=(), origin=(0, 0, 0), game=False, tries=2, news=lambda x: None):
+def made(ask, text, outline="", others=(), origin=(0, 0, 0), game=False, tries=2, news=lambda x: None, first=None, taken=()):
     """The whole way for one wish. A second try begins with a new proof: a first one that led nowhere is not mended for ever."""
     best = None
     for n in range(tries):
         now = attempt(ask if not n else lambda q: ask(q + "\n\n(Somebody tried before and got stuck: " + (best.reader or "; ".join([*outcome(best.played)[:1], *best.faults[:1]]) or "no build")[:300] + ". Do it in a simpler, sturdier way.)"),
-                      text, outline, others, origin, game, news=news)
+                      text, outline, others, origin, game, news=news, first=first if not n else None, taken=taken)
         if best is not None:
             now = replace(now, asked=now.asked + best.asked, notes=best.notes + ("SECOND TRY",) + now.notes)
         if best is None or score(now) >= score(best):
@@ -615,8 +633,11 @@ def weighed(ask, now, outline=""):
     return now, [], "", False
 
 
-def attempt(ask, text, outline, others, origin, game, rounds=5, news=lambda x: None):
-    proof, asked, wrong = tested(ask, text, outline, others, game)
+def attempt(ask, text, outline, others, origin, game, rounds=5, news=lambda x: None, first=None, taken=()):
+    proof, asked, wrong = first or tested(ask, text, outline, others, game)
+    name, n = proof.name, 2
+    while proof.name in taken:
+        proof, n = replace(proof, name=f"{name} {n}"), n + 1
     notes = [f"proof after {asked}"] + wrong
     if not proof.play or not proof.things:
         return Result(proof, faults=tuple(wrong), asked=asked, notes=tuple(notes))
@@ -733,14 +754,19 @@ def as_made(x, origin=(0, 0, 0)):
     return w.Made(w.Wish(x.proof.text, x.proof.name, x.proof.say), x.parts, x.tree, faults=x.faults, asked=x.asked, origin=origin, proof=x)
 
 
-def report(x, live=None):
+def short(x):
+    """What is not right yet, in one line."""
+    bad = [c["text"] for c in x.played.checks if not c.get("ok") and c.get("kind") and c["text"] not in x.struck]
+    return (x.reader or "; ".join(bad[:2]) or "; ".join(x.faults[:2]) or "the play did not come to its end").rstrip(".") + "."
+
+
+def report(x):
     """What he hears. Never more than the log can show."""
     rows = [f"{x.proof.name} is in the place."]
     if x.done:
         n = sum(1 for c in x.played.checks if c.get("ok"))
         rows.append(f"It works: played in a rehearsal on this PC, {n} checks, not in Studio yet. Press Play to see it. Look at the colours, the sound and the feel yourself.")
     else:
-        bad = [c["text"] for c in x.played.checks if not c.get("ok") and c.get("kind")]
-        rows.append("It is not finished: " + (x.reader or "; ".join(bad[:2]) or "; ".join(x.faults[:2]) or "the play did not come to its end").rstrip(".") + ".")
+        rows.append("It is not finished: " + short(x))
     rows.append("The scripts are yours, in ServerScriptService, with their settings at the top.")
     return " ".join(rows)

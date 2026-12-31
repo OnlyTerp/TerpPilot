@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 import pc
 import studioblocks
+import studioproof
 import studiowish
 import undo
 from studiowish import literal, source
@@ -275,35 +276,35 @@ def build(owner, window, conn, text):
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     studiowish.tool("luau")                      # before anything is read, asked or written
-    if done := from_blocks(owner, window, conn, text, here):
+    if studioblocks.requested(text) and (done := from_blocks(owner, window, conn, text, here)):
         return done
+    return from_proof(owner, window, conn, text, here)
+
+
+def from_proof(owner, window, conn, text, here):
+    """The usual way: first what has to be seen and a script that plays it, then one build until it is, see studioproof.py. What is put in was played."""
     spot = survey(conn, [p.made.wish.name for p in here])
-    ask, lines = asker(owner), outline(here)
-    wish, _ = studiowish.listen(ask, text, lines)
-    if not wish.demands:
-        raise pc.Trouble("I couldn't turn that into something I can check. Say what it is, and what happens when.")
-    name, n = wish.name, 2
-    while wish.name in spot["taken"]:
-        wish, n = replace(wish, name=f"{name} {n}"), n + 1
-    confirm(owner, window, conn, f"Build {wish.name} in {conn.title}", wish, "It goes in as one undo step" + (", then I try it in Play and stop." if spot["alone"] else ".") + " Nothing is saved or published.")
-    others, origin = [p.made.tree for p in here], tuple(spot["origin"])
-    made = studiowish.write(ask, wish, lines, others, origin)
-    if not made.tree or all(made.verdicts):
-        raise pc.Trouble("I could not get it to work in the rehearsal, so I put nothing in: " + (studiowish.told(made).splitlines() or ["no answer"])[0].strip("- ")[:200])
-    fresh = [[["Workspace", 1], [wish.name, 1]]]
-    mark = put(owner, window, conn, list(made.tree), fresh)
-    live = None
-    if spot["alone"]:
-        live, made, mark = proved(owner, window, conn, ask, made, mark, others, origin, fresh, lines)
-    placed = Placed(conn.id, made, mark, spot["alone"])
+    ask, lines, others, origin = asker(owner), outline(here), [p.made.tree for p in here], tuple(spot["origin"])
+    proof, asked, wrong = studioproof.tested(ask, text, lines, others, studioblocks.requested(text))
+    if not proof.play or not proof.things:
+        raise pc.Trouble("I couldn't turn that into something I can try out. Say what it is, and what happens when.")
+    name, n = proof.name, 2
+    while proof.name in spot["taken"]:
+        proof, n = replace(proof, name=f"{name} {n}"), n + 1
+    confirm(owner, window, conn, f"Build {proof.name} in {conn.title}", studiowish.Wish(text, proof.name, proof.say),
+            "I will try: " + "; ".join(x.rstrip(".") for x in proof.must[:4]) + ". It goes in as one undo step, when it works in a rehearsal here. Nothing is saved or published.")
+    got = studioproof.made(ask, text, lines, others, origin, first=(proof, asked, wrong), taken=spot["taken"])
+    if not got.tree or not got.proven:
+        raise pc.Trouble("I could not get it to work in the rehearsal, so I put nothing in: " + studioproof.short(got))
+    mark = put(owner, window, conn, list(got.tree), [[*x["up"], [x["name"], 1]] for x in got.tree if x["op"] == "new" and not isinstance(x["up"], int)])
     before = list(owner.placed)
-    owner.placed = before + [placed]
-    noted(owner, window, conn, mark, before, wish.name)
-    return report(made, live) + ' Say "Undo that" to take it all out.'
+    owner.placed = before + [Placed(conn.id, studioproof.as_made(got, origin), mark, spot["alone"])]
+    noted(owner, window, conn, mark, before, got.proof.name)
+    return studioproof.report(got) + ' Say "Undo that" to take it all out.'
 
 
 def from_blocks(owner, window, conn, text, here):
-    """The usual way: finished blocks, chosen and set by the model, and new code only for the rest. None: no block fits any of it."""
+    """A whole small game: finished blocks, chosen and set by the model, and new code only for the rest. None: no block fits any of it."""
     game, names = studioblocks.requested(text), [p.made.wish.name for p in here]
     spot = survey(conn, names)
     ask, lines = asker(owner), outline(here)
@@ -386,16 +387,20 @@ def change(owner, window, conn, text):
     old = meant(here, text)
     others = [p.made.tree for p in here if p is not old]
     ask = asker(owner)
-    made, names = studioblocks.changed(ask, old.made, text, others) if old.made.plan else studiowish.changed(ask, old.made, text, others, strayed)
+    lost = ()
+    if old.made.proof:
+        made, names, lost = studioproof.changed(ask, old.made, text, others, strayed)
+    else:
+        made, names = studioblocks.changed(ask, old.made, text, others) if old.made.plan else studiowish.changed(ask, old.made, text, others, strayed)
     if not made or not made.tree:
         raise pc.Trouble("I could not get that change to work, so I left it as it was.")
     ops, _ = difference(old.made.tree, made.tree)
     if not ops:
         return "That is how it is already."
-    confirm(owner, window, conn, f"Change {old.made.wish.name} in {conn.title}", made.wish, f"Only this changes: {', '.join(names) or 'how it behaves'}. One undo step.")
+    confirm(owner, window, conn, f"Change {old.made.wish.name} in {conn.title}", made.wish, f"Only this changes: {', '.join(names) or 'how it behaves'}." + (f" No longer so: {join(lost[:3])}." if lost else "") + " One undo step.")
     mark = put(owner, window, conn, ops)
     live = None
-    if old.alone:
+    if old.alone and not made.proof:
         try:
             live = None if made.plan and made.plan.game else played(owner, window, conn, made.wish.demands, 60 if made.plan else 150)
         except pc.Trouble as e:
@@ -403,7 +408,7 @@ def change(owner, window, conn, text):
     before = list(owner.placed)
     owner.placed = [replace(p, made=made, mark=mark) if p is old else p for p in before]
     noted(owner, window, conn, mark, before, "the change to " + old.made.wish.name)
-    return (studioblocks.report if made.plan else report)(made, live) + ' Say "Undo that" to put it back.'
+    return (studioproof.report(made.proof) if made.proof else (studioblocks.report if made.plan else report)(made, live)) + ' Say "Undo that" to put it back.'
 
 
 def names_of(placed):
