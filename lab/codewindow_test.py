@@ -524,7 +524,7 @@ class Fallback(unittest.TestCase):
         self.assertEqual(codepatch.inside('Rename total to amount in this function', text, 4), codepatch.BOUNDS if codepatch.head_of(text, True, 4) is None else (old, new))
         self.assertIsNone(codepatch.inside('Rename total to amount', text, 2))
         self.assertIsNone(codepatch.renamed('def load(', 'def fetch(', 'Rename total to amount', text))
-        self.assertEqual(codepatch.renamed('total = rows', 'amount = rows', 'Rename total to amount', text), ('total = rows', 'amount = rows'))
+        self.assertEqual(text.replace(*codepatch.renamed('total = rows', 'amount = rows', 'Rename total to amount', text)), text.replace(old, new))
 
     def test_a_new_name_is_all_that_a_rename_brings(self):
         text = 'import math\n\nFEE = 6\n\n\ndef total(items):\n    amount = sum(items)\n    return amount + FEE\n\n\ndef subtotal(items):\n    amount = 0\n    return amount\n'
@@ -542,6 +542,17 @@ class Fallback(unittest.TestCase):
         self.assertEqual(codepatch.renamed('def total(', 'def whole_sum(', 'Rename total to whole sum', text)[1][:14], 'def whole_sum(')
         for said in ('Call total again', 'Add a rename button', 'Call save after the push', 'Make total call subtotal', 'Replace all FEE with COST', 'Set the fee to 8'):
             self.assertEqual(codepatch.renamed(*half, said, text, 7), half, said)
+
+    def test_a_new_name_without_a_place_goes_where_the_name_belongs(self):
+        text = 'FEE = 6\n\n\ndef total(items):\n    # FEE is added\n    amount = sum(items)\n    return amount + FEE\n\n\ndef subtotal(items):\n    amount = total(items)\n    print("amount")\n    return amount\n'
+        for said, edit, want in (('Rename amount to summe', ('amount = sum(items)', 'summe = sum(items)'), text.replace('amount = sum(items)\n    return amount', 'summe = sum(items)\n    return summe')),
+                                 ('Rename amount to summe', ('amount = total(items)', 'summe = total(items)'), text.replace('amount = total', 'summe = total').replace('return amount\n', 'return summe\n')),
+                                 ('Rename FEE to COST', ('FEE = 6', 'COST = 6'), text.replace('FEE = 6', 'COST = 6').replace('+ FEE', '+ COST')),
+                                 ('Rename total to whole', ('def total(items)', 'def whole(items)'), text.replace('def total(', 'def whole(').replace('= total(', '= whole('))):
+            old, new = codepatch.renamed(*edit, said, text, 1)
+            self.assertEqual(text.count(old), 1)
+            self.assertEqual(text.replace(old, new), want, said)
+        self.assertIsNone(codepatch.renamed('size: 1', 'width: 1', 'Rename size to width', 'a:\n  size: 1\nb:\n  size: 2\n', 1))
 
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
         text = 'header = "Initial"\nother = "Initial"\n'

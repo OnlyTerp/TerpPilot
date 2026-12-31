@@ -252,6 +252,7 @@ NOUN = frozenset('the a an this that my called named of is for call handle on in
 CALLS = re.compile(LEAD + r'(?:call|name) ' + KIND + r'`?(\w+)`? `?(?!(?:at|in|from|after|before|when|with|for|on|to|and|if|once|twice|here|there|again|first|last|later|too|also|instead|now|\w+ly)\b)(\w+)`?'
                    r'(?: instead| now| (?:in|inside|within) .*)*\W*$')
 TO = re.compile(r'(?i)(?:rename|(?:change|set) the name of) ' + KIND + r'`?(\w+)`?(?: (?:in|inside|within) (?:(?:the|this) )?(?:(?:function|method|file) ?)?\w*?(?: (?:function|method))?)? (?:to|as|into) `?(\w+)`?(?=\W|$)')
+NO_CODE = re.compile(r'"[^"\n]*"|(?<!\w)\'[^\'\n]*\'|`[^`\n]*`|(?:#|//|--).*')
 POINTS = frozenset('it this that these those them function method variable parameter argument class constant field property name'.split())
 SMALL = frozenset('in inside within for of on at to as into and then now please instead everywhere throughout across the a an this that with by from'.split())
 squash = lambda x: re.sub(r'[\W_]+', '', x).casefold()
@@ -259,7 +260,8 @@ squash = lambda x: re.sub(r'[\W_]+', '', x).casefold()
 
 def renames(request):
     """Does he order a new name for something? Where that begins, or nothing."""
-    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request) if (m['before'] or '').casefold() not in NOUN), None)
+    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request)
+                 if (m['before'] or '').casefold() not in NOUN or re.search(r'(?i)\b(?:function|method|in|inside|within)\W+$', request[:m.start()]) and m['before'].casefold() != 'the'), None)          # a function can be called a
 
 
 def uttered(name, words, first=False):
@@ -310,7 +312,7 @@ def renamed(old, new, request, text, line=None):
     if not orders:
         return old, new
     at = text.find(old)                         # its ends can stand within a word: rows and entries end with the same letter
-    left, right = re.search(r'\w*$', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
+    left, right = re.search(r'\w*\Z', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
     old, new, at = left + old + right, left + new + right, at - len(left)
     pair = one_word(old, new)
     if not pair or not uttered(pair[1], said[hit.start(2):] if hit else said, bool(hit)):
@@ -326,7 +328,24 @@ def renamed(old, new, request, text, line=None):
         if not place or not place[0] <= at <= at + len(old.rstrip('\n')) <= place[1]:
             return None
         return text[slice(*place)], between(text, *pair, *place)
-    return old, re.sub(rf'(?<!\w){pair[0]}(?!\w)', pair[1], old)
+    name = re.compile(rf'(?<!\w){pair[0]}(?!\w)')
+    spots = [m.start() for m in name.finditer(NO_CODE.sub(lambda m: ' ' * len(m[0]), text))]
+    left_out = [x for x in spots if not at <= x < at + len(old)]
+    if named and left_out:                      # he named no place. The name of a function, and one that is set outside of all functions, belongs to all of the file. Any other only to the function around it
+        if head_of(text, pair[0], None) or re.search(rf'(?m)^(?:(?:const|let|var|local|static|public|private|export|final)\s+)*{pair[0]}\s*[:=]', text):
+            first, last = min(at, *left_out), max(at + len(old), *(x + len(pair[0]) for x in left_out))
+        else:
+            head = head_of(text, True, text.count('\n', 0, at) + 1)
+            first, last = head and function(text, head) or (0, 0)
+            if not first <= at <= at + len(old.rstrip('\n')) <= last:
+                return None
+        out, end = [], first
+        for x in spots:
+            if first <= x < last:
+                out += [text[end:x], pair[1]]
+                end = x + len(pair[0])
+        return text[first:last], ''.join(out) + text[end:last]
+    return old, name.sub(pair[1], old)
 
 
 HEAD = re.compile(r'\s*+(?:(?:export|default|async|public|private|protected|internal|static|override|virtual|final|inline|pub|local|const|unsafe)\s+)*(?:def|function|func|fn)\b|\s*+(?=\w)(?!(?:if|for|foreach|while|switch|catch|return|else|elif|using|lock|with|do|new|await)\b)[\w<>\[\],.&*: ]+\s[*&]?\w+\s*\([^;]*\)\s*\{?\s*$'
