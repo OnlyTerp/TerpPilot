@@ -229,7 +229,7 @@ class Made:
     proof: dict = field(default_factory=dict)
     left: list = field(default_factory=list)       # what he asked for and does not get, in his words
     wanted: list = field(default_factory=list)     # everything he named, and what became of it
-    new: list = field(default_factory=list)        # rules written for this game that were seen working
+    new: list = field(default_factory=list)        # (wish, key) in the order of the new rules in the scene
     trials: int = 0
     change: bool = False                           # to a game that was there
 
@@ -377,7 +377,7 @@ def invent(made, order, ask, trial, wishes, check=lambda: None, most=18):
                 break
             check()
             try:
-                name, key, how, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)), made.plan['view'] == '2d')
+                name, key, _, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)), made.plan['view'] == '2d')
             except ValueError as exc:
                 wrong = str(exc)
                 continue
@@ -395,13 +395,13 @@ def invent(made, order, ask, trial, wishes, check=lambda: None, most=18):
                 verdict = gameplan.read(ask(gamenew.judge(wish, script, effects or 'nothing that can be measured; it only drew something')))
                 wrong = '' if verdict.get('works') is True else gameplan.line(verdict.get('why'), 160) or 'it does not do what was asked'
             if not wrong:
-                rules, good = extras, (name, how)
+                rules, good = extras, (wish, key)
                 made.files, made.proof = files, proof
                 break
             plan['options'] = old
             plan['extras'] = rules
         if good:
-            made.new.append((wish, *good))
+            made.new.append(good)
         else:
             made.left.append(wish)
     made.left += wishes[2:]
@@ -432,7 +432,7 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
             w.state = gameseen.NO if not moved or any(gameseen.same(w.words, g) for g in gone) else gameseen.YES
         made.wanted = wanted
     else:
-        built = [wish for wish, *_ in made.new]
+        built = [wish for wish, _ in made.new]
         made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built], change,
                                      [f for f in was.facts[1:] if f not in made.plan.facts] if was else ())
     left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w and (change or not gamesure.proven(w, made.plan, made.proof))))
@@ -445,12 +445,25 @@ def message(made):
     plan = made.plan
     n = plan['levels']
     done = f'I played it through, ' + (f'all {n} levels.' if n > 1 else 'from the title to the end.')
-    missed = [w.words for w in made.wanted if w.state == gameseen.NO]
-    new = ''.join(f' {name.capitalize()} is a new rule: {how}.' for wish, name, how in made.new if not any(gameseen.same(wish, w) for w in missed))
+    wanted, new = made.wanted, ''
+    if made.new:
+        # done() reports the actual scene node. A different rule's event, or the writer's description, proves nothing.
+        nodes = re.findall(r'(?m)^\[node name="([^"]+)" parent="Extras" ', made.files[plan['folder'] + '.tscn'])
+        seen = made.proof['seen'].get('extra', {})
+        for i, (wish, key) in enumerate(made.new):
+            if any(w.state == gameseen.NO and gameseen.same(wish, w.words) for w in wanted):
+                continue
+            if not seen.get(nodes[i]):
+                wanted = [w for w in wanted if w.words != wish] + [gameseen.Want(wish, wish)]
+                continue
+            script = made.files[f'extra{i + 1}.gd']
+            control = f' It checks the {key} key.' if key and re.search(rf'''\bpressed\(\s*["']{key}["']\s*\)''', script) else ''
+            new += f' I saw a new rule run in the test.{control}'
     # The game knows best what it draws. What has the figure of something else is said, whoever thought it looked right
     near = [] if made.change else gamesure.unlike([w.words for w in made.wanted], plan, made.proof)
-    more = [w for w in made.left if not any(gameseen.same(w, x.words) for x in made.wanted)]
-    return f'{gameseen.told(plan["title"], made.wanted, more, made.change, near)} {done}{new}'
+    # Seeing the ducks does not mean the missing rescue was done.
+    more = [w for w in made.left if not any(w == x.words or x.state != gameseen.YES and gameseen.same(w, x.words) for x in wanted)]
+    return f'{gameseen.told(plan["title"], wanted, more, made.change, near)} {done}{new}'
 
 
 # ---- in Godot --------------------------------------------------------------------------------

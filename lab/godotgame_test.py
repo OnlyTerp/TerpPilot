@@ -335,6 +335,22 @@ class Craft(unittest.TestCase):
         with self.assertRaisesRegex(pc.Trouble, 'could not win'):
             self.craft(lambda files, plan: dict(failed='could not win'))
 
+    def test_a_new_rule_reports_its_own_play_not_the_writers_promises(self):
+        code = json.dumps(dict(name='grappling hook', key='Q', how='Each jump rescues a duck', code=Rules.GOOD))
+        def ask(text, picture=None):
+            return '{"works":true}' if 'Is that what the player asked for' in text else reader(text, other=code)
+        made = self.craft(lambda files, plan: proof(plan), ['a grappling hook'], ask)
+        made.proof['seen']['extra'] = {'GrapplingHook': 1}
+        made.left.append('rescue the ducks')
+        made.wanted.append(gameseen.Want('ducks', 'ducks', gameseen.YES))
+        said = gamebuild.message(made)
+        self.assertNotIn('Each jump', said)
+        self.assertIn('Not in it: rescue the ducks', said)
+        self.assertIn('Q key', said)
+        made.proof['seen']['extra'] = {'OtherRule': 1}
+        self.assertNotIn('Q key', gamebuild.message(made))
+        self.assertIn('could not verify: a grappling hook', gamebuild.message(made))
+
     def test_a_new_rule_counts_only_when_it_was_seen_and_judged(self):
         code = json.dumps(dict(name='grappling hook', key='Q', how='Q pulls you up', code=Rules.GOOD))
         def ask(works):
