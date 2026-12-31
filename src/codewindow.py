@@ -161,6 +161,7 @@ OTHER = 'Your file is NOT as it was: something came in while I was writing. Pres
 UNKNOWN = 'I could not look at your file again after writing. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
 SAVED = ' The saved copy on disk differs from it.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
+ALSO = ' Another program wrote this file at the same moment, so look whether its work is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
 
 
@@ -882,6 +883,8 @@ class Editor:
                 if self.foreign():
                     self.loose = True
                     raise Outside()
+                if self.base is not None and (now := openfile.on_disk(self.path)) not in (None, self.base, self.known, self.target) and self.buffer() != now:
+                    result = 'done', result[1] + ALSO, calls        # VS Code saved in the very moment in which the other one wrote
             if save:
                 def current():
                     self.guard()

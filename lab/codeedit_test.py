@@ -42,10 +42,10 @@ class Answers(unittest.TestCase):
         for within in ([6, 8], ["def total(items):", "    return amount"], ["def total(rows):", "    return amount + FEE"], ["", ""], ["def total(items):"], "def total(items):", ["def total(items):", "def total(items):"]):
             with self.subTest(within=within):
                 self.assertEqual(answer("amount", "summe", every=True, within=within), codepatch.BOUNDS)
-        twice = "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, n):\n        return n\n"
+        twice = "class One:\n    def go(self, n):\n        return n\n\nclass Two:\n    def go(self, n):\n        return n\n"
         self.assertEqual(answer("n", "k", twice, every=True, within=["    def go(self, n):", "        return n"]), codepatch.BOUNDS)
-        got = answer("n", "k", twice, every=True, within=["class B:\n    def go(self, n):", "        return n"])
-        self.assertEqual(applied(got, twice), "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, k):\n        return k\n")
+        got = answer("n", "k", twice, every=True, within=["class Two:\n    def go(self, n):", "        return n"])
+        self.assertEqual(applied(got, twice), "class One:\n    def go(self, n):\n        return n\n\nclass Two:\n    def go(self, k):\n        return k\n")
 
     def test_an_answer_that_thinks_aloud(self):
         edit = json.dumps(dict(old="FEE = 6", new="FEE = 8", say="Changed it."))
@@ -56,7 +56,7 @@ class Answers(unittest.TestCase):
 
     def test_the_ends_of_functions(self):
         """In six languages, each with a neighbour that has the same names and the same last line."""
-        for one in ("def {}(\n    n,\n):\n    if n:\n        return 0\n\n    return n", "function {}(n) {{\n  if (n) {{\n    return 0;\n  }}\n  return n;\n}}", "static int {}(int n)\n{{\n    return n;\n}}",
+        for one in ("def {}(\n    n,\n):\n    if (n):\n        return 0\n\n    return n", "function {}(n) {{\n  if (n) {{\n    return 0;\n  }}\n  return n;\n}}", "static int {}(int n)\n{{\n    return n;\n}}",
                     "func {}(n int) int {{\n\treturn n\n}}", "local function {}(n)\n  if n then\n    return 0\n  end\n  return n\nend", "fn {}(n: i32) -> i32 {{\n    n\n}}"):
             a, b, c = (one.format(x) for x in ("first", "second", "third"))
             text = f"{a}\n\n{b}\n{c}\n"
@@ -86,7 +86,7 @@ class Answers(unittest.TestCase):
 
     def test_both_names_are_his(self):
         said = "Rename amount to summe in total"
-        self.assertEqual(codepatch.renamed(("def total(", "def summe(", "Renamed it."), said, TEXT), codepatch.BOUNDS)
+        self.assertEqual(codepatch.renamed(("def total(", "def summe(", "Renamed it."), said, TEXT), codepatch.NAMES)
         whole = TEXT.replace("amount = sum(items)\n    return amount + FEE", "summe = sum(items)\n    return summe + FEE")
         part = "amount = sum(items)", "summe = sum(items)", "Renamed it."          # it forgot the other place
         for said, line in ((said, None), ("Rename the variable amount in this function to summe", 7), ("In the function total rename amount to summe", 1)):
@@ -105,7 +105,30 @@ class Answers(unittest.TestCase):
         got = codepatch.proposal(text, json.dumps(dict(old=text, new=text.replace("rows", "entries"), say="Renamed it.")))
         self.assertEqual(applied(codepatch.renamed(got, "Rename rows to entries in a", text), text), text.replace("rows", "entries"))
         for said, edit in (("Rename the function total to whole", ("def total(", "def whole(", "x")), ("Rename this function to whole", ("def total(", "def whole(", "x")), ("Change the fee to 8", ("FEE = 6", "FEE = 8", "x")), ("Rename amount to summe", "Which one?"), ("Rename amount to summe", None)):
-            self.assertEqual(codepatch.renamed(edit, said, TEXT), edit, said)
+            got = codepatch.renamed(edit, said, TEXT)
+            self.assertEqual(applied(got) if isinstance(got, tuple) else got, applied(edit) if isinstance(edit, tuple) else edit, said)
+
+    def test_a_new_name_is_all_that_a_rename_brings(self):
+        A, W = ("amount = sum(items)", "summe = sum(items)", "x"), TEXT.replace("amount = sum(items)\n    return amount + FEE", "summe = sum(items)\n    return summe + FEE")
+        for said in ("In the function total call amount summe instead", "in total call amount summe", "Could you call amount summe in this function?", "In this function rename amount to summe", "Name amount summe instead in this function",
+                     "Rename the variable amount in this function to summe", "Change the name of amount in this function to summe", "Call it summe instead in this function"):
+            self.assertEqual(applied(codepatch.renamed(A, said, TEXT, 7)), W, said)
+        half = "return amount + FEE", "summe = amount\n    return summe + FEE", "Added a call."
+        other = "amount = sum(items)", "total = sum(items)", "x"
+        for said in ("In the function total call amount summe instead", "Call it summe instead", "Rename amount to summe", "Name the variable amount summe", "Change the name of amount to summe"):
+            for wrong in (half, other):
+                self.assertEqual(codepatch.renamed(wrong, said, TEXT, 7), codepatch.NAMES, said)
+        self.assertEqual(codepatch.renamed(("def total(", "def whole_sum(", "x"), "Rename total to whole sum", TEXT)[1][:14], "def whole_sum(")        # said, not typed
+        self.assertEqual(codepatch.renamed(("def total(", "def whole(", "x"), "Change the name of this function to whole", TEXT, 7)[1][:10], "def whole(")
+        self.assertEqual(codepatch.renamed(A, "Rename the sum to summe", TEXT, 7), codepatch.NAMES)      # no such name was said
+        def reply(said, old, new):
+            return codepatch.renamed(("amount = sum(items)", f"amount = sum(items)".replace(old, new), "x"), said, TEXT, 7)
+        for said, new in (("Rename amount to summe", "sum_"), ("Rename amount to summe in total", "summe_in"), ("Rename amount to summe", "summ"), ("In the total function, rename amount to summe", "summe2"), ("Within total rename amount to summe", "summe2"), ("Rename it to summe in total", "summe_in_total")):
+            self.assertEqual(reply(said, "amount", new), codepatch.NAMES, (said, new))
+        for said in ("Within total rename amount to summe", "In the total function, rename amount to summe", "Please, in total, rename amount to summe", "Within the function total call amount summe"):
+            self.assertEqual(applied(reply(said, "amount", "summe")), W, said)
+        for said in ("Call total recursively", "Call total again", "Call total asynchronously", "Add a rename button", "Fix the rename function", "Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
+            self.assertEqual(codepatch.renamed(half, said, TEXT, 7), half, said)
 
     def test_the_lines_of_a_question_are_counted_here(self):
         ask = lambda *lines: codepatch.proposal(TEXT, json.dumps(dict(lines=lines)))
