@@ -21,6 +21,7 @@ import native
 import pickers
 import pilot
 import reflex
+import small
 import system
 import tidy
 
@@ -379,11 +380,33 @@ class Arrival(unittest.TestCase):
                 folder.mkdir()
                 self.s.files.dirs[str(folder)] = None
             self.r.L.order = self.r.L.spoken = f'Copy pines.txt to the {name} folder'
-            with self.subTest(name=name), self.assertRaises(pc.Trouble):
+            with self.subTest(name=name), self.assertRaisesRegex(small.Which, name):
                 self.s.do_file(dict(how='copy', to=short.name), self.w)
             self.assertFalse(list(short.iterdir()))
             self.s.do_file(dict(how='copy', to=whole.name), self.w)
             self.assertEqual((whole / 'pines.txt').read_bytes(), b'forest')
+
+    def test_shortened_paths_are_checked_at_the_parent_even_without_an_index(self):
+        short, whole = self.source / 'Cut', self.source / 'Cut and Paste'
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads/Cut and Paste'
+        step = I.sys_('file', how='copy', n=1, to='Downloads/Cut')
+        for state in ('neither', 'whole', 'both'):
+            if state == 'whole':
+                whole.mkdir()
+            if state == 'both':
+                short.mkdir()
+            with self.subTest(state=state):
+                reply = self.execute(self.r.L.order, step.copy())
+                self.assertFalse((short / self.file.name).exists())
+                self.assertEqual(short.exists(), state == 'both')
+                if state != 'whole':
+                    self.assertEqual(reply['status'], 'ask', reply)
+                    self.assertIn('cut and paste', reply['say'].lower())
+                self.assertFalse(self.r.asked)
+        whole.rmdir()
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads/Cut and set a timer for ten minutes'
+        self.s.do_file(step, self.w)
+        self.assertEqual((short / self.file.name).read_bytes(), b'forest')
 
     def test_namesakes_need_the_folder_before_the_first_action(self):
         other = self.source / 'Archive' / self.file.name

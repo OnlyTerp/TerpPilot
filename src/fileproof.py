@@ -363,12 +363,12 @@ def fits(text, found, how, places, host):
     return []
 
 
-def guard(host, how, paths, *, folder=None, step=None, output=None):
+def guard(host, how, paths, *, folder=None, step=None, output=None, order=None):
     """Check the resolved paths before any effect, even if no Order was recognized."""
     import pointing
     import small
     job = getattr(host, 'terppilot', None)
-    raw = getattr(job, 'file_order', '') or getattr(host, 'order', '') or getattr(job, 'order', '')
+    raw = order if order is not None else getattr(job, 'file_order', '') or getattr(host, 'order', '') or getattr(job, 'order', '')
     text = ' '.join(raw.partition(' user: ')[0].casefold().replace('\\', '/').split())
     if not text:
         return
@@ -404,6 +404,40 @@ def guard(host, how, paths, *, folder=None, step=None, output=None):
         return check_target(text, Path(folder), files, spans, chosen, output)
 
 
+def siblings(folder, match, suffix, places):
+    """A join can be part of a directory name. Look on disk, including when
+    the planner supplied an alias or the index has never seen this directory."""
+    import small
+    leaf = match.rsplit('/', 1)[-1]
+    tail = re.split(r'[,;!?"\u201d]', suffix, maxsplit=1)[0].rstrip('. ')
+    whole = leaf + tail
+    short, longer = False, []
+    try:
+        with os.scandir(folder.parent) as entries:
+            for entry in entries:
+                name = entry.name.casefold()
+                if name == folder.name.casefold():
+                    short = entry.is_dir()
+                elif len(name) > len(leaf) and whole.startswith(name) and whole[len(name):len(name)+1] in ('', ' ') and entry.is_dir():
+                    longer.append(Path(entry.path))
+        if match in places:
+            # "Desktop and Save" can also be a bare folder in Documents,
+            # rather than a sibling of the redirected Desktop.
+            cuts = [m.start() for m in re.finditer(r' (?:and|then|folder)\b', whole) if m.start() > len(leaf)]
+            for root in {p for roots in places.values() for p in roots}:
+                for end in (*cuts, len(whole)):
+                    if '/' not in whole[:end] and (root / whole[:end]).is_dir():
+                        longer.append(root / whole[:end])
+    except OSError as e:
+        raise Unmatched(f'I could not check the folders in {folder.parent}. Nothing was changed.') from e
+    if longer:
+        if short:
+            raise small.Which('Which folder? ' + choices([folder, *dict.fromkeys(longer)]))
+        raise Unmatched('Use the whole destination folder name: ' + choices(longer))
+    if not short or not (join := JOINS.match(suffix)) or not words.has_order(suffix[join.end():]):
+        raise small.Which('Which folder? ' + choices([folder, folder.parent / whole.removesuffix(' folder')]))
+
+
 def check_target(text, folder, files, spans, chosen, output):
     """A real directory can itself be a prefix of another real directory."""
     import small
@@ -437,16 +471,10 @@ def check_target(text, folder, files, spans, chosen, output):
             continue
         if match:
             suffix = rest[len(match):]
-            if suffix.startswith((' and ', ' then ', ' to ')) or match not in places and '/' not in match:
-                longer, same = [], []
-                for d in getattr(files, 'dirs', ()):
-                    name = os.path.basename(d).casefold()
-                    if name == match and name not in places:
-                        same.append(Path(d))
-                    elif len(name) > len(match) and rest.startswith(name) and not re.match(r'[\w/-]', rest[len(name):]):
-                        longer.append(Path(d))
-                if longer:
-                    raise Unmatched('Use the whole destination folder name: ' + choices(longer))
+            if suffix.startswith((' and ', ' then ', ' to ')):
+                siblings(folder, match, suffix, places)
+            if match not in places and '/' not in match:
+                same = [Path(d) for d in getattr(files, 'dirs', ()) if os.path.basename(d).casefold() == match]
                 if len(same) > 1:
                     raise small.Which('Which folder? ' + choices(same))
             if not literal or literal[1] == match or rest == match or suffix.startswith(' folder'):
