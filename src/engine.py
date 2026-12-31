@@ -2021,14 +2021,27 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             window.look()
             hits = re.findall(r"(?m)^res://(.+?\.(?:gd|tscn))(?: \(recently opened\))?$", window.ocr)
             return len(hits) == 1 and hits[0] in files(e.folder)
-        current, path, title = self.picking
+        current, path, title, folder, guard = self.picking
         if current is not window or not self.search(window, title):
             return False
+        if guard:
+            guard()
         if title == "Go to Line":
             return "Line Number:" in window.ocr
         # Godot paints the selected full path below the results. A small slash often reads as part of the next letter.
         expected = "res://" + "[/f]".join(re.escape(part) for part in path[6:].split("/"))
-        return bool(re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr))
+        if re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr):
+            return True
+        # At the bottom of Select Scene Windows sometimes reads the extension as a
+        # separate word. Require the whole name in the list as well, and never guess
+        # between a real space on disk and one inserted by the picture reader.
+        if title == "Select Scene":
+            name = Path(path).name
+            stem, dot, suffix = path.rpartition(".")
+            spaced = stem + " " + dot + suffix
+            if spaced in window.ocr.splitlines() and any(r.get("label") == name for r in window.rows.values()):
+                return (folder / path[6:]).is_file() and not (folder / spaced[6:]).exists()
+        return False
 
     @staticmethod
     def search(window, title):
@@ -2109,7 +2122,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if guard:
                 guard()
             return self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none"
-        self.picking = w, path, title
+        self.picking = w, path, title, e.folder, guard
         try:
             # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
             hit = self.waited(selected, 3)

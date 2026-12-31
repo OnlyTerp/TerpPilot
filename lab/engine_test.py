@@ -178,7 +178,11 @@ def local_picker():
     main = (1, 42, "main.tscn - Coin Cave - Godot Engine")
     dialog = (2, 42, "Select Scene")
     result = (1, 42, "coin.tscn - Coin Cave - Godot Engine")
-    for case in ("focus returned", "already open", "his key", "different program", "another dialog", "background tab"):
+    for case in ("focus returned", "already open", "his key", "different program", "another dialog", "background tab",
+                 "extension read separately", "different row", "space on disk"):
+        spaced = case in ("extension read separately", "different row", "space on disk")
+        if case == "space on disk":
+            w("scenes/coin .tscn", "[gd_scene format=3]")
         rows, keys, fg, stamp = [main], [], [1], [10]
         if case == "already open":
             rows.append(dialog)
@@ -197,7 +201,9 @@ def local_picker():
             if case == "another dialog":
                 rows[:] = [main, (2, 43, "Select Scene")]
         def at(info):
-            return Fake(at=info, look=look, read=lambda: None, ocr="res://scenes/coin.tscn")
+            label = "other_coin.tscn" if case == "different row" else "coin.tscn"
+            return Fake(at=info, look=look, read=lambda: None, rows={3: dict(label=label)},
+                        ocr="res://scenes/coin .tscn" if spaced else "res://scenes/coin.tscn")
         part = engine.Engine.__new__(engine.Engine)
         part.host = Fake(desktop=Fake(at=at), terppilot=Fake(act=act))
         pending = []
@@ -216,10 +222,13 @@ def local_picker():
                 opened = part.open_local(editor, "res://scenes/coin.tscn", -1)
             except (pc.Trouble, pc.PutBack):
                 opened = ""
-            if case == "focus returned":
+            if case in ("focus returned", "extension read separately"):
                 check(case, opened and keys == [(1, "ctrl+shift+o"), (2, "ctrl+v"), (2, "enter")], keys)
+            elif spaced:
+                check(case, not opened and (2, "enter") not in keys, keys)
             else:
                 check(case, not opened and (case == "background tab" or not any(h == 2 for h, _ in keys)), keys)
+    (ROOT / "scenes/coin .tscn").unlink()
 local_picker()
 
 with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
