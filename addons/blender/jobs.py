@@ -12,7 +12,7 @@ QUESTION = re.compile(r"(?i)\b(?:why|what|(?:^|(?:tell me|show me|know|see|ask) 
 def reserved(order):
     """A failed selection job can't turn into a new prop, or a partial edit from the planner."""
     return order and (QUESTION.search(order) or re.search(
-        r'(?i)\b(?:selected|selection|prefix|frames|frame (?:rate|\d+)|longer|lengthen|versions?|variants?|per ?cent|'
+        r'(?i)\b(?:selected|selection|prefix|(?<!rectangular )(?<!round )(?<!thick )(?<!thin )frames|frame (?:rate|\d+)|longer|lengthen|versions?|variants?|per ?cent|'
         r'collision|colliders?|lods?|atlas|triangle (?:ceiling|limit|budget)|active reference|'
         r'(?:pivot|origin).*(?:height|tall)|(?:height|tall).*(?:pivot|origin)|'
         r'(?:under|below|less than|fewer than) [\d,]+ ?k? (?:tris|triangles))\b', order))

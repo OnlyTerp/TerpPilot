@@ -477,7 +477,7 @@ def output(ctx, cmd):
 LIMITS = {'roblox': 20000, 'unity': 60000, 'godot': 40000, '': 20000}
 SCENE = 220000
 CODE = re.compile('[0-9a-f]{6}[mge]?')
-SOLIDS = ('box', 'ball', 'cylinder', 'cone', 'stump', 'gem', 'ring', 'roof', 'arch')
+SOLIDS = ('box', 'ball', 'cylinder', 'cup', 'cone', 'stump', 'gem', 'ring', 'roof', 'arch')
 pending_asset = {}
 
 
@@ -911,11 +911,13 @@ def studio(ctx):
         bpy.data.batch_remove(ids=ids - existing)
 
 
-def pictures(scene, points, side=400, views=4, close=()):
+def pictures(scene, points, side=400, views=4, close=(), quick=False):
     """Four sides in one light. With a motion every second view shows it on the way, in a square it goes closer."""
     r = scene.render
     r.engine = 'CYCLES'
-    scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.device = 16, bool(getattr(bpy.app.build_options, 'openimagedenoise', True)), 'CPU'
+    scene.cycles.samples = 4 if quick else 16
+    scene.cycles.use_denoising = not quick and bool(getattr(bpy.app.build_options, 'openimagedenoise', True))
+    scene.cycles.device = 'CPU'
     r.use_compositing = r.use_sequencer = False
     r.resolution_x = r.resolution_y = side
     r.resolution_percentage = 100
@@ -1028,6 +1030,35 @@ def pictures(scene, points, side=400, views=4, close=()):
         bpy.data.materials.remove(ink)
         for font in set(bpy.data.fonts) - fonts:
             bpy.data.fonts.remove(font)
+
+
+def beside(before, after):
+    """Two isolated four-view PNGs. Neither a path nor image data comes from the request."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(Path(folder) / 'pair.png')
+        for column, encoded in enumerate((before, after)):
+            Path(path).write_bytes(base64.b64decode(encoded))
+            image = bpy.data.images.load(path, check_existing=False)
+            try:
+                if not column:
+                    width, height = image.size
+                    stride = width * 4
+                    pixels = array('f', [0]) * (stride * height)
+                    pair = array('f', [0]) * (2 * stride * height)
+                image.pixels.foreach_get(pixels)
+                for y in range(height):
+                    offset = (2 * y + column) * stride
+                    pair[offset:offset + stride] = pixels[y * stride:(y + 1) * stride]
+            finally:
+                bpy.data.images.remove(image)
+        sheet = bpy.data.images.new('Before and after', width=2 * width, height=height)
+        try:
+            sheet.pixels.foreach_set(pair)
+            sheet.filepath_raw, sheet.file_format = path, 'PNG'
+            sheet.save()
+            return base64.b64encode(Path(path).read_bytes()).decode('ascii')
+        finally:
+            bpy.data.images.remove(sheet)
 
 
 def exports():
@@ -1330,8 +1361,13 @@ def asset(ctx, cmd):
     source = named_source(ctx, job['wear'])
     require(source_geometry(source) == job['source'], 'The selected prop changed.')
     if act == 'draft':
-        job.pop('ready', None)
         design, engine = cmd['design'], cmd['engine']
+        if cmd.get('compare'):
+            require(job.get('ready', {}).get('new') and design.get('new') and job['engine'] == engine, 'Preview the new design first.')
+            job['best'] = {key: job[key] for key in ('ready', 'engine', 'say', 'picture')}
+        else:
+            job.pop('best', None)
+        job.pop('ready', None)
         try:
             if source:
                 require(design['wear'] == job['wear'] and design['level'] in (1, 2, 3) and engine == '', 'Unknown finish.')
@@ -1348,14 +1384,19 @@ def asset(ctx, cmd):
                 wide = max(high.x - low.x, high.y - low.y) * unit
                 faces = sum(triangles(o.data) for o in objects if o.type == 'MESH')
                 say, points = audit(ctx, objects, engine)
-                picture = pictures(stage, points, close=close)
+                picture = pictures(stage, points, side=256, close=close, quick=True) if design.get('new') else pictures(stage, points, close=close)
                 spots = [o.location * ctx.scene.unit_settings.scale_length for o in objects if not o.parent and not o.name.startswith('Ground')]
                 near = min(((a - b).to_2d().length for i, a in enumerate(spots) for b in spots[i + 1:]), default=0) if len(spots) < 41 else 0
         except ValueError as exc:
             return dict(problem=str(exc))
         job.update(ready=design, engine=engine, say=say, picture=picture)
+        if cmd.get('compare'):
+            picture = beside(job['best']['picture'], picture)
         return dict(say=say, picture=picture, near=near, made=made, wide=wide, faces=faces)
-    if act == 'picture':                      # shown to him, whatever becomes of the draft
+    if act == 'picture':                      # save just the winner, never the comparison
+        if cmd.get('best'):
+            require(job.get('best'), 'There is no earlier draft.')
+            job.update(job.pop('best'))
         require(job.get('picture'), 'There is no picture yet.')
         path = exports() / f'Preview-{secrets.token_hex(3)}.png'
         with path.open('xb') as f:
@@ -1384,7 +1425,7 @@ def asset(ctx, cmd):
         return f'Added {len(added)} object{"s" if len(added) > 1 else ""}. {say} {result}'
     space = viewport(ctx)
     empty = not any(o.type == 'MESH' and o.visible_get() for o in ctx.scene.objects)
-    done = voiced(ctx, dict(make=place))
+    done = voiced(ctx, dict(make=place, whole=True))
     if space:
         before = show(space, ctx.selected_objects, ctx.scene.unit_settings.scale_length, empty and not source)
         group.setdefault('looked', (space, before))

@@ -32,7 +32,7 @@ class Addon:
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
     Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
     Existing model or kit, even "park the taxi beside the house", "ten trees along the path", "mage walks on W": {"do":"blender","words":"export selection for game"}. It finds a named model, or takes the selection for "this". No select or scale step. Roblox ends at the checked file. For his open Godot level then engine's act "place_model". It finds landmark, size, collision and W, places and saves. Don't ask side or distance.
-    One step for each edit.
+    New model: repeat his request in words. One step per edit.
     '''
 
     def __init__(self, host):

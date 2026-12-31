@@ -3211,7 +3211,9 @@ def assembled(new, palette):
         elif shape == 'ball':
             t.blob((w, d, h), (0, 0, 0), code, 2, 0, 0)
         elif shape == 'ring':
-            t.ring(.43, .07, (0, 0, 0), code)
+            t.ring(.43, .07, (0, 0, 0), code, tall=.5)
+        elif shape == 'cup':
+            t.lathe([(.43, -.5), (.5, .5), (.44, .5), (.37, -.4)], [code, lit(code, .2), dim(code, .2)], seg=16)
         elif shape == 'roof':
             t.plate([(-.5, -.5), (.5, -.5), (0, .5)], 1, (0, 0, 0), code, bevel=.02)
         elif shape == 'arch':

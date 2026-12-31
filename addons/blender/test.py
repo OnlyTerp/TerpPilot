@@ -363,7 +363,9 @@ def handoff(at, command):
         return dict(ticket="scene", catalog=state["catalog"]) if state["catalog"] else dict(ticket="scene")
     assert command["ticket"] == "scene"
     if command["action"] == "draft":
-        return dict(problem=state["problems"].pop(0)) if state["problems"] else dict(picture="isolated", say="52 triangles", made=state.get("made", []), wide=state.get("wide", 0), near=0)
+        if state["problems"]:
+            return dict(problem=state["problems"].pop(0))
+        return dict(picture="before | after" if command.get("compare") else "isolated", say="52 triangles", made=state.get("made", []), wide=state.get("wide", 0), near=0)
     if command["action"] == "picture":
         return dict(say="The picture is Preview-1.png in TerpPilot Exports.")
     assert command["action"] == "install"
@@ -584,13 +586,33 @@ said, design = wish("Build a robot for Godot", ROBOT)
 assert len(host.asked) == 1 and "robot" in host.asked[0] and pictures == [None] and "nobody looked at it" in said and "Preview-1.png" in said
 assert [c["action"] for c in seen] == ["begin", "draft", "picture"], "a no adds nothing"
 host.yes = True
-said, design = wish("Build a robot for Godot", ROBOT, "FIX: the head floats", ROBOT, "It is attached now.\n\nOK")
-assert said.startswith("Added") and "New, look at it: the robot" in said and len(host.asked) == 1 and pictures == [None, "isolated", None, "isolated"]
+said, design = wish("Build a robot for Godot", ROBOT, "FIX: the head floats")
+assert "best try" in said and "head floats" in said and said.status == "unsure" and seen[-1]["action"] == "install"
 assert design["new"][0]["parts"][1] == ["ball", "805020", True, 0, 0, .5, .6, .6, .6] and design["new"][0]["motion"] == ["spin", "Z", 360, 0, 0, .5]
-said, _ = wish("Build a robot for Godot", ROBOT, "FIX: no head", ROBOT, "FIX: no arms\nOK", ROBOT, "looks odd")
-assert said.startswith("Nothing added") and "Preview-1.png" in said and len(host.asked) == 1 and "install" not in [c["action"] for c in seen]
+assert addon.way_back({}) == dict(do="blender", mark="one")
+ANVIL = dict(new=[dict(name="anvil", core=2, parts=["body:box 555555 0 0 .3 .6 .4 .6", "horn:cone 555555 -.3 0 .5 .2 .2 .4", "trim:box 999999 0 0 .59 .6 .4 .02"])])
+horn = dict(verdict="FIX", fault="the horn points up", fix=[dict(part="horn", point="left", side="left", size=[.2, .2, .6])])
+said, design = wish("Model an anvil", ANVIL, horn, dict(verdict="OK", best="after"))
+body, tip, trim = design["new"][0]["parts"]
+assert tip[3:] == [-.3, 0, .2, .2, .2, .6, 0, -90, 0] and body[3:] == [0, 0, 0, .6, .4, .6], design
+assert pictures == [None, "isolated", "before | after"] and len(host.asked) == 1 and "points up" not in said
+said, design = wish("Model an anvil", ANVIL, horn, dict(verdict="FIX", best="after", fault="the horn is too short", fix=[dict(part="horn", center=[.2, 0, .45])]), dict(verdict="FIX", best="before", fault="the horn is on the wrong side"))
+assert "horn is too short" in said and said.status == "unsure" and seen[-2].get("best") and seen[-1]["action"] == "install", (said, seen)
+assert [c["action"] for c in seen].count("draft") == 3 and [c["action"] for c in seen].count("install") == 1
+said, _ = wish("Model an anvil", ANVIL, dict(verdict="FIX", fault="the feet are missing", fix=[dict(part="feet", side="right")]))
+assert "feet are missing" in said and [c["action"] for c in seen].count("draft") == 1, "never report a different part as mended"
+said, design = wish("Model an anvil", ANVIL, dict(verdict="REJECT", fault="the outline is confusing"))
+assert "plain" in said.lower() and said.status == "unsure" and len(design["new"][0]["parts"]) == 2 and seen[-1]["action"] == "install"
+state["problems"] = ["the trim floats"]
+said, design = wish("Model an anvil", ANVIL, "OK")
+assert "plainer" in said and len(design["new"][0]["parts"]) == 2 and seen[-1]["action"] == "install"
+said, design = wish("Model an anvil", dict(new=[dict(name="anvil", parts=["horn:tip 555555 0 0 .5 -.5 0 .5 .2"])]), "OK")
+tip = design["new"][0]["parts"][0]
+assert tip[0] == "cone" and tip[3:] == [-.25, 0, .25, .2, .2, .5, 0, 90, 180], tip
 said, _ = wish("Build a robot for Godot", ROBOT, "UNSEEN")
-assert "see pictures" in said and "install" not in [c["action"] for c in seen]
+assert "check" in said and said.status == "unsure" and seen[-1]["action"] == "install"
+for request in ("I want a teapot with a curved spout", "Give me a rubber ball with a seam", "I need a glass bottle with a cork"):
+    assert addon.quick(request, window), request
 
 # Every other end is a plain sentence
 state["problems"] = ["too heavy"] * 3
