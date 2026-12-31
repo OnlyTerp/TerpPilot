@@ -1344,6 +1344,22 @@ class World(Ground):
                 self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
                 self.assertIn(limit.casefold(), answer.casefold())
 
+    def test_an_unsatisfied_exception_is_quoted_even_when_the_whole_plan_was_refused(self):
+        before = self.open(sel="button")
+        order, limit = "Make every button in Shop look like the selected one", "except Close"
+        for kind in ("keep", "dropped"):
+            answer = self.order(order + " " + limit, [["order", order], [kind, limit, ["colors"]]])
+            self.assertIn("except close", answer.casefold())
+            self.untouched(before)
+
+    def test_one_button_is_not_permission_to_change_the_menu(self):
+        for target in ("one of the Shop buttons", "a single button in Shop", "this Shop button"):
+            with self.subTest(target=target):
+                before = self.open(sel="button")
+                words = f"Make {target} look like the selected button"
+                self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+                self.untouched(before)
+
     def test_a_selected_group_does_not_cancel_an_exception(self):
         before = self.open(sel="district")
         words = "Anchor selected loose parts in City but not the ones in Buildings"

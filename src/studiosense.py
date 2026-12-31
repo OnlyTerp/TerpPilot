@@ -85,7 +85,7 @@ every order piece belongs into the words of a change, also the general one ("mak
 - ButtonHeight, for a menu. new: the number of pixels he says. Never without a number of his.
 - Look, for a menu. new: {"from":"id of the button to copy","what":["colors","font","corners","border"]}. All other buttons of this one menu take these over. "size" goes into what only if he wants the same size. Take the menu with the selected button if he says these, here, this menu or this set. More menus only if he says all menus or the whole game.
 - Anchored, for a group or thing. new: true. Every loose part in it.
-- ReplacedBy, for a thing or group. new: "id of a stored model". A row can represent many. "This" takes only the selection in that row. "Every" takes them all. Same spots, same facing.
+- ReplacedBy, for a thing or group. new: "id of a stored model". A row can represent many. "This", "these" or "all selected" take only the selection in that row (selected_count). "Every" takes them all. Same spots, same facing.
 - Removed, for the strays. new: true.
 - ClockTime, Brightness, for the lighting. new: his number. If he only says night, ClockTime 0 and no Brightness.
 - Ambient, OutdoorAmbient, for the lighting. new: "#rrggbb". Only if he names them.
@@ -416,6 +416,12 @@ class Reading:
         def narrows(w):
             return LIMIT.search(w) or SUBSET.search(w) or EXCLUSION.search(w) or numbers(w, self.spoken)
 
+        # When the plan is empty, name the exception that blocked it rather than
+        # echoing the main order merely because it also says "selected".
+        if not self.lines:
+            for _, w, _ in self.pieces:
+                if EXCLUSION.search(w):
+                    return w
         for w in [*self.rest, *(w for w, _ in self.cannot())]:
             if narrows(w):
                 return w
@@ -439,11 +445,17 @@ class Reading:
         selected = target and target[1]
         if cut := EXCLUSION.search(said):
             rest = said[cut.start():]
+            if cut[0] in ('stay', 'stays', 'untouched', 'unchanged'):
+                # "All other trees stay": include the subject, and keep any later limits.
+                for kind, w, _ in self.pieces:
+                    if kind == 'keep' and said.find(w) <= cut.start() < said.find(w) + len(w):
+                        rest = said[said.index(w):]
+                        break
             # Only an explicit complement of this very selection is known to be safe.
             if not selected or not re.search(r'\b(?:others?|rest|not every one)\b', rest):
                 return rest
             row = self.row(groups[0]['thing'])
-            allowed = set("but except for never don't change changing touch touching not leave leaving keep skip skipping without no any all every one the of other others rest alone as it is they are unchanged untouched should".split())
+            allowed = set("but except for never don't change changing touch touching not leave leaving keep skip skipping without no any all every one the of other others rest alone as it is they are unchanged untouched should stay".split())
             allowed.update(words(row['name']))
             if any(word not in allowed and word.removesuffix('s') not in allowed for word in rest.split()):
                 return rest
@@ -474,7 +486,10 @@ class Reading:
                     if any(n not in used for n in numbers(w, self.spoken)):
                         return w
                     if prop in ('Look', 'Fits', 'ButtonHeight'):
-                        if re.search(r'\b(?:one|single|this|that) (?:\w+ )?button\b', w) and not re.search(r'\b(?:all|every|other|rest)\b', w):
+                        # A singular donor is fine. A singular destination cannot
+                        # be implemented by a menu-wide operation.
+                        targets = re.sub(r'\b(?:(?:the )?(?:selected|highlighted|picked) one|(?:like|as|from|of|match) (?:this|that) (?:button|one))\b', '', w)
+                        if re.search(r'(?<!every )\b(?:single|one|(?:this|that) (?:\w+ )?button)\b', targets):
                             return w
         if getattr(self, 'odd', None) is not None:
             return next(w for k, w, _ in self.pieces if k == 'order' and self.odd in numbers(w, self.spoken))

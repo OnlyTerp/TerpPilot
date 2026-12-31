@@ -394,7 +394,10 @@ if q.op=='look' then
             data.keys = {}
             for _,p in list do
                 local chosen = picked[p]
-                if chosen then o = p end
+                if chosen then
+                    o = p
+                    data.selected_count = (data.selected_count or 0)+1
+                end
                 if chosen or #list<=400 then table.insert(data.keys,p:GetDebugId(32)) end
             end
         end
