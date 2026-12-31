@@ -1147,47 +1147,15 @@ def quoted(what):
     return m[1] if m else ""
 
 
-# TP-74: OS security / elevation / permission prompt dialogs (Windows UAC, SmartScreen, Credential UI,
-# macOS TCC / Gatekeeper / Keychain). Excludes Windows Security Settings (SecHealthUI), which already
-# has stricter person-only (`His`) shield rules in pilot.py.
-OS_SECURITY_APP = re.compile(
-    r"(?i)^(?:consent|credentialuibroker|smartscreen|"
-    r"coreautha|securityagent|universalaccessauthwarn)(?:\.exe)?$"
-)
-OS_SECURITY_TEXT = re.compile(
-    r"(?i)\b(?:user account control|do you want to allow this app(?: from an unknown publisher)? to make changes to your device|"
-    r"windows protected your pc|microsoft defender smartscreen|"
-    r"wants to make changes|touch id or enter your password|would like to control this computer|"
-    r"would like to access(?: files| your| data| the camera| the microphone| accessibility| screen recording)|"
-    r"wants to use your confidential information stored in|keychain|gatekeeper|"
-    r"cannot be opened because the developer cannot be verified|allow accessories to connect|"
-    r"benutzerkontensteuerung|contr[oô]le de compte d['’]utilisateur|control de cuentas de usuario|"
-    r"用户帐户控制|ユーザー アカウント制御|사용자 계정 컨트롤)\b"
-)
-OS_SECURITY_DISMISS = re.compile(
-    r"(?i)^\W*(?:yes|ok|okay|allow|always allow|continue|open anyway|run anyway|trust|grant|"
-    r"approve|dismiss|close|confirm|install|enable|use password|authenticate|unlock|don['’]?t allow|deny|no|cancel|"
-    r"ja|zulassen|erlauben|trotzdem ausf[uü]hren|oui|autoriser|s[ií]|permitir|はい|許可|允许|是|허용)\W*$"
-)
+# Windows' own questions for more rights, a password or an unknown program. Known by the program that asks: its words stand in ordinary windows as well, "keychain" in a note and "make changes to your device" in a setup
+OS_ASKS = re.compile(r"(?i)(?:consent|credentialuibroker|smartscreen)(?:\.exe)?")
+OS_NO = re.compile(r"(?i)\W*(?:no|cancel|close|deny|dismiss|back|don['\u2019]?t (?:run|allow)|(?:more|fewer|less) (?:info|details|choices)|(?:show|hide) (?:more )?details|nein|abbrechen|schlie(?:\u00df|ss)en|nicht ausf\u00fchren|weitere informationen|"
+                   r"non|annuler|fermer|ne pas ex\u00e9cuter|cancelar|cerrar|fechar|no ejecutar|annulla|chiudi|non eseguire|nee|annuleren|sluiten)\W*")
+OS_KEYS = re.compile(r"(?i)\s*(?:esc|escape|alt\+f4|(?:shift\+)?tab|up|down|left|right)\s*")
 
 
-def security_prompt(window, label: str = "") -> str | None:
-    """TP-74: Detect Windows UAC / SmartScreen / Credential UI or macOS TCC / Gatekeeper / Keychain prompt dialogs.
-
-    Dismissing or answering any OS security prompt requires explicit click or key approval.
-    """
-    if window is None:
+def security_prompt(window, label="", keys=""):
+    """The question before anything but a no is given to one of Windows' own security windows, or nothing. A word that is not known counts as a yes."""
+    if not OS_ASKS.fullmatch(str(getattr(window, "app", "") or "").strip()) or (OS_KEYS.fullmatch(keys) if keys else OS_NO.fullmatch(label)):
         return None
-    app = str(getattr(window, "app", "") or "").strip()
-    title = str(getattr(window, "title", "") or "").strip()
-    text = str(getattr(window, "text", "") or "")
-    combined = f"{title}\n{text[:2000]}"
-    is_sec = bool((app and OS_SECURITY_APP.match(app)) or OS_SECURITY_TEXT.search(combined))
-    if not is_sec:
-        return None
-    clean_label = str(label or "").strip()
-    if clean_label and not OS_SECURITY_DISMISS.match(clean_label):
-        return None
-    which = title or app or "OS security prompt"
-    act = f'Press "{clean_label[:60]}"' if clean_label else "Dismiss or answer"
-    return f"{act} on OS security prompt ({which[:60]}): confirm with a click or key"
+    return f"Press {keys or label[:60] or 'a button without a name'}: this answers a security question of Windows"
