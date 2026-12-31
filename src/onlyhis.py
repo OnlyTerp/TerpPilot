@@ -142,8 +142,13 @@ class OnlyHis:
     def phrase(self, text, began, ended):
         """True: these words are dealt with, or nobody's order. Nothing is done with them."""
         s = self.s
-        if not self.on or s.mode or not (m := self.moment(began, ended)):
+        if not self.on or s.mode:
             return False
+        if not (m := self.moment(began, ended)):
+            if not self.moments:
+                return False                    # these ears never say whose a phrase was
+            m = Moment(began, ended, text, None, "unsure")
+            self.moments.append(m)
         if self.reading and self.reads(m):
             return True
         if m.who == "unsure" and self.voices.known() and s.ears.level < s.near / 1.8 and self.voices.far(m.got):

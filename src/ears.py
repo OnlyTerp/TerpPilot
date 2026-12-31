@@ -775,7 +775,10 @@ class Ears:
                     if first_read:                          # it was read before his voice became soft, and now with what came after that
                         alone = words_in(np.concatenate(phrase[split:]), self.names) if anew > 1 and self.whole else ""
                         if alone and (not text or turns.apart(text, alone)):       # a stop, a no or a yes stays one, and nothing that was heard is lost: these are two phrases, as they would be without the wait
-                            tell(self.heard, first_read, began, at - (len(phrase) - split) * FRAME / RATE)
+                            until = at - (len(phrase) - split) * FRAME / RATE
+                            if self.whose:
+                                tell(self.whose.heard, phrase[:split], first_read, began, until, usual(levels) if levels else top)
+                            tell(self.heard, first_read, began, until)
                             phrase, text, began = phrase[split:], alone, at - (len(phrase) - split) * FRAME / RATE
                             first_read, burst, near_at, closer = "", 0, -99, 0         # these were counted from the beginning, and that is gone now
                         text = text or first_read

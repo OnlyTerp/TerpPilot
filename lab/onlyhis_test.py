@@ -82,6 +82,8 @@ s = session(); says(s, HE, "Open the browser.", like=.38); check("not surely his
 s = session(); s.yes = True; says(s, HE, "Set a timer for ten minutes.", like=.38); check("he clicks: done", orders(s) == ["Set a timer for ten minutes."])
 s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = orders(s); check("with the phrase in front it counts whoever says it, and nothing is learned from her", len(got) == 1 and s.onlyhis.voices.says((by(SHE), 2.0)) == "other", got)
 
+s = session(); says(s, HE, "What time is it?"); orders(s, 1.5); s.turn_here("Delete the last paragraph.", P() - 1, P()); check("a phrase of which nobody said whose it was waits as well", orders(s) == [] and s.told, s.told)
+
 # ---- nobody is known yet
 s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); check("ByVoice's case: she speaks first in his first call. Nothing is done, and one question", orders(s) == [] and s.told == ["I don't know your voice yet. Say Hey Terp, and I do it."], s.told); check("  and she was not learned", not s.onlyhis.voices.known())
 says(s, HE, "Set a timer for ten minutes."); orders(s); says(s, HE, "Hey Terp.", .6, hands=1.0); check("  he says his phrase with his hand on the PC: done, and now he is known", orders(s) == ["Set a timer for ten minutes."] and s.onlyhis.voices.says((by(HE), 2.0)) == "his", s.onlyhis.voices.people)
