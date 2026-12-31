@@ -644,14 +644,16 @@ def disk_matches(files, path, matches, *, source=False, roots=False, local=False
     """Test actual names, not possible endings guessed from his sentence.
     The index may be stale or may not have reached the chosen parent yet."""
     hits = set()
-    if not local:
-        for d, rows in list(getattr(files, 'dirs', {}).items()):
-            if source:
-                for row in rows or ():
-                    if row[1] != 'folder' and matches(row[0].casefold()) and (p := Path(d, row[0])).is_file():
-                        hits.add(p)
-            elif matches(os.path.basename(d).casefold()) and os.path.isdir(d):
+    dirs = getattr(files, 'dirs', ())
+    if not local and not source:
+        for d in list(dirs):
+            if matches(os.path.basename(d).casefold()) and os.path.isdir(d):
                 hits.add(Path(d))
+    elif not local and isinstance(dirs, dict):
+        for d, rows in list(dirs.items()):
+            for row in rows or ():
+                if row[1] != 'folder' and matches(row[0].casefold()) and (p := Path(d, row[0])).is_file():
+                    hits.add(p)
     parents = {path.parent}
     if roots:
         parents.update(p for group in files.places.values() for p in group)
