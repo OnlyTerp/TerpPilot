@@ -230,7 +230,7 @@ check("an order goes on as ever", gate("Hey Hermes, call the folder summer trip.
 
 held = []
 s = session(active="tidy the desk", epoch=1, speech_cut=0, showing=threading.RLock(), his_part=lambda: "",
-            terppilot=types.SimpleNamespace(roll=types.SimpleNamespace(on=False), hold=lambda o, why, timeout: held.append(o) or True, release=lambda o: held.remove(o)))
+            terppilot=types.SimpleNamespace(bars=__import__("bars").Bars(), roll=types.SimpleNamespace(on=False), hold=lambda o, why, timeout: held.append(o) or True, release=lambda o: held.remove(o)))
 was, app.threading = app.threading, types.SimpleNamespace(Timer=lambda secs, do: types.SimpleNamespace(start=lambda: held.append(do)))
 check("a job is held for that, and not ended", s.doubt_stop("Stop.", 1.0, 1.4) and s._stop_doubt and len(held) == 2, held)
 held.pop()()
