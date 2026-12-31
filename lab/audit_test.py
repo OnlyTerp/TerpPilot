@@ -1083,6 +1083,12 @@ class NotSeen(unittest.TestCase):
         for live, said in (("London", "Frankfurt"), ("rob@exmaple.com", "rob@example.com"), ("5", "20")):
             self.assertTrue(audit._differs(live, said), (live, said))
 
+    def test_an_answer_to_one_is_no_forward_to_another(self):
+        reply = dict(do="mail", act="reply", text="That's fine.", send=True, **{"from": "Anna"})
+        forward = dict(do="mail", act="forward", to="Tom Reed", text="See below.", send=True)
+        res, st, w, did = self.job("ns_forward", "Reply to Anna that it's fine and also forward it to Tom", [reply], [self.TEXT], again=[forward])
+        self.assertEqual((res["status"], [x["act"] for x in did]), ("done", ["reply", "forward"]), res)
+
     def test_an_order_is_no_takeback(self):
         self.assertFalse(truth.TAKEN_BACK.search("Skip the first box, tick Milk and tick Bread"))
         self.assertEqual([p.text for p in audit.parse("Skip the intro and turn on Subtitles").active], ["Skip the intro", "turn on Subtitles"])

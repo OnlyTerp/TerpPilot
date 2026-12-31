@@ -103,7 +103,7 @@ GIT_BRANCH = re.compile(
     r"(?i)\b(?:branch|checkout|switch\s+to(?:\s+branch)?)\s+([A-Za-z0-9._/-]+)\b"
 )
 SEND_TO = re.compile(
-    r"(?i:\b(?:email|e-mail|mail|message|text|dm|reply\s+to|send(?:\s+(?:it|this|that|the\s+\w+))?\s+to|tell)\s+(?:to\s+)?)"
+    r"(?i:\b(?:email|e-mail|mail|message|text|dm|reply\s+to|(?:send|forward)(?:\s+(?:it|this|that|the\s+\w+))?\s+to|tell)\s+(?:to\s+)?)"
     r"([A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)?)\b"
 )
 CUE_ONLY = re.compile(r"(?i)^\W*(?:actually|wait|sorry|oops|whoops|no(?:pe)?|correction|instead)\W*$")
