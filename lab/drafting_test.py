@@ -148,9 +148,12 @@ def facts():
     check("a price is not put under When", s["pages"][2]["steps"] == [["Pay the rent, 3,400", "", ""]], s["pages"][2])
     asked = Brain('{"headlines":[],"others":[{"n":1,"why":"nobody says best","true":false},{"n":2,"why":"a promise","true":false},{"n":3,"why":"no","true":false}]}')
     got = story.claimed(lambda q: asked.ask(q)["final"], s, rent)
-    s2, stay = story.without(s, got.untrue)
+    s2, stay = story.without(s, got.untrue, rent)
     check("a line that the notes do not have goes, one with a number of his stays and is named", s2["pages"][0]["sub"] == "" and s2["pages"][1]["points"] == [["Offer", "3,400 now"]] and stay == ["page 2"], (s2["pages"], stay))
     check("an open point that nobody left open goes", story.meant(["The dates of the first hive stages"], story.Notes("first year maybe no honey, later 10-15 kg per hive"), "slides") == [])
+    full = story.settle(deck(), "slides"); less = deck(); less["pages"][1]["points"] = []
+    check("thousands are written as he writes them", story.marked(["68,400 und 3,2"], story.Notes("Einnahmen 68.400")) == ["68.400 und 3,2"] and story.marked(["68,400"], n) == ["68,400"])
+    check("no correction costs a fact of his", story.mended(lambda q: json.dumps(less), full, n, "One headline is not true.", worth=40) == full)
     thin = dict(kind="slides", count=3, open=[], pages=[dict(page="title", title="T", sub=""), dict(page="number", title="We came third", number="3rd", label="of 28", points=[]), dict(page="points", title="Six study engineering", points=[]), dict(page="points", title="We need the rest", points=["By January 31"])])
     check("three asked for is three", len(story.fewer(json.loads(json.dumps(thin)))["pages"]) == 3 and "Six study engineering" in json.dumps(story.fewer(json.loads(json.dumps(thin)))))
     s = story.closed(dict(story.settle(deck(pages=deck()["pages"][:2] + [dict(page="table", title="North costs most", head=["Clinic", "Price"], rows=[["North", "41"], ["South", "36"]])]), "slides"), count=3), n)

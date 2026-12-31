@@ -286,7 +286,7 @@ class Desk:
                     self.still()
         if made.story != read and self.left:            # what was written since has not been compared with the notes
             self.reading = tale.claimed(self.doubt, tale.opened(made.story), notes)
-        self.stay = tale.without(tale.opened(made.story), self.reading.untrue)[1]
+        self.stay = tale.without(tale.opened(made.story), self.reading.untrue, notes)[1]
         done, self.put = tale.corrected(tale.opened(made.story), notes, self.reading)
         if done != tale.opened(made.story):
             try:

@@ -172,6 +172,7 @@ class Notes:
         for row in text.splitlines():
             some = [max(many) for _, many in amounts(WHEN.sub(" ", row)) if not 1990 < max(many) < 2100]
             self.worked |= {round(sum(some[at:to]), 2) for at in range(len(some)) for to in range(at + 2, len(some) + 1)}             # and sums of what stands side by side
+        self.dotted = bool(re.search(r"\d\.\d{3}(?!\d)", text)) and not re.search(r"\d,\d{3}(?!\d)", text)
         self.words = {bare(w) for w in re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?", both)}
         self.words |= {long for short, long in SHORT.items() if short in self.words}
         self.flat = re.sub(r"\W+", "", both.casefold())
@@ -514,6 +515,15 @@ def meant(open_, notes, kind):
     return out[:4]
 
 
+def marked(x, notes):
+    """24,600 is 24.600 on the page if he writes his thousands that way."""
+    if isinstance(x, dict):
+        return {k: marked(v, notes) for k, v in x.items()}
+    if isinstance(x, list):
+        return [marked(v, notes) for v in x]
+    return re.sub(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])", lambda m: m[0].replace(",", "."), x) if isinstance(x, str) and notes.dotted else x
+
+
 def speaker(story, notes):
     """Who the draft is from. "For Dr. Amari" in the notes: he listens."""
     return "" if story["by"] and re.search(rf"(?i)\bfor (?:the )?{re.escape(story['by'].split(',')[0])}(?!\w)", notes.text) else story["by"]
@@ -579,7 +589,7 @@ def unsaid(story, notes):
         there &= all(many & numbers for _, many in amounts(plain_)) and named(row) <= days
         there &= all(x.casefold() in close for x in re.findall(r"[\w.+-]+@[\w.-]+\w|\bwww\.[\w./-]+\w", row))
         if not notes.table:                     # "2,500 visit at the company": the number may stand somewhere, but nothing says what it is for
-            there &= all(own & shown for part in re.split(r"[,;/]\s+", plain_) if amounts(part) and len(own := stems(part)) > 1)
+            there &= all(own & shown for part in re.split(r"[,;/]\s+", plain_) if any(max(many) >= 10 for _, many in amounts(part)) and len(own := stems(part)) > 1)
         if not KEPT.search(row) and re.search(r"\w", row) and (not there or line(row, 120) in gone and not notes.table and not ("?" in row and stems(row) & stems(" ".join(story["open"])))):
             out.append(line(row, 120))
     return out
@@ -721,8 +731,8 @@ def own_words(rows):
 
 def corrected(story, notes, reading):
     """What the reader still finds wrong at the end is put right without a writer: a table with a wrong cell becomes the lines of the notes it was made from, a wrong name or date
-    beside a step goes, and a line that the first headline cannot do without is put in, in his own words. (the story, those lines)"""
-    story, _ = without(story, reading.untrue)
+    beside a step goes, a line that the notes do not have goes, and a line that the first headline cannot do without is put in, in his own words. (the story, those lines)"""
+    story, _ = without(json.loads(json.dumps(story)), reading.untrue, notes)
     put, there = [], dict(parts(story))
     for name in {n for n, _, _ in reading.cells}:
         p = there.get(name)
@@ -801,6 +811,7 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
         except (ValueError, TypeError, AttributeError, KeyError) as e:
             question = f"That was not the JSON object I need ({str(e)[:80]}). The object only, exactly in the form described."
             continue
+        story = marked(story, notes)
         story["open"] = meant(story["open"], notes, kind)
         story["by"] = speaker(story, notes)
         story, wrong, bad = weigh(story, notes, count, pictures)
@@ -856,6 +867,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
                 question = f"Page {only} only, and as one page. Write the whole object again with all the other pages as they were."
                 continue
             new = dict(story, pages=[new["pages"][only - 1] if i == only - 1 else p for i, p in enumerate(story["pages"])])
+        new = marked(new, notes)
         new["open"] = meant(new["open"], notes, story["kind"])
         new["by"] = speaker(new, notes)
         if false(new, notes):
@@ -865,8 +877,11 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
                 pass
         _, wrong, bad = weigh(new, notes, count, pictures)
         gone = [x for x in unused(new, notes) if x not in unused(story, notes)]
+        missed = [] if shorter else [x for x in unsaid(new, notes) if x not in unsaid(story, notes)]
         if len(gone) + len(unused(story, notes)) > allowed + 1:
             wrong.append("facts were lost: " + "; ".join(map(repr, gone[:5])))
+        elif missed:                            # no correction may cost a fact of his
+            wrong.insert(0, "these lines were in it before, and something of them is gone now. Put it back: " + "; ".join(map(repr, missed[:6])))
         elif not false(new, notes) and not set(turned(new, notes)) - old and not lost(new, notes) and (bad <= before + worth or shorter):
             return dict(new, mood=story["mood"], **{k: story[k] for k in ("seed", "count", "pictures", "say", "lang") if k in story})
         question = "A program checked that. Write the whole object again and change only this:\n- " + "\n- ".join(wrong[:10])
@@ -939,10 +954,21 @@ def places(story):
     return out[:60]
 
 
-def without(story, spots):
-    """(the story without these lines, those that must stay): a page keeps what it needs, and no number of the notes goes with a line."""
+def without(story, spots, notes):
+    """(the story without these lines, those that must stay): a page keeps what it needs, and no fact of the notes goes with a line."""
+    stay = []
+    for spot in sorted(spots, key=lambda x: (x[0], x[1], -(x[2] or 0))):
+        less, held = cut(story, [spot])
+        if held or [x for x in unsaid(less, notes) if x not in unsaid(story, notes)]:
+            stay.append(spot[0])
+        else:
+            story = less
+    return story, stay
+
+
+def cut(story, spots):
     story, stay = json.loads(json.dumps(story)), []
-    for name, k, i in sorted(spots, key=lambda x: (x[0], x[1], -(x[2] or 0))):
+    for name, k, i in spots:
         words_ = dict(places(story)).get((name, k, i), "")
         p = story if name in ("the top", "the letter") else dict(parts(story)).get(name)
         least = dict(points=0 if p and p.get("page") == "number" else 1, steps=2, left=1, right=1, facts=1, checks=1, body=2, text=1).get(k, 0)
