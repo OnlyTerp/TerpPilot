@@ -354,10 +354,44 @@ def wanted(goal):
     return named(goal) or [x.partition(" ")[2] for x in onejob.named_files(goal) if x.startswith("write ")]
 
 
+CHANGES_IT = re.compile(r"(?i)\b(?:updat|chang|correct|fix|mend|repair|adjust|amend|edit|revis|set|put|add|append|insert|enter|fill|write|type|note|record|mark|tick|replac|renam|sort|swap|mov|delet|remov|clear|cross|rais|lower|increas|decreas|reduc|round|complet|insert|bring|highlight)\w*\b")
+IT_SHOULD = re.compile(r"(?i)\b(?:should|has to|have to|must|needs to|ought to|shall)\b(?! i\b)")
+ONLY_FROM = re.compile(r"(?i)\b(?:from|using|like|as in|based on|according to|against|(?:compared?|agrees?|matches|same as) (?:to |with |in )?|with (?:the |all )?(?:\w+ ){1,2}(?:of|in|from)|look (?:at|in)|open|read|see|check|mail|send|attach|print|close|show me)\s+(?:the |my |our )?(?:file |sheet |workbook |document )?[\"'\u201c]?$")
+IT_IS_ONE = r"(?:file|sheet|spreadsheet|workbook|table|document|doc|letter|list|deck|presentation)"
+
+
+def changed(goal, path):
+    """Does he say that this very file is to be changed: "update rooms_2024 so that Ann has room 5", "correct the rent in budget.ods"? By its name with or without the ending. One plain word is a name
+    only with "file" or "sheet" beside it: the rent is a cell, and rent.xlsx may stand open by chance."""
+    import onejob
+    flat_ = lambda x: " ".join(re.sub(r"[_\-\u2013\s]+", " ", str(x)).split()).casefold()
+    base = os.path.basename(str(path or "").replace("\\", "/"))
+    whole, stem = flat_(base), flat_(os.path.splitext(base)[0])
+    if len(stem) < 3 or re.fullmatch(r"(?:untitled|unnamed|book|document|sheet|presentation|new)(?: ?\d+)?", stem):
+        return False
+    alone = re.fullmatch(r"[^\W\d]+", stem)
+    name = rf"(?<![\w.]){re.escape(whole)}(?!\w)" + (rf"|(?<![\w.]){re.escape(stem)}(?= {IT_IS_ONE}\b)|(?<=\bfile ){re.escape(stem)}(?![\w.])" if alone else rf"|(?<![\w.]){re.escape(stem)}(?!\w|\.\w)")
+    for deed in onejob.deeds(goal):
+        if ALONE.search(deed) or onejob.ASKS.match(deed):
+            continue
+        said = flat_(deed)
+        for m in re.finditer(name, said):
+            before = said[:m.start()]
+            if re.search(r"^[^.;]*?\b(?:into|to|as) (?:a |the |my |our )?(?:new )?(?:file )?[\w -]*\.[a-z][a-z0-9]{1,4}\b", said[m.end():]):
+                continue                        # "copy the numbers of rent.xlsx into plan.xlsx": that one is read
+            taken = re.search(r"\b(?:remove|delete|take|cut|cross)\b[^.;]*\b(?:out of|from) (?:the |my |our )?$", before)
+            if (taken or not ONLY_FROM.search(before)) and (CHANGES_IT.search(before) or IT_SHOULD.search(said) or re.search(r"^ up to date\b|^ (?:so|:)", said[m.end():]) and CHANGES_IT.search(said)):
+                return True
+    return False
+
+
 def ordered(goal, path):
     """Does his order name this very file as the one that is to be changed?"""
+    import saves
     name = os.path.basename(str(path or "")).casefold()
-    return bool(name) and name in (os.path.basename(x.replace("\\", "/")).casefold() for x in wanted(goal)) and not another(goal, name)
+    if not name or saves.held(goal) or NOT.search(goal) or another(goal, name):
+        return False
+    return name in (os.path.basename(x.replace("\\", "/")).casefold() for x in wanted(goal)) or changed(goal, path)
 
 
 def unkept(me, since, window):

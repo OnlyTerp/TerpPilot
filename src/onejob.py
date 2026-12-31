@@ -530,7 +530,7 @@ def named_files(goal):
                 if AS_IN.search(before):
                     out.setdefault(m[0].casefold(), f"read {m[0]}")
                     continue
-                if OF_IT.search(before) and INTO.search(sentence, at + m.end()):
+                if (OF_IT.search(before) or re.match(r"(?i)(?:copy|export|convert|turn|extract|collect)\b", words)) and INTO.search(sentence, at + m.end()):
                     action, source = "read", True
                 elif source and INTO_IT.search(before):
                     action, source = "write", False

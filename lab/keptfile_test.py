@@ -82,6 +82,18 @@ class Kept(unittest.TestCase):
     def test_12_he_does_not_want_it_saved(self): self.leaves("Add a row for Ann to team.xlsx but don't save it", title="team.xlsx \u2014 LibreOffice Calc", file="team.xlsx")
     def test_13_only_a_trial(self): self.leaves("Just to try it, set the rent in team.xlsx to 5", title="team.xlsx \u2014 LibreOffice Calc", file="team.xlsx")
     def test_14_another_file_is_in_front(self): self.leaves("Take the names from team.xlsx and write names.txt", title="team.xlsx \u2014 LibreOffice Calc", file="team.xlsx")
+    def test_15_the_file_that_his_order_changes(self):
+        """GymKeeperTwo: "Update rooms_2024 so ...", the cell was right and the file was not saved, "because you did not ask me to save"."""
+        for goal, name in (("Update rent.xlsx, B4 has to be 950. Actually, make it 980.", "rent.xlsx"), ("Correct the rent in budget.ods to 950", "budget.ods"), ("Fix the name in guests.xlsx, it is Anne", "guests.xlsx"), ("Update rooms_2024 so Ann has room 5 and Ben room 7", "rooms_2024.xlsx"),
+                           ("Update rooms 2024 so that Ann has room 5. No, room 6.", "rooms_2024.xlsx"), ("Bring stock.xlsx up to date, mugs are 12 now", "stock.xlsx"), ("In rent.xlsx the March value should be 980", "rent.xlsx"), ("Remove Ann from guests.xlsx", "guests.xlsx"),
+                           ("Update the budget sheet, the rent is 980", "budget.xlsx"), ("Update rent.xlsx with the values from may.xlsx", "rent.xlsx"), ("Swap Ann and Ben in room-plan.ods, then write done.txt", "room-plan.ods")):
+            self.assertTrue(files_kept.ordered(goal, f"C:/x/{name}"), goal)
+        for goal, name in (("Update the total in the open sheet", "rent.xlsx"), ("Set the rent to 980", "rent.xlsx"), ("Update rent.xlsx but don't save it", "rent.xlsx"), ("Look at rent.xlsx and tell me the total", "rent.xlsx"), ("Update rent.xlsx with the values from may.xlsx", "may.xlsx"),
+                           ("Compare rent.xlsx with may.xlsx", "rent.xlsx"), ("Correct the total and mail offer.docx to Ann", "offer.docx"), ("Update plan.xlsx and leave rent.xlsx alone", "rent.xlsx"), ("What should be in rent.xlsx?", "rent.xlsx"), ("Put the sum of rooms_2024 into total.txt", "rooms_2024.xlsx"),
+                           ("Copy the numbers in rent.xlsx into plan.xlsx", "rent.xlsx"), ("Change B4 to 980", "Untitled 1.ods"), ("Just to try it, put 5 into B2 in rent.xlsx", "rent.xlsx")):
+            self.assertFalse(files_kept.ordered(goal, f"C:/x/{name}"), goal)
+        self.saves("Update rooms_2024 so Ann has room 5. No, room 6.", dict(do="cells", save=True), title="rooms_2024.xlsx \u2014 LibreOffice Calc", file="rooms_2024.xlsx")
+
     def test_15_it_is_there_already(self):
         me = self.job("Put the three costs into a new table and save it as costs.ods")
         (self.at / "costs.ods").write_text("x")
