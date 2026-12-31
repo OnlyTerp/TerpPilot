@@ -1219,7 +1219,7 @@ def interruptible(slots, request, cancelled, dispatch=None, *, remaining=None):
 
 class OpenBrain(Web):
     """Anything that speaks OpenAI's chat protocol: OpenAI and OpenRouter with a key, or Ollama, LM Studio, llama.cpp and vLLM without one."""
-    keeps, short = True, False
+    keeps, short, pinned = True, False, None
 
     def __init__(self, model, system, address=None, key=None, effort="", context=None, sees=True, extra=None, client=None, own=None):
         self.tells, self.counts, self.tries = "⟦" in system, True, None      # is it told of a window only what changed, and does this server take the word that asks for the number of tokens
@@ -1237,6 +1237,7 @@ class OpenBrain(Web):
         self.guess = bool(not own and effort)       # not every service knows that word: see ask
         self.readers = threading.BoundedSemaphore(4)  # timeouts bound the life of a server that never replies
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, own, 0
+        self.pinned = None                      # source turn that a server-limit retry must not trim away
         self.routed, self.fit, self.went = parts.routed(dict(use="api", maker="openai", address=str(getattr(self.client, "base_url", None) or address or ""), model=model, extra=extra)), 0, True       # fit: until when what its list said counts, went: did a try with this picture go out. See cleared
         self.careful, self.plans, self.form, self.muses = own, False, None, False       # does it write steps, what keeps it to them, and does it think first
         self.room = 3 * context if context else 4 * LONG        # characters, see weigh(); a little under what fits, so an answer still does
@@ -1342,13 +1343,23 @@ class OpenBrain(Web):
         may just have forgotten that window, so its question is not put again as it is: whoever asked tells all of it anew."""
         if len(self.talk) < 3:
             return False
-        self.room = sum(map(self.size, self.talk)) // 2
-        self.long = min(self.long, self.room // 2)
+        sizes = list(map(self.size, self.talk))
+        room = sum(sizes) // 2
         if self.tells:
+            self.room = room
+            self.long = min(self.long, self.room // 2)
             raise line.Broke(self.called, whynot.of_service("long", self.called, self.name, home=self.near))
-        while len(self.talk) > 2 and sum(map(self.size, self.talk)) > self.room:
-            del self.talk[1:3]
-            self.cut += 1
+        drop, total = 0, sum(sizes)
+        while len(sizes) - 2 * drop > 2 and total > room:
+            total -= sizes[1 + 2 * drop] + sizes[2 + 2 * drop]
+            drop += 1
+        if self.pinned is not None and self.cut + drop > self.pinned:
+            return False
+        self.room = room
+        self.long = min(self.long, self.room // 2)
+        if drop:
+            del self.talk[1:1 + 2 * drop]
+            self.cut += drop
         return True
 
     @staticmethod
