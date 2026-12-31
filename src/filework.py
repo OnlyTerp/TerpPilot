@@ -21,6 +21,7 @@ from pathlib import Path
 import door
 import native
 import outcome
+import ownwork
 import privacy
 import settled
 import undo
@@ -53,7 +54,7 @@ def outside(path, root):
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
-    PROOF = dict(list=outcome.READ, read=outcome.READ, change="the file was read again", write="the file was read again", copy="the copy is there", run="the command ended without an error")
+    PROOF = dict(list=outcome.READ, read=outcome.READ, change="the file was read again", write="the file was read again", copy="the copy is there", remove="it is gone", run="the command ended without an error")
     UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
@@ -62,19 +63,22 @@ class Filework:
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
+{"do":"file","act":"remove","path":"Documents/shop/tmp.csv"}  only a file that this job made itself and he does not want
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
-A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
+A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first. What is only a step in between lies beside the script, in os.path.dirname(__file__): scratch is emptied after the job, and in his folders stands nothing that he did not ask for.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Only change and write plain text files here. For editing Office files use doc, cells or write.'''
 
     def __init__(self, host):
-        self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.host, self.seen, self.made = host, {}, None         # what was read of a file, so that nothing is written over something nobody has looked at; what the jobs made, see ownwork.py
+        if (Path(host.data) / "scratch/made.json").exists():
+            self.own().sweep()          # the program ended in the middle of a job
 
     def quick(self, text, window):
         return None
 
     def told(self, step):
         name = os.path.basename(str(step.get("path") or "").replace("\\", "/").rstrip("/"))[:60]
-        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
+        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", remove=f"Removed {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
 
     def stop(self):
         self.halt = True
@@ -86,13 +90,32 @@ After list, read and run write look: the answer comes next turn. change and writ
         return {**{k: Path(v) for k, v in out.items()}, "scratch": self.scratch()}
 
     def scratch(self):
-        """For scripts of the planner's own, away from his files."""
+        """For scripts of the planner's own, away from his files. Emptied when the job is over."""
         at = Path(self.host.data) / "scratch"
         at.mkdir(parents=True, exist_ok=True)
-        for x in at.iterdir():
-            if x.is_file() and time.time() - x.stat().st_mtime > 7 * 86400:
-                x.unlink(missing_ok=True)
         return at.resolve()
+
+    def own(self):
+        self.made = self.made or ownwork.Made(self.scratch())
+        return self.made
+
+    def job(self):
+        return self.host.terppilot.past.link
+
+    def tidy(self, salt=None):
+        """The job is over, however it ended: its tools go."""
+        if self.made or (Path(self.host.data) / "scratch/made.json").exists():
+            self.own().sweep(salt)
+
+    def beside(self, salt):
+        return self.own().beside(salt) if self.made else []
+
+    def place(self, path):
+        """Where it lies, as he would say it: Documents\\Press."""
+        for name, root in self.roots().items():
+            if root == path or root in path.parents:
+                return str(Path(name.title()) / path.relative_to(root))
+        return str(path)
 
     def found(self):
         part = (getattr(self.host, "addons", None) or {}).get("system")
@@ -108,8 +131,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         first = bits[0].casefold()
         if re.match(r"[a-zA-Z]:", text) or text.startswith("~") or Path(text).is_absolute():
             path = Path(os.path.expanduser(text))
-        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
-            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
+        elif first != "scratch" and (n := next((i for i, x in enumerate(bits) if x.casefold() == "scratch"), 0)) and not roots.get(first, Path(text)).joinpath(*bits[1:n + 1]).exists():
+            path = roots["scratch"].joinpath(*bits[n + 1:])         # it means its own folder as one beside his files, and there is none there
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -276,6 +299,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"I could not write {path.name}")
         self.seen[key] = raw
         if base == self.scratch():
+            self.own().note(path, self.job(), True)
             return
 
         undo.written(self.host, path, had, f"{path.name} as it was" if had is not None else f"the new file {path.name}", before=before, expected=raw)
@@ -293,10 +317,10 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
-        act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
-        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
+        act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list", "delete": "remove"}.get(step.get("act"), step.get("act"))
+        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, remove=self.remove, run=self.run).get(act)
         if not do:
-            raise Trouble("file has the acts list, read, change, write, copy and run")
+            raise Trouble("file has the acts list, read, change, write, copy, remove and run")
         try:
             back = do(step, *self.where(step.get("path")))
             return back if isinstance(back, Outcome) else Outcome("done", back, self.PROOF[act])
@@ -395,13 +419,25 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is a folder")
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
+        said = self.host.terppilot.goal
+        tool = base != self.scratch() and not path.exists() and path.suffix[1:].casefold() in ownwork.CODE and not ownwork.WANTS_CODE.search(said or "") and not ownwork.named(path, said)
+        if tool:                                # a script that helps with his files is no file of his
+            base = self.scratch()
+            path = base / path.name
         had, old = (self.text(path) if path.exists() else (None, ""))
         if had is not None and self.seen.get(os.path.normcase(path)) != had:
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if had == new.encode("utf-8"):
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
-        return f"Wrote {path}, {len(new.splitlines())} lines."
+        return f"Wrote {path}, {len(new.splitlines())} lines." + (f" It is a tool of your own, so it lies in scratch and not among his files. Run it as scratch/{path.name}." if tool else "")
+
+    def remove(self, step, path, base):
+        """Only what this job made itself, as its list has it."""
+        if path.exists() and self.own().remove(path):
+            self.seen.pop(os.path.normcase(path), None)
+            return f"Removed {path.name}."
+        raise Trouble(f"{path.name} is not one that this job made by a command and nobody changed since, so I leave it" if path.exists() else f"there is no {path.name}")
 
     def copy(self, step, path, base):
         if not path.is_file():
@@ -470,11 +506,18 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "pytest":
             args, tool = ["python", "-m", "pytest", *args[1:]], "python"
         try:
-            args = [args[0], *(re.sub(r"(?<![\w/\\])scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
+            args = [args[0], *(self.mine(x, folder) for x in args[1:])]
             start = [self.app(tool, folder)] if tool in APPS else frontterm.program(tool, folder)
             return [*start, *(("-c", "core.editor=true") if tool == "git" else ()), *args[1:]]         # nobody is there to close an editor
         except (RuntimeError, OSError) as e:
             raise Trouble(str(e)[:200]) from e
+
+    def mine(self, text, folder):
+        """scratch/job.py, Documents/scratch/job.py or, for a script that was put there, job.py alone: with the whole path of its own folder."""
+        own = self.scratch()
+        if re.fullmatch(r"[\w.-]+\.\w+", text) and not (folder / text).exists() and (own / text).is_file():
+            return (own / text).as_posix()
+        return re.sub(r"(?:(?:[a-zA-Z]:)?[\w.~/\\-]*[/\\])?(?<![\w-])scratch[/\\](?=[\w.-]+)", lambda m: m[0] if (folder / m[0]).exists() else own.as_posix() + "/", text)
 
     def app(self, tool, folder):
         """The installed program itself, never one that lies in the project."""
@@ -520,6 +563,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
+        own = self.scratch()
+        before = {at: ownwork.files(at, () if at == own else playtest.SKIP) for at in ((own, folder) if self.script(argv) else ())}         # only a script of its own makes things nobody asked for
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()
@@ -535,6 +580,13 @@ After list, read and run write look: the answer comes next turn. change and writ
                 sure = work.how == "ended" and work.code == 0
                 said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
                 undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
+            for at, was in before.items():
+                for x, how in ownwork.files(at, () if at == own else playtest.SKIP).items():
+                    if was.get(x) == how or Path(x).name in ("made.json", "made.part") or x in was and at != own:           # what was there of his stays his, also when it was changed
+                        continue
+                    lies = own == Path(x).parent or own in Path(x).parents
+                    if lies or not ownwork.named(x, pilot.goal):
+                        self.own().note(x, self.job(), lies or bool(ownwork.PASSING.search(Path(x).stem)))
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()

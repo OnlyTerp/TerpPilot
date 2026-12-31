@@ -195,7 +195,7 @@ def words_of(step, row):
     if do == "file":
         act = step.get("act")
         target = step.get("command") if act in ("run", "command") else step.get("to") if act == "copy" else step.get("path")
-        word = dict(change="changed", edit="changed", replace="changed", write="wrote", create="wrote", new="wrote", copy="copied", run="ran", command="ran").get(act, "looked into")
+        word = dict(change="changed", edit="changed", replace="changed", write="wrote", create="wrote", new="wrote", copy="copied", run="ran", command="ran", remove="removed", delete="removed").get(act, "looked into")
         return privacy.scrub(f"{word} {target or ''}")[:160]
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
@@ -385,7 +385,7 @@ class Ledger:
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
-        self.plan = None
+        self.plan, self.shown = None, set()      # shown: which of its by-products the brain was told of
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -441,6 +441,7 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        self.tidy(self.job.salt)
         if getattr(self.pilot, "past", None):
             self.pilot.past.connect(self.job.salt)
         if self.joined and self.over and self.over.resume is run and self.over.plan:
@@ -450,6 +451,12 @@ class Ledger:
                 self.revise(self.joined["said"])
         else:
             self.plan = onejob.Checklist(goal) if onejob.several(goal) else None
+
+    def tidy(self, keep=""):
+        """What earlier jobs made for themselves goes. The one that goes on keeps its tools."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        for salt in {r["job"] for r in files.made.rows} - {keep} if files and getattr(files, "made", None) else ():
+            files.tidy(salt)
 
     def revise(self, said):
         self.plan.revise(said, self.job, self.withdraw)
@@ -525,6 +532,18 @@ class Ledger:
         files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
         return {path.name: path for path, _ in reversed(list(files.writes(self.job.salt))) if path.name.casefold() not in self.plan.withdrawn and path.exists()} if files else {}
 
+    def place(self):
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        return files.place if files else str
+
+    def beside(self):
+        """What commands of this job left in his folders and he has not spoken of, asked about once."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        left = files.beside(self.job.salt) if self.job and files and getattr(files, "made", None) else []
+        new = [files.place(x) for x in left if str(x) not in self.shown]
+        self.shown.update(map(str, left))
+        return new
+
     def reversal(self):
         """He withdrew an already written result, and that was the only change. Nothing to ask the planner."""
         if self.plan and (name := self.plan.inverse):
@@ -550,7 +569,7 @@ class Ledger:
         elif status == "done" and (self.plan.wants or self.plan.inverse):
             # The planner can neither add accomplishments nor contradict the readbacks.
             note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
-            result["say"] = " ".join(filter(None, ("Done.", onejob.written(self.wrote()), f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
+            result["say"] = " ".join(filter(None, ("Done.", onejob.written(self.wrote(), self.place()), f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
@@ -700,6 +719,8 @@ class Ledger:
         """result: what came of it, or None if it broke off."""
         job, self.job, p = self.job, None, self.pilot
         status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
+        if job and not p.guest and status not in ("waiting", "think", "ask"):
+            self.leftover(job, result)
         if result and not p.guest and status not in ("waiting", "think"):
             self.over = None
             self.leave(job, status, say)
@@ -724,6 +745,16 @@ class Ledger:
             self.write(False, "stopped" if status == "stopped" else "failed", "" if status == "stopped" else say, say.rstrip().endswith("?"))
         finally:
             self.job = None
+
+    def leftover(self, job, result):
+        """Its tools go, however the job ended. What its commands left beside his files is named: only he can say whether he wants it."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        if not files or not getattr(files, "made", None):
+            return
+        beside = files.beside(job.salt)
+        files.tidy(job.salt)
+        if beside and result and result.get("say"):
+            result["say"] = f"{result['say']} My work also left {onejob.together(beside, files.place)}."
 
     def leave(self, job, status, say):
         """Keeps a job of several parts within reach of his next words."""

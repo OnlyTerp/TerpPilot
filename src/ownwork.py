@@ -1,0 +1,117 @@
+"""What a job made for itself, and what it made for him.
+
+A script that finds the first note, a table in between: that lies in TerpPilot's own scratch folder and is gone when the job is over, also after a stop, a failure or a new start of the program.
+In his folders stands only what he asked for, and the last sentence names it with its place.
+
+A list of what was made, each with its path, its time and the hash of what is in it. Only what stands in this list and is still exactly as it was made is ever taken away.
+"""
+import contextlib
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+
+CODE = {"py", "js", "mjs", "ps1", "sh", "bat", "cmd", "gd", "scm"}
+# He wants code: then a script that he did not name is the result, not a tool
+WANTS_CODE = re.compile(r"(?i)\b(?:scripts?|code|programs?|functions?|class|modules?|tests?|component|website|web ?page|plugin|add-?on|bot|refactor|implement|fix|bug|build|compile)\b")
+PASSING = re.compile(r"(?i)(?:^|[._ -])(?:te?mp|scratch|intermediate|debug|probe)(?:[._ \d-]|$)")
+MOST = 3000                             # files of a folder that are compared around a command
+
+
+def stamp(path):
+    """Size, time and hash of one ordinary file, or nothing."""
+    path = Path(path)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        was = path.stat()
+        with path.open("rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+        now = path.stat()
+        return [was.st_size, was.st_mtime_ns, digest] if (was.st_size, was.st_mtime_ns) == (now.st_size, now.st_mtime_ns) else None
+    except OSError:
+        return None
+
+
+def named(path, goal):
+    """Do his words speak of this file, by its name with or without the ending, as "rename_map.json" or "the rename map"?"""
+    said = " " + " ".join(re.findall(r"[^\W_]+", str(goal or "").casefold())) + " "
+    words = re.findall(r"[^\W_]+", Path(path).stem.casefold())
+    return bool(words) and f" {' '.join(words)} " in said
+
+
+def files(folder, skip=()):
+    """The files in a folder and three below it, so that what a command made can be told from what was there."""
+    out, left = {}, [(Path(folder), 0)]
+    while left and len(out) < MOST:
+        at, deep = left.pop(0)
+        with contextlib.suppress(OSError):
+            for x in os.scandir(at):
+                if x.is_dir(follow_symlinks=False):
+                    if deep < 3 and x.name not in skip and not x.name.startswith("."):
+                        left.append((Path(x.path), deep + 1))
+                elif x.is_file(follow_symlinks=False):
+                    s = x.stat(follow_symlinks=False)
+                    out[x.path] = s.st_size, s.st_mtime_ns
+    return out
+
+
+class Made:
+    def __init__(self, folder):
+        self.book, self.rows = Path(folder) / "made.json", []
+        try:
+            rows = json.loads(self.book.read_text("utf-8"))
+            self.rows = [dict(path=str(r["path"]), stamp=list(r["stamp"]), job=str(r["job"]), mine=r["mine"] is True) for r in rows]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def save(self):
+        """Only its own things are written down: the rest is over with the program."""
+        rows = [r for r in self.rows if r["mine"]]
+        with contextlib.suppress(OSError):
+            if rows:
+                part = self.book.with_suffix(".part")
+                part.write_text(json.dumps(rows), "utf-8")
+                os.replace(part, self.book)
+            else:
+                self.book.unlink(missing_ok=True)
+
+    def note(self, path, job, mine):
+        """After it was made or changed by this job. mine: it is only a tool or a step in between."""
+        path, now = str(path), stamp(path)
+        self.rows = [r for r in self.rows if r["path"] != path]
+        if now:
+            self.rows.append(dict(path=path, stamp=now, job=str(job), mine=mine))
+        self.save()
+
+    def beside(self, job):
+        """What a command of this job left in his folders without a word of his for it."""
+        return [Path(r["path"]) for r in self.rows if r["job"] == str(job) and not r["mine"] and stamp(r["path"]) == r["stamp"]]
+
+    def remove(self, path):
+        """One that this list knows and nobody touched since. Anything else stays."""
+        row = next((r for r in self.rows if os.path.normcase(r["path"]) == os.path.normcase(str(path))), None)
+        if not row or stamp(path) != row["stamp"]:
+            return False
+        try:
+            Path(path).unlink()
+        except OSError:
+            return False
+        self.rows.remove(row)
+        self.save()
+        for x in Path(path).parents:            # an empty folder in its own place
+            if self.book.parent not in x.parents:
+                break
+            with contextlib.suppress(OSError):
+                x.rmdir()
+        return True
+
+    def sweep(self, job=None):
+        """The job is over, or, without one, all jobs are. What is held by a program is tried again next time; what somebody changed is his now."""
+        for r in [r for r in self.rows if job is None or r["job"] == str(job)]:
+            if r["mine"] and stamp(r["path"]) == r["stamp"] and not self.remove(r["path"]):
+                continue
+            if r in self.rows:
+                self.rows.remove(r)
+        self.save()

@@ -6,6 +6,7 @@ from here import LAB, ROOT
 import json
 import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -223,7 +224,7 @@ class Goes(ledger_test.Lab):
         p, folder = self.project(w, plan)
         r = self.say(p, goal, w)
         self.assertEqual((r["status"], (folder / "total.txt").read_text()), ("done", "Total: 9"), r)
-        self.assertIn("total.txt and names.csv are written", r["say"])
+        self.assertEqual(r["say"], f"Done. I wrote total.txt and names.csv in {Path('Documents/Press')}.")
         self.assertEqual(sum("compare once" in x for x in p.brain.prompts), 2)
         self.assertFalse(any("something is open" in x or "do not hold" in x for x in p.brain.prompts))
 
@@ -251,6 +252,28 @@ class Goes(ledger_test.Lab):
         self.assertEqual(result["status"], "unproven", result)
         self.assertIn("notice.txt", result["say"])
         self.assertNotIn("copies.txt", result["say"])
+
+    def test_every_end_takes_its_tools_away(self):
+        goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
+        for end in ("done", "fail", "stopped", "ask"):
+            with self.subTest(end=end):
+                def plan(text, p):
+                    if not p.steps:
+                        return [dict(do="file", act="write", path="scratch/count.py", text="print(2)"), dict(do="file", act="write", path="Documents/Press/names.csv", text="Ada"),
+                                dict(do="file", act="write", path="Documents/Press/total.txt", text="1"), dict(do="look")]
+                    if end == "stopped":
+                        p.halted = True
+                    return [dict(do=end if end != "stopped" else "look", say="Which folder do you mean?" if end == "ask" else "It ends here.")]
+                w = Form(fields=FIELDS)
+                p, folder = self.project(w, plan, "tools-" + end)
+                own = p.host.addons["filework"].scratch()
+                r = self.say(p, goal, w)
+                self.assertEqual(r["status"], end, r)
+                self.assertEqual([x.name for x in own.iterdir() if x.suffix == ".py"], ["count.py"] if end == "ask" else [])
+                self.assertEqual(sorted(x.name for x in folder.iterdir()), ["names.csv", "total.txt"])
+                p.brain.plan = lambda text: [dict(do="answer", say="It is noon.")]
+                self.say(p, "What does this page say about the opening hours", w)
+                self.assertEqual([x.name for x in own.iterdir()], [])
 
     def test_a_file_taken_back_does_not_lose_the_other_one(self):
         import filework

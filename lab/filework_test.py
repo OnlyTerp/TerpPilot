@@ -246,6 +246,47 @@ class Files(unittest.TestCase):
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
 
+    def names(self, at):
+        return sorted(x.relative_to(at).as_posix() for x in at.rglob("*") if x.is_file())
+
+    def test_what_a_job_makes_for_itself_is_gone_at_its_end(self):
+        """From the gym: four scripts and an unfinished sound stood in his Documents after the job."""
+        self.pilot.goal = "Cut a loop of 30 seconds out of menu_full.wav, save it as menu_loop.ogg and make one picture of each part"
+        self.pilot.past.connect("one")
+        before, own = self.names(self.home / "Documents"), self.f.scratch()
+        self.assertIn("scratch/onset.py", self.do("write", "Documents/onset.py", text="print('found')\n"))
+        self.do("write", "Documents/scratch/cut.py", text="import os\nopen('menu_loop_tmp.wav', 'w').write('x')\nopen('menu_loop.ogg', 'w').write('y')\nopen('part1.png', 'w').write('z')\n"
+                "open(os.path.join(os.path.dirname(__file__), 'notes.csv'), 'w').write('n')\n")
+        self.assertIn("found", self.do("run", "Documents", command="python onset.py"))
+        self.do("run", "Documents", command="python Documents/scratch/cut.py")
+        self.assertEqual(self.f.beside("one"), [self.docs / "part1.png"])          # his words name the loop, and a "tmp" is no result
+        (own / "his.txt").write_text("he put this here")
+        (own / "onset.py").write_text("he changed this one")
+        self.f.tidy("another job")
+        self.assertTrue((own / "cut.py").exists())
+        self.f.tidy("one")
+        self.assertEqual(self.names(own), ["his.txt", "onset.py"])
+        self.assertEqual(self.names(self.docs), sorted([*before, "menu_loop.ogg", "part1.png"]))
+
+    def test_the_tools_of_a_job_that_was_cut_off_go_at_the_next_start(self):
+        self.pilot.past.connect("one")
+        self.do("write", "scratch/job.py", text="print(1)\n")
+        self.do("write", "scratch/kept.py", text="print(2)\n")
+        (self.f.scratch() / "kept.py").write_text("print(3)\n")
+        filework.Filework(self.host)
+        self.assertEqual(self.names(self.f.scratch()), ["kept.py"])
+
+    def test_only_what_the_job_made_can_be_taken_away(self):
+        self.pilot.past.connect("one")
+        self.refused("is not one that this job made", "remove", "Documents/shop-page/cart.js")
+        self.do("write", "scratch/job.py", text="open('list.csv', 'w').write('a')\n")
+        self.do("run", "Documents/shop-page", command="python scratch/job.py")
+        self.assertIn("Removed", self.do("remove", "Documents/shop-page/list.csv"))
+        self.do("run", "Documents/shop-page", command="python scratch/job.py")
+        (self.shop / "list.csv").write_text("his own words")
+        self.refused("nobody changed since", "remove", "Documents/shop-page/list.csv")
+        self.assertEqual((self.shop / "list.csv").read_text(), "his own words")
+
     def test_a_program_with_a_window(self):
         tool = self.home / "Blender/blender.exe"
         tool.parent.mkdir()

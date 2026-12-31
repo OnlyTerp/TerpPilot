@@ -8,6 +8,7 @@ Only for jobs of several parts, for a few minutes, in memory. It gives leave for
 import json
 import re
 import time
+from pathlib import Path
 
 import effects
 import made
@@ -307,6 +308,8 @@ def not_yet(ending, pilot, sent_on):
                     "(even numbers written as words) unless a field requires another format. Check all of them. Ask if a choice or approval is needed")
         return (why + "If the file is open, use window with the number of the one matching title, then read it. If a result is uncertain, check it first (file list or read); "
                 "do not repeat a write, switch inputs or overwrite on a guess. If a choice or approval is needed, ask")
+    if ending["do"] == "done" and getattr(pilot, "ledger", None) and (beside := pilot.ledger.beside()):
+        return (f"your commands also left these in his folders, and his words name none of them: {json.dumps(beside, ensure_ascii=False)}. What is only a step in between, take away with file remove. What he wants stays: then end the same way again")
     if len(sent_on) > 2:
         return ""
     left = pilot.ledger.missing() if getattr(getattr(pilot, "ledger", None), "plan", None) else untouched(pilot)
@@ -609,10 +612,19 @@ class Last:
         return self.resume
 
 
-def written(names):
-    """For the last sentence: the files that he has now, each of them read back."""
-    names = list(names)
-    return f"{', '.join(names[:-1]) + ' and ' * bool(names[1:]) + names[-1]} {'are' if names[1:] else 'is'} written." if 0 < len(names) < 6 else ""
+def together(paths, place):
+    """"a.txt and b.csv in Documents\\Press"."""
+    folders = {}
+    for path in paths:
+        folders.setdefault(str(Path(place(path)).parent), []).append(path.name)
+    return "; ".join(f"{', '.join(names[:-1]) + ' and ' * bool(names[1:]) + names[-1]} in {at}" for at, names in folders.items())
+
+
+def written(files, place):
+    """For the last sentence: the files that he has now, each of them read back, and where."""
+    if not 0 < len(files) < 6:
+        return ""
+    return f"I wrote {together(files.values(), place)}."
 
 
 def told(joined):
