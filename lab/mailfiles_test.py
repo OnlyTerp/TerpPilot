@@ -88,6 +88,11 @@ class MailFiles(unittest.TestCase):
         self.assertTrue(mailfiles.requested(mailfiles.meant("Write to Anna. Attach the Invoice.pdf.", [("Anna", "a@x.example")])))
         self.assertTrue(mailfiles.requested(mailfiles.meant("Send a.pdf to Anna and b.pdf to Bob.", [("Bob", "b@x.example")])))
 
+    def test_what_came_with_the_mail_is_no_file_for_the_draft(self):
+        for order, want in (("save the attachment to invoices, send it", False), ("save the attachments in the harbor folder and send it now", False), ("save the attached files to invoices", False),
+                            ("save the attachment and send it to Bob", True), ("save the attachment and attach it to the draft", True), ("save this as list.odt, then send it", True)):
+            self.assertIs(mailfiles.requested(order), want, order)
+
     def test_send_controls_never_drop_requested_files(self):
         for client in ('thunderbird.exe', 'outlook.exe', 'olk.exe', 'chrome.exe'):
             for press in (dict(do='click'), dict(do='key', keys='ctrl+enter'), dict(do='key', keys='alt+s'),

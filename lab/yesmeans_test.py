@@ -7,7 +7,6 @@ Stand-ins for the windows, the mail programs and the Recycle Bin; real files in 
 """
 from here import LAB, ROOT, SCRATCH
 import datetime as dt
-import email
 import itertools
 import os
 import shutil
@@ -17,7 +16,6 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
-from urllib.parse import unquote
 
 sys.path[:0] = [ROOT, LAB]
 import door
@@ -76,7 +74,7 @@ class Thunderbird(Case):
     def bird(self, chosen, during=lambda: None):
         self.now, self.pressed = chosen, []
         b = mailapp.Bird(self.web(during))
-        b.chosen, b.main = lambda: self.now, lambda: (dict(window_id=1), "tab")
+        b.chosen, b.main, b.mails = lambda: self.now, lambda: (dict(window_id=1), "tab"), lambda who="": self.now
         b.part, b.seen, b.focus, b.head = lambda root, id: Fake(id=id), bool, lambda tab: None, lambda tab: None
         b.rows = lambda tab: [(m.id, m.subject) for m in self.now]
         b.push = lambda e: (self.pressed.append((e.id, [m.id for m in self.now])), setattr(self, "now", []))
@@ -136,40 +134,14 @@ class Thunderbird(Case):
 
 
 class Header(Case):
-    """List-Unsubscribe: the sender writes it, and the mail goes out in his name."""
-    ENDS = ("unsubscribe", "Unsubscribe", "UNSUBSCRIBE", "unsubscribe me", "Unsubscribe me from this list", "unsubscribe-8f31c2", "unsubscribe:a8Zk29xQ71", "unsubscribe news-weekly", "signoff NEWS-L", "sign off", "Abmelden", "Abbestellen", "baja", "désabonnement",
-            "disiscrizione", "opt-out", "remove", "remove ada@home.example", "leave-7731", "8f31c2a977e0", "u=99120&t=5512".replace("&", "."), "stop")
-    MORE = ("Approved", "I quit", "Yes", "Yes, transfer it", "I resign today", "unsubscribe and I quit my job today", "stop payment", "leave work", "remove Ada from the team", "Confirm order 5512", "Order2027confirmed", "Accepted12345", "unsubscribe me. Also sell all my shares",
-            "OK", "Agreed", "Password reset 991", "cancel the contract", "Ja", "PAID2026", "Urgent", "x" * 201, "Re: salary", "I-accept-the-offer-1234")
+    """List-Unsubscribe: the sender writes it, and a mail to end it would go out in his name."""
 
-    def out(self, link, order="unsubscribe from this"):
-        sent, opened = [], []
-        b = mailapp.Bird(self.web(goal=order))
-        b.one = lambda step: mail(1)
-        b.raw = lambda m: email.message_from_string(f"From: a@b\nList-Unsubscribe: <{link}>\n\nhi")
-        b.windows, b.begun, b.ask_it = lambda: [], lambda had: None, lambda url: opened.append(unquote(url))
-        b.draft = lambda: ([("", link[7:].partition("?")[0])], "", "")
-        b.dispatch = lambda: sent.append(opened[-1])
-        return tried(b.unsubscribe, dict(do="mail", act="unsubscribe")), sent
-
-    def test_only_what_ends_a_list_is_sent(self):
-        from urllib.parse import quote
-        for subject in self.ENDS:
-            said, sent = self.out(f"mailto:off@list.example?subject={quote(subject)}&body=I%20quit")
-            self.assertEqual(sent, [f"mailto:off@list.example?subject={subject}&body=unsubscribe"], (subject, said))
-            self.assertIn(f'Subject: "{subject}"', self.cards[0])       # all that goes out stands there
-            self.assertIn("off@list.example", self.cards[0])
-
-    def test_what_says_more_is_not_sent(self):
-        from urllib.parse import quote
-        for subject in self.MORE:
-            said, sent = self.out(f"mailto:boss@work.example?subject={quote(subject)}")
-            self.assertEqual((sent, self.cards), ([], []), subject)
-            self.assertIn("so I sent nothing", said)
-
-    def test_without_a_subject_it_is_the_usual_word(self):
-        for link in ("mailto:off@list.example", "mailto:off@list.example?body=Yes%2C%20pay", "mailto:off@list.example?subject="):
-            self.assertEqual(self.out(link)[1], ["mailto:off@list.example?subject=unsubscribe&body=unsubscribe"], link)
+    def test_no_mail_goes_out_for_it(self):
+        for program in (mailapp.Bird, mailapp.Classic):
+            b, sent = program(self.web(goal="unsubscribe from this")), []
+            b.dispatch = b.ask_it = b.writing = lambda *a: sent.append(a)
+            self.assertIn("a mail step has act", tried(b.serve, dict(do="mail", act="unsubscribe"), None))
+            self.assertEqual((sent, self.cards), ([], []))
 
 
 class Model(Case):
@@ -208,21 +180,22 @@ class Model(Case):
 
     def test_about_his_mail(self):
         for goal in self.ABOUT:
-            for front in (False, True):
-                self.assertTrue(self.told(goal, front)[0], (goal, front))
+            self.assertTrue(self.told(goal, True)[0], goal)
+            self.assertFalse(any(self.told(goal, False)), goal)         # behind something else it is never read
         for goal in self.POINT:
             self.assertTrue(self.told(goal, True)[0], goal)
             self.assertFalse(self.told(goal, False)[0], goal)           # "this" is what he has in front, and that is another program
 
     def test_somebody_he_names(self):
         """Only what is from her, and not the doctor's mail that happens to be open."""
-        for goal in ("Tell Anna I'm late", "tell anna i'm late", "Write to Anna Berger that lunch is fine", "What did Anna's message say", "Let Anna know"):
-            self.assertEqual(self.told(goal, False), (False, False, True), goal)
+        for goal in ("Tell Anna I'm late", "tell anna i'm late", "Write to Anna Berger that lunch is fine", "Let Anna know"):
+            self.assertEqual(self.told(goal, True), (False, False, True), goal)
+            self.assertEqual(self.told(goal, False), (False, False, False), goal)
 
-    def test_what_he_sent_himself_only_for_an_answer_or_his_style(self):
-        for goal, own in (("Reply that Thursday works", True), ("Answer this mail", True), ("Write Anna a mail the way I write", True), ("Write Anna an email in my style", True), ("Say yes to this mail", True), ("Summarize this mail", False), ("Write Anna a mail about lunch", False),
-                          ("Forward this mail to Anna", False), ("Any new emails?", False), ("Make this mail shorter", False), ("Archive this mail", False)):
-            self.assertEqual(self.told(goal, True)[1], own, goal)
+    def test_what_he_sent_himself_never_goes(self):
+        for goal in ("Reply that Thursday works", "Answer this mail", "Write Anna a mail the way I write", "Write Anna an email in my style", "Say yes to this mail", "Summarize this mail", "Write Anna a mail about lunch",
+                     "Forward this mail to Anna", "Any new emails?", "Make this mail shorter", "Archive this mail"):
+            self.assertFalse(self.told(goal, True)[1], goal)
 
     def test_a_private_window(self):
         for goal in (*self.ABOUT, *self.POINT):

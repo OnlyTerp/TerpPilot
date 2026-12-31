@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32": import native; native.k.GetUserDefaultUILanguage = lambda: 0x409          # for lab/elsewhere.py: the language of Windows
 import office, pc, points, undo
-good, WHAT = [], set(sys.argv[1:]) or {"plain"}
+SEEDS = [int(a) for a in sys.argv[1:] if a.isdigit()]          # only these lists on a page
+good, WHAT = [], {a for a in sys.argv[1:] if not a.isdigit()} or {"plain"}
 WORDS = "milk eggs bread butter rice tea salt soup jam honey flour Öl Äpfel 苹果 oat-milk".split()
 
 
@@ -119,25 +120,51 @@ def his_own():
         return broken(me, step, W, write, begun), box[0]
     try:
         said, now = go(False, (cut, True)); check("he takes a line out before we wrote anything: it stays out, and nothing is said about it", (said, now) == ("refused", cut), (said, now))
-        said, now = go(True, (cut, True)); check("he takes a line out while we write: it stays out, and he is told to look", now == cut and "left as it is" in said, (said, now))
-        said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: the old text is back", (said, now) == ("His text is back as it was", old), (said, now))
-        said, now = go(True, ("bread\neg", True)); check("ours broke off halfway and he only scrolled: the old text is back, or he is told to look", now == old or "left as it is" in said, (said, now))
+        said, now = go(True, (cut, True)); check("he takes a line out while we write: it stays out, and he is told to look", now == cut and said == undo.Whole.LEFT, (said, now))
+        said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: nothing is written back, and he is told", (said, now) == (undo.Whole.LEFT, "bread\neg"), (said, now))
+        said, now = go(True, ("bread\neg", True)); check("ours broke off halfway and he used the window: nothing is touched, and he is told", now == "bread\neg" and said == undo.Whole.LEFT, (said, now))
     finally: undo.native.kind = kind
-    import pilot, small
+    no_keys()
+    import pilot
     class T(pilot.TerpPilot):
         def __init__(self): self.bars = types.SimpleNamespace(leaving=None, is_out=None)
     class Back:
         def __init__(self, *a): pass
-        def back(self): return "His text is back as it was"
+        def back(self): return undo_left
     def _act(self, *a, **k): raise self.e
-    real, undo.Whole, act, pilot.TerpPilot._act = undo.Whole, Back, pilot.TerpPilot._act, _act
+    undo_left = undo.Whole.LEFT; real, undo.Whole, act, pilot.TerpPilot._act = undo.Whole, Back, pilot.TerpPilot._act, _act
     try:
         for e in (pilot.Changed("The page changed", dict(do="set", id=7)), pilot.Stop("no"), pilot.His("admin"), pilot.UserInput("you typed")):
             t = T(); t.e = e
             try: t.act({}, None); got = None
             except pilot.Stop as x: got = x
-            check(f"{type(e).__name__} stays the same one, with its words and all it carries", got is e and str(got).endswith("His text is back as it was") and getattr(got, "step", {"id": 7})["id"] == 7, repr(got))
+            check(f"{type(e).__name__} stays the same one, with its words and all it carries", got is e and str(got).endswith(undo_left) and getattr(got, "step", {"id": 7})["id"] == 7, repr(got))
     finally: undo.Whole, pilot.TerpPilot._act = real, act
+
+
+def no_keys():
+    """In a page: after a break nothing is written back, whatever he does meanwhile, and what he hears is true."""
+    import ctypes
+    old, half, new = "milk\nbread\nsecret\neggs", "bread\neg", "bread\neggs\nmilk\nsecret"; bad, ends = [], {}
+    class Window:
+        app, title, url, fox, tap = "chrome.exe", "Notes", "https://notes.test/", False, None; at = dict(window_id=ctypes.windll.user32.GetDesktopWindow(), pid=1)
+        def __init__(self): self.text, self.did = old, []; self.rows = {1: dict(role="Edit", label="Note", id=1, web=True, value=old)}; self.key = self.chord = self.set = self.put = lambda *a: self.did.append(a)
+        def read(self): return self
+        def value_of(self, row): return self.text
+    keep = undo.native.kind, undo.full, undo.find, undo.letgo.pause; undo.native.kind, undo.full, undo.find = lambda h: "Chrome", lambda w, r: w.text, lambda w, r, i, u: (1, w.rows[1])
+    his = {"nothing": lambda t: t, "types": lambda t: t + " number 8826", "pastes": lambda t: "Completed draft\nInvoice paid on Monday", "cuts": lambda t: "bread", "takes it back": lambda t: old}
+    try:
+        for what, does in his.items():
+            for when in range(7):               # 0: before anybody looks, then in each pause
+                me = Me(); me.activity = types.SimpleNamespace(n=0, mark=lambda h: (me.activity.n, 0.0)); w = Window(); n, stands = [0], [half]
+                def act(): me.activity.n += 1; w.text = stands[0] = does(w.text)
+                def pause(s): n[0] += 1; n[0] == when and act()
+                undo.letgo.pause = pause
+                def write(): w.text = half; when or act(); raise RuntimeError("refused")
+                said = broken(me, dict(do="set", id=1, value=new), w, write); ends[said] = ends.get(said, 0) + 1
+                if w.did or w.text != stands[0] or said != ("refused" if w.text == old else undo.Whole.LEFT) or me.past.busy or me.halted: bad.append((what, when, said, w.text, w.did))
+    finally: undo.native.kind, undo.full, undo.find, undo.letgo.pause = keep
+    check("a box of a page: after a break nothing is written there, what he does stays, and what he hears is true", not bad and min(ends.values()) > 3 and len(ends) == 2, (bad[:3], ends))
 
 
 def writer():
@@ -219,14 +246,14 @@ def notepad():
                     put("\n".join(lines[:i + 1] + (x.old[i + 1:] if seed % 2 else [])))
             me.halted = seed % 5 == 1; said = broken(me, dict(do="set", id=1, value=new), W, write); now = get()
             right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
-            if now.rstrip("\n") != right.rstrip("\n") or me.halted != (seed % 5 == 1) or me.past.busy: worst.append((seed, said, now, right))
-        check(f"Notepad: 500 lists broken off after each line: {seen['new']} new, {seen['old']} old, never a mixture", not worst, worst[:2])
+            if now.rstrip("\n") != right.rstrip("\n") and said != undo.Whole.LEFT or now == old and said == undo.Whole.LEFT or me.halted != (seed % 5 == 1) or me.past.busy: worst.append((seed, said, now, right))
+        check(f"Notepad: 500 lists broken off after each line: {seen['new']} new, {seen['old']} broken off, never a mixture without a word about it", not worst, worst[:2])
         me.halted = False; put("b\na\nc"); W.read()
         def his(): put("a\nb and what he typed himself"); raise RuntimeError("he was typing")
-        said = broken(me, dict(do="set", id=1, value="a\nb\nc"), W, his); check("Notepad: he typed there meanwhile: his words stay, and he is told", "typed himself" in get() and "look at it" in said, (said, get()))
+        said = broken(me, dict(do="set", id=1, value="a\nb\nc"), W, his); check("Notepad: he typed there meanwhile: his words stay, and he is told", "typed himself" in get() and said == undo.Whole.LEFT, (said, get()))
         me.put = lambda *a: None; put("b\na\nc"); W.read()
         def half(): put("a\na\nc"); raise RuntimeError("broken")
-        said = broken(me, dict(do="set", id=1, value="a\nb\nc"), W, half); check("Notepad: it cannot be put back: he is told", "could not be put back" in said, said)
+        said = broken(me, dict(do="set", id=1, value="a\nb\nc"), W, half); check("Notepad: it cannot be put back: he is told", said == undo.Whole.LEFT, said)
     finally: p.kill()
 
 
@@ -245,17 +272,17 @@ def web():
             if left[0] < len(text): n, left[0] = left[0], None; n and real(self, text[:n], *a, **k); raise page.Stop("broken off on purpose")
             left[0] -= len(text); return real(self, text, *a, **k)
         page.Page.chars = chars; row = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
-        for name, box, count in (("Note", "document.querySelector('textarea')", 250), ("Editor", "document.querySelector('div')", 250)):
+        for name, box, count in (("Editor", "document.querySelector('div')", 250), ("Note", "document.querySelector('textarea')", 250)):
             show = lambda: tab.js(f"{box}.value??{box}.innerText").rstrip("\n"); worst, seen, began = [], {"old": 0, "new": 0}, time.perf_counter()
-            for seed in range(count):
+            for seed in SEEDS or range(count):
                 x = made(seed); old, new = "\n".join(x.old).strip("\n"), "\n".join(x.want).strip("\n")
                 if name == "Editor" and "\n\n" in old: old, new = old.replace("\n\n", "\n"), new.replace("\n\n", "\n")
                 tab.js(f"{box}.value!==undefined?{box}.value={json.dumps(old)}:{box}.innerText={json.dumps(old)}"); end = time.time() + 3
                 while undo.lines_of(undo.full(P, r := row(name))).strip("\n") != old and time.time() < end: time.sleep(.03)          # what a script puts into a page is told to other programs a moment later
                 left[0] = None if seed % 4 == 0 else seed * 7 % max(1, len(new))
                 said = broken(me, dict(do="set", id=r["id"], value=new), P, lambda: P.set(r, new)); left[0] = None; now = show(); right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
-                if now != right: worst.append((seed, said, now, right))
-            check(f"web, {name}: {count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} old, never a mixture ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
+                if now != right and said != undo.Whole.LEFT: worst.append((seed, said, now, right))
+            check(f"web, {name}: {len(SEEDS) or count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} broken off, never a mixture without a word about it ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
     finally:
         tab and tab.close(); h.close(); lc.stop()
 

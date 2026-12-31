@@ -364,11 +364,6 @@ class Thunderbird:
                 out[m.mail.casefold()] = Person(m.name, m.mail)
         return [p for key, p in out.items() if key not in me and not MACHINE.match(p.mail)]
 
-    def own(self, mail="", most=3):
-        """The last things he wrote, to this person if there are any: how he sounds."""
-        mine = [m for m in self.ask(lambda db: self.rows(db)) if m.mine and m.text.strip()]
-        return ([m for m in mine if mail and mail.casefold() in m.to.casefold()] or mine)[:most]
-
     # ---- the calendars
     def calendars(self):
         """The files with his appointments: the ones on this PC, and what it keeps of those on the net."""

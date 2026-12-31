@@ -4,12 +4,13 @@ Also classic Outlook, on a stand-in with the names of its documented object mode
     python lab/mailapp_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import datetime as dt, hashlib, shutil, sqlite3, sys, tempfile
+import datetime as dt, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import mailapp, mailstore, mailweb, mailwords, pilot
+import mailapp, mailstore, mailweb, pilot
+from outcome import Outcome
 from pc import Trouble
 good = bad = 0
 NOW = dt.datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
@@ -76,7 +77,6 @@ def bird():
     check("he said Anna and the brain chose one: he is asked", "Anna Berger" in str(who("write Anna that the contract is signed", "Anna Bergmann")) and "Ask him which" in who("write Anna that the contract is signed", "Anna Bergmann"), who("write Anna that the contract is signed", "Anna Bergmann"))
     check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
-    check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     web = Fake(of=mailweb.Mailweb.of, terppilot=Fake(goal="find the mail from Anna"), host=Fake())
     bird = mailapp.Bird(web)
     bird.files_ = b
@@ -190,7 +190,7 @@ def outlook():
     def approve(what, item="", many=()): asked.append(f"{what} | {item} | {' / '.join(many)}"); return yes[0](what) if callable(yes[0]) else yes[0]
     job = Fake(check=lambda: None, waited=0, report="", window=None); system = Fake(files=Fake(where=lambda n: [folder / n]), found=[], fresh=0)
     host = Fake(terppilot=job, approve=approve, system=system, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}); real = mailapp.undo.note; mailapp.undo.note = mailweb.undo.note = lambda *a, **k: None
-    web = mailapp.Mailweb(host); web.app.outlook.app = lambda: app; web.app.bird.there = lambda: False; w = Fake(app="OUTLOOK.EXE", at=dict(window_id=1))
+    web = mailweb.Mailweb(host); web.app.outlook.app = lambda: app; web.app.bird.there = lambda: False; w = Fake(app="OUTLOOK.EXE", at=dict(window_id=1))
     do = lambda **k: says(web.serve, dict(k, do="mail"), w)
     got = do(act="find", **{"from": "Lena", "words": "invoice"}); check("Outlook: the invoice is found and opened", world.shown[-1:] == ["Invoice 2026-118"] and "Lena Hofmann" in got, got)
     world.chosen.append(inbox[0])
@@ -217,20 +217,20 @@ def outlook():
 
 
 def times():
-    now = dt.datetime(2026, 12, 30, 10, 0); a, b = now.replace(hour=15), now.replace(hour=16); at = lambda t: says(mailwords.moved, t, a, b, now)
+    now = dt.datetime(2026, 12, 30, 10, 0); a, b = now.replace(hour=15), now.replace(hour=16); at = lambda t: says(mailweb.moved, t, a, b, now)
     for said, start, long in (("tomorrow", "2026-12-31 15:00", 60), ("at 4", "2026-12-30 16:00", 60), ("4 pm", "2026-12-30 16:00", 60), ("friday at 11", "2027-01-01 11:00", 60), ("tomorrow at 9:30", "2026-12-31 09:30", 60), ("an hour later", "2026-12-30 16:00", 60) if False else ("one hour later", "2026-12-30 16:00", 60),
                               ("half an hour earlier", "2026-12-30 14:30", 60), ("next week", "2027-01-06 15:00", 60), ("tomorrow from 2 to 4 pm", "2026-12-31 14:00", 120), ("2027-01-05 10:30", "2027-01-05 10:30", 60), ("friday", "2027-01-01 15:00", 60)):
         got = at(said); check(f"moved {said}", not isinstance(got, str) and f"{got[0]:%Y-%m-%d %H:%M}" == start and (got[1] - got[0]).seconds == long * 60, got)
     chips = {"3pm to 4pm, Budget review, Robin Vale, Accepted, Location: Room 4, December 30, 2026": (a, b), "11:30am to 1pm, Lunch, Robin Vale, No location, December 30, 2026": (now.replace(hour=11, minute=30), now.replace(hour=13)), "Budget review, 3:00 PM to 4:00 PM, Wednesday, December 30, 2026, Room 4, By Robin Vale, Busy": (a, b), "Create": None, "Today, Wednesday, December 30": None}
     for label, want in chips.items():
-        got = mailwords.entry(label); check(f"calendar page: {label[:40]}", got is None and want is None or got and got[1:] == want and (got[0].startswith(("Budget review", "Lunch"))), got)
+        got = mailweb.entry(label); check(f"calendar page: {label[:40]}", got is None and want is None or got and got[1:] == want and (got[0].startswith(("Budget review", "Lunch"))), got)
     some = [("x", "Stand-up", now.replace(hour=9), now.replace(hour=9, minute=15)), ("y", "Budget review", a, b), ("z", "Budget talk", a + dt.timedelta(1), b + dt.timedelta(1))]
-    one = lambda **k: says(mailwords.which, some, k, now)
+    one = lambda **k: says(mailweb.which, some, k, now)
     check("the 3 o'clock is today's", one(at="3 o'clock")[0] == "y", one(at="3 o'clock")); check("a name that fits two is asked about", "several entries fit" in one(title="budget"), one(title="budget")); check("nothing at that time is not the nearest one", "no such entry" in one(at="4 pm"), one(at="4 pm"))
 
 
 def said():
-    m = mailapp.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
+    m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
     for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": None, "unsubscribe from Nike": None,
                        "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
@@ -265,13 +265,14 @@ def orders():
         brain = Script(lambda _: [dict(do="ask", say="Which one first?")])
         p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
         h = p.host = host.Host(Fake(terppilot=p, desktop=desktop, hands=p.hands, data=SCRATCH, state="live", push=lambda **k: None, log=lambda *a, **k: None))
-        web = h.addons["mailweb"] = mailapp.Mailweb(h)
+        web = h.addons["mailweb"] = mailweb.Mailweb(h)
         web.app.bird.there = lambda: True
         web.fits = lambda goal: ""
         acts = []
         def serve(step, window):
             acts.append(step.get("act", step["do"]))
             p.told.append("Read back the change")
+            return Outcome("done", "Read back the change", "read back")
         p.serve = serve
         p.later = lambda hit, page, desktop, end, *a: acts.append(hit.kind) or end("done", hit.name, quick=True)
         window.did.clear()
@@ -296,7 +297,7 @@ def orders():
         brain = Script(lambda _: next(replies, [dict(do="fail", say="Unexpected turn")]))
         p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
         h = p.host = host.Host(Fake(terppilot=p, desktop=desktop, hands=p.hands, data=SCRATCH, state="live", push=lambda **k: None, log=lambda *a, **k: None))
-        web = h.addons["mailweb"] = mailweb.Mailweb(h) if browser else mailapp.Mailweb(h)
+        web = h.addons["mailweb"] = mailweb.Mailweb(h)
         h.addons["teamchat"] = teamchat.Teamchat(h)
         web.fits = h.addons["teamchat"].fits = lambda goal: ""
         web.quick = h.addons["teamchat"].quick = lambda *a: None
@@ -312,6 +313,7 @@ def orders():
             (web.serve if not browser and step["do"] in ("mail", "event") else receipt)(step, page)
             p.steps.append(dict(step, ms=1))
             p.served += 1
+            return Outcome("done", p.report, "read back")
         p.serve = serve
         window.did.clear()
         result = p.run(goal, window, desktop=desktop)
@@ -346,7 +348,7 @@ def one_box(box, given=True):
     host = Fake(terppilot=me, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None))
     web = Fake(host=host, terppilot=me, senders=lambda s: [s["from"]] if s.get("from") else [], of=lambda s: (s.get("from", ""), ""), says=lambda t: t, ask=lambda what, item="", lines=(): (asked.append((what, list(lines))), at.then(at)))
     b = mailapp.Bird(web); b.files_ = Fake(there=lambda: True, mails=lambda who="": [m for m in box if not who or who in (m.mail, m.name)], people=lambda: [])
-    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None
+    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None; b.tabs = lambda: iter([b.main()])
     line = lambda m: f"{m.name} <{m.mail}>, {m.subject}, {m.at:%H:%M}"
     b.rows = lambda tab: [mailapp.re.match(r"(.*?)(?: <(.+?)>)?, (.*)", line(m)) for m in at.lies] if len(at.lies) > 1 else []
     b.head = lambda tab: (at.lies[0].name, at.lies[0].mail, at.lies[0].subject, f"{at.lies[0].at:%H:%M}") if len(at.lies) == 1 else None
@@ -396,20 +398,24 @@ def same():
 
 
 def pages():
-    """On a page of his mail or his calendar everything is done by mailweb.py, which is that of 0.5.3.1 to the letter. No step that came with the programs reaches a page."""
-    data = Path(mailweb.__file__).read_bytes().replace(b"\r\n", b"\n"); check("mailweb.py is the file of 0.5.3.1", hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == "ebbf53a43ee655d1ef393b5e91fdb377b7b132b4")
+    """On a page of his mail or his calendar everything is done by the page side of mailweb.py. No step that came with the programs reaches a page."""
     real = mailweb.page.address
     for url in ("https://mail.google.com/mail/u/0/#inbox/x", "https://outlook.live.com/mail/0/inbox", "https://calendar.google.com/calendar/u/0/r/week"):
         mailweb.page.address = lambda hwnd: url
         try:
-            def touched(*a, **k): raise AssertionError("pressed")
-            w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, steady=touched); w.read = lambda: w
-            m = mailapp.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", approve=touched)); m.app = Fake(of=lambda w: None, hints=lambda goal: "PROGRAM")
+            def touched(*a, **k): raise Trouble("this was for the page")
+            w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, chord=touched, visit=touched, find=lambda *a: None, doc=None); w.read = w.steady = lambda: w
+            host = Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", order="", said="", addons={}, approve=touched, system=Fake(files=Fake(where=lambda n: [SCRATCH], places=dict(downloads=[SCRATCH]))), desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9)], shy=lambda h: False))
+            m = mailweb.Mailweb(host); program = Fake(EXE={"thunderbird.exe"}, there=lambda: True, private=lambda: False, serve=lambda *a: "PROGRAM", move=lambda *a: "PROGRAM", send=lambda *a: "PROGRAM", reply=lambda *a: "PROGRAM", draft_now=lambda: None)
+            m.app.bird, m.app.outlook = program, Fake(EXE={"outlook.exe"}, there=lambda: False)
             for act in ("send", "write", "forward", "redo", "archive", "files", "unread"):
-                got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} is no step there", "PROGRAM" not in str(got) and ("a mail step has act" in str(got) or "no Gmail or Outlook mail page" in str(got)), got)
-            got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w); check(f"{url[8:22]}: no entry is moved, and none is made of that", "no step for that on a page" in str(got), got)
-            check(f"{url[8:22]}: the planner hears only of what mailweb.py has", m.fits("Move the budget meeting to 5 and send it to Tom") == mailweb.Mailweb.fits(m, "Move the budget meeting to 5 and send it to Tom") and m.seen(w) == mailweb.Mailweb.seen(m, w) and '"send"' not in m.seen(w))
-            for said in ("send it", "archive this", "save the attachments to invoices", "mark this unread"): check(f"{url[8:22]}: {said!r} is left to the brain", m.quick(said, w) is None, m.quick(said, w))
+                got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} is for the page alone and reaches no program", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got)
+            m.terppilot.goal = "Move the budget meeting to 5"
+            with patch("dayplan.serve", touched): got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w)
+            check(f"{url[8:22]}: no entry is moved in a program, and none is made of that", "PROGRAM" not in str(got) and str(got).startswith("NO: "), got); m.terppilot.goal = ""
+            check(f"{url[8:22]}: the planner hears nothing of a program", "Thunderbird" not in m.fits("Move the budget meeting to 5 and send it to Tom"), m.fits("Move the budget meeting to 5 and send it to Tom"))
+            for said in ("send it", "archive this", "save the attachments to invoices", "mark this unread"):
+                step = m.quick(said, w); got = says(m.serve, dict(step), w) if step else "NO: "; check(f"{url[8:22]}: {said!r} is for the page or the brain, never for a program", "PROGRAM" not in str(got) and str(got).startswith("NO: "), (step, got))
         finally: mailweb.page.address = real
     for app, tap in (("chrome.exe", 1), ("firefox.exe", None)):
         mailweb.page.address = lambda hwnd: ""
@@ -418,7 +424,7 @@ def pages():
     bird = Fake(EXE={"thunderbird.exe"}, there=lambda: True); classic = Fake(EXE={"outlook.exe"}, there=lambda: True)
     def meant(said, url="", app="notepad.exe", open_=("thunderbird.exe", "outlook.exe")):
         """Which program a step with these words is for, with that in front."""
-        w = Fake(app=app, url=url, at=dict(window_id=2), **(dict(tap=1) if url or app == "chrome.exe" else {})); web = mailapp.Mailweb(Fake(terppilot=Fake(goal=said, spoken=said, window=w), desktop=Fake(windows=lambda: [dict(app_name=x) for x in open_])))
+        w = Fake(app=app, url=url, at=dict(window_id=2), **(dict(tap=1) if url or app == "chrome.exe" else {})); web = mailweb.Mailweb(Fake(terppilot=Fake(goal=said, spoken=said, window=w), desktop=Fake(windows=lambda: [dict(app_name=x) for x in open_])))
         web.app.bird, web.app.outlook = bird, classic; got = web.app.of(w); return "bird" if got is bird else "outlook" if got is classic else got
     gmail, live = "https://mail.google.com/mail/u/0/#inbox", "https://outlook.live.com/mail/0/inbox"
     for said, where, want in (("reply that Friday works", dict(url=gmail), None), ("reply that Friday works", dict(app="chrome.exe"), None), ("reply that Friday works", dict(url="https://example.com/a"), None), ("reply that Friday works", {}, None), ("what needs an answer today", dict(app="explorer.exe"), None),
@@ -433,7 +439,7 @@ def hints():
     def ask(goal, front, private=False, open_=theirs):
         window = Fake(app="thunderbird.exe" if front else "notepad.exe", at=dict(window_id=9 if front else 5, pid=2), url="", title="x")
         me = Fake(goal=goal, check=lambda: None, window=window, guest=None); host = Fake(terppilot=me, said=goal, desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9, pid=2, title="Inbox")], shy=lambda h: private), addons={})
-        w = mailapp.Mailweb(host); b = w.app.bird; b.files_ = Fake(there=lambda: True, mails=lambda who="": [theirs, mine], people=lambda: [mailstore.Person("Dr Weber", "doc@clinic.example")]); b.open_mail = lambda: open_; b.draft_now = lambda: None; b.calendar_shows = lambda: False
+        w = mailweb.Mailweb(host); b = w.app.bird; b.files_ = Fake(there=lambda: True, mails=lambda who="": [theirs, mine], people=lambda: [mailstore.Person("Dr Weber", "doc@clinic.example")]); b.open_mail = lambda: open_; b.draft_now = lambda: None; b.calendar_shows = lambda: False
         return w.fits(goal)
     none = ["Tell me a joke", "Let me hear some jazz", "Write a haiku about snow", "Answer in French: what is a boiler?", "Make the title bold", "How do I let water out of the boiler?", "Send the coin to the left", "What's the weather?", "What time is it?", "Is it raining?", "What's new in Python 3.14?", "Why is sleep important?", "What is the most important river in Africa?",
             "Let the timer run for ten minutes", "Write a poem that rhymes", "Attach the camera to the player", "What's the outlook for tomorrow?", "Play some music", "Draft a plan for a birthday party", "Forward the video ten seconds", "Tell me the time in Tokyo", "How does it work when water freezes?", "Send the elf north"]
@@ -447,6 +453,7 @@ def hints():
     for goal, front in (("Reply that Thursday works", True), ("What does this mean?", True), ("Tell him I will be there", True), ("Sum this up", True), ("What needs an answer today?", True), ("What did the email from Weber say?", True), ("Shorter", True), ("Anything urgent?", True), ("What does he want?", True), ("Forward this to Tom", True), ("What's new in my inbox?", True)):
         got = ask(goal, front); check(f"what he points at is there{'' if front else ', his mail behind'}: {goal}", "biopsy" in got and "since May" not in got, got[-300:])
         got = ask(goal, front, private=True); check(f"kept private, only the steps: {goal}", "biopsy" not in got and '"do":"mail"' in got, got[-300:])
+    for goal in ("Who is still waiting for an answer from me?", "Who has not answered me yet?"): got = ask(goal, True, private=True); check(f"kept private, nothing counted out of it either: {goal}", "Counted from his mail" not in got and "biopsy" not in got and "since May" not in got, got[-300:])
     check("what he wrote himself is never in it", not any("since May" in ask(g, True, open_=mine) for g in ("Forward this to Tom", "Shorter", "What does this say?", "Read my mail")))
 
 
