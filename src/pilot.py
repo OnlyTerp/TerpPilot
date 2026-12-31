@@ -7156,7 +7156,7 @@ class TerpPilot:
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not (local_only != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
-                            and not (step.get("do") == "sys" and step.get("act") in ("find", "file"))
+                            and not (step.get("do") == "sys" and step.get("act") in ("find", "file", "recent"))
                             and not (step.get("do") in ("cells", "doc", "write", "pick") or step.get("do") in ACTIONS and self.host and door.ask(self.host, "office", "fits", self.window))):       # the file that was found is opened and worked in: none of that asks the web
                         if local_only != "app" and "at home" not in self.warned:
                             self.warned.add("at home")
@@ -7816,6 +7816,8 @@ class TerpPilot:
                                 return final
                             return finish("unverified", str(e))
                         self.stuck = None
+                        if recovery and step["do"] == "sys" and step.get("act") in ("find", "recent"):
+                            recovery.listed()
                         if way := skills if step["do"] == "skill" and not step.get("act") else getattr(self.host and self.host.owner(step["do"]), "recipe", None):         # that only opened a text to go by, so nothing is done yet
                             self.steps.pop()
                             self.served -= 1
@@ -8237,6 +8239,11 @@ class TerpPilot:
                         kind, ending = "think", dict(do="think", needs="web")
                     elif kind == "answer":      # it was out looking already
                         return finish("unverified", nowfacts.unknown(goal))
+            if kind in ("done", "answer") and not trouble and not (game or mode) and (gap := self.undated(goal, ending.get("say"))):
+                if "dates" in nudged or calls >= turns:
+                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest.")
+                nudged.add("dates")
+                trouble, kind, fault = gap, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
@@ -8866,6 +8873,10 @@ class TerpPilot:
             if across.calendar_saved(goal, self):
                 return ""
         return owed or (door.ask(self.host, "office", "owes", goal, list(self.steps), self.window, wait=3, other="", broke="", right=door.text) if any(s.get("do") == "doc" for s in self.steps) else "")
+
+    def undated(self, goal, say):
+        """Why it cannot know which files are the newest, although it says so."""
+        return "" if self.guest or not self.host else door.ask(self.host, "system", "undated", goal, str(say or ""), list(self.steps), wait=8, other="", broke="", right=door.text)
 
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""

@@ -263,6 +263,72 @@ def folder_jobs():
             system.until(lambda: not native.u.IsWindow(h), 5, .1)
 
 
+def by_name(h):
+    import carry
+    import pythoncom
+    pythoncom.CoInitialize()
+    try:
+        carry.tab(h).Document.SortColumns = "prop:System.ItemNameDisplay;"
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def newest_files():
+    """The planner's read-only newest-files step really sorts the visible Explorer view and changes no file."""
+    import carry
+    with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+        root = Path(os.path.realpath(d))
+        now = time.time()
+        for name, hours in (("alpha.txt", 9), ("zeta.txt", 0), ("mango.txt", 1), ("beta.txt", 7), ("gamma.txt", 4), ("omega.txt", 2)):
+            p = root / name
+            p.write_text(name + "\n")
+            os.utime(p, (now - hours * 3600, now - hours * 3600))
+        for name, hours in (("dir-new", .5), ("dir-old", 8)):
+            p = root / name
+            p.mkdir()
+            os.utime(p, (now - hours * 3600, now - hours * 3600))
+        before = {p.name: b"<dir>" if p.is_dir() else p.read_bytes() for p in root.iterdir()}
+        host = Fake(hands=None, approve=lambda *a, **k: False)
+        s = system.System(host, clip=Fake(), sound=Fake(), power=Fake(), display=Fake(), where={"documents": [root]})
+        h = 0
+        try:
+            answer = s.serve(dict(do="sys", act="recent", **{"in": str(root)}, n=4), None)
+            mine = [x for x, p, _ in windows() if os.path.normcase(p) == os.path.normcase(str(root))]
+            check("newest files: one folder window", len(mine) == 1, windows())
+            if not mine:
+                return
+            h = mine[0]
+            state = carry.view(h, 8)
+            want = ["zeta", "mango", "omega", "gamma", "beta", "alpha", "dir-new", "dir-old"]
+            check("newest files: visible view is date-sorted",
+                  str(state.get("sort", "")).casefold().startswith("prop:-system.datemodified;")
+                  and [x.get("name") for x in state.get("items", [])] == want
+                  and state.get("visible") == want, state)
+            check("newest files: answer names the top files", all(x in answer for x in ("zeta.txt", "mango.txt", "omega.txt", "gamma.txt")), answer)
+            check("newest files: no file was created, renamed or changed", {p.name: b"<dir>" if p.is_dir() else p.read_bytes() for p in root.iterdir()} == before)
+            window = Fake(at=dict(window_id=h), app="explorer.exe")
+            again = s.serve(dict(do="sys", act="recent", **{"in": "this"}, n=2), window)
+            check("newest files: this folder uses the open window", "zeta.txt" in again and "mango.txt" in again, again)
+            check("newest files: the first one of them is what \"open it\" means", s.found[:1] == [str(root / "zeta.txt")], s.found)
+            system.until(lambda: s.files.ready[str(root)].is_set(), 5, .1)
+            had = windows()
+            told = s.serve(dict(do="sys", act="recent", n=5), window)
+            check("newest files: of all folders, told by their dates, and no window for it", [Path(p).name for p in s.found[:3]] == ["zeta.txt", "mango.txt", "omega.txt"] and "all of them together" in told and windows() == had, told)
+            t = threading.Thread(target=by_name, args=(h,))
+            t.start()
+            t.join(10)
+            host.terppilot = Fake(goal="what did I just save here", halted=False, steps=[])
+            say = "You just saved alpha.txt and beta.txt."
+            check("newest files: names in the order of the alphabet are no answer", system.until(lambda: s.undated("what did I just save here", say, []), 3, .1))
+            carry.sort_newest(h)
+            check("newest files: sorted by date they are", system.until(lambda: not s.undated("what did I just save here", say, []), 3, .1))
+        finally:
+            if h:
+                native.u.PostMessageW(h, 0x10, 0, 0)
+                system.until(lambda: not native.u.IsWindow(h), 5, .1)
+
+
+newest_files()
 folder_jobs()
 print("all good" if not bad else f"{bad} failed")
 os._exit(bool(bad))
