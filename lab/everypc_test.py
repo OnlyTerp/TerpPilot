@@ -301,6 +301,7 @@ def dragged_back(change):
         assert step["book"] == one["id"] and one["did"] == rows
         if change == "legacy":
             assert "move_ids" not in one
+            del one["marks"]                    # nor had they these
         elif change == "bin parent":
             assert s.returned(one) == ([], [], 1) and one["did"] == rows[:1] and not restored
             parents[archive] = b"reused"
@@ -1349,7 +1350,7 @@ def local_filenames():
         def first(piece, *args):
             pieces.append(piece)
             if piece == "Open Notepad":
-                return dict(status="done", quick=True)
+                return dict(status="done", say="Opened Notepad.", quick=True)
             assert piece.startswith("search ")
             return run_piece(piece, *args)
         with patch.object(job, "reflex", first):

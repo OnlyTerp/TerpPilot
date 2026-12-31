@@ -1683,7 +1683,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             return None
         if WHATS.match(text):                   # with the mouse on a control. "What is this" alone can be about anything
             return dict(do="guide", what=True) if CONTROL.search(text) and self.over_window(window) else None
-        if ADRIFT.match(text):
+        if ADRIFT.match(text) and not (hasattr(window, "tap") and text.casefold().rstrip(" ?.!").endswith("where am i")):       # on a page headings.py tells him where he is in it
             return dict(do="guide", lost=True)
         if (m := next((m for x in SLOW if (m := x.match(text))), None)) and not SHOW.match(text):         # "walk me through it step by step": he does it himself
             goal = SHOW.sub(r"\1", m["goal"])

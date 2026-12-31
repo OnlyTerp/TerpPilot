@@ -1566,20 +1566,30 @@ def alone():
     (slot / 'version').write_text('0.5.2', encoding='ascii')
 
 
+@persistent
+def loaded(*args):
+    clear_file()
+    timers = bpy.app.timers
+    if not timers.is_registered(tick):
+        timers.register(tick, persistent=True)
+    # A startup .blend can load before the one-shot callback runs. Only
+    # after registration may we switch off a previous helper and signal ready.
+    if not timers.is_registered(alone) and not (slot / 'version').exists():
+        timers.register(alone, persistent=True)
+
+
 def register():
     global slot
     slot = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(os.getpid())
     slot.mkdir(parents=True, exist_ok=True)
     (slot / 'version').unlink(missing_ok=True)
-    clear_file()
     bpy.utils.register_class(VoiceEdit)
     bpy.app.handlers.depsgraph_update_post.append(changed)
     for hooks in (bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
         hooks.append(forget)
-    for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
-        hooks.append(clear_file)
-    bpy.app.timers.register(tick, persistent=True)
-    bpy.app.timers.register(alone)            # nothing can be switched off while this one is being switched on
+    bpy.app.handlers.load_pre.append(clear_file)
+    bpy.app.handlers.load_post.append(loaded)
+    loaded()
 
 
 def unregister():
@@ -1589,8 +1599,8 @@ def unregister():
             bpy.app.timers.unregister(job)
     for hooks in (bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
         hooks.remove(forget)
-    for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
-        hooks.remove(clear_file)
+    bpy.app.handlers.load_pre.remove(clear_file)
+    bpy.app.handlers.load_post.remove(loaded)
     bpy.app.handlers.depsgraph_update_post.remove(changed)
     bpy.utils.unregister_class(VoiceEdit)
     clear_file()

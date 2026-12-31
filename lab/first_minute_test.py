@@ -1,5 +1,5 @@
 """Somebody who has just installed it: what works before a sign-in, a key or any choice, and what one click in the setup decides. No model, no window, no sound, no internet.
-    python lab/first_minute_test.py [part ...]        parts: nothing setup key gets starts connect bar tips"""
+    python lab/first_minute_test.py [part ...]        parts: nothing setup key gets signing starts connect bar tips"""
 import json, os, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -88,6 +88,20 @@ def gets():
         check("a yes runs the maker's own installer, from a file he can read", len(ran) == 1 and str(file) in ran[0] and file.read_bytes() == b"# theirs" and web.call_args[0][0].full_url == accounts.OFFICIAL["chatgpt"], ran)
 
 
+def signing():
+    """The page to sign in on comes out from behind his other windows, and nothing else does."""
+    import native, psutil
+    rows, lifted, names = [(1, 10, "Welcome back - OpenAI - Edge"), (2, 10, "Shop - Edge")], [], {10: "msedge.exe", 11: "notepad.exe"}
+    with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "uncover", side_effect=lambda h: lifted.append(h) or True), patch.object(psutil, "Process", side_effect=lambda pid: Fake(name=lambda: names[pid])):
+        look = accounts.forward("chatgpt"); check("a page that was open before and no new one: nothing is moved", not look() and not lifted, lifted)
+        rows.extend([(3, 11, "OpenAI notes - Notepad"), (4, 10, "News - Edge"), (5, 10, "Willkommen - OpenAI - Edge")]); check("the new page of that service in a browser comes forward, not a note with its name", look() and lifted == [5], lifted)
+        rows.append((6, 10, "OpenAI again - Edge")); check("  once: what he does then is his", not look() and lifted == [5], lifted)
+        look = accounts.forward("claude", -1); rows.append((7, 10, "Sign in - Claude - Edge")); check("  nor long after his click", not look() and lifted == [5], lifted)
+    with patch.object(accounts, "program", side_effect=lambda who: who + ".exe"), patch.object(accounts.subprocess, "Popen") as ran:
+        accounts.start("chatgpt"); accounts.start("claude"); (_, a), (_, b) = ran.call_args_list
+        check("Codex only shows an address: its window waits in the taskbar. Claude Code may want a code: that one stays open", a["startupinfo"].wShowWindow == 7 and b["startupinfo"] is None, (a, b))
+
+
 def fresh(**k):
     sv = off.server(**k); return sv, sv.session, [m["t"] for m in seen]
 
@@ -123,13 +137,20 @@ def connect():
 def tips():
     import hello
     host = lambda limited: Fake(s=Fake(limited=limited), live=False, data=Path(tempfile.mkdtemp()), addons=dict.fromkeys(("draw", "workers", "system", "guide", "agents", "habits")), push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None, front=None))
-    for level, limited, want in ((0, None, "open Notepad"), (0, 1, "open Notepad"), (1, 1, "let me practise")):
-        h = host(limited); H = hello.Hello(h); H.begin(lambda: level, None); H.closed.set(); check(f"to try first, step {level + 1}: {want}", H.tip(None) == want, H.tip(None))
+    for level, limited, want in ((0, None, "open Notepad"), (0, 1, "open Notepad"), (1, None, "make me a small game"), (1, 1, "make me a small game")):
+        h = host(limited); H = hello.Hello(h); H.begin(lambda: level, None); H.closed.set(); H.engine = False; check(f"to try first, step {level + 1}: {want}", H.tip(None) == want, H.tip(None))
+    H.engine = True; check("with Godot on this PC it is a game for that", H.tip(None) == "make me a small Godot game", H.tip(None)); H.noted("Make me a small Godot game.", dict(status="fail")); check("  one that did not work is offered again", H.tip(None) == "make me a small Godot game")
+    H.noted("Make me a small Godot game.", dict(status="done")); H.level = lambda: 2; check("  done once, practice is next, and the game is not offered again", H.tip(None) == "let me practise" and "game" in H.told_, H.tip(None))
+    h = host(1); h.live, h.s.active, h.s.ears = True, "Open notes.", Fake(level=.02); H = hello.Hello(h); H.level = lambda: 0; needs = dict(status="error", say="That needs something that thinks for me. Click Connect.")
+    quiet = H.helped(needs)["say"]; check("a quiet microphone and half a word: he hears what was understood and what helps, not that he needs an account", "I heard \u201cOpen notes\u201d" in quiet and "closer to the microphone" in quiet and "Connect" not in quiet, quiet)
+    h.s.ears.level = .1; loud = H.helped(needs)["say"]; check("  understood well: what was heard, and the usual answer whole behind it", loud.startswith("I heard \u201cOpen notes\u201d.") and loud.endswith(needs["say"]), loud)
+    h.live = False; check("  typed: nothing was heard", "I heard" not in H.helped(needs)["say"]); h.live = True; h.s.limited = None; check("  with a model that is not said", "I heard" not in H.helped(needs)["say"])
+    h.s.limited = 1; h.s.active = "write me a long poem about the sea and send it"; check("  a real longer request is one", "I heard" not in H.helped(needs)["say"])
     H = hello.Hello(host(1)); some = H.three(None) + H.anywhere() + H.ideas(None); check("without a model nothing is suggested that needs one", all(hello.short(x) or x == hello.BROWSER for x in some), some)
 
 
 if __name__ == "__main__":
-    want = sys.argv[1:] or ["nothing", "setup", "key", "gets", "tips", "starts", "connect"]; left = []
+    want = sys.argv[1:] or ["nothing", "setup", "key", "gets", "signing", "tips", "starts", "connect"]; left = []
     for name in want:
         print("==", name, flush=True)
         try: globals()[name]()

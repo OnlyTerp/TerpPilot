@@ -152,7 +152,7 @@ def light_in_button():
 
     class Pilot(Fake):
         act, on_page, person_working = engine.TerpPilot.act, engine.TerpPilot.on_page, engine.TerpPilot.person_working
-        near_site, moving = lambda *a: "", ()
+        near_site, moving, goal = lambda *a: "", (), ""
 
     def attempt(change, kind=50000, legacy_role=43):
         image = np.zeros((80, 320, 3), np.uint8)

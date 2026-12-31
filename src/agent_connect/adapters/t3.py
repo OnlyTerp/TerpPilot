@@ -74,7 +74,7 @@ class T3Adapter(Adapter):
     verbs = ("ls", "read", "status", "send", "ask", "watch", "new")
 
     def __init__(self, home: Optional[str] = None):
-        self._home = home or _home()
+        self._home = _home() if home is None else home
         self.can_read: Optional[Callable[[dict], bool]] = None
         self._lock = threading.Lock()
         self._denied = False
