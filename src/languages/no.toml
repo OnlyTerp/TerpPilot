@@ -1074,6 +1074,9 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Take a step out of {}" = "Ta et trinn ut av {}"
 
 [no.about]
+"I could not read all receivers" = "Jeg kunne ikke lese alle mottakerne"
+"Look at the picture before you say yes" = "Se på bildet før du sier ja"
+"I can read {}" = "Jeg kan lese {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopier den lagrede scenen med de samme eksterne ressursene, og åpne kopien"
@@ -1152,6 +1155,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "If {} does not come up, {} comes back" = "Hvis {} ikke starter, kommer {} tilbake"
 
 [no.gaps]
+"everyone in the picture" = "alle på bildet"
 "your whole screen, with everything that comes up on it" = "hele skjermen din, med alt som dukker opp på den"
 "for {}" = "etter {}"
 "and keep the last minute" = "og beholde det siste minuttet"

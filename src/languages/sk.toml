@@ -1109,6 +1109,9 @@ blank = "medzera"
 "Take a step out of {}" = "Odobrať krok z {}"
 
 [sk.about]
+"I could not read all receivers" = "Nepodarilo sa mi prečítať všetkých príjemcov"
+"Look at the picture before you say yes" = "Pozri si obrázok, skôr než povieš áno"
+"I can read {}" = "Prečítam {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Uložiť tento vstupný skript do projektu a pripojiť ho len k novému modelu:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Uložiť tento vstupný skript do projektu a pripojiť ho len k novému modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Skopírovať uloženú scénu s rovnakými externými zdrojmi a kópiu otvoriť"
@@ -1187,6 +1190,7 @@ blank = "medzera"
 "If {} does not come up, {} comes back" = "Ak sa {} nespustí, vráti sa {}"
 
 [sk.gaps]
+"everyone in the picture" = "všetci na obrázku"
 "your whole screen, with everything that comes up on it" = "celú tvoju obrazovku so všetkým, čo sa na nej objaví"
 "for {}" = "so sledovaním výrazu {}"
 "and keep the last minute" = "a uchovávať poslednú minútu"

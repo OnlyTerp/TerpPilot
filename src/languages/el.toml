@@ -1123,6 +1123,9 @@ blank = "κενό"
 "Take a step out of {}" = "Αφαίρεση ενός βήματος από {}"
 
 [el.about]
+"I could not read all receivers" = "Δεν μπόρεσα να διαβάσω όλους τους παραλήπτες"
+"Look at the picture before you say yes" = "Κοίτα την εικόνα πριν πεις ναι"
+"I can read {}" = "Μπορώ να διαβάσω {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Αποθήκευση αυτού του σεναρίου εισόδου στο έργο και σύνδεση μόνο με το νέο μοντέλο:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Αποθήκευση αυτού του σεναρίου εισόδου στο έργο και σύνδεση μόνο με το νέο μοντέλο"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Αντιγραφή της αποθηκευμένης σκηνής με τους ίδιους εξωτερικούς πόρους και άνοιγμα του αντιγράφου"
@@ -1201,6 +1204,7 @@ blank = "κενό"
 "If {} does not come up, {} comes back" = "Αν η {} δεν ξεκινήσει, επιστρέφει η {}"
 
 [el.gaps]
+"everyone in the picture" = "όλους στην εικόνα"
 "your whole screen, with everything that comes up on it" = "ολόκληρη η οθόνη σου, με ό,τι εμφανίζεται σε αυτήν"
 "for {}" = "για {}"
 "and keep the last minute" = "και να κρατιέται το τελευταίο λεπτό"

@@ -1067,6 +1067,9 @@ blank = "lucka"
 "Take a step out of {}" = "Ta bort ett steg ur {}"
 
 [sv.about]
+"I could not read all receivers" = "Jag kunde inte läsa alla mottagare"
+"Look at the picture before you say yes" = "Titta på bilden innan du säger ja"
+"I can read {}" = "Jag kan läsa {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Spara det här inmatningsskriptet i projektet och fäst det bara på den nya modellen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Spara det här inmatningsskriptet i projektet och fäst det bara på den nya modellen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopiera den sparade scenen med samma externa resurser och öppna kopian"
@@ -1145,6 +1148,7 @@ blank = "lucka"
 "If {} does not come up, {} comes back" = "Om {} inte startar kommer {} tillbaka"
 
 [sv.gaps]
+"everyone in the picture" = "alla på bilden"
 "your whole screen, with everything that comes up on it" = "hela din skärm, med allt som dyker upp på den"
 "for {}" = "i {}"
 "and keep the last minute" = "och behålla den senaste minuten"

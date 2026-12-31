@@ -1227,6 +1227,9 @@ blank = "חסר"
 "Take a step out of {}" = "להוציא שלב מתוך {}"
 
 [he.about]
+"I could not read all receivers" = "לא הצלחתי לקרוא את כל הנמענים"
+"Look at the picture before you say yes" = "כדאי להסתכל בתמונה לפני שאומרים כן"
+"I can read {}" = "אפשר לקרוא {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש:\n{}"
 "Save this input script in the project and attach it only to the new model" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש"
 "Copy the saved scene, sharing its external resources, and open the copy" = "להעתיק את הסצנה השמורה עם אותם משאבים חיצוניים ולפתוח את ההעתק"
@@ -1305,6 +1308,7 @@ blank = "חסר"
 "If {} does not come up, {} comes back" = "אם {} לא תעלה, {} תחזור"
 
 [he.gaps]
+"everyone in the picture" = "כל מי שבתמונה"
 "your whole screen, with everything that comes up on it" = "כל המסך שלך, עם כל מה שמופיע בו"
 "for {}" = "במשך {}"
 "and keep the last minute" = "ולשמור את הדקה האחרונה"

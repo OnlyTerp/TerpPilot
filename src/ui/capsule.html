@@ -83,6 +83,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #ask{grid-area:more;padding:0 14px 14px}
 #ask p{padding:12px 14px;margin-bottom:10px;background:var(--softer);border-radius:14px;font-size:16px;line-height:23px;max-height:min(186px,calc(var(--room,900px) - 300px));overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
 #ask p:empty{display:none}#ask p span{color:var(--dim)}#ask p.code{font:13px/19px "Cascadia Mono",Consolas,monospace}#ask p.many{font-size:12px;line-height:16px;max-height:calc(var(--room,900px) - 240px)}
+#ask p.looks,#ask p.looks.many{max-height:min(420px,calc(var(--room,900px) - 260px))}#ask p img.look{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:10px;background:#fff}
 #pick{display:flex;gap:8px}#pick button{flex:1 1 auto;width:0;min-width:fit-content;padding:0 12px;height:44px;border-radius:14px;white-space:nowrap;background:var(--soft);font-weight:550}
 #pick button:hover{background:rgba(255,255,255,.16)}#pick #yes{background:var(--amber);color:#1c1200;font-weight:650}#pick #yes:hover{background:#ffc569}
 /* who gets it and where may take all the room there is: what he says yes to is never cut off without a sign (more) */
@@ -574,6 +575,8 @@ function on(m){counted(m);
   /* the headline is TerpPilot's own (effects.py). What the window or he himself wrote stands in the box, and in front of it in grey what it is */
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':m.among?'':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&(m.paste||m.item!==q&&!h.includes(m.item))?m.item:'',...lines].filter(Boolean).join('\n');
+  if(/^data:image\/jpeg;base64,/.test(m.look||'')){const i=new Image();i.className='look';i.alt=m.what;i.onload=more;i.src=m.look;$('item').prepend(i)}       // the part of the page that could not be read
+  $('item').classList.toggle('looks',!!m.look);
   of_=m.of;dwell=m.dwell||'';manual=!!m.manual||A.answer!=='usual';$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
   say(h,'');holding=true;waits_();aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;

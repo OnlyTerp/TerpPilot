@@ -1280,6 +1280,9 @@ blank = "празно място"
 "Take a step out of {}" = "Махане на стъпка от {}"
 
 [bg.about]
+"I could not read all receivers" = "Не можах да прочета всички получатели"
+"Look at the picture before you say yes" = "Погледни снимката, преди да кажеш да"
+"I can read {}" = "Мога да прочета {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Запазване на този входен скрипт в проекта и свързване само с новия модел:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Запазване на този входен скрипт в проекта и свързване само с новия модел"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Копиране на записаната сцена със същите външни ресурси и отваряне на копието"
@@ -1358,6 +1361,7 @@ blank = "празно място"
 "If {} does not come up, {} comes back" = "Ако {} не тръгне, {} се връща"
 
 [bg.gaps]
+"everyone in the picture" = "всички на снимката"
 "your whole screen, with everything that comes up on it" = "целия ти екран, с всичко, което се появи на него"
 "for {}" = "за {}"
 "and keep the last minute" = "и пазене на последната минута"

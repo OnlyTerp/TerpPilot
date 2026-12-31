@@ -1196,6 +1196,9 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Take a step out of {}" = "Scoaterea unui pas din {}"
 
 [ro.about]
+"I could not read all receivers" = "Nu am putut citi toți destinatarii"
+"Look at the picture before you say yes" = "Uită-te la imagine înainte să spui da"
+"I can read {}" = "Pot citi {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copierea scenei salvate, cu aceleași resurse externe, și deschiderea copiei"
@@ -1274,6 +1277,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "If {} does not come up, {} comes back" = "Dacă {} nu pornește, revine {}"
 
 [ro.gaps]
+"everyone in the picture" = "toți cei din imagine"
 "your whole screen, with everything that comes up on it" = "tot ecranul tău, cu tot ce apare pe el"
 "for {}" = "timp de {}"
 "and keep the last minute" = "și păstrarea ultimului minut"

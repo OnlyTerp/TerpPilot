@@ -1302,6 +1302,9 @@ blank = "luka"
 "Take a step out of {}" = "Usunąć krok z {}"
 
 [pl.about]
+"I could not read all receivers" = "Nie udało mi się odczytać wszystkich odbiorców"
+"Look at the picture before you say yes" = "Spójrz na obrazek, zanim powiesz tak"
+"I can read {}" = "Mogę odczytać {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Zapisać ten skrypt sterowania w projekcie i dołączyć go tylko do nowego modelu:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Zapisać ten skrypt sterowania w projekcie i dołączyć go tylko do nowego modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Skopiować zapisaną scenę z tymi samymi zasobami zewnętrznymi i otworzyć kopię"
@@ -1380,6 +1383,7 @@ blank = "luka"
 "If {} does not come up, {} comes back" = "Jeśli {} się nie uruchomi, wróci {}"
 
 [pl.gaps]
+"everyone in the picture" = "wszyscy na obrazku"
 "your whole screen, with everything that comes up on it" = "cały twój ekran, ze wszystkim, co się na nim pojawi"
 "for {}" = "czekając na: {}"
 "and keep the last minute" = "i zachowywać ostatnią minutę"

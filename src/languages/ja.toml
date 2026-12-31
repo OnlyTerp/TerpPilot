@@ -1111,6 +1111,9 @@ blank = "空欄"
 "Take a step out of {}" = "「{}」から手順を一つ外します"
 
 [ja.about]
+"I could not read all receivers" = "宛先をすべて読み取れませんでした"
+"Look at the picture before you say yes" = "「はい」と言う前に画像を確認してください"
+"I can read {}" = "読み取れたのは {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "この入力スクリプトをプロジェクトに保存し、新しいモデルだけに付ける:\n{}"
 "Save this input script in the project and attach it only to the new model" = "この入力スクリプトをプロジェクトに保存し、新しいモデルだけに付ける"
 "Copy the saved scene, sharing its external resources, and open the copy" = "保存済みのシーンを外部リソースを共有したまま複製し、複製を開く"
@@ -1189,6 +1192,7 @@ blank = "空欄"
 "If {} does not come up, {} comes back" = "{} が起動しない場合は、{} に戻ります"
 
 [ja.gaps]
+"everyone in the picture" = "画像に写っている全員"
 "your whole screen, with everything that comes up on it" = "画面全体と、そこに表示されるものすべて"
 "for {}" = "{} という言葉が出るのを待ちます"
 "and keep the last minute" = "直前の 1 分間を保存しておきます"

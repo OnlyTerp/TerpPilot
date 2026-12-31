@@ -9,7 +9,9 @@ import door
 import mailfiles
 import mailstore
 import sentproof
+import tongue
 import undo
+import webheader
 from pc import Trouble
 
 ATTACH = re.compile(r'(?i)(?:attach(?: (?:a )?files?)?|choose files?|browse[.]*|dateien? anhängen|anfügen|adjuntar archivos?|joindre des fichiers)(?:\s*\([^)]*\))?')
@@ -218,7 +220,8 @@ class Delivery:
         if not undo.until(there, 20, .15):
             raise Trouble('A file is missing, is the wrong size or is still uploading. The draft was not sent.')
 
-    def approve(self, send, warning=''):
+    def approve(self, send, warning='', unsure='', picture=''):
+        """unsure, picture: what a page could not prove of who gets it, see webheader.py."""
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
@@ -228,8 +231,10 @@ class Delivery:
         lines = self.batch.card(to, subject, text)
         if old and self.previous is not self.batch:
             lines.insert(2, 'Replace: ' + ', '.join(f.name for f in old))
-        what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
-        self.web.ask(what + warning, lines=lines)
+        if unsure:
+            lines.insert(0, tongue.about(unsure.strip()))
+        what = f'Send your email to {webheader.HERE if unsure else to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
+        self.web.ask(what + warning, lines=lines, **(dict(picture=picture) if picture else {}))
         self.verify(old)
         if self.previous is not self.batch:
             while old:

@@ -1110,6 +1110,9 @@ blank = "빈칸"
 "Take a step out of {}" = "{}에서 단계 하나 빼기"
 
 [ko.about]
+"I could not read all receivers" = "받는 사람을 모두 읽지 못했습니다"
+"Look at the picture before you say yes" = "예라고 말하기 전에 그림을 보세요"
+"I can read {}" = "읽을 수 있는 사람: {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결:\n{}"
 "Save this input script in the project and attach it only to the new model" = "이 입력 스크립트를 프로젝트에 저장하고 새 모델에만 연결"
 "Copy the saved scene, sharing its external resources, and open the copy" = "저장된 장면을 외부 리소스를 공유한 채 복사하고 복사본 열기"
@@ -1188,6 +1191,7 @@ blank = "빈칸"
 "If {} does not come up, {} comes back" = "{} 시작되지 않으면 {} 버전으로 돌아와요"
 
 [ko.gaps]
+"everyone in the picture" = "그림에 보이는 모든 사람"
 "your whole screen, with everything that comes up on it" = "화면 전체와 거기에 나타나는 모든 것"
 "for {}" = "찾는 말: {}"
 "and keep the last minute" = "그리고 마지막 1분을 보관하기"

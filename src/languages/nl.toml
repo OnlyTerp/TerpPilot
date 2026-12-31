@@ -1070,6 +1070,9 @@ blank = "leeg vak"
 "Take a step out of {}" = "Een stap uit {} halen"
 
 [nl.about]
+"I could not read all receivers" = "Ik kon niet alle ontvangers lezen"
+"Look at the picture before you say yes" = "Kijk naar het plaatje voordat je ja zegt"
+"I can read {}" = "Ik kan {} lezen"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Dit invoerscript in het project opslaan en alleen aan het nieuwe model hangen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "De opgeslagen scène kopiëren met dezelfde externe bronnen en de kopie openen"
@@ -1148,6 +1151,7 @@ blank = "leeg vak"
 "If {} does not come up, {} comes back" = "Als {} niet opstart, komt {} terug"
 
 [nl.gaps]
+"everyone in the picture" = "iedereen op het plaatje"
 "your whole screen, with everything that comes up on it" = "je hele scherm, met alles wat erop verschijnt"
 "for {}" = "op zoek naar {}"
 "and keep the last minute" = "en de laatste minuut bewaren"

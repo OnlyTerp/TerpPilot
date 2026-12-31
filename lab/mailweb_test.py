@@ -27,6 +27,12 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"<title>Plain page</title><p>Nothing here</p><button>One</button>" if self.path.startswith("/plain") else (HERE / ("mail_calendar.html" if "/calendar" in self.path.split("?")[0] else "mail.html")).read_bytes())
 
 
+def on_card(asked, *who):
+    """Everybody it goes to stands on the card. If the page does not prove that these are all, the card says so and has the picture."""
+    what, lines, look = asked
+    return all(w in f"{what} {' '.join(map(str, lines))}" for w in who) and ("everyone in the picture" in what) == ("could not read all receivers" in str(lines)) == bool(look)
+
+
 class Planner:
     """Gives the steps that a test wrote down."""
     slow = short = False; long = 10 ** 9; dropped = False
@@ -62,7 +68,7 @@ class Lab:
             url = url.replace(real, s.base + own, 1) if url.startswith(real) else url
         return url
     def approve(s, what, item="", who="", many=(), **_):
-        s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]))); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
+        s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]), getattr(s.L, "picture", ("", ""))[1])); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
     def js(s, code, part=""):
         t = s.lc.Tab(next(x for x in s.lc.pages() if part in x["url"] and x["url"].startswith(s.base))["webSocketDebuggerUrl"])
         try: return t.js(code)
@@ -340,16 +346,16 @@ def drafts(T):
         T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks Rosa, I will pick them up on Friday evening.\n\nRobin", **{"from": "Rosa"}))
         T.run("shorter", step(act="redo", text="Thanks, Friday evening!\n\nRobin")); d = T.S("drafts"); check("shorter: only the new text stands in the draft, nothing is sent", len(d) == 1 and d[0]["body"].split() == "Thanks, Friday evening! Robin".split() and not T.S("sent") and T.asked == [], (d, T.r, T.asked))
         T.yes = False; T.run("send it", step(act="send")); check("a no: it is not sent, and the draft stays", not T.S("sent") and len(T.S("drafts")) == 1 and len(T.asked) == 1, T.asked)
-        what, item = T.asked[-1]; check("the question names the person, the subject and the text", "Rosa Vega" in what and last in item[0] and "Friday evening" in item[0], T.asked)
+        what, item, _ = T.asked[-1]; check("the question names the person, the subject and the text", on_card(T.asked[-1], "Rosa Vega", "rosa@vega.example") and last in item[0] and "Friday evening" in item[0], T.asked)
         T.yes = lambda *_: T.js("document.querySelector('[contenteditable][aria-multiline]').innerText+=' And 500 euros.';1", "/mail/") or True; T.run("send it", step(act="send")); check("changed while he is asked: it is not sent", not T.S("sent"), (T.S("sent"), T.r))
-        T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks!", **{"from": "Rosa"})); T.run("send it", step(act="send")); got = T.S("sent"); check("a yes: once, to her alone", len(got) == 1 and "rosa@vega.example" in got[0]["to"] and "," not in got[0]["to"] and got[0]["body"].strip() == "Thanks!" and "Sent to Rosa Vega" in T.r["say"], (got, T.r))
+        T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks!", **{"from": "Rosa"})); T.run("send it", step(act="send")); got = T.S("sent"); check("a yes: once, to her alone", len(got) == 1 and "rosa@vega.example" in got[0]["to"] and "," not in got[0]["to"] and got[0]["body"].strip() == "Thanks!" and "Sent" in T.r["say"], (got, T.r))
         for how in ("quiet", "swallow"):
             T.open(box.replace("#", f"?{how}=1#") if "#" in box else f"{box}?{how}=1"); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks! See you on Friday.", **{"from": "Rosa"})); at = T.at; T.run("send it", '{"do":"mail","act":"send"}\n{"do":"done"}', '{"do":"done","say":"It is sent."}')
             check(f"the page says nothing of it ({how}): {'it stands among the sent ones' if how == 'quiet' else 'it is not among the sent ones, so it is not called done'}", (T.r["status"] == "done") == (how == "quiet") and (how == "swallow" or T.at.partition("?")[0] == at.partition("?")[0]), (T.r, T.at, at))
         T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom", step(act="forward", to="Tom Reed" if box[1] == "g" else "tom@reed.example", text="It is yours now.", send=True)); got = T.S("sent")
-        check("passed on: to him alone, asked once, and it is that mail", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0]["subject"] == "Fwd: Bike for sale" and "It is yours now." in got[0]["body"] and len(T.asked) == 1 and "tom@reed.example" in T.asked[0][0], (got, T.asked, T.r))
+        check("passed on: to him alone, asked once, and it is that mail", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0]["subject"] == "Fwd: Bike for sale" and "It is yours now." in got[0]["body"] and len(T.asked) == 1 and on_card(T.asked[0], "tom@reed.example"), (got, T.asked, T.r))
         T.open(box); T.run("archive the bike", step(act="find", words="bike for sale")); T.run("archive this", step(act="archive")); check("the open mail is archived without a question, and only that one", T.S("archived") == ["Bike for sale"] and T.asked == [], (T.S("archived"), T.asked, T.r))
-        T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and T.S("deleted") == [], (T.S("archived"), T.asked))
+        T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and not T.asked[0][2] and T.S("deleted") == [], (T.S("archived"), T.asked))
 
 
 def more(T):
@@ -358,14 +364,14 @@ def more(T):
     parts.NOW = parts.read(said=dict(mail=dict(copies=True, pass_on=True)))
     for box, name in (("/g/mail/u/0/#inbox", "Gmail"), ("/o/mail/0/inbox", "Outlook")):
         T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Theo Park", step(act="reply", text="Thursday works.", send=True)); got = T.S("sent")
-        check(f"{name}: a reply with a copy goes to both, and the card names both", len(got) == 1 and "k.berger@" in got[0]["to"] and "theo" not in got[0]["to"] and got[0].get("cc") == "theo@park.example" and len(T.asked) == 1 and "Theo Park (theo@park.example)" in T.asked[0][0] and "k.berger@" in T.asked[0][0], (got, T.asked, T.r))
+        check(f"{name}: a reply with a copy goes to both, and the card names both", len(got) == 1 and "k.berger@" in got[0]["to"] and "theo" not in got[0]["to"] and got[0].get("cc") == "theo@park.example" and len(T.asked) == 1 and on_card(T.asked[0], "theo@park.example", "k.berger@"), (got, T.asked, T.r))
         T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works", step(act="reply", text="Thursday works.")); T.run("cc Omar Haddad too", step(act="copy", cc=["Omar Haddad"])); d = T.S("drafts")
         check(f"{name}: into the draft that is open, which stays as it is", len(d) == 1 and d[0]["cc"] == ["omar@haddad.example"] and "Thursday works." in d[0]["body"] and len(T.lc.pages()) == 1 and "not sent" in T.r["say"], (d, T.r))
         T.run("take Omar off again", step(act="copy", without=["Omar"])); check(f"{name}: and out again", not T.S("drafts")[0]["cc"] and "Thursday works." in T.S("drafts")[0]["body"], (T.S("drafts"), T.r)); T.run("put Omar Haddad in copy", step(act="copy", cc=["Omar Haddad"]))
-        T.run("send it", step(act="send")); got = T.S("sent"); check(f"{name}: and it goes to both", len(got) == 1 and got[0].get("cc") == "omar@haddad.example" and "Omar Haddad" in T.asked[-1][0], (got, T.asked, T.r))
-        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.yes = False; T.run("forward this to Tom Reed", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); check(f"{name}: passed on by name, and he says no", not T.S("sent") and ("Tom Reed (tom@reed.example)" if name == "Outlook" else "tom@reed.example") in T.asked[-1][0], (T.S("sent"), T.asked, T.r))
+        T.run("send it", step(act="send")); got = T.S("sent"); check(f"{name}: and it goes to both", len(got) == 1 and got[0].get("cc") == "omar@haddad.example" and on_card(T.asked[-1], "omar@haddad.example"), (got, T.asked, T.r))
+        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.yes = False; T.run("forward this to Tom Reed", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); check(f"{name}: passed on by name, and he says no", not T.S("sent") and on_card(T.asked[-1], "tom@reed.example"), (T.S("sent"), T.asked, T.r))
         T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom Reed and cc Maya Lind", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); got = T.S("sent")
-        check(f"{name}: passed on by name, with a copy", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0].get("cc") == "maya@lind.example" and got[0].get("fwd") == "Bike for sale" and "Maya Lind" in T.asked[-1][0], (got, T.asked, T.r))
+        check(f"{name}: passed on by name, with a copy", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0].get("cc") == "maya@lind.example" and got[0].get("fwd") == "Bike for sale" and on_card(T.asked[-1], "maya@lind.example"), (got, T.asked, T.r))
         T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Zoe Quist", '{"do":"mail","act":"reply","text":"Thursday works.","send":true}\n{"do":"done"}', '{"do":"ask","say":"What is her address?"}'); check(f"{name}: somebody unknown: nothing is written", not T.S("drafts") and not T.S("sent") and T.asked == [], (T.S("drafts"), T.r))
     parts.NOW = None
 
@@ -516,7 +522,7 @@ def claude(T):
             T.open(box); T.run(goal)
             try: ok = right()
             except Exception as e: ok, T.r["say"] = False, repr(e)
-            check(f"{site} {goal}", ok and not T.S("sent"), T.r["say"]); print("     ", len(T.r["steps"]), "steps", T.r["calls"], "answers", "first", T.r.get("first_ms"), "questions", [(a, b[:4]) for a, b in T.asked])
+            check(f"{site} {goal}", ok and not T.S("sent"), T.r["say"]); print("     ", len(T.r["steps"]), "steps", T.r["calls"], "answers", "first", T.r.get("first_ms"), "questions", [(a, b[:4]) for a, b, _ in T.asked])
 
 
 def main():

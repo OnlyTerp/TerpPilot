@@ -1074,6 +1074,9 @@ blank = "tomt felt"
 "Take a step out of {}" = "Tage et trin ud af {}"
 
 [da.about]
+"I could not read all receivers" = "Jeg kunne ikke læse alle modtagere"
+"Look at the picture before you say yes" = "Se på billedet, før du siger ja"
+"I can read {}" = "Jeg kan læse {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Gemme dette inputscript i projektet og kun knytte det til den nye model:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Gemme dette inputscript i projektet og kun knytte det til den nye model"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopiér den gemte scene med de samme eksterne ressourcer, og åbn kopien"
@@ -1152,6 +1155,7 @@ blank = "tomt felt"
 "If {} does not come up, {} comes back" = "Hvis {} ikke starter, kommer {} tilbage"
 
 [da.gaps]
+"everyone in the picture" = "alle på billedet"
 "your whole screen, with everything that comes up on it" = "hele din skærm med alt, hvad der dukker op på den"
 "for {}" = "efter {}"
 "and keep the last minute" = "og beholde det sidste minut"

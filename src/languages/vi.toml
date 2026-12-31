@@ -1081,6 +1081,9 @@ blank = "chỗ trống"
 "Take a step out of {}" = "Bỏ một bước khỏi {}"
 
 [vi.about]
+"I could not read all receivers" = "Tôi không đọc được hết người nhận"
+"Look at the picture before you say yes" = "Hãy xem ảnh trước khi nói có"
+"I can read {}" = "Tôi đọc được {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới.\n{}"
 "Save this input script in the project and attach it only to the new model" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Sao chép cảnh đã lưu với cùng tài nguyên bên ngoài và mở bản sao"
@@ -1159,6 +1162,7 @@ blank = "chỗ trống"
 "If {} does not come up, {} comes back" = "Nếu {} không khởi động được, {} sẽ trở lại"
 
 [vi.gaps]
+"everyone in the picture" = "mọi người trong ảnh"
 "your whole screen, with everything that comes up on it" = "toàn bộ màn hình của bạn, với mọi thứ xuất hiện trên đó"
 "for {}" = "trong {}"
 "and keep the last minute" = "và giữ lại phút cuối cùng"

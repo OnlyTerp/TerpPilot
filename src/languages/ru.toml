@@ -1252,6 +1252,9 @@ blank = "пропуск"
 "Take a step out of {}" = "Убрать шаг из {}"
 
 [ru.about]
+"I could not read all receivers" = "Мне не удалось прочитать всех получателей"
+"Look at the picture before you say yes" = "Посмотри на картинку, прежде чем сказать да"
+"I can read {}" = "Могу прочитать {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Сохранить этот скрипт управления в проекте и привязать его только к новой модели:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Сохранить этот скрипт управления в проекте и привязать его только к новой модели"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Скопировать сохранённую сцену с теми же внешними ресурсами и открыть копию"
@@ -1330,6 +1333,7 @@ blank = "пропуск"
 "If {} does not come up, {} comes back" = "Если {} не запустится, вернётся {}"
 
 [ru.gaps]
+"everyone in the picture" = "все на картинке"
 "your whole screen, with everything that comes up on it" = "весь твой экран со всем, что на нём появится"
 "for {}" = "на {}"
 "and keep the last minute" = "и сохранять последнюю минуту"

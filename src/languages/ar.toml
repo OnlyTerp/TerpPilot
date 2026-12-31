@@ -1194,6 +1194,9 @@ blank = "فراغ"
 "Take a step out of {}" = "إزالة خطوة من {}"
 
 [ar.about]
+"I could not read all receivers" = "لم أستطع قراءة كل المستلمين"
+"Look at the picture before you say yes" = "انظر إلى الصورة قبل أن تقول نعم"
+"I can read {}" = "أستطيع قراءة {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط:\n{}"
 "Save this input script in the project and attach it only to the new model" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط"
 "Copy the saved scene, sharing its external resources, and open the copy" = "نسخ المشهد المحفوظ مع مشاركة موارده الخارجية وفتح النسخة"
@@ -1272,6 +1275,7 @@ blank = "فراغ"
 "If {} does not come up, {} comes back" = "إذا لم يبدأ {}، يعود {}"
 
 [ar.gaps]
+"everyone in the picture" = "كل من في الصورة"
 "your whole screen, with everything that comes up on it" = "شاشتك كاملة، مع كل ما يظهر عليها"
 "for {}" = "لمدة {}"
 "and keep the last minute" = "مع الاحتفاظ بالدقيقة الأخيرة"

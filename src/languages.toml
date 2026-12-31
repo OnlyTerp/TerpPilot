@@ -1575,6 +1575,9 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Take a step out of {}" = "Quitar un paso de {}"
 
 [es.about]           # what stands below such a question, if this program wrote it. Never his own words: those stay to the letter
+"I could not read all receivers" = "No he podido leer todos los destinatarios"
+"Look at the picture before you say yes" = "Mira la imagen antes de decir que sí"
+"I can read {}" = "Puedo leer {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar la escena guardada, con los mismos recursos externos, y abrir la copia"
@@ -1653,6 +1656,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "If {} does not come up, {} comes back" = "Si {} no arranca, vuelve {}"
 
 [es.gaps]           # what may stand in the gaps of those. Everything else there is a name and stays as it is
+"everyone in the picture" = "todos los que salen en la imagen"
 "your whole screen, with everything that comes up on it" = "toda tu pantalla, con todo lo que aparezca en ella"
 "for {}" = "en busca de {}"
 "and keep the last minute" = "y guardar el último minuto"
@@ -2754,6 +2758,9 @@ every = ["jeden {d}", "{d}s"]
 "Take a step out of {}" = "Einen Schritt aus {} nehmen"
 
 [de.about]
+"I could not read all receivers" = "Ich konnte nicht alle Empfänger lesen"
+"Look at the picture before you say yes" = "Sieh dir das Bild an, bevor du Ja sagst"
+"I can read {}" = "Lesen kann ich {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Die gespeicherte Szene kopieren, mit denselben externen Ressourcen, und die Kopie öffnen"
@@ -2832,6 +2839,7 @@ every = ["jeden {d}", "{d}s"]
 "If {} does not come up, {} comes back" = "Wenn {} nicht startet, kommt {} zurück"
 
 [de.gaps]
+"everyone in the picture" = "alle auf dem Bild"
 "your whole screen, with everything that comes up on it" = "deinen ganzen Bildschirm, mit allem, was darauf erscheint"
 "for {}" = "auf {}"
 "and keep the last minute" = "und die letzte Minute behalten"
@@ -3934,6 +3942,9 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Take a step out of {}" = "Retirer une étape de {}"
 
 [fr.about]
+"I could not read all receivers" = "Je n'ai pas pu lire tous les destinataires"
+"Look at the picture before you say yes" = "Regarde l'image avant de dire oui"
+"I can read {}" = "J'arrive à lire {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copier la scène enregistrée, avec les mêmes ressources externes, et ouvrir la copie"
@@ -4012,6 +4023,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "If {} does not come up, {} comes back" = "Si {} ne démarre pas, {} revient"
 
 [fr.gaps]
+"everyone in the picture" = "toutes les personnes sur l'image"
 "your whole screen, with everything that comes up on it" = "tout ton écran, avec tout ce qui s'y affiche"
 "for {}" = "pour repérer {}"
 "and keep the last minute" = "et garder la dernière minute"
@@ -5115,6 +5127,9 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Take a step out of {}" = "Tirar um passo de {}"
 
 [pt.about]
+"I could not read all receivers" = "Não consegui ler todos os destinatários"
+"Look at the picture before you say yes" = "Olhe a imagem antes de dizer sim"
+"I can read {}" = "Consigo ler {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar a cena guardada, com os mesmos recursos externos, e abrir a cópia"
@@ -5193,6 +5208,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "If {} does not come up, {} comes back" = "Se {} não iniciar, {} volta"
 
 [pt.gaps]
+"everyone in the picture" = "todos os que aparecem na imagem"
 "your whole screen, with everything that comes up on it" = "a sua tela inteira, com tudo o que aparecer nela"
 "for {}" = "à procura de {}"
 "and keep the last minute" = "e guardar o último minuto"
@@ -6293,6 +6309,9 @@ every = ["ogni {d}", "tutti i {d}"]
 "Take a step out of {}" = "Togliere un passaggio da {}"
 
 [it.about]
+"I could not read all receivers" = "Non sono riuscito a leggere tutti i destinatari"
+"Look at the picture before you say yes" = "Guarda l'immagine prima di dire sì"
+"I can read {}" = "Riesco a leggere {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiare la scena salvata, con le stesse risorse esterne, e aprire la copia"
@@ -6371,6 +6390,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "If {} does not come up, {} comes back" = "Se {} non parte, torna {}"
 
 [it.gaps]
+"everyone in the picture" = "tutti quelli nell'immagine"
 "your whole screen, with everything that comes up on it" = "tutto il tuo schermo, con tutto ciò che vi compare"
 "for {}" = "in cerca di {}"
 "and keep the last minute" = "e tenere l'ultimo minuto"

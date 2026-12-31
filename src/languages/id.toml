@@ -1086,6 +1086,9 @@ blank = "titik-titik"
 "Take a step out of {}" = "Keluarkan satu langkah dari {}"
 
 [id.about]
+"I could not read all receivers" = "Aku tidak bisa membaca semua penerima"
+"Look at the picture before you say yes" = "Lihat gambarnya sebelum bilang ya"
+"I can read {}" = "Yang bisa kubaca {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Salin adegan tersimpan dengan sumber daya luar yang sama, lalu buka salinannya"
@@ -1164,6 +1167,7 @@ blank = "titik-titik"
 "If {} does not come up, {} comes back" = "Kalau {} tidak mau jalan, {} kembali dipakai"
 
 [id.gaps]
+"everyone in the picture" = "semua orang di gambar"
 "your whole screen, with everything that comes up on it" = "seluruh layarmu, dengan semua yang muncul di atasnya"
 "for {}" = "untuk menangkap {}"
 "and keep the last minute" = "dan simpan satu menit terakhir"

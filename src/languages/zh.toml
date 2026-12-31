@@ -1104,6 +1104,9 @@ blank = "空格"
 "Take a step out of {}" = "从 {} 中去掉一步"
 
 [zh.about]
+"I could not read all receivers" = "我无法读出所有收件人"
+"Look at the picture before you say yes" = "说“是”之前请先看图片"
+"I can read {}" = "我能读出 {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "把这个输入脚本保存到项目中，并且只附加到新模型:\n{}"
 "Save this input script in the project and attach it only to the new model" = "把这个输入脚本保存到项目中，并且只附加到新模型"
 "Copy the saved scene, sharing its external resources, and open the copy" = "复制已保存的场景，共用外部资源，并打开副本"
@@ -1182,6 +1185,7 @@ blank = "空格"
 "If {} does not come up, {} comes back" = "如果 {} 无法启动，就会恢复 {}"
 
 [zh.gaps]
+"everyone in the picture" = "图片中的所有人"
 "your whole screen, with everything that comes up on it" = "你的整个屏幕，以及上面出现的所有内容"
 "for {}" = "留意 {}"
 "and keep the last minute" = "并保留最后一分钟"

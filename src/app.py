@@ -5666,7 +5666,7 @@ class Session:
     def ask_him(self, what, chosen, who="", many=(), lent=None, own=False, *, expiry=None, literal_lines=False):
         of = what, chosen
         item = "\n".join(map(words.shown, many)) or (chosen if isinstance(chosen, str) else ", ".join(filter(None, map(words.shown, chosen))))        # the card shows all of it, the voice the beginning
-        room = 30000 if many else 6000
+        room, asks = 30000 if many else 6000, what
         if len(item) > room:
             item = f"{item[:room]} ... and {len(item) - room} more characters"
         card = getattr(self.terppilot, "card", None) or {}
@@ -5719,6 +5719,9 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        shows, look = getattr(self.terppilot, "picture", None) or ("", "")
+        if look and shows == asks and not (who or lent or own):
+            p["card"]["look"] = look            # only for the card: no log, no phone and no history gets it
         if p["switch"] and not self.active:
             p["card"]["offer"] = True           # nobody asked for it, so the key to write puts it away
         if p["switch"] and lent and lent["press"]:

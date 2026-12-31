@@ -10,7 +10,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 from sentproof_test import ADDRESS, SUBJECT, TEXT, Web, host, row
-import mailattach, mailfiles, mailweb, pilot, sentproof, servers, settled, undo
+import mailattach, mailfiles, mailweb, pilot, sentproof, servers, settled, undo, webheader
 from pc import Trouble
 
 
@@ -55,6 +55,7 @@ class MailFiles(unittest.TestCase):
         self.h.approve = self.approve
         self.enterContext(patch.object(mailweb.page, 'tabs', self.page.tabs))
         self.enterContext(patch.object(mailweb.page, 'address', lambda hwnd: self.page.url))
+        self.enterContext(patch.object(webheader, 'look', lambda *a: webheader.Header([('Ana Ruiz', ADDRESS)], [], None)))       # who gets it is proven, see webheader_test.py
         self.report = self.put('report.pdf', b'signed contract')
         self.enterContext(patch.object(mailattach, 'picker', lambda hwnd: self.page.opened))
         self.enterContext(patch.object(mailattach, 'choose', lambda host, hwnd, file: self.page.upload(file.staged)))

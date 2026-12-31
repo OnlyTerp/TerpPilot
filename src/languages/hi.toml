@@ -1156,6 +1156,9 @@ blank = "खाली जगह"
 "Take a step out of {}" = "{} से एक कदम हटाना"
 
 [hi.about]
+"I could not read all receivers" = "मैं सभी पाने वालों को नहीं पढ़ सका"
+"Look at the picture before you say yes" = "हाँ कहने से पहले तस्वीर देखो"
+"I can read {}" = "मैं यह पढ़ सकता हूँ: {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें:\n{}"
 "Save this input script in the project and attach it only to the new model" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें"
 "Copy the saved scene, sharing its external resources, and open the copy" = "सहेजे हुए सीन की कॉपी उन्हीं बाहरी संसाधनों के साथ बनाना और उसे खोलना"
@@ -1234,6 +1237,7 @@ blank = "खाली जगह"
 "If {} does not come up, {} comes back" = "अगर {} चालू नहीं होता, तो {} वापस आ जाएगा"
 
 [hi.gaps]
+"everyone in the picture" = "तस्वीर में दिख रहे सभी लोग"
 "your whole screen, with everything that comes up on it" = "आपकी पूरी स्क्रीन, और उस पर जो कुछ भी आए"
 "for {}" = "{} के लिए"
 "and keep the last minute" = "और आखिरी मिनट रखना"

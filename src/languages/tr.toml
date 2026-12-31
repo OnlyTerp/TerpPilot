@@ -1132,6 +1132,9 @@ blank = "boşluk"
 "Take a step out of {}" = "{} içinden bir adım çıkarmak"
 
 [tr.about]
+"I could not read all receivers" = "Tüm alıcıları okuyamadım"
+"Look at the picture before you say yes" = "Evet demeden önce resme bak"
+"I can read {}" = "{} okuyabiliyorum"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Bu giriş betiğini projeye kaydet ve yalnızca yeni modele bağla"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kayıtlı sahneyi aynı dış kaynaklarla kopyala ve kopyayı aç"
@@ -1210,6 +1213,7 @@ blank = "boşluk"
 "If {} does not come up, {} comes back" = "{} açılmazsa {} geri gelir"
 
 [tr.gaps]
+"everyone in the picture" = "resimdeki herkes"
 "your whole screen, with everything that comes up on it" = "tüm ekranın, üzerinde beliren her şeyle birlikte"
 "for {}" = "{} boyunca"
 "and keep the last minute" = "ve son dakikayı saklamak"

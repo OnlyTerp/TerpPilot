@@ -1153,6 +1153,9 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Take a step out of {}" = "เอาหนึ่งขั้นตอนออกจาก {}"
 
 [th.about]
+"I could not read all receivers" = "อ่านผู้รับทั้งหมดไม่ได้"
+"Look at the picture before you say yes" = "ดูภาพก่อนตอบว่าใช่"
+"I can read {}" = "อ่านได้ {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "บันทึกสคริปต์อินพุตนี้ในโปรเจกต์และแนบกับโมเดลใหม่เท่านั้น:\n{}"
 "Save this input script in the project and attach it only to the new model" = "บันทึกสคริปต์อินพุตนี้ในโปรเจกต์และแนบกับโมเดลใหม่เท่านั้น"
 "Copy the saved scene, sharing its external resources, and open the copy" = "คัดลอกฉากที่บันทึกไว้โดยใช้ทรัพยากรภายนอกร่วมกัน แล้วเปิดฉบับคัดลอก"
@@ -1231,6 +1234,7 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "If {} does not come up, {} comes back" = "ถ้า {} เปิดไม่ขึ้น {} จะกลับมา"
 
 [th.gaps]
+"everyone in the picture" = "ทุกคนในภาพ"
 "your whole screen, with everything that comes up on it" = "หน้าจอทั้งหมดของคุณ พร้อมทุกอย่างที่ปรากฏบนนั้น"
 "for {}" = "เพื่อหา {}"
 "and keep the last minute" = "และเก็บนาทีล่าสุดไว้"
