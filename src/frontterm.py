@@ -306,6 +306,8 @@ def inspect(folder, args):
     if verb == 'git':
         return git(folder, rest)
     # No startup files, aliases, interactive shells or scripts selected by a package.
+    if verb == 'npm' and not lent('build', 'project').which('npm', str(folder)):
+        return 'npm is not installed, or Windows does not find it.'
     if verb == 'npm':
         argv = program('npm', folder) + [*rest, '--ignore-scripts', '--offline', '--no-audit', '--no-fund']
         cwd = folder

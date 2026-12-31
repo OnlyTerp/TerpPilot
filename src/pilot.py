@@ -4403,8 +4403,8 @@ class TerpPilot:
 
     def spot(self, step, window, row):
         """The place in the picture that a step means. Raises when that is not clear."""
-        if (step["do"] == "point" or row and row.get("role") == "Icon") and scenekeys.fits(window) and not re.search(r"(?i)\b(?:where|point (?:at|to|out))\b", getattr(self, "goal", "") or ""):
-            raise Stop('in Blender you press it yourself: {"do":"scene","id":12,"click":"the wrench tab"}, with its number or "at":[x,y]. Do not send him there')
+        if row and row.get("role") == "Icon" and scenekeys.fits(window):
+            raise Stop(scenekeys.PRESS)
         if step["do"] == "point":
             if not window.painted:
                 self.check_canvas(window, self.sheet, sent=True)
@@ -4864,6 +4864,8 @@ class TerpPilot:
             doubtful = unasked.card(step) if named is None else ""
             if isinstance(step, door.Given) and hasattr(self.host, "amiss") and (why := self.host.amiss(step, self.request())):
                 raise Stop(why)
+        if step["do"] in ("point", "guide", "draw") and scenekeys.fits(window) and not re.search(r"(?i)\b(?:where|how|point|teach|guide)\b", self.request()):
+            raise Stop(scenekeys.PRESS)             # he wants it done, not shown
         if step["do"] == "drag" and getattr(window, "app", "").casefold() == "explorer.exe":
             order = fileproof.ordered(self.host, "copy", "move")
             if order and order.how in ("copy", "move") and order.to:
@@ -8145,10 +8147,16 @@ class TerpPilot:
                     wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to"), *(s.get("order") or ())) if isinstance(t, str)]
                     says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
-                if last == "scene" and self.window and scenekeys.changed(self.window):         # nothing there can be read, so what counts is that the brain has seen the picture since
-                    if len(self.steps) == had:
+                if not self.steps and re.search(r"(?i)\balready\b", str(ending.get("say") or "")) and scenekeys.fits(self.window):
+                    return finish("answer", ending["say"])
+                if last == "scene" and scenekeys.fits(self.window):         # nothing there can be read, so what counts is that the brain has seen the picture since
+                    if len(self.steps) > had:
+                        kind = "look"
+                    elif scenekeys.changed(self.window) or "scene again" in self.warned:
                         return finish("done", ending.get("say", ""), proof=["looked at"])
-                    kind = "look"
+                    else:
+                        self.warned.add("scene again")
+                        kind, trouble, fault = "look", "the picture did not seem to change after those keys. Look once more: if it shows what he wanted, end the same way again, else do it another way", False
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known

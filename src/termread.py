@@ -245,6 +245,7 @@ def listing(command, words, folder):
     if "depth" in got:
         out[:] = [p for p in out if len(p.relative_to(out.top).parts) <= int(got["depth"]) + 1]
     out.names = "name" in got
+    out.long = not out.names and command != "tree" and not (command == "ls" and "recurse" in got) and len(out) <= 60          # sizes and times stand there too when he types it
     return out
 
 
