@@ -28,6 +28,7 @@ OWN = "its own tab and the browser's bar"
 REVIEWED = {
     "storedraft.save": "host.approve covers every staged file and the description. Re-read the same draft before each change. Never clicks Publish.",
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
+    "codetyped.Monaco.paste": "pilot.act checks the dictated insertion and risk, then rechecks the same focused file and empty selection before one paste. No Enter.",
     "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
     "codewindow.unhinted": "harmless: escape while the keyboard is in the list of suggestions of the same editor, which puts only that list away",
     "codewindow.Editor.write": "whole lines or all of the file, called by exchange() after pilot.risk and his yes to the diff; what is marked was copied and is exactly what goes",

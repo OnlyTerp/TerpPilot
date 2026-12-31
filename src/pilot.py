@@ -2409,7 +2409,7 @@ class TerpPilot:
                          or SHELL_WINDOW.search(native.kind(w.at["window_id"]))))
 
     @told_to_others
-    def risk(self, step, window, shown="", mail=True, *, terminal_check=None):
+    def risk(self, step, window, shown="", mail=True, *, terminal_check=None, insertion=None):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
         # A generic guest/native-dialog question must not turn a person-only
@@ -2470,9 +2470,9 @@ class TerpPilot:
                 return terminal.question(step, window)
             if (do != "key" or letters(step)) and (what := formula(self, step, window, at)):
                 return what
-            if do in ("set", "type") and "\n" in typed and getattr(window, "painted", None) and not page:
+            if not insertion and do in ("set", "type") and "\n" in typed and getattr(window, "painted", None) and not page:
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, where a new line may send it'
-            if do == "type" and "\n" in typed and (not page or window.blind) and not takes_lines(window):
+            if not insertion and do == "type" and "\n" in typed and (not page or window.blind) and not takes_lines(window):
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, where a new line can send it'        # there it is the Enter key
             if do == "type" and disguise.menu_open(self.steps):
                 return f'Type "{whole(typed)}" while a menu is open, where each letter is a command'
@@ -3631,6 +3631,16 @@ class TerpPilot:
             self.check()
             return step, row
 
+        insertion = None
+        if do == "type" and not (flow or self.guest or terminal_check or background or runs(window)):
+            insertion = codetyped.prepare(self, window, str(step["text"]), script)
+            if insertion and not openfile.dictated(self.goal, str(step["text"])):
+                raise Stop("Use a reviewed change in the open file, not automatic typing.")
+
+        def question():
+            risk = self.risk(step, window, insertion=insertion) if insertion else self.risk(step, window)
+            return risk or self.struck(step, window) or step.get("careful")
+
         nearby = self.near_site(row, window) if do == "click" and page and not painted else ""
         if nearby:
             bound = bound or horizon.target(window)
@@ -3654,7 +3664,7 @@ class TerpPilot:
                     raise Stop("I cannot bind this step to the editor's terminal.")
                 terminal_target = dict(terminal_pids=sorted(console["pids"]), terminal_cursor=console["cursor"])
         else:
-            what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+            what = None if flow else question()     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
         if not getattr(self, "in_steps", 0):
@@ -3822,7 +3832,7 @@ class TerpPilot:
             check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
-            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
+            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and question() != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
                 self.meant = what, chosen
                 why, same = "the window changed while waiting for approval, so the approval was dropped", twins(window, row) if row else []
                 if painted or has() or term or colour_point is not None:    # no card can tell him what changed in a picture: another conversation, the same Send. In a terminal "y" was the answer to another question. The brain looks again first
@@ -3972,6 +3982,8 @@ class TerpPilot:
                 stir()
                 done(None)
                 return r["back"]
+        elif insertion:
+            r = codetyped.put(self, window, insertion, str(step["text"]))
         elif painted:
             self.into = do == "set"             # it is a box that is written into, so letters are no commands there
             try:
@@ -4038,8 +4050,7 @@ class TerpPilot:
                 settled.enter(self, window, entered)
             code = box and remarks.wanted(self.goal) and self.remark_in(window, box)
             stood = str(box["value"]) if box and (code or self.listy(window, box)) else ""
-            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else (
-                codetyped.fits(window) and len(str(step["text"])) > 1 and codetyped.put(self, window, str(step["text"])) or self.type_out(window, str(step["text"])))
+            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if r["ok"] and stood:         # the words are there, but where?
                 def amiss(goal=self.goal):
                     now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)

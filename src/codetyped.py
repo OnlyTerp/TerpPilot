@@ -1,29 +1,18 @@
-"""Text at the cursor of a code editor that Windows cannot read into, such as Godot's: in one piece, and read back.
-
-Letter by letter some get lost, brackets close themselves and every new line gets the indent twice, and a script that lacks one letter does not run. So it is
-pasted, and what stands in front of the cursor then is copied and compared. If that is not the text, it is undone at once and he hears so.
-"""
+"""A literal insertion at one editor caret. Never select, copy, undo or try a second delivery."""
 import collections
-import contextlib
 import re
 import time
 
-import activity
 import borrow
 import deaf
 import letgo
+import openfile
 import pc
 import small
 
-PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")           # not PyCharm: it moves the indent, and in Python that is the code
-SETS_INDENT = re.compile(r"(?i)(?:devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")        # these move what is pasted to the depth of its new place
-UNDONE = "the editor did not take the text exactly, so I took it out again. The file is as it was"
-LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
-REDO = re.compile(r"(?i)(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?\.exe")         # ctrl+y takes a line out there
-TYPED = "You typed while I was writing. My text is in, and what you typed is not: type that again."
-INEXACT = "You used the window while I was writing, and my text may not be in exactly. Look at that place: Ctrl+Z takes it back. If yours is gone, type that again."
-AT_ONE = "You used the window while I looked where the cursor is. Look at that line: if its line break is gone, Ctrl+Z brings it back."
-TYPED_OUT = "Your script is NOT as it was: you typed while I was writing. Press Ctrl+Z until it is right, before you save, and type that again if it is gone."
+PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")
+CHANGED = 'The file, selection or cursor changed. I left it alone.'
+UNKNOWN = 'I could not verify that paste. I did not undo it or try again. Check the text at the cursor.'
 
 
 def fits(window):
@@ -45,144 +34,167 @@ class Seen:
     __hash__ = None
 
 
-def same(has, text, app):
-    """Does what stands in front of the cursor end with exactly this?"""
-    if has.endswith(text):
-        return True
-    if not SETS_INDENT.fullmatch(app):
+def prepare(me, window, text, script):
+    """Only editor controls we can bind again just before delivery. Other programs keep their ordinary typing path."""
+    app = window.app.casefold()
+    if not re.search(r'[\r\n\t]', text) and not (app.startswith('godot') and re.search(r'''["'()[\]{}]''', text)):
+        return None
+    if app.startswith('godot') and not hasattr(window, 'tap'):
+        import engine
+        pid = window.at['pid']
+        project = engine.project(pid)
+        if project and (editor := engine.Editor(*project, pid)).ready():
+            before = editor.ask('buffer')
+            if before.get('focused'):
+                if before.get('selection') or openfile.private(before['file']) or '@tool' in text:
+                    raise small.Left(CHANGED)
+                return Godot(editor, before)
+    if app == 'notepad++.exe':
+        import chords
+        import codecontrol
+        import native
+        if native.kind(chords.focus(window.at['window_id']) or 0) == 'Scintilla':
+            return Notepad(codecontrol.Scintilla(me, window, 'Notepad++'))
+    if script and app in ('code.exe', 'cursor.exe') and openfile.fits(window):
+        return Monaco(window)
+
+
+class Godot:
+    def __init__(self, editor, before):
+        self.editor, self.before = editor, before
+
+    def paste(self, text, check):
+        check()
+        return self.editor.ask('insert_at_caret', before=self.before, text=text).get('inserted') is True
+
+
+class Notepad:
+    def __init__(self, editor):
+        import knobs
+        self.editor = editor
+        self.send = lambda *args: knobs.send(editor.at, *args)
+        self.start, end = editor.offsets()
+        self.size = self.send(2006)
+        if self.start != end or self.send(2423):  # SCI_GETSELECTIONMODE: no rectangular or line selection
+            raise small.Left(CHANGED)
+
+    def paste(self, text, check):
+        self.editor.guard()
+        if self.editor.offsets() != (self.start, self.start) or self.size != self.send(2006) or self.send(2423):
+            raise small.Left(CHANGED)
+        data = text.replace('\n', ('\r\n', '\r', '\n')[self.send(2030)]).encode('utf-8')
+        check()
+        self.send(2179)  # SCI_PASTE is synchronous
+        self.editor.guard()
+        end = self.start + len(data)
+        return (self.editor.offsets() == (end, end) and self.send(2006) == self.size + len(data)
+                and all(self.send(2007, self.start + i) & 255 == byte for i, byte in enumerate(data)))
+
+
+class Monaco:
+    """The normal invisible IME is not the document. A changed title or a moved cursor is not proof of the bytes."""
+    def __init__(self, window):
+        self.window = window
+        self.file, self.position = self.current()
+        self.tabs = next((int(m[1]) for row in window.body if
+                          (m := re.fullmatch(r'(?:Spaces|Tab Size): ([1-9]\d*)', row.get('label') or ''))), None)
+
+    def current(self):
+        import page
+        window = self.window.read()
+        file = openfile.of(window, saved_only=True)
+        if (not file or not file.path or file.private or not file.row.get('focused')
+                or not openfile.group(file.row['el'], page.client())[0]):
+            raise small.Left(CHANGED)
+        positions = [r['label'] for r in window.body if openfile.AT.match(r.get('label') or '')]
+        if len(positions) != 1 or not re.fullmatch(r"Ln [\d.,\u202f\xa0' ]+, Col [\d.,\u202f\xa0' ]+", positions[0]):
+            raise small.Left('I need one cursor in the file, with no selection.')
+        marked = window.marked(file.row)
+        if not marked or marked[0]:
+            raise small.Left(CHANGED)
+        return file, positions[0]
+
+    def paste(self, text, check):
+        dispatched = False
+
+        def stay():
+            nonlocal dispatched
+            now, position = self.current()
+            if (position != self.position or now.path != self.file.path or now.shown != self.file.shown
+                    or now.saved != self.file.saved or now.text != self.file.text):
+                raise small.Left(CHANGED)
+            check()
+            dispatched = True
+
+        try:
+            self.window.chord('ctrl+v', stay=stay)
+        finally:
+            # The editor can still be waiting to read the clipboard even after an error or stop.
+            with letgo.through():
+                verified = dispatched and self.received(text)
+        return verified
+
+    def received(self, text):
+        import page
+        before = self.file.text if self.file.silent else self.file.shown
+        line, col = (int(re.sub(r'\D', '', part)) for part in self.position.split(', Col '))
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            time.sleep(.08)
+            try:
+                if self.file.silent:
+                    after = openfile.on_disk(self.file.path) if self.file.saved else None
+                    if after is None or len(after) != len(before) + len(text):
+                        continue
+                now = openfile.of(self.window.read(), saved_only=True)
+                if not now or now.path != self.file.path or now.private or not now.row.get('focused'):
+                    continue
+                if not self.file.silent:
+                    after = now.shown if not now.silent else None
+                elif not now.saved or now.text != after:
+                    continue
+            except (page.Deaf, page.Stop, page.comtypes.COMError, pc.Trouble):
+                continue
+            if after is not None and len(after) == len(before) + len(text):
+                start = 0
+                for _ in range(line - 1):
+                    start = before.find('\n', start) + 1
+                    if not start:
+                        return False
+                # Monaco reports the visual column, not a byte or character offset.
+                at, visual = start, 1
+                while visual < col:
+                    if at == len(before) or before[at] == '\n':
+                        return False
+                    if before[at] == '\t':
+                        if not self.tabs:
+                            return False
+                        visual += self.tabs - (visual - 1) % self.tabs
+                    else:
+                        visual += 1
+                    at += 1
+                if visual != col:
+                    return False
+                return after.startswith(text, at) and before[:at] == after[:at] and before[at:] == after[at + len(text):]
         return False
-    rows, had = ([x.strip() for x in t.split("\n")] for t in (text, has))
-    return len(had) >= len(rows) and had[-len(rows):][1:] == rows[1:] and had[-len(rows)].endswith(rows[0])
 
 
-def put(me, window, text):
-    """The driver's own form of answer, or None where the cursor is in no text, and nothing was typed then."""
-    text, hwnd = text.replace("\r\n", "\n").replace("\r", "\n"), window.at["window_id"]
-    ms, watch = 0, getattr(me, "activity", None)
-    inputs = lambda: watch.mark(hwnd)[0] if watch else 0
-    stood = ""                                  # what the last look saw in front of the cursor
-    began, in_, loose = inputs(), False, False          # in_: our text was pasted. loose: the text in front of the cursor is or was marked, and it is not known yet whether his next letter took its place
-
-    @contextlib.contextmanager
-    def to_the_end():
-        """What is marked is unmarked again, also after his stop and while he types."""
-        halted = getattr(me, "halted", False)
-        with letgo.through():
-            try:
-                me.halted = False
-                yield
-            finally:
-                me.halted = halted or me.halted
-
-    def key(keys, bare=False):
-        nonlocal ms
-        if not bare:
-            me.check()
-            me.person_working(window)
-        r = me.shortcut(keys, window) if "+" in keys else me.send(window, "press_key", **window.at, key=keys)
-        ms += r.get("ms") or 0
-        if not r["ok"]:
-            raise pc.Trouble(r.get("text") or "the editor did not take the key")
+def put(me, window, target, text):
+    """One clipboard loan. No exception or negative receipt authorizes a fallback to ordinary keystrokes."""
+    import page
+    start = time.monotonic()
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
     with borrow.Clip(window) as clip:
-        def copy(bare=False):
-            got = clip.copied(lambda: key("ctrl+c", bare), wait=.6)
-            return None if got is None else got.replace("\r\n", "\n")
-
-        def look(first="ctrl+shift+home", bare=False, back="right"):
-            """(all that stands in front of the cursor, did he leave the window alone meanwhile). The cursor is where it was afterwards."""
-            nonlocal loose
-            seen = inputs()
-            if not bare:
-                me.check()
-                me.person_working(window)
-            with to_the_end():
-                loose = True
-                try:
-                    key(first, True)
-                    got = copy(True)
-                finally:
-                    key(back, True)
-            return got, inputs() == seen
-
-        def before():
-            nonlocal loose, stood
-            got, clean = look()
-            if not clean:
-                me.person_working(window)       # it waits until he is done, and raises
-            loose, stood = False, got or ""
-            return got
-
-        def mend():
-            """He used the window, or an error came, while it was marked or before anybody had looked at our text. "in": that stands there, and nothing is gone. "again": it does once more, after what
-            he typed in its place was taken back. "other": nothing is gone, and ours is not there exactly. Nothing: it cannot be told. Only what he typed just now is ever taken back, never an older change of his."""
-            nonlocal loose
-            undone, end = 0, time.monotonic() + 60
-            with to_the_end():
-                while time.monotonic() < end:
-                    if watch and time.perf_counter() - watch.mark(hwnd)[1] < activity.QUIET:
-                        letgo.pause(.03)
-                        continue
-                    typed = inputs() - began
-                    marked = copy(True) if undone else None
-                    has, clean = look(bare=True)
-                    rest, still = look("ctrl+shift+end", True, "left")
-                    if not clean or not still:
-                        continue
-                    has, rest = has or "", rest or ""
-                    ours = same(has, text, window.app) or text in has + rest
-                    # Taking back marks again what his letter replaced: all that was in front of the cursor. With nothing marked, copying takes the line, and that proves nothing.
-                    if not undone and len(has) > 3 * typed and (ours if in_ else has.split("\n")[0] == stood.split("\n")[0]) or undone and marked == has and "\n" in has.strip("\n"):
-                        loose = False
-                        return "other" if not in_ or not ours else "again" if undone else "in"
-                    if undone >= typed:         # a step back for each of his keys at most
-                        break
-                    key("ctrl+z", True)
-                    undone += 1
-                for _ in range(undone):
-                    key("ctrl+shift+z" if REDO.fullmatch(window.app) else "ctrl+y", True)
-            return None
-
-        def put_in():
-            nonlocal in_
-            clip.put(text)
-            key("ctrl+v")
-            in_ = True
-            return before()
-
-        def take_out():
-            nonlocal in_, loose
-            key("ctrl+z")
-            in_, loose = False, True            # it can have taken back a letter of his instead
-            return before()
-
-        def checked(work):
-            try:
-                return work()
-            except BaseException as e:
-                if not (loose or in_ and inputs() != began):
-                    raise
-                how = mend()
-                if isinstance(e, letgo.Halt) or getattr(me, "halted", False) or not isinstance(e, Exception):
-                    raise
-                if how == "in":
-                    return text                 # it stands there, and his letters with it
-                raise small.Which({"again": TYPED, "other": INEXACT}.get(how, TYPED_OUT)) from e
+        def check():
+            me.person_working(window)
+            me.check()
+            if not clip.ours():
+                raise small.Left('The clipboard changed. I stopped before pasting.')
+        check()
+        clip.put(text)
         try:
-            if copy() is None:                  # a marked text or a line comes with this. An empty line, only with the next one, and that marks no more than its line break
-                got, clean = look("shift+left")
-                if not clean:
-                    raise small.Which(AT_ONE)
-                if got is None:
-                    return None
-            loose = False
-        except pc.Trouble:
-            return None
-        try:
-            has = checked(put_in)
-            if has is not None and same(has, text, window.app):
-                return dict(ok=True, ms=round(ms, 1), text="")
-            now = checked(take_out)
-        except pc.Trouble as e:
-            return dict(ok=False, ms=round(ms, 1), text=f"{e}. {LEFT}")
-        out = now is not None and has is not None and now != has and (has.startswith(now) or not now)
-        return dict(ok=False, ms=round(ms, 1), text=UNDONE if out else LEFT)
+            if not target.paste(text, check):
+                raise small.Left(UNKNOWN)
+        except (page.Stop, page.comtypes.COMError, pc.Trouble, ValueError, OSError) as e:
+            raise small.Left(UNKNOWN) from e
+    return dict(ok=True, text='', ms=round(1000 * (time.monotonic() - start), 1))

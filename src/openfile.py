@@ -112,7 +112,7 @@ def dictated(goal, text):
             return True
     # "Write a print hello line" supplies the string; only the syntax of the print call may come from the planner.
     line = re.fullmatch(r'(?i)(?:a )?print ([\w .!?,:-]+) line', rest)
-    return bool(line and any(text in (f'print("{s}")', f"print('{s}')") for s in (line[1], line[1].capitalize())))
+    return bool(line and any(text in (f'print("{s}")', f"print('{s}')") for s in (line[1], line[1][0].upper() + line[1][1:])))
 
 
 def script_input(window, step):
@@ -125,7 +125,8 @@ def script_input(window, step):
     if app in codeapps.MONACO:
         if not fits(window):
             return False
-        target = getattr(window, "rows", {}).get(step.get("id")) or window.cursor()
+        # Type and key always go to the cursor, even when a planner also supplies a harmless-looking id.
+        target = window.cursor() if step["do"] in ("type", "key") else getattr(window, "rows", {}).get(step.get("id")) or window.cursor()
         if target:
             return window.monaco(target)
         if unlisted(window):

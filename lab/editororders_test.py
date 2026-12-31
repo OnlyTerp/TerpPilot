@@ -48,6 +48,19 @@ class Orders(unittest.TestCase):
                 with self.subTest(page=page, text=text):
                     self.assertEqual(self.type_at('write a print hello line', text, page), [text])
 
+    def test_type_uses_the_cursor_not_a_planner_supplied_id(self):
+        editor = dict(role='Edit', focused=True, label='lines.py')
+        window = Page(editor, dict(role='Edit', label='Find'), title='lines.py - Visual Studio Code',
+                      app='Code.exe', url=openfile.INSIDE+'workbench')
+        window.monaco = lambda row: row['label'] == 'lines.py'
+        actor = pilot.TerpPilot(Driver(window), None, self.fail)
+        actor.goal = 'read the file'
+        actor.check = lambda: None
+        actor.person_working = lambda w: None
+        with self.assertRaisesRegex(pilot.Stop, 'reviewed change'):
+            actor.act(dict(do='type', text='run()', id=2), window)
+        self.assertEqual(window.cursor()['value'], '')
+
     def test_no_unrequested_code(self):
         for goal, text in [('type x here', 'X'), ('type x here', 'x()'), ('do not type x', 'x'),
                            ('read me this file', 'x'), ('type x, not y', 'y'), ('type "Hi"', 'hi'),

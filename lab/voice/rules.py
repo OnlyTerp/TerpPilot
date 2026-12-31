@@ -3601,6 +3601,25 @@ def editor_readback_cannot_approve_its_own_patch():
 
 
 TESTS += (editor_readback_cannot_approve_its_own_patch,)
+
+
+def editor_paste_is_not_enter_permission():
+    import pilot, codetyped
+    from unittest.mock import patch
+    window = Fake(app="Godot.exe", at=dict(pid=1, window_id=7), rows={}, options={}, text="", title="Project", snapshot=1)
+    me = pilot.TerpPilot(None, None, lambda *a: False)
+    me.goal = me.order = me.spoken = "type first\nsecond"
+    step = dict(do="type", text="first\nsecond", insertion=True)
+    with patch.object(pilot.native, "kind", return_value="Engine"), patch.object(pilot, "takes_lines", return_value=False):
+        # No field from a planner can say the operation is a guarded paste.
+        asks = me.risk(step, window)
+        guarded = me.risk(step, window, insertion=codetyped.Godot(None, {}))
+        window.app = "WindowsTerminal.exe"
+        terminal = me.risk(step, window, insertion=codetyped.Godot(None, {}))
+    return bool(asks and "send it" in asks and not guarded and terminal)
+
+
+TESTS += (editor_paste_is_not_enter_permission,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Several lines at the cursor.** In VS Code, Cursor, Notepad++ and Godot's script editor with its helper, TerpPilot pastes the lines together. If it cannot read them back, it tells you instead of pasting again or undoing what you typed. Your editor may still format them when you save. Try this: type "Insert this:" followed by two lines of code.
+
 - **Edits in the open file.** TerpPilot checks the whole result and tries to undo a paste that the editor changed. You can go on typing meanwhile, and a coding agent can write the same file: only the lines you ordered change, and if something of yours had to go, you hear that. Try this: "Update the caption from Waiting to Queued. Leave the function alone."
 - **Say the text and just go on.** "Would you", "please" or "thanks" behind a text that you dictate do not end up in your file, and what you put in quotes goes in exactly. If both could be meant, it asks once. Try this: "Make the hint say Look around, would you?" or "Set the speed to 4 and save it."
 - **One change across files.** With a saved project in front, name two or three files and say what should change. You decide whether to share the files and see all the changed lines together before saving. Try this: "Change the caption from Ready to Available in menu.py and dialog.py."

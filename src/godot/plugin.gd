@@ -1260,7 +1260,29 @@ func do_buffer(_a: Dictionary) -> Dictionary:
 			or script.is_tool() or "@tool" in code.text or code.text.length() > 1000000):
 		return {}
 	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
-			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
+			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text(),
+			focused = code.has_focus(), column = code.get_caret_column()}
+
+
+func do_insert_at_caret(a: Dictionary) -> Dictionary:
+	# Consume the clipboard only if this is still the same single caret in the same non-tool script.
+	var doc := do_buffer({})
+	if (doc.is_empty() or not doc.focused or doc.selection or doc.file != a.before.file
+			or doc.document != a.before.document or doc.version != a.before.version or doc.text != a.before.text
+			or doc.line != a.before.line or doc.column != a.before.column):
+		return {inserted = false}
+	var text := DisplayServer.clipboard_get().replace("\r\n", "\n")
+	if text.is_empty() or text != a.text:
+		return {inserted = false}
+	var code: CodeEdit = EditorInterface.get_script_editor().get_current_editor().get_base_editor()
+	var at := code.get_caret_column()
+	for line in code.get_caret_line():
+		at += code.get_line(line).length() + 1
+	var wanted: String = doc.text.insert(at, text)
+	if "@tool" in wanted:
+		return {inserted = false}
+	code.insert_text_at_caret(text)
+	return {inserted = code.text == wanted}
 
 
 func do_patch(a: Dictionary) -> Dictionary:
