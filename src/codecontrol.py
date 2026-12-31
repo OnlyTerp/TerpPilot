@@ -5,11 +5,15 @@ import re
 import borrow
 import chords
 import codeapps
-from codewindow import Editor
+from codewindow import AFTER, Editor, Outside, TYPED, UNDOS, UNKNOWN, apart, grown, rows_of
 import knobs
+import letgo
+from letgo import clock as time
 import native
 import openfile
 import pc
+import small
+import undo
 
 CHANGED = 'The focused document changed. I stopped before typing.'
 
@@ -31,6 +35,7 @@ class Native(Editor):
         if (not self.path or not re.match(r'^[a-zA-Z]:[\\/]', self.path) or openfile.private(self.path)
                 or not os.path.isfile(self.path)):
             raise pc.Trouble(self.cannot)
+        self.base = openfile.on_disk(self.path)
         self.guard()
 
     def guard(self):
@@ -39,17 +44,109 @@ class Native(Editor):
         if not native.u.IsWindowEnabled(self.hwnd) or self.file() != self.path:
             raise pc.Trouble(CHANGED)
 
-    def write_buffer(self, before, after, *, restore=False):
+    def safely(self, work):
+        """Only a change can go wrong halfway, and exchange() looks after itself."""
+        return work()
+
+    def show(self, line):
+        try:
+            self.go(line)
+        except pc.Trouble:
+            self.me.check()                     # the text stands, and only the cursor is somewhere else
+        return ''
+
+    def foreign(self):
+        now = openfile.on_disk(self.path)
+        return None not in (now, self.base) and now not in (self.base, self.known, self.target)
+
+    def afresh(self):
+        """Does the editor show by now what the other program wrote?"""
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            time.sleep(.3)
+            now = openfile.on_disk(self.path)
+            try:
+                with borrow.Clip(self.window) as self.clip:
+                    if now is not None and self.buffer() == now:
+                        self.known = self.base = now
+                        return True
+            except pc.Trouble:                  # it asks him what to do about it
+                pass
+        return False
+
+    def exchange(self, before, after, restore):
+        """The new lines go in and the old ones out within one breath of the program, and nothing is marked in between: a letter of his takes the place of nothing."""
         if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
             raise pc.Trouble('I left the file alone because this change needs confirmation.')
+        text, self.target, self.restoring = self.buffer(), after, bool(restore)
+        if not restore and self.foreign():
+            raise Outside()
+        if text != before:
+            raise pc.Trouble(CHANGED)
+        line, *self.piece = apart(before, after)
+        start, seen = len(''.join(rows_of(before)[:line - 1])), self.inputs()
+        if restore:
+            restore()
+        try:
+            self.swap(before, start, *self.piece)
+        except Exception:
+            if self.pasted and self.content() != before:
+                self.take_back(before)
+                if self.inputs() != seen:
+                    raise small.Which(TYPED)
+            raise
+        now = self.content()
+        if now not in (before, after):          # a formatter can still be at it
+            time.sleep(.08)
+            now = self.content()
+        his = self.inputs() != seen
+        if now == before:
+            return False
+        if now != after and not (his and grown(now, after)):
+            self.take_back(before)
+            raise small.Which(TYPED) if his else pc.Trouble('The editor changed what I put in. I restored the previous text.')
+        self.target, self.moved = now, True
+        self.more += AFTER * his
+        if not restore and self.foreign():
+            self.take_back(before)
+            raise small.Which(TYPED) if his else Outside()
+        return True
+
+    def content(self):
+        """All of it, once he has stopped typing."""
+        from pilot import UserInput             # it imports this
+        try:
+            while True:
+                try:
+                    return self.buffer()
+                except UserInput:
+                    pass
+        except letgo.Halt:
+            self.me.report = 'You stopped me while I was writing, so look at the file. Undo takes my change back.'
+            raise
+
+    def take_back(self, before):
+        """One step after the other, and never further than the text from before."""
+        last, steps = None, 0
+        while (now := self.content()) not in (before, last) and steps < UNDOS:
+            last, steps = now, steps + 1
+            self.undo_change()
+            time.sleep(.08)
+        if now == before:
+            return
+        for _ in range(steps):                  # what is older than this change is his and comes back
+            self.redo_change()
+        raise small.Which(UNKNOWN)
+
+    def back(self):
+        was, now = self.changed
         with borrow.Clip(self.window) as self.clip:
-            if self.buffer() != before:
-                raise pc.Trouble(CHANGED)
-            self.select(before, 0, len(before))
-            if restore:
-                restore()
-            self.paste(after)
-            return self.verify(before, after)
+            if self.buffer() != now:
+                raise undo.Left('The file changed since, so I left it.')
+            self.undo_change()
+            time.sleep(.08)
+            if self.buffer() != was:
+                raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
 
     def save(self):
         if self.me.risk(dict(do='key', keys='ctrl+s'), self.window):
@@ -115,17 +212,36 @@ class Scintilla(Native):
         if self.clip.owed or selected is None or selected.replace('\r\n', '\n') != text[start:end]:
             raise pc.Trouble('I could not verify the selected text in Notepad++.')
 
-    def paste(self, value):
-        if value:
-            self.clip.put(value)
+    def swap(self, text, start, old, new):
+        size = lambda x: len(x.encode('utf-8')) + (x.count('\n') if '\r\n' in self.raw else 0)
+        at, out, into, total = size(text[:start]), size(old), size(new), size(text)
+        length = lambda: knobs.send(self.at, 2006)
+        if new:
+            self.clip.put(new)
         self.guard()
-        if (self.offsets() != self.span or knobs.send(self.at, 2140)
-                or value and (not self.clip.ours() or self.clip.text() != value)):
+        if knobs.send(self.at, 2140) or length() != total or new and (not self.clip.ours() or self.clip.text() != new):
             raise pc.Trouble(CHANGED)
-        knobs.send(self.at, 2179 if value else 2180)  # SCI_PASTE / SCI_CLEAR
+        knobs.send(self.at, 2078)  # SCI_BEGINUNDOACTION: one step back takes all of it
+        try:
+            knobs.send(self.at, 2025, at)  # SCI_GOTOPOS marks nothing
+            if self.offsets() != (at, at) or length() != total:
+                raise pc.Trouble(CHANGED)
+            self.pasted = True
+            if new:
+                knobs.send(self.at, 2179)  # SCI_PASTE
+            if length() != total + into:
+                raise pc.Trouble('Notepad++ did not take the text exactly.')
+            knobs.send(self.at, 2645, at + into, out)  # SCI_DELETERANGE
+            if length() != total + into - out:  # a letter of his came right before it, and the range was not the old lines any more
+                raise pc.Trouble(CHANGED)
+        finally:
+            knobs.send(self.at, 2079)  # SCI_ENDUNDOACTION
 
     def undo_change(self):
         knobs.send(self.at, 2176)  # SCI_UNDO
+
+    def redo_change(self):
+        knobs.send(self.at, 2011)  # SCI_REDO
 
     def go(self, line):
         self.guard()
@@ -210,17 +326,24 @@ class Studio(Native):
                 and (selection.TopPoint.AbsoluteCharOffset, selection.BottomPoint.AbsoluteCharOffset) == self.span
                 and selection.Text.replace('\r\n', '\n') == self.chosen)
 
-    def paste(self, value):
-        self.guard()
-        s = self.document.Selection
-        if self.document.ReadOnly or not self.selected(s):
-            raise pc.Trouble(CHANGED)
+    def swap(self, text, start, old, new):
+        # Edit points move along when he types in front of them, so the range stays the same lines.
         # TextSelection.Text treats the input as typing and can strip LF.
-        # Replace exactly the proved range without formatting or key handling.
-        s.TopPoint.CreateEditPoint().ReplaceText(s.BottomPoint, value.replace('\n', self.newline), 0)
+        first = self.document.Object('TextDocument').StartPoint.CreateEditPoint()
+        last = first.CreateEditPoint()
+        for point, at in (first, start), (last, start + len(old)):
+            point.MoveToAbsoluteOffset(len(text[:at].encode('utf-16-le')) // 2 + 1)
+        self.guard()
+        if self.document.ReadOnly or first.GetText(last).replace('\r\n', '\n') != old:
+            raise pc.Trouble(CHANGED)
+        self.pasted = True
+        first.ReplaceText(last, new.replace('\n', self.newline), 0)
 
     def undo_change(self):
         self.dte.ExecuteCommand('Edit.Undo')
+
+    def redo_change(self):
+        self.dte.ExecuteCommand('Edit.Redo')
 
     def go(self, line):
         self.guard()

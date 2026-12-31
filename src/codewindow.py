@@ -6,13 +6,16 @@ import os
 import re
 import subprocess
 
+import activity
 import borrow
 import codeapps
 import codepatch
 import codevalue
+import letgo
 import openfile
 from letgo import clock as time
 import pc
+import small
 import undo
 
 
@@ -185,7 +188,84 @@ def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).digest()
 
 
+ROWS = 25               # up to so many lines are marked line by line, which leaves the rest of the file alone. For more it is all of it
+UNDOS = 60              # so many steps back are looked at for the text from before
+TYPED = 'You typed while I was writing. Your file is as before; type that again.'
+USED = 'You used the window while I was writing, so I stopped. Your file is as before. If you typed just then, type it again.'
+OTHER = 'Something came in between while I was writing, and your file is NOT as it was. Press Ctrl+Z until it is right, and look at it before you save.'
+UNKNOWN = 'Something came in between while I was writing, and I could not look at your file again. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
+SAVED = ' The saved copy on disk is different, so look at it before you save.'
+AFTER = ' You used the window just then, so look whether what you typed is there.'
+WITHOUT = ' What you typed meanwhile is gone, so type that again.'
+STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
+BOXED = ' What you typed just then went into the Go to Line box, so type that again.'
+
+
+def grown(text, was):
+    """Is all of that text still there, in one or two pieces, and only something of his with it?"""
+    if len(text) <= len(was):
+        return False
+    first = len(os.path.commonprefix((text, was)))
+    last = len(os.path.commonprefix((text[first:][::-1], was[first:][::-1])))
+    return was[first:len(was) - last] in text[first:len(text) - last]
+
+
+def rows_of(text):
+    """Its lines with their ends, the way the editor counts them."""
+    return re.findall(r'[^\n]*\n|[^\n]+', text)
+
+
+def apart(before, after):
+    """(the line in which they begin to differ, the lines that differ, what stands there instead). There is always something to mark: a new line comes with the one above it."""
+    old, new = rows_of(before), rows_of(after)
+    first = last = 0
+    while first < min(len(old), len(new)) and old[first] == new[first]:
+        first += 1
+    while last < min(len(old), len(new)) - first and old[-1 - last] == new[-1 - last]:
+        last += 1
+    if first == len(old) - last and old:
+        first, last = (first - 1, last) if first else (first, last - 1)
+    return first + 1, ''.join(old[first:len(old) - last]), ''.join(new[first:len(new) - last])
+
+
+def carried(before, after, now):
+    """The same change in a text that another program has changed meanwhile, or nothing: his yes was for these lines, so they and the three around them have to stand there as they did, once."""
+    line, old, new = apart(before, after)
+    rows, count = rows_of(before), len(rows_of(old))
+    above, below = ''.join(rows[max(0, line - 4):line - 1]), ''.join(rows[line - 1 + count:line + 2 + count])
+    whole = '\n' + above + old + below
+    at = ('\n' + now).find(whole)
+    if not old or at < 0 or ('\n' + now).find(whole, at + 1) >= 0 or whole[-1:] != '\n' and at + len(whole) <= len(now):
+        return None
+    at += len(above)
+    return now[:at] + new + now[at + len(old):]
+
+
+class Broken(Exception):
+    """His key, his mouse or his stop came while something of ours was marked or on its way. Only safely() may see this."""
+
+
+class Outside(Exception):
+    """Another program, such as an agent or git, wrote this file while it was being changed here."""
+
+
 class Editor:
+    """While all of the file is marked, his next letter takes its place. So it is marked only between two or three keys of ours that follow each other at once,
+    in look() and write(), and it is known whether he touched anything meanwhile. loose: something is marked or written and not looked at yet. Whatever
+    happens then, his typing, his stop, a lost focus, an error, goes through safely(), which looks at the file and takes back what is wrong before anybody is told anything."""
+    pasted = moved = False  # did something of ours go in, and is his cursor somewhere else
+    changed = None              # (the text before, the text after) of the edit that was made
+    loose = had = False
+    known, sure = '', False     # the text from before, and was it read in the editor itself or only on disk
+    got = ''                    # what the last look before any trouble copied
+    target = line = None        # what is to stand there in the end, and the line he was in
+    more = ''                   # what he has to hear besides: where his letters went
+    either = False              # taking back: then both texts are fine
+    restoring = False           # his changes are thrown away for the saved copy
+    base = None                 # the saved copy when this began, whatever stands in the editor
+    piece = '', ''              # the lines that change, and what they become
+    start, seen, cleared = None, 0, frozenset()         # how often he had used the window when this began, and before the last keys
+
     def __init__(self, me, window):
         import page
         self.me, self.window = me, window
@@ -207,6 +287,7 @@ class Editor:
             me.check()                          # in front, and the cursor follows a moment later
             time.sleep(.03)
         self.path = self.file()
+        self.base = openfile.on_disk(self.path) if self.path and not openfile.private(self.path) else None
 
     def file(self):
         path, dirty = openfile.tab(self.root, self.root.FindFirst(4, self.focus), self.uia, self.window.title)
@@ -237,10 +318,292 @@ class Editor:
         self.me.check()
 
     def key(self, keys, stay=None):
-        step = dict(do='key', keys=keys)
-        if self.me.risk(step, self.window):
-            raise pc.Trouble('I left the editor alone because that key needs confirmation.')
+        if keys not in self.cleared:
+            self.may(keys)
         self.window.chord(keys, stay=stay or self.guard)
+
+    def may(self, keys):
+        if self.me.risk(dict(do='key', keys=keys), self.window):
+            raise pc.Trouble('I left the editor alone because that key needs confirmation.')
+
+    # ---- marking all of it
+    def inputs(self):
+        """How often he has used this window so far."""
+        watch = getattr(self.me, 'activity', None)
+        return watch.mark(self.hwnd)[0] if watch else 0
+
+    def stopped(self):
+        return bool(getattr(self.me, 'halted', False) or getattr(self.me, 'gone', bool)())
+
+    def begin(self, *keys):
+        """All that takes time or can say no, before the first key."""
+        self.seen, self.had, self.cleared = self.inputs(), self.loose, frozenset()
+        self.start = self.seen if self.start is None else self.start
+        keys = 'ctrl+a', 'ctrl+c', 'left', 'ctrl+z', 'ctrl+y', *keys
+        for x in keys:
+            self.may(x)
+        self.guard()
+        self.cleared = frozenset(keys)
+
+    def opening(self):
+        """Right before the first key: until here nothing of his was touched."""
+        self.loose = self.had
+        if self.inputs() != self.seen:
+            self.me.person_working(self.window)
+            raise Broken()
+        if self.stopped():
+            raise letgo.Halt()
+        self.loose = True
+
+    def still(self):
+        if self.inputs() != self.seen or self.stopped():
+            raise Broken()
+
+    @staticmethod
+    def free():
+        """These keys harm nothing, and without them all of it would stay marked."""
+
+    def look(self, first=None):
+        """(all that stands in the editor, or nothing; did he leave the window alone meanwhile). Nothing is marked afterwards."""
+        self.moved, seen, text = True, self.inputs(), None
+        try:
+            self.key('ctrl+a', first or self.free)
+            text = self.clip.copied(lambda: self.key('ctrl+c', self.free), wait=1)
+        finally:
+            if self.loose:
+                self.key('left', self.free)
+        if self.clip.owed or text is None:
+            return None, False
+        text = text.replace('\r\n', '\n')
+        if first:
+            self.got = text
+        return text, self.inputs() == seen
+
+    def buffer(self):
+        self.begin()
+        with letgo.through():
+            text, clean = self.look(self.opening)
+        if text is None:
+            raise pc.Trouble('I could not read the text back from the editor.')
+        if not clean:
+            raise Broken()
+        self.loose = self.had
+        if not self.loose:
+            self.known, self.sure = text, True
+        return text
+
+    def goes(self):
+        """Right before what is marked gets its new text."""
+        self.still()
+        if self.foreign():
+            raise Outside()
+        self.pasted = True
+
+    def write(self, new, ready, rows=0):
+        """What is marked now becomes this text. rows: so many lines from the cursor on, and only if they are the ones that are to change. Else it is all of the file. False: other lines stand there.
+        ready: the last look at everything else."""
+        last = 'ctrl+v' if new else 'backspace'
+        if new:
+            self.clip.put(new)
+        self.begin(*[last] * bool(new), *['shift+down'] * bool(rows))
+        if ready:
+            ready()
+        if new and (not self.clip.ours() or self.clip.text() != new):
+            raise pc.Trouble('The clipboard changed. I did not paste.')
+        with letgo.through():
+            for n in range(rows or 1):
+                self.key('shift+down' if rows else 'ctrl+a', self.free if n else self.opening)
+            for _ in range(2 * ROWS if rows else 0):
+                marked = self.clip.copied(lambda: self.key('ctrl+c', self.free), wait=1)
+                marked = (marked or '').replace('\r\n', '\n')
+                if marked == self.piece[0]:
+                    break
+                if not marked or not self.piece[0].startswith(marked):
+                    self.key('left', self.free)
+                    return False
+                self.key('shift+down', self.free)       # a long line goes over several on the screen
+            if rows and marked != self.piece[0]:
+                self.key('left', self.free)
+                return False
+            if new and rows:
+                self.clip.put(new)              # copying took its place on the clipboard
+            if new:
+                self.key(last, self.goes)
+            else:
+                self.window.chord(last, stay=self.goes)     # it takes out just what he told it to: that needs no second question, as this key does elsewhere
+        return True
+
+    def foreign(self):
+        """Did another program write the file since? What VS Code saves by itself has our change in it, perhaps in another form."""
+        if self.base is None or self.inputs() != self.start:         # what he typed can have been saved by itself
+            return False
+        now, flat = openfile.on_disk(self.path), lambda x: re.sub(r'\s+', '', x)
+        if now is None or now in (self.base, self.known, self.target):
+            return False
+        old, new = map(flat, self.piece)
+        return not self.pasted or not (new in flat(now) if new else old not in flat(now))
+
+    def afresh(self):
+        """Another program wrote the file: does VS Code show that text by now, with nothing of ours and nothing of his that is not saved?"""
+        self.loose = self.pasted = self.sure = False
+        self.target = self.start = None
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            time.sleep(.3)
+            file = openfile.of(self.window.read())
+            if not file or not file.saved or file.path != self.path or not file.whole:
+                continue
+            self.known = self.base = file.text
+            with borrow.Clip(self.window) as self.clip:
+                if self.safely(self.buffer) == file.text:
+                    return True
+        return False
+
+    def written(self):
+        """What stands there after a paste. That can come a moment after its key."""
+        end = time.monotonic() + 1.2
+        while True:
+            time.sleep(.08)
+            now = self.buffer()
+            if now != self.known or time.monotonic() > end:
+                self.loose = now not in (self.known, self.target)
+                return now
+
+    def safely(self, work):
+        """The one place for everything that can come in between. The clipboard is ours meanwhile."""
+        try:
+            return work()
+        except BaseException as e:
+            if not self.loose:
+                raise
+            stop, was = self.stopped() or isinstance(e, letgo.Halt), self.seen
+            how, undone = self.mend(stop or isinstance(e, Outside))
+            from pilot import UserInput         # it imports this
+            his = isinstance(e, UserInput) or self.inputs() != was
+            if stop:
+                if not how:
+                    self.me.report = self.unproven
+                if isinstance(e, letgo.Halt):
+                    raise
+                raise letgo.Halt() from e
+            if how == 'new':
+                self.more += (WITHOUT if undone else BOXED if self.boxed else AFTER) if his else ''
+                return True
+            if how == 'grown':
+                raise small.Which(STAYED + (WITHOUT if undone else BOXED if self.boxed else '') + self.on_disk()) from e
+            if how == 'kept':
+                self.me.person_working(self.window)
+                raise small.Which('You used the window while I was reading, so I stopped. Nothing was changed.') from e
+            if not how:
+                raise small.Which(self.unproven) from e
+            if his:
+                raise small.Which((TYPED if undone else 'You used the window while I was writing, so I stopped. Your file is as before.' + BOXED if self.boxed else USED) + self.on_disk()) from e
+            if isinstance(e, Broken):
+                raise pc.Trouble('Something came in between while I was writing. The file is as it was.') from e
+            raise
+
+    def quiet(self, end):
+        """He has stopped using this window."""
+        watch = getattr(self.me, 'activity', None)
+        while watch and time.perf_counter() - watch.mark(self.hwnd)[1] < activity.QUIET:
+            if time.monotonic() > end:
+                return False
+            letgo.pause(.03)
+        return True
+
+    def here(self):
+        """Do our keys still go into this file? With another program in front no box has the cursor, and VS Code keeps to the one that had it."""
+        if self.box():
+            self.boxed = True
+            self.key('escape', self.free)
+            letgo.pause(.1)
+        el = self.root.FindFirst(4, self.focus)
+        return self.path == self.file() and (not el or el.CurrentClassName in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'))
+
+    def wiped(self, text):
+        """The text from before was never read in the editor. Did what he typed take its place? Else all of it is there."""
+        typed = self.inputs() - self.seen
+        best = self.known if self.known.strip() else self.got if len(self.got.strip()) > 3 * typed else ''        # what was copied meanwhile can also be a line that he had just put there
+        rows = {x.strip() for x in best.split('\n') if len(x.strip()) > 3}
+        return typed > 0 and (not any(x.strip() in rows for x in text.split('\n')) if rows else len(text.strip()) <= 3 * typed)
+
+    def mend(self, back=False):
+        """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
+        back: the ordered one is not wanted any more."""
+        end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
+        self.unproven, self.mended, self.boxed = UNKNOWN, None, False
+        self.cleared |= {'escape'}
+        if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
+            self.known, self.sure = self.got, True          # it was copied whole before his letter came
+        with letgo.through():
+            while undone <= UNDOS and misses < 25 and time.monotonic() < end:
+                try:
+                    if not self.quiet(end):
+                        break
+                    if not self.here():
+                        misses += 1
+                        letgo.pause(.1)
+                        continue
+                    marked = self.clip.copied(lambda: self.key('ctrl+c', self.free), wait=.6) if undone and not self.sure else None
+                    text, clean = self.look()
+                    if text is None or not clean:
+                        misses += text is None
+                        continue
+                    whole = marked is not None and '\n' in text.strip('\n') and marked.replace('\r\n', '\n') == text and not self.wiped(text)        # taking back marks again what was marked: all of it, so this is what stood there before his letter
+                    theirs = self.base is not None and text != self.base and text == openfile.on_disk(self.path) and self.foreign()
+                    self.mended = self.inputs()
+                    if text == self.known or whole or theirs:
+                        self.loose, self.known, self.pasted = False, text, False
+                        return 'old', undone
+                    if text == self.target and (self.either or not back):
+                        self.loose = False
+                        return 'new', undone
+                    if self.sure and self.inputs() != self.start:       # he typed, and nothing that stood there had to go for it
+                        both = [x for x in (self.known, self.target if self.pasted or self.either else None) if x is not None and grown(text, x)]
+                        if both:
+                            ours = max(both, key=len) is self.target        # the longer one: the change itself can look like something more in the other
+                            self.loose = False
+                            if back and ours:
+                                self.me.report = 'My change is in the file, and so is what you typed.'
+                            return 'new' if ours else 'grown', undone
+                    if first is None:
+                        first = text
+                        if not self.sure and not self.wiped(text):
+                            self.loose = False
+                            return 'kept', 0
+                    self.unproven = OTHER if self.sure else UNKNOWN
+                    if (text, self.inputs()) == last:           # there is nothing left to take back
+                        undone -= 1
+                        break
+                    last = text, self.inputs()
+                    self.key('ctrl+z', self.free)
+                    undone += 1
+                except Exception:               # it did not answer, or something lies over it
+                    misses += 5
+                    letgo.pause(.2)
+            try:
+                for _ in range(undone):         # what is older than this job is his and comes back
+                    self.key('ctrl+y', self.free)
+                if undone:
+                    self.look()
+            except Exception:
+                pass
+        return None, undone
+
+    def on_disk(self):
+        """What he typed can have been saved, by VS Code itself or by him."""
+        if self.disk_was is None or self.disk_was != self.known:
+            return ''
+        end = time.monotonic() + 2
+        while openfile.on_disk(self.path) != self.disk_was:
+            if time.monotonic() > end:
+                return SAVED
+            time.sleep(.05)
+        return ''
+
+    boxed = False               # did his letters go into the Go to Line box
+    mended = None               # how often he had used the window when the file was found right again
+    disk_was = None             # the saved copy, if it was the same as what stood in the editor
 
     def selection(self):
         text = self.clip.copied(lambda: self.key('ctrl+c'), wait=1)
@@ -248,136 +611,38 @@ class Editor:
             raise pc.Trouble('I could not read the selection back from the editor.')
         return text.replace('\r\n', '\n')
 
-    def buffer(self):
-        self.key('ctrl+a')
-        try:
-            return self.selection()
-        finally:
-            self.key('left')
-
-    def read_buffer(self):
-        self.guard()
-        with borrow.Clip(self.window) as self.clip:
-            return self.buffer()
-
-    def write_buffer(self, before, after, *, restore=False):
-        """Keep unsaved changes in Monaco. Never type into the terminal or save over disk."""
-        self.guard()
-        with borrow.Clip(self.window) as self.clip:
-            self.key('ctrl+a')
-            if self.selection() != before:
-                raise pc.Trouble('The editor changed. I did not paste.')
-            if after:
-                self.clip.put(after)
-            def selected():
-                self.guard()
-                if restore:
-                    restore()
-                if after and (not self.clip.ours() or self.clip.text() != after):
-                    raise pc.Trouble('The clipboard changed. I did not paste.')
-            if after:
-                self.key('ctrl+v', selected)
-            else:
-                self.window.chord('backspace', stay=selected)       # he said yes to just that, so this key asks nothing more
-            time.sleep(.08)
-            if not after:
-                import page
-                # Copy with no selection can return a whole line, and page.written
-                # reports an unreadable control as empty. Only accept an actual empty range.
-                self.guard()
-                if getattr(self, 'silent', None):
-                    self.key('ctrl+a')          # with text in it this says how much is selected
-                    try:
-                        self.await_selection(lambda: self.at('Ln 1, Col 1'))
-                    except pc.Trouble:
-                        return False
-                    return True
-                pattern = self.focused().GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
-                if pattern.DocumentRange.GetText(-1) == '':
-                    return True
-            return self.verify(before, after)
-
-    def verify(self, before, after):
-        """One undo only for a changed, stable buffer in the same focused document."""
-        actual = self.buffer()
-        if actual == after:
-            return True
-        if actual != before and self.buffer() == actual:
-            self.guard()
-            self.undo_change()
-            now = self.buffer()
-            if now == after:                    # it formatted what was pasted, and that alone is taken back
-                return True
-            if now == before:
-                raise pc.Trouble('The editor changed the paste. I restored the previous text.')
-        return False
-
-    def undo_change(self):
-        self.key('ctrl+z')
-        time.sleep(.08)
-
-    def apply(self, before, after, title=None, restore=None):
-        if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
-            return 'fail', 'I left the file alone.'
-        if restore:
-            def write(old, new):
-                restore()
-                return self.write_buffer(old, new, restore=restore)
-        else:
-            write = self.write_buffer
-        name = os.path.basename(self.path)
-        result = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
-        if result[0] == 'done':
-            self.changed = before, after
-            if restore is None:                 # he sees the place, and not the end or the top of the file
-                same = len(os.path.commonprefix((before, after)))
-                self.show(after.count('\n', 0, same) + 1)
-        return result
-
-    def show(self, line):
-        try:
-            self.go(line)
-        except pc.Trouble:
-            self.me.check()                     # the text stands, and only the cursor is somewhere else
-
-    def marked(self):
-        """What is selected in an editor that shows nothing: its status bar says whether there is something."""
-        if not any(re.match(r'Ln \d.*\([\d.,]+ [^\W\d]+\)', r.get('label') or '') for r in self.window.body if r.get('role') != 'Edit'):
-            return ''
-        with borrow.Clip(self.window) as self.clip:
-            text = self.selection()
-        return text if len(text) <= 4000 else ''
-
-    def mark(self, literal):
-        if not self.path or openfile.private(self.path):
-            return 'fail', 'I need a non-private file in the editor.'
-        self.guard()
-        return self.select_literal(literal)
-
-    def select_literal(self, literal):
-        with borrow.Clip(self.window) as self.clip:
-            text = self.buffer()
-            start = text.find(literal)
-            if len(text) > openfile.MOST or start < 0 or start != text.rfind(literal):
-                return 'ask', 'I need text that occurs once in this file. Which passage?'
-            self.select(text, start, start + len(literal))
-        return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
+    def box(self):
+        """The box of Go to Line, while it is open."""
+        import page
+        found = self.root.FindAll(4, self.uia.CreatePropertyCondition(page.KIND, 50004))
+        return next((e for e in map(found.GetElement, range(found.Length)) if (e.GetCurrentPropertyValue(page.VALUE) or '').startswith(':')), None)
 
     def go(self, line):
         """The cursor to the start of this line, however long the file is. Its own box for that is the only one that opens with a colon in it."""
         import page
-        edits = self.uia.CreatePropertyCondition(page.KIND, 50004)
+        box, had = None, self.loose
 
-        def box():
-            found = self.root.FindAll(4, edits)
-            return next((e for e in map(found.GetElement, range(found.Length)) if (e.GetCurrentPropertyValue(page.VALUE) or '').startswith(':')), None)
+        def shows():
+            """What stands in that box, which is looked for only once. Nothing when it is closed."""
+            try:
+                return box.GetCurrentPropertyValue(page.VALUE) or ''
+            except page.comtypes.COMError:
+                return ''
+
+        def opens():
+            self.loose = had
+            self.guard()
+            self.seen = self.inputs()
+            self.loose = had or self.sure       # what he types now goes into that box and not into his file
 
         def holds(value):
             def check():
                 self.me.check()
                 self.me.person_working(self.window)
-                at, el = box(), self.root.FindFirst(4, self.focus)
-                if not at or at.GetCurrentPropertyValue(page.VALUE) != value or not el or el.CurrentControlType not in (50004, 50007):
+                if shows() == value and value != said:
+                    return                      # the next digit. Before Enter it is also looked up what has the cursor
+                el = self.root.FindFirst(4, self.focus)
+                if shows() != value or not el or el.CurrentControlType not in (50004, 50007):
                     raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
             return check
 
@@ -389,46 +654,38 @@ class Editor:
                     raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
                 time.sleep(.02)
             return got
-        self.key('ctrl+g')
-        until(box)
-        said = ':'
+        self.key('ctrl+g', opens)
+        box = until(self.box)
+        said, now = f':{line}', ':'
         for sign in str(line):
-            self.key(sign, holds(said))
-            said += sign
-            until(lambda: (at := box()) and at.GetCurrentPropertyValue(page.VALUE) == said)
-        self.key('enter', holds(said))
-        until(lambda: not box() and self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1'))
-        self.guard()
+            self.window.chord(sign, stay=holds(now))
+            now += sign
+            until(lambda: shows() == now)
+        self.window.chord('enter', stay=holds(said))
+        until(lambda: self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1') and not self.box())
+        self.loose = had
+
+    def show(self, line):
+        """The cursor there, only for his eyes and his next words: what was done stands without it. Gives what he has to hear if he used the window meanwhile."""
+        from pilot import Stop                  # it imports this
+        was, self.boxed = self.inputs(), False
+        if line > 1:
+            try:
+                self.go(line)
+                self.moved = False
+            except (pc.Trouble, Stop, letgo.Halt):
+                try:
+                    with letgo.through():
+                        self.boxed = self.close_box()
+                except Exception:
+                    pass
+            self.loose = False
+        return '' if self.inputs() == was else BOXED if self.boxed else AFTER
 
     def at(self, *labels):
         """The status bar says so. Some versions write a line as 3804 and others as 3,804."""
         import page
         return next(filter(None, (self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, x)) for x in dict.fromkeys(labels))), None)
-
-    def select(self, text, start, end):
-        import page
-        line = text.count('\n', 0, start) + 1
-        column = text.rfind('\n', 0, start) + 1
-        prefix = text[column:start]
-        self.key('ctrl+home')
-        if far := line > 200:
-            self.go(line)
-        # Right skips groups of spaces in Monaco's indentation. Home from
-        # column one lands after the indent, independent of the tab size.
-        for key, count in [('down', 0 if far else line-1), ('home', int(prefix != prefix.lstrip())), ('right', len(prefix.lstrip())), ('shift+right', end-start)]:
-            for i in range(count):
-                if i % 32 == 0:
-                    self.guard()
-                self.me.check()
-                self.key(key, self.me.check)
-        if self.selection() != text[start:end]:
-            raise pc.Trouble('The selected text differs from the request. I did not type.')
-        # Verify the position too. Two numbers can have the same old value.
-        length = page.units(text[start:end])
-        column = page.units(prefix) + length + 1
-        def selected():
-            return self.at(f'Ln {line}, Col {column} ({length} selected)', f'Ln {line:,}, Col {column:,} ({length} selected)')
-        self.await_selection(selected)
 
     def await_selection(self, selected):
         # Copy can finish before Electron exposes the new range or line and
@@ -439,6 +696,207 @@ class Editor:
             if time.monotonic() >= until:
                 raise pc.Trouble('I could not verify the selection in the editor. I did not type.')
             time.sleep(.02)
+
+    # ---- reading and writing it
+    def fresh(self, known):
+        """Another look or change begins. known: the text as far as it can be told without asking the editor itself."""
+        self.known, self.sure, self.got, self.piece = known, False, '', ('', '')
+        self.loose = self.had = self.pasted = self.either = False
+        self.target = self.start = self.mended = None
+        self.disk_was = known if known and openfile.on_disk(self.path) == known else None
+
+    def read_buffer(self):
+        self.guard()
+        self.fresh(openfile.on_disk(self.path) or '')
+        with borrow.Clip(self.window) as self.clip:
+            return self.safely(self.buffer)
+
+    def write_buffer(self, before, after, *, restore=False):
+        """The one way in which a text gets into the editor: only the lines that differ are written over, or all of it where these cannot be marked.
+        What is not saved stays so. restore: the last look before his changes are thrown away for the saved copy."""
+        self.guard()
+        self.more = ''
+        for again in (not restore, False):
+            self.fresh(before)
+            try:
+                with borrow.Clip(self.window) as self.clip:
+                    done = self.safely(lambda: self.exchange(before, after, restore))
+                break
+            except Outside as e:                # an agent, git or a formatter: its lines come first, and the same lines are changed in what it wrote
+                fresh = again and self.afresh() and self.known
+                if not fresh or not (after := carried(before, after, fresh)):
+                    self.show_again()
+                    raise small.Which(f'Another program changed {os.path.basename(self.path)} at the same moment, so I left my change out. Its work is not lost. Say it again when that program is done.') from e
+                before = fresh
+            except small.Which as e:
+                self.show_again()
+                if self.mended is not None and self.inputs() != self.mended:       # he typed on after the file was right again, and that stays
+                    raise small.Which(str(e) + AFTER) from e
+                raise
+            except pc.Trouble:
+                if not self.pasted:
+                    self.show_again()
+                raise
+        if done:
+            self.changed = self.known, self.target
+            if self.moved:
+                self.more += self.show(self.place())
+        return done
+
+    def place(self):
+        """The line he is to see: where the text differs from before, or the one he was in."""
+        if self.restoring:
+            return min(self.line or 1, self.target.count('\n') + 1)
+        return self.target.count('\n', 0, len(os.path.commonprefix((self.known, self.target)))) + 1
+
+    def show_again(self):
+        """Reading all of it went to the top, and "this function" is where he was."""
+        if self.moved and self.line:
+            self.show(self.line)
+
+    def exchange(self, before, after, restore):
+        """Within safely(). True when exactly that stands there, False when nobody can tell."""
+        text = self.buffer()
+        if not restore and self.foreign():
+            raise Outside()
+        if text != before:
+            raise pc.Trouble('The editor changed. I did not paste.')
+        line, *self.piece = apart(before, after)
+        self.target, self.restoring = after, bool(restore)
+        rows = len(rows_of(self.piece[0]))
+        if not (0 < rows <= ROWS and self.goes_to(line) and self.write(self.piece[1], restore, rows)):
+            self.write(after, restore)
+        if not after:
+            self.loose = False
+            return self.emptied()
+        now, came = self.written(), None if restore else openfile.on_disk(self.path)
+        if came is not None and came != self.base and came.count(self.piece[0]) == 1 and now == came.replace(*self.piece, 1):
+            self.known, self.target, self.loose = came, now, False         # the other program's lines came in, and ours stand beside them
+        elif not restore and self.foreign():
+            self.loose = True
+            raise Outside()
+        if now != self.target:
+            self.pasted = now != self.known
+            raise pc.Trouble('The editor did not take the change exactly. The file is as it was.')        # with a formatter that takes part in a paste, one step back is what was ordered: safely() finds that
+        self.more += self.show(self.place())    # he sees that, and not the end or the top of the file
+        if not restore and self.foreign():
+            self.loose = True
+            raise Outside()
+        return True
+
+    def emptied(self):
+        """Copy with no selection can return a whole line, and an unreadable control says nothing as well. Only an actual empty range counts."""
+        import page
+        self.guard()
+        if getattr(self, 'silent', None):
+            self.key('ctrl+a')                  # with text in it this says how much is selected
+            try:
+                self.await_selection(lambda: self.at('Ln 1, Col 1'))
+            except pc.Trouble:
+                return False
+            return True
+        pattern = self.focused().GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        return pattern.DocumentRange.GetText(-1) == ''
+
+    def goes_to(self, line):
+        """Is the cursor at the start of that line? If its box does not work here, all of the file is marked instead."""
+        try:
+            self.go(line)
+            return True
+        except pc.Trouble:
+            if self.inputs() != self.seen or self.stopped():
+                raise
+            self.close_box()
+            return False
+
+    def close_box(self):
+        if box := self.box():
+            self.cleared |= {'escape'}
+            self.key('escape', self.free)
+        return bool(box)
+
+    def apply(self, before, after, title=None, restore=None):
+        """The one place for a change of the open file: his yes to the lines, the writing, and what "undo that" means afterwards."""
+        if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
+            return 'fail', 'I left the file alone.'
+        if restore:
+            def write(old, new):
+                restore()
+                return self.write_buffer(old, new, restore=restore)
+        else:
+            write = self.write_buffer
+        name = os.path.basename(self.path)
+        status, say = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
+        if status != 'done':
+            return status, say
+        if restore:                             # noted without a way back, so that "undo that" does not take something older of his
+            undo.note(self.me.host, 'other', f'I discarded your changes in {self.path}')
+        else:
+            undo.note(self.me.host, 'other', f'the edit in {self.path}', self.back)
+        return status, f'Changed {name} in the editor.{self.more}'
+
+    def marked(self):
+        """What is selected in an editor that shows nothing: its status bar says whether there is something."""
+        if not any(re.match(r'Ln \d.*\([\d.,]+ [^\W\d]+\)', r.get('label') or '') for r in self.window.body if r.get('role') != 'Edit'):
+            return ''
+        self.fresh('')
+        with borrow.Clip(self.window) as self.clip:
+            text = self.selection()
+        return text if len(text) <= 4000 else ''
+
+    def mark(self, literal):
+        if not self.path or openfile.private(self.path):
+            return 'fail', 'I need a non-private file in the editor.'
+        self.guard()
+        return self.select_literal(literal)
+
+    def select_literal(self, literal):
+        def work():
+            text = self.buffer()
+            start = text.find(literal)
+            if len(text) > openfile.MOST or start < 0 or start != text.rfind(literal):
+                return 'ask', 'I need text that occurs once in this file. Which passage?'
+            self.select(text, start, start + len(literal))
+            self.loose = False                  # that it is marked is what he wanted
+            return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
+        self.fresh(openfile.on_disk(self.path) or '')
+        with borrow.Clip(self.window) as self.clip:
+            return self.safely(work)
+
+    def select(self, text, start, end):
+        import page
+        line, last = text.count('\n', 0, start) + 1, text.count('\n', 0, end) + 1
+        prefix, literal = text[text.rfind('\n', 0, start) + 1:start], text[start:end]
+        self.key('ctrl+home')
+        if far := line > 200:
+            self.go(line)
+        self.seen = self.inputs()
+        # Right skips groups of spaces in Monaco's indentation. Home from
+        # column one lands after the indent, independent of the tab size.
+        begin = [('down', 0 if far else line-1), ('home', int(prefix != prefix.lstrip())), ('right', len(prefix.lstrip()))]
+        rows = [('shift+down', last - line), ('shift+end', 1)]          # whole lines at once, where it ends with one
+        for way in (rows, None) if last > line and text[end:end + 1] in ('\n', '') else (None,):
+            for key, count in [*begin, *(way or [('shift+right', len(literal))])]:
+                self.loose = self.loose or key.startswith('shift')
+                for i in range(count):
+                    if i % 32 == 0:
+                        self.guard()
+                    self.me.check()
+                    self.key(key, self.me.check)
+            if self.selection() == literal:
+                break
+            if way is None:
+                raise pc.Trouble('The selected text differs from the request. I did not type.')
+            self.key('ctrl+home')
+            if far:
+                self.go(line)
+        # Verify the position too. Two numbers can have the same old value.
+        length = page.units(literal)
+        column = page.units(text[text.rfind('\n', 0, end) + 1:end]) + 1
+
+        def selected():
+            return self.at(f'Ln {last}, Col {column} ({length} selected)', f'Ln {last:,}, Col {column:,} ({length} selected)', f'Ln {last:,}, Col {column:,} ({length:,} selected)')
+        self.await_selection(selected)
 
     def disk(self):
         try:
@@ -503,7 +961,7 @@ class Editor:
             self.key('ctrl+s', ready)
             if not self.saved(new):
                 return 'unproven', 'I could not verify the restored file on disk.', 0
-        return 'done', f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.', 0
+        return 'done', f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.{self.more}', 0
 
     def assignment(self, name):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -539,17 +997,26 @@ class Editor:
             status, say = self.apply(before, after)
             if status != 'done':
                 return status, say
-        return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.'
+        return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.' + self.more
 
     def back(self):
         """The last edit made here goes back, unless something else changed since."""
         was, now = self.changed
-        with borrow.Clip(self.window) as self.clip:
+
+        def work():
             if self.buffer() != now:
                 raise undo.Left('The file changed since, so I left it.')
-            self.undo_change()
-            if self.buffer() != was:
+            self.target, self.either = was, True
+            self.begin()
+            self.key('ctrl+z', self.opening)
+            if self.written() != was:
                 raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
+        self.fresh(now)
+        self.base, self.more = None, ''         # that was another request, and he may have saved since
+        with borrow.Clip(self.window) as self.clip:
+            self.safely(work)
+        if self.more:
+            self.me.emit('note', text=self.more.strip())
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -575,7 +1042,7 @@ class Editor:
             if status != 'done':
                 return status, say
         self.me.last_number = self.hwnd, self.path, fingerprint(after), name, time.monotonic() + 120, self.me.past.job
-        return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
+        return 'done', f'{name} is {value} in {os.path.basename(self.path)}.{self.more}'
 
     def save(self):
         if not self.path:
@@ -588,12 +1055,13 @@ class Editor:
             stamp = os.stat(self.path).st_mtime_ns
         except OSError:
             stamp = None
+        self.fresh(openfile.on_disk(self.path) or '')
         with borrow.Clip(self.window) as self.clip:
-            before = self.buffer()
+            before = self.safely(self.buffer)
             store()
             done = self.saved(before, stamp)
             if done is None:
-                done = self.saved(self.buffer())
+                done = self.saved(self.safely(self.buffer))
         if done:
             return 'done', f'Saved {os.path.basename(self.path)}.'
         return 'unproven', 'I asked the editor to save but could not verify the file on disk.'

@@ -24,6 +24,7 @@ import openfile
 import pc
 import playtest
 import termflow
+import textend
 import undo
 from bugmate import CHANGED, Seen, Source, Uncertain
 
@@ -260,6 +261,10 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
     return checked(goal, seen, source, patch, action)
 
 
+class WhichText(Uncertain):
+    """Only he can say where the text ends that he dictated."""
+
+
 def checked(goal, seen, source, patch, action):
     if not isinstance(patch, dict) or set(patch) != {'old', 'new'} or not all(isinstance(x, str) for x in patch.values()):
         raise Uncertain('I could not establish a small, precise edit.')
@@ -267,6 +272,11 @@ def checked(goal, seen, source, patch, action):
     if (not new.strip() or len(old) + len(new) > 2800 or '\r' in new or not bugrun.safe(new)
             or old and source.count(old) != 1 or not old and action != 'function'):
         raise Uncertain('That suggestion is unsafe or does not match a single place in the source.')
+    if action in ('batch', 'value', 'function') and old:
+        ways = textend.settle(goal, old, new)       # the end of his sentence is none of the text
+        if len(ways) == 2:
+            raise WhichText(textend.question([words for words, _ in ways]))
+        new = ways[0][1]
     if action == 'merge':
         conflict = re.search(r'(?ms)^<<<<<<< [^\n]+\n.*?^>>>>>>> [^\n]+(?:\n|\Z)', source)
         if not conflict or re.search(r'(?m)^(?:<<<<<<<|=======|>>>>>>>|\|{7})', new):
@@ -548,4 +558,4 @@ def handle(actor, window, goal, start):
         msg = str(e) if isinstance(e, (Uncertain, pc.Trouble)) else 'I could not verify the source, edit or run.'
         if changed:
             return result('unproven', msg + ' Say undo that to put my change back.')
-        return result('fail', msg)
+        return result('ask' if isinstance(e, WhichText) else 'fail', msg)

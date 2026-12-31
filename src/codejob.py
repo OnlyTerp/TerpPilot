@@ -587,4 +587,4 @@ def handle(actor, goal, start, desktop, correction, *, edits=False):
             actor.emit('fault', error=error)    # what it was and where, for "Copy for a report"
         if job and job.changed:
             return result('unproven', say + ' Review the saved changes before continuing.')
-        return result('ask' if isinstance(error, WhichProject) else 'fail', say)
+        return result('ask' if isinstance(error, (WhichProject, selfcode.WhichText)) else 'fail', say)

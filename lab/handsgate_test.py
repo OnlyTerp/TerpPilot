@@ -28,7 +28,10 @@ OWN = "its own tab and the browser's bar"
 REVIEWED = {
     "storedraft.save": "host.approve covers every staged file and the description. Re-read the same draft before each change. Never clicks Publish.",
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
-    "codewindow.Editor.key": "pilot.risk and the same local Monaco editor. After arrow motion verify the position before paste; digits and Enter only in the checked Go to Line box.",
+    "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
+    "codewindow.unhinted": "harmless: escape while the keyboard is in the list of suggestions of the same editor, which puts only that list away",
+    "codewindow.Editor.write": "whole lines or all of the file, called by exchange() after pilot.risk and his yes to the diff; what is marked was copied and is exactly what goes",
+    "codewindow.Editor.go": "Go to Line in VS Code: digits and Enter only while its own box holds a colon and just these digits, then the line number is read back",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",
     "across.Across.write": "asks in Across.fill, by risk() and approve(), for formulas and addresses. Cells only, left with tab, never with enter",
     "app.Session.pc": "harmless: volume, back, forward, reload, close one tab or request a normal window close. The browser asks by itself where something typed would be lost",

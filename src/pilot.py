@@ -3339,7 +3339,8 @@ class TerpPilot:
 
     def act(self, step, window, *args, **more):
         """One step in a window. However it ends, nothing of it is on its way any more after that."""
-        outer, whole = self.bars.leaving, undo.Whole(self, step, window)
+        outer, whole, around = self.bars.leaving, undo.Whole(self, step, window), getattr(self, "whole", None)
+        self.whole = whole
         try:
             return TerpPilot._act(self, step, window, *args, **more)
         except bars.Said as e:
@@ -3347,12 +3348,13 @@ class TerpPilot:
             raise Barred(str(e)) from e
         except Stop as e:
             if why := whole.back():
-                raise type(e)(f"{str(e).rstrip('.')}. {why}") from e
+                e.args = (f"{str(e).rstrip('.')}. {why}", *e.args[1:])        # the same one: some carry more than their words
             raise
         except BaseException:
             whole.back()
             raise
         finally:
+            self.whole = around
             if self.bars.leaving is not outer:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
@@ -4050,6 +4052,7 @@ class TerpPilot:
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
+            self.writing()
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.put(step, window, text)
@@ -4689,8 +4692,14 @@ class TerpPilot:
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text=str(e))
         return dict(r, ms=round(1000 * (time.perf_counter() - start), 1))
 
+    def writing(self):
+        """What stands in a box of his changes from here on, see undo.Whole."""
+        if whole := getattr(self, "whole", None):
+            whole.begins()
+
     def put(self, step, window, text):
         self.check()
+        self.writing()
         return self.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{step['id']}", value=text)
 
     def menu_driver(self, window, path, check):
@@ -4754,6 +4763,7 @@ class TerpPilot:
                 def check():
                     self.check()
                     self.first = self.first or round(1000 * (time.perf_counter() - self.began - self.waited))
+                self.writing()
                 window.pour(row, flow, do == "type" or step.get("add"), do == "type", check)
             elif do == "click":
                 door.before_effect(self)
@@ -4762,6 +4772,7 @@ class TerpPilot:
                 else:
                     window.click(row)
             elif do == "set":
+                self.writing()
                 (window.add if step.get("add") else window.set)(row, str(step["value"]))
             elif do == "type":
                 had = window.value_of(row) if row else ""
@@ -5776,6 +5787,8 @@ class TerpPilot:
             split = len(pieces) > 1
             if not (armed or self.guest or self.shy or self.open or already) and in_code(goal):
                 return self.reflex(goal, start, desktop, finish_edit=not quick)
+            if getattr(self, "code_question", None) and not (armed or quick or self.guest or self.shy or already) and (done := self.reflex(goal, start, desktop, finish_edit=True)):
+                return done                     # he says which of the two he meant
             if not armed:
                 if not (len(pieces) == 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal)):      # one message for an agent, with all he puts into it
                     pieces = onejob.shortcuts(goal, pieces)
@@ -8805,6 +8818,13 @@ class TerpPilot:
                 if extra.back:
                     return None
                 action, extra = extra.desk, extra.hit
+            if getattr(self, "code_question", None) and finish_edit and self.host and page and not (extra or self.shy or self.guest or independent):
+                import codeintent
+                if result := codeintent.reply(self, page, goal):
+                    pressed = True
+                    self.open = result[0] == "ask"
+                    self.first = self.first or spent()
+                    return end(result[0], result[1], quick=False, calls=0, proof=["read back"] if result[0] == "done" else [])
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
                 if not self.host or finish_edit:
                     action = deskwork.match(self, page, goal)

@@ -13,6 +13,8 @@ import re
 
 import codeapps
 import privacy
+import small
+
 INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
@@ -333,14 +335,15 @@ def snapshot(editor):
         if its_name(row) != file.name and silent(row['el'], client, window.title, path):
             file.shown, file.silent = '', True
         fill(file, None if editor.dirty else on_disk(path), editor.dirty)
+    editor.line = file.line
     if file.silent:
         file.selection = editor.marked()
     elif (mark := window.marked(row)) and mark[0] and len(mark[0]) <= 4000:
         file.selection = mark[0]
     if file.saved is False or getattr(editor, 'dirty', False) or file.silent and not file.whole:
         file.text, file.saved, file.whole = editor.read_buffer(), False, True
-        if file.line and file.line > 1:         # copying all of it went to the top
-            editor.show(file.line)
+        if file.line and file.line > 1 and (said := editor.show(file.line)):         # copying all of it went to the top
+            raise small.Which('You used the window while I was reading, so I stopped.' + said)
     elif file.silent:
         pass                                    # saved: the text on disk, and nothing is typed before it was compared with the editor's
     elif not file.shown.strip():

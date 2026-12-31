@@ -1,4 +1,5 @@
 """A tentative request about code must not swallow an unrelated order. No window or network."""
+import json
 import os
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import native
 import pc
 import openfile
 import pilot
+import small
 
 
 class SplitEditor(unittest.TestCase):
@@ -121,13 +123,12 @@ class NativeProof(unittest.TestCase):
 
     def test_two_numbers_need_two_distinct_matches_before_one_write(self):
         editor = object.__new__(codewindow.Editor)
-        writes, lines = [], []
+        writes = []
         editor.path, editor.window = 'settings.py', Box()
         editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, host=Box(approve=lambda *a: True))
         editor.guard = lambda: None
         editor.read_buffer = lambda: text
         editor.write_buffer = lambda before, after: writes.append((before, after)) is None
-        editor.show = lines.append
         changes = (('delay', '30'), ('retries', '1'))
         for text in ('delay = 3\n', 'delay = 3\nretries = 4\nretries = 2\n'):
             self.assertEqual(editor.edit_pair(changes)[0], 'ask')
@@ -135,7 +136,6 @@ class NativeProof(unittest.TestCase):
         text = 'retries = 10\n# delay = 42\ndelay = 4\n'
         self.assertEqual(editor.edit_pair(changes)[0], 'done')
         self.assertEqual(writes, [(text, 'retries = 1\n# delay = 42\ndelay = 30\n')])
-        self.assertEqual(lines, [1])            # the view goes to the first of them
 
 
     def test_question_uses_the_unsaved_buffer_and_cannot_become_a_write(self):
@@ -169,69 +169,115 @@ class NativeProof(unittest.TestCase):
         private = Box(me=Box(host=Box(private=self.fail)), path='credentials.json', read_buffer=self.fail)
         self.assertIsNone(codeintent.resolve(private, None))
 
-    def test_discard_rechecks_disk_after_selecting(self):
-        editor = object.__new__(codecontrol.Native)
-        editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False)
-        editor.window = Box()
-        editor.buffer = lambda: 'before'
-        editor.disk = lambda: 'approved'
-        def select(*args):
-            editor.disk = lambda: 'saved by another program'
-        editor.select, editor.paste = select, self.fail
+    def native(self, text='a = 1\nb = 2\nc = 3\n', at=0):
+        """Notepad++ as far as its messages go. his: what he types, at which message."""
+        doc = Box(text=text, at=at, end=at, past=[], group=None, his={}, count=0, typed=0, board='', disk=text, spoils=None)
+
+        def put(start, end, new):
+            if doc.group is None or not doc.group:
+                doc.past.append(doc.text)
+                doc.group = doc.group is not None
+            doc.text = doc.text[:start] + new + doc.text[end:]
+
+        def send(hwnd, message, w=0, l=0, **k):
+            doc.count += 1
+            if letter := doc.his.get(doc.count):
+                put(*sorted((doc.at, doc.end)), letter)
+                doc.at = doc.end = min(doc.at, doc.end) + len(letter)
+                doc.typed += 1
+            if message in (2006, 2143, 2145, 2140):
+                return dict(((2006, len(doc.text)), (2143, min(doc.at, doc.end)), (2145, max(doc.at, doc.end)), (2140, 0)))[message]
+            if message == 2025:
+                doc.at = doc.end = w
+            elif message == 2078:
+                doc.group = False
+            elif message == 2079:
+                doc.group = None
+            elif message == 2179:
+                put(*sorted((doc.at, doc.end)), doc.board if doc.spoils is None else doc.board.replace(*doc.spoils))
+                doc.at = doc.end = min(doc.at, doc.end) + len(doc.board)
+            elif message == 2645:
+                put(w, w + l, '')
+            elif message == 2176 and doc.past:
+                doc.text = doc.past.pop()
+            elif message == 2419:
+                doc.copied = doc.text[w:l]
+        ed = object.__new__(codecontrol.Scintilla)
+        ed.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, check=lambda: None, activity=Box(mark=lambda h: (doc.typed, 0)), report='')
+        ed.window, ed.path, ed.hwnd, ed.at, ed.base = Box(), 'a.py', 1, 1, text
+        ed.guard, ed.go = lambda: None, lambda line: None
+        clip = Box(owed=0, ours=lambda: True, text=lambda: doc.board, put=lambda x: setattr(doc, 'board', x), copied=lambda go: go() or doc.copied)
+        self.enterContext(patch('knobs.send', send))
+        self.enterContext(patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)))
+        self.enterContext(patch.object(openfile, 'on_disk', lambda p: doc.disk))
+        self.enterContext(patch.object(codecontrol, 'time', Box(monotonic=iter(range(9 ** 9)).__next__, sleep=lambda s: None)))
+        return ed, doc
+
+    def test_what_he_types_at_any_moment_in_notepad_is_never_written_over(self):
+        old, new = 'a = 1\nb = 2\nc = 3\n', 'a = 1\nb = 25\nc = 3\n'
+        ends = {}
+        for start in range(1, 40):
+            for at in (0, 7, len(old)):
+                ed, doc = self.native(at=at)
+                doc.his = {start: 'Z'}
+                try:
+                    done = ed.write_buffer(old, new)
+                    said = ed.more
+                except (small.Which, pc.Trouble) as e:
+                    done, said = None, str(e)
+                with self.subTest(start=start, at=at, said=said):
+                    self.assertIn(doc.text.replace('Z', ''), (old, new))
+                    self.assertEqual(bool(done), 'b = 25' in doc.text.replace('Z', ''))
+                    if doc.typed and 'Z' not in doc.text:
+                        self.assertIn('type that again', said)
+                ends[done] = ends.get(done, 0) + 1
+        self.assertGreater(ends[True], 5)
+        self.assertGreater(ends[None], 5)
+
+    def test_an_agent_that_writes_the_same_file_is_not_written_over_in_notepad(self):
+        old, new = 'a = 1\nb = 2\nc = 3\n', 'a = 1\nb = 25\nc = 3\n'
+        ed, doc = self.native()
+        doc.disk = old + 'd = 4\n'
+        with patch.object(codecontrol.Native, 'afresh', lambda s: False), self.assertRaisesRegex(small.Which, 'Another program changed a.py'):
+            ed.write_buffer(old, new)
+        self.assertEqual(doc.text, old)
+        ed, doc = self.native()                 # it shows the new version by now
+        doc.text = doc.disk = old + 'd = 4\n'
+        self.assertTrue(ed.write_buffer(old, new))
+        self.assertEqual((doc.text, ed.changed), (new + 'd = 4\n', (old + 'd = 4\n', new + 'd = 4\n')))
+        ed, doc = self.native()                 # and it changed the very line
+        doc.text = doc.disk = old.replace('b = 2', 'b = 7')
+        with self.assertRaisesRegex(small.Which, 'Another program changed a.py'):
+            ed.write_buffer(old, new)
+        self.assertEqual(doc.text, doc.disk)
+
+    def test_an_inexact_paste_is_taken_back_and_his_last_look_stops_a_discard(self):
+        old, new = 'a = 1\nb = 2\nc = 3\n', 'a = 1\nb = 25\nc = 3\n'
+        ed, doc = self.native()
+        doc.spoils = ('5', '6')
+        with self.assertRaisesRegex(pc.Trouble, 'restored'):
+            ed.write_buffer(old, new)
+        self.assertEqual(doc.text, old)
+        ed, doc = self.native()
+
         def current():
-            if editor.disk() != 'approved':
-                raise pc.Trouble('The saved version changed.')
-        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()), self.assertRaisesRegex(pc.Trouble, 'saved version changed'):
-            editor.write_buffer('before', 'approved', restore=current)
+            raise pc.Trouble('The saved version changed.')
+        with self.assertRaisesRegex(pc.Trouble, 'saved version changed'):
+            ed.write_buffer(old, new, restore=current)
+        self.assertEqual((doc.text, doc.past), (old, []))
 
-    def test_inexact_paste_is_undone_but_a_refused_paste_is_not(self):
-        editor = object.__new__(codewindow.Editor)
-        editor.window, editor.guard = Box(), lambda: None
-        clip = Box(put=lambda text: None, ours=lambda: True, text=lambda: 'new')
-        for pasted, reread, undo in [('ne', 'ne', True), ('old', 'old', False), ('ne', 'user work', False)]:
-            with self.subTest(pasted=pasted, reread=reread):
-                keys = []
-                def key(name, stay=None):
-                    if stay:
-                        stay()
-                    keys.append(name)
-                editor.key, editor.selection = key, lambda: 'old'
-                readbacks = iter([pasted, reread, 'old'])
-                editor.buffer = lambda: next(readbacks)
-                with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext(clip)):
-                    if undo:
-                        with self.assertRaisesRegex(pc.Trouble, 'restored'):
-                            editor.write_buffer('old', 'new')
-                        self.assertIsNone(next(readbacks, None))
-                    else:
-                        self.assertFalse(editor.write_buffer('old', 'new'))
-                self.assertEqual(keys, ['ctrl+a', 'ctrl+v'] + ['ctrl+z'] * undo)
-
-    def test_only_the_formatting_of_the_paste_is_taken_back(self):
-        editor = object.__new__(codewindow.Editor)
-        editor.window, editor.guard = Box(), lambda: None
-        clip = Box(put=lambda text: None, ours=lambda: True, text=lambda: 'b=2')
-        keys = []
-        def key(name, stay=None):
-            if stay:
-                stay()
-            keys.append(name)
-        readbacks = iter(['b = 2', 'b = 2', 'b=2'])
-        editor.key, editor.selection, editor.buffer = key, lambda: 'b=1', lambda: next(readbacks)
-        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext(clip)):
-            self.assertTrue(editor.write_buffer('b=1', 'b=2'))
-        self.assertEqual(keys, ['ctrl+a', 'ctrl+v', 'ctrl+z'])
-
-    def test_discard_to_empty_needs_a_real_empty_readback(self):
-        editor = object.__new__(codewindow.Editor)
-        editor.window, editor.guard = Box(), lambda: None
-        editor.selection, editor.buffer = lambda: 'old', lambda: 'old'
-        editor.key = editor.window.chord = lambda key, stay=None: stay() if stay else None
-        editor.focused = lambda: Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
-        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
-            for readback in (None, ' ', ''):
-                pattern = Box(DocumentRange=Box(GetText=lambda n: readback))
-                self.assertIs(editor.write_buffer('old', ''), readback == '')
+    def test_the_same_change_in_a_text_that_moved_on(self):
+        rows = [f'row {n}\n' for n in range(20)]
+        old = ''.join(rows)
+        new = old.replace('row 9\n', 'row nine\n')
+        self.assertEqual(codewindow.carried(old, new, 'top\n' + old + 'end'), 'top\n' + new + 'end')
+        for now in (old.replace('row 9\n', 'row 99\n'), old.replace('row 11\n', 'row 1l\n'), old + old, ''):
+            self.assertIsNone(codewindow.carried(old, new, now), now)
+        for a, b in ((old, old + 'more\n'), (old, 'more\n' + old), (old, old.replace('row 9\n', '')), ('x', 'y'), ('a\nb', 'a\nb\nc')):
+            line, was, now = codewindow.apart(a, b)
+            start = len(''.join(codewindow.rows_of(a)[:line - 1]))
+            self.assertTrue(was)
+            self.assertEqual(a[:start] + now + a[start + len(was):], b)
 
     def test_notepad_tab_reuse_and_multiple_selections(self):
         editor = object.__new__(codecontrol.Scintilla)
@@ -415,21 +461,59 @@ class Fallback(unittest.TestCase):
         self.run_order('When the text is done, what does this function return in this file?', reads=reads)
         self.assertTrue(reads)
 
-    def test_the_mark_that_ends_his_sentence_is_not_written(self):
-        for goal, new, right in (('So um, the hint, could it just say Look around? Perfect.', 'hint = "Look around?"', 'hint = "Look around"'),
-                                 ('Can the hint be "Look around?"', 'hint = "Look around?"', 'hint = "Look around?"'),
-                                 ('The hint should say Are you sure?', 'hint = "Are you sure?"', 'hint = "Are you sure?"'),
-                                 ('The hint should be Look around.', "hint = 'Look around.'", "hint = 'Look around'"),
-                                 ('Make the hint Look around, I like that.', 'hint = "Look around,"', 'hint = "Look around"'),
-                                 ('Change the hint so it says Look around, would you?', 'hint = "Look around, would you?"', 'hint = "Look around"'),
-                                 ('It should say Here we go, I think that sounds right for the intro.', 'hint = "Here we go, I think that sounds right for the intro."', 'hint = "Here we go"'),
-                                 ('The hint must be "Come in, would you?"', 'hint = "Come in, would you?"', 'hint = "Come in, would you?"'),
-                                 ('The hint should say Hello, traveler.', 'hint = "Hello, traveler"', 'hint = "Hello, traveler"')):
-            self.assertEqual(codeintent.spoken_end(goal, 'hint = "Find the keys"', new), right, goal)
-        goal = 'Reword only the comment above c = TextCalendar() to say Legacy module interface.'
-        for old, new, right in (('# Support for old module', '# Legacy module interface.', '# Legacy module interface'), ('# Support.', '# Legacy module interface.', '# Legacy module interface.')):
-            self.assertEqual(codeintent.spoken_end(goal, old, new), right)
-        self.assertEqual(codeintent.spoken_end('Could the hint say Really? Thanks.', 'hint = "Sure?"', 'hint = "Really?"'), 'hint = "Really?"')
+    def test_his_answer_to_the_question_makes_the_change(self):
+        """He is asked once, and what he says then is enough."""
+        text = 'hint = "Old words"\nname = "Old words"\n'
+        for goal, new, said, right in (('The hint here should say Come in please', 'Come in please', 'without the please', 'Come in'), ('The hint here should say Come in please', 'Come in', 'Come in please', 'Come in please')):
+            writes = []
+            editor = Box(path='price.py', window=Box(app='notepad++.exe', title='price.py - Notepad++'), guard=lambda: None,
+                         apply=lambda before, after: (writes.append((before, after)), ('done', 'Changed.'))[1])
+            editor.me = me = Box(goal=goal, past=Box(job=4), host=Box(private=lambda: None))
+            file = Box(text=text, whole=True, language='py', line=1, selection='')
+            replies = iter((json.dumps(dict(kind='one', target=goal)), json.dumps(dict(old='hint = "Old words"', new=f'hint = "{new}"'))))
+            with patch.object(codepatch, 'ask', lambda *a, **k: (next(replies), 1)), patch.object(openfile, 'snapshot', lambda e: file), patch.object(codewindow, 'opened', lambda *a: editor):
+                status, say, _ = codeintent.resolve(editor, None)
+                self.assertEqual((status, writes), ('ask', []), say)
+                me.past.job = 5
+                asked = me.code_question
+                self.assertEqual(codeintent.reply(me, editor.window, said)[0], 'done')
+                self.assertEqual(writes, [(text, text.replace('Old words', right, 1))])
+                self.assertIsNone(codeintent.reply(me, editor.window, said))         # one answer, one change
+                me.code_question, file.text = asked, text + 'x = 1\n'
+                self.assertEqual(codeintent.reply(me, editor.window, said)[0], 'fail')
+                me.code_question, me.past.job = asked, 7
+                self.assertIsNone(codeintent.reply(me, editor.window, said))         # he went on to something else
+            self.assertEqual(len(writes), 1)
+
+    def test_a_request_that_shares_words_with_the_file_gets_a_second_look(self):
+        text = 'EVERY_MINUTES = 20\nKEEP_DAYS = 7\n'
+        reads = []
+        with patch.object(codepatch, 'ask', lambda host, prompt, goal, file, body, guard, **k: (reads.append(body), ('{}', 1))[1]):
+            for goal, looks in (('Make sure a copy is made every 45 minutes.', [None, '1: EVERY_MINUTES = 20']), ('What is the weather in Rome?', [None])):
+                reads.clear()
+                self.run_order(goal, shown=text)
+                self.assertEqual(reads, looks)
+
+    def test_words_against_throwing_changes_away(self):
+        for goal, keeps in (("Undo what is not saved here, I don't want any of it.", False), ("Don't reload this file.", True), ('Never drop my unsaved work.', True), ('Throw away what is not saved and reload.', False),
+                            ("I don't want to lose my edits, go back to the top.", True), ('Discard my edits unless they are saved.', True)):
+            self.assertEqual(bool(codeintent.KEEPS.search(goal)), keeps, goal)
+
+    def test_the_words_to_mark_are_found_without_a_model(self):
+        text = '// the bars on the start page\nlet bars = 4;\n// bars\n'
+        for goal, want in (('Could you select exactly the text the bars on the start page in this file.', 'the bars on the start page'), ('Highlight the words let bars, please', 'let bars'), ('Select the text in the header', None),
+                           ('Select the word bars', None), ('What does select the text let bars do?', None)):
+            self.assertEqual(codeintent.marked_words(goal, text), want, goal)
+
+    def test_a_new_name_goes_to_whole_names_and_in_one_function_only(self):
+        text = 'def load(rows):\n    total = rows\n    return total + subtotal\n\n\ndef other(total):\n    return total\n'
+        self.assertEqual(codepatch.swapped(text, 'total', 'amount').count('subtotal'), 1)
+        old, new = codepatch.inside('Could you rename total to amount in load?', text, 7)
+        self.assertEqual(text.replace(old, new), text.replace('    total', '    amount').replace('return total + ', 'return amount + '))
+        self.assertEqual(codepatch.inside('Rename total to amount in this function', text, 4), codepatch.BOUNDS if codepatch.head_of(text, True, 4) is None else (old, new))
+        self.assertIsNone(codepatch.inside('Rename total to amount', text, 2))
+        self.assertIsNone(codepatch.renamed('def load(', 'def fetch(', 'Rename total to amount', text))
+        self.assertEqual(codepatch.renamed('total = rows', 'amount = rows', 'Rename total to amount', text), ('total = rows', 'amount = rows'))
 
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
         text = 'header = "Initial"\nother = "Initial"\n'
