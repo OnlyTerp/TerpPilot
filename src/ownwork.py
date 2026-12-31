@@ -3,7 +3,7 @@
 A script that finds the first note, a table in between: that lies in TerpPilot's own scratch folder and is gone when the job is over, also after a stop, a failure or a new start of the program.
 In his folders nothing is ever taken away by itself: what a command left there is named at the end, and it goes to the Recycle Bin only after his yes.
 
-A list of what was made, each with its path, its time and the hash of what is in it. Only what stands in this list and is still exactly as it was made is ever taken away.
+A list of what was made, each with its path, its time and the hash of what is in it. Only what stands in this list and is still exactly as it was made is ever taken away, into the Recycle Bin. Where there is none, it stays.
 """
 import contextlib
 import hashlib
@@ -11,6 +11,8 @@ import json
 import os
 import re
 from pathlib import Path
+
+from pc import Trouble
 
 CODE = {"py", "js", "mjs", "ps1", "sh", "bat", "cmd", "gd", "scm"}
 # He wants code: then a script that he did not name is the result, not a tool
@@ -104,29 +106,35 @@ class Made:
         """What a command of this job left in his folders without a word of his for it."""
         return [Path(r["path"]) for r in self.rows if r["job"] == str(job) and not r["mine"] and stamp(r["path"]) == r["stamp"]]
 
+    def tool(self, r):
+        """Is this one of its own in the scratch folder, still with the time and the content that the list has for this path?"""
+        return r["mine"] and self.inside(r["path"]) and stamp(r["path"]) == r["stamp"]
+
+    def bin(self, rows):
+        """Into the Recycle Bin, or it stays. Files only: a folder is never taken away, whoever made it."""
+        import system
+        for n in range(0, len(rows), 100):
+            some = [r["path"] for r in rows[n:n + 100] if self.tool(r)]          # looked at again right before
+            with contextlib.suppress(OSError, Trouble):
+                if some:
+                    system.recycle(*some)
+
     def remove(self, path):
-        """A tool of its own in the scratch folder that nobody touched since. Anything else stays: this is for good."""
+        """A tool of its own in the scratch folder that nobody touched since. Anything else stays."""
         row = self.row(path)
-        if not row or not row["mine"] or not self.inside(path):
+        if not row or not self.tool(row):
             return False
-        try:
-            Path(path).unlink()
-        except OSError:
+        self.bin([row])
+        if os.path.lexists(path):
             return False
-        self.rows.remove(row)
-        self.save()
-        for x in Path(path).parents:            # an empty folder in its own place
-            if self.book.parent not in x.parents:
-                break
-            with contextlib.suppress(OSError):
-                x.rmdir()
+        self.forget(path)
         return True
 
     def sweep(self, job=None):
-        """The job is over, or, without one, all jobs are. What is held by a program is tried again next time; what somebody changed is his now."""
-        for r in [r for r in self.rows if job is None or r["job"] == str(job)]:
-            if r["mine"] and self.inside(r["path"]) and stamp(r["path"]) == r["stamp"] and not self.remove(r["path"]):
-                continue
-            if r in self.rows:
-                self.rows.remove(r)
+        """The job is over, or, without one, all jobs are. What could not go is tried again next time; what somebody changed is his now."""
+        over = [r for r in self.rows if job is None or r["job"] == str(job)]
+        tools = [r for r in over if self.tool(r)]
+        self.bin(tools)
+        stays = [r for r in tools if os.path.lexists(r["path"])]
+        self.rows = [r for r in self.rows if r not in over or r in stays]
         self.save()

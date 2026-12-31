@@ -43,6 +43,16 @@ class Files(unittest.TestCase):
         self.pilot.past.begin()
         self.system = Fake(found=[])
         self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
+        import ownwork
+        import system
+        self.binned = []
+        def recycle(*paths, notes=None):
+            self.binned += paths
+            for x in paths:
+                os.unlink(x)
+        fake = patch.object(ownwork.Made, "bin", lambda made, rows, real=ownwork.Made.bin: patch.object(system, "recycle", recycle)(lambda: real(made, rows))())
+        fake.start()
+        self.addCleanup(fake.stop)
         self.f = filework.Filework(self.host)
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
 
@@ -336,6 +346,18 @@ class Files(unittest.TestCase):
                     left = [x.read_text() for at in (self.docs, self.f.scratch()) for x in at.rglob("*") if x.is_file() and x.suffix in (".csv", ".txt")]
                     self.assertTrue(set(texts) <= set(left), left)
                     self.assertFalse((self.f.scratch() / f"{job}.py").exists())
+
+    def test_its_tools_go_to_the_recycle_bin_or_stay(self):
+        self.pilot.past.connect("one")
+        (self.f.scratch() / "his folder").mkdir()
+        for x in ("job.py", "sub/part.py", "his folder/tool.py"):
+            self.do("write", "scratch/" + x, text="print(1)\n")
+        with patch.object(type(self.f.own()), "bin", lambda made, rows: None):          # no bin there, or "stop"
+            self.f.tidy("one")
+        self.assertEqual(len(self.names(self.f.scratch())), 4)
+        self.f.tidy("one")
+        self.assertEqual((sorted(Path(x).name for x in self.binned), self.names(self.f.scratch())), (["job.py", "part.py", "tool.py"], []))
+        self.assertTrue((self.f.scratch() / "his folder").is_dir())
 
     def test_an_old_list_takes_nothing_out_of_his_folders(self):
         import json
