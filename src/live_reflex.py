@@ -2219,7 +2219,7 @@ class LiveAgent:
         max_seconds: float = 310.0,
         log_file: Path | None = None,
         rehearse: bool = False,
-        rehearse_worlds: int = 2,
+        rehearse_worlds: int = 1,
         rehearse_rounds: int = 2,
         lessons_file: Path | str | None = None,
         theories_file: Path | str | None = None,
@@ -3426,7 +3426,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--usage-file", type=str, default="", help="Append per-call JSONL token/cost usage here.")
     parser.add_argument("--log", type=str, default="", help="Append structured JSONL trace here.")
     parser.add_argument("--rehearse", action="store_true", help="Run cross-model synthetic self-play rehearsal before Start on visual/canvas tasks.")
-    parser.add_argument("--rehearse-worlds", type=int, default=2, help="Independent practice worlds for pre-Start rehearsal.")
+    parser.add_argument("--rehearse-worlds", type=int, default=1, help="Independent practice worlds for pre-Start rehearsal (empirical default: 1 teacher).")
     parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
     parser.add_argument("--lessons-file", type=str, default="", help="Optional JSONL store of transfer-verified general lessons.")
     parser.add_argument("--theories-file", type=str, default="", help="Optional JSONL store of transfer-verified executable ShadowParliament theories.")

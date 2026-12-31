@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-turns", type=int, default=24)
     ap.add_argument("--rehearse", action="store_true")
     ap.add_argument("--lessons-file", default="")
+    ap.add_argument("--theories-file", default="")
     ap.add_argument("--headed", action="store_true")
     args = ap.parse_args(argv)
 
@@ -55,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         log_file=out_dir / "trace.jsonl",
         rehearse=args.rehearse,
         lessons_file=args.lessons_file or None,
+        theories_file=args.theories_file or None,
     )
     try:
         res = agent.run(task_text)
