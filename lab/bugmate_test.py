@@ -887,6 +887,18 @@ class Repair(unittest.TestCase):
                 now = {name: (self.root / name).read_text() for name in texts}
                 self.assertEqual(now, {n: t.replace('show', 'display') for n, t in texts.items()} if status == 'done' else texts)
 
+    def test_this_script_in_godot_is_the_live_one_when_its_helper_answers(self):
+        import selfcode
+        window = Fake(app='Godot_v4.8.exe', at=dict(window_id=1, pid=1), title='panel.gd - Godot Engine')
+        goal = 'Replace every occurrence of Waiting in this script with Paused, would you?'
+        for step, handed in ((dict(do='engine', act='edit'), True), (None, False)):
+            actor = Fake(guest=None, host=Fake(addons=dict(engine=Fake(quick=lambda text, w: step))), check=lambda: None, steps=[],
+                         said_more=lambda: False, person_working=lambda w: None)
+            with patch.object(selfcode, 'project', side_effect=selfcode.Uncertain('reached')) as project, \
+                    patch.object(selfcode.native.u, 'GetForegroundWindow', return_value=1), patch.object(selfcode.gaming, 'closed', return_value=False):
+                selfcode.handle(actor, window, goal, 0)
+            self.assertEqual(project.called, not handed)
+
     def test_dirty_sibling_tab_prevents_the_project_share_card(self):
         self.w.rows = {}
         self.w.body = [dict(role='TabItem', label='other.py', el=Fake(CurrentClassName='tab dirty'))]

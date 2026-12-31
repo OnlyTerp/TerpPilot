@@ -330,6 +330,10 @@ def handle(actor, window, goal, start):
     action, name = chosen
     if action == 'task' and app not in codeapps.APPS:
         return None
+    if app.startswith('godot') and not name and codepatch.script(goal):
+        engine = (getattr(actor.host, 'addons', None) or {}).get('engine')
+        if engine and engine.quick(goal, window):
+            return None                         # the script in front, live, with the helper in Godot
     if app in codeapps.APPS and action in ('value', 'function', 'fix'):
         import deskwork
         direct = deskwork.intent(app, goal)
