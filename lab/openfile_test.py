@@ -133,8 +133,17 @@ class Silent(unittest.TestCase):
             with patch.object(page, 'client', lambda: client):
                 self.assertEqual((openfile.of(w).path, openfile.of(w).text), (str(path), 'fee = 23\n'))
                 self.assertTrue(openfile.script_input(w, dict(do='type', text='fee = 1')))
+                self.assertTrue(openfile.script_input(w, dict(do='set', id=1, value='fee = 1')))
                 w.body.append(dict(role='Button', label='Run', focused=True))
                 self.assertIsNone(openfile.of(w))
+
+    def test_a_page_never_writes_into_a_code_file_by_itself(self):
+        w, keys = object.__new__(type('Editor', (page.Page,), dict(fox=False))), []
+        w.app, w.url, w.options, w.body, w.rows, w.at = 'Code.exe', openfile.INSIDE, {}, [], {}, dict(window_id=1)
+        w.monaco, w.lines, w.apart, w.chord = lambda r: True, lambda r: True, lambda: False, lambda *a, **k: keys.append(a)
+        with patch.object(page.knobs, 'page_put', lambda *a: False), self.assertRaisesRegex(page.Stop, 'reviewed change'):
+            page.Page.set.__wrapped__.__wrapped__(w, dict(id=1, role='Edit', label='orders.py', web=True, value='fee = 23'), 'fee = 1')
+        self.assertEqual(keys, [])
 
     def test_in_a_split_window_the_tab_above_the_editor_is_its_own(self):
         rect = lambda *r: Box(CurrentBoundingRectangle=Box(**dict(zip(('left', 'top', 'right', 'bottom'), r))))

@@ -4,6 +4,7 @@ The editor is made up: it marks, copies, pastes, takes back and reloads like Mon
 """
 import contextlib
 import sys
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
@@ -132,6 +133,8 @@ class Code:
         self.reloads = self.now + .05 if not self.dirty else None
 
     def tick(self, seconds=0.0):
+        if threading.current_thread() is not threading.main_thread():
+            return                              # letgo.Halt keeps a frame alive on a hand, which waits with the same pause
         self.moment += 1
         self.now += seconds
         while self.due and self.due[0][0] <= self.moment:
@@ -348,6 +351,65 @@ class Moments(unittest.TestCase):
                         self.assertRegex(say, r'Another program changed (?:C:\\demo\\)?steps\.py at')
                 ends[status] = ends.get(status, 0) + 1
             self.assertGreater(ends['done'], 5, kind)
+
+    def test_the_file_is_loaded_again_and_he_does_something(self):
+        """An agent has written, VS Code loads its text, and just then he types, says stop, or the agent writes once more."""
+        old = OLD
+        both, theirs, more = old.replace(*AGENT).replace(*LINE, 1), old.replace(*AGENT), ('step_11(value):\n', 'step_11(value):  # again\n')
+        for wrote in (9, 14, 20):
+            plain = Code()
+            plain.due.append((wrote, plain.agent))
+            plain.change()
+            for start in range(wrote + 1, plain.moment + 1):
+                for what in ('types', 'stops', 'agent'):
+                    code = Code()
+
+                    def comes():
+                        if what == 'types':
+                            code.types('z')
+                        elif what == 'stops':
+                            code.halted = True
+                        else:
+                            code.disk = code.disk.replace(*more)
+                            code.reloads = code.now + .05 if not code.dirty else None
+                    code.due += [(wrote, code.agent), (start, comes)]
+                    (status, say), _ = code.change()
+                    at = code.moment
+                    for _ in range(20):
+                        code.tick(.1)
+                    with self.subTest(wrote=wrote, start=start, what=what, status=status, say=say, keys=code.keys):
+                        self.assertIn(AGENT[1], code.disk)
+                        text = code.text
+                        if what == 'types':
+                            code.types('Y')
+                            text, gone = without(code.text.replace('Y', '', 1), 'z')
+                            if gone:
+                                self.assertTrue(code.ate)
+                                self.assertRegex(say, '(?i)type that again|type it again|look whether (?:what|all) you typed is there')
+                        elif what == 'agent':
+                            self.assertIn(more[1], code.disk)
+                            text = text.replace(more[1], more[0])
+                        else:
+                            self.assertNotIn(code.keys[-1], ('ctrl+a', 'shift+down'))
+                        self.assertIn(text, (both,) if status == 'done' else (theirs, old, both) if status == 'stopped' else (theirs, old))
+                        if what == 'types' and status == 'fail':
+                            self.assertNotIn('I looked again and kept your text', say, 'a sentence for the brain')
+                        if what == 'stops' and at > start + 25:
+                            self.assertNotEqual(status, 'done')
+                            self.assertLess(at, start + 60, 'stop took too long')
+
+    def test_an_agent_wrote_just_before(self):
+        """What is read first is its text on disk, while the window still shows the one from before."""
+        for later in (.1, .5, .8, 1.5, 9):
+            code = Code()
+            code.agent()
+            code.reloads = code.now + later
+            (status, say), _ = code.change()
+            with self.subTest(later=later, say=say):
+                if later < 9:
+                    self.assertEqual((status, code.text), ('done', OLD.replace(*AGENT).replace(*LINE, 1)))
+                else:
+                    self.assertEqual((status, code.text, say), ('fail', OLD, codewindow.OLDER))
 
     def test_only_the_line_itself_is_written_over(self):
         code = Code()

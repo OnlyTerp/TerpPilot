@@ -207,6 +207,7 @@ UNKNOWN = 'I could not look at your file again after writing. It may not be as i
 SAVED = ' The saved copy on disk differs from it.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
 ALSO = ' Another program wrote this file at the same moment, so look whether its work is there.'
+OLDER = 'The editor shows another text than the file on disk. I did not paste.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
 
 
@@ -464,12 +465,17 @@ class Editor:
 
     def afresh(self):
         """Another program wrote the file: does VS Code show that text by now, with nothing of ours and nothing of his that is not saved?"""
+        import page
         self.loose = self.pasted = self.sure = False
         self.target = self.start = None
         end = time.monotonic() + 2.5
         while time.monotonic() < end:
             time.sleep(.3)
-            file = openfile.of(self.window.read())
+            self.me.check()
+            try:
+                file = openfile.of(self.window.read())
+            except (pc.Trouble, page.comtypes.COMError):        # it is drawn anew just then
+                continue
             if not file or not file.saved or file.path != self.path or not file.whole:
                 continue
             self.known = self.base = file.text
@@ -477,6 +483,14 @@ class Editor:
                 if self.safely(self.buffer) == file.text:
                     return True
         return False
+
+    def again(self, e):
+        """What stands there after another program or he came in between, for one more try. Nothing if that cannot be told."""
+        from pilot import UserInput             # it imports this
+        try:
+            return self.afresh() and self.known if isinstance(e, Outside) else self.read_buffer()
+        except UserInput as x:                  # what the brain is told then is no sentence for him
+            raise small.Which(HELD) from x
 
     def written(self):
         """What stands there after a paste. That can come a moment after its key."""
@@ -756,15 +770,17 @@ class Editor:
                     done = self.safely(lambda: self.exchange(before, after, restore))
                 break
             except Outside as e:                # an agent, git or a formatter: its lines come first, and the same lines are changed in what it wrote
-                fresh = again and self.afresh() and self.known
-                if not fresh or not (after := carried(before, after, fresh)):
+                fresh = again and self.again(e)
+                if not fresh and e.args:        # a file in another encoding never becomes equal, and nobody else wrote it
+                    raise pc.Trouble(str(e)) from e
+                if not fresh or not (after := after if fresh == before else carried(before, after, fresh)):
                     self.show_again()
                     raise small.Which(f'Another program changed {os.path.basename(self.path)} at the same moment, so I left my change out. Its work is not lost. Say it again when that program is done.') from e
                 before = fresh
             except UserInput as e:              # he typed before anything was done, and has stopped since. The same lines are changed in what stands there now
-                fresh = again and self.read_buffer()
-                if not fresh or not (after := carried(before, after, fresh)):
-                    raise small.Which(HELD) from e          # what the brain is told then is no sentence for him
+                fresh = again and self.again(e)
+                if not fresh or not (after := after if fresh == before else carried(before, after, fresh)):
+                    raise small.Which(HELD) from e
                 before, typed = fresh, True
             except small.Which as e:
                 self.show_again()
@@ -798,6 +814,8 @@ class Editor:
         if not restore and self.foreign():
             raise Outside()
         if text != before:
+            if not restore and not self.inputs() and before == self.base == openfile.on_disk(self.path):
+                raise Outside(OLDER)            # it was written before the first look, and VS Code has not loaded that yet
             raise pc.Trouble('The editor changed. I did not paste.')
         line, *self.piece = apart(before, after)
         self.target, self.restoring = after, bool(restore)
