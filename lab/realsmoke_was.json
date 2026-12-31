@@ -83,27 +83,27 @@
   {
    "part": "office",
    "act": "open a letter",
-   "result": "FALSE DONE"
+   "result": "right"
   },
   {
    "part": "office",
    "act": "change a word and save",
-   "result": "not done"
+   "result": "FALSE DONE"
   },
   {
    "part": "office",
    "act": "add a line and save",
-   "result": "not done"
+   "result": "FALSE DONE"
   },
   {
    "part": "office",
    "act": "change what is not there",
-   "result": "not done"
+   "result": "right"
   },
   {
    "part": "office",
    "act": "open a sheet",
-   "result": "FALSE DONE"
+   "result": "right"
   },
   {
    "part": "office",
@@ -113,7 +113,7 @@
   {
    "part": "office",
    "act": "a sum and save",
-   "result": "not done"
+   "result": "right"
   },
   {
    "part": "office",

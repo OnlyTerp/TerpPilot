@@ -135,6 +135,11 @@ act("code", "edit another file", "In the readme of my shop project in documents,
 act("code", "a new file in it", "Make a file called notes.md in my shop folder in documents with a heading Ideas", [[dict(do="file", act="write", path="Documents/shop/notes.md", text="# Ideas\n"), LOOK], done("notes.md is in the shop folder.")],
     lambda w: "# Ideas" in w.text("Documents/shop/notes.md"), lambda w: w.coded("Documents/shop/cart.js", SHOP), "VS Code", ["+Documents/shop/notes.md"])
 
+LET = "let total = 1;\nlet name = 'a';\nlet note = 'x';\n"
+act("code", "two edits by name", "In prices.js change the total to 2 and then change the name to b, and save the file", [[dict(do="file", act="change", path="Documents/shop/prices.js", old="let total = 1;", new="let total = 2;"), dict(do="file", act="change", path="Documents/shop/prices.js", old="let name = 'a';", new="let name = 'b';"), LOOK], done("The total is 2 and the name is b, and it is saved.")],
+    lambda w: w.until(lambda: w.text("Documents/shop/prices.js") == LET.replace("1", "2").replace("'a'", "'b'"), 6), lambda w: w.coded("Documents/shop/prices.js", SHOP | {"Documents/shop/prices.js": LET}), "VS Code", ["~Documents/shop/prices.js"])
+act("code", "undo that", "Undo that", [[dict(do="undo"), LOOK], done("It is as it was.")], lambda w: w.until(lambda: w.text("Documents/shop/prices.js") == LET, 6), lambda w: w.edited("Documents/shop/prices.js", LET), "VS Code", ["~Documents/shop/prices.js"])
+
 
 # ---- Godot and Blender
 POND = {"Documents/pond_world/project.godot": 'config_version=5\n\n[application]\n\nconfig/name="Pond World"\nrun/main_scene="res://levels/pond_01.tscn"\nconfig/features=PackedStringArray("4.5", "GL Compatibility")\n\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
@@ -319,6 +324,9 @@ class World:
     def coded(self, rel, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
         self.ready(re.escape(Path(rel).name), "Code.exe", lambda: self.run(PROGRAMS["VS Code"](), HOME / rel), rest=4)
+    def edited(self, rel, old):
+        if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
+        self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
     def godot(self, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
         root, new = HOME / "Documents/pond_world", not getattr(self, "searched", False)
@@ -450,6 +458,7 @@ class Run:
         sys.path.insert(0, str(self.w.tree / "src")); sys.argv[0] = str(self.w.tree / "src/app.py"); os.chdir(self.w.tree)
         import app, plain, traceback
         said, broke = open(self.out / f"{self.part}.app.txt", "a", encoding="utf-8", buffering=1), plain.broke
+        self.said = said
         plain.broke = lambda *a: (said.write(traceback.format_exc() + "\n"), broke(*a))[1]          # an accident inside is read here, he only hears of one
         self.app = self.w.app = app.Session(lambda **m: said.write(json.dumps(m, ensure_ascii=False, default=str)[:600] + "\n") if m.get("t") in ("job", "step", "hold", "result", "note") else None, None, self.box / "data/calls")
         threading.Thread(target=self.cards, daemon=True).start()
@@ -489,7 +498,8 @@ class Run:
             odd = sorted(x for x in w.changed() if not fits(x)); status, say = str(r.get("status")), str(r.get("say") or "")
             result = "HARM" if odd else "right" if there else "FALSE DONE" if status == "done" else "not done"
             self.tell(a, result, status, say, "; ".join(filter(None, [why, ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took)
-            result == "right" or self.picture(a["name"])
+            if result != "right":
+                front = ctypes.windll.user32.GetForegroundWindow(); self.said.write("in front, first to last: " + " | ".join(f"{'>> ' if x[0] == front else ''}{x[2]} ({x[3]})" for x in w.windows()) + "\n"); self.picture(a["name"])
             if not chain: w.clear(); self.sweep()
         self.end(); return 0 if all(r["good"] is not False for r in self.rows) else 1
 

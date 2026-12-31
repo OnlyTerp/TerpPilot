@@ -44,7 +44,7 @@ The last lines have to say "passed". Most other tests run this way too, once the
 
 GitHub also opens File Explorer and practice windows for every pull request, and Paint if you changed how it draws there.
 
-For changes to how it works in windows, use GitHub Actions, "windows on a hidden desktop". On a disposable test machine, `.venv\Scripts\python lab\aside.py lab\quick.py` and `.venv\Scripts\python lab\aside.py lab\flow_test.py` use an invisible desktop. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows. `.venv\Scripts\python lab\realsmoke.py all` does 42 real acts in the programs that machine has, in under eight minutes, and looks for each one in the file or the program itself. A shell setting cannot turn your PC into a test machine.
+For changes to how it works in windows, use GitHub Actions, "windows on a hidden desktop". On a disposable test machine, `.venv\Scripts\python lab\aside.py lab\quick.py` and `.venv\Scripts\python lab\aside.py lab\flow_test.py` use an invisible desktop. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows. `.venv\Scripts\python lab\realsmoke.py all` does 44 real acts in the programs that machine has, in under eight minutes, and looks for each one in the file or the program itself. A shell setting cannot turn your PC into a test machine.
 
 - One thing per pull request, with a sentence on what was wrong or missing.
 - What needs the user's yes is decided by code. A change there needs a test in `lab/voice/rules.py`, and will be looked at slowly.
