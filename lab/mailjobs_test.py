@@ -319,7 +319,7 @@ class Message(unittest.TestCase):
     def test_a_new_mail_comes_up_in_front(self):
         """One that opens behind another program stays empty for whoever reads it."""
         bird, came = mailapp.Bird.__new__(mailapp.Bird), []
-        bird.host = Fake(desktop=Fake(front_of=came.append))
+        bird.web = Fake(host=Fake(desktop=Fake(front_of=came.append)))
         bird.windows = lambda: [dict(window_id=1), dict(window_id=2)]
         for front, up in ((9, [dict(window_id=1)]), (2, [])):
             with self.subTest(front=front), patch.object(native.u, "GetForegroundWindow", lambda: front):
