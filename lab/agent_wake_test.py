@@ -234,7 +234,152 @@ class Proof(Joined):
     def asks(self):
         """Never sent on a guess, and never dropped without a word."""
         self.assertFalse(self.sink)
-        self.assertIn('What should Hermes do?',str(self.h.pushed))
+        self.assertEqual([(e['status'],e['text']) for e in self.h.pushed if e.get('t')=='result'],
+                         [('ask','What should Hermes do?')])
+    def retry(self,fit,decoded,address='hermes'):
+        """The full read lost the name. Use the real retry with only the recognition results stubbed."""
+        self.text='Check the build.'
+        judge=self.w.judge=object.__new__(wake.Phrase)
+        judge.address,judge.head,judge.lead=address,wake.addressed.HEADS[address][0],0.
+        judge.alone,judge.again,judge.wide=False,False,1000
+        judge.writes=Mock(return_value=(None,self.text))
+        judge.fits=Mock(return_value=fit)
+        judge.reads=Mock(return_value=decoded)
+        self.begin();self.frames(13,True)
+        return judge
+    def fit_name(self,*fits,written='Hey homies'):
+        judge=object.__new__(wake.Phrase)
+        judge.slow,judge.wide=True,1000
+        judge.fits=Mock(side_effect=fits)
+        judge.writes=Mock(return_value=(None,written))
+        return judge.named(None,None,written),judge
+    def test_conflicting_loose_fit(self):
+        app,judge=self.fit_name(('hermes','Hey Hermes',-2.),written='A. Use Tiki Code and check the build.')
+        self.assertFalse(app)
+        self.assertEqual(judge.head,'Hey Hermes')
+    def test_conflicting_wider_fit(self):
+        app,judge=self.fit_name(('hermes','Hey Hermes',-8.5),('t3','Hey T3 Code',-12.))
+        self.assertFalse(app)
+        self.assertEqual((judge.head,judge.lead),('Hey Hermes',-8.5))
+    def test_matching_wider_fit(self):
+        app,judge=self.fit_name(('omp','Hey OMP',-9.5),('omp','Hey O.M.P.',-7.5))
+        self.assertEqual((app,judge.head,judge.lead),('omp','Hey O.M.P.',-8.5))
+    def test_matching_loose_fit(self):
+        app,judge=self.fit_name(('t3','Hey T3 Code',-2.),written='A. Use Tiki Code and check the build.')
+        self.assertEqual((app,judge.head),('t3','Hey, use T3 Code'))
+    def test_changed_refit(self):
+        judge=self.retry(('omp','Hey OMP',-2.),'Hey OMP, check the build.')
+        self.frames(80);self.settle()
+        self.asks()
+        self.assertTrue(judge.fits.called)
+        judge.reads.assert_not_called()
+        self.assertEqual((judge.head,judge.lead),('Hey Hermes',0.))
+    def test_changed_forced_read(self):
+        judge=self.retry(('hermes','Hey Hermes',-2.),'Hey T3 Code, check the build.')
+        self.frames(80);self.settle()
+        self.asks()
+        self.assertTrue(judge.reads.called)
+    def test_retry_added_recipient(self):
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, and OMP, check the build.')
+        self.frames(80);self.settle()
+        self.asks()
+    def test_retry_changed_recipient_after_correction(self):
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, no wait, hey OMP, check the build.')
+        self.frames(80);self.settle()
+        self.asks()
+    def test_retry_moves_request(self):
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, check the build. No, I meant OMP.')
+        self.frames(80);self.settle()
+        self.asks()
+    def test_direct_shared_address(self):
+        self.text='Hey Hermes and OMP, check the build.'
+        self.begin();self.settle()
+        self.assertEqual(self.sink,[(app,'new','check the build.') for app in ('hermes','omp')])
+    def test_direct_correction(self):
+        self.text='Hey Hermes, no wait, hey OMP, check the build.'
+        self.begin();self.settle()
+        self.assertEqual(self.sink,[('omp','new','check the build.')])
+    def test_task_mentions_another_agent(self):
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, check the OMP documentation.')
+        self.settle()
+        self.assertEqual(self.sink,[('hermes','new','check the OMP documentation.')])
+    def conflicting_full_read(self,text):
+        judge=self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, check the build.')
+        self.text=text
+        self.frames(80);self.settle()
+        self.asks()
+        judge.reads.assert_not_called()
+    def test_conflicting_loose_name(self):
+        self.conflicting_full_read('A. Use Tiki Code and check the build.')
+    def test_own_phrase_after_agent_woke(self):
+        self.conflicting_full_read('Hey Terp, check the build.')
+    def test_agent_after_own_phrase_woke(self):
+        self.w.judge.address=''
+        self.w.judge.rest=Mock(return_value='')
+        self.begin();self.settle()
+        self.assertFalse(self.sink or self.handlers)
+    def local_retry(self,retried):
+        self.w.judge.address=''
+        self.text='Check the build.'
+        self.w.judge.rest=Mock(return_value=retried)
+        self.begin();self.settle()
+        self.assertTrue(self.w.judge.rest.called)
+        self.assertFalse(self.sink or self.handlers)
+    def test_agent_added_by_own_phrase_retry(self):
+        self.local_retry('Hey Terp, Hey Hermes, check the build.')
+    def test_ask_added_by_own_phrase_retry(self):
+        self.local_retry('Hey Terp, ask OMP to check the build.')
+    def test_direct_request_after_own_phrase(self):
+        self.w.judge.address=''
+        self.text='Hey Terp, ask Hermes to check the build.'
+        self.begin();self.settle()
+        self.assertEqual(self.sink,[('hermes','new','check the build.')])
+    def split_retry(self,first,tail):
+        self.retry(('hermes','Hey Hermes',-2.),first)
+        with patch.object(wake,'LONG',len(self.w.kept)+1):
+            self.frames(1,True)
+        self.assertTrue(self.w.parts)
+        self.text=tail
+        self.frames(13,True);self.settle()
+    def test_conflicting_first_part(self):
+        self.split_retry('Hey OMP, check the build.','Review the tests.')
+        self.asks()
+    def test_retry_recipient_across_parts(self):
+        self.split_retry('Hey Hermes, and OMP,','check the build.')
+        self.asks()
+    def test_matching_retry_across_parts(self):
+        self.split_retry('Hey Hermes, check','the build.')
+        self.assertEqual(self.sink,[('hermes','new','check the build.')])
+    def test_conflict_does_not_restore_earlier_work(self):
+        self.begin()
+        self.w.former=self.text
+        self.text='Hey OMP, check the build.'
+        self.frames(80);self.settle()
+        self.asks()
+    def test_stop_survives_conflict(self):
+        self.begin()
+        self.w.former='Hey Hermes, stop.'
+        self.text='Hey OMP, check the build.'
+        self.assertEqual(self.w.surest(self.w.heard()),'Hey Hermes, stop.')
+    def test_matching_retry_aliases(self):
+        self.retry(('omp','Hey O.M.P.',-2.),'Hey O-M-P, check the build.','omp')
+        self.settle()
+        self.assertEqual(self.sink,[('omp','new','check the build.')])
+    def test_retry_stopped_in_queue(self):
+        self.queued=self.w.hang_up
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, check the build.')
+        self.settle()
+        self.assertTrue(self.dispatched)
+        self.assertFalse(self.sink)
+    def test_retry_monitor_restarted(self):
+        self.retry(('hermes','Hey Hermes',-2.),'Hey Hermes, check the build.')
+        m=self.s.speakers
+        m.required,m.on,m.monitor_since=True,True,0.
+        def restart():
+            m.monitor_since=wake.time.perf_counter()
+        self.settle(restart)
+        self.assertTrue(self.handlers)
+        self.assertFalse(self.sink)
     def test_changed_address(self):
         self.text='Hey OMP, check the build.'
         self.begin();self.frames(80);self.settle()

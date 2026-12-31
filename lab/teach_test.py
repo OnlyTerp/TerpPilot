@@ -313,6 +313,71 @@ def test_later():
         finally: t.place, t.reach, t.act, t.mark = keep; t.last_press, t.still = None, False
         return did
     got = twice(6), twice(10 ** 9, asks=True), twice(10 ** 9); ok("Next, twice: the second one is for the next page", got == (["page 1", "page 2"], ["page 1", "stop"], ["page 1", "page 1"]), got)
+
+    # The tick must be proved before the next step can press Save.
+    off, save = dict(b("Copy", "CheckBox", "copy"), selected=False), b("Save", id=9)
+    on = dict(off, selected=True)
+    def replay(*looks, start=off, want=True, beside=(), stop=0, delay=0, switch=False, again=None, native=None, follow=True, **more):
+        """Run the gated click against one sight. Its last reading lasts until the wait runs out."""
+        elapsed, reads, did = 0., 0, []
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            assert elapsed < 1.1
+        def once():
+            nonlocal reads
+            sight.body = looks[min(reads, len(looks) - 1)]
+            reads += 1
+            sleep(delay)
+            if switch: sight.tabs = [dict(b("Other", "TabItem", id=5), selected=True)]
+            return sight
+        def check():
+            if stop and reads >= stop: raise pilot.Halt()
+        def act(step, window):
+            assert step["do"] == "click"
+            if step["id"] != save["id"]: assert bool(step.get("careful")) == d["asks"]
+            did.append(step["id"])
+        sight = types.SimpleNamespace(at=dict(window_id=1), once=once, body=[start, *beside], tabs=[], extra=[])
+        d = seen(start, sight.body, on=want, **more)
+        T, L, placed = teach.Teach(host), types.SimpleNamespace(check=check, act=act), iter([start, again])
+        T.place = lambda step: (sight, next(placed) if step is d else save)
+        T.reach = lambda s, r: (types.SimpleNamespace(rows={7: native}), 7) if native and r is start else (s, r["id"])
+        T.mark = lambda w: len(did)
+        if again: T.still, T.last_press = True, ((1, "CheckBox", "copy"), -1)
+        real, teach.time = teach.time, types.SimpleNamespace(perf_counter=lambda: elapsed, sleep=sleep)
+        try:
+            T.click(L, d)
+            if follow: T.click(L, seen(save, [save]))
+        except Trouble: did.append("trouble")
+        except pilot.Halt: did.append("stop")
+        finally: teach.time = real
+        return did
+    got = replay(start=on, follow=False), replay(want=False, follow=False), replay(again=on, follow=False)
+    ok("no press on an already correct box, even after looking again", got == ([], [], []), got)
+    got = replay([off], [], [dict(on, selected=None)], [on], asks=True), replay([off], start=on, want=False)
+    ok("one press for a slow tick or an untick, then Save", got == ([1, 9], [1, 9]), got)
+    bare = dict(off, hint="")
+    got = replay([dict(on, id=2)]), replay([dict(bare, id=2, selected=True), head], start=bare, beside=[head]), replay([on], native=off)
+    ok("a redraw with its id or its neighbor, or a classic app's own numbers", got == ([1, 9], [1, 9], [7, 9]), got)
+    for what, rows in (("gone", []), ("still off", [off]), ("still off under a new number", [dict(off, id=2)]), ("renamed", [dict(on, id=2, label="Copy now")]),
+                       ("same number, other label", [dict(on, label="Copy now")]), ("radio instead", [dict(on, role="RadioButton")]),
+                       ("unknown", [dict(on, selected=None)]), ("no state", [{k: v for k, v in on.items() if k != "selected"}]),
+                       ("a number instead of a tick", [dict(on, selected=1)]), ("indistinguishable twins", [on, dict(on, id=2)])):
+        got = replay(rows, of=2)
+        ok(f"no Save after a press ({what})", got == [1, "trouble"], got)
+    counted = dict(off, hint="input-1")
+    twins = [counted, dict(counted, id=2, hint="input-2"), head]
+    ok("an ordinal cannot decide which box to press", bool(refused(lambda: teach.find(seen(counted, twins, on=True), twins))))
+    got = (replay([dict(bare, id=2, selected=True)], start=bare), replay([dict(on, id=2, hint="other"), head], beside=[head]),
+           replay([dict(counted, selected=True), dict(counted, id=2, hint="input-2"), head], start=counted, beside=[head], of=2))
+    ok("a name alone, another box or a counted id cannot prove the tick", got == ([1, "trouble"],) * 3, got)
+    other = dict(bare, id=2, selected=True)
+    got = replay([other, head], beside=[other, head]), replay([other, dict(head, label="Order 43")], start=bare, beside=[dict(head, label="Order 42")])
+    ok("no Save for a surviving twin or a different order number", got == ([1, "trouble"],) * 2, got)
+    got = replay([on], switch=True), replay([on], delay=1), replay([off], [on], stop=2)
+    ok("no Save after a tab switch, a late read or Stop during a good read", got == ([1, "trouble"], [1, "trouble"], [1, "stop"]), got)
+    got = replay(want=None), replay(start=dict(on, selected=None)), replay(again=dict(on, role="RadioButton")), replay(native=on), replay(native=dict(off, label="Copy 2"))
+    ok("no press when the request, role, label or state is uncertain", got == (["trouble"],) * 5, got)
     page.client = client; host.close()
 
 

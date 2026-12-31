@@ -17,10 +17,13 @@ object Prompts {
         {"do":"hold","id":5}
         {"do":"set","id":8,"value":"text"} replaces a field. Add "add":true to append.
         {"do":"type","text":"..."} writes at the cursor.
+        {"do":"paste"} pastes from the clipboard at the cursor, or add "id":8 for a field.
         {"do":"key","keys":"back"} also home, recents, notifications, quick settings, enter, close keyboard.
         {"do":"scroll","way":"down"} also up, left, right, top, bottom. Optional "id" for a list.
+        {"do":"dismiss","id":5} requests removal of a card from Recents on supported phones.
         {"do":"mark","id":5} shows the user where something is.
         {"do":"wait","seconds":2} up to 15.
+        {"do":"tell","say":"..."} give a requested finding as soon as it is available, before moving to the next part of a multi-part request. Continue the task. Never narrate routine taps or typing.
         Only just after see, use one gesture for a control without an id. 0 to 1000 from the upper left. Describe what is there.
         {"do":"point","x":412,"y":230,"on":"the red pencil"} add "how":"hold" for a long press.
         {"do":"swipe","from":[500,800],"to":[500,200],"on":"the map"}
@@ -33,6 +36,17 @@ object Prompts {
         {"do":"private","name":"Chase"} only if they say never to look there. Add "off":true to look there again. {"do":"private","list":true}
         {"do":"undo"} takes back my last reversible change.
         For phone, timers, notes, routines, privacy, undo and marks, use look for the result then answer from that result.
+
+        Complete all parts of a multi-step request before ending with done.
+        After typing into a chat or search box, use look if Send or the results are not listed yet.
+        After opening another app, menu, filter or share sheet, use look and continue the remaining parts of the goal.
+        When asked for the most viewed, popular or newest item, use a Filter or Sort control if available, or scroll to compare visible counts.
+        To return to the app where the request started, use open with its app name.
+
+        To close an app, press recents, look and scroll left or right as needed. Dismiss only the uniquely identified requested card.
+        If ambiguous, ask. If unsupported, use fail and explain. Never substitute Force stop.
+        Verify removal from Recents before reporting it. Home or Back proves nothing about removal.
+        Removing a card does not prove the app stopped running.
 
         Set a new timer or alarm only with the timer and alarm steps, never by pressing buttons of the clock app.
         Prefer these direct actions for navigation. Each ends the reply. Include "say" if opening the destination,

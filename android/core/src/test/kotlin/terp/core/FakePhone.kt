@@ -17,6 +17,7 @@ open class FakePhone(
     override var locked = false
     override var width = 1080
     override var height = 1920
+    override var keyboardOpen = false
     var focus: Int? = null
     var installed = listOf(AppInfo(app, pack))
     var front: Screen? = this
@@ -24,6 +25,7 @@ open class FakePhone(
     /** What a screenshot for the gallery gets while [photo] is not allowed. */
     var kept: ByteArray? = null
     var details = ""
+    var clipboard = ""
     var reads = 0
     var pictures = 0
     val did = mutableListOf<String>()
@@ -34,6 +36,7 @@ open class FakePhone(
         if (r.kind.holdsText) focus = r.id
     }
     var onKey: FakePhone.(PhoneKey) -> Unit = {}
+    var onDismiss: FakePhone.(Row) -> Unit = { r -> rows = rows.filterNot { it.id == r.id } }
     var onServe: FakePhone.(Step) -> String = { "" }
 
     fun replace(r: Row) { rows = rows.map { if (it.id == r.id) r else it } }
@@ -69,8 +72,17 @@ open class FakePhone(
         did += "type"
         replace(r.copy(value = r.value + text))
     }
+    override fun paste(row: Row?) {
+        val r = row ?: focused() ?: throw Trouble("No cursor.")
+        if (!r.kind.holdsText) throw Trouble("Not a text box.")
+        if (clipboard.isEmpty()) throw Trouble("Clipboard is empty.")
+        did += if (row != null) "paste ${r.label}" else "paste"
+        replace(r.copy(value = r.value + clipboard))
+        focus = r.id
+    }
     override fun key(key: PhoneKey) { did += "key ${key.word}"; onKey(key) }
     override fun scroll(way: Way, row: Row?) { did += "scroll ${way.word}" }
+    override fun dismiss(row: Row) { did += "dismiss ${row.label}"; onDismiss(row) }
     override fun tap(x: Int, y: Int, long: Boolean) { did += "tap $x $y $long" }
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long) {
         did += "swipe $fromX $fromY $toX $toY"
