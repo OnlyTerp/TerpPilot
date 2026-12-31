@@ -179,6 +179,17 @@ HERE = {
 }
 RULES = {key: re.compile(value) for key, value in RULES.items()}
 HERE = {key: re.compile(value) for key, value in HERE.items()}
+# "I need the cube red", in whatever words: Blender's own keys do not reach that, and the helper does. What the keys do as well (scenekeys.py) or the helper cannot do is no reason for a question.
+SCENE = r"\b(?:cubes?|box(?:es)?|spheres?|balls?|cones?|cylinders?|planes?|torus|donut|floor|lamp|light|camera|mesh|object|model|shape)\b"
+HELPED = re.compile(r"\b(?:red|green|blue|yellow|orange|white|black|purple|pink|brown|gr[ae]y|silver|gold(?:en)?|metal(?:lic)?|matte|glossy|shiny|unwrap|low[ -]poly|export|render a preview)\b")
+UNHELPED = re.compile(r"\b(?:delete|remove|get rid|take .* out|duplicat\w+|cop(?:y|ies)|another|second|hid(?:e|den)|show|wireframe|outlines?|smooth\w*|subdivi\w+|modifiers?|(?:edit|object|sculpt|vertex|weight)[ -]?(?:mode|editing)|vert(?:ex|ices)|play\w*|"
+                      r"timeline|frames?|keyframe\w*|animat\w+|overlay|grid|panels?|tab|sidebar|settings?|focal|watts?|strength|power|bright\w*|dimmer|sun|spot|transparen\w*|see-?through|through the camera|camera view|parent\w*|join|"
+                      r"undo|redo|save|open|close|search|google|youtube|browser|chrome|spotify|music|song|volume|window|screen|monitor|mail|message|remind\w*|timer|type|write|list|notes?|publish|car|word|text|what|why|how|when|where|who|which|is|are|does|did|tutorial)\b")
+
+
+def helped(said):
+    """Is this an edit that Blender's helper can do, however he puts it?"""
+    return len(said.split()) < 40 and bool(HELPED.search(said) and re.search(SCENE, said)) and not UNHELPED.search(re.sub(r"[^\w' -].{0,200}?\b(?:i|i'm|it'?s|so|because|for)\b.*$", "", said))
 
 
 def match(text, window):
@@ -206,7 +217,7 @@ def match(text, window):
         if (action := workbook.request(said)) and (here == 'office' or action not in ('slides', 'summary', 'combine')):
             return here
     elif here in HERE:
-        if HERE[here].fullmatch(said):
+        if HERE[here].fullmatch(said) or here == 'blender' and helped(said):
             return here
         if here == 'editor':
             if re.fullmatch(r'what (?:have i changed|did i change)|show me my changes|am i behind', said):

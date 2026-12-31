@@ -67,6 +67,13 @@ class Lists(unittest.TestCase):
         self.assertEqual(said('How big is this?'), '')
         self.assertEqual(said('Make this bigger'), '')
 
+    def test_which_words_are_for_blenders_helper(self):
+        window = Box(app='blender.exe', url='', title='Blender', at=dict(window_id=1, pid=1))
+        for text in ('I need the cube red.', 'Can you paint the cube blue?', 'I want the box to look metallic.'):
+            self.assertEqual(turnon.match(text, window), 'blender', text)
+        for text in ('Could you make the cube twice as tall, please?', 'Delete the lamp.', 'Switch to wireframe.', 'Play the timeline.', 'Turn the volume down', 'What color is the cube?', 'Search for red cars', 'Add a subdivision modifier to the cube'):
+            self.assertFalse(turnon.match(text, window), text)
+
 
 if __name__ == '__main__':
     unittest.main()

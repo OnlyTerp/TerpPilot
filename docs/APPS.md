@@ -30,7 +30,7 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 ### Game props in Blender
 
-On Windows, keep just one Blender window open and ask for an edit, for example “Add a cone.” Say yes to install the bundled helper and continue your request. Keep Blender in front and let go of the mouse and keyboard while it installs. It works offline and doesn't reopen your file. Say no to leave it out.
+On Windows, keep just one Blender window open and ask for an edit, for example “Add a cone.” Say yes to install the bundled helper and continue your request. Keep Blender in front and let go of the mouse and keyboard while it installs. It works offline and doesn't reopen your file. Say no to leave it out. Then, and for what the helper cannot do, such as "Switch to wireframe" or "Enter edit mode", TerpPilot presses Blender's own keys while Blender is in front and you are not using the mouse or keyboard. Deleting something you did not ask for, files and scripts ask first or are left out.
 
 For manual setup, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too.
 

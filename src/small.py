@@ -222,7 +222,7 @@ def schema(system, *, sees=False):
     if sees and "click" in known and "point" not in known:
         known.append("point")      # the full rules introduce it with the picture, in Window.about_painted
     if "page" in known:
-        known += ["openfile", "props"]   # the first is told of with the file itself, the second with the list of properties
+        known += ["openfile", "props", "scene"]   # the first is told of with the file itself, the second with the list of properties
     other = [n for n in known if n not in own]
     kinds = [own[n] for n in known if n in own] + ([dict(type="object", properties=dict(do=dict(enum=other)), required=["do"], additionalProperties=True)] if other else [])
     if "point" in known:

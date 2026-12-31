@@ -578,7 +578,8 @@ class Windows:
         scan = self.u.MapVirtualKeyExW(code, 4, self.layout()[2])
         if not scan:
             raise DeliveryError("this keyboard layout has no scan code for that key")
-        return scan
+        # Windows leaves it out for some of these, and shift+left would be shift and the 4 of the number pad
+        return scan if scan & 0xFF00 or not (33 <= code <= 40 or code in (45, 46)) else scan | 0xE000
 
     def open(self):
         self.thread = threading.Thread(target=self.hooks, daemon=True)
