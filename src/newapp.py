@@ -47,10 +47,11 @@ MAKE = (r"(?:make|build|create|code|write|program|develop|design|whip up|knock u
 KIND = r"(?:tracker|log|planner|diary|counter|timer|splitter|calculator|quiz|trainer|organi[sz]er|picker|generator|maker|chat|game|list|box|card|cards)"
 SURE = (r"(?:web|phone|mobile|browser|desktop|little|small|simple|tiny)? ?apps?\b(?! (?:store|icon|idea|bar|window|settings?))|web ?apps?|web ?sites?|web ?pages?|landing pages?|home ?pages?|one[- ]pager|(?:browser|web|arcade|puzzle|clicker|memory|word|card|typing|platform)[- ]?games?"
         rf"|(?:discord|telegram|slack|chat)[- ]?(?:style |like )?bots?|chat ?bots?|(?:habit|expense|budget|workout|water|mood|sleep|calorie|plant|reading|chore|book|period|medication|savings) ?(?:tracker|log|planner|diary|counter)s?|(?:\w+ )?{KIND} things?|flash ?cards?(?: app| tool| trainer)?|invoice (?:maker|generator|builder|tool|creator)|pomodoro(?: timer)?")
-MAYBE = r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|(?:\w+ )?(?:practice|puzzle|typing|language|memory|maths?|vocabulary|spelling|music|ear|tactics?) trainers?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?|thing (?:that|to|where|which|for|i can)|something (?:\w+ )?(?:that|where|which|i can)"
+MAYBE = (r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|(?:\w+ )?(?:practice|puzzle|typing|language|memory|maths?|vocabulary|spelling|music|ear|tactics?) trainers?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?"
+         r"|thing,? (?:like|that|to|where|which|for|i can)|something (?:\w+ )?(?:on (?:my|the|this|our) (?:computer|laptop|pc|phone) )?(?:that|where|which|i can)")
 A = r"(?:an?|my own|my|our|some|another|one|the)?"
 WISH = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>{A}) ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<sure>{SURE})(?=\W|$)")
-PERHAPS = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>an?|my own|some|another)? ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<what>{MAYBE})(?=\W|$)(?P<rest>.*)")
+PERHAPS = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?:(?P<art>an?|my own|some|another) )?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<what>{MAYBE})(?=\W|$)")
 LIKE = re.compile(r"(?i)\b(?:i|we) (?:want|need|would like|'d like)\b.{3,120}?\b(?:like|maybe|such as) (?:an?|some) (?:[\w'’-]+ ){0,3}(?:app|game|web ?page|web ?site|dashboard|quiz)\b")
 # Those belong to a program that is named or in front, or they are no order for something new
 ELSEWHERE = re.compile(r"(?i)\b(?:in|on|with|using|into|to|for|from|inside) (?:my |the |a |this |our )?(?:ms |microsoft |google )?(?:notion|excel|sheets?|word|docs?|slides?|powerpoint|canva|figma|calendar|gmail|outlook|obsidian|onenote|trello|jira|airtable|wordpress|wix|squarespace|shopify|"
@@ -95,9 +96,15 @@ def new(text, app):
     """The same for one sentence."""
     if ELSEWHERE.search(text):
         return False
-    m = WISH.search(text) or PERHAPS.search(text)
-    if not m:
-        return bool(LIKE.search(text) and HOME.match(app) and not NOT_NEW.search(text))
+    if m := WISH.search(text):
+        return requested(m, text, app)
+    if not HOME.match(app):
+        return False
+    # An opening "I need a tool" must not hide the actual order later in the sentence.
+    return any(requested(m, text, app) for m in PERHAPS.finditer(text)) or bool(LIKE.search(text) and not NOT_NEW.search(text))
+
+
+def requested(m, text, app):
     make, art, how = m['make'], (m['art'] or '').lower(), m['how'] or ''
     orders = re.match(r'(?i)(?:make|build|create|code|write|program|develop|design|whip|knock|put|throw|cook|set|spin|generate|let)', make) or re.search(r'(?i)\b(?:build|make|create)\b', make)
     if (NOT_NEW.search(text[max(0, m.start() - 25):m.end()]) or art == 'the' or art in ('my', 'our') and not re.match(r'(?i)(?:make|build|create|design)', make)
@@ -105,8 +112,8 @@ def new(text, app):
         return False
     if 'what' not in m.groupdict():
         return bool(HOME.match(app) or re.search(r'(?i)\b(?:app|site|page|game)s?$' if EDITOR.match(app) else r'(?i)\b(?:web ?apps?|web ?sites?)$', m['sure'].strip()))
-    what, rest = m['what'], m['rest']
-    if not HOME.match(app) or not art and not re.match(r'(?i)(?:some)?thing', what):
+    what, rest = m['what'], text[m.end():]
+    if not art and not re.match(r'(?i)(?:some)?thing', what):
         return False
     if not orders and not re.search(r'(?i)\b(?:that|which|where|so (?:i|that|we)|i can|people can)\b', what + rest):
         return False

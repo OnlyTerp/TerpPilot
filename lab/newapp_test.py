@@ -395,6 +395,17 @@ class Words(unittest.TestCase):
                           ('', 'I want a tool that renames my photos by date'), ('explorer.exe', "make me an app that shows my packing list"), ('Code.exe', 'make me a web app for splitting bills')):
             self.assertTrue(newapp.wish(text, Fake(app=app)), text)
 
+    def test_a_description_before_the_order(self):
+        front = Fake(app='chrome.exe')
+        for words in ('I need a tool to revise with, could you make me a vocabulary trainer?',
+                      'Build a sketching thing, like a pad where I can draw.',
+                      "I'd like something simple on my laptop that counts down my rest breaks."):
+            self.assertTrue(newapp.wish(words, front), words)
+        for words in ('I need a tool to revise with, do not make me a vocabulary trainer.',
+                      'Could you make me a dashboard in Excel?', 'Make a thing like this chair.',
+                      'I want something nice from the shop that I can wear.'):
+            self.assertFalse(newapp.wish(words, front), words)
+
     def test_no_wishes(self):
         for app, text in (('', 'make me a page in Notion about the trip'), ('EXCEL.EXE', 'make a dashboard'), ('', 'set a timer for ten minutes'), ('', 'write an email about the new app'), ('Godot.exe', 'make a game over screen'),
                           ('chrome.exe', 'open the game page'), ('Code.exe', 'make a new module script for shared utilities'), ('', 'how do I make an app'), ('', 'make this page bigger'), ('RobloxStudioBeta.exe', 'make a shop app for my phone'),
