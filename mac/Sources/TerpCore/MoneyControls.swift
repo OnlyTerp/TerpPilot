@@ -138,282 +138,282 @@ enum MoneyControls {
         chiudi account | chiudi conto | chiudi il account | chiudi il conto | chiudi il mio account | chiudi il mio conto | chiudi l account | chiudi l conto
         claim rewards | claim staking rewards | clear all data | clear data | clear my data | clear the data | close account | close my account
         close position | close the account | close this account | close your account | cloturer compte | cloturer le compte | cloturer mon compte | cloturer un compte
-        cobrar | cobrar ahora | code einlosen | colocar em staking | colocar oferta | colocar pedido | commander | conferma accredito
-        conferma bonifico | conferma il accredito | conferma il bonifico | conferma il operazione | conferma il pagamento | conferma il prelievo | conferma il rimborso | conferma il transazione
-        conferma la bonifico | conferma la operazione | conferma la pagamento | conferma la prelievo | conferma la transazione | conferma offerta | conferma operazione | conferma ordine
-        conferma pagamento | conferma prelievo | conferma rimborso | conferma scambio | conferma swap | conferma transazione | conferma trasferimento | conferma un accredito
-        conferma un rimborso | confirm a bid | confirm a charge back | confirm a chargeback | confirm a donation | confirm a transfer | confirm a wire | confirm a wire transfer
-        confirm allowance | confirm bid | confirm charge back | confirm chargeback | confirm contract | confirm conversion | confirm donation | confirm downgrade
-        confirm estimate | confirm exchange | confirm expense | confirm invoice | confirm my bid | confirm offer | confirm order | confirm payment
-        confirm payout | confirm plan | confirm proposal | confirm quote | confirm renewal | confirm spending | confirm stake | confirm staking
-        confirm swap | confirm the allowance | confirm the bid | confirm the charge back | confirm the chargeback | confirm the contract | confirm the estimate | confirm the expense
-        confirm the invoice | confirm the offer | confirm the payment | confirm the payout | confirm the proposal | confirm the quote | confirm the spending | confirm the token
-        confirm the transaction | confirm the transfer | confirm the wire | confirm the wire transfer | confirm the withdrawal | confirm this allowance | confirm this bid | confirm this contract
-        confirm this estimate | confirm this expense | confirm this invoice | confirm this offer | confirm this payment | confirm this payout | confirm this proposal | confirm this quote
-        confirm this spending | confirm this token | confirm this transaction | confirm this transfer | confirm this withdrawal | confirm token | confirm trade | confirm transaction
-        confirm transfer | confirm unstake | confirm unstaking | confirm upgrade | confirm wire | confirm wire transfer | confirm withdrawal | confirm your bid
-        confirmar a operacao | confirmar a pagamento | confirmar a saque | confirmar a transacao | confirmar a transferencia | confirmar canje | confirmar el operacion | confirmar el pago
-        confirmar el retiro | confirmar el transaccion | confirmar el transferencia | confirmar intercambio | confirmar la operacion | confirmar la pago | confirmar la retiro | confirmar la transaccion
-        confirmar la transferencia | confirmar lance | confirmar levantamento | confirmar o operacao | confirmar o pagamento | confirmar o saque | confirmar o transacao | confirmar o transferencia
-        confirmar operacao | confirmar operacion | confirmar pagamento | confirmar pago | confirmar puja | confirmar retirada | confirmar retiro | confirmar saque
-        confirmar swap | confirmar transacao | confirmar transaccion | confirmar transferencia | confirmar troca | confirmer l echange | confirmer l enchere | confirmer la operation
-        confirmer la paiement | confirmer la retrait | confirmer la transaction | confirmer la virement | confirmer le don | confirmer le operation | confirmer le paiement | confirmer le retrait
-        confirmer le swap | confirmer le transaction | confirmer le transfert | confirmer le virement | confirmer operation | confirmer paiement | confirmer retrait | confirmer transaction
-        confirmer une operation | confirmer une paiement | confirmer une retrait | confirmer une transaction | confirmer une virement | confirmer virement | contesta addebito | contesta il addebito
-        contesta il pagamento | contesta il transazione | contesta l addebito | contesta l pagamento | contesta l transazione | contesta pagamento | contesta transazione | contesta un addebito
-        contesta un pagamento | contesta un transazione | contestar chargeback | contestar cobranca | contestar compra | contestar contestacao | contestar disputa | contestar estorno
-        contestar o chargeback | contestar o cobranca | contestar o compra | contestar o contestacao | contestar o disputa | contestar o estorno | contestar o transacao | contestar transacao
-        contestar um chargeback | contestar um cobranca | contestar um compra | contestar um contestacao | contestar um disputa | contestar um estorno | contestar um transacao | contestar uma chargeback
-        contestar uma cobranca | contestar uma compra | contestar uma contestacao | contestar uma disputa | contestar uma estorno | contestar uma transacao | contester | contester la transaction
-        contester le debit | contester le paiement | contester un paiement | contracargo | contribuir | convertir en efectivo | dai mancia | dai una mancia
-        dar de presente | dar gorjeta | dar lance | dar presente | dar propina | dar uma gorjeta | dar una propina | daten zurucksetzen
-        datenbank zurucksetzen | de staker | deactivate account | deactivate my account | deactivate the account | deactivate this account | deactivate your account | debloquer des fonds
-        debloquer l entiercement | debloquer la caution | debloquer le depot | debloquer le paiement | debloquer le sequestre | debloquer les fonds | declassa abbonamento | declassa di abbonamento
-        declassa di piano | declassa il abbonamento | declassa il piano | declassa l abbonamento | declassa l piano | declassa piano | degradar de plan | degradar el plan
-        degradar mi plan | degradar plan | deixar gorjeta | deixar uma gorjeta | dejalonner | dejar de hacer staking | dejar propina | dejar una propina
-        delete account | delete my account | delete the account | delete this account | delete your account | demander un retrait | demander une retrofacturation | deposer une contestation
-        deposer une retrofacturation | desbloquear tokens | desfazer stake | desfazer staking | deshacer staking | destaker | devolver al cliente | devolver dinero
-        devolver dinheiro | devolver el dinero | devolver o dinheiro | devolver o valor | devolver pago | devolver valor | diminuir plano | disdici abbonamento
-        disdici contratto | disdici il abbonamento | disdici il contratto | disdici il piano | disdici l abbonamento | disdici l contratto | disdici l piano | disdici piano
-        disputar cargo | disputar el cargo | disputar el pago | disputar pago | disputar un cargo | disputar un pago | dispute a charge | dispute a payment
-        dispute a transaction | dispute charge | dispute payment | dispute the charge | dispute the payment | dispute the transaction | dispute this charge | dispute this payment
-        dispute this transaction | dispute transaction | doar | doar agora | dona | dona ora | donar | donar ahora
-        donate | donate now | donner | donner maintenant | donner un pourboire | downgrade | downgrade account | downgrade bestatigen
-        downgrade durchfuhren | downgrade membership | downgrade my plan | downgrade now | downgrade piano | downgrade plan | downgrade subscription | downgrade your plan
-        downgraden | echanger | echanger le bon | echanger le code | echanger les points | echanger maintenant | echanger mes points | echanger un code
-        efetuar desembolso | efetuar estorno | efetuar o desembolso | efetuar o estorno | efetuar o reembolso | efetuar o repasse | efetuar reembolso | efetuar repasse
-        efetuar um desembolso | efetuar um estorno | efetuar um reembolso | efetuar um repasse | effacer des donnees | effacer donnees | effacer les donnees | effacer mes donnees
-        effacer toutes les donnees | effectuer le remboursement | effectuer le versement | effectuer remboursement | effectuer un remboursement | effectuer un retrait | effectuer un versement | effectuer versement
-        effettua accredito | effettua bonifico | effettua chargeback | effettua contestazione | effettua donazione | effettua il accredito | effettua il chargeback | effettua il contestazione
-        effettua il downgrade | effettua il riaddebito | effettua il rimborso | effettua il storno | effettua l ordine | effettua l upgrade | effettua ordine | effettua prelievo
-        effettua riaddebito | effettua rimborso | effettua storno | effettua un accredito | effettua un chargeback | effettua un contestazione | effettua un riaddebito | effettua un rimborso
-        effettua un storno | effettua una chargeback | effettua una contestazione | effettua una riaddebito | effettua una storno | effettua uno chargeback | effettua uno contestazione | effettua uno riaddebito
-        effettua uno storno | einlosen | einsatz hinterlegen | einsatz zuruckziehen | elabora accredito | elabora il accredito | elabora il rimborso | elabora rimborso
-        elabora un accredito | elabora un rimborso | elimina account | elimina conto | elimina il account | elimina il conto | elimina il mio account | elimina il mio conto
-        elimina l account | elimina l conto | eliminar a conta | eliminar conta | eliminar cuenta | eliminar la cuenta | eliminar mi cuenta | eliminar minha conta
-        emetti accredito | emetti il accredito | emetti il rimborso | emetti rimborso | emetti un accredito | emetti un rimborso | emettre le remboursement | emettre le versement
-        emettre remboursement | emettre un remboursement | emettre un versement | emettre versement | emitir abono | emitir contracargo | emitir desembolso | emitir devolucion de cargo
-        emitir disputa | emitir el abono | emitir el contracargo | emitir el desembolso | emitir el devolucion de cargo | emitir el disputa | emitir el reembolso | emitir el retrocesion
-        emitir estorno | emitir o desembolso | emitir o estorno | emitir o reembolso | emitir o repasse | emitir reembolso | emitir repasse | emitir retrocesion
-        emitir um desembolso | emitir um estorno | emitir um reembolso | emitir um repasse | emitir un abono | emitir un contracargo | emitir un desembolso | emitir un devolucion de cargo
-        emitir un disputa | emitir un reembolso | emitir un retrocesion | emitir una contracargo | emitir una devolucion de cargo | emitir una disputa | emitir una retrocesion | encaisser
-        encaisser le bon | encaisser le code | encaisser les points | encaisser maintenant | encaisser mes points | encaisser un code | encerrar a conta | encerrar aposta
-        encerrar conta | encerrar minha conta | encherir | end contract | end membership | end my contract | end my membership | end my plan
-        end my subscription | end plan | end subscription | end the contract | end the membership | end the plan | end the subscription | end your contract
-        end your membership | end your plan | end your subscription | entstaken | entziehen | enviar abono | enviar como presente | enviar como regalo
-        enviar desembolso | enviar dinero | enviar dinheiro | enviar el abono | enviar el desembolso | enviar el reembolso | enviar estorno | enviar giro
-        enviar gorjeta | enviar lance | enviar o desembolso | enviar o estorno | enviar o reembolso | enviar o repasse | enviar oferta | enviar pedido
-        enviar pix | enviar prenda | enviar presente | enviar propina | enviar puja | enviar reembolso | enviar regalo | enviar repasse
-        enviar ted | enviar transferencia | enviar um desembolso | enviar um estorno | enviar um presente | enviar um reembolso | enviar um repasse | enviar un abono
-        enviar un desembolso | enviar un reembolso | enviar un regalo | enviar una propina | envoyer de l argent | envoyer en cadeau | envoyer le cadeau | envoyer le remboursement
-        envoyer le versement | envoyer remboursement | envoyer un cadeau | envoyer un pourboire | envoyer un remboursement | envoyer un versement | envoyer un virement | envoyer versement
-        erase all data | erase data | erase everything | erase my data | erase the data | erneuern | erstatten | erstattung anweisen
-        erstattung auslosen | erstattung ausstellen | erstattung erstellen | erstattung senden | erstattung starten | erstattung vornehmen | escrow auszahlen | escrow freigeben
-        esegui accredito | esegui bonifico | esegui il accredito | esegui il rimborso | esegui rimborso | esegui un accredito | esegui un rimborso | estornar
-        estornar ao cliente | estornar cliente | estornar o cliente | estornar o pedido | estornar pagamento | estornar pedido | exchange | exchange now
-        exchange tokens | excluir a conta | excluir conta | excluir minha conta | execute agreement | execute contract | execute message | execute order
-        execute payment | execute the agreement | execute the contract | execute the message | execute the transaction | execute this agreement | execute this contract | execute this message
-        execute this transaction | execute trade | execute transaction | fai donazione | fai offerta | fai staking | fai un bonifico | fai un offerta
-        fai una donazione | faire un don | faire un don maintenant | faire un virement | faire une enchere | fazer chargeback | fazer cobranca | fazer compra
-        fazer contestacao | fazer desembolso | fazer disputa | fazer doacao | fazer downgrade | fazer downgrade do plano | fazer estorno | fazer lance
-        fazer licitacao | fazer o chargeback | fazer o cobranca | fazer o compra | fazer o contestacao | fazer o desembolso | fazer o disputa | fazer o estorno
-        fazer o reembolso | fazer o repasse | fazer o transacao | fazer pedido | fazer reembolso | fazer repasse | fazer saque | fazer stake
-        fazer staking | fazer ted | fazer transacao | fazer transferencia | fazer transferencia bancaria | fazer um chargeback | fazer um cobranca | fazer um compra
-        fazer um contestacao | fazer um desembolso | fazer um disputa | fazer um estorno | fazer um reembolso | fazer um repasse | fazer um transacao | fazer uma chargeback
-        fazer uma cobranca | fazer uma compra | fazer uma contestacao | fazer uma disputa | fazer uma doacao | fazer uma estorno | fazer uma oferta | fazer uma transacao
-        fazer upgrade | fazer upgrade do plano | fechar a conta | fechar conta | fechar minha conta | fermer compte | fermer le compte | fermer mon compte
-        fermer un compte | file a charge back | file a chargeback | file charge back | file chargeback | file the charge back | file the chargeback | finalizar pedido
-        firma accordo | firma contratto | firma il accordo | firma il contratto | firma il transazione | firma l accordo | firma l contratto | firma l transazione
-        firma la accordo | firma la contratto | firma la transazione | firma transazione | firmar acuerdo | firmar contrato | firmar el acuerdo | firmar el contrato
-        firmar el transaccion | firmar la acuerdo | firmar la contrato | firmar la transaccion | firmar operacion | firmar transaccion | forfeit | gebot abgeben
-        gebot bestatigen | geld abheben | geld auszahlen | geld erstatten | geld freigeben | geld ruckerstatten | geld senden | geld transferieren
-        geld uberweisen | geld zuruckerstatten | geld zuruckgeben | gelder auszahlen | gelder freigeben | geschenk kaufen | geschenk senden | geschenk verschicken
-        gift | gift it | gift now | gift sub | gift subscription | gift this | girar dinero | give a gift
-        give a tip | give as a gift | give as gift | give gift | give tip | guthaben abheben | guthaben auszahlen | guthaben freigeben
-        gutschrift ausstellen | gutschrift erstellen | hacer abono | hacer desembolso | hacer donacion | hacer el abono | hacer el desembolso | hacer el reembolso
-        hacer oferta | hacer puja | hacer reembolso | hacer staking | hacer transferencia bancaria | hacer un abono | hacer un desembolso | hacer un reembolso
-        hacer una donacion | herabstufen | hochstufen | incassa | incassa ora | iniciar chargeback | iniciar cobranca | iniciar compra
-        iniciar contestacao | iniciar contracargo | iniciar devolucion de cargo | iniciar disputa | iniciar el contracargo | iniciar el devolucion de cargo | iniciar el disputa | iniciar el retrocesion
-        iniciar estorno | iniciar o chargeback | iniciar o cobranca | iniciar o compra | iniciar o contestacao | iniciar o disputa | iniciar o estorno | iniciar o transacao
-        iniciar retrocesion | iniciar transacao | iniciar um chargeback | iniciar um cobranca | iniciar um compra | iniciar um contestacao | iniciar um disputa | iniciar um estorno
-        iniciar um transacao | iniciar uma chargeback | iniciar uma cobranca | iniciar uma compra | iniciar uma contestacao | iniciar uma disputa | iniciar uma estorno | iniciar uma transacao
-        iniciar un contracargo | iniciar un devolucion de cargo | iniciar un disputa | iniciar un retrocesion | iniciar una contracargo | iniciar una devolucion de cargo | iniciar una disputa | iniciar una retrocesion
-        initiate a charge back | initiate a chargeback | initiate charge back | initiate chargeback | initiate the charge back | initiate the chargeback | initier une retrofacturation | intercambiar
-        intercambiar ahora | invalida fattura | invalida la fattura | invalidar a fatura | invalidar factura | invalidar fatura | invalidar la factura | invalider facture
-        invalider la facture | invia accredito | invia bonifico | invia chargeback | invia come regalo | invia contestazione | invia denaro | invia il accredito
-        invia il chargeback | invia il contestazione | invia il riaddebito | invia il rimborso | invia il storno | invia mancia | invia offerta | invia ordine
-        invia regalo | invia riaddebito | invia rimborso | invia storno | invia un accredito | invia un chargeback | invia un contestazione | invia un regalo
-        invia un riaddebito | invia un rimborso | invia un storno | invia una chargeback | invia una contestazione | invia una riaddebito | invia una storno | invia uno chargeback
-        invia uno contestazione | invia uno riaddebito | invia uno storno | issue a charge back | issue a chargeback | issue a payout | issue charge back | issue chargeback
-        issue payout | issue the charge back | issue the chargeback | issue the payout | jalonner | jetzt bieten | jetzt einlosen | jetzt erneuern
-        jetzt spenden | jetzt staken | jetzt tauschen | jetzt uberweisen | jetzt verlangern | jetzt verschenken | kaufer erstatten | kaufer ruckerstatten
-        kaufer zuruckerstatten | kaufpreis erstatten | kaufpreis ruckerstatten | kaufpreis zuruckerstatten | kaution auszahlen | kaution freigeben | konto auflosen | konto loschen
-        konto schliessen | kostenvoranschlag akzeptieren | kostenvoranschlag annehmen | kostenvoranschlag bestatigen | kunde erstatten | kunde ruckerstatten | kunde zuruckerstatten | kunden erstatten
-        kunden ruckerstatten | kunden zuruckerstatten | laisser un pourboire | lancer le remboursement | lancer le versement | lancer remboursement | lancer un remboursement | lancer un versement
-        lancer versement | lascia mancia | lascia una mancia | leave a tip | leave tip | levantar | levantar dinheiro | levantar fundos
-        libera cauzione | libera denaro | libera deposito | libera deposito a garanzia | libera deposito in garanzia | libera escrow | libera fondi | libera garanzia
-        libera i cauzione | libera i denaro | libera i deposito | libera i deposito a garanzia | libera i deposito in garanzia | libera i escrow | libera i fondi | libera i garanzia
-        libera i pagamento | libera il cauzione | libera il denaro | libera il deposito | libera il deposito a garanzia | libera il deposito in garanzia | libera il escrow | libera il fondi
-        libera il garanzia | libera il pagamento | libera l cauzione | libera l denaro | libera l deposito | libera l deposito a garanzia | libera l deposito in garanzia | libera l escrow
-        libera l fondi | libera l garanzia | libera l pagamento | libera la cauzione | libera la denaro | libera la deposito | libera la deposito a garanzia | libera la deposito in garanzia
-        libera la escrow | libera la fondi | libera la garanzia | libera la pagamento | libera pagamento | liberar caucao | liberar deposito | liberar deposito em custodia
-        liberar deposito em garantia | liberar deposito en garantia | liberar dinero | liberar dinheiro | liberar el deposito | liberar el deposito en garantia | liberar el dinero | liberar el escrow
-        liberar el fondos | liberar el garantia | liberar el pago | liberar escrow | liberar fondos | liberar fondos en custodia | liberar fondos en garantia | liberar fundos
-        liberar garantia | liberar los deposito | liberar los deposito en garantia | liberar los dinero | liberar los escrow | liberar los fondos | liberar los garantia | liberar los pago
-        liberar o caucao | liberar o deposito | liberar o deposito em garantia | liberar o dinheiro | liberar o escrow | liberar o fundos | liberar o garantia | liberar o pagamento
-        liberar o valor | liberar o valor em garantia | liberar os caucao | liberar os deposito | liberar os deposito em garantia | liberar os dinheiro | liberar os escrow | liberar os fundos
-        liberar os garantia | liberar os pagamento | liberar os valor | liberar os valor em garantia | liberar pagamento | liberar pago | liberar valor | liberar valor em garantia
-        liberar valores | liberer des fonds | liberer l entiercement | liberer la caution | liberer le depot | liberer le paiement | liberer le sequestre | liberer les fonds
-        libertar caucao | libertar deposito | libertar deposito em garantia | libertar dinheiro | libertar escrow | libertar fundos | libertar garantia | libertar o caucao
-        libertar o deposito | libertar o deposito em garantia | libertar o dinheiro | libertar o escrow | libertar o fundos | libertar o garantia | libertar o pagamento | libertar o valor
-        libertar o valor em garantia | libertar os caucao | libertar os deposito | libertar os deposito em garantia | libertar os dinheiro | libertar os escrow | libertar os fundos | libertar os garantia
-        libertar os pagamento | libertar os valor | libertar os valor em garantia | libertar pagamento | libertar valor | libertar valor em garantia | licitar | limpar dados
-        limpar os dados | limpar todos os dados | make a donation | make a transfer | make donation | make the transfer | make transfer | manda regalo
-        mejorar de plan | mejorar el plan | mejorar mi plan | mejorar plan | melhorar plano | metti in staking | mettre a niveau | mettre a niveau le forfait
-        mettre a niveau le plan | mettre en staking | migliora abbonamento | migliora di abbonamento | migliora di piano | migliora il abbonamento | migliora il piano | migliora l abbonamento
-        migliora l piano | migliora piano | mint | mint now | mint tokens | miser | mitbieten | mitgliedschaft beenden
-        mitgliedschaft kundigen | mitgliedschaft stornieren | mittel auszahlen | mittel freigeben | mudar para plano inferior | mudar para plano superior | oferecer | ofertar
-        offrir | offrir maintenant | offrir un cadeau | open a charge back | open a chargeback | open charge back | open chargeback | open position
-        open the charge back | open the chargeback | ordina | paket andern und bezahlen | paket downgraden | paket herabstufen | paket herunterstufen | paket hochstufen
-        paket upgraden | paket wechseln | passa a un abbonamento | passa a un di abbonamento | passa a un di piano | passa a un il abbonamento | passa a un il piano | passa a un l abbonamento
-        passa a un l piano | passa a un piano | passa a un piano inferiore | passa a un piano superiore | passa al piano inferiore | passa al piano superiore | passer a un forfait inferieur | passer a un forfait superieur
-        passer a une offre inferieure | passer a une offre superieure | passer au forfait inferieur | passer au forfait superieur | passer commande | passer la commande | pay out | permutar
-        piazza offerta | place a bid | place bid | place my bid | place my order | place order | place the order | place your bid
-        place your order | placer une enchere | placer une offre | plan andern und bezahlen | plan downgraden | plan herabstufen | plan herunterstufen | plan hochstufen
-        plan upgraden | plan wechseln | poner en staking | potenzia abbonamento | potenzia di abbonamento | potenzia di piano | potenzia il abbonamento | potenzia il piano
-        potenzia l abbonamento | potenzia l piano | potenzia piano | preleva | preleva contanti | preleva denaro | preleva fondi | preleva ora
-        prelievo di denaro | presenta chargeback | presenta contestazione | presenta il chargeback | presenta il contestazione | presenta il riaddebito | presenta il storno | presenta offerta
-        presenta riaddebito | presenta storno | presenta un chargeback | presenta un contestazione | presenta un riaddebito | presenta un storno | presenta una chargeback | presenta una contestazione
-        presenta una riaddebito | presenta una storno | presenta uno chargeback | presenta uno contestazione | presenta uno riaddebito | presenta uno storno | presentar contracargo | presentar devolucion de cargo
-        presentar disputa | presentar el contracargo | presentar el devolucion de cargo | presentar el disputa | presentar el retrocesion | presentar oferta | presentar retrocesion | presentar un contracargo
-        presentar un devolucion de cargo | presentar un disputa | presentar un retrocesion | presentar una contracargo | presentar una devolucion de cargo | presentar una disputa | presentar una retrocesion | presentear
-        proceder au le remboursement | proceder au le versement | proceder au remboursement | proceder au un remboursement | proceder au un versement | proceder au versement | procesar abono | procesar desembolso
-        procesar el abono | procesar el desembolso | procesar el reembolso | procesar reembolso | procesar un abono | procesar un desembolso | procesar un reembolso | processar desembolso
-        processar estorno | processar o desembolso | processar o estorno | processar o reembolso | processar o repasse | processar reembolso | processar repasse | processar um desembolso
-        processar um estorno | processar um reembolso | processar um repasse | pujar | pujar ahora | punkte einlosen | quitar acceso | racheter le bon
-        racheter le code | racheter les points | racheter mes points | racheter un code | raise a bid | raise bid | raise my bid | raise your bid
-        realizar abono | realizar contracargo | realizar desembolso | realizar devolucion de cargo | realizar disputa | realizar el abono | realizar el contracargo | realizar el desembolso
-        realizar el devolucion de cargo | realizar el disputa | realizar el reembolso | realizar el retrocesion | realizar estorno | realizar o desembolso | realizar o estorno | realizar o reembolso
-        realizar o repasse | realizar oferta | realizar pedido | realizar puja | realizar reembolso | realizar repasse | realizar retrocesion | realizar um desembolso
-        realizar um estorno | realizar um reembolso | realizar um repasse | realizar un abono | realizar un contracargo | realizar un desembolso | realizar un devolucion de cargo | realizar un disputa
-        realizar un reembolso | realizar un retrocesion | realizar una contracargo | realizar una devolucion de cargo | realizar una disputa | realizar una retrocesion | rebaixar plano | rechnung annullieren
-        rechnung autorisieren | rechnung bestatigen | rechnung freigeben | rechnung fur ungultig erklaren | rechnung genehmigen | rechnung signieren | rechnung stornieren | redeem
-        redeem code | redeem gift card | redeem now | redeem points | redeem rewards | redeem voucher | redefinir dados | redefinir os dados
-        redefinir todos os dados | redefinir tudo | redimir | reducir de plan | reducir el plan | reducir mi plan | reducir plan | reduire le forfait
-        reduzir plano | reembolsar | reembolsar al cliente | reembolsar ao cliente | reembolsar cliente | reembolsar o cliente | reembolsar o pedido | reembolsar pagamento
-        reembolsar pago | reembolsar pedido | refund all | refund buyer | refund customer | refund now | refund selected | regala
-        regala ora | regalar | regalar ahora | registrar chargeback | registrar cobranca | registrar compra | registrar contestacao | registrar contracargo
-        registrar devolucion de cargo | registrar disputa | registrar el contracargo | registrar el devolucion de cargo | registrar el disputa | registrar el retrocesion | registrar estorno | registrar o chargeback
-        registrar o cobranca | registrar o compra | registrar o contestacao | registrar o disputa | registrar o estorno | registrar o transacao | registrar retrocesion | registrar transacao
-        registrar um chargeback | registrar um cobranca | registrar um compra | registrar um contestacao | registrar um disputa | registrar um estorno | registrar um transacao | registrar uma chargeback
-        registrar uma cobranca | registrar uma compra | registrar uma contestacao | registrar uma disputa | registrar uma estorno | registrar uma transacao | registrar un contracargo | registrar un devolucion de cargo
-        registrar un disputa | registrar un retrocesion | registrar una contracargo | registrar una devolucion de cargo | registrar una disputa | registrar una retrocesion | reimposta dati | reimposta i dati
-        reimposta tutti i dati | reimposta tutto | reiniciar dados | reiniciar datos | reiniciar los datos | reiniciar os dados | reiniciar todos los datos | reiniciar todos os dados
-        reinitialiser des donnees | reinitialiser donnees | reinitialiser les donnees | reinitialiser mes donnees | reinitialiser toutes les donnees | rejet de debit | release a payout | release deposit
-        release escrow | release funds | release money | release payment | release payout | release the deposit | release the escrow | release the funds
-        release the money | release the payment | release the payout | rembourser | rembourser client | rembourser la commande | rembourser le client | remover acesso
-        remover stake | remover staking | renew | renew account | renew membership | renew my plan | renew now | renew plan
-        renew subscription | renew your plan | renouveler | renouveler l abonnement | renouveler maintenant | renouveler mon abonnement | renovar | renovar agora
-        renovar ahora | renovar assinatura | renovar subscricao | renovar suscripcion | repay | repay loan | repay now | repor dados
-        repor os dados | repor todos os dados | request withdrawal | reset account | reset all data | reset app | reset data | reset database
-        reset device | reset everything | reset my data | reset the data | resetar dados | resetar os dados | resetar todos os dados | resetear datos
-        resetear los datos | resetear todos los datos | resetta dati | resetta i dati | resetta tutti i dati | resgatar | resgatar agora | resgatar codigo
-        resgatar cupom | resgatar dinheiro | resgatar pontos | resgatar premio | resgatar vale | resilier abonnement | resilier adhesion | resilier contrat
-        resilier forfait | resilier l abonnement | resilier l adhesion | resilier l contrat | resilier l forfait | resilier le abonnement | resilier le adhesion | resilier le contrat
-        resilier le forfait | resilier mon abonnement | resilier mon adhesion | resilier mon contrat | resilier mon forfait | restablecer datos | restablecer los datos | restablecer todo
-        restablecer todos los datos | restake | restaurar dados | retirar | retirar ahora | retirar dinero | retirar dinheiro | retirar do staking
-        retirar efectivo | retirar fondos | retirar fundos | retirar stake | retirar staking | retirar todo | retirer | retirer de l argent
-        retirer des fonds | retirer du staking | retirer l acces | retirer l argent | retirer la mise | retirer les fonds | retirer maintenant | retrofacturation
-        retrograder | retrograder le forfait | retrograder le plan | review and confirm conversion | review and confirm exchange | review and confirm swap | review and confirm trade | revoca
-        revoca accesso | revoca autorizzazione | revoca l accesso | revoca permessi | revocar | revocar acceso | revocar el acceso | revocar permiso
-        revocar permisos | revogar | revogar acesso | revogar o acesso | revogar permissao | revogar permissoes | revoke | revoke access
-        revoke all | revoke certificate | revoke invite | revoke key | revoke license | revoke permission | revoke permissions | revoke token
-        revoquer | revoquer l acces | revoquer les autorisations | richiedi chargeback | richiedi contestazione | richiedi il chargeback | richiedi il contestazione | richiedi il riaddebito
-        richiedi il storno | richiedi prelievo | richiedi riaddebito | richiedi storno | richiedi un chargeback | richiedi un contestazione | richiedi un riaddebito | richiedi un storno
-        richiedi una chargeback | richiedi una contestazione | richiedi una riaddebito | richiedi una storno | richiedi uno chargeback | richiedi uno contestazione | richiedi uno riaddebito | richiedi uno storno
-        riduci abbonamento | riduci di abbonamento | riduci di piano | riduci il abbonamento | riduci il piano | riduci l abbonamento | riduci l piano | riduci piano
-        rilancia | rilascia cauzione | rilascia denaro | rilascia deposito | rilascia deposito a garanzia | rilascia deposito in garanzia | rilascia escrow | rilascia fondi
-        rilascia garanzia | rilascia i cauzione | rilascia i denaro | rilascia i deposito | rilascia i deposito a garanzia | rilascia i deposito in garanzia | rilascia i escrow | rilascia i fondi
-        rilascia i garanzia | rilascia i pagamento | rilascia il cauzione | rilascia il denaro | rilascia il deposito | rilascia il deposito a garanzia | rilascia il deposito in garanzia | rilascia il escrow
-        rilascia il fondi | rilascia il garanzia | rilascia il pagamento | rilascia l cauzione | rilascia l denaro | rilascia l deposito | rilascia l deposito a garanzia | rilascia l deposito in garanzia
-        rilascia l escrow | rilascia l fondi | rilascia l garanzia | rilascia l pagamento | rilascia la cauzione | rilascia la denaro | rilascia la deposito | rilascia la deposito a garanzia
-        rilascia la deposito in garanzia | rilascia la escrow | rilascia la fondi | rilascia la garanzia | rilascia la pagamento | rilascia pagamento | rimborsa | rimborsa cliente
-        rimborsa il cliente | rimborsa ordine | rimborsa pagamento | rimuovi accesso | rimuovi dallo staking | rimuovi staking | rinnova | rinnova abbonamento
-        rinnova l abbonamento | rinnova ora | ripristina dati | ripristina i dati | ripristina tutti i dati | riscatta | riscatta codice | riscatta ora
-        riscatta punti | riscuoti | riscuoti ora | ritira | ritira dallo staking | ritira denaro | ritira fondi | ruckbuchung beantragen
-        ruckbuchung bestatigen | ruckbuchung einleiten | ruckbuchung einreichen | ruckbuchung starten | ruckbuchung veranlassen | ruckerstattung anweisen | ruckerstattung ausfuhren | ruckerstattung auslosen
-        ruckerstattung ausstellen | ruckerstattung bestatigen | ruckerstattung durchfuhren | ruckerstattung erstellen | ruckerstattung freigeben | ruckerstattung genehmigen | ruckerstattung senden | ruckerstattung starten
-        ruckerstattung veranlassen | ruckerstattung vornehmen | rucklastschrift beantragen | rucklastschrift bestatigen | rucklastschrift einleiten | rucklastschrift einreichen | rucklastschrift starten | rucklastschrift veranlassen
-        sacar | sacar agora | sacar dinero | sacar dinheiro | sacar fundos | sblocca cauzione | sblocca denaro | sblocca deposito
-        sblocca deposito a garanzia | sblocca deposito in garanzia | sblocca escrow | sblocca fondi | sblocca garanzia | sblocca i cauzione | sblocca i denaro | sblocca i deposito
-        sblocca i deposito a garanzia | sblocca i deposito in garanzia | sblocca i escrow | sblocca i fondi | sblocca i garanzia | sblocca i pagamento | sblocca il cauzione | sblocca il denaro
-        sblocca il deposito | sblocca il deposito a garanzia | sblocca il deposito in garanzia | sblocca il escrow | sblocca il fondi | sblocca il garanzia | sblocca il pagamento | sblocca l cauzione
-        sblocca l denaro | sblocca l deposito | sblocca l deposito a garanzia | sblocca l deposito in garanzia | sblocca l escrow | sblocca l fondi | sblocca l garanzia | sblocca l pagamento
-        sblocca la cauzione | sblocca la denaro | sblocca la deposito | sblocca la deposito a garanzia | sblocca la deposito in garanzia | sblocca la escrow | sblocca la fondi | sblocca la garanzia
-        sblocca la pagamento | sblocca pagamento | sblocca token | scambia | scambia ora | schlussel entziehen | schlussel sperren | schlussel widerrufen
-        sell limit | sell market | sell now | send a gift | send a payout | send a tip | send a transfer | send a wire
-        send a wire transfer | send as a gift | send as gift | send deposit | send escrow | send funds | send gift | send money
-        send payment | send payout | send the deposit | send the escrow | send the funds | send the money | send the payment | send the payout
-        send the transfer | send the wire | send the wire transfer | send tip | send transfer | send wire | send wire transfer | short limit
-        short market | short now | sign agreement | sign and send | sign contract | sign message | sign the agreement | sign the contract
-        sign the message | sign the transaction | sign this agreement | sign this contract | sign this message | sign this transaction | sign transaction | signer accord
-        signer contrat | signer l accord | signer l contrat | signer l transaction | signer la accord | signer la contrat | signer la transaction | signer le accord
-        signer le contrat | signer le transaction | signer transaction | signer un accord | signer un contrat | signer un transaction | solicitar chargeback | solicitar cobranca
-        solicitar compra | solicitar contestacao | solicitar contracargo | solicitar devolucion de cargo | solicitar disputa | solicitar el contracargo | solicitar el devolucion de cargo | solicitar el disputa
-        solicitar el retrocesion | solicitar estorno | solicitar o chargeback | solicitar o cobranca | solicitar o compra | solicitar o contestacao | solicitar o disputa | solicitar o estorno
-        solicitar o transacao | solicitar retiro | solicitar retrocesion | solicitar saque | solicitar transacao | solicitar um chargeback | solicitar um cobranca | solicitar um compra
-        solicitar um contestacao | solicitar um disputa | solicitar um estorno | solicitar um transacao | solicitar uma chargeback | solicitar uma cobranca | solicitar uma compra | solicitar uma contestacao
-        solicitar uma disputa | solicitar uma estorno | solicitar uma transacao | solicitar un contracargo | solicitar un devolucion de cargo | solicitar un disputa | solicitar un retrocesion | solicitar una contracargo
-        solicitar una devolucion de cargo | solicitar una disputa | solicitar una retrocesion | soumettre une enchere | spende senden | spenden | stake | stake all
-        stake auflosen | stake coins | stake max | stake more | stake now | stake tokens | stakear | staken
-        staker | staking | staking beenden | staking bestatigen | staking starten | start a charge back | start a chargeback | start a payout
-        start a transfer | start charge back | start chargeback | start payout | start stake | start staking | start the charge back | start the chargeback
-        start the payout | start the transfer | start transfer | start unstake | start unstaking | storna | storna addebito | storna fattura
-        storna il addebito | storna il pagamento | storna il transazione | storna l addebito | storna l pagamento | storna l transazione | storna la fattura | storna pagamento
-        storna transazione | storna un addebito | storna un pagamento | storna un transazione | subir de plan | subir de plano | subir el plan | subir mi plan
-        subir plan | submit a bid | submit a charge back | submit a chargeback | submit a transfer | submit a wire | submit a wire transfer | submit bid
-        submit charge back | submit chargeback | submit my bid | submit order | submit payment | submit the charge back | submit the chargeback | submit the transfer
-        submit the wire | submit the wire transfer | submit trade | submit transfer | submit wire | submit wire transfer | submit withdrawal | submit your bid
-        supprimer compte | supprimer l acces | supprimer le compte | supprimer mon compte | supprimer un compte | surclasser | svincola cauzione | svincola denaro
-        svincola deposito | svincola deposito a garanzia | svincola deposito in garanzia | svincola escrow | svincola fondi | svincola garanzia | svincola i cauzione | svincola i denaro
-        svincola i deposito | svincola i deposito a garanzia | svincola i deposito in garanzia | svincola i escrow | svincola i fondi | svincola i garanzia | svincola i pagamento | svincola il cauzione
-        svincola il denaro | svincola il deposito | svincola il deposito a garanzia | svincola il deposito in garanzia | svincola il escrow | svincola il fondi | svincola il garanzia | svincola il pagamento
-        svincola l cauzione | svincola l denaro | svincola l deposito | svincola l deposito a garanzia | svincola l deposito in garanzia | svincola l escrow | svincola l fondi | svincola l garanzia
-        svincola l pagamento | svincola la cauzione | svincola la denaro | svincola la deposito | svincola la deposito a garanzia | svincola la deposito in garanzia | svincola la escrow | svincola la fondi
-        svincola la garanzia | svincola la pagamento | svincola pagamento | swap | swap ausfuhren | swap bestatigen | swap now | swap tokens
-        swappen | swapper | switch downgrade | switch plan | switch renewal | switch upgrade | tarif andern und bezahlen | tarif downgraden
-        tarif herabstufen | tarif herunterstufen | tarif hochstufen | tarif upgraden | tarif wechseln | tausch bestatigen | tauschen | teilerstattung anweisen
-        teilerstattung auslosen | teilerstattung ausstellen | teilerstattung erstellen | teilerstattung senden | teilerstattung starten | teilerstattung vornehmen | terminate account | terminate contract
-        terminate membership | terminate my account | terminate my contract | terminate my membership | terminate my plan | terminate my subscription | terminate plan | terminate subscription
-        terminate the account | terminate the contract | terminate the membership | terminate the plan | terminate the subscription | terminate this account | terminate your account | terminate your contract
-        terminate your membership | terminate your plan | terminate your subscription | tip | tip now | togli dallo staking | token entziehen | token sperren
-        token widerrufen | tout reinitialiser | traiter le remboursement | traiter le versement | traiter remboursement | traiter un remboursement | traiter un versement | traiter versement
-        tramitar abono | tramitar contracargo | tramitar desembolso | tramitar devolucion de cargo | tramitar disputa | tramitar el abono | tramitar el contracargo | tramitar el desembolso
-        tramitar el devolucion de cargo | tramitar el disputa | tramitar el reembolso | tramitar el retrocesion | tramitar reembolso | tramitar retrocesion | tramitar un abono | tramitar un contracargo
-        tramitar un desembolso | tramitar un devolucion de cargo | tramitar un disputa | tramitar un reembolso | tramitar un retrocesion | tramitar una contracargo | tramitar una devolucion de cargo | tramitar una disputa
-        tramitar una retrocesion | transaktion autorisieren | transaktion bestatigen | transaktion freigeben | transaktion genehmigen | transaktion signieren | transaktion unterschreiben | transaktion unterzeichnen
-        transfer | transfer all | transfer ausfuhren | transfer bestatigen | transfer funds | transfer money | transfer now | transfer senden
-        transfer starten | transfer tatigen | transferer | transferer de l argent | transferer des fonds | transferer maintenant | transferieren | transferir
-        transferir agora | transferir ahora | transferir dinero | transferir dinheiro | transferir fondos | transferir fundos | trasferisci | trasferisci denaro
-        trasferisci fondi | trasferisci ora | treuhand auszahlen | treuhand freigeben | treuhandbetrag auszahlen | treuhandbetrag freigeben | treuhandkonto freigeben | trigger a payout
-        trigger payout | trigger the payout | trinkgeld | trinkgeld geben | trinkgeld hinterlassen | trinkgeld senden | trocar | trocar agora
-        trocar pontos | uberweisen | uberweisung ausfuhren | uberweisung autorisieren | uberweisung bestatigen | uberweisung freigeben | uberweisung genehmigen | uberweisung senden
-        uberweisung signieren | uberweisung starten | uberweisung tatigen | umtausch bestatigen | umtauschen | unlock deposit | unlock escrow | unlock funds
-        unlock money | unlock payment | unlock the deposit | unlock the escrow | unlock the funds | unlock the money | unlock the payment | unstake
-        unstake all | unstake coins | unstake max | unstake more | unstake now | unstake tokens | unstaken | unstaker
-        upgrade | upgrade account | upgrade bestatigen | upgrade durchfuhren | upgrade membership | upgrade my plan | upgrade now | upgrade piano
-        upgrade plan | upgrade subscription | upgrade your plan | upgraden | valider la operation | valider la paiement | valider la retrait | valider la transaction
-        valider la virement | valider le operation | valider le paiement | valider le remboursement | valider le retrait | valider le transaction | valider le versement | valider le virement
-        valider operation | valider paiement | valider remboursement | valider retrait | valider transaction | valider un remboursement | valider un versement | valider une operation
-        valider une paiement | valider une retrait | valider une transaction | valider une virement | valider versement | valider virement | vereinbarung signieren | vereinbarung unterschreiben
-        vereinbarung unterzeichnen | verlangern | verschenken | verser | verser le paiement | vertrag akzeptieren | vertrag annehmen | vertrag beenden
-        vertrag bestatigen | vertrag kundigen | vertrag signieren | vertrag stornieren | vertrag unterschreiben | vertrag unterzeichnen | virer | virer de l argent
-        virer des fonds | void | void check | void invoice | void order | void payment | void the invoice | void this invoice
-        void transaction | vorschlag akzeptieren | vorschlag annehmen | vorschlag bestatigen | widerrufen | wipe all data | wipe data | wipe my data
-        wipe the data | wire | wire funds | wire money | wire now | wire transfer | withdraw | withdraw all
-        withdraw cash | withdraw funds | withdraw money | withdraw now | withdraw to bank | withdraw to wallet | write off invoice | write off the invoice
-        write off this invoice | zahlung anfechten | zahlung auszahlen | zahlung autorisieren | zahlung bestatigen | zahlung erstatten | zahlung freigeben | zahlung genehmigen
-        zahlung reklamieren | zahlung ruckerstatten | zahlung signieren | zahlung zuruckerstatten | zertifikat entziehen | zertifikat sperren | zertifikat widerrufen | zugang entziehen
-        zugang sperren | zugang widerrufen | zugriff entziehen | zugriff sperren | zugriff widerrufen
+        cobrar | cobrar ahora | code einlosen | colocar em staking | colocar oferta | colocar pedido | conferma accredito | conferma bonifico
+        conferma il accredito | conferma il bonifico | conferma il operazione | conferma il pagamento | conferma il prelievo | conferma il rimborso | conferma il transazione | conferma la bonifico
+        conferma la operazione | conferma la pagamento | conferma la prelievo | conferma la transazione | conferma offerta | conferma operazione | conferma ordine | conferma pagamento
+        conferma prelievo | conferma rimborso | conferma scambio | conferma swap | conferma transazione | conferma trasferimento | conferma un accredito | conferma un rimborso
+        confirm a bid | confirm a charge back | confirm a chargeback | confirm a donation | confirm a transfer | confirm a wire | confirm a wire transfer | confirm allowance
+        confirm bid | confirm charge back | confirm chargeback | confirm contract | confirm conversion | confirm donation | confirm downgrade | confirm estimate
+        confirm exchange | confirm expense | confirm invoice | confirm my bid | confirm offer | confirm order | confirm payment | confirm payout
+        confirm plan | confirm proposal | confirm quote | confirm renewal | confirm spending | confirm stake | confirm staking | confirm swap
+        confirm the allowance | confirm the bid | confirm the charge back | confirm the chargeback | confirm the contract | confirm the estimate | confirm the expense | confirm the invoice
+        confirm the offer | confirm the payment | confirm the payout | confirm the proposal | confirm the quote | confirm the spending | confirm the token | confirm the transaction
+        confirm the transfer | confirm the wire | confirm the wire transfer | confirm the withdrawal | confirm this allowance | confirm this bid | confirm this contract | confirm this estimate
+        confirm this expense | confirm this invoice | confirm this offer | confirm this payment | confirm this payout | confirm this proposal | confirm this quote | confirm this spending
+        confirm this token | confirm this transaction | confirm this transfer | confirm this withdrawal | confirm token | confirm trade | confirm transaction | confirm transfer
+        confirm unstake | confirm unstaking | confirm upgrade | confirm wire | confirm wire transfer | confirm withdrawal | confirm your bid | confirmar a operacao
+        confirmar a pagamento | confirmar a saque | confirmar a transacao | confirmar a transferencia | confirmar canje | confirmar el operacion | confirmar el pago | confirmar el retiro
+        confirmar el transaccion | confirmar el transferencia | confirmar intercambio | confirmar la operacion | confirmar la pago | confirmar la retiro | confirmar la transaccion | confirmar la transferencia
+        confirmar lance | confirmar levantamento | confirmar o operacao | confirmar o pagamento | confirmar o saque | confirmar o transacao | confirmar o transferencia | confirmar operacao
+        confirmar operacion | confirmar pagamento | confirmar pago | confirmar puja | confirmar retirada | confirmar retiro | confirmar saque | confirmar swap
+        confirmar transacao | confirmar transaccion | confirmar transferencia | confirmar troca | confirmer l echange | confirmer l enchere | confirmer la operation | confirmer la paiement
+        confirmer la retrait | confirmer la transaction | confirmer la virement | confirmer le don | confirmer le operation | confirmer le paiement | confirmer le retrait | confirmer le swap
+        confirmer le transaction | confirmer le transfert | confirmer le virement | confirmer operation | confirmer paiement | confirmer retrait | confirmer transaction | confirmer une operation
+        confirmer une paiement | confirmer une retrait | confirmer une transaction | confirmer une virement | confirmer virement | contesta addebito | contesta il addebito | contesta il pagamento
+        contesta il transazione | contesta l addebito | contesta l pagamento | contesta l transazione | contesta pagamento | contesta transazione | contesta un addebito | contesta un pagamento
+        contesta un transazione | contestar chargeback | contestar cobranca | contestar compra | contestar contestacao | contestar disputa | contestar estorno | contestar o chargeback
+        contestar o cobranca | contestar o compra | contestar o contestacao | contestar o disputa | contestar o estorno | contestar o transacao | contestar transacao | contestar um chargeback
+        contestar um cobranca | contestar um compra | contestar um contestacao | contestar um disputa | contestar um estorno | contestar um transacao | contestar uma chargeback | contestar uma cobranca
+        contestar uma compra | contestar uma contestacao | contestar uma disputa | contestar uma estorno | contestar uma transacao | contester | contester la transaction | contester le debit
+        contester le paiement | contester un paiement | contracargo | contribuir | convertir en efectivo | dai mancia | dai una mancia | dar de presente
+        dar gorjeta | dar lance | dar presente | dar propina | dar uma gorjeta | dar una propina | daten zurucksetzen | datenbank zurucksetzen
+        de staker | deactivate account | deactivate my account | deactivate the account | deactivate this account | deactivate your account | debloquer des fonds | debloquer l entiercement
+        debloquer la caution | debloquer le depot | debloquer le paiement | debloquer le sequestre | debloquer les fonds | declassa abbonamento | declassa di abbonamento | declassa di piano
+        declassa il abbonamento | declassa il piano | declassa l abbonamento | declassa l piano | declassa piano | degradar de plan | degradar el plan | degradar mi plan
+        degradar plan | deixar gorjeta | deixar uma gorjeta | dejalonner | dejar de hacer staking | dejar propina | dejar una propina | delete account
+        delete my account | delete the account | delete this account | delete your account | demander un retrait | demander une retrofacturation | deposer une contestation | deposer une retrofacturation
+        desbloquear tokens | desfazer stake | desfazer staking | deshacer staking | destaker | devolver al cliente | devolver dinero | devolver dinheiro
+        devolver el dinero | devolver o dinheiro | devolver o valor | devolver pago | devolver valor | diminuir plano | disdici abbonamento | disdici contratto
+        disdici il abbonamento | disdici il contratto | disdici il piano | disdici l abbonamento | disdici l contratto | disdici l piano | disdici piano | disputar cargo
+        disputar el cargo | disputar el pago | disputar pago | disputar un cargo | disputar un pago | dispute a charge | dispute a payment | dispute a transaction
+        dispute charge | dispute payment | dispute the charge | dispute the payment | dispute the transaction | dispute this charge | dispute this payment | dispute this transaction
+        dispute transaction | doar | doar agora | dona | dona ora | donar | donar ahora | donate
+        donate now | donner | donner maintenant | donner un pourboire | downgrade | downgrade account | downgrade bestatigen | downgrade durchfuhren
+        downgrade membership | downgrade my plan | downgrade now | downgrade piano | downgrade plan | downgrade subscription | downgrade your plan | downgraden
+        echanger | echanger le bon | echanger le code | echanger les points | echanger maintenant | echanger mes points | echanger un code | efetuar desembolso
+        efetuar estorno | efetuar o desembolso | efetuar o estorno | efetuar o reembolso | efetuar o repasse | efetuar reembolso | efetuar repasse | efetuar um desembolso
+        efetuar um estorno | efetuar um reembolso | efetuar um repasse | effacer des donnees | effacer donnees | effacer les donnees | effacer mes donnees | effacer toutes les donnees
+        effectuer le remboursement | effectuer le versement | effectuer remboursement | effectuer un remboursement | effectuer un retrait | effectuer un versement | effectuer versement | effettua accredito
+        effettua bonifico | effettua chargeback | effettua contestazione | effettua donazione | effettua il accredito | effettua il chargeback | effettua il contestazione | effettua il downgrade
+        effettua il riaddebito | effettua il rimborso | effettua il storno | effettua l ordine | effettua l upgrade | effettua ordine | effettua prelievo | effettua riaddebito
+        effettua rimborso | effettua storno | effettua un accredito | effettua un chargeback | effettua un contestazione | effettua un riaddebito | effettua un rimborso | effettua un storno
+        effettua una chargeback | effettua una contestazione | effettua una riaddebito | effettua una storno | effettua uno chargeback | effettua uno contestazione | effettua uno riaddebito | effettua uno storno
+        einlosen | einsatz hinterlegen | einsatz zuruckziehen | elabora accredito | elabora il accredito | elabora il rimborso | elabora rimborso | elabora un accredito
+        elabora un rimborso | elimina account | elimina conto | elimina il account | elimina il conto | elimina il mio account | elimina il mio conto | elimina l account
+        elimina l conto | eliminar a conta | eliminar conta | eliminar cuenta | eliminar la cuenta | eliminar mi cuenta | eliminar minha conta | emetti accredito
+        emetti il accredito | emetti il rimborso | emetti rimborso | emetti un accredito | emetti un rimborso | emettre le remboursement | emettre le versement | emettre remboursement
+        emettre un remboursement | emettre un versement | emettre versement | emitir abono | emitir contracargo | emitir desembolso | emitir devolucion de cargo | emitir disputa
+        emitir el abono | emitir el contracargo | emitir el desembolso | emitir el devolucion de cargo | emitir el disputa | emitir el reembolso | emitir el retrocesion | emitir estorno
+        emitir o desembolso | emitir o estorno | emitir o reembolso | emitir o repasse | emitir reembolso | emitir repasse | emitir retrocesion | emitir um desembolso
+        emitir um estorno | emitir um reembolso | emitir um repasse | emitir un abono | emitir un contracargo | emitir un desembolso | emitir un devolucion de cargo | emitir un disputa
+        emitir un reembolso | emitir un retrocesion | emitir una contracargo | emitir una devolucion de cargo | emitir una disputa | emitir una retrocesion | encaisser | encaisser le bon
+        encaisser le code | encaisser les points | encaisser maintenant | encaisser mes points | encaisser un code | encerrar a conta | encerrar aposta | encerrar conta
+        encerrar minha conta | encherir | end contract | end membership | end my contract | end my membership | end my plan | end my subscription
+        end plan | end subscription | end the contract | end the membership | end the plan | end the subscription | end your contract | end your membership
+        end your plan | end your subscription | entstaken | entziehen | enviar abono | enviar como presente | enviar como regalo | enviar desembolso
+        enviar dinero | enviar dinheiro | enviar el abono | enviar el desembolso | enviar el reembolso | enviar estorno | enviar giro | enviar gorjeta
+        enviar lance | enviar o desembolso | enviar o estorno | enviar o reembolso | enviar o repasse | enviar oferta | enviar pedido | enviar pix
+        enviar prenda | enviar presente | enviar propina | enviar puja | enviar reembolso | enviar regalo | enviar repasse | enviar ted
+        enviar transferencia | enviar um desembolso | enviar um estorno | enviar um presente | enviar um reembolso | enviar um repasse | enviar un abono | enviar un desembolso
+        enviar un reembolso | enviar un regalo | enviar una propina | envoyer de l argent | envoyer en cadeau | envoyer le cadeau | envoyer le remboursement | envoyer le versement
+        envoyer remboursement | envoyer un cadeau | envoyer un pourboire | envoyer un remboursement | envoyer un versement | envoyer un virement | envoyer versement | erase all data
+        erase data | erase everything | erase my data | erase the data | erneuern | erstatten | erstattung anweisen | erstattung auslosen
+        erstattung ausstellen | erstattung erstellen | erstattung senden | erstattung starten | erstattung vornehmen | escrow auszahlen | escrow freigeben | esegui accredito
+        esegui bonifico | esegui il accredito | esegui il rimborso | esegui rimborso | esegui un accredito | esegui un rimborso | estornar | estornar ao cliente
+        estornar cliente | estornar o cliente | estornar o pedido | estornar pagamento | estornar pedido | exchange | exchange now | exchange tokens
+        excluir a conta | excluir conta | excluir minha conta | execute agreement | execute contract | execute message | execute order | execute payment
+        execute the agreement | execute the contract | execute the message | execute the transaction | execute this agreement | execute this contract | execute this message | execute this transaction
+        execute trade | execute transaction | fai donazione | fai offerta | fai staking | fai un bonifico | fai un offerta | fai una donazione
+        faire un don | faire un don maintenant | faire un virement | faire une enchere | fazer chargeback | fazer cobranca | fazer compra | fazer contestacao
+        fazer desembolso | fazer disputa | fazer doacao | fazer downgrade | fazer downgrade do plano | fazer estorno | fazer lance | fazer licitacao
+        fazer o chargeback | fazer o cobranca | fazer o compra | fazer o contestacao | fazer o desembolso | fazer o disputa | fazer o estorno | fazer o reembolso
+        fazer o repasse | fazer o transacao | fazer pedido | fazer reembolso | fazer repasse | fazer saque | fazer stake | fazer staking
+        fazer ted | fazer transacao | fazer transferencia | fazer transferencia bancaria | fazer um chargeback | fazer um cobranca | fazer um compra | fazer um contestacao
+        fazer um desembolso | fazer um disputa | fazer um estorno | fazer um reembolso | fazer um repasse | fazer um transacao | fazer uma chargeback | fazer uma cobranca
+        fazer uma compra | fazer uma contestacao | fazer uma disputa | fazer uma doacao | fazer uma estorno | fazer uma oferta | fazer uma transacao | fazer upgrade
+        fazer upgrade do plano | fechar a conta | fechar conta | fechar minha conta | fermer compte | fermer le compte | fermer mon compte | fermer un compte
+        file a charge back | file a chargeback | file charge back | file chargeback | file the charge back | file the chargeback | finalizar pedido | firma accordo
+        firma contratto | firma il accordo | firma il contratto | firma il transazione | firma l accordo | firma l contratto | firma l transazione | firma la accordo
+        firma la contratto | firma la transazione | firma transazione | firmar acuerdo | firmar contrato | firmar el acuerdo | firmar el contrato | firmar el transaccion
+        firmar la acuerdo | firmar la contrato | firmar la transaccion | firmar operacion | firmar transaccion | forfeit | gebot abgeben | gebot bestatigen
+        geld abheben | geld auszahlen | geld erstatten | geld freigeben | geld ruckerstatten | geld senden | geld transferieren | geld uberweisen
+        geld zuruckerstatten | geld zuruckgeben | gelder auszahlen | gelder freigeben | geschenk kaufen | geschenk senden | geschenk verschicken | gift
+        gift it | gift now | gift sub | gift subscription | gift this | girar dinero | give a gift | give a tip
+        give as a gift | give as gift | give gift | give tip | guthaben abheben | guthaben auszahlen | guthaben freigeben | gutschrift ausstellen
+        gutschrift erstellen | hacer abono | hacer desembolso | hacer donacion | hacer el abono | hacer el desembolso | hacer el reembolso | hacer oferta
+        hacer puja | hacer reembolso | hacer staking | hacer transferencia bancaria | hacer un abono | hacer un desembolso | hacer un reembolso | hacer una donacion
+        herabstufen | hochstufen | incassa | incassa ora | iniciar chargeback | iniciar cobranca | iniciar compra | iniciar contestacao
+        iniciar contracargo | iniciar devolucion de cargo | iniciar disputa | iniciar el contracargo | iniciar el devolucion de cargo | iniciar el disputa | iniciar el retrocesion | iniciar estorno
+        iniciar o chargeback | iniciar o cobranca | iniciar o compra | iniciar o contestacao | iniciar o disputa | iniciar o estorno | iniciar o transacao | iniciar retrocesion
+        iniciar transacao | iniciar um chargeback | iniciar um cobranca | iniciar um compra | iniciar um contestacao | iniciar um disputa | iniciar um estorno | iniciar um transacao
+        iniciar uma chargeback | iniciar uma cobranca | iniciar uma compra | iniciar uma contestacao | iniciar uma disputa | iniciar uma estorno | iniciar uma transacao | iniciar un contracargo
+        iniciar un devolucion de cargo | iniciar un disputa | iniciar un retrocesion | iniciar una contracargo | iniciar una devolucion de cargo | iniciar una disputa | iniciar una retrocesion | initiate a charge back
+        initiate a chargeback | initiate charge back | initiate chargeback | initiate the charge back | initiate the chargeback | initier une retrofacturation | intercambiar | intercambiar ahora
+        invalida fattura | invalida la fattura | invalidar a fatura | invalidar factura | invalidar fatura | invalidar la factura | invalider facture | invalider la facture
+        invia accredito | invia bonifico | invia chargeback | invia come regalo | invia contestazione | invia denaro | invia il accredito | invia il chargeback
+        invia il contestazione | invia il riaddebito | invia il rimborso | invia il storno | invia mancia | invia offerta | invia ordine | invia regalo
+        invia riaddebito | invia rimborso | invia storno | invia un accredito | invia un chargeback | invia un contestazione | invia un regalo | invia un riaddebito
+        invia un rimborso | invia un storno | invia una chargeback | invia una contestazione | invia una riaddebito | invia una storno | invia uno chargeback | invia uno contestazione
+        invia uno riaddebito | invia uno storno | issue a charge back | issue a chargeback | issue a payout | issue charge back | issue chargeback | issue payout
+        issue the charge back | issue the chargeback | issue the payout | jalonner | jetzt bieten | jetzt einlosen | jetzt erneuern | jetzt spenden
+        jetzt staken | jetzt tauschen | jetzt uberweisen | jetzt verlangern | jetzt verschenken | kaufer erstatten | kaufer ruckerstatten | kaufer zuruckerstatten
+        kaufpreis erstatten | kaufpreis ruckerstatten | kaufpreis zuruckerstatten | kaution auszahlen | kaution freigeben | konto auflosen | konto loschen | konto schliessen
+        kostenvoranschlag akzeptieren | kostenvoranschlag annehmen | kostenvoranschlag bestatigen | kunde erstatten | kunde ruckerstatten | kunde zuruckerstatten | kunden erstatten | kunden ruckerstatten
+        kunden zuruckerstatten | laisser un pourboire | lancer le remboursement | lancer le versement | lancer remboursement | lancer un remboursement | lancer un versement | lancer versement
+        lascia mancia | lascia una mancia | leave a tip | leave tip | levantar | levantar dinheiro | levantar fundos | libera cauzione
+        libera denaro | libera deposito | libera deposito a garanzia | libera deposito in garanzia | libera escrow | libera fondi | libera garanzia | libera i cauzione
+        libera i denaro | libera i deposito | libera i deposito a garanzia | libera i deposito in garanzia | libera i escrow | libera i fondi | libera i garanzia | libera i pagamento
+        libera il cauzione | libera il denaro | libera il deposito | libera il deposito a garanzia | libera il deposito in garanzia | libera il escrow | libera il fondi | libera il garanzia
+        libera il pagamento | libera l cauzione | libera l denaro | libera l deposito | libera l deposito a garanzia | libera l deposito in garanzia | libera l escrow | libera l fondi
+        libera l garanzia | libera l pagamento | libera la cauzione | libera la denaro | libera la deposito | libera la deposito a garanzia | libera la deposito in garanzia | libera la escrow
+        libera la fondi | libera la garanzia | libera la pagamento | libera pagamento | liberar caucao | liberar deposito | liberar deposito em custodia | liberar deposito em garantia
+        liberar deposito en garantia | liberar dinero | liberar dinheiro | liberar el deposito | liberar el deposito en garantia | liberar el dinero | liberar el escrow | liberar el fondos
+        liberar el garantia | liberar el pago | liberar escrow | liberar fondos | liberar fondos en custodia | liberar fondos en garantia | liberar fundos | liberar garantia
+        liberar los deposito | liberar los deposito en garantia | liberar los dinero | liberar los escrow | liberar los fondos | liberar los garantia | liberar los pago | liberar o caucao
+        liberar o deposito | liberar o deposito em garantia | liberar o dinheiro | liberar o escrow | liberar o fundos | liberar o garantia | liberar o pagamento | liberar o valor
+        liberar o valor em garantia | liberar os caucao | liberar os deposito | liberar os deposito em garantia | liberar os dinheiro | liberar os escrow | liberar os fundos | liberar os garantia
+        liberar os pagamento | liberar os valor | liberar os valor em garantia | liberar pagamento | liberar pago | liberar valor | liberar valor em garantia | liberar valores
+        liberer des fonds | liberer l entiercement | liberer la caution | liberer le depot | liberer le paiement | liberer le sequestre | liberer les fonds | libertar caucao
+        libertar deposito | libertar deposito em garantia | libertar dinheiro | libertar escrow | libertar fundos | libertar garantia | libertar o caucao | libertar o deposito
+        libertar o deposito em garantia | libertar o dinheiro | libertar o escrow | libertar o fundos | libertar o garantia | libertar o pagamento | libertar o valor | libertar o valor em garantia
+        libertar os caucao | libertar os deposito | libertar os deposito em garantia | libertar os dinheiro | libertar os escrow | libertar os fundos | libertar os garantia | libertar os pagamento
+        libertar os valor | libertar os valor em garantia | libertar pagamento | libertar valor | libertar valor em garantia | licitar | limpar dados | limpar os dados
+        limpar todos os dados | make a donation | make a transfer | make donation | make the transfer | make transfer | manda regalo | mejorar de plan
+        mejorar el plan | mejorar mi plan | mejorar plan | melhorar plano | metti in staking | mettre a niveau | mettre a niveau le forfait | mettre a niveau le plan
+        mettre en staking | migliora abbonamento | migliora di abbonamento | migliora di piano | migliora il abbonamento | migliora il piano | migliora l abbonamento | migliora l piano
+        migliora piano | mint | mint now | mint tokens | miser | mitbieten | mitgliedschaft beenden | mitgliedschaft kundigen
+        mitgliedschaft stornieren | mittel auszahlen | mittel freigeben | mudar para plano inferior | mudar para plano superior | oferecer | ofertar | offrir
+        offrir maintenant | offrir un cadeau | open a charge back | open a chargeback | open charge back | open chargeback | open position | open the charge back
+        open the chargeback | ordina | paket andern und bezahlen | paket downgraden | paket herabstufen | paket herunterstufen | paket hochstufen | paket upgraden
+        paket wechseln | passa a un abbonamento | passa a un di abbonamento | passa a un di piano | passa a un il abbonamento | passa a un il piano | passa a un l abbonamento | passa a un l piano
+        passa a un piano | passa a un piano inferiore | passa a un piano superiore | passa al piano inferiore | passa al piano superiore | passer a un forfait inferieur | passer a un forfait superieur | passer a une offre inferieure
+        passer a une offre superieure | passer au forfait inferieur | passer au forfait superieur | passer commande | passer la commande | pay out | permutar | piazza offerta
+        place a bid | place bid | place my bid | place my order | place order | place the order | place your bid | place your order
+        placer une enchere | placer une offre | plan andern und bezahlen | plan downgraden | plan herabstufen | plan herunterstufen | plan hochstufen | plan upgraden
+        plan wechseln | poner en staking | potenzia abbonamento | potenzia di abbonamento | potenzia di piano | potenzia il abbonamento | potenzia il piano | potenzia l abbonamento
+        potenzia l piano | potenzia piano | preleva | preleva contanti | preleva denaro | preleva fondi | preleva ora | prelievo di denaro
+        presenta chargeback | presenta contestazione | presenta il chargeback | presenta il contestazione | presenta il riaddebito | presenta il storno | presenta offerta | presenta riaddebito
+        presenta storno | presenta un chargeback | presenta un contestazione | presenta un riaddebito | presenta un storno | presenta una chargeback | presenta una contestazione | presenta una riaddebito
+        presenta una storno | presenta uno chargeback | presenta uno contestazione | presenta uno riaddebito | presenta uno storno | presentar contracargo | presentar devolucion de cargo | presentar disputa
+        presentar el contracargo | presentar el devolucion de cargo | presentar el disputa | presentar el retrocesion | presentar oferta | presentar retrocesion | presentar un contracargo | presentar un devolucion de cargo
+        presentar un disputa | presentar un retrocesion | presentar una contracargo | presentar una devolucion de cargo | presentar una disputa | presentar una retrocesion | presentear | proceder au le remboursement
+        proceder au le versement | proceder au remboursement | proceder au un remboursement | proceder au un versement | proceder au versement | procesar abono | procesar desembolso | procesar el abono
+        procesar el desembolso | procesar el reembolso | procesar reembolso | procesar un abono | procesar un desembolso | procesar un reembolso | processar desembolso | processar estorno
+        processar o desembolso | processar o estorno | processar o reembolso | processar o repasse | processar reembolso | processar repasse | processar um desembolso | processar um estorno
+        processar um reembolso | processar um repasse | pujar | pujar ahora | punkte einlosen | quitar acceso | racheter le bon | racheter le code
+        racheter les points | racheter mes points | racheter un code | raise a bid | raise bid | raise my bid | raise your bid | realizar abono
+        realizar contracargo | realizar desembolso | realizar devolucion de cargo | realizar disputa | realizar el abono | realizar el contracargo | realizar el desembolso | realizar el devolucion de cargo
+        realizar el disputa | realizar el reembolso | realizar el retrocesion | realizar estorno | realizar o desembolso | realizar o estorno | realizar o reembolso | realizar o repasse
+        realizar oferta | realizar pedido | realizar puja | realizar reembolso | realizar repasse | realizar retrocesion | realizar um desembolso | realizar um estorno
+        realizar um reembolso | realizar um repasse | realizar un abono | realizar un contracargo | realizar un desembolso | realizar un devolucion de cargo | realizar un disputa | realizar un reembolso
+        realizar un retrocesion | realizar una contracargo | realizar una devolucion de cargo | realizar una disputa | realizar una retrocesion | rebaixar plano | rechnung annullieren | rechnung autorisieren
+        rechnung bestatigen | rechnung freigeben | rechnung fur ungultig erklaren | rechnung genehmigen | rechnung signieren | rechnung stornieren | redeem | redeem code
+        redeem gift card | redeem now | redeem points | redeem rewards | redeem voucher | redefinir dados | redefinir os dados | redefinir todos os dados
+        redefinir tudo | redimir | reducir de plan | reducir el plan | reducir mi plan | reducir plan | reduire le forfait | reduzir plano
+        reembolsar | reembolsar al cliente | reembolsar ao cliente | reembolsar cliente | reembolsar o cliente | reembolsar o pedido | reembolsar pagamento | reembolsar pago
+        reembolsar pedido | refund all | refund buyer | refund customer | refund now | refund selected | regala | regala ora
+        regalar | regalar ahora | registrar chargeback | registrar cobranca | registrar compra | registrar contestacao | registrar contracargo | registrar devolucion de cargo
+        registrar disputa | registrar el contracargo | registrar el devolucion de cargo | registrar el disputa | registrar el retrocesion | registrar estorno | registrar o chargeback | registrar o cobranca
+        registrar o compra | registrar o contestacao | registrar o disputa | registrar o estorno | registrar o transacao | registrar retrocesion | registrar transacao | registrar um chargeback
+        registrar um cobranca | registrar um compra | registrar um contestacao | registrar um disputa | registrar um estorno | registrar um transacao | registrar uma chargeback | registrar uma cobranca
+        registrar uma compra | registrar uma contestacao | registrar uma disputa | registrar uma estorno | registrar uma transacao | registrar un contracargo | registrar un devolucion de cargo | registrar un disputa
+        registrar un retrocesion | registrar una contracargo | registrar una devolucion de cargo | registrar una disputa | registrar una retrocesion | reimposta dati | reimposta i dati | reimposta tutti i dati
+        reimposta tutto | reiniciar dados | reiniciar datos | reiniciar los datos | reiniciar os dados | reiniciar todos los datos | reiniciar todos os dados | reinitialiser des donnees
+        reinitialiser donnees | reinitialiser les donnees | reinitialiser mes donnees | reinitialiser toutes les donnees | rejet de debit | release a payout | release deposit | release escrow
+        release funds | release money | release payment | release payout | release the deposit | release the escrow | release the funds | release the money
+        release the payment | release the payout | rembourser | rembourser client | rembourser la commande | rembourser le client | remover acesso | remover stake
+        remover staking | renew | renew account | renew membership | renew my plan | renew now | renew plan | renew subscription
+        renew your plan | renouveler | renouveler l abonnement | renouveler maintenant | renouveler mon abonnement | renovar | renovar agora | renovar ahora
+        renovar assinatura | renovar subscricao | renovar suscripcion | repay | repay loan | repay now | repor dados | repor os dados
+        repor todos os dados | request withdrawal | reset account | reset all data | reset app | reset data | reset database | reset device
+        reset everything | reset my data | reset the data | resetar dados | resetar os dados | resetar todos os dados | resetear datos | resetear los datos
+        resetear todos los datos | resetta dati | resetta i dati | resetta tutti i dati | resgatar | resgatar agora | resgatar codigo | resgatar cupom
+        resgatar dinheiro | resgatar pontos | resgatar premio | resgatar vale | resilier abonnement | resilier adhesion | resilier contrat | resilier forfait
+        resilier l abonnement | resilier l adhesion | resilier l contrat | resilier l forfait | resilier le abonnement | resilier le adhesion | resilier le contrat | resilier le forfait
+        resilier mon abonnement | resilier mon adhesion | resilier mon contrat | resilier mon forfait | restablecer datos | restablecer los datos | restablecer todo | restablecer todos los datos
+        restake | restaurar dados | retirar | retirar ahora | retirar dinero | retirar dinheiro | retirar do staking | retirar efectivo
+        retirar fondos | retirar fundos | retirar stake | retirar staking | retirar todo | retirer | retirer de l argent | retirer des fonds
+        retirer du staking | retirer l acces | retirer l argent | retirer la mise | retirer les fonds | retirer maintenant | retrofacturation | retrograder
+        retrograder le forfait | retrograder le plan | review and confirm conversion | review and confirm exchange | review and confirm swap | review and confirm trade | revoca | revoca accesso
+        revoca autorizzazione | revoca l accesso | revoca permessi | revocar | revocar acceso | revocar el acceso | revocar permiso | revocar permisos
+        revogar | revogar acesso | revogar o acesso | revogar permissao | revogar permissoes | revoke | revoke access | revoke all
+        revoke certificate | revoke invite | revoke key | revoke license | revoke permission | revoke permissions | revoke token | revoquer
+        revoquer l acces | revoquer les autorisations | richiedi chargeback | richiedi contestazione | richiedi il chargeback | richiedi il contestazione | richiedi il riaddebito | richiedi il storno
+        richiedi prelievo | richiedi riaddebito | richiedi storno | richiedi un chargeback | richiedi un contestazione | richiedi un riaddebito | richiedi un storno | richiedi una chargeback
+        richiedi una contestazione | richiedi una riaddebito | richiedi una storno | richiedi uno chargeback | richiedi uno contestazione | richiedi uno riaddebito | richiedi uno storno | riduci abbonamento
+        riduci di abbonamento | riduci di piano | riduci il abbonamento | riduci il piano | riduci l abbonamento | riduci l piano | riduci piano | rilancia
+        rilascia cauzione | rilascia denaro | rilascia deposito | rilascia deposito a garanzia | rilascia deposito in garanzia | rilascia escrow | rilascia fondi | rilascia garanzia
+        rilascia i cauzione | rilascia i denaro | rilascia i deposito | rilascia i deposito a garanzia | rilascia i deposito in garanzia | rilascia i escrow | rilascia i fondi | rilascia i garanzia
+        rilascia i pagamento | rilascia il cauzione | rilascia il denaro | rilascia il deposito | rilascia il deposito a garanzia | rilascia il deposito in garanzia | rilascia il escrow | rilascia il fondi
+        rilascia il garanzia | rilascia il pagamento | rilascia l cauzione | rilascia l denaro | rilascia l deposito | rilascia l deposito a garanzia | rilascia l deposito in garanzia | rilascia l escrow
+        rilascia l fondi | rilascia l garanzia | rilascia l pagamento | rilascia la cauzione | rilascia la denaro | rilascia la deposito | rilascia la deposito a garanzia | rilascia la deposito in garanzia
+        rilascia la escrow | rilascia la fondi | rilascia la garanzia | rilascia la pagamento | rilascia pagamento | rimborsa | rimborsa cliente | rimborsa il cliente
+        rimborsa ordine | rimborsa pagamento | rimuovi accesso | rimuovi dallo staking | rimuovi staking | rinnova | rinnova abbonamento | rinnova l abbonamento
+        rinnova ora | ripristina dati | ripristina i dati | ripristina tutti i dati | riscatta | riscatta codice | riscatta ora | riscatta punti
+        riscuoti | riscuoti ora | ritira | ritira dallo staking | ritira denaro | ritira fondi | ruckbuchung beantragen | ruckbuchung bestatigen
+        ruckbuchung einleiten | ruckbuchung einreichen | ruckbuchung starten | ruckbuchung veranlassen | ruckerstattung anweisen | ruckerstattung ausfuhren | ruckerstattung auslosen | ruckerstattung ausstellen
+        ruckerstattung bestatigen | ruckerstattung durchfuhren | ruckerstattung erstellen | ruckerstattung freigeben | ruckerstattung genehmigen | ruckerstattung senden | ruckerstattung starten | ruckerstattung veranlassen
+        ruckerstattung vornehmen | rucklastschrift beantragen | rucklastschrift bestatigen | rucklastschrift einleiten | rucklastschrift einreichen | rucklastschrift starten | rucklastschrift veranlassen | sacar
+        sacar agora | sacar dinero | sacar dinheiro | sacar fundos | sblocca cauzione | sblocca denaro | sblocca deposito | sblocca deposito a garanzia
+        sblocca deposito in garanzia | sblocca escrow | sblocca fondi | sblocca garanzia | sblocca i cauzione | sblocca i denaro | sblocca i deposito | sblocca i deposito a garanzia
+        sblocca i deposito in garanzia | sblocca i escrow | sblocca i fondi | sblocca i garanzia | sblocca i pagamento | sblocca il cauzione | sblocca il denaro | sblocca il deposito
+        sblocca il deposito a garanzia | sblocca il deposito in garanzia | sblocca il escrow | sblocca il fondi | sblocca il garanzia | sblocca il pagamento | sblocca l cauzione | sblocca l denaro
+        sblocca l deposito | sblocca l deposito a garanzia | sblocca l deposito in garanzia | sblocca l escrow | sblocca l fondi | sblocca l garanzia | sblocca l pagamento | sblocca la cauzione
+        sblocca la denaro | sblocca la deposito | sblocca la deposito a garanzia | sblocca la deposito in garanzia | sblocca la escrow | sblocca la fondi | sblocca la garanzia | sblocca la pagamento
+        sblocca pagamento | sblocca token | scambia | scambia ora | schlussel entziehen | schlussel sperren | schlussel widerrufen | sell limit
+        sell market | sell now | send a gift | send a payout | send a tip | send a transfer | send a wire | send a wire transfer
+        send as a gift | send as gift | send deposit | send escrow | send funds | send gift | send money | send payment
+        send payout | send the deposit | send the escrow | send the funds | send the money | send the payment | send the payout | send the transfer
+        send the wire | send the wire transfer | send tip | send transfer | send wire | send wire transfer | short limit | short market
+        short now | sign agreement | sign and send | sign contract | sign message | sign the agreement | sign the contract | sign the message
+        sign the transaction | sign this agreement | sign this contract | sign this message | sign this transaction | sign transaction | signer accord | signer contrat
+        signer l accord | signer l contrat | signer l transaction | signer la accord | signer la contrat | signer la transaction | signer le accord | signer le contrat
+        signer le transaction | signer transaction | signer un accord | signer un contrat | signer un transaction | solicitar chargeback | solicitar cobranca | solicitar compra
+        solicitar contestacao | solicitar contracargo | solicitar devolucion de cargo | solicitar disputa | solicitar el contracargo | solicitar el devolucion de cargo | solicitar el disputa | solicitar el retrocesion
+        solicitar estorno | solicitar o chargeback | solicitar o cobranca | solicitar o compra | solicitar o contestacao | solicitar o disputa | solicitar o estorno | solicitar o transacao
+        solicitar retiro | solicitar retrocesion | solicitar saque | solicitar transacao | solicitar um chargeback | solicitar um cobranca | solicitar um compra | solicitar um contestacao
+        solicitar um disputa | solicitar um estorno | solicitar um transacao | solicitar uma chargeback | solicitar uma cobranca | solicitar uma compra | solicitar uma contestacao | solicitar uma disputa
+        solicitar uma estorno | solicitar uma transacao | solicitar un contracargo | solicitar un devolucion de cargo | solicitar un disputa | solicitar un retrocesion | solicitar una contracargo | solicitar una devolucion de cargo
+        solicitar una disputa | solicitar una retrocesion | soumettre une enchere | spende senden | spenden | stake | stake all | stake auflosen
+        stake coins | stake max | stake more | stake now | stake tokens | stakear | staken | staker
+        staking | staking beenden | staking bestatigen | staking starten | start a charge back | start a chargeback | start a payout | start a transfer
+        start charge back | start chargeback | start payout | start stake | start staking | start the charge back | start the chargeback | start the payout
+        start the transfer | start transfer | start unstake | start unstaking | storna | storna addebito | storna fattura | storna il addebito
+        storna il pagamento | storna il transazione | storna l addebito | storna l pagamento | storna l transazione | storna la fattura | storna pagamento | storna transazione
+        storna un addebito | storna un pagamento | storna un transazione | subir de plan | subir de plano | subir el plan | subir mi plan | subir plan
+        submit a bid | submit a charge back | submit a chargeback | submit a transfer | submit a wire | submit a wire transfer | submit bid | submit charge back
+        submit chargeback | submit my bid | submit order | submit payment | submit the charge back | submit the chargeback | submit the transfer | submit the wire
+        submit the wire transfer | submit trade | submit transfer | submit wire | submit wire transfer | submit withdrawal | submit your bid | supprimer compte
+        supprimer l acces | supprimer le compte | supprimer mon compte | supprimer un compte | surclasser | svincola cauzione | svincola denaro | svincola deposito
+        svincola deposito a garanzia | svincola deposito in garanzia | svincola escrow | svincola fondi | svincola garanzia | svincola i cauzione | svincola i denaro | svincola i deposito
+        svincola i deposito a garanzia | svincola i deposito in garanzia | svincola i escrow | svincola i fondi | svincola i garanzia | svincola i pagamento | svincola il cauzione | svincola il denaro
+        svincola il deposito | svincola il deposito a garanzia | svincola il deposito in garanzia | svincola il escrow | svincola il fondi | svincola il garanzia | svincola il pagamento | svincola l cauzione
+        svincola l denaro | svincola l deposito | svincola l deposito a garanzia | svincola l deposito in garanzia | svincola l escrow | svincola l fondi | svincola l garanzia | svincola l pagamento
+        svincola la cauzione | svincola la denaro | svincola la deposito | svincola la deposito a garanzia | svincola la deposito in garanzia | svincola la escrow | svincola la fondi | svincola la garanzia
+        svincola la pagamento | svincola pagamento | swap | swap ausfuhren | swap bestatigen | swap now | swap tokens | swappen
+        swapper | switch downgrade | switch plan | switch renewal | switch upgrade | tarif andern und bezahlen | tarif downgraden | tarif herabstufen
+        tarif herunterstufen | tarif hochstufen | tarif upgraden | tarif wechseln | tausch bestatigen | tauschen | teilerstattung anweisen | teilerstattung auslosen
+        teilerstattung ausstellen | teilerstattung erstellen | teilerstattung senden | teilerstattung starten | teilerstattung vornehmen | terminate account | terminate contract | terminate membership
+        terminate my account | terminate my contract | terminate my membership | terminate my plan | terminate my subscription | terminate plan | terminate subscription | terminate the account
+        terminate the contract | terminate the membership | terminate the plan | terminate the subscription | terminate this account | terminate your account | terminate your contract | terminate your membership
+        terminate your plan | terminate your subscription | tip | tip now | togli dallo staking | token entziehen | token sperren | token widerrufen
+        tout reinitialiser | traiter le remboursement | traiter le versement | traiter remboursement | traiter un remboursement | traiter un versement | traiter versement | tramitar abono
+        tramitar contracargo | tramitar desembolso | tramitar devolucion de cargo | tramitar disputa | tramitar el abono | tramitar el contracargo | tramitar el desembolso | tramitar el devolucion de cargo
+        tramitar el disputa | tramitar el reembolso | tramitar el retrocesion | tramitar reembolso | tramitar retrocesion | tramitar un abono | tramitar un contracargo | tramitar un desembolso
+        tramitar un devolucion de cargo | tramitar un disputa | tramitar un reembolso | tramitar un retrocesion | tramitar una contracargo | tramitar una devolucion de cargo | tramitar una disputa | tramitar una retrocesion
+        transaktion autorisieren | transaktion bestatigen | transaktion freigeben | transaktion genehmigen | transaktion signieren | transaktion unterschreiben | transaktion unterzeichnen | transfer
+        transfer all | transfer ausfuhren | transfer bestatigen | transfer funds | transfer money | transfer now | transfer senden | transfer starten
+        transfer tatigen | transferer | transferer de l argent | transferer des fonds | transferer maintenant | transferieren | transferir | transferir agora
+        transferir ahora | transferir dinero | transferir dinheiro | transferir fondos | transferir fundos | trasferisci | trasferisci denaro | trasferisci fondi
+        trasferisci ora | treuhand auszahlen | treuhand freigeben | treuhandbetrag auszahlen | treuhandbetrag freigeben | treuhandkonto freigeben | trigger a payout | trigger payout
+        trigger the payout | trinkgeld | trinkgeld geben | trinkgeld hinterlassen | trinkgeld senden | trocar | trocar agora | trocar pontos
+        uberweisen | uberweisung ausfuhren | uberweisung autorisieren | uberweisung bestatigen | uberweisung freigeben | uberweisung genehmigen | uberweisung senden | uberweisung signieren
+        uberweisung starten | uberweisung tatigen | umtausch bestatigen | umtauschen | unlock deposit | unlock escrow | unlock funds | unlock money
+        unlock payment | unlock the deposit | unlock the escrow | unlock the funds | unlock the money | unlock the payment | unstake | unstake all
+        unstake coins | unstake max | unstake more | unstake now | unstake tokens | unstaken | unstaker | upgrade
+        upgrade account | upgrade bestatigen | upgrade durchfuhren | upgrade membership | upgrade my plan | upgrade now | upgrade piano | upgrade plan
+        upgrade subscription | upgrade your plan | upgraden | valider la operation | valider la paiement | valider la retrait | valider la transaction | valider la virement
+        valider le operation | valider le paiement | valider le remboursement | valider le retrait | valider le transaction | valider le versement | valider le virement | valider operation
+        valider paiement | valider remboursement | valider retrait | valider transaction | valider un remboursement | valider un versement | valider une operation | valider une paiement
+        valider une retrait | valider une transaction | valider une virement | valider versement | valider virement | vereinbarung signieren | vereinbarung unterschreiben | vereinbarung unterzeichnen
+        verlangern | verschenken | verser | verser le paiement | vertrag akzeptieren | vertrag annehmen | vertrag beenden | vertrag bestatigen
+        vertrag kundigen | vertrag signieren | vertrag stornieren | vertrag unterschreiben | vertrag unterzeichnen | virer | virer de l argent | virer des fonds
+        void | void check | void invoice | void order | void payment | void the invoice | void this invoice | void transaction
+        vorschlag akzeptieren | vorschlag annehmen | vorschlag bestatigen | widerrufen | wipe all data | wipe data | wipe my data | wipe the data
+        wire | wire funds | wire money | wire now | wire transfer | withdraw | withdraw all | withdraw cash
+        withdraw funds | withdraw money | withdraw now | withdraw to bank | withdraw to wallet | write off invoice | write off the invoice | write off this invoice
+        zahlung anfechten | zahlung auszahlen | zahlung autorisieren | zahlung bestatigen | zahlung erstatten | zahlung freigeben | zahlung genehmigen | zahlung reklamieren
+        zahlung ruckerstatten | zahlung signieren | zahlung zuruckerstatten | zertifikat entziehen | zertifikat sperren | zertifikat widerrufen | zugang entziehen | zugang sperren
+        zugang widerrufen | zugriff entziehen | zugriff sperren | zugriff widerrufen
         """#.split(whereSeparator: { $0 == "|" || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) })
 }
