@@ -14,8 +14,9 @@ function Start-Entry($name, $exe) { $s = $shell.CreateShortcut("$menu\$name.lnk"
 function Msi($file) { "$file $((Start-Process msiexec.exe -ArgumentList "/i $here\$file /qn /norestart REBOOT=ReallySuppress" -Wait -PassThru).ExitCode)" }
 $tar = "$env:SystemRoot\System32\tar.exe"
 if ($Part -eq 'office') {
-    $v = '25.8.7'; Fetch lo.msi "https://download.documentfoundation.org/libreoffice/stable/$v/win/x86_64/LibreOffice_${v}_Win_x86-64.msi", "https://downloadarchive.documentfoundation.org/libreoffice/old/$v.2/win/x86_64/LibreOffice_$v.2_Win_x86-64.msi"
+    $v = '26.8.4'; Fetch lo.msi "https://download.documentfoundation.org/libreoffice/stable/$v/win/x86_64/LibreOffice_${v}_Win_x86-64.msi", "https://downloadarchive.documentfoundation.org/libreoffice/old/$v.2/win/x86_64/LibreOffice_$v.2_Win_x86-64.msi"
     Msi lo.msi
+    Remove-Item "$env:ProgramFiles\LibreOffice\program\updat*.exe" -ErrorAction SilentlyContinue          # it renews itself at its first start, and nothing else opens for minutes
 }
 if ($Part -eq 'code' -and -not (Test-Path "$env:ProgramFiles\Microsoft VS Code\Code.exe")) {
     Fetch code.exe 'https://code.visualstudio.com/sha/download?build=stable&os=win32-x64'
