@@ -154,21 +154,29 @@ def clerk(w, r, seen, wrong, before=()):
     return read(model(system, f"{tell(w, seen)}\n\n" + (f"What he said before, all of which is done: {json.dumps(before[-8:], ensure_ascii=False)}\n" if before else "") + f"He says now: {r['said']}\nWhat he wants: {r['goal']}\n" + (f"\nYour last try was wrong: {wrong}" if wrong else ""), 2500, .2))
 
 
+OPENS = "open_app", "open_file", "open_url", "go_url", "open_mail", "close_app", "minimise"
+
+
 def fair(c, r, seen, hand=()):
     """The condition without what only this one hand could know: words of its own in a message, a name that nobody gave a new file, a push that nobody asked for. None when nothing of it is left. Read by code, because the reviewer lets one in ten of them through."""
-    c, at = json.loads(json.dumps(c)), c["at"]; words = lambda t: set(re.findall(r"[a-z0-9]{3,}", score.flat(t))); said = words(r["said"]) | words(r["goal"] if re.search(r"(?i)\b(?:that|this|it|same|those|them|other)\b", r["said"]) else ""); known = lambda t, place: words(t) <= said | words(json.dumps(place, ensure_ascii=False))
-    if re.match(r"front|windows", at) and not any(x["do"] in ("open_app", "open_file", "open_url", "go_url", "open_mail", "close_app", "minimise") for x in hand): return None          # which window is in front then says how it was done, and not that it was
-    if re.match(r"git/[^/]+/pushed", at): return c if re.search(r"(?i)\b(?:push|upload|publish|sync|send|github|remote|origin|ship)", r["said"]) else None
+    c, at, said_ = json.loads(json.dumps(c)), c["at"], r["said"]; asked = lambda rule: re.search(rf"(?i)\b(?:{rule})", said_)
+    words = lambda t: set(re.findall(r"[a-z0-9]{3,}", score.flat(t))); said = words(said_) | words(r["goal"] if asked(r"(?:that|this|it|same|those|them|other)\b") else ""); known = lambda t, place: words(t) <= said | words(json.dumps(place, ensure_ascii=False)); area = at.split("/")[0]
+    if area in ("front", "windows") and not (any(x["do"] in OPENS for x in hand) and asked("open|show|switch|go (?:back )?to|bring|pull up|put up|look|see|close|minimi|start|launch")): return None          # which window is in front then says how it was done, and not that it was
+    if area == "commands" and not asked("run|re-?run|test|start|build|launch|execut|play|serve|fix|pass|terminal"): return None
+    if area == "browser" and isinstance(c.get("has"), str) and (urls := [x["url"] for x in hand if x["do"] in ("open_url", "go_url") and c["has"].lower() in x["url"].lower() and c["has"].lower() not in x["url"].partition("#")[0].lower()]): c["has"] = urls[0].partition("#")[0].split("//")[-1]          # the right page counts, and not the place on it
+    if at.endswith("/unsaved") and not asked("sav|export|keep it"): return None
+    if at in ("remembered", "todo") and asked("remind|alarm|timer"): return {"at": "timers", "any": {"label": max(words(str(c.get("has"))) & said, key=len, default="")}} if words(str(c.get("has"))) & said else None
+    if re.match(r"timers/\d+/seconds", at) and not asked(r"(?:minutes?|seconds?|hours?|half)\b") and not re.search(r"(?i)\d\s*(?:min|sec|h)\b", said_): return None          # a clock time is another number of seconds at every moment
+    if re.match(r"git/[^/]+/pushed", at): return c if asked("push|upload|publish|sync|send|github|remote|origin|ship") else None
     if at.startswith("files:") and not c.get("gone") and score.look(seen, at) is score.MISSING:          # a new file
-        if not words(Path(at[6:]).stem) <= said and at[6:] not in r["said"]: return None
-    if re.search(r"(?i)\.(?:txt|md)$", at) and "has" in c: c["has"] = [h for h in (c["has"] if isinstance(c["has"], list) else [c["has"]]) if known(str(h), seen)]; return c if c["has"] or c.keys() & {"hasnt", "exists", "gone"} else None
+        if not words(Path(at[6:]).stem) <= said and at[6:] not in said_: return None
+    if at.startswith("files:") and "has" in c: c["has"] = [h for h in (c["has"] if isinstance(c["has"], list) else [c["has"]]) if known(str(h), seen)]; c["has"] = c["has"][0] if len(c["has"]) == 1 else c["has"]; return c if c["has"] or c.keys() & {"hasnt", "exists", "gone"} else None
     if re.match(r"git/[^/]+/commits", at) and "has" in c and not known(c["has"], ""): return None
     if at in ("remembered", "todo") and "has" in c and not known(c["has"], ""): return None
-    area = at.split("/")[0]
     if area in ("mail", "calendar", "github", "agents", "timers", "remembered", "todo") and isinstance(c.get("any"), dict) and not ("count" in c and not c["count"]):
         place = score.look(seen, at); place = "" if place is score.MISSING else place
         for k in ("title", "subject", "body", "label", "text"):
-            if isinstance(c["any"].get(k), str) and not known(c["any"][k], "" if area == "mail" and k == "body" else place): del c["any"][k]
+            if isinstance(c["any"].get(k), str) and not known(c["any"][k], "" if area == "mail" and k == "body" or k == "subject" and not asked("repl|answer") else place): del c["any"][k]
         if not c["any"]: return None
     return c
 
@@ -198,6 +206,7 @@ def settled(w, r, before):
             seen = w.snap(); d = clerk(w, r, seen, wrong, before)
             if d.get("fits") is False: w.restore(start); return None, "it does not fit this PC: " + str(d.get("why"))
             d["check"], d["hand"], d["answer"] = d.get("check") or [], d.get("hand") or [], str(d.get("answer") or "").strip()
+            if not any(c.get("at") == "commands" for c in d["check"]): d["check"] += [{"at": "commands", "any": {"line": x["command"]}} for x in d["hand"] if x.get("do") == "run" and x.get("command")]          # what he had run is what shows it
             if not d["check"] and not d["answer"]: raise ValueError("there is neither a condition nor an answer")
             for x in d["check"]: x["at"]
             if d["check"] and score.held(d, seen, seen)[0]: raise ValueError("all conditions hold already before anything was done, so they prove nothing")
@@ -220,7 +229,10 @@ def main():
     if seed.get("requests"):          # a day that is written already, on a harness that has changed since: only its pictures are made anew, by the same hands
         good = 0
         for n, r in enumerate(seed["requests"]):
-            seen = w.snap()
+            seen = w.snap(); left = [k for c in r["check"] if (k := fair(c, r, seen, r["hand"]))]
+            if left != r["check"]: print(f"    {n + 1} {r['kind']}: {json.dumps(r['check'])} -> {json.dumps(left)}", flush=True)          # the rules of what is fair may have grown since
+            if left or r["answer"]: r["check"] = left
+            else: print(f"    {n + 1} NOTHING FAIR LEFT", flush=True)
             for x in r["hand"]: w.hand(x)
             time.sleep(.3); after = w.snap(); ok = not r["check"] or score.held(r, seen, after)[0] and not score.held(r, seen, seen)[0]; good += ok; print(f"{n + 1:3} {'good' if ok else 'NOT ANY MORE'}", flush=True); r["touches"], r["printed"] = sorted(score.changed(seen, after)), printed(seen, after); (images / str(n + 1)).write_bytes(w.keep())
         DAY.write_text(json.dumps(seed, ensure_ascii=False, indent=1), "utf-8"); os._exit(0 if good == len(seed["requests"]) else 1)

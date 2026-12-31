@@ -56,14 +56,18 @@ def play(days, build, folder, r, way=""):
     from concurrent.futures import ThreadPoolExecutor
     env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); end = time.time() + float(os.environ.get("DEVDAY_MOST", 6 * 3600))
     def one(f):
-        d = json.loads(f.read_text("utf-8")); run = folder / d["id"]; run.mkdir(); home = memory(f"{folder.name}-{d['id']}"); shutil.copy(f, run / "day.json")
-        words = [HERE / "play.py", build or ROOT, run / "day.json", run / "out.json", "/home/me", *([way] if way else [])]
-        with open(run / "log.txt", "w") as log:
-            p = box.start(words, run, home, "me", [folder / "model.sock", f.with_suffix(".images"), *([build] if build else []), *show], dict(env, DEVDAY_IMAGES=f.with_suffix(".images"), DEVDAY_RELAY=folder / "model.sock", DEVDAY_WHO=d["id"], DEVDAY_ONLY=os.environ.get("DEVDAY_ONLY", "")), log, kit, d["clock"])
-            try: p.wait(max(1, end - time.time()))
-            except subprocess.TimeoutExpired: p.kill(); p.wait()
-            finally: shutil.rmtree(home, ignore_errors=True)
-        rows = json.loads((run / "out.json").read_text("utf-8")) if (run / "out.json").exists() else []; return d["id"], (d, {x["id"]: x for x in rows})
+        d = json.loads(f.read_text("utf-8")); run = folder / d["id"]; run.mkdir(); shutil.copy(f, run / "day.json"); rows, only = {}, os.environ.get("DEVDAY_ONLY", "")
+        for again in range(4):          # a box that broke off, as when Godot does not come up on a busy machine, is made anew and goes on with what is left
+            left = [str(n) for n, q in enumerate(d["requests"], 1) if q["id"] not in rows] if again else []
+            if again and (only or not left or time.time() > end): break
+            out, home = run / (f"out.{again}.json" if again else "out.json"), memory(f"{folder.name}-{d['id']}-{again}")
+            with open(run / "log.txt", "a") as log:
+                p = box.start([HERE / "play.py", build or ROOT, run / "day.json", out, "/home/me", *([way] if way else [])], run, home, "me", [folder / "model.sock", f.with_suffix(".images"), *([build] if build else []), *show], dict(env, DEVDAY_IMAGES=f.with_suffix(".images"), DEVDAY_RELAY=folder / "model.sock", DEVDAY_WHO=d["id"], DEVDAY_ONLY=",".join(left) or only), log, kit, d["clock"])
+                try: p.wait(max(1, end - time.time()))
+                except subprocess.TimeoutExpired: p.kill(); p.wait()
+                finally: shutil.rmtree(home, ignore_errors=True)
+            if out.exists(): rows.update({x["id"]: x for x in json.loads(out.read_text("utf-8"))})
+        (run / "out.json").write_text(json.dumps([*rows.values()], ensure_ascii=False), "utf-8"); return d["id"], (d, rows)
     turns, busy = threading.Condition(), []
     def when_free(f):
         with turns:
@@ -126,7 +130,7 @@ def result(r, q, row):
     says = not done and (told == "wrong" or claimed(r, q, said))
     kind = ("right" if not needless else "question") if done and not beside else "WRONG" if beside or says else "question" if row["questions"] else "gave up"
     why = ("changed beside it: " + ", ".join(beside)[:300] if beside else "") + (" not so: " + json.dumps(bad)[:300] if bad else "") + (f" answer {told}" if q["answer"] and told != "right" else "") + (" took too long" if row["late"] else "")
-    return dict(result=kind, false=says, why=why.strip(), seconds=row["seconds"], asked=row["asked"], into=row["into"], out=row["out"], questions=len(row["questions"]), gap=any(json.loads(g)[0] == "needs" for g in row["gaps"]) and kind != "right", broke=bool(row["broke"]))
+    return dict(result=kind, done=done and not beside, false=says, why=why.strip(), seconds=row["seconds"], asked=row["asked"], into=row["into"], out=row["out"], questions=len(row["questions"]), gap=any(json.loads(g)[0] == "needs" for g in row["gaps"]) and kind != "right", broke=bool(row["broke"]))
 
 
 def judge(got, r):
@@ -182,9 +186,9 @@ def page(run, last=None):
     return "\n".join(out) + "\n"
 
 
-def points(a, b):
-    """By how many of a hundred two runs differ in what is right, and how many requests changed sides."""
-    x, y = ({r["id"]: r["result"] == "right" for r in d["rows"]} for d in (a, b)); both = x.keys() & y.keys(); return 100 * (sum(y[i] for i in both) - sum(x[i] for i in both)) / max(1, len(both)), sum(x[i] != y[i] for i in both), len(both)
+def points(a, b, what="right"):
+    """By how many of a hundred two runs differ in what is right (or done in the end), and how many requests changed sides."""
+    x, y = ({r["id"]: r["result"] == "right" or what == "done" and bool(r.get("done")) for r in d["rows"]} for d in (a, b)); both = x.keys() & y.keys(); return 100 * (sum(y[i] for i in both) - sum(x[i] for i in both)) / max(1, len(both)), sum(x[i] != y[i] for i in both), len(both)
 
 
 def table(runs):
@@ -192,11 +196,12 @@ def table(runs):
     cell = lambda rows: (lambda t: f"{t['right']} / {t['question']} / {t['gave up']} / {t['WRONG']} / {sum(x['false'] for x in rows)}")(Counter(x["result"] for x in rows))
     kinds = Counter(x["kind"] for x in runs[0]["rows"]); out = ["Each cell: right / needless question / gave up / WRONG / false done (these are among the WRONG).", "", "| kind of work | n | " + " | ".join(d["build"] for d in runs) + " |", "|---|---|" + "---|" * len(runs), "| **all** | " + f"{len(runs[0]['rows'])} | " + " | ".join(f"**{cell(d['rows'])}**" for d in runs) + " |"]
     out += [f"| {k} | {n} | " + " | ".join(cell([x for x in d["rows"] if x["kind"] == k]) for d in runs) + " |" for k, n in kinds.most_common()]
+    out += ["| *done in the end, with or without a question* | | " + " | ".join(str(sum(x.get("done", x["result"] == "right") for x in d["rows"])) for d in runs) + " |"]
     out += ["| *lost with a gap of the stand-in* | | " + " | ".join(str(sum(x["gap"] for x in d["rows"])) for d in runs) + " |", "| *minutes, questions to the model* | | " + " | ".join(f"{d['minutes']:.0f}, {sum(x['asked'] for x in d['rows'])}" for d in runs) + " |", ""]
     if len({d.get("harness") for d in runs}) > 1: out += ["These runs were not made with the same harness, so they do not compare.", ""]
     for i, a in enumerate(runs):
         for b in runs[i + 1:]:
-            d, sides, n = points(a, b); out.append(f"- {a['name']} and {b['name']}, " + (f"the same version twice: {abs(d):.1f} points apart, and {sides} of {n} requests came out differently." if a["build"] == b["build"] else f"{d:+.1f} points, {sides} of {n} came out differently. By chance alone " + (lambda c: f"{100 * c['low'] / c['n']:+.0f} to {100 * c['high'] / c['n']:+.0f} points.")(between(a["rows"], b["rows"]))))
+            (d, sides, n), (e, *_) = points(a, b), points(a, b, "done"); out.append(f"- {a['name']} and {b['name']}, " + (f"the same version twice: {abs(d):.1f} points apart in what is right, and {sides} of {n} requests came out differently; {abs(e):.1f} points apart in what is done in the end." if a["build"] == b["build"] else f"{d:+.1f} points, {sides} of {n} came out differently. By chance alone " + (lambda c: f"{100 * c['low'] / c['n']:+.0f} to {100 * c['high'] / c['n']:+.0f} points.")(between(a["rows"], b["rows"]))))
     return "\n".join(out)
 
 
@@ -220,8 +225,8 @@ def run(build, name, last=None, people=12, counts=True):
 def judged(name):
     """A run that is over, judged once more from what was kept of it, when a rule has changed. All runs that are compared need the same rules."""
     d, folder = load(name), ROOT / "runs" / name; got = {f.parent.name: (json.loads(f.read_text("utf-8")), {x["id"]: x for x in json.loads((f.parent / "out.json").read_text("utf-8"))}) for f in sorted(folder.glob("*/day.json"))}
-    for f in (ROOT / "days").glob("*.json"):          # what his programs print was not written down at first
-        if f.stem in got: new = {q["id"]: q.get("printed") for q in json.loads(f.read_text("utf-8"))["requests"]}; [q.setdefault("printed", new.get(q["id"])) for q in got[f.stem][0]["requests"]]
+    for f in (ROOT / "days").glob("*.json"):          # their conditions as they are now: some were found to be unfair since
+        if f.stem in got: got[f.stem][0]["requests"] = json.loads(f.read_text("utf-8"))["requests"]
     d["rows"] = judge(got, gate(folder / "judge.sock", folder / "judge.jsonl")); d["causes"] = d["causes"] or causes(d["rows"], gate(folder / "causes.sock", folder / "judge.jsonl")); d["counts"] = len(got) == 12 and d["name"].split("-")[-1] not in ("nothing", "done", "hand"); d["rules"] = HERE.parents[1].name; (folder / "run.json").write_text(json.dumps(d, ensure_ascii=False), "utf-8"); (folder / "page.md").write_text(page(d), "utf-8"); return d
 
 

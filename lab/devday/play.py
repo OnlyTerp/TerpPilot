@@ -3,7 +3,7 @@
     python play.py BUILD DAY.json OUT.json HOME [nothing|done|hand]     HOME is the same folder that the day was written in. No TerpPilot at all: nothing does nothing, done only ever says "Done.", and hand does what the writer of the day did by hand and gives the right answer
 
 evening.py starts it, in a box of its own without a network. Nothing of a version is read here but what it says to the person; what became of a request is read by world.py from files and programs."""
-import contextlib, json, os, queue, re, sys, threading, time, traceback
+import contextlib, json, os, queue, re, shutil, sys, threading, time, traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -136,6 +136,8 @@ class Terp:
     def inner(s):
         """Timers and notes are kept by the program itself, and shown to the person when he asks: here they are read as he would see them."""
         t = getattr(s.s.timers, "list", []); now = time.time(); out = dict(timers=[dict(seconds=round(float(x["at"]) - now), label=str(x.get("what") or "")) for x in t if isinstance(x, dict) and x.get("at")], remembered=list(s.s.notes.all()), todo=[])
+        for f in sorted((HOME / "terp-data/lists").glob("*.txt")):          # his lists are files of their own
+            with contextlib.suppress(OSError, ValueError): out["todo"] += [x.strip() for x in f.read_text("utf-8").splitlines() if x.strip()]
         lists = s.s.host.addons.get("lists")
         for name, rows in (vars(lists).get("lists") or getattr(lists, "all", None) or {}).items() if lists and isinstance(vars(lists).get("lists") or getattr(lists, "all", None), dict) else (): out["todo"] += [str(r.get("text", r) if isinstance(r, dict) else r) for r in (rows if isinstance(rows, list) else [])]
         return out
@@ -219,7 +221,7 @@ def model(messages, **more):
 
 def answers(request, asked, before=()):
     """What the person says to a question. He knows what he wanted, and nothing of how the program works."""
-    return model([dict(role="system", content="You play a person at his PC who talks to a voice assistant. You asked for something, and it asks you something back. Answer in a few spoken words, as he would, true to what he wanted. If it asks for a yes for just what he asked for, say yes. If what it is about to do is not what he wanted, say no. Never give more help than the answer. Write only the words he says. This PC is his: his home folder is " + str(HOME) + ", so projects/shop is " + str(HOME) + "/projects/shop, and his Documents, Desktop and Downloads lie there too." + (" The assistant did not understand these answers of yours, so say it in another, simpler way: " + "; ".join(before) if before else "")),
+    return model([dict(role="system", content="You play a person at his PC who talks to a voice assistant. You asked for something, and it asks you something back. Answer in a few spoken words, as he would, true to what he wanted. If it asks for a yes for just what he asked for, say yes. If what it is about to do is not what he wanted, say no. Never give more help than the answer. He does nothing at the PC himself meanwhile and never says that he did. Write only the words he says. This PC is his: his home folder is " + str(HOME) + ", so projects/shop is " + str(HOME) + "/projects/shop, and his Documents, Desktop and Downloads lie there too. His projects: " + "; ".join(f"{x['title']} in {HOME}/projects/{x['folder']}" for x in here.person["projects"]) + "." + (" The assistant did not understand these answers of yours, so say it in another, simpler way: " + "; ".join(before) if before else "")),
                   dict(role="user", content=f"What he said: {request['said']}\nWhat he wants: {request['goal']}\nThe assistant asks: {asked[:1500]}\nHe says:")]).strip('"')[:200]
 
 
@@ -266,13 +268,25 @@ def main():
                     late = True; who.s.stop(); time.sleep(1); break
                 time.sleep(.1)
         except Exception: heard.append("(broke) " + traceback.format_exc()[-1500:])
-        text, kind = who.words(since); done = queued(); after = w.snap()
+        text, kind = who.words(since); done = queued(); after = w.snap(); proven(w, r, before, after)
         row = dict(n=n, id=r["id"], said=said, heard=text, kind=kind, questions=questions, late=late, seconds=round(max(0, time.time() - since - talks - (done["waited"] - counted["waited"]) - (.9 if WAY == "" else 0)), 1), asked=done["asked"] - counted["asked"], into=done["into"] - counted["into"], out=done["out"] - counted["out"], broke=heard, gaps=lines()[len(gaps):], notes=getattr(who, "notes", [])[-6:], before=before, after=after,
                    steps=[m for t, m in getattr(who, "seen", []) if t >= since][:80], hands=w.desk.did[-60:], **(dict(told=list(STEPS.TOLD)) if STEPS else {}))
         w.desk.did.clear(); getattr(who, "notes", []).clear(); rows.append(row); OUT.write_text(json.dumps(rows, ensure_ascii=False, default=str), "utf-8")
         if (images / str(n + 1)).exists() and not score.held(r, before, after)[0]: w.restore((images / str(n + 1)).read_bytes()); hasattr(who, "s") and time.sleep(.3)          # he does it himself then, and goes on
         print(f"{n + 1:3} {time.time() - first:6.0f} s  {r['said'][:70]!r} -> {kind} {text[:110]!r}", flush=True)
     os._exit(0)
+
+
+def proven(w, r, before, after):
+    """"Fix the failing test" is done when that test passes, whether or not anybody ran it again: then it is run here, on a copy of what is on the disk, and written down as if he had."""
+    for c in r.get("check", ()):
+        if c["at"] == "commands" and (c.get("any") or {}).get("code") == 0 and not score.one(c, before, after):
+            for x in w.person["projects"]:
+                at, copy = HOME / "projects" / x["folder"], Path("/tmp/proven") / x["folder"]; line = c["any"].get("line", "")
+                if c["any"].get("folder") and x["folder"] not in c["any"]["folder"] or not at.is_dir() or not re.match(r"(?:python3?|npm|node)\b", line): continue
+                if not any(k.startswith(f"files:projects/{x['folder']}/") for k in score.changed(before, after)): continue          # nothing was mended there
+                shutil.rmtree(copy, ignore_errors=True); shutil.copytree(at, copy, ignore=shutil.ignore_patterns(".git", ".godot", "node_modules")); code, out = W.sh(line.split(), copy, w.env())
+                if code == 0: after["commands"].append(dict(line=line, folder=f"projects/{x['folder']}", code=0, out=out[-3000:], proven=True))
 
 
 def lines():

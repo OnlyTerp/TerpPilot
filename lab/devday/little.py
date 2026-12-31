@@ -902,6 +902,7 @@ def install(desk):
     KNOWN.setdefault("ntdll", {})["NtQuerySystemInformation"] = programs
     import win32job
     for name, does in dict(CreateJobObject=lambda *a: hold("some programs that end together"), QueryInformationJobObject=lambda *a: dict(BasicLimitInformation=dict(LimitFlags=0)), SetInformationJobObject=lambda *a: None, AssignProcessToJobObject=lambda *a: None, TerminateJobObject=lambda *a: None, JobObjectExtendedLimitInformation=9, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE=0x2000).items(): setattr(win32job, name, does)
+    KNOWN.setdefault("shlwapi", {})["AssocIsDangerous"] = lambda end: int(str(getattr(end, "value", end)).lower() in {".exe", ".bat", ".cmd", ".com", ".scr", ".msi", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".hta", ".reg", ".lnk", ".url", ".chm", ".cpl", ".pif"})
     KNOWN["dwmapi"]["DwmGetWindowAttribute"] = attribute; KNOWN["dwmapi"]["DwmSetWindowAttribute"] = lambda *a: 0; KNOWN["dwmapi"]["DwmFlush"] = lambda: 0
     KNOWN["shcore"]["GetDpiForMonitor"] = lambda m, kind, x, y: (setattr(thing(x), "value", 96), setattr(thing(y), "value", 96), 0)[2]
     KNOWN["shell32"].update(ShellExecuteW=go, SHGetStockIconInfo=lambda *a: 1, SHQueryUserNotificationState=lambda out: setattr(thing(out), "value", 5) or 0)

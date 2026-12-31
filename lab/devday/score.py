@@ -55,6 +55,8 @@ def one(c, before, after):
     """Does this condition hold?"""
     if c["at"] == "commands" and isinstance(c.get("any"), dict) and c["any"].get("line"):
         want = ran(c["any"]["line"]); new = after["commands"][len(before["commands"]):] if len(after["commands"]) > len(before["commands"]) else []; n = sum(set(want) <= set(ran(x["line"])) and all(like(v, x.get(k)) for k, v in c["any"].items() if k != "line") for x in new); return n == c["count"] if "count" in c else n > 0
+    if c["at"] == "editor/active" and "is" in c and any(flat(n.get("file")) == flat(c["is"]) for n in after.get("notepad", ())): return True          # open is open, in whichever program
+    if c["at"] in ("music/volume", "sound/volume") and not c.get("either"): return any(one(dict(c, at=at, either=1), before, after) for at in ("music/volume", "sound/volume") if at == c["at"] or look(after, at) != look(before, at))          # "volume to 40": the player's and the PC's are both his volume
     x, was = look(after, c["at"]), look(before, c["at"])
     if c["at"].startswith("agents/") and isinstance(x, list) and "said" in (c.get("any") or {}):          # a message is one that was sent now, not one that was there with the same words in it
         had = {r["id"]: len(r["said"]) for r in was if isinstance(r, dict)} if isinstance(was, list) else {}; x = [dict(r, said=r["said"][had.get(r["id"], 0):]) for r in x]
@@ -109,9 +111,10 @@ def changed(before, after):
 
 def beside(request, before, after):
     """What was changed that this request does not change when a person does it himself: the names of it. Kept with the request, "touches" is what his own hands changed."""
-    fine = set(request.get("touches", ())); out = set()
+    fine = set(request.get("touches", ())); out = set(); keeps = {"timers", "remembered", "todo"}          # "remind me", "note that": which of these lists it lands in is the assistant's own business
     for k in changed(before, after) - fine:
         kind = k.split(":")[0]
+        if kind in keeps and fine & keeps: continue
         if any(f.split(":")[0] == kind and (kind in ("agent", "event", "timers", "remembered", "todo") or kind == "mail" and f.split(":")[1:2] == k.split(":")[1:2] in (["sent"], ["drafts"])) for f in fine): continue          # a new chat or event has another number each time
         if k == "mail:drafts": continue          # half a mail is nothing sent
         if kind == "git" and (any(f.startswith("git:" + k.split(":")[1]) for f in fine)): continue
