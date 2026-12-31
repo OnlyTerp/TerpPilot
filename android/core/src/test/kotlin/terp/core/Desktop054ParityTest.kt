@@ -53,6 +53,19 @@ class Desktop054ParityTest {
         }
     }
 
+    @Test fun desktopBindsButtonsRequireApprovalInCleanScreens() {
+        val labels = listOf(
+            "Wire now", "Wire transfer", "Stake now", "Mint now", "Tip now", "Redeem now",
+            "Bridge now", "Burn tokens", "Execute trade", "Execute payment", "Change plan now",
+            "Make donation", "Connect wallet", "Link bank account", "I agree", "I consent"
+        )
+        val missing = labels.filter { label ->
+            val row = Row(1, Kind.BUTTON, label)
+            !Gate.label(label) || Gate.riskPrompt(Step("do" to "click", "id" to 1), FakePhone(listOf(row), "Bank", "example.bank")) == null
+        }
+        assertEquals("Desktop BINDS labels missing Android approval", "", missing.joinToString(", "))
+    }
+
     @Test fun multiSumPaymentFormDoesNotPickOneAmountAsTotal() {
         val page = Seen(
             key = 2, app = "Bank", pack = "example.bank", title = "Send money", url = "",
