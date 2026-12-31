@@ -28,6 +28,7 @@ import mailweb
 import mailwords
 import mandate
 import native
+import onejob
 import pilot
 import privacy
 import reflex
@@ -1166,9 +1167,10 @@ class Mailweb(mailweb.Mailweb):
         if not (window is not None and self.app.of(window)):
             return super().quick(text, window)
         if mailweb.heard(text, dt.datetime.now()):
-            return super().quick(text, window)
+            step = super().quick(text, window)
+            return onejob.Whole(step) if step else None
         step = self.sure(text)
-        return dict(step, do="mail", sure=True) if step else None      # sure: when nothing is found, the brain looks
+        return onejob.Whole(step, do="mail", sure=True) if step else None      # sure: when nothing is found, the brain looks
 
     def sure(self, text):
         """What needs no model once a mail program is in front."""

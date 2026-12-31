@@ -192,6 +192,56 @@ def said():
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 
 
+def orders():
+    """A shortcut must not send the draft and call the whole request done."""
+    import host, injection_test as rig
+    from horizon_script import Script
+    window = rig.Native(title="Write: Design meeting - Thunderbird", app="thunderbird.exe", url="")
+    desktop = Fake(describe=lambda _: "", current=lambda: window, known=lambda _: window, windows=list, rolling=lambda: False)
+    event = "add dentist to my calendar for tomorrow at 3"
+    singles = {"send this mail": "send", "send it": "send", "archive this": "archive", "archive all of these": "archive",
+               "mark it unread": "unread", "save the attachment to invoices": "files", "find the invoice from Lena": "find", event: "event"}
+    pairs = [
+        ("send this mail", " and ", "set a timer for 10 minutes"),
+        ("send this mail", " and ", "open Chrome"),
+        ("archive this", " and ", "the next one"),
+        ("save the attachment", " and ", "send it"),
+        ("mark it unread", " then ", "close this window"),
+        ("archive this", " then ", "set a timer for five minutes"),
+        ("find the invoice from Lena", ", ", "open Chrome"),
+        ("save the attachment to invoices", ", ", "send it"),
+        ("send it", ". ", "Open Chrome"),
+        ("archive this", ". ", "Mark it unread"),
+        ("send this mail", ", uh, and then ", "set a timer for ten minutes"),
+        (event, " and ", "open Chrome"),
+    ]
+
+    def run(goal, want=None):
+        brain = Script(lambda _: [dict(do="ask", say="Which one first?")])
+        p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
+        h = p.host = host.Host(Fake(terppilot=p, desktop=desktop, hands=p.hands, data=SCRATCH, state="live", push=lambda **k: None, log=lambda *a, **k: None))
+        web = h.addons["mailweb"] = mailapp.Mailweb(h)
+        web.app.bird.there = lambda: True
+        web.fits = lambda goal: ""
+        acts = []
+        def serve(step, window):
+            acts.append(step.get("act", step["do"]))
+            p.told.append("Read back the change")
+        p.serve = serve
+        p.later = lambda hit, page, desktop, end, *a: acts.append(hit.kind) or end("done", hit.name, quick=True)
+        window.did.clear()
+        result = p.run(goal, window, desktop=desktop)
+        ok = (acts == [want] and not brain.prompts and result["status"] == "done" if want
+              else not acts and brain.prompts and goal in brain.prompts[0])
+        check(f"{want or 'whole order to planner'}: {goal}", bool(ok) and not window.did, (acts, window.did, result))
+
+    for goal, want in singles.items():
+        run(goal, want)
+    for left, join, right in pairs:
+        run(left + join + right)
+        run(right + join + left)
+
+
 def one_box(box, given=True):
     """Thunderbird before him: `lies` is the mail that stands there, box what the index holds. What is pressed goes to whatever stands there then."""
     import door
@@ -305,6 +355,6 @@ def hints():
 
 
 if __name__ == "__main__":
-    for part in (bird, outlook, times, said, same, pages, hints):
+    for part in (bird, outlook, times, said, same, pages, hints, orders):
         print("==", part.__name__); part()
     print(f"mailapp: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))

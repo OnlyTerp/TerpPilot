@@ -78,7 +78,11 @@ def shortcuts(goal, pieces):
     return pieces
 
 
-NEW = {"before", "callnotes", "call", "engine", "jobs", "listed", "roblox"}
+NEW = {"before", "callnotes", "call", "chat", "engine", "jobs", "listed", "loop", "roblox"}
+
+
+class Whole(dict):
+    """A new shortcut sharing a step name with an older one. Only for an entire order."""
 
 
 LOOSE = re.compile("|".join(x.pattern.removeprefix("(?i)") for x in (QUALIFIES, LINK)), re.I)
@@ -91,6 +95,11 @@ def loose(goal):
 
 def left_out(step, goal, pieces):
     """Would this quick step of a new part, for one of the pieces, leave some of his words undone?"""
-    if not isinstance(step, dict) or not (step["do"] in NEW and step.get("act") not in ("each", "build") or step["do"] == "chat" and step.get("act") == "waiting"):
+    if not isinstance(step, dict) or not (step["do"] in NEW or isinstance(step, Whole) or step["do"] == "agent" and step.get("act") == "team"):
         return False
-    return len(pieces) > 1 or qualified(goal) or shortcuts(goal, [goal]) != [goal]
+    if len(pieces) > 1:
+        return True
+    if step.get("act") in ("each", "build"):
+        return False                        # the part understood all the steps together
+    # A time on a single calendar entry belongs to it.
+    return shortcuts(goal, [goal]) != [goal] or step["do"] != "event" and qualified(goal)
