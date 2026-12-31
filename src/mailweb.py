@@ -538,6 +538,9 @@ class Mailweb:
             'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
     EVENT = ('\nAn entry in his calendar: {"do":"event","title":"Dentist","when":"Thursday at 3 pm","minutes":45,"where":"Lindenweg 4"}. when: his words or those of the mail, "2027-01-05 10:30", or a day alone. '
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
+    IN_FILE, NEW_FILE = re.compile(r"(?i)\b(?:calendar|ics|ical) files?\b|\b(?:kalender|termin)dateien\b|\w\.ics\b"), re.compile(r"(?i)\b(?:as|into|make|makes|create|export|want|need) (?:me )?(?:an? |new )+(?:calendar|ics|ical) file")
+    FILES = ('\nThe calendar he speaks of here is a file (.ics), not his calendar program: {"do":"sys","act":"find","kind":"calendar","words":"..."} finds it (a word of its name or of an entry), {"do":"file","act":"read","path":"Documents/.../mia.ics"} shows who, when (DTSTART, DTEND) and where, '
+             '{"do":"file","act":"change","path":"...","old":"the exact old lines","new":"the new lines"} changes it. {"do":"file","act":"write","path":"...","text":"..."} makes a new text file. After find and read write look. Do not open it: a calendar program would take its entries in.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
     @property
@@ -564,6 +567,8 @@ class Mailweb:
     def fits(self, goal):
         import dayplan                          # on such a page its own description has the step to move an entry
         goal = goal or ""
+        if self.IN_FILE.search(goal) and not self.NEW_FILE.search(goal):
+            return self.FILES + self.app.hints(goal)
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
@@ -1447,6 +1452,10 @@ class Mailweb:
             raise Trouble("there is no Archive button here")
         if isinstance(step, door.Given) and (len(labels) > 1 or mandate.doubtful(step, *labels)):
             self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
+            window = window.steady()
+            button = next(iter(buttons(ARCHIVE, window)), None)
+            if self.marked(window) != labels or not button:
+                raise Trouble("other mails are ticked or open now than the ones on the card, so I archived nothing")
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
@@ -1557,14 +1566,16 @@ class Mailweb:
         if not buttons(REPLY, now):
             raise Trouble("no mail is open. Say from which sender")
         who = self.sender_of(now) or "the sender of this email"
+        this = lambda w: (self.sender_of(w), self.subject(w), w.url)
+        mail = this(now)
         self.ask(f"Unsubscribe from {who}", self.subject(now))
-        if why := self.end(window, who, None):
+        if why := self.end(window, who, None, lambda: this(window.steady()) == mail):
             raise Trouble(f"it did not work: {why}")
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
         return Outcome("done", self.says(f"You are unsubscribed from {who}."), "unsubscribe confirmed")
 
-    def end(self, window, name, label):
-        """One list. Gives why not, if it did not work. label: None for the mail that is open."""
+    def end(self, window, name, label, still=lambda: True):
+        """One list. Gives why not, if it did not work. label: None for the mail that is open. still: is that the one he said yes to?"""
         mail = label is not None and next((m for m in self.by(window, name) if m["label"] == label), None)
         if label is not None and (not mail or not self.enter(window, mail)):
             return "the mail did not open"
@@ -1575,6 +1586,11 @@ class Mailweb:
         new = lambda w, test: [r for r in w.body if r["id"] not in old and test(r)]
         no = lambda w: new(w, lambda r: own(r) and CANCEL.match(r["label"] or ""))
         said = lambda w: new(w, lambda r: r["role"] == "Text" and r["label"] not in read and ENDED.search(r["label"]))         # not the text of the mail, drawn anew
+        if not still():
+            return "another mail is open now, so I pressed nothing"
+        button = [r for r in window.body if ends(r)]
+        if len(button) != 1:
+            return "its button is gone, so I pressed nothing"
         window.click(button[0])
         if not self.wait(window, lambda w: no(w) or said(w), 4):
             return "I pressed its button, and nothing shows what came of it"
@@ -1583,6 +1599,8 @@ class Mailweb:
             if len(yes) != 1:               # "Go to website": that is somebody else's page
                 window.click(box[0])
                 return "that only works on its own website"
+            if not still() or not (yes := new(window, ends)):
+                return "another mail is open now, so I did not confirm it"
             window.click(yes[0])
         gone = 0
 

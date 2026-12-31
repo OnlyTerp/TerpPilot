@@ -3,10 +3,8 @@
     python lab/brainsteps_test.py
 
 A new part needs a description for the brain, or a reason in WITHOUT why the brain is not to know of it. How to write one: docs/WORDING.md."""
-import importlib
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -24,7 +22,7 @@ import paperwork
 import pc
 import quickchoices
 import small
-from wordsense import Brief, terms
+from wordsense import Brief
 
 HOST, LOST = clash.program()
 NEW = clash.fresh(HOST)

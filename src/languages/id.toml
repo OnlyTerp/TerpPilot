@@ -707,6 +707,7 @@ blank = "titik-titik"
 "I could not see whether the step before that worked" = "Saya tidak bisa melihat apakah langkah sebelumnya berhasil"
 
 [id.cards]
+"Play {} on W in {}" = "Putar {} dengan W di {}"
 "Discard unsaved changes and restore the version on disk" = "Buang perubahan yang belum disimpan dan kembalikan versi di disk"
 "Create {} beside {}" = "Buat {} di samping {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Bandingkan awal permainan di editor dan hasil ekspor dalam salinan sementara: {} untuk {}"
@@ -1079,6 +1080,8 @@ blank = "titik-titik"
 "Take a step out of {}" = "Keluarkan satu langkah dari {}"
 
 [id.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Simpan skrip input ini di proyek dan pasang hanya pada model baru"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Salin adegan tersimpan dengan sumber daya luar yang sama, lalu buka salinannya"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Ini menjalankan kode gimmu atas namamu, dengan profil gim terpisah. Lanjutkan hanya jika kamu percaya proyek ini"
 "For repairs, read the named script and Workspace child names locally" = "Untuk perbaikan, baca skrip yang disebut dan nama di Workspace secara lokal"
