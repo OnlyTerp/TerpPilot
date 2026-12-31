@@ -129,7 +129,7 @@ def permanent(what, card):
 
 def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
-    if re.fullmatch(rf"{FRONT}what (?:did you|have you) (?:just )?(?:change|changed|do|done)(?: in (?:that|the last) job)?{END}", text):
+    if re.fullmatch(rf"{FRONT}what (?:did you|have you) (?:just )?(?:(?:change|changed)(?: in (?:that|the last) job)?|(?:do|done) in (?:that|the last) job){END}", text):          # "what did you just do" is narrate.py's: the steps, and what came of them
         return dict(do="undo", show=True)
     if re.fullmatch(rf"{FRONT}(?:undo|take back) (?:only |just )?(?:the )?last (?:part|step only|change only){END}|{FRONT}undo (?:only|just) (?:the )?last (?:step|change){END}", text):
         return dict(do="undo", last=True)
@@ -554,7 +554,7 @@ def restore(me, jobs, n):
                 bad += [] if isinstance(back, str) else back or []          # a step that gave its words has put it back: any other end of it is raised
                 good.append(d.said)
                 if getattr(d, "saved", None):
-                    bad.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
+                    good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")          # that is how it is, and no fault
             except Halt:
                 raise
             except Gone as e:

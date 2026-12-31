@@ -60,7 +60,6 @@ TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
-TESTS.insert(14, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
@@ -75,7 +74,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "mailboth_test.py", "mailmore_test.py", "rsvp_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
@@ -652,7 +651,7 @@ def settings(example, code, parts):
         out += [(first, f'does not say that {name} in [{at}] can be "{c}"') for name in fields for c in parts.CHOICES.get((at, name), ()) if name in shown and f'"{c}"' not in words]
     every = "\n".join(code.values()); reads = {x for how in (r"\['(\w+)'\]", r"\.get\('(\w+)'(?:, \{\})?\)") for x in re.findall(how + r"(?:\.get\(|\[)'(\w+)'", every.replace('"', "'"))}
     out += [(0, f"the code reads {name} in [{at}], and that can not be set") for at, name in sorted(reads) if at in parts.FIELDS and name not in parts.FIELDS[at]]
-    return out + [(0, f"nothing in the code reads {name}, which can be set in [{at}]") for at, fields in parts.FIELDS.items() for name in fields if not re.search(rf"""(?:\[|get\(|default\(|pop\()["']{name}["']""", every)]
+    return out + [(0, f"nothing in the code reads {name}, which can be set in [{at}]") for at, fields in parts.FIELDS.items() for name in fields if not re.search(rf"""(?:\[|get\(|default\(|pop\(|SWITCHES = \([^)]*)["']{name}["']""", every)]
 
 
 def sentences(readme, tests):

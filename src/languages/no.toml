@@ -695,6 +695,7 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Play {} on W in {}" = "Spille {} med W i {}"
 "Discard unsaved changes and restore the version on disk" = "Forkast endringer som ikke er lagret, og hent versjonen på disken"
 "Create {} beside {}" = "Lag {} ved siden av {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Sammenlign start i editoren og etter eksport i en midlertidig kopi: {} for {}"
@@ -1067,6 +1068,8 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Take a step out of {}" = "Ta et trinn ut av {}"
 
 [no.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopier den lagrede scenen med de samme eksterne ressursene, og åpne kopien"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Dette kjører spillkoden din på dine vegne, med en egen spillprofil. Fortsett bare hvis du stoler på prosjektet"
 "For repairs, read the named script and Workspace child names locally" = "For reparasjoner: les det nevnte skriptet og navnene i Workspace lokalt"

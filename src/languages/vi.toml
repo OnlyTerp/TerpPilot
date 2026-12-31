@@ -702,6 +702,7 @@ blank = "chỗ trống"
 "I could not see whether the step before that worked" = "Tôi không thấy được bước trước có thành công không"
 
 [vi.cards]
+"Play {} on W in {}" = "Phát {} bằng phím W trong {}"
 "Discard unsaved changes and restore the version on disk" = "Bỏ các thay đổi chưa lưu và khôi phục bản trên ổ đĩa"
 "Create {} beside {}" = "Tạo {} bên cạnh {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "So sánh lúc khởi động trong trình soạn thảo và sau khi xuất trong một bản sao tạm: {} cho {}"
@@ -1074,6 +1075,8 @@ blank = "chỗ trống"
 "Take a step out of {}" = "Bỏ một bước khỏi {}"
 
 [vi.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Sao chép cảnh đã lưu với cùng tài nguyên bên ngoài và mở bản sao"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Việc này chạy mã trò chơi của bạn bằng quyền của bạn, với hồ sơ chơi riêng. Chỉ tiếp tục nếu bạn tin dự án này"
 "For repairs, read the named script and Workspace child names locally" = "Để sửa lỗi, đọc tập lệnh được nêu và các tên trong Workspace ngay trên máy"

@@ -256,7 +256,7 @@ def questions():
             check("and it is asked again, as he has not heard all of it", not c.s.pending["put"] and until(c.s.drifted, 5), c.s.pending)      # watch_order() asks when this says so
             c.s.answer(False, "test"); until(lambda: box); box.clear(); c.plays = True
             ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.s.pending["put"]); had = len(c.spoken); c.hears("say that again"); until(lambda: len(c.spoken) > had)
-            check("say that again: the question once more, and that is no answer", c.spoken[-1] == "Delete order: Maya - Lamp. Should I?" and not box, (c.spoken, box)); until(lambda: not c.v.saying); time.sleep(.5)
+            check("say that again: the question once more, and that is no answer", c.spoken[-1] == "I can't take this back. Delete order: Maya - Lamp. Should I?" and not box, (c.spoken, box)); until(lambda: not c.v.saying); time.sleep(.5)
             c.s.stilled = 0; c.hears("yes"); until(lambda: box); check("and a yes after it counts", box == [True], box)
             check("once it is answered, it is not put again by \"say that again\"", not c.s.lastly and c.s.host.quick("say that again", c.shop.w) is None, c.s.lastly); box.clear(); c.plays = False
             ask("Delete 6 orders", "", many=many); until(lambda: c.s.pending and sum(bool(m.get("wav")) for m in c.pushed) and len(c.v.saying) >= 2); c.v.spoke(c.v.saying[0][0], False); time.sleep(.5); c.s.stilled = 0; c.hears("no"); until(lambda: box); check("a no in the middle of it counts at once", box == [False], box); c.plays = True
