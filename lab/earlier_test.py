@@ -7,6 +7,7 @@ The real planner loop, ledger and rules. The brain is taken to be wrong: for a n
 when it is told to leave them. The window, the list, the timers and the notes are made up. No model, no window, no sound.
 """
 from here import LAB, ROOT
+import queue
 import random
 import sys
 import unittest
@@ -212,10 +213,14 @@ class Rules(unittest.TestCase):
 
     def test_a_brain_that_has_forgotten_reads_the_whole_rule_again(self):
         l = pilot.TerpPilot(None, Fake(cut=0), lambda *a: False); l.ledger.orders = self.orders(("What time is it in Porto?", "answer", []))
-        whole = "Do nothing else of it, and do not ask about it"
-        self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, False])
+        whole, ask = "Do nothing else of it, and do not ask about it", lambda text, on_text=None, picture=None: {}
+        l.brain.ask = ask
+        self.assertEqual([whole in l.overs(x) for x in ("Add milk", "Add eggs")], [True, True])        # neither went out
+        given_up = queue.Queue(); given_up.unwanted = True; l.think(l.overs("Add milk"), given_up); self.assertIn(whole, l.overs("Add eggs"))
+        l.think(l.overs("Add milk"), queue.Queue()); self.assertNotIn(whole, l.overs("Add eggs"))
+        l.think(l.overs("Add eggs"), queue.Queue()); self.assertNotIn(whole, l.overs("Add tea"))
         l.brain.cut = 1; self.assertIn(whole, l.overs("Add tea"))
-        l.brain = Fake(cut=1, name="another"); self.assertIn(whole, l.overs("Add salt"))
+        l.think(l.overs("Add tea"), queue.Queue()); l.brain = Fake(cut=1, name="another", ask=ask); self.assertIn(whole, l.overs("Add salt"))
         l.ledger.orders = earlier.Orders(); self.assertEqual(l.overs("Add rice"), "")
 
     def test_a_secret_is_not_kept(self):

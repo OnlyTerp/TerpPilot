@@ -19,6 +19,7 @@ import tongue
 import words
 
 KEEP, LASTS = 6, 1800               # orders, seconds
+RULE = "Every order before it is over: what was done stays as it is"          # by these words the pilot knows that a question carried the whole rule
 OVER = {"done", "answer", "think", "unverified", "unproven"}
 WHY = dict(ask="you asked him something, and he went on to something else", stopped="he stopped it", declined="he said no", fail="it did not work", error="it did not work")
 SAME = {"list", "row", "column", "line", "file", "folder", "page", "window", "text", "word", "document", "table", "sheet", "tab", "app", "new", "named", "called", "end", "top", "bottom", "txt", "docx", "xlsx", "csv", "com", "www", "http", "https", "same", "thing", "one"}
@@ -193,7 +194,7 @@ class Orders:
         lost = [f"{json.dumps(r['goal'][:140], ensure_ascii=False)} ({WHY.get(r['status'], 'not done')})" for r in rows if r["goal"] and r["status"] not in OVER][-3:]
         names = ": " + "; ".join(lost) if lost else ""
         return (("\nOnly Goal is an order now; all before it is over" + (", and not wanted any more" + names if lost else "") + "." if known else
-                 "\nOnly Goal is to be done now. Every order before it is over: what was done stays as it is, and what was not done is not wanted any more" + names +
+                 f"\nOnly Goal is to be done now. {RULE}, and what was not done is not wanted any more" + names +
                  '. What was said before is there to understand Goal, such as "it", "the same for April", "the other one" or "go on". Do nothing else of it, and do not ask about it.') +
                 (" If Goal is his answer to the question you asked last, go on with that order." if rows[-1]["status"] == "ask" else ""))
 
