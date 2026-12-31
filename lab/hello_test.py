@@ -211,6 +211,7 @@ def rules():
             return dict(r)
         real = Fake(jobs=Fake(get=get), epoch=1, speech_cut=0, voice_app=None, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
                     lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, bars=bars.Bars(), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
+        real.just_said = real.parted = tuple
         real.chess_revision, real.chess_report, real.from_phone, real.latest = 0, "", lambda: False, None
         real.status_visible, real.planner_talk, real.took_for = lambda *a, **k: True, lambda *a, **k: contextlib.nullcontext(), lambda goal: False
         try: app.Session.carry_out(real)

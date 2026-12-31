@@ -585,7 +585,7 @@ class Fallback(unittest.TestCase):
             old, new = codepatch.renamed(*edit, said, text, 1)
             self.assertEqual(text.count(old), 1)
             self.assertEqual(text.replace(old, new), want, said)
-        self.assertIsNone(codepatch.renamed('size: 1', 'width: 1', 'Rename size to width', 'a:\n  size: 1\nb:\n  size: 2\n', 1))
+        self.assertIsNone(codepatch.renamed('size: 1', 'width: 1', 'Rename size to width', 'one:\n  size: 1\ntwo:\n  size: 2\n', 1))
 
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
         text = 'header = "Initial"\nother = "Initial"\n'

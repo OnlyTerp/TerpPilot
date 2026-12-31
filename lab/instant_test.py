@@ -202,7 +202,7 @@ UP = drawing("ring")
 def dismiss_during_drawing():
     s, d = app.Session.__new__(app.Session), drawing("board", "diagram")
     d.making = 1
-    s.host, s.terppilot = Fake(addons={"draw": d}), Fake(serving=d)
+    s.host, s.terppilot = Fake(addons={"draw": d}), Fake(serving=d, bars=pilot.bars.Bars())
     s.active, s.going, s.pending, s.mode, s.off = "Draw a diagram of photosynthesis", None, None, "", (0, "")
     s.state, s.piece, s.countdown = "live", ("", 0), None
     stopped = []

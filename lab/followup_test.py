@@ -36,7 +36,7 @@ def answered(page, text, *, typed=True, route="page", status="done", shut=False)
         return dict(status=status, say="Done." if route in ("playit", "page") else text,
                     steps=[dict(do=route)] if route else [], quick=status == "done", calls=int(status == "answer"))
     s = Session(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0,
-                push=lambda **m: None, desktop=Fake(current=lambda: page), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None,
+                push=lambda **m: None, just_said=tuple, parted=tuple, desktop=Fake(current=lambda: page), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None,
                 done_quietly=lambda *a: None, offers=lambda *a: {}, only_shown=lambda *a: None, recent=history,
                 terppilot=Fake(bars=bars.Bars(), run=run, window=page, sent=0, brain=Fake(long=1000), shown=None, clock=[]),
                 host=Fake(addons={"reader" if route == "page" else route: Fake(outcome=text)} if route else {}, noted=lambda *a: None, shown=0))

@@ -1278,7 +1278,7 @@ def folder_of(name):
     f = object.__new__(system.Files); f.places, f.dirs = {}, {}
     with instead((system.os.path, "isdir", lambda p: str(p).casefold() == "d:\\")): return [str(x).upper() for x in f.where(name)]
 check("his D drive, however it is said", lambda: all(folder_of(x) == [str(Path("D:\\"))] for x in ("D:", "D drive", "my D: drive", "drive D", "d:\\")))
-check("  a drive that is not there, and a letter alone, are no folder", lambda: all("do not know a folder" in said(lambda: folder_of(x)) for x in ("E:", "D", "drive")))
+check("  a drive that is not there, and a letter alone, are no folder", lambda: all("couldn't find the folder" in said(lambda: folder_of(x)) for x in ("E:", "D", "drive")))
 
 def local_filenames():
     """A computer search still works with no planner, without sending terms anywhere or reading files."""
@@ -1422,7 +1422,7 @@ check("search my computer stays local and bounded with the planner offline", loc
 def again(title, name="Taxes", program="explorer.exe", app=None):
     """He opens what is open already. Windows brings its window up again, and there is no new one."""
     s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], lambda h, pid=None: front.append(h) or True; "." in name or (HOME / name).mkdir(exist_ok=True)
-    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
+    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (system.u, "GetForegroundWindow", lambda: front[-1] if front else 0), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
 check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
 check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])
 check("  a document too, with or without its ending", lambda: all(again(t, "report.docx", "WINWORD.EXE") == (None, [7]) for t in ("report.docx - Word", "report - Word", "*report \u2013 Word")))

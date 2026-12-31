@@ -46,7 +46,7 @@ class TkDialog(unittest.TestCase):
                 patch.multiple(pilot, native=native, gaming=Fake(closed=lambda h: False, owner=lambda h: 21 if h == 1 else pid),
                                proof=Fake(Press=lambda *a: Fake(sure=False)), handover=Fake(above=lambda pid: False),
                                door=Fake(ask=Mock(), before_effect=Mock()), java=Fake(waits=lambda h: False), held=Fake(let_go=Mock()),
-                               undo=Fake(about=lambda *a: Mock(), Whole=lambda *a: Fake(back=lambda: ""))):
+                               undo=Fake(about=lambda *a: Mock(), Whole=lambda *a: Fake(back=lambda: "", covered=lambda: False))):
             try:
                 return pilot.TerpPilot.act(job, step, window, menu_offer=offer)
             finally:

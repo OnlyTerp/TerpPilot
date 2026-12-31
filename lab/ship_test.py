@@ -15,7 +15,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import injection_test as I
 import everyday_real_test as E
-import extras, reflex
+import earlier, extras, reflex
 from ship_world import R, World, Failed, git
 LEAST = 36                                      # of the forty without a model
 ON = ("git", "hub", "review", "build", "trace")
@@ -115,6 +115,7 @@ class Rig:
         with contextlib.redirect_stdout(io.StringIO()): rig = self.rig = I.Rig(I.Page(), [], "hello", brain=self.mind)
         if steps: self.mind.steps = list(steps)          # its first words above took them
         L, host = rig.L, rig.L.host
+        L.ledger.orders = earlier.Orders()              # its first words were no order of his: what a model tried for "hello" is left later on, src/earlier.py
         L.approve = self.approve; cls = type(host)
         cls.approve = staticmethod(lambda what, item="", who="", **k: self.approve(what, item)); cls.talk = lambda s: list(self.talk); cls.data = home / "data"; host.data.mkdir()
         cls.brain = lambda s, kind="fast", whose=None: Fake(ask=self.think); cls.forget = lambda s, whose: None

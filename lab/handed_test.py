@@ -37,7 +37,7 @@ class Part:
 def job(does, *answers, careful=False):
     """One request: (how it ended, what the part was handed, what the model was asked)."""
     part, brain = Part(does), Brain(careful, *answers); L = pilot.TerpPilot(Fake(), brain, lambda *a: False)
-    L.host = Fake(addons=dict(thing=part), owner=lambda do: part if do == "thing" else None, title=lambda name: 'The part "Thing"', log=lambda *a, **k: None)
+    L.host = Fake(addons=dict(thing=part), quick=lambda *a: None, owner=lambda do: part if do == "thing" else None, title=lambda name: 'The part "Thing"', log=lambda *a, **k: None)
     L.services = dict(pc=lambda step, w: part.had.append(dict(step)))
     return L.run("do the thing twice, then mute it", None, 5, Fake(describe=lambda w: "", windows=lambda: [], current=lambda: None, talking=bool)), part.had, brain.asked
 

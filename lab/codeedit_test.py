@@ -190,18 +190,6 @@ class Before(unittest.TestCase):
         self.assertFalse(codepatch.LEANS.search("Change the maximum number of items to 25"))
 
 
-class Before(unittest.TestCase):
-    def test_what_the_reader_found_is_known(self):
-        import time
-        me = Box(said_before=("user: why is this red?",), host=Box(addons=dict(reader=Box(answered=(time.monotonic(), "The word return is misspelled on line 5.")))))
-        self.assertEqual(codewindow.before(me), ["user: why is this red?", "assistant: The word return is misspelled on line 5."])
-        me.host.addons["reader"].answered = time.monotonic() - 900, "Something from long ago."
-        self.assertEqual(codewindow.before(me), ["user: why is this red?"])
-        for goal in ("fix it", "do that", "yes please", "go ahead", "correct the error"):
-            self.assertTrue(codepatch.LEANS.search(goal), goal)
-        self.assertFalse(codepatch.LEANS.search("Change the maximum number of items to 25"))
-
-
 class Step(unittest.TestCase):
     """The planner's openfile step, with an order that holds more than this one change."""
     BOTH = "Change the fee to 8 and add bread to my shopping list"

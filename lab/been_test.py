@@ -300,7 +300,7 @@ def run(goal, steps, say, quick=0, slow=False):
         asked.append(text); return dict(final="", text="")
     brain = NS(long=10 ** 9, name="b", drop=lambda: True, gone=lambda: False, ask=ask)
     win = NS(at=dict(window_id=1), read=lambda: None, rows={1: dict(id=1, role="Button", label="Like"), 2: dict(id=2, role="Hyperlink", label="Next")}, text="The town of Rivertown, 48,210 people, lies in the county of Marlow." if "live there" in goal else "", body=[1] * 40, describe=lambda: "A window.", title="A page", app="chrome.exe", url=A)
-    M = pilot.TerpPilot(NS(call=lambda *a, **k: dict(ok=True, data={}, image=None)), brain, lambda *a: False); M.host = NS(owner=lambda do: None, quick=lambda *a: None); M.pointed = lambda g: ""; left = [quick]
+    M = pilot.TerpPilot(NS(call=lambda *a, **k: dict(ok=True, data={}, image=None)), brain, lambda *a: False); M.host = NS(addons={}, owner=lambda do: None, quick=lambda *a: None); M.pointed = lambda g: ""; left = [quick]
     def reflex(piece, start, desktop):
         if not left[0]: return None
         left[0] -= 1; M.steps.append(dict(do="go", ms=1)); return dict(status="done", quick=True, say="")

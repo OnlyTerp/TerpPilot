@@ -1052,9 +1052,10 @@ class Voice(Ground):
     def test_without_the_connection_the_window_is_worked(self):
         """Most people have not set it up. What they ask for is not refused then, and nothing was pressed or asked yet."""
         self.host.addons["servers"].all = {}
-        for said in ("how big is this", "anchor these", "make this bigger", "set transparency to 50 percent", "rename this to Lava", "find Lobby Door"):
+        for said in ("how big is this", "anchor these", "make this bigger", "rename this to Lava", "find Lobby Door"):
             with self.assertRaises(pc.Unmatched, msg=said):
                 self.say(said)
+        self.assertIsNone(self.part.quick("set transparency to 50 percent", self.window))         # left to the brain before it begins, to the same end
         self.assertEqual((self.keys, self.cards, self.run.calls), ([], [], []))
         self.assertNotIn("how big is this", self.part.around())
         with self.assertRaisesRegex(pc.Trouble, "Connect Studio"):

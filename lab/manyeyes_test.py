@@ -184,7 +184,7 @@ class FirstLook(unittest.TestCase):
         sent = []
         self.shops()
         first, = self.job('Compare paper prices in the Beryl, Aster and Clove windows.',
-                          host=SimpleNamespace(push=lambda **m: sent.append(m), quick=lambda *a: None))
+                          host=SimpleNamespace(addons={}, push=lambda **m: sent.append(m), quick=lambda *a: None))
         for n in (1, 2, 3):
             self.assertIn(f'report {n}', first)
         self.assertFalse(self.w[4].reads)
@@ -606,7 +606,7 @@ class FirstLook(unittest.TestCase):
         def seen(goal):
             sent, looks = [], []
             with patch('crewlook.Glance', lambda push, windows, *how: looks.append(windows) or SimpleNamespace(read=lambda n=None: None)):
-                self.job(goal, host=SimpleNamespace(push=lambda **m: sent.append(m), quick=lambda *a: None))
+                self.job(goal, host=SimpleNamespace(addons={}, push=lambda **m: sent.append(m), quick=lambda *a: None))
             return sent, looks
         sent, looks = seen('Compare Clove and Aster.')
         self.assertEqual([m['text'] for m in sent if m['t'] == 'reads'], ['Reading: Clove, Aster'])

@@ -116,7 +116,7 @@ app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=coll
            begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
-Session.asked = (0.0, 0.0)
+Session.asked, Session.PEN = (0.0, 0.0), real_threads.Lock()
 Session.under, Session.usual, Session.wake_result = beside.Beside(), collections.deque(), None
 
 class Channel:
@@ -199,7 +199,7 @@ async def case(kind):
     s.line = NS(shown=False)
     s.alone = True
     s.jobs = Drain()
-    s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
+    s.before = s.room_for_log = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
     s.room = None
     s.address_open = s.address_sent = s.address_doubt = None
     s.looking_at, s.after_the_last = contextlib.nullcontext, noop

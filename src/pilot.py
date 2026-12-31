@@ -5844,6 +5844,8 @@ class TerpPilot:
                 return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
             import codejob
             reasoned = onejob.qualified(goal)
+            if reasoned and self.host and not self.guest and onejob.shortcuts(goal, [goal]) == [goal] and isinstance(entry := self.host.quick(goal, self.window), dict) and entry.get("do") == "event":
+                reasoned = False                # the time belongs to that one entry of his calendar
             if reasoned and (re.search(r"(?i)\b(?:if|unless)\b", goal) and not hisorder.looks(goal) or not (in_code(goal) or not quick and codejob.named(goal))):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open

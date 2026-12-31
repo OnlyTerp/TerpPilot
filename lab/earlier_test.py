@@ -153,6 +153,14 @@ class Rules(unittest.TestCase):
         self.assertFalse(o.left(self.NOTES, None, "Change the deadline back to Friday"))
         self.assertFalse(o.left(dict(self.NOTES, new="Deadline: Sunday"), None, "Now make it Sunday"))
 
+    def test_the_same_words_again_are_a_new_order(self):
+        """Also with other orders in between. "April too" names nothing itself, so said twice it is about two things."""
+        goal, bike = "delete the one about the bike", dict(do="mail", act="delete", subject="The bike, Ana Weber")
+        between = [(x, "done", [dict(do="list", act="add", list="shopping", items=[x])]) for x in ("Add oat milk to the shopping list", "Add rice to the shopping list")]
+        o = self.orders((goal, "done", [bike]), *between)
+        self.assertFalse(o.left(bike, None, goal))
+        self.assertTrue(o.left(bike, None, "Add bread to the shopping list"))
+
     def test_clearing_a_box_is_not_filling_it_again(self):
         goal = "Put Ada into the Name box, then Rome into the City box and 555 into the Phone box"
         boxes = (("City", "Rome", ("Skip the City", "Empty the City", "Leave the City out", "No City please", "Take the City out",

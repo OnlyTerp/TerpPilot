@@ -3654,7 +3654,7 @@ def editor_readback_cannot_approve_its_own_patch():
         return dict(final=next(replies))
     host = Fake(private=lambda: None, brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None,
                 approve=lambda question, detail: cards.append(detail) or "yes")
-    me = Fake(host=host, goal="Make the gap 5 here", more_to_come=lambda *a: False, risk=lambda *a: False)
+    me = Fake(host=host, goal="Make the gap 5 here", more_to_come=lambda *a: False, risk=lambda *a: False, check=lambda: None)
     import codewindow
     editor = object.__new__(codewindow.Editor)
     editor.me, editor.window, editor.path, editor.guard = me, Fake(app="notepad++.exe"), "page.py", lambda: None

@@ -82,6 +82,7 @@ def folder_jobs():
         asked = []
         host = Fake(said="", approve=lambda what, *args, **kw: asked.append(what) or True)
         s = system.System(host, clip=Fake(), sound=Fake(), power=Fake(), display=Fake(), where={"documents": [root]})
+        host.system = s
 
         def choose(mode, count):
             picked = []

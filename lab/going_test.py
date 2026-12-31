@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, native, surf
-import across  # noqa: F401  Bind the planner's Windows imports before replacing native.u.
+import across, pickers  # noqa: F401  Bind the planner's Windows imports before replacing native.u.
 good = []
 
 
@@ -29,7 +29,7 @@ def window(n, *names):
     w.read = lambda: w; return w
 people, letter = window(1, "Kim Adler, Monday", "Kim Osei, Wednesday"), window(2, "A letter")
 desk = Fake(describe=lambda w: "", current=lambda: people, view=lambda n, show=False: shown.append(show) or letter, has=lambda name: False, running=lambda name: None, elsewhere=lambda *a: None, seen={})
-native.u = Fake(IsWindow=lambda h: True, EnumWindows=lambda *a: 1); shown = []
+native.u = Fake(IsWindow=lambda h: True, EnumWindows=lambda *a: 1, GetLastInputInfo=lambda p: 0); shown = []
 
 
 def ready(*answers):

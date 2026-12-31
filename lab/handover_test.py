@@ -206,6 +206,7 @@ def resumed():
              desktop=Fake(known=known), terppilot=Fake(run=run, halted=False, bars=bars.Bars()), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
              push=noop, tell=noop, rests=noop, log=noop, done_quietly=noop, aside=lambda: False, offers=lambda *a: {})
     s.speech_cut, s.voice_app = 0, None
+    s.just_said = s.parted = tuple
     s.chess_revision, s.chess_report = 0, ""
     s.resumed_scope, s.status_visible = None, lambda scope, **k: app.Session.status_visible(s, scope, **k)
     s.planner_talk, s.doubt, s.took_for = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: "", lambda goal: False

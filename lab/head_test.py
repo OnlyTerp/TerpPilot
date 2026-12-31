@@ -456,6 +456,7 @@ check("it knows when the brain is done reading", seen[0] is False and True in se
 
 # the disk hiccups while a line goes into the log. That must not cost him a request, now or later
 class Bad:
+    closed = False
     def __init__(self, n): self.n = n
     def write(self, line): pass
     def flush(self):
@@ -500,7 +501,7 @@ def ended(words, over, read=lambda: None, preview=False):
     s.chess_revision, s.chess_report, s.from_phone, s.latest = 0, "", lambda: False, None
     s.status_visible = lambda scope, **kw: app.Session.status_visible(s, scope, **kw)
     s.planner_talk, s.doubt = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: ""
-    s.think_ahead = lambda: True
+    s.think_ahead, s.just_said, s.parted = lambda: True, tuple, tuple
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.speech_cut += 1; s.epoch = 2; l.halted = True
     t = threading.Timer(.3, hang_up); t.start()

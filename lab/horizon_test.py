@@ -221,7 +221,7 @@ class NoteSources(unittest.TestCase):
         from across import Across
         w = Stage()
         p, d = planner(w, lambda _: [dict(do="ask", say="What else?")])
-        h = p.host = Fake(desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
+        h = p.host = Fake(addons={}, desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
         h.across = Across(h)
         d.shy = lambda hwnd: kind == "private"
         if kind in ("active", "replaced"):
@@ -1517,7 +1517,7 @@ class Turns(unittest.TestCase):
                 d.windows = lambda: [dict(w.at, app_name="Practice.exe", title=w.title, minimized=False)
                                      for w in (source, other)]
                 d.at = lambda info: {7: source, 9: other}[info["window_id"]]
-                p.host = Fake(desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
+                p.host = Fake(addons={}, desktop=d, terppilot=p, quick=lambda *a: None, owner=lambda do: None)
                 p.host.across = Across(p.host)
                 p.host.across.more = lambda *a, **kw: ""  # No native table lookup on synthetic windows.
                 with patch.object(pilot, "time", PageClock()):
@@ -5520,7 +5520,7 @@ class WindowEdits(unittest.TestCase):
                     windows = {1: selected} if start is other else {2: other}
                     beside = lambda *_: ("Window 1 is the editor. Window 2 is the other editor.\n" +
                                          next(iter(windows.values())).describe(), windows)
-                    p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                    p.host = Fake(addons={}, quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 result = p.run(goal, start, pilot.LOCAL_TURNS, d)
                 allowed = mode in ("literal", "unique")
                 self.assertEqual(other.did, ["Draft Ada"] if mode == "duplicate" else [])
@@ -5571,7 +5571,7 @@ class WindowEdits(unittest.TestCase):
                 p, d = planner(one, plan)
                 d.known = {7: one, 9: two}.get
                 beside = lambda *args: ("Window 1 is Summary. Window 2 is Notes.\n" + two.describe(), windows)
-                p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                p.host = Fake(addons={}, quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 r = p.run("Append Ada once to Summary and twice to Notes.", one, pilot.LOCAL_TURNS, d)
                 self.assertEqual(one.did, ["Draft Ada"])
                 self.assertEqual(two.did, ["Draft Ada", "Draft Ada Ada"])
@@ -5613,7 +5613,7 @@ class WindowEdits(unittest.TestCase):
                 windows = {1: source, 2: editor}
                 desktop.known = {w.at["window_id"]: w for w in windows.values()}.get
                 beside = lambda *args: ("Window 1 is the transcript. Window 2 is the editor.\n" + editor.describe(), windows)
-                p.host = Fake(quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
+                p.host = Fake(addons={}, quick=lambda *a: None, owner=lambda do: None, across=Fake(beside=beside, more=lambda *a, **kw: ""))
                 with patch.object(horizon, "PATIENCE", 4), patch.object(horizon, "MOST", 7):
                     r = p.run("Append each transcript line to Caption in the editor.", source, pilot.LOCAL_TURNS, desktop)
                 self.assertFalse(source.did)

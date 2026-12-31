@@ -66,7 +66,8 @@ class ItsOwnWindow(unittest.TestCase):
         path = str(Path(SCRATCH) / "notes.txt")
         with patch.object(system.os, "startfile", lambda p: began.__setitem__(0, time.perf_counter())), patch.object(system, "starts", lambda p: False), patch.object(system, "until", quick), \
                 patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""), \
-                patch.object(native, "kind", lambda h: ""), patch.object(system.Opening, "launched", lambda self, pid: False):
+                patch.object(native, "kind", lambda h: ""), patch.object(system.Opening, "launched", lambda self, pid: False), \
+                patch.object(system.u, "GetForegroundWindow", lambda: front[-1] if front else 0):
             return s.open(path), front
 
     def test_not_what_comes_up_meanwhile(self):
@@ -101,8 +102,11 @@ class ItsOwnWindow(unittest.TestCase):
         self.assertEqual(twice, [])
 
     def test_a_window_that_names_no_file(self):
-        self.assertEqual(self.opened((.01, [(9, 3, "viewer.exe", "Viewer")])), (None, [9]))
-        self.assertEqual(self.opened((.01, [(9, 3, "OpenWith.exe", "How do you want to open this file?")])), (None, [9]))
+        """Nothing shows that it has this file: it is not claimed, and that window is not pulled in front of his."""
+        for row in ((9, 3, "viewer.exe", "Viewer"), (9, 3, "OpenWith.exe", "How do you want to open this file?")):
+            said, front = self.opened((.01, [row]))
+            self.assertEqual((said.status, front), ("unsure", []))
+            self.assertIn("Do not open it again", said)
 
 
 if __name__ == "__main__":
