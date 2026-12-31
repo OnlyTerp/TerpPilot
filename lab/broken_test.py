@@ -82,7 +82,7 @@ def case(s, name, way):
     try:
         h = host.Host(s); t = time.time(); r = within(6, h.load, [name, good]); ok("the others are loaded", r, r is h and isinstance(h.addons.get(good), Practice)); s.host = s.terppilot.host = h; p = h.addons.get(good); s.epoch += 1
         if not p: return wrong
-        r = within(9, ask, s, "hello"); ok("he gets an answer", r, r == ("answer", "Fine.")); ok("the planner hears of the other part", Planner.asked[-1][-300:], "The practice part is here." in Planner.asked[-1] or Planner.asked[-1].endswith("The window is as described before.") and any("The practice part is here." in x for x in Planner.asked))          # what stands there unchanged is not told twice to the same brain
+        r = within(9, ask, s, "hello"); ok("he gets an answer", r, r == ("answer", "Fine.")); ok("the planner hears of the other part", Planner.asked[-1][-300:], "The practice part is here." in Planner.asked[-1] or Planner.asked[-1].endswith("The window is as described before.") and "The practice part is here." in next((x for x in reversed(Planner.asked) if "is as described before." not in x), ""))          # what stands there unchanged is not told twice to the same brain, but the last time that it was told, this was in it
 
         r = within(6, h.prompt); ok("the rules can be put together", r, "For practice." in str(r))
         r = within(6, ask, s, "practice word"); ok("another part works", r, r == ("done", "Practised."))
