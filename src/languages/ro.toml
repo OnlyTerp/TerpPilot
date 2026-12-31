@@ -823,6 +823,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Nothing leaves this PC" = "Nimic nu pleacă de pe acest PC"
 "Make a small game in a new folder and start it in your browser" = "Să pun un joc mic într-un dosar nou și să-l pornesc în browser"
 "It is ready-made. Nothing leaves this PC." = "Este deja gata făcut. Nimic nu pleacă de pe acest PC."
+"Play {} on W in {}" = "Redă {} cu W în {}"
 "Discard unsaved changes and restore the version on disk" = "Renunțarea la modificările nesalvate și revenirea la versiunea de pe disc"
 "Create {} beside {}" = "Crearea {} lângă {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Compararea pornirii în editor și după export într-o copie temporară: {} pentru {}"
@@ -1195,6 +1196,8 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Take a step out of {}" = "Scoaterea unui pas din {}"
 
 [ro.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copierea scenei salvate, cu aceleași resurse externe, și deschiderea copiei"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Aceasta rulează codul jocului tău în numele tău, cu un profil de joc separat. Continuă doar dacă ai încredere în acest proiect"
 "For repairs, read the named script and Workspace child names locally" = "Pentru reparații, citirea locală a scriptului numit și a numelor din Workspace"

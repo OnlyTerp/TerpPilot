@@ -718,6 +718,7 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Nothing leaves this PC" = "Mitään ei lähde tältä koneelta"
 "Make a small game in a new folder and start it in your browser" = "Laittaa pieni peli uuteen kansioon ja käynnistää se selaimessa"
 "It is ready-made. Nothing leaves this PC." = "Se on valmis. Mitään ei lähde tältä koneelta."
+"Play {} on W in {}" = "Toista {} W-näppäimellä kohtauksessa {}"
 "Discard unsaved changes and restore the version on disk" = "Hylkää tallentamattomat muutokset ja palauta levyllä oleva versio"
 "Create {} beside {}" = "Luo {} kohteen {} viereen"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Vertaa käynnistystä editorissa ja viennin jälkeen väliaikaisessa kopiossa: {}, alusta {}"
@@ -1090,6 +1091,8 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Take a step out of {}" = "Poistaisin yhden vaiheen: {}"
 
 [fi.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Tallenna tämä syöteskripti projektiin ja liitä se vain uuteen malliin:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Tallenna tämä syöteskripti projektiin ja liitä se vain uuteen malliin"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopioi tallennettu kohtaus samoilla ulkoisilla resursseilla ja avaa kopio"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Tämä suorittaa pelisi koodin sinun oikeuksillasi, erillisellä peliprofiililla. Jatka vain, jos luotat tähän projektiin"
 "For repairs, read the named script and Workspace child names locally" = "Korjauksia varten lue mainittu skripti ja Workspacen nimet paikallisesti"

@@ -272,7 +272,7 @@ def progress():
 def sees():
     s = made(); d = s.desk; s.push(t="working", text="his"); s.push(t="step", text="Opened his bank", ok=True); s.errand("open his diary"); check("what he does himself is not told", not s.got, s.got)
     t, out = begin(d.ask, "send this to Ada", "Pixel"); until(lambda: s.pending); of = s.pending["card"]["of"]; kinds = [m["t"] for m in s.got]
-    check("the card and the question say which phone asked", s.pending["card"].get("by") == "Asked from the phone Pixel." and s.pending["question"].startswith("This comes from your phone. "), (s.pending["card"], s.pending["question"]))
+    check("the card and the question say which phone asked", s.pending["card"].get("by") == "Asked from the phone Pixel.\nI can't take this back." and s.pending["question"].startswith("This comes from your phone. "), (s.pending["card"], s.pending["question"]))
     check("its own request, its steps and its question are", kinds == ["working", "step", "hold"] and s.got[0]["text"] == "send this to Ada" and s.got[1]["text"] == "Opened Mail" and s.got[2]["of"] == of, s.got)
     check("without a secret, and without what only the card shows", "hunter2" not in json.dumps(s.got) and set(s.got[2]) == {"t", "what", "item", "of"}, s.got[2])
     s.push(t="hold", what="Run this", item="x", of="another", who="Codex"); check("somebody else's question is not its own", len(s.got) == 3, s.got[3:])
@@ -296,7 +296,7 @@ def named():
     """A question of his own does not say so, and a step of a routine that a phone started does."""
     s = made(); t, out = begin(s.errand, "send this to Ada"); until(lambda: s.pending); own = s.pending; s.answer(False, "click", own); t.join(3)
     t, out = begin(lambda: s.errand("send this to Ada", phone="Pixel")); until(lambda: s.pending and s.pending is not own); got = s.pending; s.answer(False, "click", got); t.join(3)
-    check("his own question names no phone", "by" not in own["card"] and "phone" not in own["question"], own["question"]); check("one that came of a phone does", "Pixel" in got["card"].get("by", ""), got["card"])
+    check("his own question names no phone", own["card"].get("by") == "I can't take this back." and "phone" not in own["question"], own["question"]); check("one that came of a phone does", "Pixel" in got["card"].get("by", ""), got["card"])
 
 
 def looks():

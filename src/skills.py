@@ -483,7 +483,7 @@ class Sheet(str):
 
 class Skills:
     PAGE = {"skills"}                           # its part of the settings page
-    DO, PROMPT = {"skill"}, """{"do":"skill","name":"..."}   opens a skill of his, when you are told below that he has one"""
+    DO, PROMPT = {"skill"}, """{"do":"skill","name":"..."}   opens a skill of his that you are told of below"""
     PROOF = "the list of skills is kept that way"
 
     def __init__(self, host):

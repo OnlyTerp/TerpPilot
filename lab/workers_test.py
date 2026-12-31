@@ -237,7 +237,7 @@ def gate():
     host.said, host.yes = "have an agent look into it", True; t = Pretend(host); old, still_, late, told = (begun(t, name=x, ask=f"look into {x}") for x in ("bakery", "ferry times", "knee clinics", "bus times")); ago = time.time() - 3600
     old.do_finish("It opens at seven."); late.do_finish("There are three of them."); old.heard, old.log.at, old.ended, still_.heard, told.heard = ago, ago, ago + 60, ago, ago; told.tell("and is the lift broken"); [x.save() for x in (old, still_, late)]
     import privacy; from types import SimpleNamespace as Plain; p = privacy.Privacy.__new__(privacy.Privacy); p.fresh = lambda s: None           # what "forget the last ten minutes" calls, with nothing else in it
-    p.host = Plain(data=host.data, addons=dict(workers=t), s=Plain(file=None, notes=Plain(new={}), outside=Plain(now=True), terppilot=Plain(past=Plain(lock=threading.Lock(), done=[]))))
+    p.host = Plain(data=host.data, addons=dict(workers=t), s=Plain(file=None, notes=Plain(new={}), outside=Plain(now=True), terppilot=Plain(pages_read={}, past=Plain(lock=threading.Lock(), done=[], clear=lambda since: None))))
     cleared = []
     p.host.s.forget_chess = cleared.append
     damaged = W.WORK / ".jobs/7.json"; damaged.write_text("[1]", "utf-8")

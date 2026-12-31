@@ -81,6 +81,13 @@ class MailFiles(unittest.TestCase):
             step['attach'] = files
         return self.web.serve(step, self.page)
 
+    def test_the_file_for_one_person_is_not_missing_in_the_mail_to_another(self):
+        order = "The price list Petra wants, take the old one and save it as list.odt, then send it to her. Tomasz wants lunch, just write him a reply."
+        for who, want in ((("Tomasz Nowak", "t@x.example"), False), (("Petra Lang", "p@x.example"), True)):
+            self.assertIs(mailfiles.requested(mailfiles.meant(order, [who])), want)
+        self.assertTrue(mailfiles.requested(mailfiles.meant("Write to Anna. Attach the Invoice.pdf.", [("Anna", "a@x.example")])))
+        self.assertTrue(mailfiles.requested(mailfiles.meant("Send a.pdf to Anna and b.pdf to Bob.", [("Bob", "b@x.example")])))
+
     def test_send_controls_never_drop_requested_files(self):
         for client in ('thunderbird.exe', 'outlook.exe', 'olk.exe', 'chrome.exe'):
             for press in (dict(do='click'), dict(do='key', keys='ctrl+enter'), dict(do='key', keys='alt+s'),

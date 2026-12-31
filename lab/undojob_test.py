@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, ROOT)
 import filework
@@ -126,8 +127,8 @@ class Jobs(unittest.TestCase):
     def test_decline_leaves_earlier_changes_for_later(self):
         a, b = self.make('a.txt'), self.make('b.txt')
         b.write_bytes(b'his')
-        self.approve = lambda *args: False
-        ok, said = self.say('undo that')
+        with patch.object(self, 'approve', lambda *args: False):
+            ok, said = self.say('undo that')
         self.assertFalse(ok)
         self.assertIn('b.txt', said)
         self.assertTrue(a.exists())
@@ -142,7 +143,6 @@ class Jobs(unittest.TestCase):
         self.assertEqual((b / 'own.txt').read_bytes(), b'his')
 
     def test_private_step_leaves_no_contents_or_way_back_after_restart(self):
-        from unittest.mock import patch
         self.past.attach(self)
         with patch('sent.BOOK.here', return_value=True):
             a = self.make('private.txt')
