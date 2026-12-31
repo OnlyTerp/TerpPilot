@@ -1402,15 +1402,42 @@ def presentation(h):
 
 
 # ---- finding the program behind a window --------------------------------------
+HEARD, ASKING = set(), []         # the LibreOffice windows that have answered, and the one question that is still open
+
+
+def soffice(h):
+    """LibreOffice, for the thread that asks. While it shows "Document Recovery" or is still starting, Windows would wait a minute for it, so the first question for a window is asked aside."""
+    def ask():
+        try:
+            pythoncom.CoInitialize()
+            made().createInstance("com.sun.star.frame.Desktop").Frames.getCount()
+            HEARD.add(h)
+        except (pythoncom.com_error, AttributeError):
+            pass                                # an older one, or it runs with other rights
+
+    def made():
+        return late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+    if h not in HEARD:
+        if not (ASKING and ASKING[0].is_alive()):
+            ASKING[:] = [threading.Thread(target=ask, daemon=True)]
+            ASKING[0].start()
+            ASKING[0].join(1.5)
+        if h not in HEARD:
+            raise LookupError("LibreOffice does not answer yet")
+    return made()
+
+
 def libre(line, h):
     """The document in this LibreOffice window. Its other windows, such as the start page, have none."""
     for again in (False, True):
         try:
             if line.made is None:
-                line.made = late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+                line.made = soffice(h)
             desk = line.made.createInstance("com.sun.star.frame.Desktop")
             first, every = desk.getCurrentComponent(), desk.getComponents().createEnumeration()
             break
+        except LookupError:
+            return None
         except pythoncom.com_error:                 # it was closed and started again since
             line.made = None
             if again:
