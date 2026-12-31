@@ -1,0 +1,18 @@
+; Made by TerpPilot. Open this file in Godot 4 to change the game.
+config_version=5
+
+[application]
+
+config/name="Star catcher"
+run/main_scene="res://main.tscn"
+
+[display]
+
+window/size/viewport_width=860
+window/size/viewport_height=560
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

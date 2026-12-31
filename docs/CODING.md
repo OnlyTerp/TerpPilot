@@ -58,7 +58,7 @@ Twelve add-ons for people who write code. All are off until you switch them on. 
 
 ## Start a project
 
-With Codex installed, or [OMP connected](TEAM.md#omp), try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+Without a coding agent TerpPilot writes one small page or browser game itself, with the model you connected: “Make me a landing page for my taco truck.” A coding agent is better at bigger things. With Codex installed, or [OMP connected](TEAM.md#omp), try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
 
 **Checked while it is built.** The same yes lets TerpPilot open the finished page in a browser of its own, without your sign-ins, press the one button or key you described, and look at the result. It reaches only that page on this PC. If something is broken, it tells you and sends what it saw to the same chat, at most twice; the third look is the last. This covers one chat until you close TerpPilot, say “stop” or write there yourself. It installs, pushes and publishes nothing, and answers no question of the agent. Say “just build” with your request to leave it out, and “check it yourself” to add it later.
 

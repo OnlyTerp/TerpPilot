@@ -7780,8 +7780,17 @@ class Server:
     def shortcuts(self, pressed):
         self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
                          write=hotkey(lambda: pressed("write"), "K", "H", server=self, setting="typekey"))
-        self.keys.update(agents=hotkey(lambda: pressed("agents"), "A", "B", server=self), agentsin=hotkey(lambda: pressed("agentsin"), "A", "B", server=self, shift=True))
+        self.keys.update(agents=hotkey(lambda: pressed("agents"), "A", "B", server=self, extra="agents"), agentsin=hotkey(lambda: pressed("agentsin"), "A", "B", server=self, shift=True, extra="agentsin"))
         activity.ours = self.our_key
+
+    def make_way(self, keys):
+        """A key that he chooses for himself comes before the two of the board, which he never chose: they take their other letter, or none."""
+        for field, how in (("agents", 3), ("agentsin", 7)):
+            if keys and keys[0] == how and field in self.rekey and dictate.combo(self.keys.get(field, "")) == keys:
+                letter = next((x for x in "AB" if ord(x) != keys[1] and self.rekey[field](x)), "")
+                if not letter:
+                    self.rekey[field]("")
+                self.keys[field] = "Ctrl + Alt + " + "Shift + " * (how == 7) + letter if letter else ""
 
     def our_key(self, keys):
         """Does he call, talk, type or answer with it? Then it is no work in the window in front, see activity.py."""
@@ -7857,7 +7866,7 @@ class Server:
             elif self.keys_busy():
                 self.nextkeys[setting] = letter
                 self.push(t="note", text="The key will change when you are done")
-            elif self.rekey[setting](letter):
+            elif self.make_way((3, ord(letter))) or self.rekey[setting](letter):
                 self.keys[field] = "Ctrl + Alt + " + letter
                 new[setting] = letter
                 access.beside.write = self.keys["write"]
@@ -7869,7 +7878,7 @@ class Server:
             keys = dictate.combo(name)
             if dictate.altgr(keys):
                 self.push(t="note", text=f"{name} could interfere with AltGr on one of your keyboards. Pick another key")
-            elif not keys or not self.hold_allowed(keys) or self.holds and dictate.combo(self.holds.change(name)) != keys:
+            elif not keys or not self.hold_allowed(keys) or self.make_way(keys) or self.holds and dictate.combo(self.holds.change(name)) != keys:
                 self.push(t="note", text="That dictation key is unavailable. Pick another key")
             else:
                 new["hold"] = self.holds.name if self.holds else name
@@ -7892,7 +7901,7 @@ class Server:
             except atlogin.No as e:
                 del new["startup"]
                 self.push(t="note", text=str(e))
-        if new.get("press", self.settings["press"]) != self.settings["press"] and not access.free(new["press"]):
+        if new.get("press", self.settings["press"]) != self.settings["press"] and (self.make_way(dictate.combo(new["press"])) or not access.free(new["press"])):
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
         if "language" in new:
             new.setdefault("coming", "")        # what he chooses now counts: the next start does not go back to the one that was on its way
@@ -8510,6 +8519,9 @@ class Server:
                         await asyncio.sleep(.01)
                     with contextlib.suppress(ConnectionError, RuntimeError):
                         await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
+            elif d["t"] == "bar at":
+                if role == "shell" and self.session:
+                    door.ask(self.session.host, "agents", "bar_at", d)
             elif d["t"] == "draw empty":        # nothing left on that screen, so its window goes away
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
@@ -8733,6 +8745,7 @@ class Server:
                 self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
             if not p and self.signing.get(who) is mine:
                 self.signing[who] = 0           # "try again" counts at once
+            page = accounts.forward(who)
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and current() and time.time() < mine + 600:
                 code = over()                   # before it is asked: what it wrote down last counts
@@ -8763,6 +8776,7 @@ class Server:
                         self.push(t="note", text=message)   # there is no startup card to show under[] now
                     return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
+                    page()
                     # If startup just failed, this window now has to notice the sign-in.
                     if self.closed.wait(.2) or over() is not None or preparing and not starting():
                         break
@@ -9055,9 +9069,10 @@ def taken(data):
 SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
 
 
-def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting="", shift=False):
+def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting="", shift=False, extra=""):
     """A key that works from anywhere: the first free one that doesn't type with AltGr. Returns its name, or nothing when none is safe and free.
-    talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
+    talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped.
+    extra: a key of ours that he never chose. It leaves the letters he saved for the others alone, and gives way when he chooses its own."""
     result, requests = queue.Queue(), dictate.KeyChanges()
 
     def change(letter):
@@ -9069,7 +9084,9 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, set
         def take(letter, number):
             if writes(letter):
                 return False
-            if server and (3, ord(letter)) in (dictate.combo(server.settings["press"]), dictate.combo(server.settings["hold"])):
+            if server and (7 if shift else 3, ord(letter)) in (dictate.combo(server.settings["press"]), dictate.combo(server.settings["hold"])):
+                return False
+            if extra and not shift and letter in (server.settings["callkey"], server.settings["typekey"]):
                 return False
             return u.RegisterHotKey(None, number, 0x4007 if shift else 0x4003, ord(letter))
         first = server.settings[setting] if server and setting else ""
@@ -9080,7 +9097,11 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, set
         result.put("Ctrl + Alt + " + "Shift + " * shift + current if current else "")
         def switch(letter):
             nonlocal current, number
-            if current != letter and take(letter, 3 - number):     # only give the old one back once we have the new one
+            if not letter:
+                if current:
+                    u.UnregisterHotKey(None, number)
+                current = ""
+            elif current != letter and take(letter, 3 - number):     # only give the old one back once we have the new one
                 if current:
                     u.UnregisterHotKey(None, number)
                 number, current = 3 - number, letter
@@ -9098,8 +9119,8 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, set
                 talk(False, time.perf_counter() - since > .3)
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()
-    if server and setting:
-        server.rekey[setting] = change
+    if server and (setting or extra):
+        server.rekey[setting or extra] = change
     return result.get(timeout=5)
 
 
