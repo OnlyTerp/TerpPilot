@@ -237,7 +237,7 @@ def by_hand():
     digits.u = types.SimpleNamespace(WindowFromPoint=lambda p: 0)         # whatever really lies at that place of the screen
     digits.frame = digits.native.inside = lambda h: (0, 0, 800, 600); digits.Digits.sight = lambda me, s, first=False: (setattr(s, "sight", paper), setattr(s, "frame", digits.frame(s.hwnd)), paper)[2]; digits.Digits.watch = lambda me, s: None; digits.Shown.spots = lambda s: []
     strokes.pages.tabs = lambda h: []; strokes.pages.box_of = lambda el: el.at; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False, lost=lambda: False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None; strokes.picture = lambda h: (strokes.np.zeros((600, 800, 3), strokes.np.uint8), (0, 0))
-    real = strokes.Strokes.find; S.find = lambda window, v: ((.8 * float(v[0]), .6 * float(v[1])), None) if isinstance(v, list) else real(S, window, v)          # there is no window whose corners could be asked for
+    real = strokes.Strokes.find; S.find = lambda window, v, drawn=False: ((.8 * float(v[0]), .6 * float(v[1])), None) if isinstance(v, list) else real(S, window, v, drawn)          # there is no window whose corners could be asked for
     def go(text, answer=True):
         yes[0] = answer; asked.clear(); did.clear(); L.told = []; L.halted = False; step = d.quick(text, paper)
         try: L.serve(step, paper); return "; ".join(L.told) or d.outcome
