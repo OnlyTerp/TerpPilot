@@ -724,6 +724,7 @@ class Reader:
             text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
         self.respond(got, ask, about, text, window, turn)
 
+    answered = 0, ""            # the last answer from a page or a file, and when: "fix it" is about what it found
     paged = None, 0             # the request for which a calendar was read, and how often it was not there
 
     @staticmethod
@@ -864,6 +865,7 @@ class Reader:
     def tell(self, text, spoken=""):
         """The whole answer. What is not said yet follows when the voice is done with the first sentence."""
         self.outcome, rest = text, text.removeprefix(spoken).strip()
+        self.answered = time.monotonic(), text
         if not spoken or self.host.s.mode:          # quiet: all of it stands in the bar
             self.say(text)
         elif rest:

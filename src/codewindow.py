@@ -114,6 +114,15 @@ def change(me, editor, *, discard=False):
     return result
 
 
+def before(me):
+    """What was said until now, and what the last page or file was found to say: that answer is spoken by the reader itself and stands in no talk."""
+    said = [str(x)[:1500] for x in getattr(me, 'said_before', ())[-5:]]
+    at, found = getattr((getattr(me.host, 'addons', None) or {}).get('reader'), 'answered', (0, ''))
+    if found and time.monotonic() - at < 180 and not any(found[:300] in x for x in said):
+        said.append(f'assistant: {found[:1500]}')
+    return said
+
+
 def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).digest()
 
@@ -342,8 +351,8 @@ class Editor:
                 rows, at = text.split('\n'), file.line if file.whole and file.line else 0
                 near = '\n'.join(rows[max(0, at - 40):at + 40]) if at else file.shown if len(file.shown) < 12000 else ''
                 part = dict(part=codepatch.passages(text, me.goal, near), near=near)
-            if codepatch.LEANS.search(me.goal) and (said := me.host.talk()[-5:]):
-                cursor.update(said_before=[x[:1500] for x in said], line=file.line)
+            if codepatch.LEANS.search(me.goal) and (said := before(me)):
+                cursor.update(said_before=said, line=file.line)
             edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **part, **cursor)
             if not edit:
                 return None

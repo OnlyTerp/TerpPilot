@@ -62,7 +62,7 @@ def script(goal):
 
 
 # "Fix it", "correct that": what it is was said before
-LEANS = re.compile(r"(?i)\b(?:it|that|this|them|these|those|the (?:error|problem|bug|mistake|line)|do so|das|den fehler|es|eso|esto|lo)\b|(?:l[oa]s?)\b$")
+LEANS = re.compile(r"(?i)^\W*(?:\w+\W+){0,2}\w+\W*$|\b(?:it|that|this|them|these|those|the (?:error|problem|bug|mistake|line)|do so|das|den fehler|es|eso|esto|lo)\b|(?:l[oa]s?)\b$")
 
 
 PROMPT = """First decide whether the user clearly orders a change to the text of THIS open file now.
