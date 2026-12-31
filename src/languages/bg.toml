@@ -903,6 +903,7 @@ blank = "празно място"
 "I could not see whether the step before that worked" = "Не се вижда дали предишната стъпка е успяла"
 
 [bg.cards]
+"Write this page and open it in your browser" = "Създаване на тази страница и отварянето ѝ в браузъра ти"
 "The page and your words go to {}" = "Страницата и думите ти отиват при {}"
 "Nothing leaves this PC" = "Нищо не напуска този компютър"
 "Make a small game in a new folder and start it in your browser" = "Слагане на малка игра в нова папка и пускането ѝ в браузъра"
@@ -1280,6 +1281,7 @@ blank = "празно място"
 "Take a step out of {}" = "Махане на стъпка от {}"
 
 [bg.about]
+"I could not read all receivers. {}" = "Не успях да прочета всички получатели. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Запазване на този входен скрипт в проекта и свързване само с новия модел:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Запазване на този входен скрипт в проекта и свързване само с новия модел"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Копиране на записаната сцена със същите външни ресурси и отваряне на копието"

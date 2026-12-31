@@ -690,6 +690,7 @@ blank = "lucka"
 "I could not see whether the step before that worked" = "Jag kunde inte se om steget innan lyckades"
 
 [sv.cards]
+"Write this page and open it in your browser" = "Skriva den här sidan och öppna den i din webbläsare"
 "The page and your words go to {}" = "Sidan och dina ord går till {}"
 "Nothing leaves this PC" = "Inget lämnar den här datorn"
 "Make a small game in a new folder and start it in your browser" = "Lägga ett litet spel i en ny mapp och starta det i webbläsaren"
@@ -1067,6 +1068,7 @@ blank = "lucka"
 "Take a step out of {}" = "Ta bort ett steg ur {}"
 
 [sv.about]
+"I could not read all receivers. {}" = "Jag kunde inte läsa alla mottagare. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Spara det här inmatningsskriptet i projektet och fäst det bara på den nya modellen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Spara det här inmatningsskriptet i projektet och fäst det bara på den nya modellen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopiera den sparade scenen med samma externa resurser och öppna kopian"
