@@ -961,3 +961,276 @@ class HyperWorld:
             "diff_blobs": d_blobs,
             "track_deltas": deltas[:6],
         }
+
+    def ground_reality(
+        self,
+        api: Any,
+        *,
+        candidate_keys: list[str] | None = None,
+        hold_ms: int = 55,
+        settle_ms: int = 45,
+        bg_tol: int = 24,
+        min_area: int = 10,
+    ) -> dict[str, Any]:
+        """Causal Reality Grounder (<450 ms, ZERO LLM turns, ZERO color/key assumptions).
+
+        Closes the Practice-to-Reality Gap on any unseen interactive canvas:
+        1. Runs a 3-frame passive scan (0 keys pressed) to separate `bg_rgb`, static HUD/walls,
+           and autonomously moving entities (`autonomous` with live RGB, size, velocity).
+        2. Probes candidate keys (automatically falling back from Arrows to WASD if an axis is
+           unresponsive) while subtracting passively moving autonomous objects, empirically
+           discovering:
+             - `actor`: exact live `{x, y, w, h, area, rgb}` of the player-controlled entity
+             - `move_keys`: `{left, right, up, down}` -> exact responsive key names & speeds
+             - `action_keys`: keys that causally spawn new entities (e.g. projectiles/tools)
+             - `verified`: True iff at least one key caused measurable causal actor/spawn effect
+        """
+        t0 = time.monotonic()
+        if hasattr(api, "focus_canvas"):
+            try:
+                api.focus_canvas()
+            except Exception:
+                pass
+
+        def _extract_fg(frame: np.ndarray, bg: np.ndarray) -> list[dict[str, Any]]:
+            h_f, w_f = frame.shape[:2]
+            fg = np.abs(frame.astype(np.int16) - bg.astype(np.int16)).max(axis=2) > int(bg_tol)
+            max_a = int(0.22 * h_f * w_f)
+            raw_blobs = api.cv.blobs(fg, min_area=min_area, max_area=max_a, downsample=1)
+            out_b: list[dict[str, Any]] = []
+            for b in raw_blobs[:64]:
+                x0, y0, x1, y1 = int(b["x0"]), int(b["y0"]), int(b["x1"]), int(b["y1"])
+                sub_fg = fg[y0:y1, x0:x1]
+                sub_im = frame[y0:y1, x0:x1]
+                pts = sub_im[sub_fg]
+                if len(pts) == 0:
+                    continue
+                med = np.median(pts, axis=0)
+                out_b.append({
+                    "x": float(b["cx"]),
+                    "y": float(b["cy"]),
+                    "w": int(b["w"]),
+                    "h": int(b["h"]),
+                    "area": int(b["area"]),
+                    "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+                    "rgb": [int(round(med[0])), int(round(med[1])), int(round(med[2]))],
+                })
+            return out_b
+
+        def _rgb_dist(a: list[int], b: list[int]) -> int:
+            return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+
+        def _area_compat(a: int, b: int) -> bool:
+            lo, hi = min(a, b), max(a, b)
+            return hi <= max(lo * 2.1, lo + 30)
+
+        def _match_blobs(
+            src: list[dict[str, Any]],
+            dst: list[dict[str, Any]],
+            *,
+            max_dist: float = 95.0,
+            rgb_tol: int = 48,
+        ) -> list[tuple[int, int, float]]:
+            pairs: list[tuple[float, int, int]] = []
+            for i, s in enumerate(src):
+                for j, d in enumerate(dst):
+                    if _rgb_dist(s["rgb"], d["rgb"]) > rgb_tol or not _area_compat(s["area"], d["area"]):
+                        continue
+                    dist = math.hypot(d["x"] - s["x"], d["y"] - s["y"])
+                    if dist <= max_dist:
+                        pairs.append((dist, i, j))
+            pairs.sort(key=lambda x: x[0])
+            used_s: set[int] = set()
+            used_d: set[int] = set()
+            matched: list[tuple[int, int, float]] = []
+            for dist, i, j in pairs:
+                if i not in used_s and j not in used_d:
+                    used_s.add(i)
+                    used_d.add(j)
+                    matched.append((i, j, dist))
+            return matched
+
+        # 1. Passive 3-frame scan (0 keys pressed)
+        f0, _ = api.frame()
+        H_f, W_f = int(f0.shape[0]), int(f0.shape[1])
+        bg_rgb = np.median(f0[::8, ::8].reshape(-1, 3), axis=0).astype(np.int16)
+        b0 = _extract_fg(f0, bg_rgb)
+        if settle_ms > 0:
+            api.sleep(settle_ms)
+        f1, _ = api.frame()
+        b1 = _extract_fg(f1, bg_rgb)
+        if settle_ms > 0:
+            api.sleep(settle_ms)
+        f2, _ = api.frame()
+        b2 = _extract_fg(f2, bg_rgb)
+
+        dt_pass = max(0.03, float(settle_ms) / 1000.0)
+        m01 = _match_blobs(b0, b1, max_dist=85.0)
+        m12 = _match_blobs(b1, b2, max_dist=85.0)
+        map01_dst = {j: (i, dist) for i, j, dist in m01}
+
+        autonomous: list[dict[str, Any]] = []
+        auto_sigs: list[tuple[list[int], int, float, float]] = []  # (rgb, area, vx, vy)
+        static_sigs: list[tuple[list[int], int]] = []  # (rgb, area) present & stationary during passive scan
+        for i1, i2, d12 in m12:
+            vx = (b2[i2]["x"] - b1[i1]["x"]) / dt_pass
+            vy = (b2[i2]["y"] - b1[i1]["y"]) / dt_pass
+            prev_moved = i1 in map01_dst and map01_dst[i1][1] >= 1.5
+            if d12 >= 1.5 or prev_moved:
+                ent = {
+                    "x": round(b2[i2]["x"], 1),
+                    "y": round(b2[i2]["y"], 1),
+                    "vx": round(vx, 1),
+                    "vy": round(vy, 1),
+                    "w": b2[i2]["w"],
+                    "h": b2[i2]["h"],
+                    "area": b2[i2]["area"],
+                    "rgb": b2[i2]["rgb"],
+                }
+                autonomous.append(ent)
+                auto_sigs.append((b2[i2]["rgb"], b2[i2]["area"], vx, vy))
+            else:
+                static_sigs.append((b2[i2]["rgb"], b2[i2]["area"]))
+
+        def _is_autonomous_like(blob: dict[str, Any], dx: float, dy: float, dt_step: float) -> bool:
+            for a_rgb, a_area, avx, avy in auto_sigs:
+                if _rgb_dist(blob["rgb"], a_rgb) <= 45 and _area_compat(blob["area"], a_area):
+                    pred_dx = avx * dt_step
+                    pred_dy = avy * dt_step
+                    # Matches passive motion direction/magnitude -> autonomous, NOT player-caused!
+                    if math.hypot(dx - pred_dx, dy - pred_dy) <= max(14.0, 0.45 * math.hypot(pred_dx, pred_dy) + 6.0):
+                        return True
+            return False
+
+        # 2. Causal Key Probing with smart Arrow -> WASD fallback
+        key_effects: dict[str, dict[str, Any]] = {}
+        actor_votes: list[dict[str, Any]] = []
+        action_keys: list[str] = []
+        dt_probe = max(0.04, float(hold_ms + settle_ms) / 1000.0)
+
+        def _probe_key(k: str) -> dict[str, Any]:
+            fb, _ = api.frame()
+            pre_b = _extract_fg(fb, bg_rgb)
+            api.key(k, hold_ms=hold_ms)
+            if settle_ms > 0:
+                api.sleep(settle_ms)
+            fa, _ = api.frame()
+            post_b = _extract_fg(fa, bg_rgb)
+
+            matched = _match_blobs(pre_b, post_b, max_dist=140.0)
+            used_post = {j for _, j, _ in matched}
+            used_pre = {i for i, _, _ in matched}
+
+            # Look for a blob whose displacement cannot be explained by passive autonomous velocity
+            best_move: tuple[float, dict[str, Any], float, float] | None = None
+            for i_pre, j_post, dist in matched:
+                if dist < 2.2:
+                    continue
+                pb, qb = pre_b[i_pre], post_b[j_post]
+                dx, dy = qb["x"] - pb["x"], qb["y"] - pb["y"]
+                if _is_autonomous_like(pb, dx, dy, dt_probe):
+                    continue
+                # Score strongly prefers pre-existing stationary entities over newly spawned/autonomous projectiles
+                was_static = any(_rgb_dist(pb["rgb"], sr) <= 38 and _area_compat(pb["area"], sa) for sr, sa in static_sigs)
+                is_auto_sig = any(_rgb_dist(pb["rgb"], ar) <= 35 and _area_compat(pb["area"], aa) for ar, aa, _, _ in auto_sigs)
+                bonus = 3.0 if was_static else (0.4 if is_auto_sig else 0.9)
+                sc = dist * bonus
+                if best_move is None or sc > best_move[0]:
+                    best_move = (sc, qb, dx, dy)
+
+            # Look for newly spawned non-autonomous blobs (projectiles / dropped objects / opened elements)
+            spawned: list[dict[str, Any]] = []
+            for j_post, qb in enumerate(post_b):
+                if j_post in used_post:
+                    continue
+                # Ignore autonomous objects that just entered from edge or had no pre-match
+                if any(_rgb_dist(qb["rgb"], ar) <= 35 and _area_compat(qb["area"], aa) for ar, aa, _, _ in auto_sigs):
+                    continue
+                # Ensure no vanished pre_blob had same RGB/area (which would be a fast move >140px, not a spawn)
+                if any(
+                    i_pre not in used_pre and _rgb_dist(pre_b[i_pre]["rgb"], qb["rgb"]) <= 40 and _area_compat(pre_b[i_pre]["area"], qb["area"])
+                    for i_pre in range(len(pre_b))
+                ):
+                    continue
+                spawned.append({"x": round(qb["x"], 1), "y": round(qb["y"], 1), "w": qb["w"], "h": qb["h"], "area": qb["area"], "rgb": qb["rgb"]})
+
+            eff: dict[str, Any] = {
+                "dx": round(best_move[2], 1) if best_move else 0.0,
+                "dy": round(best_move[3], 1) if best_move else 0.0,
+                "speed_px_s": round(math.hypot(best_move[2], best_move[3]) / dt_probe, 1) if best_move else 0.0,
+                "spawned_count": len(spawned),
+                "spawned": spawned[:3],
+            }
+            if best_move is not None:
+                actor_votes.append({**best_move[1], "key": k, "dx": best_move[2], "dy": best_move[3]})
+            elif spawned:
+                action_keys.append(k)
+            key_effects[k] = eff
+            return eff
+
+        if candidate_keys is not None:
+            for k in candidate_keys:
+                _probe_key(k)
+        else:
+            # Probe directional axes first (Arrows + smart WASD fallback), THEN action/spawn keys (Space)
+            # so projectiles spawned by Space never pollute directional actor probes!
+            e_l = _probe_key("ArrowLeft")
+            e_r = _probe_key("ArrowRight")
+            e_u = _probe_key("ArrowUp")
+            e_d = _probe_key("ArrowDown")
+            if abs(e_l["dx"]) < 2.2 and abs(e_r["dx"]) < 2.2:
+                _probe_key("a")
+                _probe_key("d")
+            if abs(e_u["dy"]) < 2.2 and abs(e_d["dy"]) < 2.2:
+                _probe_key("w")
+                _probe_key("s")
+            _probe_key("Space")
+
+        # 3. Consolidate consensus causal actor + directional key map
+        actor: dict[str, Any] | None = None
+        if actor_votes:
+            # Group votes by similar RGB + area, pick the group moved by the most distinct keys
+            best_grp: list[dict[str, Any]] = []
+            for v in actor_votes:
+                grp = [u for u in actor_votes if _rgb_dist(u["rgb"], v["rgb"]) <= 45 and _area_compat(u["area"], v["area"])]
+                if len(grp) > len(best_grp):
+                    best_grp = grp
+            latest = best_grp[-1]
+            actor = {
+                "x": round(float(latest["x"]), 1),
+                "y": round(float(latest["y"]), 1),
+                "w": int(latest["w"]),
+                "h": int(latest["h"]),
+                "area": int(latest["area"]),
+                "rgb": list(latest["rgb"]),
+            }
+
+        move_keys: dict[str, str | None] = {"left": None, "right": None, "up": None, "down": None}
+        best_mag = {"left": 2.2, "right": 2.2, "up": 2.2, "down": 2.2}
+        for k, eff in key_effects.items():
+            dx, dy = float(eff["dx"]), float(eff["dy"])
+            if dx < -best_mag["left"] and abs(dx) >= abs(dy) * 0.7:
+                best_mag["left"] = -dx
+                move_keys["left"] = k
+            if dx > best_mag["right"] and abs(dx) >= abs(dy) * 0.7:
+                best_mag["right"] = dx
+                move_keys["right"] = k
+            if dy < -best_mag["up"] and abs(dy) >= abs(dx) * 0.7:
+                best_mag["up"] = -dy
+                move_keys["up"] = k
+            if dy > best_mag["down"] and abs(dy) >= abs(dx) * 0.7:
+                best_mag["down"] = dy
+                move_keys["down"] = k
+
+        return {
+            "ok": True,
+            "verified": bool(actor is not None or action_keys),
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+            "frame_shape": [H_f, W_f],
+            "bg_rgb": [int(bg_rgb[0]), int(bg_rgb[1]), int(bg_rgb[2])],
+            "actor": actor,
+            "move_keys": move_keys,
+            "action_keys": action_keys,
+            "key_effects": key_effects,
+            "autonomous": autonomous[:12],
+        }

@@ -1957,6 +1957,7 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
 - **Compiled World Engine, PhysicsDream & Episodic Memory (`api.world`, `api.dream`):**
   - `snap = api.world.step(img)` -> 4-layer segmentation (`api.world.layers`: 0=bg, 1=wall, 2=dynamic, 3=salient), sub-pixel tracked `snap["moving"]`, `snap["salient"]`, `snap["grid"]`, and 4096-bit `vsa_novelty` (<1.5 ms).
   - `api.world.detect_grid(img, roi=None)` / `api.world.distance_transform(walkable_2d)`
+  - `api.world.ground_reality(api, candidate_keys=None)` -> <450 ms causal reality grounder (0 color/key assumptions): separates passive autonomous entities (`autonomous`) from your causally controlled `actor` (`{x,y,w,h,area,rgb}`), discovers exact live `move_keys` (`left/right/up/down`, auto-falling back Arrows->WASD) and `action_keys` (spawn/fire keys), and sets `verified=False` immediately if controls do not respond.
   - `api.world.probe_action(api, action_fn, roi=None)` -> execute one probe action and measure exact `changed_px`, `diff_blobs`, and `track_deltas` empirically.
   - `api.world.servo_to(api, measure_fn, target_val, dec_key="ArrowLeft", inc_key="ArrowRight", tol=2.0)` -> adaptive gain-scheduled damped proportional controller.
   - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)`

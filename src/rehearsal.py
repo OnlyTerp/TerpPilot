@@ -47,10 +47,10 @@ Write ONE self-contained pure-Python module (using ONLY `np`, `math`, `random`, 
 
 STRICT REQUIREMENTS:
 - Variant focus for this independent practice world: {variant_hint}
-- Vary EVERYTHING not fixed by the task text across `seed`:
+- Domain-randomize EVERYTHING not fixed by the task text across `seed` inside `reset(seed)` (so 1 practice world tests wide domain shift with zero extra LLM cost):
   * Frame resolution between 320x240 and 800x600 (H, W, 3) uint8 RGB
-  * Background brightness (dark or light themes) and playfield margins/offsets
-  * Object colors, sizes, outlines, speeds, and decorative HUD text/bars
+  * Background theme (alternate dark, navy, light gray, off-white per seed) and playfield/HUD margins
+  * Object RGB colors, sizes, outlines, speeds (0.7x-1.6x), and decorative HUD text/bars
   * Exact win (`won`) and terminal (`done`) rules matching the task text
 - `PracticeEnv` MUST implement:
   * `def reset(self, seed: int) -> np.ndarray:` returns initial `(H, W, 3)` uint8 RGB array
@@ -76,7 +76,7 @@ YOUR CURRENT `prelude_code`:
 {prelude_code}
 ```
 
-REHEARSAL RESULTS across {n_worlds} independent synthetic practice worlds ({wins}/{total} won; remember the real live screen will look DIFFERENT from every practice world, so NEVER hardcode practice colors/sizes — fix true perception, calibration, physics, or control bugs so it generalizes to ANY resolution, palette, and speed!):
+REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; the real live screen will have DIFFERENT colors, HUD layout, resolution, speeds, or key bindings than practice — prefer causal `api.world.ground_reality(api)` over hardcoded RGB/key assumptions, and escalate with `api.debug_frame(...)` within 2s if live controls/targets fail to verify!):
 {failure_report}
 
 Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; must define `calibrate(frame)` and `solve(api, cfg)`):
@@ -496,7 +496,7 @@ def rehearse_prelude(
     validate_ast_fn: Callable[..., ast.Module],
     safe_builtins_fn: Callable[..., dict[str, Any]],
     vision_kit: Any,
-    n_worlds: int = 2,
+    n_worlds: int = 1,
     seeds_per_world: int = 4,
     max_rounds: int = 2,
     max_steps: int = 600,
