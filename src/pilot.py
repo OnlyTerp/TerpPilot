@@ -5809,12 +5809,14 @@ class TerpPilot:
                     # Keep the whole goal for dependencies (e.g. tests before a commit).
                     whole = self.spoken, self.order
                     if not self.guest:
+                        self.file_order = self.order
                         self.spoken = self.order = piece
                     self.agreed.clear()
                     try:
                         done = self.reflex(piece, start, desktop)
                     finally:
                         self.spoken, self.order = whole
+                        self.file_order = ""
                 if done and done["status"] == "done" and second and reflex.HUNT.fullmatch(reflex.plain(piece)):
                     ask, second = second, None          # it searched at once for what this PC heard; "loafy" was "lofi"
                     other = ask()

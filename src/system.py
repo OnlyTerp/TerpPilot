@@ -3529,6 +3529,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not hits:
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))
         if opening:          # a guess is told, not opened
+            fileproof.guard(self.host, "open", self.found)
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
         if set(before) & set(self.found):
             before = []
@@ -3897,6 +3898,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if step.folder:                     # a folder beside another one in this window: known by its identity, before and after
                 paths = step.resolve()
                 source, folder = Path(paths[0]), Path(paths[0]).parent / step.to
+                fileproof.guard(self.host, step.how, paths, folder=folder)
                 if envelope.away(folder, self.host.order) or step.resolve() != paths:
                     raise Trouble("The files changed, so I left them alone.")
                 self.halt, dest = False, folder / source.name
@@ -3911,6 +3913,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"Moved {source.name} to {folder.name}."
             paths = step.resolve()
             source = Path(paths[0]).parent
+            if step.how in ("unzip", "rename"):
+                fileproof.guard(self.host, step.how, paths)
             if step.how in ("unzip", "rename") or any(o.within for o in fileproof.orders(self.host) if o.how == step.how):
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
@@ -3934,6 +3938,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.transfer(step, paths, step.how, step.to, folder)
             return f"{'Copied' if step.how == 'copy' else 'Moved'} {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
+        fileproof.guard(self.host, "delete", paths)
         self.delete_files(step, paths)
         return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
 
@@ -3991,11 +3996,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if len(some) != 1:
                 raise Trouble('nothing is done yet: "to" needs "how":"move", "copy" or "rename"')
             step["how"] = how = some.pop()
+        if how not in ("copy", "move") or how == "copy" and not to:
+            fileproof.guard(self.host, how, paths, step=step)
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
         if how == "open":
             return self.open(paths[0], step.get("with"))
-        if how in ("copy", "move", "rename", "unzip"):
+        if how in ("rename", "unzip") or how == "copy" and not to:
             fileproof.check_source(self.host, self.files, how, paths)
         if how == "unzip":
             order = fileproof.ordered(self.host, "unzip")
@@ -4029,7 +4036,6 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         folder = Path(os.path.normpath(self.files.where(to)[0]))
-        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         self.transfer(step, paths, how, to, folder)
 
     def rename_one(self, step, old, to):
@@ -4065,6 +4071,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def transfer(self, step, paths, how, to, folder, *, paste=False):
         """One path for found files and the files in a folder window, including replacement and Undo."""
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
+        named = fileproof.guard(self.host, "paste" if paste else how, paths, folder=folder, step=step)
+        if not paste and not isinstance(step, ExplorerFiles):
+            fileproof.check_source(self.host, self.files, how, paths)
+            if not named:
+                fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         names = listed(os.path.basename(p) for p in paths)
         called = [os.path.basename(p) for p in paths]
         there = collections.Counter(map(os.path.normcase, called))

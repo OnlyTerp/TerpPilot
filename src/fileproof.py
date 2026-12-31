@@ -5,7 +5,7 @@ import re
 import time
 from typing import NamedTuple
 
-from pc import Trouble
+from pc import Trouble, Unmatched
 import tongue
 import words
 
@@ -220,6 +220,239 @@ def destination(files, name, source=None):
     if source and (source / name).is_dir():
         return source / name
     return files.where(name)[0]
+
+
+# Compare *paths* with the original request. Neither the search terms nor the
+# number, path or destination written by the planner is evidence of his choice.
+ENDING = re.compile(r'(?i)[\w-]\.[a-z][\w]{0,10}(?![\w.])')
+RECENT = re.compile(r'\b(?:newest|latest|most recent|last download)\b')
+MANY = re.compile(r'\b(?:both|all|every|each|these|those|selected|highlighted)\b')
+REFERENCE = re.compile(r'\b(?:it|them|that one|this one|the other one|the selected files?)\b')
+NUMBER = re.compile(r'\b(?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|number \d+)(?: (?:one|file|item)|(?= to |$))')
+ACTION = re.compile(r'\b(copy|move|rename|open|show|delete|remove|attach|upload|zip|unzip|change|edit|overwrite|replace) (?:of )?(?:the |my )?(?:files? )?["\u201c]?')
+GENERIC = set('the this that these those file files my your one ones all both newest latest most recent selected highlighted folder downloads download desktop documents pictures from into onto and then for with copy move open delete rename save zip attach upload please'.split())
+
+
+def mentions(text, label):
+    """Whole names only. A stem cannot match a name with a different extension."""
+    return re.finditer(r'(?<![\w.-])' + re.escape(label.casefold()) + r'(?![\w-]|\.\w)', text)
+
+
+def choices(paths):
+    return ' or '.join(f'{n}. {words.shown(str(p))}' for n, p in enumerate(paths[:8], 1))
+
+
+def narrow(text, candidates, places):
+    """Qualify namesakes by the path or source folder, never by their order in the search."""
+    groups = {}
+    for path in candidates:
+        for label in (path.name, path.stem):
+            if not label or not label.strip('.'):
+                continue
+            for m in mentions(text, label):
+                groups.setdefault(m.span(), []).append(path)
+            if label == path.stem:
+                break
+    # Pepper.pdf is not a second request inside Salt and Pepper.pdf.
+    end = -1
+    for (a, b), paths in sorted(groups.items(), key=lambda x: (x[0][0], -x[0][1])):
+        if b <= end:
+            continue
+        end = b
+        before, after = text[:a], text[b:]
+        if before.endswith('/'):
+            paths = [p for p in paths if any(before.endswith(x.casefold().rstrip('/') + '/') and
+                                             not before[:-len(x.rstrip('/'))-1].endswith('/')
+                                             for x in folder_names(p.parent, places))]
+        elif source := re.match(r'["\']? (?:from|in|under) (?:my |the )?["\']?', after):
+            where = after[source.end():]
+            hits = [(len(x), p) for p in paths for x in folder_names(p.parent, places)
+                    if re.match(re.escape(x.casefold()) + r'(?![\w/-])', where)]
+            if hits:
+                paths = [p for length, p in hits if length == max(h[0] for h in hits)]
+            elif after.lstrip('" ').startswith('from ') and re.match(rf'(?:{USUAL})\b', where):
+                paths = []
+        yield a, b, list(dict.fromkeys(paths))
+
+
+def folder_names(folder, places):
+    yield folder.as_posix()
+    if folder.name and folder.name.casefold() not in places:
+        yield folder.name
+    for name, roots in places.items():
+        if roots and folder.is_relative_to(roots[0]):
+            yield (Path(name) / folder.relative_to(roots[0])).as_posix()
+
+
+def pointed(host, text, found):
+    import pointing
+    shown = pointing.current(host)
+    if not shown or shown.kind != 'files':
+        return
+    number = NUMBER.search(text)
+    ref = number or REFERENCE.search(text)
+    if ref and (number or shown.focus is not None):
+        indices = pointing.resolve(shown, ref[0], tuple(range(len(shown.keys))))
+        if indices is not None and len(indices) == 1:
+            path, was = shown.keys[indices[0]]
+            if not was or Path(path) not in found or pointing.stamp(path) != was:
+                raise Unmatched('That file list changed. Find the file again.')
+            return Path(path)
+
+
+def fits(text, found, how, places, host):
+    """The set of files he named. Distinct references may each authorize a separate step."""
+    explicit = list(narrow(text, found, places))
+    # Bind a file to its own act when several names occur. In particular
+    # a rename's new name, or a copy's output, is not another source.
+    acts = list(ACTION.finditer(text))
+    verbs = {'delete': ('delete', 'remove'),
+             'write': ('change', 'edit', 'overwrite', 'replace'), 'open': ('open', 'show')}.get(how, (how,))
+    own = [m for m in acts if m[1] in verbs]
+    exact = [(a, b, ps) for a, b, ps in explicit if any(m.end() == a for m in own)]
+    if exact:
+        # Continue an enumeration, not an unrelated name later in the job.
+        for item in explicit:
+            if any(re.fullmatch(r'["\']?(?:,| and) (?:and )?["\']?', text[end:item[0]]) for _, end, _ in exact):
+                exact.append(item)
+        return exact
+    if how in ('rename', 'copy', 'zip'):
+        explicit = [(a, b, ps) for a, b, ps in explicit if not re.search(r'\b(?:to|as) ["\']?$', text[:a])]
+    if explicit:
+        for a, b, group in explicit:
+            # A planner can also narrow its own search to just Pepper.pdf.
+            if any(m.end() < a and re.fullmatch(r'[\w &-]+ ', text[m.end():a]) and
+                   not re.search(r'\b(?:from|in|named|called|titled|with|and then)\b', text[m.end():a])
+                   for m in own) and ENDING.search(text[a:b]) and len(explicit) == 1:
+                return [(a, b, [])]
+        return explicit
+    named = list(ENDING.finditer(text))
+    if named and not (len(named) == 1 and how in ('rename', 'copy', 'zip') and own and re.search(r'\b(?:to|as) [^,;]*$', text[own[0].end():named[0].start()])):
+        return [(0, 0, [])]
+    if p := pointed(host, text, found):
+        return [(0, 0, [p])]
+    if MANY.search(text) or RECENT.search(text):
+        import system
+        kind = re.search(r'\b(?:all|both|every|each|latest|newest|most recent) (?:of )?(?:the |my )?(\w+)', text)
+        if kind:
+            name = kind[1].removesuffix('s')
+            endings = system.KINDS.get(system.CALLED.get(name, name))
+            if endings:
+                found = [p for p in found if p.suffix[1:].casefold() in endings]
+        if RECENT.search(text) and not MANY.search(text) and len(found) > 1:
+            dates = {p: p.stat().st_mtime_ns for p in found if p.exists()}
+            latest = max(dates.values(), default=None)
+            found = [p for p in dates if dates[p] == latest]
+        return [(0, 0, found)]
+    if REFERENCE.search(text):
+        return []
+    # Plain descriptions use words in the stems, not a guessed search string.
+    subject = text
+    if own and how not in ('write', 'save'):
+        subject = re.split(r'[,;!?]|\s+(?:from|to|onto|into|on|in|as|with|then|and)\s+', text[own[0].end():], maxsplit=1)[0]
+    terms = set(re.findall(r'[^\W_]+', subject)) - GENERIC - set(places)
+    scores = [(len(terms.intersection(re.findall(r'[^\W_]+', p.stem.casefold()))), p) for p in found
+              if not re.search(r'\d', subject) or words.same_numbers(subject, p.stem, filename=True)]
+    if best := max((score for score, p in scores), default=0):
+        return [(0, 0, [p for score, p in scores if score == best])]
+    if terms and subject != text:
+        import system
+        kinds = {x.removesuffix('s') for x in terms}
+        if not kinds.intersection(system.KINDS) and not kinds.intersection(system.CALLED):
+            return [(0, 0, [])]
+    return []
+
+
+def guard(host, how, paths, *, folder=None, step=None, output=None):
+    """Check the resolved paths before any effect, even if no Order was recognized."""
+    import pointing
+    import small
+    job = getattr(host, 'terppilot', None)
+    raw = getattr(job, 'file_order', '') or getattr(host, 'order', '') or getattr(job, 'order', '')
+    text = ' '.join(raw.partition(' user: ')[0].casefold().replace('\\', '/').split())
+    if not text:
+        return
+    system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
+    files = getattr(system, 'files', None)
+    places = getattr(files, 'places', {})
+    chosen = list(map(Path, paths))
+    found = system.whole() if hasattr(system, 'whole') else getattr(system, 'found', ())
+    first = list(map(Path, came_from(host, chosen))) if getattr(job, 'file_trail', None) else chosen
+    original = {old: p for p, old in zip(chosen, first) if p != old}
+    possible = dict.fromkeys(map(Path, found))
+    possible.update(dict.fromkeys(chosen))
+    possible.update(dict.fromkeys(original))
+    spans = fits(text, possible, how, places, host)
+    if original:
+        spans = [(a, b, list(dict.fromkeys(original.get(p, p) for p in ps))) for a, b, ps in spans]
+    if spans and not (isinstance(step, pointing.Pick) and step.token is not None):
+        for _, _, group in spans:
+            if len(group) > 1 and not (MANY.search(text) and set(group) <= set(chosen)):
+                raise small.Which('Which file? ' + choices(group))
+        allowed = list(dict.fromkeys(p for _, _, group in spans for p in group))
+        if any(p not in allowed and old not in allowed for p, old in zip(chosen, first)):
+            raise Unmatched('That is not the file you named. ' + ('Use ' + choices(allowed) if allowed else 'Find it by its full name and folder.'))
+    if folder is not None:
+        # A later correction can replace the literal destination. Use the
+        # existing correction resolver rather than authorizing either name.
+        if re.search(r'\b(?:actually|instead|wait|no|sorry|i mean)\b', text):
+            amended = [o for o in orders(host) if o.how == how and o.to and not amiss(files, o, chosen)]
+            if len(amended) == 1 and amended[0].to.casefold() in places:
+                if destination(files, amended[0].to) != folder:
+                    raise Unmatched('That is not the corrected destination.')
+                return True
+        return check_target(text, Path(folder), files, spans, chosen, output)
+
+
+def check_target(text, folder, files, spans, chosen, output):
+    """A real directory can itself be a prefix of another real directory."""
+    import small
+    places = getattr(files, 'places', {})
+    aliases = tuple(x.casefold() for x in folder_names(folder, places))
+    starts = [b for a, b, group in spans if b and any(p in group for p in chosen)]
+    # Only consider places *after* this name. A folder from an earlier
+    # part (or a 'to' inside a filename) is not evidence for the target.
+    tail = text[min(starts):] if starts else text
+    for m in re.finditer(r'\b(to|onto|into|on|in|as) (?:the |my )?(?:a )?(?:new )?(?:folder (?:called |named )?)?["\']?', tail):
+        rest = tail[m.end():]
+        if output and m[1] in ('to', 'as'):
+            names = [f'{a}/{output.name.casefold()}' for a in aliases]
+            if folder == chosen[0].parent:
+                names.append(output.name.casefold())
+            if any(rest.startswith(x) and not re.match(r'[\w/-]|\.\w', rest[len(x):]) for x in names):
+                return True
+            if ENDING.search(re.split(r'[,;!?]|\s+(?:and|then)\s+', rest, maxsplit=1)[0]):
+                raise Unmatched('That is not the name and folder you asked for the copy.')
+        if m[1] == 'as':
+            continue
+        if m[1] in ('in', 'on') and re.search(r'\b(?:to|into|onto) ', re.split(r'[,;!?]|\s+(?:and|then)\s+(?!copy it|move it|put a copy)', rest, maxsplit=1)[0]):
+            continue
+        known = re.match(rf'({USUAL})(?=$|[ /.,!"?])', rest)
+        literal = re.match(r'([^,;!?"]{1,240}?) folder\b', rest)
+        if literal and (root := re.match(rf' (?:in|on|inside|under) (?:my |the )?({USUAL})\b', rest[literal.end():])):
+            rest = f'{root[1]}/{literal[1]}'
+            known = root
+        match = next((a for a in aliases if rest.startswith(a) and not re.match(r'[\w/-]', rest[len(a):])), '')
+        if not match and not known and not literal and m[1] in ('in', 'on'):
+            continue
+        if match:
+            suffix = rest[len(match):]
+            if suffix.startswith((' and ', ' then ', ' to ')) or match not in places and '/' not in match:
+                longer, same = [], []
+                for d in getattr(files, 'dirs', ()):
+                    name = os.path.basename(d).casefold()
+                    if name == match and name not in places:
+                        same.append(Path(d))
+                    elif len(name) > len(match) and rest.startswith(name) and not re.match(r'[\w/-]', rest[len(name):]):
+                        longer.append(Path(d))
+                if longer:
+                    raise Unmatched('Use the whole destination folder name: ' + choices(longer))
+                if len(same) > 1:
+                    raise small.Which('Which folder? ' + choices(same))
+            if not literal or literal[1] == match or rest == match or suffix.startswith(' folder'):
+                return True
+        if known or literal or m[1] in ('to', 'onto', 'into'):
+            raise Unmatched('That is not the folder you named. Use the complete folder name and path.')
 
 
 def check_folder(host, files, how, folder, source=None, paths=None):
