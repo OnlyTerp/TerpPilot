@@ -111,7 +111,7 @@ def calendar_day(text):
         month, day, year = int(m[1]), int(m[3]), int(m[4])
         if len(m[4]) == 2:
             year += 1900 if year > 29 else 2000
-        if month > 12:
+        if m[2] == "." or month > 12:
             month, day = day, month
         elif day <= 12 and month != day:
             order = m[2]
@@ -152,8 +152,8 @@ def held(want, got):
     if (asked := calendar_day(want)) and (seen := calendar_day(got)):
         year, month, day, order = asked
         y, m, d, layout = seen
-        # Sheets can show an ISO date as M/D/YYYY. Never try both orders for a match.
-        if order != layout and not (ISO_DATE.fullmatch(want) and got == f"{month}/{day}/{y}"):
+        # Sheets can show an unambiguous date as M/D/YYYY. Never try both orders for a match.
+        if order != layout and not (not order and got == f"{month}/{day}/{y}"):
             return False
         return (year is None or year == y) and (month, day) == (m, d)
     return False

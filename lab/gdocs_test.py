@@ -278,6 +278,15 @@ def sheet_readback():
         with patch.object(g, "write") as restore:
             check("rollback leaves a conflicting readback", refuses("changed", lambda: g.unput(w, g.fits(w), {cell: ""}, {cell: "3:30 AM"}, shown)) and not restore.called)
 
+    shown[cell] = ""
+    g.shows = lambda *_: shown[cell]
+    with patch.object(g, "type", side_effect=lambda *_: shown.__setitem__(cell, "4/5/2026")), patch.object(undo, "note") as record:
+        check("writing a named date into a US sheet accepts M/D/YYYY readback", g.gsheet_put(w, dict(at="A1", put="Apr 5")) == "Filled in A1.")
+        back = record.call_args.args[3]
+        shown[cell] = "5/4/2026"
+        with patch.object(g, "write") as restore:
+            check("undo leaves a swapped numeric date alone", refuses("changed", back) and not restore.called)
+
 
 def plain_words():
     invoice_table()
@@ -297,7 +306,9 @@ def plain_words():
                           ("03:60", "3:60 AM", 0), ("3:30 PM", "15:30 UTC", 0), ("3:45", "3.45", 0), ("'3:45", "3:45 AM", 0),
                           ("Dec 24", "11/24/2026", 0), ("24 December 2026", "2026-12-24", 1), ("Dec. 24, 2026", "24.12.2026", 1),
                           ("2026-12-24", "24/12/2026", 1), ("Dec 24, 2026", "12/24/2025", 0), ("24 février 2026", "11/24/2026", 0),
-                          ("04/05/2026", "05/04/2026", 0), ("04/05/2026", "4/5/26", 1), ("04/05/2026", "04.05.2026", 0), ("Apr 5", "4/5/2026", 0),
+                          ("04/05/2026", "05/04/2026", 0), ("04/05/2026", "4/5/26", 1), ("04/05/2026", "04.05.2026", 0),
+                          ("Apr 5", "4/5/2026", 1), ("Apr 5", "5/4/2026", 0), ("Apr 5", "04/05/2026", 0), ("April 5, 2026", "4/5/2026", 1),
+                          ("2026-04-05", "05.04.2026", 1), ("5 April 2026", "05.04.2026", 1), ("04.05.2026", "4/5/2026", 0), ("04.05.2026", "5/4/2026", 1),
                           ("Feb 29", "2/29/2024", 1), ("Feb 29", "2/29/2025", 0), ("2024-02-29", "2025-02-29", 0), ("2025-02-29", "2/29/2025", 0),
                           ("45%", "45.00%", 1), ("0.45", "45%", 0), ("", "", 1), ("", "x", 0), ("x", "", 0), ("two\nlines", "two\nlines", 1), ("true", "TRUE", 1), ("8,5", "85", 0), ("8,5", "8,50", 1), ("1.200,50", "1200,5", 1), ("1,200", "1200", 1), ("€5", "$5.00", 0), ("5", "$5.00", 1), ("1,2,3", "123", 0), ("Rent", "Rent for the studio", 0)):
         check(f"{want!r} put in, {got!r} in the bar: {'the same' if ok else 'not the same'}", gdocs.held(want, got) == bool(ok))
