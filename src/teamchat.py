@@ -20,6 +20,7 @@ from collections import namedtuple
 import page                                 # first: it decides how COM runs in this program
 import comtypes
 import envelope
+import onejob
 import pilot
 import privacy
 import reflex
@@ -303,6 +304,10 @@ class Teamchat:
                 if app:
                     out["in"] = app.split()[-1]
                 if has.get("place") and bare(has["place"]) not in ("here", "this", "this channel", "the last hour"):
+                    for join in reflex.JOINED.finditer(has["place"]):
+                        rest = has["place"][join.end():].lstrip()
+                        if onejob.ORDER.match(rest) or onejob.ASKS.match(rest) or words.has_order(rest):
+                            return None         # a second order, not part of the channel name
                     out["channel"] = has["place"]
                 if has.get("who"):
                     out["from"] = has["who"]
