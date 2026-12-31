@@ -172,14 +172,14 @@ class Jobs:
         now, keep = time.time(), 12 * 3600
         with a.lock:
             was = a.was or {}
-            kept, waits = [*was.get("kept", ()), *a.kept], [*was.get("open", ()), *(x for x in a.open.values() if x["what"] == "answer" and not x["gone"].is_set())]
+            kept = [*was.get("kept", ()), *a.kept]
+            waits = [x for x, _ in a.pending_answers()]
             answers = [*was.get("answers", ()), *a.answers.values()]
         for k in kept:
             if now - k["at"] < keep:
                 yield dict(id=f"message/{a._draft_id(k)}", state="queued", text=f"A message to {a.meant_for(k)}", why="It has not gone out. It waits until that chat is open", at="", when=k["at"], can=["forget"])
         for x in waits:
-            if now - x["since"] < keep:
-                yield dict(id=f"answer/{x['conv']['app']}/{x['conv']['id']}", state="working", text="An answer from one of your private chats" if a.veiled(x["conv"]) else f"An answer from {a.name(x['conv'])}", why="Your message went out, and I wait for the answer", at="", when=x["since"], can=["forget"])
+            yield dict(id=f"answer/{x['_wait_id']}", state="working", text="An answer from one of your private chats" if a.veiled(x["conv"]) else f"An answer from {a.name(x['conv'])}", why="Your message went out, and I wait for the answer", at="", when=x["since"], can=["forget"])
         for x in answers:
             if not x["heard"] and now - x["at"] < keep:
                 yield dict(id=f"heard/{x['conv']['app']}/{x['conv']['id']}", state="done", text="An answer from one of your private chats" if a.veiled(x["conv"]) else f"An answer from {a.name(x['conv'])}", why="You have not heard it yet", at="", when=x["at"], can=[])
@@ -293,6 +293,8 @@ class Jobs:
         return self.press(act, step["id"])
 
     def told(self, step):
+        if step.get("act") == "forget" and str(step.get("id")).startswith("answer/"):
+            return "Stop waiting for that reply"  # also shown when the selection went stale
         return dict(go="Going on with it", forget="Forgot that one").get(step.get("act"), "Your jobs")
 
     # ---- done by the part that has it ---------------------------------------------
@@ -372,6 +374,9 @@ class Jobs:
                 self.press(d["do"], str(d.get("id")))
             except Trouble as e:
                 text = str(e)
-                self.host.push(t="jobs", do="trouble", id=d.get("id"), text=text[:1].upper() + text[1:] + ".")
+                text = text[:1].upper() + text[1:] + "."
+                self.host.push(t="jobs", do="trouble", id=d.get("id"), text=text)
+                if str(d.get("id")).startswith("answer/"):
+                    self.host.push(t="note", text=text)  # the row may already be gone
         self.show()
 
