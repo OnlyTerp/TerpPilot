@@ -377,6 +377,13 @@ class Fallback(unittest.TestCase):
         self.assertEqual(writes, [])
         self.assertEqual(result['status'], 'fail')
 
+    def test_a_line_that_is_still_being_typed_does_not_stop_a_change_elsewhere(self):
+        text = 'width = 4\nprint('
+        writes = []
+        _, result = self.run_order('Set the width here to 6.', shown=text, answer='{"old":"width = 4","new":"width = 6"}',
+                                   approve=lambda *a: True, write=lambda a, b: writes.append(b) is None)
+        self.assertEqual((result['status'], writes), ('done', ['width = 6\nprint(']))
+
     def test_target_name_is_not_a_scope_for_replacing_every_match(self):
         text = 'heading = "Ready"\n\ndef echo():\n    return "Ready"\n'
         _, result = self.run_order('Update the heading from Ready to Sent. Leave the function alone.',

@@ -161,6 +161,14 @@ def named_line(text, goal, lines):
     return hits[0] if len(hits) == 1 else None
 
 
+def sound(name, text):
+    try:
+        selfcode.validate(name, text)
+        return True
+    except (SyntaxError, ValueError, selfcode.Uncertain):
+        return False
+
+
 def global_scope(goal, scope):
     """Check the order itself. A quoted literal or a substring of a name is not a quantifier."""
     words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
@@ -296,9 +304,7 @@ def resolve(editor, action, *, edit_only=False):
             return 'ask', ask, calls
         old, new = assignment
     after = text.replace(old, replacement(old, new), -1 if kind == 'all' else 1)
-    try:
-        selfcode.validate(name, after)
-    except (SyntaxError, ValueError, selfcode.Uncertain):
+    if sound(name, text) and not sound(name, after):        # in the middle of typing it is broken already, and not by this change
         return 'fail', 'I could not verify the syntax of the proposed change. I left the file alone.', calls
     status, say = editor.apply(text, after)
     return status, f'Changed {name} in the editor.' if status == 'done' else say, calls
