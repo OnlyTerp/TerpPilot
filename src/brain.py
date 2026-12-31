@@ -1062,9 +1062,9 @@ reading = threading.local()
 
 
 class PendingReply:
-    def __init__(self, cancelled):
+    def __init__(self, cancelled, remaining=None):
         self.stop, self.lock, self.wire = threading.Event(), threading.Lock(), None
-        self.cancelled = cancelled
+        self.cancelled, self.remaining = cancelled, remaining
 
     def check(self):
         # The SDK can be preparing a request while the caller drops it.
@@ -1072,6 +1072,8 @@ class PendingReply:
         if self.stop.is_set() or self.cancelled():
             self.stop.set()
             raise RuntimeError("cancelled")
+        if self.remaining:
+            self.remaining()
 
     def trace(self, name, info):
         if name in ("http11.send_request_headers.started", "http11.send_request_body.started"):
@@ -1139,14 +1141,17 @@ def watch_response(response):
         pass
 
 
-def interruptible(slots, request, cancelled, dispatch=None):
+def interruptible(slots, request, cancelled, dispatch=None, *, remaining=None):
     """Only the HTTP reader can block on a server. Keep callbacks and the conversation
-    on the asking thread. A cancelled reader owns only its old stream and mailbox."""
+    on the asking thread. A cancelled reader owns only its old stream and mailbox.
+    remaining() gives seconds left for this answer or raises when its time is up."""
     if cancelled():
         return
+    if remaining:
+        remaining()
     if not slots.acquire(blocking=False):
         raise Down("The model server is still busy with interrupted requests. Please try again shortly.")
-    inbox, pending = queue.Queue(16), PendingReply(cancelled)
+    inbox, pending = queue.Queue(16), PendingReply(cancelled, remaining)
     stop = pending.stop
 
     def send(item):
@@ -1163,8 +1168,7 @@ def interruptible(slots, request, cancelled, dispatch=None):
         error = None
         try:
             with pending.lock:
-                if stop.is_set() or cancelled():
-                    return
+                pending.check()
                 if dispatch:
                     dispatch()
             reading.reply = pending
@@ -1195,12 +1199,15 @@ def interruptible(slots, request, cancelled, dispatch=None):
         raise
     try:
         while not cancelled():
+            wait = min(.04, remaining()) if remaining else .04
             try:
-                kind, value = inbox.get(timeout=.04)
+                kind, value = inbox.get(timeout=wait)
             except queue.Empty:
                 continue
             if cancelled():
                 return
+            if remaining:
+                remaining()
             if kind == "end":
                 if value is not None:
                     raise value
@@ -1352,7 +1359,7 @@ class OpenBrain(Web):
             m["content"] = "\n".join(p["text"] for p in m["content"] if "text" in p) + "\n(There was a picture with this. It is gone now.)"
         return bool(had)
 
-    def cleared(self):
+    def cleared(self, remaining=None):
         """Before a picture goes to TrustedRouter's verified route, also one from earlier that is still in the conversation: its list has to say that the route is kept to verified companies and takes pictures.
         If not, a question with a picture stays here, and the older pictures come out, so that he can go on without them. False if he dropped the question meanwhile."""
         shown, why = not isinstance(self.talk[-1]["content"], str), ""
@@ -1361,7 +1368,7 @@ class OpenBrain(Web):
         if not self.dropped and time.monotonic() >= self.fit:
             try:
                 models = self.client.models
-                listing = interruptible(self.readers, lambda: (models.list(timeout=10),), self.cancelled)
+                listing = interruptible(self.readers, lambda: (models.list(timeout=10),), self.cancelled, remaining=remaining)
                 rows = [value for kind, value in listing if kind == "data"]
                 if self.cancelled():
                     if self.dead:
@@ -1394,10 +1401,24 @@ class OpenBrain(Web):
 
     def read(self, t):
         """One answer. True if there was none, and it is worth asking once more."""
-        if self.routed and not self.cleared():
+        deadline = t.start + self.most + self.tries.waited       # a retry pauses the clock, never starts it over
+
+        def remaining():
+            left = deadline - time.perf_counter()
+            if left <= 0:
+                error = line.NoReplay if t.out else Down       # a step may already have run
+                raise error(whynot.of_service("late", self.called, self.name, home=self.near))
+            return left
+
+        def deliver(text):
+            if text and not self.cancelled():
+                remaining()                     # one chunk can yield several pieces, including a final tool call
+                t.add(text)
+
+        if self.routed and not self.cleared(remaining):
             return
         o, sent, used, why = self.lib, sum(self.size(m, 0) for m in self.talk), None, None
-        hidden = Hidden(lambda text: None if self.cancelled() else t.add(text))
+        hidden = Hidden(deliver)
         calls = {}                              # steps that it hands over as calls of a tool, by their number
         wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
         before = self.went
@@ -1410,7 +1431,7 @@ class OpenBrain(Web):
             request = dict(model=self.name, messages=copy.deepcopy(self.talk), stream=True,
                            **(dict(stream_options=dict(include_usage=True)) if self.counts else {}),
                            **more, **(dict(response_format=self.form) if self.form else {}))
-            reply = interruptible(self.readers, lambda: create(**request), self.cancelled, dispatched)
+            reply = interruptible(self.readers, lambda: create(**request), self.cancelled, dispatched, remaining=remaining)
             for kind, chunk in reply:
                 if kind == "opened":
                     self.keeps, self.stream = True, chunk
@@ -1439,8 +1460,6 @@ class OpenBrain(Web):
                             t.out[:] = [m.string[:m.end()]]
                             return
                         raise Repeated(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
-                if time.perf_counter() - t.start - self.tries.waited > self.most:
-                    raise Down(whynot.of_service("late", self.called, self.name, home=self.near))
         except Exception as e:
             self.fit = 0                        # whatever is tried next, its list is read anew first
             if isinstance(e, o.APIStatusError): # an HTTP reply, including a busy server awaiting a retry
