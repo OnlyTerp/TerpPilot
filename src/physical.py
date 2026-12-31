@@ -21,6 +21,10 @@ class DeliveryError(ValueError):
     pass
 
 
+class Covered(DeliveryError):
+    """TerpPilot's own bar lies over that point."""
+
+
 class Withheld(DeliveryError):
     """The hook blocked a down before Windows delivered it. There is nothing to release."""
 
@@ -215,7 +219,29 @@ class Session:
 
     def move(self, x, y, target=False):
         x, y = round(x), round(y)
-        self.backend.point(x, y, target)
+        try:
+            self.backend.point(x, y, target)
+        except Covered:
+            return self.past_the_bar(x, y)
+        self.steer(x, y)
+
+    def past_the_bar(self, x, y):
+        """While the mouse rests on what shows of our bar, all of its clear window takes the mouse, and it lets go a moment after the mouse has left. So the mouse goes there first.
+        If the bar is still in the way then, it shows at that very point: nothing is pressed there, and the mouse goes back."""
+        was = self.backend.where()
+        self.backend.point(x, y, False)
+        self.steer(x, y)
+        end = time.monotonic() + .5
+        while True:
+            try:
+                return self.backend.point(x, y, True)
+            except Covered:
+                if time.monotonic() >= end:
+                    self.steer(*was)
+                    raise
+            self.pause(.02)
+
+    def steer(self, x, y):
         self.guard()
         self.at = x, y
         if self.backend.where() == (x, y):
@@ -611,6 +637,13 @@ class Windows:
             raise DeliveryError("the pointer position is unavailable")
         return p.x, p.y
 
+    def bar(self, hwnd):
+        """Is this the window of TerpPilot's own bar? It is much larger than what shows of it."""
+        kind, title = c.create_unicode_buffer(64), c.create_unicode_buffer(16)
+        self.u.GetClassNameW(w.HWND(hwnd), kind, 64)
+        self.u.GetWindowTextW(w.HWND(hwnd), title, 16)
+        return title.value == "TerpPilot" and kind.value.startswith("Chrome_WidgetWin")
+
     def point(self, x, y, target):
         old = self.u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
         try:
@@ -620,7 +653,10 @@ class Windows:
             if not self.u.GetClipCursor(c.byref(rect)) or not rect.left <= x < rect.right or not rect.top <= y < rect.bottom:
                 raise DeliveryError("the pointer is confined outside that point")
             under = self.u.WindowFromPoint(w.POINT(x, y))
-            if target and not self.ours(self.u.GetAncestor(under, 2)):
+            top = self.u.GetAncestor(under, 2)
+            if target and not self.ours(top):
+                if self.bar(top):
+                    raise Covered("my own bar is over the input point")
                 raise DeliveryError("another window covers the input point")
             if target:
                 self.target = x, y

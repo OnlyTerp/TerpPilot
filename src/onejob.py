@@ -10,6 +10,7 @@ import os
 import re
 import time
 
+import earlier
 import effects
 import made
 import privacy
@@ -191,12 +192,14 @@ def belongs(said, goal, asked, old):
     """Is this about the job that has just ended? asked: what we asked him at its end, if anything. old: how many seconds ago that was."""
     if not isinstance(said, str) or not said.strip() or words.is_stop(said) or tongue.QUOTATION.match(said.strip()):
         return False
+    if asked and earlier.closes(said, asked):
+        return False                            # a whole order of its own: he has gone on, and the question is over
     about = bool(roots(said) & roots(f"{goal} {asked}"))
     if OPENS.search(said) and old < CHANGES and not (ASKS.match(said) or said.rstrip().endswith("?")):
         return about or not words.has_order(said) or words.corrects(said)
     if not asked or old > ANSWERS or said.rstrip().endswith("?") or ASKS.match(said) and not about:
         return False
-    return about or not words.has_order(said)
+    return about or not words.has_order(said) or tongue.code == "en"
 
 
 def changes(said, goal):
