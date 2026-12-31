@@ -270,6 +270,28 @@ for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you ma
     assert addon.quick(phrase, window), phrase
 for phrase in ("Make a new material", "Create a camera", "Build a render preview", "Make a backup copy", "Make a bit more room", "Create a bevel on this edge", "Design a new texture", "Make a little bigger circle", "I need a break", "I want a coffee"):
     assert not addon.quick(phrase, window), phrase
+# A thing he names that is no word of ours is looked up in the scene: what is selected may be another one
+LISTING = "Objects: Teddy, 0.5 m wide, 0.4 m deep, 0.6 m tall; Cone (selected), 1 m wide, 1 m deep, 1 m tall; LionBody, 1 m wide, 1 m deep, 1 m tall; LionHead, 0.5 m wide, 0.5 m deep, 0.5 m tall."
+addon.real.exchange = lambda at, command: seen.append(command) or dict(say=LISTING if command["action"] == "list" else "Read from Blender")
+game = dict(do="blender", words="export selection for game")
+host.order = "The teddy bear is too tiny, put it in my game level a metre and a half tall"
+addon.serve(dict(game), window)
+assert (seen[-1]["expected"], seen[-1]["exact_name"], seen[-1]["value"]) == ("Teddy", True, 1.5), seen[-1]
+for words in ("list the objects", "export a copy of Teddy 1.5 meters tall as glb"):
+    assert addon.serve(dict(do="blender", words=words), window)
+assert seen[-1]["name"] == "Teddy"
+host.order = "The lion is lovely, put it into my game level"
+count = len(seen)
+try:
+    addon.serve(dict(game), window)
+except RuntimeError as e:
+    assert "LionBody, LionHead" in str(e) and len(seen) == count + 1, e
+else:
+    raise AssertionError("the selected cone is no lion")
+host.order = "Put this into my game level"
+assert addon.serve(dict(game), window) and seen[-1]["expected"] == ""
+host.order = "Drop my crate into the game level and make it dark green"
+assert addon.serve(dict(do="blender", words="export a dark green copy of Crate as glb"), window) and seen[-1]["color"] == "dark green"
 seen.clear()
 state = dict(problems=[], catalog=CATALOG, absent=[])
 

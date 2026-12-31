@@ -62,6 +62,7 @@ def opened(names, other=False, goal="", top=""):
 
 class Made(list):
     """The things of one job, in the order in which they came."""
+    clean = False                       # had the scene nothing unsaved of his when this job changed it first
     sent = False                        # was the planner sent from a script to the step of Blender already
     last = None                         # the node the last change was about, and its kind
     kept = False                        # was the planner told that a copy goes into the game and his Blender scene stays as it is
@@ -245,6 +246,13 @@ def only_in_blender(pilot):
         return []
     sent = {str(x.get("of")): x["at"] for x in some if x["kind"] == "file" and x["used"] and x.get("of")}
     return list(dict.fromkeys(name for at, name in reversed(some.edits) if at > sent.get(name, 0)))
+
+
+def saves(pilot, step):
+    """Is saving part of what he ordered? He wants something of his in the game, this job put it into the open scene, and nothing unsaved of his own goes along with it."""
+    some = of(pilot)
+    return bool(step.get("do") == "engine" and not step.get("all_scenes") and some.unsaved and some.clean and not pilot.guest and crosses(getattr(pilot, "order", ""))
+                and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without|never) sav", str(getattr(pilot, "goal", ""))))
 
 
 def behind(pilot):

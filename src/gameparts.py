@@ -583,6 +583,7 @@ class Parts:
         return said
 
     # ---- a model in its place -----------------------------------------------------------
+    stored = None                   # the editor, the scene and its step when this program saved it last
     recent_model = None             # a reference to the last selected row, not another history
 
     @staticmethod
@@ -767,10 +768,15 @@ class Parts:
     def sizes_said(self):
         text = self.words_().casefold()
         text = re.sub(r"\b(" + "|".join(ONES) + r")\b", lambda m: str(ONES[m[0]]), text)
+        text = re.sub(r"\b(an?|\d+) (met(?:er|re)s?) and (?:an? |1 )?(half|quarter)\b", lambda m: f"{1 if m[1][0] == 'a' else m[1]}{'.5' if m[3] == 'half' else '.25'} {m[2]}", text)
         text = re.sub(r"\b(a|1|2) thirds? of (?:a|1) (?=met)", lambda m: "0.667 " if m[1] == "2" else "0.333 ", re.sub(r"\b(?:a )?quarter of (?:a|1) (?=met)", "0.25 ", text))
         text = re.sub(r"\ban? (?:metre|meter)", "1 meter", re.sub(r"\bhalf an? ", "0.5 ", re.sub(r"(\d+) and a half", lambda m: m[1] + ".5", re.sub(r"(\d+) point (\d+)", r"\1.\2", text))))
         return [float(m[1]) / (100 if m[2].startswith("c") else 1) for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?) ?-?(cm|centimet(?:er|re)s?|m|met(?:er|re)s?|units?)\b", text)]
 
     def changed(self, e, look):
-        """The scene differs from its file now."""
+        """The scene differs from its file now. look: from before that. One that nobody had changed since it was opened, or since this program saved it, holds nothing of his that is not stored."""
+        if not self.job().unsaved:
+            self.job().clean = bool(look.get("scene")) and (look.get("step") == 1 or (getattr(e, "pid", None), look["scene"], look.get("step")) == self.stored)
+        elif self.job().unsaved != str(look.get("scene") or "").rsplit("/", 1)[-1]:
+            self.job().clean = False
         self.job().unsaved = str(look.get("scene") or "the open scene").rsplit("/", 1)[-1]

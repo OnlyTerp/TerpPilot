@@ -422,6 +422,9 @@ class Copies(unittest.TestCase):
         for said in ("make the vase about one and a half metres tall in the game", "the vase into the scene, 150 centimeters", "the vase into the scene, one point five meters high"):
             with self.subTest(said=said):
                 spoken.check_copy(said, spoken.parse("export a copy of Vase about 1.5 meters tall as glb"))
+        for said, value in (("a metre and a half tall", 1.5), ("two metres and a quarter tall", 2.25), ("two and a half metres tall", 2.5)):
+            self.assertEqual(spoken.selection_copy(f"Put the crate in my game level, {said}", "export selection for godot")["value"], value, said)
+            self.assertIn(value, gameparts.Parts.sizes_said(Fake(words_=lambda: said)), said)
         spoken.check_copy("the vase into the scene, 2 metres tall. Actually 1.5 metres instead of 2 metres", spoken.parse("export a copy of Vase 1.5 meters tall as glb"))
         third = "Drop the bird from Blender into the zoo scene, half the size. Actually, a third of the Blender size, and a darker bronze"
         for words in ("0.333 times its size", "a third of its size"):

@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import check_copy, copy_request, hued, parse, selection_copy, transfer
+from .spoken import OBJECT, PLACE, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -72,17 +72,25 @@ class Addon:
             if words == "export selection for game":
                 target = transfer(order)
                 if not target:
-                    raise RuntimeError('Tell me which game the selection is for.')
+                    raise RuntimeError('His words name no selection for a game. If he means one object, "list the objects" and then "export a copy of NAME 1.5 meters tall as glb", else ask which game it is for.')
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
+            if command and not command['expected'] and not re.search(r'(?i)\b(?:this|these|those|select\w*)\b', order):
+                # He names a thing that is no word of ours, and what is selected may be something else
+                whole, near = of_scene(order, self.exchange(window.at, dict(action='list')).get('say') or '')
+                if len(whole) == 1:
+                    command.update(expected=whole[0], exact_name=True)
+                elif some := whole or near:
+                    raise RuntimeError(f'His words fit {", ".join(some[:6])}. Export a copy of each one he means by its name: export a copy of {some[0]} as glb, with the size and colour he said.')
             named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
-            # A new colour, a share of its size or several objects: the hand-off of one selection has no words for these
-            if named and named['action'] == 'gamecopy' and named.get('name') and (named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order)):
+            # A new colour, a share of its size, several objects or one that is no word of ours: the hand-off of one selection has no words for these
+            if named and (named['action'] in ('list', 'inspect') or named['action'] == 'gamecopy' and named.get('name') and (
+                    named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order) or not OBJECT.search(PLACE.sub(' ', order.casefold())))):
                 command = named
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))
                     or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
-                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}. It checks his name even when something else is selected. Do not edit the source.')
+                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}, or for a new colour, a share of its size or several objects "export a red copy of NAME 1.5 meters tall as glb". Do not edit the source.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')

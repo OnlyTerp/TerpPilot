@@ -21,10 +21,10 @@ def numbers(t):
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
+    t = re.sub(r'\b(an?|\d+) (met(?:er|re)s?) and (?:an? |1 )?(half|quarter)\b', lambda m: f"{1 if m[1][0] == 'a' else m[1]}{'.5' if m[3] == 'half' else '.25'} {m[2]}", t)          # "a metre and a half tall"
     t = re.sub(r'\b(\d+) and (?:a |one )?(half|quarter)\b', lambda m: m[1] + ('.5' if m[2] == 'half' else '.25'), t)
     t = re.sub(r'\b(a|one|two|1|2) thirds?(?: of an?| of 1)? (?=(?:centi)?met(?:er|re)s?\b)', lambda m: '0.667 ' if m[1] in ('two', '2') else '0.333 ', t)          # "a third of a metre"
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
-    t = re.sub(r'\b(\d+) and a half\b', r'\1.5', t)
     t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
     t = re.sub(r'\b(\d+ )?point (\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2], t)
@@ -225,6 +225,16 @@ def selection_copy(order, words):
     return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected, exact_name=bool(named),
                 kit=kit, atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
+
+
+def of_scene(order, listing):
+    """The objects of the open scene that his words name, by what Blender answers to "list the objects": (exact ones, those that share a word). A place is none of them."""
+    rows = re.findall(r'(?:Objects: |; )(.+?)(?: \(selected\))?, [\d.e+-]+ m wide', listing)
+    t = re.sub(r'\b(?:on|in|into|onto|to|under|at|from|off|inside|behind|between|above|below|of) (?:the |my |a |that |this )?[a-z]\w*\b', ' ', PLACE.sub(' ', order.casefold()))
+    said = {x for w in re.findall(r'[a-z]+', t) for x in (w, w.rstrip('s'))}
+    parts = {n: set(re.findall(r'[a-z]+', re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', n).casefold())) for n in rows}
+    whole = [n for n, w in parts.items() if w and w <= said]
+    return whole, [n for n, w in parts.items() if w & {x for x in said if len(x) > 2} and n not in whole]
 
 
 def game_copy(raw):

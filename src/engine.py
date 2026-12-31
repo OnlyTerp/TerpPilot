@@ -2009,6 +2009,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not all_scenes and not saved.get("scene"):
             raise Trouble("Godot did not confirm saving the current scene")
         self.job().unsaved = ""
+        now = self.look(e)
+        self.stored = (getattr(e, "pid", None), now["scene"], now.get("step")) if not all_scenes and now.get("scene") == saved.get("scene") else None
         names = saved.get("saved", {}) if all_scenes else {saved["scene"]: saved.get("sha", "")}
         if not names or set(names) - set(old) or all_scenes and set(opened) != set(old):
             undo.note(self.host, "other", "I can't put every scene saved by Godot back on disk.")

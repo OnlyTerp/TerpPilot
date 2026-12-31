@@ -15,9 +15,11 @@ from pathlib import Path
 
 import envelope
 import hisorder
+import made
 import pc
 import words
 
+COPY = re.compile(r"(?i)export (?:an? |the )?(?:[\w# -]{1,40} )?copy of [\w][\w .%#-]{0,100} as glb(?: for godot)?")          # one name, no path
 LOOK = "look"
 # Inside his own work, and it can be taken back
 MILD = {"edit", "draft", "note", "view"}
@@ -88,7 +90,7 @@ def can(step, part=None):
         return "unknown" if ours and do not in BEFORE else None
     act = " ".join(str(step.get("act") or "").replace("_", " ").casefold().split())
     if do in ("roblox", "blender"):
-        if step.get("words") == "export selection for game":           # a copy for his open level. The helper itself does it only when he ordered that
+        if step.get("words") == "export selection for game" or do == "blender" and COPY.fullmatch(str(step.get("words") or "")):           # a copy for his open level. The helper itself does it only when he ordered that
             return "edit"
         first = (words.clean(str(step.get("words") or "")) or [""])[0]
         return "run" if do == "roblox" and first in ("play", "run", "test", "start") else "export" if do == "blender" and first == "export" else "edit"
@@ -119,7 +121,7 @@ def asks(me, step, part=None):
         if what in LISTS:
             step.doubt = not hisorder.ordered(what, order) or bool(MANY.search(order)) or bool(WHICH.search(order)) and order
             continue
-        if what in (None, LOOK, OWN) or what in MILD or what in hisorder.KINDS and hisorder.ordered(what, order):
+        if what in (None, LOOK, OWN) or what in MILD or what in hisorder.KINDS and hisorder.ordered(what, order) or what == "save" and made.saves(me, one):
             continue
         if card is None:
             card = Card(SAYS.get(what, SAYS["any"]))

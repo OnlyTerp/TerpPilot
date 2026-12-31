@@ -248,7 +248,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
-	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
+	return {scene = root.scene_file_path if root else "", step = _step(root) if root else 0, opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
 		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
@@ -309,6 +309,12 @@ func do_properties(a: Dictionary) -> Dictionary:
 func _after(n: Object) -> Dictionary:
 	var h := get_undo_redo().get_object_history_id(n)
 	return {history = h, step = get_undo_redo().get_history_undo_redo(h).get_version()}
+
+
+## Where the history of this scene stands. 1: nobody has changed anything since it was opened.
+func _step(root: Node) -> int:
+	var r = get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(root))
+	return r.get_version() if r else 1
 
 
 func _with(a: Dictionary, b: Dictionary) -> Dictionary:          # Godot 4.2 has no merged()
