@@ -3299,7 +3299,7 @@ def godot_enter_is_only_for_the_verified_search_result():
     with patch.object(engine, "native", Fake(title=lambda h: w.title, u=Fake(GetForegroundWindow=lambda: 0))):
         if not asks():                         # even a planner naming the same window cannot approve Enter
             return False
-        part.picking = w, "res://player.gd", "Select Script"
+        part.picking = w, "res://player.gd", "Select Script", None, None
         if asks():
             return False
         w.ocr = "res://player.gd.bak"

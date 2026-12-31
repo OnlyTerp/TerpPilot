@@ -276,7 +276,7 @@ def files(folder, most=MOST):
     return out
 
 
-def find(name, every, prefer=()):
+def find(name, every, prefer=(), *, exact_scenes=False):
     """The files he can mean, the closest first: [(how close, path)]. prefer: endings that win when two are as close."""
     if name.endswith((".gd", ".tscn")):
         literal = name.removeprefix("res://")
@@ -297,6 +297,8 @@ def find(name, every, prefer=()):
             w1, h1 = single(w), single(have)
             if have == w or have.replace(" ", "") == w.replace(" ", ""):
                 best = max(best, 4)
+            elif exact_scenes and end == ".tscn":
+                continue
             elif h1 == w1:
                 best = max(best, 3.5)
             elif set(w1.split()) <= set(single(x) for x in have.split()):
@@ -1899,7 +1901,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if not path:
                 raise Trouble("there is no script on what is selected")
         else:
-            hits = find(name, files(e.folder), (".gd", ".cs") if line > 0 else (".tscn",))
+            hits = find(name, files(e.folder), (".gd", ".cs") if line > 0 else (".tscn",), exact_scenes=not e.ready())
             if not hits:
                 raise pc.Unmatched(f"I find no {say.named(name)} in this project")
             path = "res://" + hits[0][1]
@@ -2037,6 +2039,15 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     # ---- running, and what went wrong ---------------------------------------------
     picking = None
 
+    @staticmethod
+    def scene_text(window):
+        """Read the small print as text, not as controls. Windows can lose the entire path at the editor's smaller scale."""
+        import sight
+        picture = getattr(window, "sight", None)
+        if not picture or picture.read is None:
+            return []
+        return [name for name, _ in sight.pieces(sight.lines_in(picture.read, window.eyes, picture.size))]
+
     def picker(self, window):
         """Only the current project result of a search we just started, never a dialog's default button."""
         hwnd = window.at["window_id"]
@@ -2059,32 +2070,27 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             guard()
         if title == "Go to Line":
             return "Line Number:" in window.ocr
-        # Godot paints the selected full path below the results. A small slash often reads as part of the next letter.
-        expected = "res://" + "[/f]".join(re.escape(part) for part in path[6:].split("/"))
-        if re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr):
-            return True
-        # At the bottom of Select Scene Windows sometimes reads the extension as a
-        # separate word. Require the whole name in the list as well, and never guess
-        # between a real space on disk and one inserted by the picture reader.
         if title == "Select Scene":
-            name = Path(path).name
-            stem, dot, suffix = path.rpartition(".")
-            spaced = stem + " " + dot + suffix
-            if spaced in window.ocr.splitlines() and any(r.get("label") == name for r in window.rows.values()):
-                return (folder / path[6:]).is_file() and not (folder / spaced[6:]).exists()
-        return False
+            # Fuzzy Search draws a border through the final letter. The unfiltered
+            # list can attest to the whole name, but never to the current selection:
+            # only the full path Godot paints below the results after Ctrl+V can.
+            spaced = path[:-5] + " .tscn"
+            def paths(lines):
+                return [line.removesuffix(" (recently opened)") for line in lines if line.startswith("res://") and ".tscn" in line]
+            selected = paths(window.ocr.splitlines()) or paths(self.scene_text(window))
+            guard()
+            if selected == [path]:
+                return True
+            return (folder is not None and selected == [spaced]
+                    and (folder / path[6:]).is_file() and not (folder / spaced[6:]).exists())
+        # A small slash in a script path often reads as part of the next letter.
+        expected = "res://" + "[/f]".join(re.escape(part) for part in path[6:].split("/"))
+        return bool(re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr))
 
     @staticmethod
     def search(window, title):
         window.look()
         caption = native.title(window.at["window_id"])
-        if title == caption == "Select Scene" and os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
-            from PIL import Image
-            out = Path(__file__).resolve().parents[2] / "seen"
-            if out.is_dir() and (out / "game.app.txt").exists():
-                label = out / f"pick-{time.monotonic_ns()}"
-                label.with_suffix(".json").write_text(json.dumps(dict(at=window.at, rows=window.rows, ocr=window.ocr, lines=getattr(window.sight, "lines", None)), default=str, indent=1), "utf-8")
-                Image.fromarray(window.sight.read[:, :, :3][:, :, ::-1]).save(label.with_suffix(".png"))
         labels = {"Select Scene": r"Select Scene", "Select Script": r"Select Sc(?:ri|n)pt", "Go to Line": r"Line Number:"}
         return caption == title or TITLE.search(caption) and re.search("(?m)^" + labels[title] + "$", window.ocr)
 
@@ -2092,6 +2098,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         import gameplay
         scene = title == "Select Scene"
         if scene:
+            watch = getattr(self.host.terppilot, "activity", None)
+            serial = watch.serial if watch else None
             before = [(h, name) for h, pid, name in native.titles() if pid == e.pid]
             main = next((h for h, name in before if TITLE.search(name)), None)
             if not main or any(name == title for _, name in before):
@@ -2102,6 +2110,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
         def own(h, pasted=False):
             nonlocal stamp
+            if watch and (not watch.ready or watch.serial != serial):
+                raise Trouble("You used the mouse or keyboard, so I stopped.")
             if pasted:
                 stamp = gameplay.last_input()
             if gameplay.last_input() != stamp or (h, e.pid, title) not in native.titles():
@@ -2148,6 +2158,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def choose(self, e, title, keys, path, text):
         import borrow
         w, guard = self.search_box(e, title, keys)
+        folder = None
+        if guard:
+            rows = [r.get("label") for r in w.rows.values()]
+            if (rows if text in rows else self.scene_text(w)).count(text) == 1:
+                folder = e.folder
         with borrow.Clip() as clip:
             clip.put(text)
             if guard:
@@ -2160,7 +2175,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if guard:
                 guard()
             return self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none"
-        self.picking = w, path, title, e.folder, guard
+        self.picking = w, path, title, folder, guard
         try:
             # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
             hit = self.waited(selected, 3)
@@ -2189,6 +2204,16 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not path.endswith((".gd", ".tscn")) or scene and line > 0:
             raise pc.Unmatched("use Godot's editor to open that resource")
         name = Path(path).name
+        if scene:
+            # Search and the foreground tab identify a scene by its basename.
+            # A shallower folder must not break a tie, nor a space before the dot.
+            every = files(e.folder)
+            names = {name.casefold(), name[:-5].casefold() + " .tscn"}
+            matches = [p for p in every if p.rsplit("/", 1)[-1].casefold() in names]
+            if len(matches) > 1:
+                raise Trouble(f"Several scenes fit: {listed(matches[:3])}. Which one?")
+            if len(every) >= MOST or matches != [path[6:]]:
+                raise pc.Unmatched("I need a single matching scene in this project")
         self.choose(e, "Select Scene" if scene else "Select Script", "ctrl+shift+o" if scene else "ctrl+alt+o", path, name)
         layout = e.folder / ".godot/editor/editor_layout.cfg"
 
