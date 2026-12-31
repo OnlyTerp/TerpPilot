@@ -4,17 +4,27 @@ Letter by letter some get lost, brackets close themselves and every new line get
 pasted, and what stands in front of the cursor then is copied and compared. If that is not the text, it is undone at once and he hears so.
 """
 import collections
+import contextlib
 import re
+import time
 
+import activity
 import borrow
 import deaf
+import letgo
 import openfile
 import pc
+import small
 
 PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")           # not PyCharm: it moves the indent, and in Python that is the code
 SETS_INDENT = re.compile(r"(?i)(?:devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")        # these move what is pasted to the depth of its new place
 UNDONE = "the editor did not take the text exactly, so I took it out again. The file is as it was"
 LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
+REDO = re.compile(r"(?i)(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?\.exe")         # ctrl+y takes a line out there
+TYPED = "You typed while I was writing. My text is in, and what you typed is not: type that again."
+TYPED_BACK = "You typed while I was taking my text out again. The file is as before; type that again."
+AT_ONE = "You used the window while I looked where the cursor is. Look at that line: if its line break is gone, Ctrl+Z brings it back."
+TYPED_OUT = "You typed while I was writing, and I could not make sure of your script. It is NOT as it was: press Ctrl+Z until it is right, look at it before you save, and type again what is missing of yours."
 
 
 def code(window, row):
@@ -60,12 +70,26 @@ def same(has, text, app):
 def put(me, window, text):
     """The driver's own form of answer, or None where the cursor is in no text, and nothing was typed then."""
     text, hwnd = text.replace("\r\n", "\n").replace("\r", "\n"), window.at["window_id"]
-    ms = 0
+    ms, watch = 0, getattr(me, "activity", None)
+    inputs = lambda: watch.mark(hwnd)[0] if watch else 0
+    began, in_, loose, lost = inputs(), False, False, False          # in_: our text was pasted. loose: the text in front of the cursor is or was marked, and it is not known yet whether his next letter took its place
 
-    def key(keys):
+    @contextlib.contextmanager
+    def to_the_end():
+        """What is marked is unmarked again, also after his stop and while he types."""
+        halted = getattr(me, "halted", False)
+        with letgo.through():
+            try:
+                me.halted = False
+                yield
+            finally:
+                me.halted = halted or me.halted
+
+    def key(keys, bare=False):
         nonlocal ms
-        me.check()
-        me.person_working(window)
+        if not bare:
+            me.check()
+            me.person_working(window)
         if hasattr(window, "tap"):              # VS Code
             from pilot import Stop              # it imports this
             try:
@@ -77,33 +101,118 @@ def put(me, window, text):
         if not r["ok"]:
             raise pc.Trouble(r.get("text") or "the editor did not take the key")
     with borrow.Clip(window) as clip:
-        def copy():
-            got = clip.copied(lambda: key("ctrl+c"), wait=.6)
+        def copy(bare=False):
+            got = clip.copied(lambda: key("ctrl+c", bare), wait=.6)
             return None if got is None else got.replace("\r\n", "\n")
 
+        def look(first="ctrl+shift+home", bare=False):
+            """(all that stands in front of the cursor, did he leave the window alone meanwhile). The cursor is where it was afterwards."""
+            nonlocal loose
+            seen = inputs()
+            if not bare:
+                me.check()
+                me.person_working(window)
+            with to_the_end():
+                loose = True
+                try:
+                    key(first, True)
+                    got = copy(True)
+                finally:
+                    key("right", True)
+            return got, inputs() == seen
+
         def before():
-            """All that stands in front of the cursor. The cursor is where it was afterwards."""
-            key("ctrl+shift+home")
+            nonlocal loose
+            got, clean = look()
+            if not clean:
+                me.person_working(window)       # it waits until he is done, and raises
+            loose = False
+            return got
+
+        def mend():
+            """He typed, or an error came, while it was marked or before anybody had looked at our text. Is that text there, with nothing gone? Else back, one step after the other, until it is."""
+            nonlocal loose
+            undone, last, end, marked = 0, None, time.monotonic() + 60, None
+            with to_the_end():
+                while undone < 40 and time.monotonic() < end:
+                    if watch and time.perf_counter() - watch.mark(hwnd)[1] < activity.QUIET:
+                        letgo.pause(.03)
+                        continue
+                    marked = copy(True) if undone else None
+                    has, clean = look(bare=True)
+                    if not clean:
+                        continue
+                    if in_:
+                        fine = has is not None and (same(has, text, window.app) or text in has and len(has) - has.rfind(text) - len(text) <= 3 * (inputs() - began))
+                    else:
+                        fine = bool(has) and not undone and len(has) > 3 * (inputs() - began)
+                    # Taking back marks again what his letter replaced, and that was all in front of the cursor.
+                    if fine or has and marked == has and len(has) > 3 * (inputs() - began):
+                        loose = False
+                        return has, undone
+                    if (has, inputs()) == last:
+                        undone -= 1
+                        break
+                    last = has, inputs()
+                    key("ctrl+z", True)
+                    undone += 1
+                for _ in range(undone):
+                    key("ctrl+shift+z" if REDO.fullmatch(window.app) else "ctrl+y", True)
+            return None, undone
+
+        def put_in():
+            nonlocal in_
+            clip.put(text)
+            key("ctrl+v")
+            in_ = True
+            return before()
+
+        def take_out():
+            nonlocal in_, loose
+            key("ctrl+z")
+            in_, loose = False, True            # it can have taken back a letter of his instead
+            return before()
+
+        def checked(work):
+            nonlocal lost
             try:
-                return copy()
-            finally:
-                key("right")
+                return work()
+            except BaseException as e:
+                if not (loose or in_ and inputs() != began):
+                    raise
+                has, undone = mend()
+                if isinstance(e, letgo.Halt) or getattr(me, "halted", False):
+                    raise
+                if not has:
+                    raise small.Which(TYPED_OUT) from e
+                lost = lost or undone > 0 or not in_
+                if not in_:
+                    return has
+                if text not in has:             # ours did not arrive exactly either, so it goes out as well
+                    return has
+                if undone:
+                    raise small.Which(TYPED) from e
+                return text                     # it stands there, and his letters behind it
         try:
             if hasattr(window, "tap") and (marked := copy()) and marked.count("\n") > 4 * text.count("\n") + 4 and (file := openfile.of(window)) and marked.strip() == file.text.strip():
                 return dict(ok=False, ms=round(ms, 1), text="all of the file is marked, and this text would have taken its place, so nothing was typed. Press left, and mark only what goes")
-            if copy() is None and before() is None:         # a marked text or a line comes with the first one. An empty line, only with the second
-                return None
+            if copy() is None:                  # a marked text or a line comes with this. An empty line, only with the next one, and that marks no more than its line break
+                got, clean = look("shift+left")
+                if not clean:
+                    raise small.Which(AT_ONE)
+                if got is None:
+                    return None
+            loose = False
         except pc.Trouble:
             return None
         try:
-            clip.put(text)
-            key("ctrl+v")
-            has = before()
+            has = checked(put_in)
             if has is not None and same(has, text, window.app):
                 return dict(ok=True, ms=round(ms, 1), text="")
-            key("ctrl+z")
-            now = before()
+            now = checked(take_out)
         except pc.Trouble as e:
             return dict(ok=False, ms=round(ms, 1), text=f"{e}. {LEFT}")
         out = now is not None and has is not None and now != has and (has.startswith(now) or not now)
+        if lost:
+            raise small.Which(TYPED_BACK if out else TYPED_OUT)
         return dict(ok=False, ms=round(ms, 1), text=UNDONE if out else LEFT)
