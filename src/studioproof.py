@@ -9,7 +9,7 @@ import studiowish as w
 
 VERBS = '''The play script is Luau. It runs beside the game and moves the players. It has only this:
 Players. `me` is Player1, a real player with keys and a screen, 5 studs tall, on the spawn pad at 0, 0, 0 and looking towards -z. `local p2 = join()` lets Player2 come into the game (a body without keys or a screen).
-  me:touch(x) goes to it and runs into it, or lands on it and stays there · me:stand(x, 3) the same and stays 3 seconds · me:near(x, 6) is set down 6 studs from its edge, facing it · me:walk(x) · me:go(Vector3.new(0, 3, 0)) is set down there, this one is the spawn pad · me:run(20) runs 20 studs · me:leave() goes 45 studs away from everything
+  me:touch(x) goes to it and runs into it, or lands on it and stays there · me:stand(x, 3) the same and stays 3 seconds · me:near(x, 6) is set down 6 studs from its edge, facing it · me:walk(x) goes there on his feet, x may be a place too: me:walk(Vector3.new(0, 3, -40)) goes through a gate at -20 · me:go(Vector3.new(0, 3, 0)) is set down there without walking, this one is the spawn pad · me:run(20) runs 20 studs towards -z · me:leave() goes 45 studs away from everything
   me:use(x) uses its ProximityPrompt, ClickDetector or on-screen button · me:press("E") · me:hold("LeftShift") · me:release("LeftShift") · me:jump() · me:doubleJump() · me:climb(x, 2) · me:sit(x) · me:fall(30)
   me:equip(x) · me:swing() uses the tool in his hand · me:attack(x) one hit with his tool · me:unequip() · me:type(x, "text") · me:die() · me:respawn() after me:die(): waits until he is back · me:health(20) sets his health
   Swing, attack and equip need a Tool that stands in THINGS (say whether everybody has it from the start or where it lies).
@@ -570,7 +570,7 @@ def read_by_another(ask, proof, p, outline=""):
 def tidy(found):
     """A section that only says "(no change)" is no section, and a remark after the code is no code."""
     said = re.compile(r"(?is)\W*(?:\w+ ){0,4}?(?:no changes?|unchanged|same|not changed|nothing)\b.*")
-    found = {k: v and ("" if len(v) < 160 and said.fullmatch(v.strip()) else trimmed(v)) for k, v in found.items()}
+    found = {k: v and ("" if len(v) < 160 and said.fullmatch(v.strip()) or not re.search(r"[=(]|^\s*--", v) else trimmed(v)) for k, v in found.items()}
     return {k: v and equipped(k[0], v) for k, v in found.items() if v or v is None}
 
 
@@ -585,8 +585,14 @@ end
 
 
 def equipped(kind, code):
-    """A script that uses make like the build section gets one of its own."""
-    if kind == "build" or not re.search(r"(?<![\w.:])make\(", code) or re.search(r"function\s+make\b|\bmake\s*=", code):
+    """A script that uses make like the build section gets one of its own, and the services that it forgot to fetch."""
+    if kind == "build":
+        return code
+    plain = " ".join(t for t, _ in w.tokens(code) if t[0] not in "\"'`[")
+    for name in sorted(w.SERVICES - {"Workspace"}):
+        if re.search(rf"(?<![.:] )\b{name}\b (?=[.:])", plain) and not re.search(rf"\blocal [\w, ]*\b{name}\b", plain):
+            code = f'local {name} = game:GetService("{name}")\n' + code
+    if not re.search(r"(?<![\w.:])make\(", code) or re.search(r"function\s+make\b|\bmake\s*=", code):
         return code
     return MAKE + code
 

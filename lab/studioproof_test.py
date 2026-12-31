@@ -168,6 +168,8 @@ for _, player in Players:GetPlayers() do add(player) end
 make("Part", root, {Name = "Chest", Size = v3(4, 4, 4), Position = v3(0, 2, -20), Color = rgb(90, 60, 40)})
 make("Part", root, {Name = "Lamp", Size = v3(2, 2, 2), Position = v3(12, 1, -20), Color = rgb(90, 60, 40)})
 local tool = make("Tool", root, {Name = "Torch"})
+local gate = make("Part", root, {Name = "Gate", Size = v3(8, 8, 1), Position = v3(0, 4, -40), Color = rgb(90, 60, 40), Transparency = .9, CanCollide = false})
+make("Sound", gate, {Name = "Music", SoundId = "rbxasset://sounds/bass.wav", Looped = true, Playing = true})
 make("Part", tool, {Name = "Handle", Size = v3(1, 3, 1), Position = v3(-12, 1.5, -20), Color = rgb(90, 60, 40), Anchored = false})
 === server Main
 local chest = workspace:WaitForChild("Log").Chest
@@ -175,11 +177,19 @@ task.wait(3)
 local at = chest.CFrame
 for i = 1, 14 do chest.CFrame = at * CFrame.new((-1) ^ i * .2, 0, 0) task.wait(.07) end
 chest.CFrame = at
+=== server Music
+local gate = workspace:WaitForChild("Log").Gate
+gate.Music:Play()
+gate.Touched:Once(function()
+    game:GetService("TweenService"):Create(gate.Music, TweenInfo.new(1), {Volume = 0}):Play()
+    task.wait(1.2)
+    gate.Music:Stop()
+end)
 === client Main
 task.wait(2)
 workspace:WaitForChild("Log").Lamp.Material = Enum.Material.Neon
 '''
-        proof = p.Proof("x", "Log", "", (("Chest", "x"),), ("x",), (), 'wait(5)\nlocal p2 = join()\np2:touch("Torch")\nwait(1)\nmust("he has it", function() return p2:held() == "Torch" end)\np2:quit()\nwait(1)')
+        proof = p.Proof("x", "Log", "", (("Chest", "x"),), ("x",), (), 'wait(5)\nlocal p2 = join()\np2:touch("Torch")\nwait(1)\nmust("he has it", function() return p2:held() == "Torch" end)\np2:quit()\nme:walk("Lamp")\nme:go(v3(0, 3, -24))\nme:run(25)\nwait(2)')
         _, got, faults, _ = p.Trial().run(proof, built(code))
         told = p.story(got)
         self.assertTrue(got.ok, got)
@@ -187,6 +197,7 @@ workspace:WaitForChild("Log").Lamp.Material = Enum.Material.Neon
         self.assertRegex(told, r"Lamp \(only on Player1's own screen\) glows")
         self.assertRegex(told, r"(?s)> Player2 walks into or onto Torch\n.*Player2 holds Torch")
         self.assertIn("> Player2 leaves the game", told)
+        self.assertRegex(told, r"(?s)straight on.*Music in Gate: volume 0\.5 -> 0.*Music in Gate stops: silence")
 
     def test_a_wave_of_his_own_arm_and_a_glance_are_seen(self):
         code = '''=== build
@@ -222,6 +233,8 @@ for i = 1, 20 do arm.C0 = rest * CFrame.Angles(0, 0, math.rad(130 + (i % 4) * 15
         self.assertEqual((("Door", "a door"),), proof.things)
         self.assertTrue(proof.play.endswith("end)"))
         self.assertEqual(2, len(wrong), wrong)                             # Gate is not in THINGS, and "only" has no stays
+        hit = p.tidy({("server", "Hit", "Sword"): "local tool = script.Parent\ntool.Activated:Connect(function() print(Players:GetPlayers(), game.Teams) end)"})
+        self.assertEqual(1, hit["server", "Hit", "Sword"].count("GetService"))  # the service that it forgot
         self.assertEqual({}, p.tidy({("server", "Main", ""): "(no changes)"}))
         agreed, why = p.read_by_another(lambda q: 'PIECE "a door" | not shown\nVERDICT YES', DOOR, p.Played())
         self.assertFalse(agreed)                                           # a yes with a hole in it is none

@@ -90,6 +90,7 @@ local function look_(x)                         -- what can be seen or heard of 
         f.on, f.text = x.Enabled, x.ActionText
     elseif x:IsA('Sound') then
         f.volume = if x.IsPlaying then x.Volume else nil
+        if x.Looped then f.sings = x.IsPlaying and x.SoundId ~= '' end
     elseif x:IsA('Humanoid') then
         f.health = x.Health
         f.speed = x.WalkSpeed
@@ -106,6 +107,7 @@ local WORD = {
     solid = function(a, b) return if b then 'is solid again' else 'can be walked through' end,
     glow = function(a, b) return if b then 'glows (neon)' else 'stops glowing' end,
     on = function(a, b) return if b then 'switches on' else 'switches off' end,
+    sings = function(a, b) return if b then 'plays over and over' else 'stops: silence' end,
     burst = function(a, b) return if b then 'throws a burst of particles' else nil end,
     joined = function(a, b) return if b then nil else 'draws nothing: its two attachments are missing' end,
     text = function(a, b) return `text: "{b or ''}"` end, value = function(a, b) return `value {a or 'none'} -> {b or 'none'}` end,
@@ -317,7 +319,14 @@ local function verb(name, needs, word, fn)
         if getmetatable(self) ~= actor then error(`write me:{name}(...) with a colon`, 0) end
         local args = table.pack(...)
         local target
-        if needs and typeof(x) == 'Vector3' and (name == 'touch' or name == 'near' or name == 'walk' or name == 'stand') then
+        if name == 'walk' and typeof(x) == 'Vector3' then       -- on his own feet, through whatever lies between
+            say(`> {self.player.Name} walks to {v_(x)}`)
+            local function on() as_(self.player, function() alive() walk(x, 14, 1.2) end) end
+            if self.player == first_ then on() else host.server(on) end
+            task.wait(.05)
+            return
+        end
+        if needs and typeof(x) == 'Vector3' and (name == 'touch' or name == 'near' or name == 'stand') then
             self:go(x)
             if name == 'stand' and args[1] then task.wait(args[1]) end
             return
@@ -390,7 +399,7 @@ verb('climb', true, function(x, n) return `climbs {x} for {n or 2.5} s` end, fun
     for _ = 1, (n or 2.5) * 10 do if human() then human():MoveTo(Vector3.new(at.X, 3, at.Z)) end task.wait(.1) end
 end)
 verb('leave', false, function() return 'goes far away' end, function() acts.leave() task.wait(.1) end)
-verb('run', false, function(n) return `runs {n or 15} studs straight on` end, function(n) acts.stroll({n = n}) end)
+verb('run', false, function(n) return `runs {n or 15} studs straight on, towards -z` end, function(n) alive() walk(body().Position - Vector3.new(0, 0, n or 15), (n or 15) / 8 + 2, .8) end)
 verb('go', false, function(at) return if typeof(at) == 'Vector3' then `goes to {v_(at)}` else 'goes there' end, function(at)
     if typeof(at) ~= 'Vector3' then error('me:go(position) needs a Vector3', 0) end
     local floor = ground(at + Vector3.new(0, 1, 0))
@@ -488,7 +497,7 @@ local play = {
     turn = function(x) return plainly(x, nil, function(y) local p = partsOf(y)[1] return p and p.CFrame end) end,
     hp = function(x) return plainly(x, nil, fact.health) end,
     shaking = function() return shakes > 3 end,
-    camera = workspace.CurrentCamera, lighting = lighting,
+    camera = workspace.CurrentCamera, lighting = lighting, v3 = Vector3.new,
 }
 local trace                                     -- what each reading said while a check looked, for the one who has to find the fault
 local function shownv(v)
