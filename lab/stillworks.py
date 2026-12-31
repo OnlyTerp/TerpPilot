@@ -249,7 +249,7 @@ class Exchange:
         def attach(editor, me, window):
             editor.me, editor.window, editor.path, editor.hwnd = me, w, 'game.py', 7
             editor.guard, editor.selection = me.check, lambda: self.selected
-            editor.dirty = False
+            editor.dirty, editor.show = False, lambda line: None
             editor.uia = Box(CreatePropertyCondition=lambda name, label: label)
             editor.root = Box(FindFirst=position)
         self.editor_type, self.attach = codewindow.Editor, attach

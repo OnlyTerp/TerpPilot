@@ -105,7 +105,7 @@ def vscode(host, doc):
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
-    editor.navigate = navigate
+    editor.navigate, editor.show = navigate, lambda line: None
     editor.synchronized_buffer, editor.await_selection = lambda pattern: doc['text'], lambda ready: None
     with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         if hasattr(codewindow, 'openfile'):
