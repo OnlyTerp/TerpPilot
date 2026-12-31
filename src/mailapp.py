@@ -59,6 +59,10 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 
+def steps(program):
+    """What the planner may do in it."""
+    text = STEPS.format(name=program.NAME)
+    return text if program.REDOES else "\n".join(x for x in text.split("\n") if '"act":"redo"' not in x)
 
 
 def shown(app, step, verb, got, always=False):
@@ -86,14 +90,15 @@ class Apps:
             return ""
         try:
             if not program.meant(goal) or program.private():
-                return STEPS.format(name=program.NAME)
-            return STEPS.format(name=program.NAME) + program.about(goal, dt.datetime.now())
+                return steps(program)
+            return steps(program) + program.about(goal, dt.datetime.now())
         except Trouble as e:
-            return STEPS.format(name=program.NAME) + f"\n({e})"
+            return steps(program) + f"\n({e})"
 
 
 class Program:
     """What both have in common."""
+    REDOES = True                               # it can put another text into a draft without marking his in the window
     NAME, EXE = "", ()
 
     def __init__(self, web):
@@ -513,6 +518,7 @@ class Classic(Program):
 class Bird(Program):
     """Thunderbird 140 and later. It describes its windows to Windows by the names its parts have in its own source, in every language: #hdrArchiveButton, #msgSubject, .pill-label."""
     NAME, EXE = "Thunderbird", {"thunderbird.exe"}
+    REDOES = False
     SPAN = 25                                   # so many mails are taken one by one
 
     def __init__(self, web):
@@ -768,8 +774,8 @@ class Bird(Program):
         account = words.shown(self.says(e)) if (e := self.part(root, "msgIdentity")) and len(self.store.me()) > 1 else ""
         return [f"blind copy to {', '.join(blind)}"] * bool(blind) + [f"with {', '.join(files)}"] * bool(files) + [f"from {account}"] * bool(account)
 
-    def type(self, x, root, text, old=""):
-        """At the top of the mail, over his text from before if that is what is changed. By the clipboard, which he gets back as it was."""
+    def type(self, x, root, text):
+        """At the top of the mail. By the clipboard, which he gets back as it was."""
         paper = self.paper(root)
         look = lambda: self.text_of(self.paper(root))
         had = look()
@@ -778,32 +784,14 @@ class Bird(Program):
         paper.SetFocus()
         if not self.until(lambda: paper.CurrentHasKeyboardFocus, 2):
             raise Trouble("the mail did not take the cursor, so nothing was typed")
-        everything = self.pattern(paper, 10014, page.U.IUIAutomationTextPattern).DocumentRange
-        if old:
-            spot = self.spot(everything, old)
-            if not spot:
-                raise Trouble("the text from before is not there as it was, so I left it alone")
-            spot.Select()
-        else:
-            self.key(x, "ctrl+home")
+        self.key(x, "ctrl+home")
         with borrow.Clip() as clip:
-            clip.put(text if old or not had.strip() else text + "\n\n")
+            clip.put(text if not had.strip() else text + "\n\n")
             self.terppilot.check()
             self.key(x, "ctrl+v")
-            if not self.until(lambda: plain(text) in plain(look()) and (not old or plain(old) in plain(text) or plain(old) not in plain(look())), 4):
+            if not self.until(lambda: plain(text) in plain(look()), 4):
                 raise Trouble("the mail does not show the whole text")
         self.ours = text
-
-    @staticmethod
-    def spot(everything, old):
-        """Where this text stands. It goes from its first line to its last, because a line break is not told the same way everywhere."""
-        lines = [x for x in old.split("\n") if x.strip()]
-        first = everything.FindText(lines[0], False, False)
-        last = first and (first if len(lines) == 1 else everything.FindText(lines[-1], False, False))
-        if not last:
-            return None
-        first.MoveEndpointByRange(1, last, 1)       # its end becomes the end of the last line
-        return first
 
     def begin(self, button, tab):
         """Reply, Reply to all or Forward, by the buttons over the mail."""
@@ -857,12 +845,8 @@ class Bird(Program):
         return self.written(step, self.draft())
 
     def redo(self, step):
-        text, (x, root) = self.text(step), self.writing()
-        old = self.draft()[2]
-        old = self.ours if self.ours and plain(self.ours) in plain(old) else old
-        self.type(x, root, text, old)
-        undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
-        return self.web.says("The draft has the new text. It is not sent.")
+        """Off: for that all of his text would have to be marked, and one letter of his in that moment would take its place."""
+        raise Trouble("nothing was changed: the text of a draft in Thunderbird is not rewritten here, and do not do it with keys either. Say the new text to him, so that he can put it in, or ask whether you should begin a new mail with it")
 
     def dispatch(self):
         x, root = self.writing()

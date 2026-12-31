@@ -88,7 +88,6 @@ REVIEWED = {
     "mailapp.Bird.key": "keys for a draft or a list he named: cursor, paste, tab, m. Never ctrl+enter, which sends",
     "mailapp.Bird.reply": "asks nobody, as for typing into any draft. It checks that just the one who wrote gets it, unless he said all",
     "mailapp.Bird.forward": "an address and a text into a new draft. The address is read back, and sending is Program.send, which asks",
-    "mailapp.Bird.redo": "asks nobody, as for typing into any draft: he said how the text should be",
     "mailweb.Mailweb.visited": "asks in Mailweb.event (\"Add ... to your calendar\") before the page for the entry is opened",
     "mailweb.Mailweb.back": "harmless: the tab he had before",
     "mailweb.Mailweb.save": "asks in Mailweb.event, with title and time. Save is pressed only when the page shows just that",
@@ -182,7 +181,6 @@ REVIEWED = {
     "undo.travel.back": "his undo: back or forward, if the page is still the one it led to",
     "undo.went.back": "his undo: back to the page he came from",
     "undo.Whole.quietly": "a set that went through pilot.act and its risk broke off: the words that stood in this same box before it go back, without a key, and only while every word in it is of the old text or of that step",
-    "undo.Whole.typed": "the same in an editor on a page, by Page.set like the step itself: never after his stop, and never over a word that is neither of the old text nor of that step",
     "undo.swap": "his undo: the words that stood in this box before, and only where what was typed since is known to be ours",
     "undo.swap.anew": "his undo, the same in Firefox",
 }

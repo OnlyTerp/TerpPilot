@@ -3198,6 +3198,8 @@ class TerpPilot:
             row = window.rows.get(step.get("id"))
             if row is None:
                 raise Stop(f"there is no control with id {step.get('id')}")
+            if do == "set" and hasattr(window, "tap") and codetyped.code(window, row):        # with add as well, and before any card or key
+                raise Stop(openfile.EDIT)
             if self.unfolded and do != "menu" and not hasattr(window, "tap"):       # "Save" once pressed the window's System button that way
                 fresh = [r["label"] for r in window.rows.values() if r["role"] == "MenuItem" and r.get("label") and ("MenuItem", r["label"]) not in {tuple(x[:2]) for x in self.saw[1].values()}]
                 if fresh and row.get("label") not in fresh:
