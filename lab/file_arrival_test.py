@@ -560,8 +560,8 @@ class Arrival(unittest.TestCase):
                 self.assertEqual((target / self.file.name).read_bytes(), b'forest')
 
     def test_a_spoken_separator_does_not_let_the_parent_replace_the_child(self):
-        for slash in ('slash', 'forward slash', 'backslash'):
-            goal = f'Copy pines.txt to desktop {slash} Trips'
+        for slash in (' slash ', ' forward slash ', ' backslash ', ' / ', ' /', '/ ', ' \\ ', ' \\', '\\ '):
+            goal = f'Copy pines.txt to desktop{slash}Trips'
             with self.subTest(slash=slash):
                 self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop'))
                 self.assertFalse(self.dest.exists())
