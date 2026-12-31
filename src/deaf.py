@@ -20,11 +20,13 @@ import chords
 import gaming
 import knobs
 import letgo
+import letup
 import native
 import privacy
 import physical
 import terminal
 import tk
+import writing
 from gaming import owner
 from native import u, w
 from pc import Trouble, keep
@@ -538,6 +540,7 @@ def checked_point(hwnd, args):
     return point
 
 
+@letup.clear
 def send(tool, args, check=lambda: None):
     """press_key, hotkey, type_text and click for such a window, told first. Raises a ValueError when it did not go."""
     hwnd = args.get("window_id") or args["target"]["window_id"]
@@ -605,6 +608,8 @@ def lend(me, window, what, act, keys=False, *, menu=False):
     hwnd, mouse = window.at["window_id"], w.POINT()
 
     def go():
+        if not writing.bar.wait(me.check, told=lambda: me.emit("front", text="I go on as soon as you have sent or finished what you are writing.")):
+            raise ValueError(writing.NOT_YET)
         if native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check, 1.2, True)

@@ -36,7 +36,7 @@ NEW = {
     "editor": {"accept": "accept", "view": "new_terminal"},
     "hub": {LOOK: "news why review", OWN: "close hand merge notes"},
     "chore": {OWN: "paperwork set"},
-    "file": {LOOK: "list read open show folder", OWN: "change edit replace copy run command write create new _"},
+    "file": {LOOK: "list read open show folder", OWN: "change edit replace copy run command write create new remove delete _"},
     "write": {OWN: "_"},
     "review": {LOOK: "brief"},
     "loop": {"loop": "back stop cancel"},

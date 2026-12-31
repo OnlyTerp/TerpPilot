@@ -34,7 +34,8 @@ def named(goal):
     if m[0].casefold() in ("convert", "export") and len(names) > 1 and re.search(r"(?i)\b(?:to|as|into)\b", rest):
         names = names[1:]
     for name in names:
-        # he says a sentence and not a path, so words of it can stand before the name
+        # he says a sentence and not a path, so words of it can stand before the name, and the end of the sentence before
+        name = re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-Z])", name)[-1]
         parts = re.split(r"(?i)\b(?:as|called|named|to|into|under(?: the name)?)\s+(?=\S)", name)
         name = parts[-1] if len(parts) > 1 else SMALL.sub("", name)
         if name and name not in out:
@@ -206,17 +207,27 @@ flat = lambda t: re.sub(r"\s+", " ", str(t)).strip().casefold()
 BOXES = re.compile(r"(?i)file name|dateiname|nom du fichier|nombre|name box|\b(?:search|find|replace|folder|address|location|path|zoom|size)\b")
 
 
+def put_in(s):
+    """The words that a step put into a sheet or a document. Each such step has read them back where they stand."""
+    if s.get("do") == "cells" and s.get("put") is not None:
+        put = s["put"] if isinstance(s["put"], list) else [s["put"]]
+        return [str(v) for row in put for v in (row if isinstance(row, list) else [row]) if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    if s.get("do") == "cells" and isinstance(s.get("set"), dict):
+        return [str(v) for v in s["set"].values() if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    if s.get("do") == "doc" and isinstance(s.get("row"), list):
+        return [str(v) for v in s["row"]]
+    if s.get("do") in ("cells", "doc"):
+        return [t for t in (s.get("add"), s.get("to"), *(s.get("order") or ())) if isinstance(t, str)]
+    return []
+
+
 def written(me):
     """What was written for him in this request, as far as it can be read in a file: the last text of each box, what went into cells and paragraphs."""
     out = [text for (_, text, label) in getattr(me, "filled", {}).values() if not BOXES.search(str(label or ""))]
     for s in me.steps:
         if s.get("do") == "type":
             out.append(s.get("text"))
-        if s.get("do") == "cells" and s.get("put") is not None:
-            put = s["put"] if isinstance(s["put"], list) else [s["put"]]
-            out += [v for row in put for v in (row if isinstance(row, list) else [row])]
-        if s.get("do") == "doc":
-            out.append(s.get("add") or s.get("change") and s.get("to"))
+        out += put_in(s)
     lines = [x for t in out if isinstance(t, (str, int, float)) and not isinstance(t, bool) for x in str(t).splitlines()]
     # a formula stands in the file in the words of that program, a date in its numbers
     return [x for x in dict.fromkeys(map(flat, lines)) if len(x) > 2 and not x.startswith("=") and not re.fullmatch(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d\d?:\d\d", x)]
@@ -296,6 +307,18 @@ def shows(save, check):
     return has is not None and (flat(text) in flat(has) or bool(re.fullmatch(r"[\d.,]+", text.strip())) and flat(text).replace(",", "") in flat(has))
 
 
+def unsaved(me):
+    """The files that this job opened itself and changed in their windows, and that still have the old text on the disk."""
+    out = []
+    for path, changed in (getattr(me, "fetched", None) or {}).items():
+        try:
+            if changed and os.stat(path).st_mtime < changed - .1:
+                out.append(path)
+        except OSError:
+            continue
+    return out
+
+
 ALONE = re.compile(r"(?i)\bleave\b.{0,80}?\b(?:alone|untouched|unchanged|as (?:it|they) (?:is|are|was|were))\b|\b(?:don['\u2019]?t|do not|never|without) (?:\w+ ){0,2}?(?:touch|chang|modify|overwrit|alter)\w*|\bkeep\b.{0,60}?\b(?:original|unchanged|untouched|as (?:it|they) (?:is|are))\b")
 
 
@@ -311,7 +334,13 @@ def owed(me, since):
     import native
     import saves
     window, goal = me.window, me.goal or ""
-    if window is None or hasattr(window, "tap") or me.guest or me.bars.barred({"save"}) or not any(s.get("do") in CHANGES for s in me.steps):
+    if me.guest or me.bars.barred({"save"}):
+        return None
+    if (left := [p for p in unsaved(me) if p not in getattr(me, "kept_off", ())]) and not saves.held(goal):
+        names = " and ".join(os.path.basename(p) for p in left)
+        return f"{names} {'is' if len(left) == 1 else 'are'} changed in the window, but not saved.", (f"you opened and changed {names} for this job, and the disk still has the old "
+                f"{'one' if len(left) == 1 else 'ones'}. Bring each to the front and save it there with \"save\":true, and do what else he asked")
+    if window is None or hasattr(window, "tap") or not any(s.get("do") in CHANGES for s in me.steps):
         return None
     name = of_title(native.title(window.at["window_id"]))
     if not name or another(goal, name):
@@ -324,6 +353,18 @@ def owed(me, since):
     if CLOSE_TOO.search(goal) and native.u.IsWindowVisible(native.w.HWND(window.at["window_id"])):
         return f"{name} is still open.", f"he also asked to close it, and {name} is still open. Close that window now"
     return None
+
+
+def left_open(me):
+    """What he hears at the end when his own words kept a changed file from being saved."""
+    import saves
+    left = [] if me.guest else unsaved(me)
+    if not (me.bars.barred({"save"}) or saves.held(me.goal or "")):
+        left = [p for p in left if p in getattr(me, "kept_off", ())]
+    if not left:
+        return ""
+    names = " and ".join(os.path.basename(p) for p in left)
+    return f"I did not save {names}: the change is only in the window."
 
 
 def shown(save):

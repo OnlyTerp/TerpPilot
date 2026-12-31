@@ -538,7 +538,6 @@ More: a folder, several or found files, move a download.'''
             if order and order.how == "save" and (wanted := order.filename()) and wanted.casefold() != name.casefold():
                 raise Trouble("That is not the filename you asked for. I left the document as it is.")
             writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
-            fileproof.record(self.host, "save", [writer.wrote])
             self.did, self.undoable = writer.line.rstrip("."), True
             return None
         b = self.open(step, window, "save")

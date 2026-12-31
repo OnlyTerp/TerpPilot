@@ -25,6 +25,7 @@ import agenda
 import borrow
 import door
 import envelope
+import letup
 import mailstore
 import mailattach
 import mailweb
@@ -632,8 +633,9 @@ class Bird(Program):
         press = self.pattern(e, 10000, page.U.IUIAutomationInvokePattern)
         if not press:
             raise Trouble(f"{e.CurrentName or 'that button'} cannot be pressed")
-        door.before_effect(self.terppilot)
-        press.Invoke()
+        with letup.up(self.terppilot.check):
+            door.before_effect(self.terppilot)
+            press.Invoke()
 
     def fill(self, e, text):
         self.pattern(e, 10002, page.U.IUIAutomationValuePattern).SetValue(text)

@@ -5,6 +5,7 @@ import re
 import time
 from collections import namedtuple
 
+import letup
 import manytabs
 import overlay
 import page as pages
@@ -500,6 +501,7 @@ class Surf:
         m = e and re.search(r"(\d+)\s?%|%\s?(\d+)", e.CurrentName or "")           # in German, French and Spanish a space that does not break stands between, and in Turkish the sign comes first
         return int(m[1] or m[2]) if m else None
 
+    @letup.clear
     def notch(self, page, way):
         """One turn of the wheel with ctrl held, over the middle of the page, for this window only."""
         x, y = pages.native.free(page.at["window_id"], pages.box_of(page.doc), .5)

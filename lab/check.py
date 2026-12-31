@@ -136,7 +136,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
-TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
+TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py", "mailfiles_test.py"]; STRICT |= {"onejob", "filework", "mailfiles"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -394,6 +394,7 @@ TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in 
 TESTS.append("localkey_test.py"); STRICT.add("localkey")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
+TESTS += ["writing_test.py", "twice_test.py"]; STRICT |= {"writing", "twice"}; ELSEWHERE["writing_real"] = "the usual desktop, where a real key arrives"          # his words on the bar while windows open; a question once
 TESTS.append("addon_options_test.py")
 TESTS.append("addon_settings_test.py")
 TESTS.append("turnon_test.py"); STRICT.add("turnon")

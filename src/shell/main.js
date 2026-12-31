@@ -241,7 +241,7 @@ function openCapsule() {
   capsule.webContents.on('did-finish-load', full)
   capsule.setAlwaysOnTop(true, 'screen-saver'); capsule.setIgnoreMouseEvents(true); solid = false
   capsule.once('ready-to-show', () => { settle(false); capsule.showInactive(); capsule.moveTop(); mark('capsule'); look(); mend() })
-  capsule.on('blur', () => setImmediate(typing, false)); capsule.on('session-end', () => leave('windows'))
+  capsule.on('blur', () => setImmediate(lostKeys, capsule)); capsule.on('session-end', () => leave('windows'))
   capsule.on('close', e => leaving || e.preventDefault())         // Alt+F4 in its text box
   capsule.on('closed', () => { capsule = null; leave('closed') })
 }
@@ -263,17 +263,28 @@ function room() {
 }
 /* setFocusable hands the keyboard to the next window down, whatever that is: the taskbar, or one that nobody sees and that types nowhere, such as Cua Driver's own pointer.
    So for this moment the bar goes right above the window he is in. Only the program can see which one that is: it says so with the shortcut, and else it is asked. */
-let writes = null, his = null, again = false, named = -1e9, turn = 0, asked = null         // writes: the window of ours that has the keyboard
-const front = m => { his = m.window || null; again = !!m.again; named = Date.now(); asked && asked() }
+let writes = null, his = null, again = false, named = -1e9, turn = 0, asked = null, stays = false         // writes: the window of ours that has the keyboard. stays: he is still writing there, and another one only took it, see writing.py
+const front = m => { stays = !!m.stay; if (!stays) { his = m.window || null; again = !!m.again; named = Date.now() } asked && asked() }
 const whose = () => new Promise(done => { asked = () => { asked = null; done() }; say({ t: 'front' }); setTimeout(done, 150) })
 function above(w) {
   w.setAlwaysOnTop(false)
   try { return !!his && (w.moveAbove(`window:${his}:0`), true) } catch { return false }       // that one is closed by now
 }
 const gone = w => !w || w.isDestroyed()
+/* Another window has the keyboard. Where he went himself, the bar takes none any more. Where a window took it while he writes, it stays open, and writing.py brings the keyboard back. */
+async function lostKeys(w) {
+  const lost = () => !gone(w) && writes === w && !w.isFocused()
+  while (lost()) {
+    stays = false
+    await whose()
+    if (!lost()) return
+    if (!stays) return typing(false, w)
+    await new Promise(done => setTimeout(done, 100))
+  }
+}
 async function typing(on, w = capsule) {
-  if (gone(w) || on === (writes === w)) return on
-  if (on && writes) { const other = writes; writes = null; if (!gone(other)) { other.setFocusable(false); other.setSkipTaskbar(true) } }       // from the bar to the board, or the other way
+  if (gone(w) || on === (writes === w) && (!on || w.isFocused())) return on
+  if (on && writes && writes !== w) { const other = writes; writes = null; if (!gone(other)) { other.setFocusable(false); other.setSkipTaskbar(true) } }       // from the bar to the board, or the other way
   writes = on ? w : null
   const mine = ++turn, had = !on && w.isFocused()
   // Enter and Esc: at once, to where he came from. He went elsewhere himself: only the program knows where to, and he must not be pulled back
@@ -310,7 +321,7 @@ function openBoard() {
   const w = board = make('board', { ...CLEAR, icon: undefined, ...boardPlace(tall, WIDE), paintWhenInitiallyHidden: true }, url('/board'))
   w.setAlwaysOnTop(true, 'screen-saver')
   w.once('ready-to-show', () => { if (w !== board) return; w.ready = true; boardShows(); up() })
-  w.on('blur', () => setImmediate(() => typing(false, w)))
+  w.on('blur', () => setImmediate(lostKeys, w))
   w.on('close', e => leaving || e.preventDefault())
   w.on('closed', () => { if (writes === w) writes = null; if (board === w) board = null; if (!leaving) up() })
 }
@@ -531,6 +542,7 @@ const ORDER = {
   'let-go': letGo,
   'full': m => { film = m.box || null; covered = !!film; full(); boardShows() },
   front,
+  'stay': () => { if (!gone(writes) && !writes.isFocused()) writes.focus() },
   /* A window of ours opens beside the bar and never under it. most: all that the bar takes up with an answer in it, for as big as he made it; it grows upwards from where it stands */
   'where': () => {
     if (!capsule || !at) return

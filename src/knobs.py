@@ -16,6 +16,7 @@ import unicodedata
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
 import letgo
+import letup
 from letgo import clock as time
 import native
 import words
@@ -225,6 +226,7 @@ def under(hwnd, x, y):
     return best
 
 
+@letup.clear
 def tap(hwnd, x, y):
     p = w.POINT(round(x), round(y))
     u.ScreenToClient(hwnd, c.byref(p))
@@ -1156,6 +1158,7 @@ def pointed(menu, el, check=lambda: None):
     return True
 
 
+@letup.clear
 def invoke(el):
     """Press it. If that opens a dialog, the app answers only when the dialog is closed again, so nobody waits for the answer."""
     bad = []

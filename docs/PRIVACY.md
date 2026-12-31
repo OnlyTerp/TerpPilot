@@ -69,6 +69,10 @@ To [hide your notes and lists](SAFETY.md#when-others-see-your-screen-or-hear-you
 
 It does not look at the shared picture or at anything in the call. None of this is sent, except that your brain learns with a request that others see your screen. When hiding begins, the bar says so and why. "Private while others watch" in the settings switches it off; it is on at first. The part for games and streams reads OBS's log too, also with this switched off. What all this does not notice or hide [stands here](SAFETY.md#when-others-see-your-screen-or-hear-you).
 
+### While you write on the bar
+
+Programs that open can take the keyboard away in the middle of a word. So while the bar's text box is open, TerpPilot is asked about each key before Windows delivers it. If another window has just taken the keyboard, the key goes to the bar and not to that window. It is kept in memory for the few milliseconds until then and nowhere written down. When the box closes, or when you go to another window yourself, this ends.
+
 ### Once a day
 
 - **Is there a new version?** One plain request to this project's releases on GitHub. It says "TerpPilot" and nothing else: not your version, no number of yours, nothing about your PC. Like every website GitHub sees your internet address. What it finds is one line in the window with your history. Switch it off under **Settings, Look for new versions**. With everything local it only looks when you ask. If you say "update yourself", the new version comes from the same place, after your yes. With it comes the one you have, once more, to see which of its files you changed.
@@ -166,7 +170,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `calendar.json` | The private address of your calendar, encrypted for your Windows account. Nothing of what is in it | deletes it |
 | `feedback.md` | "That was wrong": your words, and what had just happened. Stays until you delete it | deletes it |
 | `usage.json` | How long your calls were, how many questions went to a model and how many tokens they took, for each of the last 7 days. Numbers only | deletes it |
-| `scratch/` | Scripts that it wrote for a longer job and ran after your yes, such as one for Blender. They go after a week | deletes it |
+| `scratch/` | Scripts that it wrote for a longer job and ran after your yes, such as one for Blender. They go to the Recycle Bin when the job ends. What such a script made or moved there stays | deletes it |
 | `preview/` | A separate browser profile and log for local project previews. They can contain copies of the pages you tried. | deletes it, not your project |
 | `playtest/` | For your own game, site or program: single-file backups (`job-source-*`), copies of files from before an agent's fix, what was handed to the agent with the picture, what the program printed, and which agent and command you chose. [Connected previews](CODING.md#point-at-your-preview) can include a close-up of the element and its surroundings, visible text, styles, source location, console errors and failed request paths. Use test data, not private pages. The copies go after a week | deletes it, not your project |
 | `media.json` | Names of the clips it made, and old names of files it renamed | deletes it, not the clips |

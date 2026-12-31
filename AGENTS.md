@@ -104,6 +104,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/lastlook.py` | a job with several parts: his words as a list of points, how the folders and programs looked before, and whether each point is so at the end, before he hears "done" |
 | `src/made.py`, `src/gameparts.py` | a job over several programs: the list of what it made and where, which every later step and the end go by; and what comes into a Godot scene from outside: sheets, sounds on an event, models at their size |
 | `src/onejob.py`, `src/filework.py` | a job of several parts: his answer to a question about it and his change of mind go on with it; and its steps for text files, folders and commands |
+| `src/ownwork.py` | the list of what a job made: its own scripts lie in the scratch folder and go when it ends, however it ends; nothing among his files ever goes by itself: what a command left there is named, and only his yes puts it into the Recycle Bin |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
@@ -138,6 +139,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/appbook.py`, `src/book/` | pages, searches and shortcuts of certain apps, one small file each. `python lab/appbook_test.py NAME` checks one, on any system |
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
+| `src/writing.py`, `src/letup.py` | while the user writes on the bar: no window of ours comes to the front, and one that takes the keyboard gives it back with every letter; and no press goes out while they hold Alt, Ctrl, Shift or the Windows key |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
 | `src/points.py`, `src/kinds.py`, `src/remarks.py` | a new point of a list in a text of letters; changing a text on a page line by line so that its lists and headings stay; whether a comment in code stands where he said and the code is as it was |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |

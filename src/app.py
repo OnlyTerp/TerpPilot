@@ -86,6 +86,7 @@ import addressed
 import atlogin
 import horizon
 import late
+import letup
 import likely
 import line
 import market
@@ -134,6 +135,7 @@ import whynot
 import when
 import went
 import words
+import writing
 import terminal
 from host import ADDONS, Host, instructions
 from stage import fell, film, shell
@@ -3736,7 +3738,9 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
-            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (
+                    not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)
+                    or onejob.several(on.text) and onejob.belongs(text, on.text, "", 0)):
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
@@ -6256,6 +6260,8 @@ class Session:
             return
         if not spoken and self.changes_it(text):
             return
+        if not spoken and (p := self.pending) and self.verdict(p, text) is False:       # written under the question instead of pressed. A yes is never taken from written words
+            return self.answer(False, "typed", p)
         request = Errand()
         request.here = True
         request.entered = entered
@@ -6691,7 +6697,8 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
-                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
+                prior_job = self.terppilot.ledger.over if steerable else None
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and (onejob.several(goal) or prior_job and prior_job.accepts(goal)) else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
@@ -6792,7 +6799,7 @@ class Session:
                     # A quick draft can finish before the correction starts. Only a settled continuation
                     # from this microphone may touch the previous job; never act on a speculative transcript.
                     receipt = None
-                    if (boundary and not ahead and not check_words and words.corrects(goal)
+                    if (boundary and not ahead and not check_words and words.corrects(goal) and not (prior_job and prior_job.accepts(goal))
                             and self.onto(goal, more.ended) and not self.terppilot.gone() and not self.terppilot.halted):
                         self.terppilot.provisional = None
                         receipt = undo.withdraw(self.terppilot, *boundary)
@@ -7006,7 +7013,7 @@ class Session:
                             self.active = None
                             continue
                 sent.BOOK.note("fault", dict(error=e))
-                r = dict(status="error", say=f"{e.who} turned that question down, so I have no answer to it. Put it another way if you like." if isinstance(e, brains.Refused) and not isinstance(e, brains.Unchecked) else brains.plainly(e) if self.pondering or isinstance(e, (brains.Down, brains.Unchecked)) else plain.broke(len(steps) if (steps := getattr(self.terppilot, "steps", ())) is not had else 0),
+                r = dict(status="error", say=f"{e.who} turned that question down, so I have no answer to it. Put it another way if you like." if isinstance(e, brains.Refused) and not isinstance(e, brains.Unchecked) else brains.plainly(e) if self.pondering or isinstance(e, (brains.Down, brains.Unchecked)) else plain.failed(e) + " What I did before that stays." * bool(getattr(self.terppilot, "steps", ())) if isinstance(e, (pc.Trouble, Stop)) else plain.broke(len(steps) if (steps := getattr(self.terppilot, "steps", ())) is not had else 0),
                          why=(repr(e) + " " + getattr(e, "why", ""))[:500], steps=getattr(self.terppilot, "steps", []))
                 if self.pondering:                  # a broken session never gets a second question
                     threading.Thread(target=self.renew, daemon=True).start()
@@ -7797,6 +7804,10 @@ class Server:
         names = [*self.keys.values(), self.holds and self.holds.name, self.settings["answer"] == "key" and self.settings["press"]]
         return keys in [dictate.combo(n) for n in names if n]
 
+    def talks(self):
+        """Does he hold the key that he talks or dictates with? What is held with it is no Ctrl or Alt for something else, see letup.py."""
+        return any((keys := name and dictate.combo(name)) and native.u.GetAsyncKeyState(keys[1]) & 0x8000 for name in (self.keys.get("name"), self.holds and self.holds.name))
+
     def hold_allowed(self, keys):
         if self.settings["answer"] == "key" and keys == dictate.combo(self.settings["press"]):
             return False
@@ -8518,7 +8529,7 @@ class Server:
                             break
                         await asyncio.sleep(.01)
                     with contextlib.suppress(ConnectionError, RuntimeError):
-                        await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
+                        await ws.send_json(dict(t="shell", do="front", **(dict(stay=True) if writing.bar.stays() else self.goes_back())))
             elif d["t"] == "bar at":
                 if role == "shell" and self.session:
                     door.ask(self.session.host, "agents", "bar_at", d)
@@ -9238,7 +9249,8 @@ def main(server=None, data=DATA, more=(), ready=None):
             """Windows lets the program whose key was pressed take the keyboard, and only that one. The text box is in another program, so the right is passed on."""
             if not hwnd:
                 native.u.AllowSetForegroundWindow(window.pid)
-                if what == "write" and native.u.GetForegroundWindow() != server.windows.get("capsule"):        # known before the box opens: asking would take a moment, in which that right can go
+                if what == "write" and native.u.GetForegroundWindow() != server.windows.get("capsule"):
+                    writing.bar.call()          # what he types from here on is for the box
                     server.push(t="shell", do="front", **server.goes_back())
             elif what == "write":
                 native.u.SetForegroundWindow(hwnd)
@@ -9255,6 +9267,9 @@ def main(server=None, data=DATA, more=(), ready=None):
         access.beside.write = server.keys.get("write", "")
         if not test and not VOICE_COMPANION:
             server.start_hold()
+            if server.shelled:
+                letup.talks = server.talks
+                writing.bar.begin(lambda: tuple(h for h in (server.windows.get("capsule"), server.windows.get("board")) if h), lambda: bool(server.session and server.session.drafting), server.push)
 
         afar = server.keys["far"] = doctor.far()
         def begin():
