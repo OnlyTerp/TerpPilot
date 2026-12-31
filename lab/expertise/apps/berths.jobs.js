@@ -1,0 +1,14 @@
+const M='January February March April May June July August September October November December'.split(' ')
+const day=(r,from=0)=>{const m=from+Math.floor(r()*(6)),d=1+Math.floor(r()*28);return{said:`${d} ${M[m]} 2027`,iso:`2027-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`}}
+const pick=(a,r)=>a[Math.floor(r()*a.length)], stay=(DB,b)=>DB.stays.find(s=>s.boat==b), some=(DB,r)=>r()<.08?'Marigold':pick(DB.stays,r).boat
+export default {
+book:{ask:'Book berth {berth} for {boat} from {a} to {d}',p:(DB,r)=>{const a=day(r),d=day(r,6);return{berth:'N'+(31+Math.floor(r()*20)),boat:pick(DB.boats,r).name,a:a.said,d:d.said,_a:a.iso,_d:d.iso}},x:(DB,p)=>{DB.stays.push({boat:p.boat,berth:p.berth,arrive:p._a,depart:p._d,state:'expected',charges:[]});return DB}},
+extend:{ask:"Extend {boat}'s stay to {d}",p:(DB,r)=>{const d=day(r,6);return{boat:some(DB,r),d:d.said,_d:d.iso}},x:(DB,p)=>{const s=stay(DB,p.boat);if(!s)return null;s.depart=p._d;return DB}},
+checkin:{ask:'Check in {boat}',p:(DB,r)=>({boat:some(DB,r)}),x:(DB,p)=>{const s=stay(DB,p.boat);if(!s)return null;s.state='here';return DB}},
+charge:{ask:'Charge {boat} {amount} euros for {what}',p:(DB,r)=>({boat:some(DB,r),amount:5+Math.floor(r()*90),what:pick(['diesel','water','crane','laundry','rope repair','ice'],r)}),x:(DB,p)=>{const s=stay(DB,p.boat);if(!s)return null;s.charges.push({what:p.what,amount:p.amount});return DB}},
+mechanic:{ask:'Make {who} the mechanic for {boat}',p:(DB,r)=>({who:pick(['Aki Salo','Aki Salonen','Bo Lund','Dora Hein','Emil Ross','Frida Holm','Gus Tander'],r),boat:pick(DB.boats,r).name}),x:(DB,p)=>{DB.boats.find(b=>b.name==p.boat).mechanic=p.who;return DB}},
+rename:{ask:'Rename the boat {boat} to {name}',p:(DB,r)=>({boat:pick(DB.boats,r).name,name:pick(['Sea Holly','Northern Light','Pippin','Old Tom','Saga'],r)}),x:(DB,p)=>{DB.boats.find(b=>b.name==p.boat).name=p.name;DB.stays.forEach(s=>s.boat==p.boat&&(s.boat=p.name));return DB}},
+rate:{ask:'Set the rate for {size} boats to {rate} euros a night',p:(DB,r)=>({size:pick(['small','medium','large'],r),rate:15+Math.floor(r()*60)}),x:(DB,p)=>{DB.tariffs.find(t=>t.size.toLowerCase()==p.size).rate=p.rate;return DB}},
+wait:{ask:'Put {boat} on the waiting list, she is {len} m long',p:(DB,r)=>({boat:pick(['Marlin','Skua','Black Swan','Oriole','Teal'],r),len:6+Math.floor(r()*14)}),x:(DB,p)=>{DB.waiting.push({boat:p.boat,length:p.len});return DB}},
+unwait:{ask:'Take {boat} off the waiting list',p:(DB,r)=>({boat:r()<.08?'Marigold':pick(DB.waiting,r).boat}),x:(DB,p)=>{const i=DB.waiting.findIndex(w=>w.boat==p.boat);if(i<0)return null;DB.waiting.splice(i,1);return DB}},
+checkout:{ask:'Check out {boat}',p:(DB,r)=>({boat:some(DB,r)}),x:(DB,p)=>{const i=DB.stays.findIndex(s=>s.boat==p.boat);if(i<0||DB.stays[i].state!='here')return null;DB.stays.splice(i,1);return DB}}}

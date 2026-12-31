@@ -1,0 +1,114 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mews Ledger — Falconry Studio</title>
+<style>
+body{font:14px/1.4 system-ui;margin:1rem auto;max-width:900px;padding:0 1rem}
+button{cursor:pointer;margin:2px}table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{border:1px solid #999;padding:4px 8px;text-align:left}th{background:#e8e4d8}
+nav button.on{background:#5a6b3f;color:#fff}input,select,textarea{margin:2px;padding:3px}
+[role=dialog]{position:fixed;inset:20% auto auto 50%;transform:translateX(-50%);background:#fdfbf3;border:2px solid #5a6b3f;padding:1rem;box-shadow:0 4px 20px #0006;min-width:320px}
+#status{color:#5a6b3f;font-style:italic;min-height:1.2em}.rowbtn{font-size:12px}
+label{display:block;margin-top:4px}
+</style></head><body>
+<h1>🦅 Mews Ledger</h1>
+<nav id="tabs"></nav>
+<div id="status" role="status"></div>
+<main id="view"></main>
+<div id="dlg"></div>
+<script>
+let DB;
+function rng(s){return()=>((s=s*1103515245+12345>>>0)%1e9)/1e9}
+function seed(n){
+ const r=rng(n*997+7);
+ const first=["Ann","Cedric","Marta","Annabel","Piotr","Sable","Wren","Tam","Ines","Rowan","Gus","Blythe"];
+ const last=["Lee","Leeds","Vane","Vaines","Hood","Hooden","Marsh","Marsch","Quill","Quiller","Tern","Ternley"];
+ const sp=["Peregrine","Goshawk","Kestrel","Saker","Harris","Merlin","Lanner"];
+ const st=["manned","in moult","flying fit","resting","hooded"];
+ const nm=()=>first[(r()*first.length)|0]+" "+last[(r()*last.length)|0];
+ const birds=[];
+ const count=8+((r()*10)|0);
+ for(let i=0;i<count;i++)birds.push({id:i+1,name:["Vesper","Kite","Ash","Ember","Rill","Soot","Gale","Tarn","Bracken","Moth","Cinder","Lark","Flint","Hazel","Reed","Comet","Dusk","Pyke","Sorrel","Wisp"][i],species:sp[(r()*sp.length)|0],weight:400+((r()*900)|0),status:st[(r()*st.length)|0],keeper:nm()});
+ const feeds=[];
+ for(let i=0;i<birds.length;i++)if(r()>.4)feeds.push({id:feeds.length+1,bird:birds[i].name,date:"2024-0"+(1+((r()*9)|0))+"-"+(10+((r()*18)|0)),ration:["chick","quail","rat","pigeon"][(r()*4)|0],grams:30+((r()*120)|0)});
+ DB={birds,feeds,settings:{mews:"Aldergate Mews",unit:"grams",weather:"keep dry"},tab:0,nextId:100,r:r};
+ draw();
+}
+function say(m){document.getElementById("status").textContent=m}
+const tabs=["Birds","Feeding Log","Settings"];
+function draw(){
+ const nav=document.getElementById("tabs");
+ nav.innerHTML=tabs.map((t,i)=>`<button class="${DB.tab==i?"on":""}" onclick="DB.tab=${i};closeDlg();draw()">${t}</button>`).join("");
+ const v=document.getElementById("view");
+ if(DB.tab==0)v.innerHTML=birdsView();
+ else if(DB.tab==1)v.innerHTML=feedsView();
+ else v.innerHTML=`<h2>Settings</h2>
+ <label for="mews">Mews name</label><input id="mews" value="${DB.settings.mews}">
+ <label for="unit">Weight unit</label><select id="unit"><option ${DB.settings.unit=="grams"?"selected":""}>grams</option><option ${DB.settings.unit=="ounces"?"selected":""}>ounces</option></select>
+ <label for="wx">Weather standing order</label><textarea id="wx" rows="2" cols="30">${DB.settings.weather}</textarea>
+ <button onclick="saveSettings()">Save settings</button>`;
+}
+function birdsView(){
+ return `<h2>Birds in residence (${DB.birds.length})</h2>
+ <input id="bn" placeholder="bird name"> <select id="bs"><option>Goshawk</option><option>Harris</option><option>Kestrel</option><option>Lanner</option><option>Merlin</option><option>Peregrine</option><option>Saker</option></select>
+ <input id="bw" placeholder="weight oz" size="6"> <input id="bk" placeholder="keeper" size="10">
+ <button onclick="addBird()">Add bird</button>
+ <table><tr><th>Name</th><th>Species</th><th>Weight</th><th>Status</th><th>Keeper</th><th></th></tr>
+ ${DB.birds.map(b=>`<tr><td><button class="rowbtn" onclick="openEdit(${b.id})">${b.name}</button></td><td>${b.species}</td><td>${b.weight}g</td><td>${b.status}</td><td>${b.keeper}</td>
+ <td><button class="rowbtn" onclick="fly(${b.id})">${b.status=="flying fit"?"Ground":"Fly"}</button> <button class="rowbtn" onclick="askDel(${b.id})">Remove</button></td></tr>`).join("")}</table>`;
+}
+function feedsView(){
+ return `<h2>Feeding log</h2>
+ <input id="fb" placeholder="bird name"> <input id="fd" placeholder="DD.MM.YYYY"> <select id="fr"><option>chick</option><option>quail</option><option>rat</option><option>pigeon</option></select> <input id="fg" placeholder="grams" size="5">
+ <button onclick="addFeed()">Log feed</button>
+ <table><tr><th>Date</th><th>Bird</th><th>Ration</th><th>Grams</th><th></th></tr>
+ ${DB.feeds.map(f=>`<tr><td>${f.date}</td><td>${f.bird}</td><td>${f.ration}</td><td>${f.grams}</td><td><button class="rowbtn" onclick="DB.feeds=DB.feeds.filter(x=>x.id!=${f.id});say('Feed entry for ${f.bird} struck out.');draw()">Strike</button></td></tr>`).join("")}</table>`;
+}
+function val(id){return document.getElementById(id).value.trim()}
+function addBird(){
+ if(!val("bn"))return say("A bird needs a name before it enters the mews.");
+ DB.birds.push({id:DB.nextId++,name:val("bn"),species:val("bs"),weight:Math.round((parseFloat(val("bw"))||17.6)*28.35),status:"hooded",keeper:val("bk")||"unassigned"});
+ say(val("bn")+" admitted to the mews, hooded.");draw();
+}
+function addFeed(){
+ if(!val("fb"))return say("Which bird was fed?");
+ DB.feeds.unshift({id:DB.nextId++,bird:val("fb"),date:(d=>{const m=d.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):d||"undated"})(val("fd")),ration:val("fr"),grams:parseInt(val("fg"))||50});
+ say("Feed logged for "+val("fb")+".");draw();
+}
+function fly(id){
+ const b=DB.birds.find(x=>x.id==id);
+ b.status=b.status=="flying fit"?"resting":"flying fit";
+ say(b.name+(b.status=="flying fit"?" is cast off and flying fit.":" is grounded to rest."));draw();
+}
+function openEdit(id){
+ const b=DB.birds.find(x=>x.id==id);
+ dlg(`Edit bird`,`<label for="en">Name</label><input id="en" value="${b.name}">
+ <label for="ew">Weight (g)</label><input id="ew" value="${b.weight}">
+ <label for="ek">Keeper</label><input id="ek" value="${b.keeper}">
+ <label for="es">Status</label><select id="es">${["manned","in moult","flying fit","resting","hooded"].map(s=>`<option ${s==b.status?"selected":""}>${s}</option>`).join("")}</select>
+ <button onclick="saveEdit(${id})">Save</button> <button onclick="closeDlg()">Cancel</button>`);
+}
+function saveEdit(id){
+ const b=DB.birds.find(x=>x.id==id);
+ b.name=val("en");b.weight=parseInt(val("ew"))||b.weight;b.keeper=val("ek");b.status=val("es");
+ closeDlg();say(b.name+" updated in the ledger.");draw();
+}
+function askDel(id){
+ const b=DB.birds.find(x=>x.id==id);
+ dlg(`Remove bird`,`<p>Are you sure ${b.name} the ${b.species} leaves the mews? This cannot be undone.</p>
+ <button onclick="doDel(${id})">Yes, remove</button> <button onclick="closeDlg()">Keep bird</button>`);
+}
+function doDel(id){
+ const b=DB.birds.find(x=>x.id==id);
+ DB.birds=DB.birds.filter(x=>x.id!=id);
+ closeDlg();say(b.name+" removed from the mews.");draw();
+}
+function saveSettings(){
+ DB.settings.mews=val("mews");DB.settings.unit=val("unit");DB.settings.weather=val("wx");
+ say("Mews settings saved for "+DB.settings.mews+".");draw();
+}
+function dlg(label,html){
+ document.getElementById("dlg").innerHTML=`<div role="dialog" aria-label="${label}"><h3>${label}</h3>${html}</div>`;
+}
+function closeDlg(){document.getElementById("dlg").innerHTML=""}
+seed(1);
+</script>
+</body></html>

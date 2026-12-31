@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Soaring Club Ledger</title>
+<style>
+body{font-family:sans-serif;margin:12px;background:#eef3f7;color:#222;max-width:820px}
+nav button{margin-right:6px;padding:6px 12px;border:1px solid #789;border-radius:4px;background:#fff;cursor:pointer}
+nav button.on{background:#246;color:#fff}
+table{border-collapse:collapse;width:100%;margin-top:8px;background:#fff}
+th,td{border:1px solid #bcd;padding:4px 8px;font-size:14px;text-align:left}
+th{background:#dde7ee}
+input,select,textarea{padding:4px;font-size:14px}
+dialog{border:1px solid #789;border-radius:8px;padding:16px;background:#fff}
+dialog::backdrop{background:#0006}
+#status{color:#246;font-size:13px;margin-top:8px;min-height:1em}
+label{display:block;margin:6px 0 2px}
+h1{font-size:20px;margin:4px 0 10px}
+.tiny{font-size:12px;color:#567}
+</style></head>
+<body>
+<h1>Skyline Soaring Club — Launch Ledger</h1>
+<nav id="tabs"></nav>
+<div id="view"></div>
+<div id="status" role="status" aria-live="polite"></div>
+
+<script>
+let DB={};
+let R=0;
+function rnd(){R=(R*1103515245+12345)%2147483648;return R/2147483648}
+function pick(a){return a[Math.floor(rnd()*a.length)]}
+function say(t){document.getElementById('status').textContent=t}
+
+function seed(n){
+  R=n*9973+7;
+  const fn=["Ann","Ann","Bram","Carla","Dev","Els","Frank","Gwen","Hank","Iris","Jo","Kees","Lena","Marco","Nina"];
+  const ln=["Lee","Leeds","Meyer","Meijer","Voss","Fosse","Dahl","Dale","Noor","Nord"];
+  const members=[];
+  const nm=6+Math.floor(rnd()*4);
+  for(let i=0;i<nm;i++)members.push({id:i+1,name:pick(fn)+" "+pick(ln),license:pick(["SPL","PPL-G","Student","Instructor"]),winch:rnd()<.5?"yes":"no",joined:(2015+Math.floor(rnd()*9))+"-0"+(1+Math.floor(rnd()*9))+"-1"+Math.floor(rnd()*9)});
+  const regs=["PH-1431","PH-872","D-5507","OO-ZYT","G-CHVV","PH-1599"];
+  const fleet=regs.map((r,i)=>({id:i+1,reg:r,type:pick(["ASK-21","DG-1000","Astir","K8","Discus"]),seats:r.includes("21")||r.includes("1000")?2:1,nextCheck:"2025-0"+(1+Math.floor(rnd()*9))+"-1"+Math.floor(rnd()*9)}));
+  const fields=["Alpha","Bravo","Crosswind","Home","Home","Home","Meadow East"];
+  const flights=[];
+  const nf=10+Math.floor(rnd()*12);
+  for(let i=0;i<nf;i++){
+    const t=8+Math.floor(rnd()*8);
+    flights.push({id:i+1,date:"2024-"+String(1+Math.floor(rnd()*9)).padStart(2,"0")+"-"+String(1+Math.floor(rnd()*27)).padStart(2,"0"),
+      glider:pick(regs),pilot:members[Math.floor(rnd()*members.length)].name,
+      launch:pick(["winch","winch","aerotow"]),off:t+":"+pick(["05","20","35","50"]),
+      minutes:15+Math.floor(rnd()*160),field:pick(fields),note:rnd()<.3?pick(["thermals weak","first solo leg","outlanding drill","smooth air"]):""});
+  }
+  flights.forEach((f,i)=>f.id=i+1);
+  DB={members,fleet,flights,nextF:nf+1,nextM:nm+1,settings:{club:"Skyline Soaring Club",feeWinch:9,feeTow:24,cur:"EUR"},tab:"flights",open:-1};
+  draw();
+}
+
+function draw(){
+  const tabs=[["flights","Flights"],["fleet","Fleet"],["members","Members"],["settings","Settings"]];
+  document.getElementById('tabs').innerHTML=tabs.map(t=>`<button class="${DB.tab==t[0]?'on':''}" onclick="DB.tab='${t[0]}';draw()">${t[1]}</button>`).join("");
+  window["v_"+DB.tab]();
+}
+
+function v_flights(){
+  let h=`<h2>Flight log</h2>
+  <div><label for="fd">Date (YYYY-MM-DD)</label><input id="fd" placeholder="2024-06-14">
+  <label for="fg">Glider</label><select id="fg">${DB.fleet.map(g=>`<option>${g.reg}</option>`).join("")}</select>
+  <label for="fp">Pilot</label><select id="fp">${DB.members.map(m=>`<option>${m.name}</option>`).join("")}</select>
+  <label for="fm">Hours</label><input id="fm" placeholder="0.75">
+  <button onclick="addFlight()">Add flight</button></div>
+  <table><tr><th>Date</th><th>Glider</th><th>Pilot</th><th>Min</th><th>Field</th><th></th></tr>`;
+  h+=DB.flights.map(f=>`<tr><td>${f.date}</td><td>${f.glider}</td><td>${f.pilot}</td><td>${(f.minutes/60).toFixed(2)} h</td><td>${f.field}</td>
+  <td><button onclick="openF(${f.id})">Edit</button> <button onclick="synch(${f.id})">Sync log</button> <button onclick="askDel(${f.id})">Del</button></td></tr>`).join("");
+  document.getElementById('view').innerHTML=h+"</table><div class='tiny'>"+DB.flights.length+" flights recorded</div>";
+}
+function addFlight(){
+  const d=gv('fd'),m=parseFloat(gv('fm'))||0;
+  if(!d){say("Date is required");return}
+  DB.flights.push({id:DB.nextF++,date:d,glider:gv('fg'),pilot:gv('fp'),launch:"winch",off:"10:00",minutes:Math.round(m*60),field:"Home",note:""});
+  say("Added flight on "+d+" with "+gv('fg'));draw();
+}
+function synch(id){const f=DB.flights.find(x=>x.id==id);f.minutes+=5;say("Tacho synced: +5 min on "+f.glider+" for "+f.pilot);draw()}
+function openF(id){
+  const f=DB.flights.find(x=>x.id==id);DB.open=id;
+  const d=document.createElement('dialog');d.setAttribute('role','dialog');d.setAttribute('aria-label','Edit flight '+id);
+  d.innerHTML=`<h3>Flight #${id}</h3>
+  <label for="ed">Date (DD-MM-YYYY)</label><input id="ed" value="${dmy(f.date)}" placeholder="14-06-2024">
+  <label for="emi">Hours</label><input id="emi" value="${(f.minutes/60).toFixed(2)}">
+  <label for="efl">Landing field</label><input id="efl" value="${f.field}">
+  <label for="eno">Note</label><textarea id="eno">${f.note}</textarea><br>
+  <button onclick="svF(${id},this)">Save</button> <button onclick="this.closest('dialog').remove()">Close</button>`;
+  document.body.appendChild(d);d.showModal();
+}
+function svF(id,btn){
+  const f=DB.flights.find(x=>x.id==id);
+  f.date=ymd(gv('ed'));f.minutes=Math.round(parseFloat(gv('emi'))*60)||f.minutes;f.field=gv('efl');f.note=gv('eno');
+  btn.closest('dialog').remove();say("Saved flight #"+id+" for "+f.pilot);draw();
+}
+function askDel(id){
+  const f=DB.flights.find(x=>x.id==id);
+  const d=document.createElement('dialog');d.setAttribute('role','dialog');d.setAttribute('aria-label','Confirm deletion');
+  d.innerHTML=`<p>Really delete flight #${id} (${f.glider}, ${f.pilot})?</p>
+  <button onclick="doDel(${id},this)">Yes, delete</button> <button onclick="this.closest('dialog').remove()">Cancel</button>`;
+  document.body.appendChild(d);d.showModal();
+}
+function doDel(id,btn){
+  DB.flights=DB.flights.filter(x=>x.id!=id);
+  btn.closest('dialog').remove();say("Deleted flight #"+id);draw();
+}
+function v_fleet(){
+  document.getElementById('view').innerHTML=`<h2>Fleet</h2>
+  <table><tr><th>Registration</th><th>Type</th><th>Seats</th><th>Next check</th></tr>`+
+  DB.fleet.map(g=>`<tr><td>${g.reg}</td><td>${g.type}</td><td>${g.seats}</td><td>${g.nextCheck}</td></tr>`).join("")+"</table>";
+}
+function v_members(){
+  document.getElementById('view').innerHTML=`<h2>Members</h2>
+  <table><tr><th>Name</th><th>License</th><th>Winch</th><th>Joined</th></tr>`+
+  DB.members.map(m=>`<tr><td>${m.name}</td><td>${m.license}</td><td>${m.winch}</td><td>${m.joined}</td></tr>`).join("")+"</table>";
+}
+function v_settings(){
+  const s=DB.settings;
+  document.getElementById('view').innerHTML=`<h2>Settings</h2>
+  <label for="sc">Club name</label><input id="sc" value="${s.club}">
+  <label for="sw">Winch launch fee (cents)</label><input id="sw" value="${s.feeWinch*100}">
+  <label for="st">Aerotow fee (cents)</label><input id="st" value="${s.feeTow*100}">
+  <button onclick="savS()">Save settings</button>`;
+}
+function savS(){
+  DB.settings.club=gv('sc');DB.settings.feeWinch=(parseInt(gv('sw'))||0)/100;DB.settings.feeTow=(parseInt(gv('st'))||0)/100;
+  say("Settings saved for "+DB.settings.club);
+}
+function gv(i){return document.getElementById(i).value}
+function dmy(d){const p=d.split("-");return p[2]+"-"+p[1]+"-"+p[0]}
+function ymd(d){const p=d.split("-");return p.length==3&&p[0].length<3?p[2]+"-"+p[1]+"-"+p[0]:d}
+seed(1);
+</script>
+</body>
+</html>

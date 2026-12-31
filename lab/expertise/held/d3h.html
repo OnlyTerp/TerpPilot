@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Locksmith Prop Room</title>
+<style>
+body{font-family:system-ui;margin:0;background:#f4f1ea;color:#25211d}header{background:#33251f;color:white;padding:14px 20px}main{max-width:1000px;margin:auto;padding:16px}.tabs button{margin:2px;padding:8px 12px;border:1px solid #998;border-radius:6px;background:white}.tabs .on{background:#6e3f2c;color:white}.card{background:white;border:1px solid #ddd;border-radius:8px;padding:14px;margin:12px 0}table{width:100%;border-collapse:collapse}th,td{padding:7px;border-bottom:1px solid #e5e0d7;text-align:left}input,select,textarea{padding:7px;margin:3px;border:1px solid #aaa;border-radius:5px}button{cursor:pointer}.danger{color:#9b1c1c}.modal{position:fixed;inset:0;background:#0008;display:none;place-items:center}.modal.open{display:grid}.box{background:white;width:min(430px,90%);padding:18px;border-radius:9px}[role=status]{font-weight:600;color:#315b2b}.small{font-size:.9em;color:#665}.wide{width:95%}label{display:inline-block;margin-top:7px}
+</style>
+</head>
+<body>
+<header><h1>Latch & Labyrinth Prop Room</h1><div>Escape-room mechanisms, clue samples and room deliveries</div></header>
+<main>
+<nav class=tabs aria-label="Program views">
+<button data-tab=items>Prop shelf</button><button data-tab=deliveries>Deliveries</button><button data-tab=rooms>Rooms</button><button data-tab=settings>Settings</button>
+</nav>
+<p role=status id=status>Ready.</p>
+<section id=view></section>
+</main>
+<div class=modal id=editWrap><div class=box role=dialog aria-label="Edit prop">
+<h2>Edit prop</h2>
+<label for=eName>Name</label><input class=wide id=eName>
+<label for=eRoom>Room</label><select class=wide id=eRoom></select>
+<label for=eKind>Type</label><select class=wide id=eKind><option>Lock</option><option>Puzzle</option><option>Furniture</option><option>Clue sample</option></select>
+<label for=eState>Condition</label><select class=wide id=eState><option>Ready</option><option>Needs oil</option><option>Fragile</option><option>In repair</option></select>
+<label for=eNotes>Notes</label><textarea class=wide id=eNotes rows=3></textarea>
+<button onclick=saveEdit()>Save changes</button> <button onclick=closeEdit()>Cancel</button>
+</div></div>
+<div class=modal id=delWrap><div class=box role=dialog aria-label="Confirm removal">
+<h2>Remove prop?</h2><p id=delText></p><p>This also removes its sample tag from the shelf ledger.</p>
+<button class=danger onclick=reallyDelete()>Yes, remove it</button> <button onclick=delWrap.classList.remove('open')>Keep it</button>
+</div></div>
+<script>
+let DB;
+const $=x=>document.querySelector(x),view=$('#view'),status=$('#status');
+function rng(n){return function(){n|=0;n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(r,a){return a[Math.floor(r()*a.length)]}
+function seed(n){let r=rng(n),first=['Ann','Annabel','Mara','Marla','Tomas','Thomas','Nell','Nella','Ivo','Ivory'],last=['Lee','Leeds','Reed','Reeds','Vale','Vales','March','Marsh'],kinds=['Lock','Puzzle','Furniture','Clue sample'],states=['Ready','Needs oil','Fragile','In repair'];
+DB={seed:n,tab:'items',next:100,settings:{workshop:'North attic',oilEvery:'45 days',lowSample:4},rooms:['Clockwork Parlour','Asylum Annex','Moon Vault','Glass Menagerie'],items:[],deliveries:[]};
+for(let i=0;i<12+Math.floor(r()*5);i++)DB.items.push({id:DB.next++,name:pick(r,first)+' '+pick(r,last)+' '+pick(r,['cipher box','brass latch','mirror key','scent vial','gear door']),room:pick(r,DB.rooms),kind:pick(r,kinds),state:pick(r,states),notes:pick(r,['tested after midnight reset','sample cork is loose','staff favourite','needs a quiet hinge','paint hides the seam'])});
+['Mina Hart','Mina Harte','Oren Wells','Oren Welles'].forEach((p,i)=>DB.deliveries.push({id:i+1,courier:p,day:'2026-0'+(i+2)+'-1'+i,room:DB.rooms[i],crate:'Crate '+(31+i),received:i%2==0}));
+DB.tab='items';draw()}
+function say(x){status.textContent=x}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function tabs(){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==DB.tab))}
+document.querySelector('.tabs').onclick=e=>{if(e.target.dataset.tab){DB.tab=e.target.dataset.tab;draw();say('Opened '+e.target.textContent+'.')}};
+function draw(){tabs();if(DB.tab=='items')drawItems();if(DB.tab=='deliveries')drawDeliveries();if(DB.tab=='rooms')drawRooms();if(DB.tab=='settings')drawSettings()}
+function drawItems(){view.innerHTML=`<div class=card><h2>Add a prop</h2>
+<label for=aName>Name</label><input id=aName placeholder="Brass owl latch">
+<label for=aRoom>Room</label><select id=aRoom>${DB.rooms.map(x=>`<option>${x}</option>`)}</select>
+<label for=aKind>Type</label><select id=aKind><option>Lock</option><option>Puzzle</option><option>Furniture</option><option>Clue sample</option></select>
+<label for=aState>Condition</label><select id=aState><option>Ready</option><option>Needs oil</option><option>Fragile</option><option selected>In repair</option></select> <span class=small>New props now default to “In repair” for bench checking.</span><br>
+<label for=aNotes>Notes</label><textarea id=aNotes rows=2 placeholder="handling notes"></textarea><br><button onclick=addItem()>Add prop</button></div>
+<div class=card><h2>Main shelf ledger</h2><table><thead><tr><th>Name</th><th>Room</th><th>Type</th><th>Condition</th><th>Actions</th></tr></thead><tbody>
+${DB.items.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.room)}</td><td>${x.kind}</td><td>${x.state}</td><td><button onclick=rotate(${x.id})>Inspect</button> <button onclick=openEdit(${x.id})>Open</button> <button class=danger onclick=askDelete(${x.id})>Remove</button></td></tr>`).join('')}
+</tbody></table></div>`}
+function addItem(){let n=$('#aName').value.trim();if(!n)return say('Nothing added: enter a prop name.');DB.items.unshift({id:DB.next++,name:n,room:$('#aRoom').value,kind:$('#aKind').value,state:$('#aState').value,notes:$('#aNotes').value});draw();say('Added '+n+' to the shelf ledger.')}
+function find(id){return DB.items.find(x=>x.id==id)}
+function rotate(id){let x=find(id),order=['Ready','Needs oil','Fragile','In repair'];x.state=order[(order.indexOf(x.state)+1)%4];draw();say(x.name+' inspected; condition is now '+x.state+'.')}
+let editId=0,delId=0;
+function openEdit(id){editId=id;let x=find(id);$('#eName').value=x.name;$('#eRoom').innerHTML=DB.rooms.map(r=>`<option ${r==x.room?'selected':''}>${r}</option>`);$('#eKind').value=x.kind;$('#eState').value=x.state;$('#eNotes').value=x.notes;editWrap.classList.add('open')}
+function closeEdit(){editWrap.classList.remove('open')}
+function saveEdit(){let x=find(editId);Object.assign(x,{name:$('#eName').value,room:$('#eRoom').value,kind:$('#eKind').value,state:$('#eState').value,notes:$('#eNotes').value});closeEdit();draw();say('Saved changes for '+x.name+'.')}
+function askDelete(id){delId=id;delText.textContent='Really remove “'+find(id).name+'” from the prop room?';delWrap.classList.add('open')}
+function reallyDelete(){let x=find(delId);DB.items=DB.items.filter(y=>y.id!=delId);delWrap.classList.remove('open');draw();say('Removed '+x.name+'.')}
+function drawDeliveries(){view.innerHTML=`<div class=card><h2>Incoming room crates</h2><p class=small>Second list: courier deliveries and sample crates.</p>
+<label for=dCourier>Courier</label><input id=dCourier placeholder="Sam Bell"><label for=dDay>Delivery day (DD/MM/YYYY)</label><input id=dDay placeholder="DD/MM/YYYY"><label for=dRoom>Room</label><select id=dRoom>${DB.rooms.map(x=>`<option>${x}</option>`)}</select><label for=dCrate>Crate</label><input id=dCrate placeholder="Crate 99"><button onclick=addDelivery()>Add delivery</button>
+<table><thead><tr><th>Courier</th><th>Day</th><th>Room</th><th>Crate</th><th>Received</th><th>Action</th></tr></thead><tbody>
+${DB.deliveries.map(x=>`<tr><td>${x.courier}</td><td>${fmtDay(x.day)}</td><td>${x.room}</td><td>${x.crate}</td><td>${x.received?'yes':'no'}</td><td><button onclick=receive(${x.id})>Mark received</button></td></tr>`).join('')}
+</tbody></table></div>`}
+function fmtDay(d){let p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function toISO(d){let p=d.split('/');return p.length==3&&p[2].length==4?p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0'):''}
+function addDelivery(){let c=$('#dCourier').value.trim(),d=toISO($('#dDay').value.trim());if(!c||!d)return say('Delivery needs a courier and a day in DD/MM/YYYY format.');DB.deliveries.push({id:Math.max(...DB.deliveries.map(x=>x.id))+1,courier:c,day:d,room:$('#dRoom').value,crate:$('#dCrate').value||'Unlabelled crate',received:false});draw();say('Delivery from '+c+' added.')}
+function receive(id){let x=DB.deliveries.find(y=>y.id==id);x.received=true;draw();say(x.crate+' was marked received.')}
+function drawRooms(){view.innerHTML=`<div class=card><h2>Rooms</h2><label for=newRoom>New room</label><input id=newRoom placeholder="Velvet Observatory"><button onclick=addRoom()>Add room</button><table><thead><tr><th>Room</th><th>Props ready (total)</th><th>Needing attention</th></tr></thead><tbody>
+${DB.rooms.map(r=>{let z=DB.items.filter(x=>x.room==r);return`<tr><td>${r}</td><td>${z.filter(x=>x.state=='Ready').length} (${z.length})</td><td>${z.filter(x=>x.state!='Ready').length}</td></tr>`}).join('')}
+</tbody></table></div>`}
+function addRoom(){let r=$('#newRoom').value.trim();if(!r)return say('No room added.');DB.rooms.push(r);draw();say('Room '+r+' added.')}
+function drawSettings(){let s=DB.settings;view.innerHTML=`<div class=card><h2>Workshop settings</h2>
+<label for=sShop>Workshop location</label><input id=sShop value="${esc(s.workshop)}"><br>
+<label for=sOil>Oil mechanisms every</label><input id=sOil value="${esc(s.oilEvery)}" placeholder="45 days"><br>
+<label for=sLow>Low clue-sample warning</label><input id=sLow value="${s.lowSample}" placeholder="number"><br><button onclick=saveSettings()>Save settings</button>
+<button onclick="seed(DB.seed+1)">Reseed demonstration data</button></div>`}
+function saveSettings(){DB.settings={workshop:$('#sShop').value,oilEvery:$('#sOil').value,lowSample:+$('#sLow').value||0};draw();say('Workshop settings saved.')}
+seed(1);
+</script>
+</body>
+</html>

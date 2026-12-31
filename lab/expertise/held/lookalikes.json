@@ -1,0 +1,362 @@
+[
+[
+"add",
+"Add an order for Maria Silva: 3 oak tables, 250 euros each, due Friday, but only if the wood arrives tomorrow."
+],
+[
+"add",
+"Add an order for John Smith: 2 chairs, 80 euros each, due Monday, and mark it urgent."
+],
+[
+"add",
+"Add an order for Anna Costa: 10 pine shelves, 45 euros each, due June 3—or did I mean June 4?"
+],
+[
+"due",
+"Move the due date of order 1024 to next Friday unless the customer objects."
+],
+[
+"due",
+"Move the due date of order 87 to March 5, and notify the customer about the change."
+],
+[
+"due",
+"Move the due date of order 213 to tomorrow—is that a working day?"
+],
+[
+"done",
+"Mark order 45 as done after confirming payment has arrived."
+],
+[
+"done",
+"Mark order 112 as done, but leave its reminder active."
+],
+[
+"done",
+"Mark order 98 as done only if the final inspection passes today."
+],
+[
+"cancel",
+"Cancel order 67 and refund the deposit."
+],
+[
+"cancel",
+"Cancel order 104 unless it has already gone into production."
+],
+[
+"cancel",
+"Cancel order 88—actually, perhaps cancel order 89 instead?"
+],
+[
+"phone",
+"Change Peter Brown's phone number to 555-0192 only for future orders."
+],
+[
+"phone",
+"Change Clara Nunes's phone number to +351 912 345 678 and send her a confirmation text."
+],
+[
+"phone",
+"Change George Miller's phone number to 020 7946 0958—sorry, the last digit should be 9."
+],
+[
+"lead",
+"Set the lead time to 10 days during the holiday period only."
+],
+[
+"lead",
+"Set the lead time to 14 days, or would two weeks be safer?"
+],
+[
+"lead",
+"Set the lead time to 7 days for small orders but keep large orders unchanged."
+],
+[
+"remind",
+"Turn the pick-up reminders on for unpaid orders only."
+],
+[
+"remind",
+"Turn the pick-up reminders off until the workshop reopens on Monday."
+],
+[
+"remind",
+"Turn the pick-up reminders on, but send them by SMS rather than email."
+],
+[
+"book",
+"Book berth 12 for Sea Breeze from Monday to Friday if berth 12 is still free."
+],
+[
+"book",
+"Book berth 7 for Aurora from June 1 to June 10 and arrange shore power."
+],
+[
+"book",
+"Book berth 3 for Bluefin from tomorrow to Sunday—is there enough depth there?"
+],
+[
+"extend",
+"Extend Marlin's stay to August 12 provided the berth remains available."
+],
+[
+"extend",
+"Extend Odyssey's stay to next Tuesday and invoice the extra nights."
+],
+[
+"extend",
+"Extend Pelican's stay to May 2—no, make that May 3."
+],
+[
+"checkin",
+"Check in Wave Rider when it arrives this afternoon."
+],
+[
+"checkin",
+"Check in Silver Gull and assign it to the berth nearest the fuel dock."
+],
+[
+"checkin",
+"Check in Northern Star only after verifying its insurance documents."
+],
+[
+"charge",
+"Charge Sea Breeze 120 euros for electricity after reading the meter."
+],
+[
+"charge",
+"Charge Aurora 75 euros for waste disposal and email the receipt."
+],
+[
+"charge",
+"Charge Bluefin 60 euros for water—sorry, that should be 65 euros."
+],
+[
+"mechanic",
+"Make Carlos the mechanic for Odyssey if he is available tomorrow."
+],
+[
+"mechanic",
+"Make Ana the mechanic for Sea Sprite, replacing João."
+],
+[
+"mechanic",
+"Make Miguel the mechanic for Windrose—is he certified for diesel engines?"
+],
+[
+"rename",
+"Rename the boat Lady Jane to Sea Lark everywhere except on historical invoices."
+],
+[
+"rename",
+"Rename the boat Orca to Black Pearl and update the berth sign."
+],
+[
+"rename",
+"Rename the boat Mistral to Zephyr—wait, Zephyr may already exist."
+],
+[
+"rate",
+"Set the rate for small boats to 18 euros a night during the low season."
+],
+[
+"rate",
+"Set the rate for large boats to 30 euros a night, excluding utilities."
+],
+[
+"rate",
+"Set the rate for medium boats to 22 euros a night starting next month."
+],
+[
+"wait",
+"Put Neptune on the waiting list, she is 12 m long, behind the existing priority customers."
+],
+[
+"wait",
+"Put Kestrel on the waiting list, she is 9 m long, but remove her if no berth opens within two weeks."
+],
+[
+"wait",
+"Put Albatross on the waiting list, she is 15 m long and needs a berth with electricity."
+],
+[
+"unwait",
+"Take Dolphin off the waiting list only if the owner confirms by noon."
+],
+[
+"unwait",
+"Take Comet off the waiting list and notify the next boat."
+],
+[
+"unwait",
+"Take Mermaid off the waiting list—actually, was it Mermaid or Mariner?"
+],
+[
+"checkout",
+"Check out Sea Breeze after collecting the outstanding balance."
+],
+[
+"checkout",
+"Check out Aurora tomorrow morning before nine o'clock."
+],
+[
+"checkout",
+"Check out Odyssey and print a copy of the final invoice."
+],
+[
+"admitBird",
+"Please admit a new falcon named Ruby, weighing about 780 grams, in the care of Sam, once her quarantine papers arrive."
+],
+[
+"admitBird",
+"Please admit a new owl named Hazel, weighing about 520 grams, in the care of Priya, and schedule a veterinary exam."
+],
+[
+"admitBird",
+"Please admit a new hawk named Ember, weighing about 640 grams, in the care of Lee—sorry, Ember is male."
+],
+[
+"logFeed",
+"Log a feed: Kiki had 35 grams of chicks on Tuesday, but only if she actually ate it all."
+],
+[
+"logFeed",
+"Log a feed: Talon had 50 grams of quail on 2025-03-14 and note that he left the head."
+],
+[
+"logFeed",
+"Log a feed: Luna had 28 grams of mice yesterday—no, it was 32 grams."
+],
+[
+"weighBird",
+"Update Ruby's weight to 785 grams in the ledger after deducting the leash weight."
+],
+[
+"weighBird",
+"Update Hazel's weight to 510 grams in the ledger and alert me if she has lost weight."
+],
+[
+"weighBird",
+"Update Ember's weight to 655 grams in the ledger only when the scales have been calibrated."
+],
+[
+"reassignKeeper",
+"Put Talon in the care of Maya from now on while Jo is on holiday."
+],
+[
+"reassignKeeper",
+"Put Luna in the care of Alex from now on, but keep Sam as backup keeper."
+],
+[
+"reassignKeeper",
+"Put Kiki in the care of Robin from now on—wait, I meant starting next Monday."
+],
+[
+"renameBird",
+"Rename Echo to Whisper in the ledger, preserving the old name as an alias."
+],
+[
+"renameBird",
+"Rename Storm to Thunder in the ledger because the rescue center changed its records."
+],
+[
+"renameBird",
+"Rename Jasper to Onyx in the ledger—is that name already taken?"
+],
+[
+"setStatus",
+"Mark Ruby as active once her quarantine ends."
+],
+[
+"setStatus",
+"Mark Hazel as injured, but do not change her assigned keeper."
+],
+[
+"setStatus",
+"Mark Talon as released only after the final health check."
+],
+[
+"removeBird",
+"Remove Kiki from the mews for good after archiving her feeding history."
+],
+[
+"removeBird",
+"Remove Echo from the mews for good unless the transfer is postponed."
+],
+[
+"removeBird",
+"Remove Storm from the mews for good and notify his former keeper."
+],
+[
+"pressFly",
+"Press the fly or ground button for Luna when she reaches the perch."
+],
+[
+"pressFly",
+"Press the fly or ground button for Talon only if the weather is clear."
+],
+[
+"pressFly",
+"Press the fly or ground button for Ruby—I am not sure which state she is in."
+],
+[
+"setWeatherOrder",
+"Change the weather standing order to \"rain\" in the settings until the weekend."
+],
+[
+"setWeatherOrder",
+"Change the weather standing order to \"windy\" in the settings and disable flying sessions."
+],
+[
+"setWeatherOrder",
+"Change the weather standing order to \"sunny\" in the settings—wait, what is the forecast?"
+],
+[
+"switchTab",
+"Switch over to the orders tab after saving the current form."
+],
+[
+"switchTab",
+"Switch over to the boats tab if the berth map fails to load."
+],
+[
+"switchTab",
+"Switch over to the birds tab and search for Ruby."
+],
+[
+"note",
+"Put the note \"customer will collect early\" on order 45, replacing the old note."
+],
+[
+"note",
+"Put the note \"do not call before noon\" on order 102 only until next week."
+],
+[
+"note",
+"Put the note \"verify dimensions\" on order 87—actually, put it on order 78."
+],
+[
+"priority",
+"Set the priority of order 33 to high if the customer pays the surcharge."
+],
+[
+"priority",
+"Set the priority of order 12 to urgent and move it ahead of order 14."
+],
+[
+"priority",
+"Set the priority of order 91 to low—is that enough to delay it?"
+],
+[
+"shelf",
+"Put order 56 on shelf B4 once it has been packed."
+],
+[
+"shelf",
+"Put order 78 on shelf A2 and print a new location label."
+],
+[
+"shelf",
+"Put order 19 on shelf C1 unless refrigerated storage is required."
+]
+]

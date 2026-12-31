@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Mechanism Depot Ledger</title>
+<style>
+body{font-family:Georgia,serif;margin:0;background:#1c2833;color:#e8e4da}header{background:#101820;border-bottom:3px solid #b8863b;padding:16px 22px}header h1{margin:0}main{max-width:1050px;margin:auto;padding:18px}.tabs button{margin:2px;padding:9px 14px;border:1px solid #4a5a68;border-radius:20px;background:#22313d;color:#e8e4da}.tabs .on{background:#b8863b;color:#101820;border-color:#b8863b}.card{background:#24333f;border:1px solid #3b4e5c;border-radius:10px;padding:15px;margin:14px 0}table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #3b4e5c;text-align:left}input,select,textarea{padding:7px;margin:3px;border:1px solid #5a6e7c;border-radius:5px;background:#16202a;color:#e8e4da}button{cursor:pointer}.danger{color:#ff7a6b}.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center}.modal.open{display:grid}.box{background:#24333f;color:#e8e4da;width:min(430px,90%);padding:18px;border-radius:9px}[role=status]{font-weight:600;color:#8fd18a}.small{font-size:.9em;color:#9fb0ba}.wide{width:95%}label{display:inline-block;margin-top:7px}
+</style>
+</head>
+<body>
+<header><h1>Gear & Key Depot</h1><div>Stock registry for mechanisms, sample clues and crate arrivals</div></header>
+<main>
+<nav class=tabs aria-label="Program views">
+<button data-tab=rooms>Room overview</button><button data-tab=items>Stock ledger</button><button data-tab=deliveries>Crate log</button><button data-tab=settings>Workshop setup</button>
+</nav>
+<p role=status id=status>Ready.</p>
+<section id=view></section>
+</main>
+<div class=modal id=editWrap><div class=box role=dialog aria-label="Edit prop">
+<h2>Adjust stock entry</h2>
+<label for=eName>Prop title</label><input class=wide id=eName>
+<label for=eNotes>Handling notes</label><textarea class=wide id=eNotes rows=3></textarea>
+<label for=eKind>Type</label><select class=wide id=eKind><option>Lock</option><option>Puzzle</option><option>Furniture</option><option>Clue sample</option></select>
+<label for=eRoom>Assigned room</label><select class=wide id=eRoom></select>
+<label for=eState>Condition</label><select class=wide id=eState><option>Ready</option><option>Needs oil</option><option>Fragile</option><option>In repair</option></select>
+<button onclick=saveEdit()>Store changes</button> <button onclick=closeEdit()>Back out</button>
+</div></div>
+<div class=modal id=delWrap><div class=box role=dialog aria-label="Confirm removal">
+<h2>Strike this entry?</h2><p id=delText></p><p>Its sample tag leaves the ledger as well.</p>
+<button class=danger onclick=reallyDelete()>Strike it out</button> <button onclick=delWrap.classList.remove('open')>Leave it be</button>
+</div></div>
+<script>
+let DB;
+const $=x=>document.querySelector(x),view=$('#view'),status=$('#status');
+function rng(n){return function(){n|=0;n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(r,a){return a[Math.floor(r()*a.length)]}
+function seed(n){let r=rng(n),first=['Ann','Annabel','Mara','Marla','Tomas','Thomas','Nell','Nella','Ivo','Ivory'],last=['Lee','Leeds','Reed','Reeds','Vale','Vales','March','Marsh'],kinds=['Lock','Puzzle','Furniture','Clue sample'],states=['Ready','Needs oil','Fragile','In repair'];
+DB={seed:n,tab:'items',next:100,settings:{workshop:'North attic',oilEvery:'45 days',lowSample:4},rooms:['Clockwork Parlour','Asylum Annex','Moon Vault','Glass Menagerie'],items:[],deliveries:[]};
+for(let i=0;i<12+Math.floor(r()*5);i++)DB.items.push({id:DB.next++,name:pick(r,first)+' '+pick(r,last)+' '+pick(r,['cipher box','brass latch','mirror key','scent vial','gear door']),room:pick(r,DB.rooms),kind:pick(r,kinds),state:pick(r,states),notes:pick(r,['tested after midnight reset','sample cork is loose','staff favourite','needs a quiet hinge','paint hides the seam'])});
+['Mina Hart','Mina Harte','Oren Wells','Oren Welles'].forEach((p,i)=>DB.deliveries.push({id:i+1,courier:p,day:'2026-0'+(i+2)+'-1'+i,room:DB.rooms[i],crate:'Crate '+(31+i),received:i%2==0}));
+DB.tab='items';DB.filter='';draw()}
+function say(x){status.textContent=x}
+window.addEventListener('input',e=>{if(e.target.id=='fText')DB.filter=e.target.value});
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function tabs(){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==DB.tab))}
+document.querySelector('.tabs').onclick=e=>{if(e.target.dataset.tab){DB.tab=e.target.dataset.tab;draw();say('Opened '+e.target.textContent+'.')}};
+function draw(){tabs();if(DB.tab=='items')drawItems();if(DB.tab=='deliveries')drawDeliveries();if(DB.tab=='rooms')drawRooms();if(DB.tab=='settings')drawSettings()}
+function drawItems(){view.innerHTML=`<div class=card><h2>Ledger entries</h2>
+<label for=fText>Filter the ledger</label><input id=fText placeholder="type to narrow rows…" oninput=drawItems() value="${esc(DB.filter||'')}">
+<table><thead><tr><th>Condition</th><th>Prop</th><th>Type</th><th>Room</th><th>Actions</th></tr></thead><tbody>
+${DB.items.filter(x=>!DB.filter||x.name.toLowerCase().includes(DB.filter.toLowerCase())||x.room.toLowerCase().includes(DB.filter.toLowerCase())).map(x=>`<tr><td>${x.state}</td><td>${esc(x.name)}</td><td>${x.kind}</td><td>${esc(x.room)}</td><td><button onclick=openEdit(${x.id})>Adjust</button> <button onclick=rotate(${x.id})>Inspect</button> <button class=danger onclick=askDelete(${x.id})>Strike</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class=card><h2>Register new stock</h2>
+<label for=aName>Prop title</label><input id=aName placeholder="Brass owl latch">
+<label for=aKind>Type</label><select id=aKind><option>Lock</option><option>Puzzle</option><option>Furniture</option><option>Clue sample</option></select>
+<label for=aRoom>Room</label><select id=aRoom>${DB.rooms.map(x=>`<option>${x}</option>`)}</select>
+<label for=aState>Condition</label><select id=aState><option>Ready</option><option>Needs oil</option><option>Fragile</option><option>In repair</option></select><br>
+<label for=aNotes>Handling notes</label><textarea id=aNotes rows=2 placeholder="handling notes"></textarea><br><button onclick=addItem()>Register prop</button></div>`}
+function drawItemsKeep(){DB.filter=$('#fText')?$('#fText').value:''}
+function addItem(){let n=$('#aName').value.trim();if(!n)return say('Nothing registered: give the prop a title.');DB.items.unshift({id:DB.next++,name:n,room:$('#aRoom').value,kind:$('#aKind').value,state:$('#aState').value,notes:$('#aNotes').value});draw();say('Added '+n+' to the shelf ledger.')}
+function find(id){return DB.items.find(x=>x.id==id)}
+function rotate(id){let x=find(id),order=['Ready','Needs oil','Fragile','In repair'];x.state=order[(order.indexOf(x.state)+1)%4];draw();say(x.name+' inspected; condition is now '+x.state+'.')}
+let editId=0,delId=0;
+function openEdit(id){editId=id;let x=find(id);$('#eName').value=x.name;$('#eRoom').innerHTML=DB.rooms.map(r=>`<option ${r==x.room?'selected':''}>${r}</option>`);$('#eKind').value=x.kind;$('#eState').value=x.state;$('#eNotes').value=x.notes;editWrap.classList.add('open')}
+function closeEdit(){editWrap.classList.remove('open')}
+function saveEdit(){let x=find(editId);Object.assign(x,{name:$('#eName').value,room:$('#eRoom').value,kind:$('#eKind').value,state:$('#eState').value,notes:$('#eNotes').value});closeEdit();draw();say('Saved changes for '+x.name+'.')}
+function askDelete(id){delId=id;delText.textContent='Really remove “'+find(id).name+'” from the prop room?';delWrap.classList.add('open')}
+function reallyDelete(){let x=find(delId);DB.items=DB.items.filter(y=>y.id!=delId);delWrap.classList.remove('open');draw();say('Removed '+x.name+'.')}
+function drawDeliveries(){view.innerHTML=`<div class=card><h2>Crate arrivals</h2><p class=small>Courier runs and sample crates bound for each room. ${DB.deliveries.filter(x=>!x.received).length} still on the road.</p>
+<table><thead><tr><th>Crate</th><th>Courier</th><th>Expected day</th><th>Room</th><th>In hand?</th><th>Action</th></tr></thead><tbody>
+${DB.deliveries.map(x=>`<tr><td>${x.crate}</td><td>${x.courier}</td><td>${x.day}</td><td>${x.room}</td><td>${x.received?'yes':'no'}</td><td><button onclick=receive(${x.id})>Sign for it</button></td></tr>`).join('')}
+</tbody></table>
+<h3>Log a new arrival</h3>
+<label for=dCourier>Courier</label><input id=dCourier placeholder="Sam Bell"><label for=dDay>Expected day</label><input id=dDay placeholder="YYYY-MM-DD"><label for=dRoom>Room</label><select id=dRoom>${DB.rooms.map(x=>`<option>${x}</option>`)}</select><label for=dCrate>Crate</label><input id=dCrate placeholder="Crate 99"><button onclick=addDelivery()>Log delivery</button></div>`}
+function addDelivery(){let c=$('#dCourier').value.trim(),d=$('#dDay').value.trim();if(!c||!d)return say('A courier and an expected day are required.');DB.deliveries.push({id:Math.max(...DB.deliveries.map(x=>x.id))+1,courier:c,day:d,room:$('#dRoom').value,crate:$('#dCrate').value||'Unlabelled crate',received:false});draw();say('Delivery from '+c+' added.')}
+function receive(id){let x=DB.deliveries.find(y=>y.id==id);x.received=true;draw();say(x.crate+' was marked received.')}
+function drawRooms(){view.innerHTML=`<div class=card><h2>Room overview</h2><table><thead><tr><th>Room</th><th>Stocked props</th><th>Ready</th><th>Awaiting care</th></tr></thead><tbody>
+${DB.rooms.map(r=>{let z=DB.items.filter(x=>x.room==r);return`<tr><td>${r}</td><td>${z.length}</td><td>${z.filter(x=>x.state=='Ready').length}</td><td>${z.filter(x=>x.state!='Ready').length}</td></tr>`}).join('')}
+</tbody></table>
+<h3>Open a new room</h3><label for=newRoom>Room name</label><input id=newRoom placeholder="Velvet Observatory"><button onclick=addRoom()>Open room</button></div>`}
+function addRoom(){let r=$('#newRoom').value.trim();if(!r)return say('No room added.');DB.rooms.push(r);draw();say('Room '+r+' added.')}
+function drawSettings(){let s=DB.settings,low=DB.items.filter(x=>x.kind=='Clue sample').length;view.innerHTML=`<div class=card><h2>Workshop setup</h2>
+<p class=small>Clue samples on the shelf now: ${low}${low<s.lowSample?' — below your warning level!':''}</p>
+<label for=sShop>Workshop location</label><input id=sShop value="${esc(s.workshop)}"><br>
+<label for=sOil>Oiling cycle for mechanisms</label><input id=sOil value="${esc(s.oilEvery)}" placeholder="45 days"><br>
+<label for=sLow>Clue-sample warning level</label><input id=sLow value="${s.lowSample}" placeholder="number"><br><button onclick=saveSettings()>Store setup</button>
+<button onclick="seed(DB.seed+1)">Rebuild demonstration stock</button></div>`}
+function saveSettings(){DB.settings={workshop:$('#sShop').value,oilEvery:$('#sOil').value,lowSample:+$('#sLow').value||0};draw();say('Workshop settings saved.')}
+seed(1);
+</script>
+</body>
+</html>
