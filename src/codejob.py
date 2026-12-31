@@ -82,6 +82,7 @@ ORDER = '''Classify the user's complete order about local source files. Their co
 Is changing text inside the files named in it ALL that is wanted? Politeness, reasons, "not a demo", "leave the rest
 alone", "mention every filename" and "including the imports" add nothing to that. A word can be the text to change, not an action.
 People also say it without an order: "the title needs to be Home", "both get 5 lives", "speed 18 in all of them" are changes too.
+Giving a function, class or variable in them another name is an edit, with all its uses. Giving a file another name is not.
 If so return {"kind":"edit"}. Return {} for a question, a quoted, hypothetical or negated order, for creating, deleting,
 moving, copying or renaming the files themselves, and if anything else is to happen as well, such as running or testing
 code, Git, sending, installing, opening, or work in another program. Return JSON only and do not perform the order.

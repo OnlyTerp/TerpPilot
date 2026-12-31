@@ -103,7 +103,7 @@ class Silent(unittest.TestCase):
         root = Box(FindAll=lambda *a: Box(Length=1, GetElement=lambda i: tab), FindFirst=lambda *a: el)
         client = Box(CreatePropertyCondition=lambda *a: a, RawViewWalker=Box(GetParentElement=lambda e: e.up), ElementFromHandle=lambda h: root,
                      CompareElements=lambda a, b: a is b)
-        pattern = Box(DocumentRange=Box(GetText=lambda n: ''))
+        pattern = Box(DocumentRange=Box(GetText=lambda n: el.CurrentName))
         el.GetCurrentPattern = lambda n: Box(QueryInterface=lambda t: pattern)
         row = dict(role='Edit', label=el.CurrentName, focused=True, el=el, value='')
         return Box(app='Code.exe', title=title, url=openfile.INSIDE, at=dict(window_id=1), body=[row, dict(role='Button', label='Ln 3, Col 1')],
@@ -128,7 +128,8 @@ class Silent(unittest.TestCase):
             path = Path(d) / 'orders.py'
             path.write_text('fee = 23\n')
             w, client = self.tree(path, 'orders.py - shop - Visual Studio Code')
-            w.body, w.cursor = w.body[1:], lambda: None
+            chat = dict(w.body[0], focused=False, el=Box(CurrentClassName='native-edit-context', CurrentIsPassword=False, up=None, GetCurrentPattern=w.body[0]['el'].GetCurrentPattern))
+            w.body, w.cursor = [chat, *w.body[1:]], lambda: None        # the only one that is listed is that of the chat
             with patch.object(page, 'client', lambda: client):
                 self.assertEqual((openfile.of(w).path, openfile.of(w).text), (str(path), 'fee = 23\n'))
                 self.assertTrue(openfile.script_input(w, dict(do='type', text='fee = 1')))

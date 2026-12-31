@@ -245,7 +245,10 @@ class Editor:
                     restore()
                 if after and (not self.clip.ours() or self.clip.text() != after):
                     raise pc.Trouble('The clipboard changed. I did not paste.')
-            self.key('ctrl+v' if after else 'backspace', selected)
+            if after:
+                self.key('ctrl+v', selected)
+            else:
+                self.window.chord('backspace', stay=selected)       # he said yes to just that, so this key asks nothing more
             time.sleep(.08)
             if not after:
                 import page

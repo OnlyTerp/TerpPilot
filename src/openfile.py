@@ -135,7 +135,7 @@ def box(window):
     if not fits(window):
         return None
     boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
-    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None) or (None if boxes else unlisted(window))
+    return next((r for r in boxes if r.get("focused")), None) or unlisted(window) or (boxes[0] if len(boxes) == 1 else None)
 
 
 def unlisted(window):
@@ -249,6 +249,8 @@ def of(window, *, saved_only=False):
         except page.comtypes.COMError:
             return None
         name, path, shown = (os.path.basename(path), path, "") if mute else (name, "", shown)         # else a comparison, or a tab that has just changed
+    if not path and shown.strip() == (row.get("label") or "").strip():
+        return None                             # the box of the chat, which keeps what is in it to itself just the same
     file = File(name, path, shown, row)
     file.silent = mute
     if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):

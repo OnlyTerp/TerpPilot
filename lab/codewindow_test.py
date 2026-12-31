@@ -212,7 +212,7 @@ class NativeProof(unittest.TestCase):
         editor = object.__new__(codewindow.Editor)
         editor.window, editor.guard = Box(), lambda: None
         editor.selection, editor.buffer = lambda: 'old', lambda: 'old'
-        editor.key = lambda key, stay=None: stay() if stay else None
+        editor.key = editor.window.chord = lambda key, stay=None: stay() if stay else None
         editor.focused = lambda: Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
         with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
             for readback in (None, ' ', ''):
