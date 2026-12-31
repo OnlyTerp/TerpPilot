@@ -367,7 +367,7 @@ def invent(made, order, ask, trial, wishes, check=lambda: None, most=30):
     """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
     rules, end = [], time.monotonic() + most         # he waits for a game, not for the last of its extras
     # A look is no rule: "make it sunny" must not become a sun that shoots
-    looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped|\w+-themed|themed|boardwalk|dunes|village|graveyard|factory|' + '|'.join(gameplan.THEMES) + r')\b', w)]
+    looks = [w for w in wishes if re.search(r'(?i)\b(?:looks?|sunny|sunshine|bright|colou?r\w*|style\w*|theme|background|scenery|vibes?|mood|cozy|cosy|cute|feel\w*|graphics|animation|pixel\w*|\w+-shaped|shaped|\w+-themed|themed|boardwalk|dunes|village|graveyard|factory|museum|mansion|office|' + '|'.join(gameplan.THEMES) + r')\b', w)]
     made.left += looks
     wishes = [w for w in wishes if w not in looks]
     for wish in wishes[:2]:

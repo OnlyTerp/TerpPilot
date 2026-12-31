@@ -298,7 +298,7 @@ def words(value):
 
 
 def many(word):
-    return word if word.endswith('s') else word[:-1] + 'ies' if word.endswith('y') and word[-2:-1] not in 'aeiou' else word + ('es' if word.endswith(('x', 'ch', 'sh')) else 's')
+    return word + 'es' if word.endswith(('us', 'ss')) else word if word.endswith('s') else word[:-1] + 'ies' if word.endswith('y') and word[-2:-1] not in 'aeiou' else word + ('es' if word.endswith(('x', 'ch', 'sh')) else 's')
 
 
 def some(n, word):
@@ -551,6 +551,8 @@ def compile(form, order='', seed=0):
     for r in rows(form.get('rules'))[:8]:
         when, then = near(r.get('when'), WHEN), near(r.get('then'), THEN)
         if when and then and (when != 'jump' or part in WALKS) and (when != 'pickup taken' or part in (*WALKS, 'shower', 'snake', 'cross', 'flap', 'crates', 'cards', 'farm')):
+            if when in ('hero hurt', 'mistake') and THEN[then] in ('heal', 'shield', 'star'):
+                continue                    # who gets back at once what he lost can never lose
             rule = dict(when=WHEN[when], then=THEN[then], amount=number(r.get('amount'), 0, 20, 1.0) or 1.0, seconds=number(r.get('seconds'), 1, 120, 5 if when != 'every' else 10))
             if THEN[then] == 'hurry':
                 if when == 'every' and options.get('hurry'):
@@ -1007,7 +1009,7 @@ def board(plan, frame, form, given, dice, misses, order):
         good = [p for p in ('wide', 'heal', 'shield', 'fast', 'slow') if p in [t['power'] for t in gifts]]
         ball = next((t for t in things if re.search(r'ball|puck|egg|orb', t['name'].casefold())), None)
         brick = next((t for t in things if t is not ball and t['role'] in ('foe', 'pickup', 'hazard') and not t['power']), None)
-        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), rows=4 if levels < 3 else 2, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=good or (['wide', 'heal'] if gifts or frame['style'] == 'bricks' else []), speed=300.0)
+        out = dict(style=frame['style'], pastel='pastel' in order.casefold(), rows=4 if levels < 3 else 2, need=min(30, count or (5 if frame['style'] == 'rival' else 12)), powers=(good if len(good) > 2 else [*good, *(p for p in ('wide', 'heal', 'shield') if p not in good)][:3]) if gifts or frame['style'] == 'bricks' else [], speed=300.0)
         if ball:
             out.update(ball_look=ball['look'], ball_tint=ball['tint'], ball_name=ball['name'])
         said = re.search(r'\bbounc\w*\s+(?:an?|the)\s+([a-z ]+?)\s+(?:against|off|into|to|at|on|around|between|and)\b', order.casefold())
@@ -1281,6 +1283,8 @@ def seen_from(kind, order):
     """He named the view himself: then the kind has that view."""
     text = order.casefold()
     part, frame, *_ = KINDS[kind]
+    if kind == 'push puzzle' and re.search(r'\bmaze\b', text) and not re.search(r'\bpush|sokoban|\bcrates?\b|\bboxes\b', text):
+        return 'top-down maze'
     if kind == 'sliding tiles' and re.search(r'\brotat\w*|\bturn\w* (?:the |some )?(?:pieces|tiles|pipes)', text):
         return 'pipes'
     if part in ('field', 'trail', 'shower', 'paddle') and re.search(r'\b(?:soccer|football|hockey|goalies?|goalkeepers?)\b', text) and not re.search(r'\b(?:3.?d|american|gridiron|touchdowns?|runner|maze)\b', text):
@@ -1291,7 +1295,7 @@ def seen_from(kind, order):
         return '3D downhill'
     if re.search(r'\bfirst.person\b', text) and frame.get('view') != 'first':
         return 'first-person maze'
-    if kind == 'top-down' and re.search(r'\b(?:dungeon|rooms|mansion|tomb)\b', text):
+    if kind == 'top-down' and re.search(r'\b(?:dungeon|rooms|mansion|tomb|museum|palace|bank)\b', text):
         return 'dungeon'
     if re.search(r'\btop.?down\b', text) and part in ('trail', 'shower'):
         return 'top-down'

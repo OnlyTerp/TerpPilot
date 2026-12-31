@@ -36,7 +36,7 @@ DEED = re.compile(r'^(?:(?:collect|avoid|dodg|grab|gather|catch|find|reach|get|w
 JOIN = re.compile(r'^\W*(?:(?:where|about|with|in which|that|for|set in|of)\b\W*)+', re.I)
 SORT = re.compile(r'\b(?:(?:3d|2d|3-d|2-d|three-dimensional|top-?down|side-?scroll\w*|first-?person|third-?person|arcade|puzzle|clicker|platform(?:er|ing)?|racing|race|jumping|hopping|running|collecting|bouncing|scrolling|scroller|logic|memory|maze|dungeon|adventure|exploration|obstacle|shooter|shooting|shoot-?em-?up|action|casual|idle|cookie|breakout|frogger|tetris|snake|farming|sim|simulator|simulation|runner|crawler|course|matching|sliding|block|flight|space|'
                   r'style|lite|like|clone|type|ish|kind|little|small|tiny|simple|quick|cozy|cosy|short|cute|fun|mini|relaxing|quick|sims?|rpg|game|games|level|levels)[\s-]*)+', re.I)
-VAGUE = set('one ones way ways time times thing things bit lot lots little small tiny big simple fun cute nice cool short quick new whole over over again nearby around away back along together everything something them'.split())
+VAGUE = set('one ones way ways time times thing things bit lot lots little small tiny big simple fun cute nice cool short quick new whole over over again nearby around away back along together everything something them add adding include including featuring re youre'.split())
 
 
 def spans(order, form):
@@ -76,7 +76,7 @@ def wants(order, form):
                 cut = TAIL.sub('', part[0])
                 lead = LEAD.match(cut.lstrip())
                 cut = cut.lstrip()[lead.end():] if lead else cut.lstrip()
-                left = [w for w in re.findall(r"[a-z0-9'’-]+", cut.casefold()) if w not in gameplan.FILLER and w not in VAGUE and not SORT.fullmatch(w)]
+                left = [w for w in re.findall(r"[a-z0-9'’-]+", cut.casefold()) if w not in gameplan.FILLER and w.replace("'", '').replace('’', '') not in VAGUE and not SORT.fullmatch(w)]
                 if left and cut:
                     start = order.find(cut, a + m.start())
                     near = next((i for i, t in enumerate(taken) if start >= 0 and (0 <= t[0] - (start + len(cut)) <= 1 or 0 <= start - t[1] <= 1) and len(left) < 3), None)

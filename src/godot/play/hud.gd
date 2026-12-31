@@ -229,6 +229,8 @@ func _paint():
 		var next := chip(x, 28.0 + 11 * extra.length())
 		Art.words(bar, extra, Vector2(x + 14, 39), 19)
 		x = next
+	if game.options.get("combo"):
+		x = chip_text(x, "Combo x%d" % (maxi(1, game.combo) if game.combo_left > 0 else 1), 116)
 	if game.timer:
 		var next := chip(x, 78)
 		Art.figure(bar, "clock", "white", Vector2(x + 23, 32), 12)

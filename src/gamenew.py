@@ -79,7 +79,7 @@ You may use ONLY these, there is nothing else:
 {ASK}
 {DO}
 {DRAW if flat else 'nothing can be drawn, the game is in 3D: use sparks, say and sounds'}
-Also if, for x in ..., match, arrays, Vector2, sin, cos, min, max, clampf, lerp, move_toward, absf. No while, no extends, no classes, no nodes, no signals, no lambdas, no other names. Indent with tabs. Positions stay in the world of the game, so draw at hero() and not at the screen.
+Also if, for x in ..., match, arrays, Vector2, sin, cos, min, max, clampf, lerp, move_toward, absf. No while, no extends, no classes, no nodes, no signals, no lambdas, no other names. Indent with tabs. A Vector2 is no number: compare its .x, .y or .length(), or a.distance_to(b), never a Vector2 with a number. Positions stay in the world of the game, so draw at hero() and not at the screen.
 If it needs a key take Q, or E when Q is not natural. Show the player what happens{': draw it, and' if flat else ' and'} give it a sound. Keep it under 60 lines.
 ''' + (f'Your last try was refused: {wrong}. Do it differently.\n' if wrong else '') + '''Answer with JSON only: {"name":"grappling hook","key":"Q","how":"Q pulls you up to a ledge above","code":"var ..."}'''
 
