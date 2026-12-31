@@ -26,16 +26,16 @@ from outcome import Outcome
 
 # Only which sentences are worth a look at the place. What they mean is for the brain, and "no such job" hands them back.
 LAMP = r'(?:street|lamp)[ -]?(?:lamps?|posts?|lights?)|lamps?|lanterns?'
-REMOVE = r'clean\w*|clear\w*|remov\w*|delet\w*|get rid|sweep|toss|purg\w*|wipe out|erase'
+REMOVE = r'clean\w*|clear\w*|remov\w*|delet\w*|get rid|sweep|toss|purg\w*|wipe out|erase|tidy up'
 TOPICS = (
     (LAMP, r'roads?|streets?|avenue|paths?|aisles?|bridge|way|walkway|corridor', r'\d+|(?:six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty)(?:[ -]\w+)?|count|total'),
     (r'old[ _-]?[a-z]+', r'new[ _-]?[a-z]+', r'swap\w*|replac\w*|switch\w*|substitut\w*|trad\w+|convert\w*|exchang\w*|chang\w+|turn\b.*\binto|in place of|update'),
     (r'\w*signs?', r'spawn\w*|players?', r'big\w*|larg\w*|read\w*|legib\w*|scal\w*|siz\w*|visible|small|tiny|enlarg\w*'),
     (r'arrows?|wayfinding|guid\w+|directions?', r'spawn\w*|players?|find|lost|nobody', r'ground|floor|path|lead\w*|point\w*|arrows?'),
     (r'mobile|phones?|iphones?|small screens?|tablets?', r'\w*(?:window|panel|frame|menu|dialog)s?|shop ui', r'fit\w*|cut\w*|off[ -]?screen|wide|overfl\w*|clip\w*|spill\w*|cramp\w*|resiz\w*|scal\w*|too big|unreachable|tiny'),
-    (r'buttons?|textbuttons?', r'selected|selection|this one|this button|highlighted|picked', r'styl\w*|match\w*|looks?|same|copy|like|consistent'),
-    (r'below|underneath|under|beneath|through', r'map|world|baseplate|ground|floor', r'(?:stray|loose|fallen|dropped|random)?[ -]?(?:parts?|debris\d*|pieces|junk|blocks|bricks)', REMOVE),
-    (r'anchor\w*', r'unanchored|loose|everything|all|every|whole|entire|bunch|selected|this district', r'under|in|inside|across|within|district|building|area|section|folder|group'),
+    (r'buttons?|textbuttons?', r'selected|selection|this one|this button|highlighted|picked', r'(?:re)?styl\w*|match\w*|looks?|same|copy|like|consistent|appearance'),
+    (r'below|underneath|under|beneath|through', r'map|world|baseplate|ground|floor', r'(?:stray|loose|fallen|dropped|random)?[ -]?(?:parts?|debris\d*|pieces|junk|blocks|bricks)|stray stuff', REMOVE),
+    (r'anchor\w*', r'unanchored|loose|everything|all|every|whole|entire|bunch|selected|this district', r'under|in|inside|across|within|through|district|building|area|section|folder|group'),
     (r'night(?:time)?|midnight', r'lighting|map|world|place|version|scene', r'clock ?time|brightness|lighting|version|turn|switch|make|feel|chang\w*|dark\w*'),
     (r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance', r'parts?|lights?|scripts?|counts?|numbers|workspace|map|place|world', r'why|what|check|counts?|numbers|how many|pull|look|figure'),
 )
@@ -55,22 +55,23 @@ EXCLUSION = re.compile(r"\b(?:but )?(?:except\w*|exclud\w*|apart from|without|om
 SUBSET = re.compile(r'\b(?:first|last|half|quarter|third|some|few|couple|several|subset|portion|fraction|outside|nearest|closest|farthest|between|at most|at least|no more|less than|more than|limit\w*)\b|%')
 LIMIT = re.compile(r'\b(?:only|just|solely|merely|exactly|single|one|this|that|these|those|selected|selection|picked|highlighted)\b')
 KEEP_TEXT = re.compile(r'\b(?:but |and )?(?:leave|keep) (?:the |their )?(?:button )?texts? (?:alone|unchanged|as is)\b')
+EXTEND = re.compile(r'\b(?:and|plus|along with) (?:all )?(?:the )?(?:rest|others)\b(?= (?:for|with|to|into)\b|$)')
 
 # A word must belong to the proposed operation, not merely occur somewhere in
 # the place or in another order. Names and amounts are supplied by measurement.
 SMALL = frozenset("please hey hi yo thanks thank you can could would will i want need like me my do go ahead now okay ok also then and the of for to on in at with from it them is are be that here there this these those quickly".split())
 ALL = "all every each everything whole entire single"
-PARTS = "loose unanchored parts part pieces piece"
+PARTS = "loose unanchored parts part pieces piece stuff bits"
 MAP = "map world place game workspace"
 MENU = "menu frame window panel ui buttons button"
 FIT = f"{MENU} fit fits fitting fix resize scale cut off clipped clipping visible show fully screen screens phone phones mobile tablet tablets iphone small too wide big make so shows on pixels tall height px"
 SIGN = "sign signs make needs bigger larger large big enough scale it up way so players people can read readable legible see visible from spawn size double triple times enlarge letters text board background color colour change set contrast"
-LIGHT = f"{MAP} lighting light lights clocktime clock time night nighttime midnight dark darker brightness ambient outdoor color colour set make change switch turn into version keep visible see easy still bright enough"
+LIGHT = f"{MAP} lighting light lights clocktime clock time night nighttime midnight dark darker brightness ambient outdoor color colour set make change changing by exactly switch turn into version keep visible see easy still bright enough"
 ORDER_WORDS = {
-    'Anchored': f"anchor anchored anchoring {ALL} {PARTS} stuff inside under within across throughout district folder group area section building model called named make sure get gets set mark as",
-    'Removed': f"clean clear remove delete get rid sweep toss purge wipe erase up out away {ALL} {PARTS} {MAP} stray fallen falling fell dropped junk debris trash floor ground baseplate under underneath below beneath have has been down called named",
-    'ReplacedBy': f"swap replace switch change turn convert trade exchange substitute put update out into {ALL} {MAP} project across throughout over use instead its version ones tree trees model models instances objects copies copy called named including other others rest plus along",
-    'Look': f"make change give apply copy match matches matching look looks same style restyle styling appearance use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
+    'Anchored': f"anchor anchored anchoring {ALL} {PARTS} inside under within across throughout district folder group area section building model called named make sure get gets set mark as",
+    'Removed': f"clean clear tidy remove delete get rid sweep toss purge wipe erase up out away {ALL} {PARTS} {MAP} stray fallen falling fell dropped junk debris trash floor ground baseplate under underneath below beneath have has been down called named",
+    'ReplacedBy': f"swap replace switch change turn convert trade exchange substitute put update out into {ALL} {MAP} project across throughout over use instead its version ones tree trees model models instances objects copies copy called named including",
+    'Look': f"make change update give apply copy match matches matching look looks same style restyle styling appearance appear visually use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
     'Fits': FIT, 'ButtonHeight': FIT,
     'Row': "put add place line set up along beside down road street avenue path aisle bridge way walkway corridor evenly spaced space apart both sides side total new copies lamps lamp lights light",
     'Trail': "put add place lay down lead leads leading point pointing guide show find players way path arrows directions along on ground floor spawn towards",
@@ -109,7 +110,7 @@ every order piece belongs into the words of a change, also the general one ("mak
 - Fits, for a menu. new: true. All of it shows on phone, tablet and PC.
 - ButtonHeight, for a menu. new: the number of pixels he says. Never without a number of his.
 - Look, for a menu. new: {"from":"id of the button to copy","what":["colors","font","corners","border"]}. Use the MENU id as thing even for a single button: if he names one destination button, only that button takes these over. Otherwise all other buttons of this one menu. "size" goes into what only if he wants the same size. Take the menu with the selected button if he says these, here, this menu or this set. More menus only if he says all menus or the whole game.
-- Anchored, for a group or thing. new: true. Every loose part in it.
+- Anchored, for a group or thing. new: true. Every loose part in it. If he points to a single selected part, use the part's own id, not its parent.
 - ReplacedBy, for a thing or group. new: "id of a stored model". A row can represent many. "This", "these" or "all selected" take only the selection in that row (selected_count). "Every" takes them all. Same spots, same facing.
 - Removed, for the strays. new: true. If he names one piece, the program checks that name against every stray, even those not shown, and removes just that piece.
 - ClockTime, Brightness, for the lighting. new: his number. If he only says night, ClockTime 0 and no Brightness.
@@ -295,7 +296,7 @@ class Reading:
         # and "parts that fell" do not point to a selected object.
         pointed = re.search(r'(?<!so )\b(?:selected|selection|highlighted|picked|this|that|these|those)\b(?! (?:map|place|world|grove|game|fell|fall|are|have|lie|were)\b)', order)
         every = re.search(r'\b(?:all|every|each)\b(?! (?:the )?(?:rest|other|others)\b)', order)
-        extend = re.search(r'\b(?:and|plus|along with) (?:all )?(?:the )?(?:rest|others)\b(?= (?:for|with|to|into)\b|$)', order)
+        extend = EXTEND.search(order)
         include = every and re.search(r'\bincluding (?:the )?(?:selected|picked|highlighted)\b', order)
         selection_only = bool(not (extend or include) and (pointed or prop == 'ReplacedBy' and selected and not every))
         if selection_only:
@@ -445,6 +446,7 @@ class Reading:
                 return text, 'selected'
             # "Make the selected button match ..." is the reverse of copying from it.
             if not (re.search(r'\b(?:from|as|like|of|match|mirror|to|copy|use|with) (?:the )?$', text[:donor.start()])
+                    or re.search(r'\b(?:give|apply)\b.*\bbuttons\b', text[:donor.start()])
                     or re.match(r' (?:look|style|appearance|colou?rs?)\b.*\b(?:to|onto|on|for|across)\b', text[donor.end():])):
                 return text, donor[0]
             text = text[:donor.start()] + text[donor.end():]
@@ -470,7 +472,8 @@ class Reading:
     def unknown(self, line, pieces):
         """A broad plan is safe only when all the words of its own order are accounted for."""
         row, prop, new = self.row(line['thing']), line['property'], line['new']
-        text = re.sub(r"'s\b|\b(?:real quick|right now)\b", '', self.location(' '.join(pieces)))
+        text = re.sub(r"'s\b|\b(?:real quick|right now|quick favou?r|you find)\b", '', self.location(' '.join(pieces)))
+        text = re.sub(r'\bwould you mind\b', '', text)
         text = re.sub(r'\bany (?=(?:(?:loose|unanchored|stray|junk|fallen|or) )*(?:parts|pieces)\b)', '', text)
         text = re.sub(r'\b(?:loose or unanchored|unanchored or loose)\b', 'loose', text)
         names = [row['name']]
@@ -483,14 +486,25 @@ class Reading:
             text = EXCLUSION.split(text, maxsplit=1)[0]
             text = re.sub(r'\b(?:selected|this|that) one\b', '', text)
         if prop == 'Anchored':
-            text = re.sub(r"\b(?:lock (?:down|in place)|by anchoring it|you find|so they stay put|so they're anchored|that (?:isn't|is not) (?:already )?anchored)\b", '', text)
+            if not re.search(r'\banchor(?:ed|ing)?\b', text):
+                return 'anchor'
+            text = re.sub(r"\b(?:lock (?:down|in place)|go through|by anchoring (?:it|them)|so they stay put|so they're anchored|that (?:isn't|is not) (?:already )?anchored)\b", '', text)
             if row['class'] not in ('Model', 'Folder'):
                 names.extend(row['path'].split('.')[1:-1])
         elif prop == 'Removed':
             names = {m['name'] for m in row['matches']}
-            text = re.sub(r'\bby deleting it\b|\bthrough (?=the (?:map|floor|ground|baseplate)\b)', '', text)
+            text = re.sub(r'\bby deleting it\b|\bthrough (?=the (?:map|floor|ground|baseplate)\b)|\bleftover (?=junk\b)', '', text)
         elif prop == 'ReplacedBy':
-            names.append(self.row(new)['name'])
+            replacement = self.row(new)['name']
+            # A stored model must be on the replacement side of the request.
+            split = re.search(r'\b(?:for|with|into|to|and use|and put in|so it becomes|so they become|in place of)\b', text)
+            if not split or not re.search(r'\b(?:swap|replace|switch|change|turn|convert|trade|exchange|substitute|put|update)\b', text[:split.start()]):
+                return replacement
+            reverse = split[0] == 'in place of' or split[0] == 'for' and re.search(r'\bsubstitute\b', text[:split.start()])
+            result = text[:split.start()] if reverse else text[split.end():]
+            if self.without_names(result, (replacement,)) == result:
+                return replacement
+            names.append(replacement)
             if len(self.targets[row['id']][0]) > 1 and not re.search(r'\b(?:all|every|each|whole|entire|others|rest|these|those|models|trees|instances)\b', text):
                 name = plain(row['name'])
                 if re.search(rf'\b{re.escape(name)}\b', text) and not numbers(text, self.spoken):
@@ -499,6 +513,7 @@ class Reading:
             text = re.sub(rf'\bincluding (?:the )?(?:selected|picked|highlighted)(?: (?:one|{re.escape(plain(row["name"]))}))?\b', '', text)
             text = re.sub(r'\bso (?:it becomes|they become)\b', '', text)
             text = re.sub(r'\b(?:selected|picked|highlighted)\b(?= .*?\b(?:others|rest)\b)', '', text)
+            text = EXTEND.sub('', text)
         elif prop == 'Look':
             text = KEEP_TEXT.sub('', text)
             if 'size' in new['what'] and not re.search(r'\bsize\b', text):
@@ -509,6 +524,13 @@ class Reading:
             text, ambiguous = self.button(row, line, text)
             if ambiguous:
                 return ambiguous
+            properties = set(re.findall(r'\b(?:colou?rs?|font|corners|border|size)\b', text))
+            if properties:
+                requested = {'colors' if p.startswith('col') else p for p in properties}
+                if extra := set(new['what']) - requested:
+                    return sorted(extra)[0]
+            if row['id'] in self.buttons:
+                text = re.sub(r'\b(?:only|just|solely|merely)\b', '', text)
             if set(new['what']) == {'colors'}:
                 allowed = allowed.union(('only', 'just', 'solely', 'merely'))
             if 'size' not in new['what']:
@@ -526,26 +548,57 @@ class Reading:
                 names.append(self.row(new['along'])['name'])
         elif self.only:
             allowed = allowed.union(('only', 'just'))
-        # A name is a unit, not permission to use its adjectives anywhere else.
-        for name in names:
-            spaced = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)
-            pattern = '|'.join(re.escape(plain(n)) for n in (name, spaced) if plain(n))
-            if pattern:
-                text = re.sub(rf'\b(?:{pattern})s?\b', '', text, count=1)
-        used = self.measured_amounts(line)
-        for word in re.findall(r"#[a-f0-9]{6}|\d+(?:\.\d+)?\b|[\w%']+", text):
-            if word in allowed or isinstance(new, str) and word.startswith('#') and new.lower() == word:
-                continue
-            if used and (self.spoken.fullmatch(word) or re.fullmatch(r'\d+\.\d+', word)) and (values := numbers(word, self.spoken)) and all(v in used for v in values):
-                continue
+        text = self.without_names(text, names)
+        if word := self.leftover(text, allowed, self.measured_amounts(line), new):
             return word
         # Singular targets cannot turn into a whole set even without an article.
         if prop in ('Look', 'ButtonHeight', 'Fits') and re.search(r'\bbutton\b', text):
-            if not re.search(r'\b(?:each|every) (?:other )?button\b', ' '.join(text.split())):
+            target = ' '.join(text.split())
+            if not re.search(r'\b(?:each (?:other )?|every )button\b', target):
                 return 'button'
         if prop in ('Removed', 'Anchored') and not selected and not (prop == 'Removed' and len(self.targets[row['id']][0]) == 1):
             if (m := re.search(r'\b(part|piece)\b', text)) and not re.search(r'\b(?:every|each)\b', text):
                 return m[0]
+
+    @staticmethod
+    def without_names(text, names):
+        # A name is a unit, not permission to use its adjectives anywhere else.
+        for name in names:
+            spaced = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)
+            for variant in (name, spaced) if spaced != name else (name,):
+                label = plain(variant)
+                if label and label in text:
+                    text, found = re.subn(rf'\b{re.escape(label)}s?\b', '', text, count=1)
+                    if found:
+                        break
+        return text
+
+    def leftover(self, text, allowed, used=(), new=None):
+        for word in re.findall(r"#[a-f0-9]{6}|\d+(?:\.\d+)?\b|[\w%']+", text):
+            if word in allowed or isinstance(new, str) and word.startswith('#') and new.lower() == word:
+                continue
+            if used and (self.spoken.fullmatch(word) or re.fullmatch(r'\d+\.\d+', word)):
+                values = numbers(word, self.spoken)
+                if values and all(v in used for v in values):
+                    continue
+            return word
+
+    def unproposed(self):
+        """An unsupported qualifier still deserves a question if no plan was proposed."""
+        text = self.text('order', 'cannot')
+        if re.search(r'\banchor(?:ing|ed)?\b', text):
+            prop = 'Anchored'
+        elif re.search(rf'\b(?:{REMOVE})\b', text):
+            prop = 'Removed'
+        elif re.search(r'\b(?:replace|swap|switch)\b', text):
+            prop = 'ReplacedBy'
+        elif re.search(r'\bbuttons?\b', text):
+            prop = 'Look'
+            text = re.sub(r'\b(?:selected|highlighted|picked) (?:one|button)\b', '', text)
+        else:
+            return
+        names = (r['name'] for r in self.place['rows'])
+        return self.leftover(self.without_names(text, names), ORDER_WORDS[prop])
 
     def unused_limit(self):
         """Fail the entire request if a narrowing phrase was lost, even when the rest is possible."""
@@ -615,6 +668,8 @@ class Reading:
                         continue
                     if line['property'] == 'Look' and w[limit.start():].startswith('just like '):
                         continue
+                    if line['property'] == 'Look' and line['thing'] in self.buttons:
+                        continue
                     if selected:
                         continue
                     if line['property'] == 'Removed' and re.search(r'\b(?:named|called)\b', w) and self.row(line['thing'])['matches']:
@@ -641,6 +696,8 @@ class Reading:
     def unaccounted(self):
         edits = [line for line in self.lines if line['property'] != 'Counts']
         if not edits:
+            if not self.lines and not self.ask and not self.refused:
+                return self.unproposed()
             return
         if self.rest:
             return self.rest[0]
@@ -895,9 +952,12 @@ def run(owner, window, conn, spoken):
                 reading = second
         if not reading.job:
             return None
+        word = reading.unaccounted()
         if limit := reading.unused_limit():
+            if re.search(r'\bone (?:loose |unanchored )?(?:part|piece|button)\b', limit) and not EXCLUSION.search(limit):
+                limit = 'one'
             return question(f'I could not apply the limit "{limit}". Nothing changed. Which things should I take?')
-        if word := reading.unaccounted():
+        if word:
             return question(f'I could not match {quote(word)} to that change. Nothing changed. What did you mean by {quote(word)}?')
         if reading.ask and not reading.lines:
             return question(reading.ask)
