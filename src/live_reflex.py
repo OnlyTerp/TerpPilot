@@ -56,6 +56,7 @@ import cortex as _cortex
 import cortex_workflow as _workflow
 import hyper_world as _hyper_world
 import jev_system1 as _jev_s1
+import lesson_evolution as _lesson_evolution
 import rehearsal as _rehearsal
 
 
@@ -2158,6 +2159,7 @@ class LiveAgent:
         rehearse: bool = False,
         rehearse_worlds: int = 2,
         rehearse_rounds: int = 2,
+        lessons_file: Path | str | None = None,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2171,6 +2173,12 @@ class LiveAgent:
         self.rehearse = bool(rehearse)
         self.rehearse_worlds = max(1, int(rehearse_worlds))
         self.rehearse_rounds = max(1, int(rehearse_rounds))
+        self.lessons_file = Path(lessons_file) if lessons_file else None
+        self._learned_block = (
+            _lesson_evolution.LessonStore(self.lessons_file).render_prompt_block(max_lessons=6)
+            if self.lessons_file is not None
+            else ""
+        )
         self.stop_event = threading.Event()
         self.judge_cache: dict[str, str] = {}
         self._claude_main: ClaudeStreamSession | None = None
@@ -2349,9 +2357,10 @@ class LiveAgent:
 
     def _run_claude_loop(self, task_prompt: str, t0: float, deadline: float) -> tuple[str, str]:
         # Pre-warm BOTH Opus 5.6 strategist and Sonnet 5.6 fast oracle BEFORE clicking Start task!
+        _sys_prompt = STRATEGIST_SYSTEM_PROMPT + self._learned_block + CLAUDE_JSON_PROTOCOL_SUFFIX
         self._claude_main = ClaudeStreamSession(
             model=self.model,
-            system_prompt=STRATEGIST_SYSTEM_PROMPT + CLAUDE_JSON_PROTOCOL_SUFFIX,
+            system_prompt=_sys_prompt,
             effort=self.effort,
             shared_stats=self.client,
         )
@@ -2363,7 +2372,7 @@ class LiveAgent:
         )
         self._claude_spine = ClaudeStreamSession(
             model=self.fast_model,
-            system_prompt=STRATEGIST_SYSTEM_PROMPT + CLAUDE_JSON_PROTOCOL_SUFFIX,
+            system_prompt=_sys_prompt,
             effort="low",
             shared_stats=self.client,
         )
@@ -3286,6 +3295,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehearse", action="store_true", help="Run cross-model synthetic self-play rehearsal before Start on visual/canvas tasks.")
     parser.add_argument("--rehearse-worlds", type=int, default=2, help="Independent practice worlds for pre-Start rehearsal.")
     parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
+    parser.add_argument("--lessons-file", type=str, default="", help="Optional JSONL store of transfer-verified general lessons.")
     args = parser.parse_args(argv)
 
     if args.stay:
@@ -3340,6 +3350,7 @@ def main(argv: list[str] | None = None) -> int:
         rehearse=args.rehearse,
         rehearse_worlds=args.rehearse_worlds,
         rehearse_rounds=args.rehearse_rounds,
+        lessons_file=Path(args.lessons_file) if args.lessons_file else None,
     )
 
     def _handle_sig(_sig: int, _frame: Any) -> None:
