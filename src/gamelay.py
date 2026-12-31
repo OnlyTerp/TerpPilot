@@ -411,6 +411,11 @@ def field(plan, level, dice, ease):
                 foes, rest = [], []
                 finish = finish[0], finish[1] + 130 if boss else finish[1]
             cells = [c for c in line[1:] if c != last]
+            for thing in boss if not rooms else []:
+                # In a maze it waits in the cell before the way out
+                gate_ = next((n for n in near[last] if frozenset((n, last)) in open_ and n in cells), cells[-1])
+                cells = [c for c in cells if c != gate_] or cells
+                place(scene, thing, *middle(gate_), reach=34, speed=60)
             danger = [c for c in cells if far[c] > 1]
             dice.shuffle(danger)
             taken = danger[:len(foes)]

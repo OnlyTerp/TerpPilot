@@ -363,7 +363,7 @@ def wanting(order, plan, ask):
     return missing
 
 
-def invent(made, order, ask, trial, wishes, check=lambda: None, most=30):
+def invent(made, order, ask, trial, wishes, check=lambda: None, most=18):
     """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
     rules, end = [], time.monotonic() + most         # he waits for a game, not for the last of its extras
     # A look is no rule: "make it sunny" must not become a sun that shoots
@@ -407,8 +407,9 @@ def invent(made, order, ask, trial, wishes, check=lambda: None, most=30):
     made.left += wishes[2:]
 
 
-def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=lambda: None, compile_=gameplan.compile, was=None, full=''):
-    """From a filled form to files that were played through. .wanted says what became of everything he named."""
+def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=lambda: None, compile_=gameplan.compile, was=None, full='', first=lambda made: None):
+    """From a filled form to files that were played through. .wanted says what became of everything he named.
+    first(made) gets the finished files before anybody reads the pictures: what is in them does not change any more."""
     wanted = list(wanted) or (gameseen.changes(order) if change else gameseen.wants(order, form))            # cut before anything is built
     plain = form.get('plain') is True
     full = full or order
@@ -423,6 +424,7 @@ def craft(form, order, ask, trial, *, wishes=(), wanted=(), change=False, check=
         else:
             made.left += wishes
     check()
+    first(made)
     if plain:                               # every word of it was understood here, and each piece was seen in the test
         # A change that left the game as it was is none
         moved = not was or made.plan.facts != was.facts or made.plan['title'] != was['title']
@@ -665,26 +667,31 @@ def build(owner, editor, step, window):
         plan_['folder'] = name
         return plan_
 
-    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, change=bool(before), check=check, compile_=fixed, was=was, full=full)
-    files = dict(made.files)
-    form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
-    files[FORM] = json.dumps(dict(form=form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)
-    current()
-    kept = deliver(root, name, files, current, old if before else None)
-    if not same(root / name, files):
-        raise pc.Trouble('the saved game changed at once')
-    if before:
-        swapped(host, root / name, files, kept, lambda: name in playing(owner, editor) and started(owner, editor, f'res://{name}/{name}.tscn', editor.ready(), current))
-    else:
-        undo.made(host, root / name, f'the game {name}')
-    said = message(made) + f' It is in the folder {name} of your project' + (', and “undo that” brings the version before back.' if before else '.')
-    try:
+    running = []
+
+    def hand_over(made):
+        """Lays the files into his project and starts them. True when the game runs."""
+        files = dict(made.files)
+        kept_form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
+        files[FORM] = json.dumps(dict(form=kept_form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)
         current()
-        if started(owner, editor, f'res://{name}/{name}.tscn', show, current):
-            return said + ' It is running now.'
-    except pc.Trouble:
-        check()
-    return said + f' It did not start by itself. To play it, open {name}.tscn there and press F6.'
+        kept = deliver(root, name, files, current, old if before else None)
+        if not same(root / name, files):
+            raise pc.Trouble('the saved game changed at once')
+        if before:
+            swapped(host, root / name, files, kept, lambda: name in playing(owner, editor) and started(owner, editor, f'res://{name}/{name}.tscn', editor.ready(), current))
+        else:
+            undo.made(host, root / name, f'the game {name}')
+        try:
+            current()
+            return started(owner, editor, f'res://{name}/{name}.tscn', show, current)
+        except pc.Trouble:
+            check()
+            return False
+
+    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, change=bool(before), check=check, compile_=fixed, was=was, full=full, first=lambda made: running.append(hand_over(made)))
+    said = message(made) + f' It is in the folder {name} of your project' + (', and “undo that” brings the version before back.' if before else '.')
+    return said + (' It is running now.' if running[0] else f' It did not start by itself. To play it, open {name}.tscn there and press F6.')
 
 
 def started(owner, editor, path, helped, current):

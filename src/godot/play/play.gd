@@ -844,6 +844,8 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		if x == target and x.role == "hazard" and not danger:
 			continue
 		if (world.dangerous(x) or x.role == "boss" and not x.gone or x.does == "sleep" and not x.gone) and x.now.distance_to(s.at) < 520:
+			if danger and world.flat and not world.hollow and x.does in ["chase", "sleep"] and world.bump_line(x.now, s.at):
+				continue            # there is a wall between: waiting here for it is no use
 			bad.append(x)
 	for k in steps:
 		var ahead := (k + 1) * dt

@@ -160,7 +160,7 @@ LOOKS = {
     'battery': ('green', 'r -.2 -.95 .4 .25 grey; r -.5 -.75 1 1.65 1; p .1,-.5 -.3,.15 0,.15 -.1,.65 .3,0 0,0 white', 'fuel energy cell can gas power oil'),
     'bolt': ('yellow', 'p .25,-1 -.6,.15 -.05,.15 -.3,1 .6,-.2 .08,-.2 1', 'lightning thunder electricity spark'),
     'gear': ('grey', 'r -.18 -1 .36 2 1; r -1 -.18 2 .36 1; p -.8,-.55 -.55,-.8 .8,.55 .55,.8 1; p .55,-.8 .8,-.55 -.55,.8 -.8,.55 1; c 0 0 .68 1; c 0 0 .28 ink', 'cog bolts screw part parts scrap wheel tire'),
-    'book': ('blue', 'r -.75 -.85 1.5 1.7 1; r -.6 -.85 .12 1.7 2; r -.3 -.5 .85 .3 white; r .6 -.72 .12 1.45 white', 'scroll map page letter note homework'),
+    'book': ('blue', 'r -.75 -.85 1.5 1.7 1; r -.6 -.85 .12 1.7 2; r -.3 -.5 .85 .3 white; r .6 -.72 .12 1.45 white', 'scroll map page letter homework'),
     'letter': ('white', 'r -.9 -.6 1.8 1.2 1; p -.9,-.6 .9,-.6 0,.2 3; c 0 .05 .16 red', 'mail envelope message ticket paper newspaper'),
     'box': ('brown', 'r -.85 -.85 1.7 1.7 1; r -.2 -.85 .4 1.7 skin; r -.85 -.3 1.7 .16 2', 'parcel package present gift parcels cargo'),
     'crate': ('orange', 'r -.92 -.92 1.84 1.84 2; r -.68 -.68 1.36 1.36 1; l -.6 -.6 .6 .6 .2 2; l .6 -.6 -.6 .6 .2 2', 'barrel block cube brick'),
@@ -186,7 +186,7 @@ LOOKS = {
     'camera': ('ink', 'r -.95 -.45 1.9 1.25 1; r -.4 -.75 .8 .35 1; c 0 .15 .45 grey; c 0 .15 .28 sky; c .7 -.2 .1 red', 'phone'),
     'wand': ('purple', 'l -.7 .9 .35 -.35 .16 1; p .4,-1 .52,-.6 .95,-.55 .6,-.28 .7,.12 .38,-.12 .05,.08 .18,-.3 -.12,-.58 .28,-.6 gold', 'staff'),
     'clock': ('white', 'c 0 0 .92 2; c 0 0 .72 1; l 0 0 0 -.5 .13 ink; l 0 0 .35 .15 .13 ink', 'hourglass time stopwatch watch'),
-    'music': ('purple', 'e -.45 .6 .36 .26 1; e .55 .45 .36 .26 1; r -.2 -.85 .14 1.5 1; r .78 -.95 .14 1.45 1; p -.2,-.85 .92,-1 .92,-.68 -.2,-.52 1', 'song notes tune'),
+    'music': ('purple', 'e -.45 .6 .36 .26 1; e .55 .45 .36 .26 1; r -.2 -.85 .14 1.5 1; r .78 -.95 .14 1.45 1; p -.2,-.85 .92,-1 .92,-.68 -.2,-.52 1', 'song note notes tune'),
     'magnet': ('red', 'r -.85 -.8 .5 1.2 1; r .35 -.8 .5 1.2 1; e 0 .4 .85 .55 1; e 0 .3 .35 .3 ink; r -.85 -.95 .5 .35 white; r .35 -.95 .5 .35 white', ''),
     'boot': ('brown', 'r -.55 -.85 .75 1.3 1; p -.55,.35 .3,.15 .95,.5 .95,.8 -.55,.8 1; r -.6 .75 1.6 .2 2', 'boots shoe shoes spring'),
     'can': ('sky', 'r -.55 -.4 1.05 1.2 1; l .45 .5 1 -.35 .16 1; e 1 -.4 .18 .22 2; l -.55 -.2 -.9 .3 .14 2; l -.9 .3 -.5 .6 .14 2', 'watering wateringcan bucket hose'),
@@ -292,7 +292,7 @@ def stem(word):
     return word
 
 
-PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'map', 'ice cream': 'icecream', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'music note': 'music', 'musical note': 'music', 'hot dog': 'hotdog', 'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'map', 'ice cream': 'icecream', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):
