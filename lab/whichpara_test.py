@@ -103,7 +103,7 @@ class Changing(unittest.TestCase):
 
     def document(self, goal):
         text, o = ["River path news", "", ONE, "", TWO, "", THREE], office.Office(Fake(terppilot=Fake(goal=goal)))
-        app = Fake(app="LibreOffice", text=lambda: list(text), kinds=lambda: ["Title"] + ["Text body"] * 6, find=lambda w: [w] if any(w in x for x in text) else [], words=lambda r: r, count=lambda: 30, before=lambda: (1, False), marked=lambda: [],
+        app = Fake(app="LibreOffice", text=lambda: list(text), kinds=lambda: ["Title"] + ["Text body"] * 6, find=lambda w: [w] if any(w in x for x in text) else [], words=lambda r: r, whole=lambda r: next((x for x in text if r in x), r), count=lambda: 30, before=lambda: (1, False), marked=lambda: [],
                    change=lambda r, new: text.__setitem__(slice(None), [x.replace(r, new) for x in text]))
         return o, app, text
 

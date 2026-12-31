@@ -9,7 +9,11 @@ A job such as "the test is red, mend cart.js, run the tests and commit it" is a 
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
+import contextlib
+import csv
 import difflib
+import io
+import json
 import os
 import re
 import shlex
@@ -22,9 +26,10 @@ import native
 import outcome
 import privacy
 import settled
+import tidy
 import undo
 from outcome import Outcome
-from pc import Declined, Trouble
+from pc import Declined, Trouble, older
 
 MOST, SHOWN, LISTED = 300_000, 16_000, 90           # bytes of a file that is worked on, letters of it that go to the planner at once, names of a folder
 TEXTS = set("""txt md rst csv tsv json jsonc yaml yml toml ini cfg conf xml html htm css scss less js mjs cjs ts tsx jsx vue svelte py pyi gd tscn tres godot cs lua luau rb go rs java kt swift c h cpp hpp php sql sh ps1 bat cmd
@@ -35,6 +40,34 @@ FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception
 LIMIT = 150                                         # seconds for a command
 GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
 NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
+
+
+def written(raw):
+    """How the letters of this file are written, so that it is saved the same way, or nothing. Excel's plain CSV and an old Notepad do not use UTF-8."""
+    for code in ("utf-8", older(raw)[1]):
+        with contextlib.suppress(UnicodeError, LookupError):
+            if raw.decode(code).encode(code) == raw:
+                return code
+    return ""
+
+
+def columns(name, old, new):
+    """A table keeps its columns: raises when what stands between them is another sign now, or when a row has more of them than the first one, as with a comma in a text that has no quotes."""
+    ext = name.rpartition(".")[2].casefold()
+    if ext not in ("csv", "tsv") or not new.strip():
+        return
+    def rows(text, by):
+        return [x for x in csv.reader(io.StringIO(text.removeprefix("\ufeff"), None), delimiter=by) if x]
+    was = tidy.mark(old, ext) if old.strip() else tidy.mark(new, ext)
+    try:
+        before, after = rows(old, was), rows(new, was)
+    except csv.Error:
+        return
+    wide = lambda x: next((i for i, row in enumerate(x) if len(row) > len(x[0])), 0)
+    if before and len(before[0]) > 1 and len(after[0]) == 1:
+        raise Trouble(f"the columns of {name} are separated by {json.dumps(was)}. Write it that way")
+    if (i := wide(after)) and not wide(before):
+        raise Trouble(f"row {i + 1} of {name} would have {len(after[i])} columns and the first row has {len(after[0])}. A text with {json.dumps(was)} in it needs double quotes around it")
 
 
 def ago(seconds):
@@ -67,6 +100,8 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.printed = "", ""                       # the command that ran last, and what it said if it worked
+        self.wrote = {}                             # scripts of its own in scratch that he has not said yes to
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -168,10 +203,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         raw = path.read_bytes()
         if len(raw) > MOST or b"\0" in raw:
             raise Trouble(f"{path.name} is too long or no text")
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise Trouble(f"{path.name} is not written in UTF-8, so I leave it to its own program") from None
+        code = written(raw)
+        if not code:
+            raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
+        text = raw.decode(code)
         if termflow.private(text):
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
         return raw, text
@@ -186,12 +221,17 @@ After list, read and run write look: the answer comes next turn. change and writ
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
+        columns(path.name, old, new)
+        try:
+            raw = new.encode(written(had) if had else "utf-8")
+        except UnicodeEncodeError as e:
+            raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
         if base != self.scratch() and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
-        raw, key = new.encode("utf-8"), os.path.normcase(path)
+        key = os.path.normcase(path)
         was, ours = self.first.get(key, (None, None))
         if had is None or ours != had:
             was = had
@@ -217,6 +257,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"I could not write {path.name}")
         self.seen[key] = raw
         if base == self.scratch():
+            self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
             return
         if was is not None:
             self.first[key] = was, raw
@@ -237,6 +278,8 @@ After list, read and run write look: the answer comes next turn. change and writ
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
         act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
+        if act in ("find", "search") and (system := (getattr(self.host, "addons", None) or {}).get("system")):          # it means the search for files, which is a step of its own
+            return system.serve(dict({k: step[k] for k in ("words", "kind", "in", "when") if step.get(k)} or dict(words=str(step.get("path") or "")), do="sys", act="find"), window)
         do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
             raise Trouble("file has the acts list, read, change, write, copy and run")
@@ -245,6 +288,19 @@ After list, read and run write look: the answer comes next turn. change and writ
             return back if isinstance(back, Outcome) else Outcome("done", back, self.PROOF[act])
         except (OSError, UnicodeError) as e:
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
+
+    def shows(self, steps, text):
+        """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
+        want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "open", "show", "folder"))), {})
+        if last.get("do") == "file" and last.get("act") in ("run", "command") and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
+            return len(want) > 2 and want in " ".join(self.printed[1].split())
+        if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
+            return False
+        try:
+            path, base = self.where(last.get("path"))
+            return base != self.scratch() and want in " ".join(self.text(path)[1].split())
+        except (Trouble, OSError):
+            return False
 
     def list(self, step, path, base):
         import playtest
@@ -298,9 +354,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
         had, old = (self.text(path) if path.exists() else (None, ""))
-        if had is not None and self.seen.get(os.path.normcase(path)) != had:
+        if had is not None and base != self.scratch() and self.seen.get(os.path.normcase(path)) != had:       # in scratch are only its own scripts
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
-        if had == new.encode("utf-8"):
+        if "\r\n" in old:                       # its line ends and the mark at its front stay as they were
+            new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+        if old.startswith("\ufeff"):
+            new = "\ufeff" + new.removeprefix("\ufeff")
+        if had is not None and old == new:
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
@@ -373,7 +433,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if tool == "pytest":
             args, tool = ["python", "-m", "pytest", *args[1:]], "python"
         try:
-            args = [args[0], *(re.sub(r"(?<![\w/\\])scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
+            args = [args[0], *(re.sub(r"(?<![\w/\\.])(?:\.\.?[/\\])*scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
             start = [self.app(tool, folder)] if tool in APPS else frontterm.program(tool, folder)
             return [*start, *(("-c", "core.editor=true") if tool == "git" else ()), *args[1:]]         # nobody is there to close an editor
         except (RuntimeError, OSError) as e:
@@ -406,9 +466,14 @@ After list, read and run write look: the answer comes next turn. change and writ
         return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
 
     def script(self, argv):
-        """What the planner itself wrote and is about to run: he sees that too, not only its name."""
-        own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
-        return "".join(f"\n{Path(p).name}:\n{Path(p).read_text('utf-8', 'replace')[:2500]}" for p in dict.fromkeys(own))
+        """What the planner itself wrote and what may run now, whatever the command calls it: he sees that too, not only a name. Each file with its bytes."""
+        own = [Path(p) for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
+        return {p: p.read_bytes() for p in dict.fromkeys([*own, *self.wrote]) if p.is_file()}
+
+    @staticmethod
+    def told(path, raw):
+        text = raw.decode("utf-8", "replace")
+        return f"\n{path.name}:\n{text[:6000]}" + (f"\n... and {len(text) - 6000} more letters that you do not see here" if len(text) > 6000 else "")
 
     def run(self, step, path, base):
         import playtest
@@ -420,9 +485,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        code = self.script(argv)
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{"".join(self.told(*x) for x in code.items())}"):
             raise Declined("he does not want that run")
         pilot.check()
+        if self.script(argv) != code:
+            raise Trouble("the script was changed while he was asked, so it did not run")
+        self.wrote.clear()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()
@@ -442,6 +511,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
+        self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
         sore = good and FAULT.search(out)
         return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,

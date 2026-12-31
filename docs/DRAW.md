@@ -55,6 +55,11 @@ The AI model only says what is in the picture. Places, sizes and spacing are wor
 | "Where is the export button?" | Only points at it |
 | "Again." "Why?" "Back." "Skip this." | As with a patient friend |
 | "Do this one for me." "Do the rest." | It takes over |
+| "Do it for me, slowly, turn on auto save." | It shows each step, says it, then does it. What sends, buys or deletes still asks first |
+| "What does this button do?" with your mouse on it | One or two sentences about that control. If it cannot tell, it says so |
+| "I'm lost, what now?" | What is open in front of you, and the way back |
+
+It also works in programs that draw their own window, such as Blender and Godot, if your AI model sees pictures. There it can take one icon for another, so read the line before you click. If you click something else, it tells you what that was and goes on from there.
 
 ### With the keyboard alone
 

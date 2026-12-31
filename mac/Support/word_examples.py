@@ -73,8 +73,8 @@ source = ''.join(line + '\n' for line in snapshot())
 if args.check:
     if sys.platform == 'win32':
         # These independent owners also use Meaning but import the Windows desktop.
-        import agentqueue
-        import paperwork
+        for owner in ('agentqueue', 'paperwork'):
+            __import__(owner)
     if source != (mac / 'Sources/TerpCore/SharedExamples.swift').read_text(encoding='utf-8'):
         sys.exit('SharedExamples.swift is stale. Regenerate with mac/Support/word_examples.py.')
     for text, key in [('how many tabs do I have open', 'tabkeeper'), ('how do I open tabs', None),

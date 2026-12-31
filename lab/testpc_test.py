@@ -165,7 +165,7 @@ class Files(unittest.TestCase):
             self.assertEqual(want, testpc.opens(program, words), words)
 
 
-OTHERS = {"media_test.py": "ffmpeg only", "real_test.py": "refuses everywhere but on a machine of GitHub's own", "real_parts.py": "only names what real_test.py does", "realproof.py": "Terp runs it by hand on his own PC, beside the installed program: a card with what to say next, and no app is touched", "office_stand.py": "Excel's window, which nobody sees"}
+OTHERS = {"media_test.py": "ffmpeg only", "real_test.py": "refuses everywhere but on a machine of GitHub's own", "real_parts.py": "only names what real_test.py does", "office_stand.py": "Excel's window, which nobody sees"}
 
 if __name__ == "__main__":
     unittest.main()

@@ -158,6 +158,12 @@ class InACall(unittest.TestCase):
 
 
 class Commit(unittest.TestCase):
+    def test_save_it_behind_a_breath(self):
+        import saves
+        self.assertTrue(saves.requested("and put my name where it says prepared by Marta Vidal Save it as summary."))       # no full stop: he only took a breath
+        for x in ("Write that we save it for later", "Rename the menu to Save as", "Don't save it. Put Save it in the title"):
+            self.assertFalse(saves.requested(x), x)
+
     def test_a_message_said_aloud(self):
         step = lambda message: dict(do="file", act="run", command=f'git commit -m "{message}"')
         talk, told = (onejob.ALOUD, "finish the merge with a commit, message, merge reverse charge for B2B."), set()

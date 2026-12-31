@@ -777,6 +777,7 @@ blank = "खाली जगह"
 "I could not see whether the step before that worked" = "पता नहीं चला कि पिछला कदम सफल हुआ या नहीं"
 
 [hi.cards]
+"Play {} on W in {}" = "W दबाने पर {} चलाएँ, दृश्य: {}"
 "Discard unsaved changes and restore the version on disk" = "बिना सहेजे बदलाव हटाना और डिस्क वाला संस्करण वापस लाना"
 "Create {} beside {}" = "{} को {} के पास बनाना"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "अस्थायी कॉपी में एडिटर और एक्सपोर्ट के बाद की शुरुआत की तुलना करना: {}, {} के लिए"
@@ -1149,6 +1150,8 @@ blank = "खाली जगह"
 "Take a step out of {}" = "{} से एक कदम हटाना"
 
 [hi.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें:\n{}"
+"Save this input script in the project and attach it only to the new model" = "इस इनपुट स्क्रिप्ट को प्रोजेक्ट में सहेजें और केवल नए मॉडल से जोड़ें"
 "Copy the saved scene, sharing its external resources, and open the copy" = "सहेजे हुए सीन की कॉपी उन्हीं बाहरी संसाधनों के साथ बनाना और उसे खोलना"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "इससे आपके गेम का कोड आपकी अनुमतियों से, अलग गेम प्रोफ़ाइल के साथ चलता है। तभी आगे बढ़ें जब इस प्रोजेक्ट पर भरोसा हो"
 "For repairs, read the named script and Workspace child names locally" = "सुधार के लिए बताई गई स्क्रिप्ट और Workspace के नाम इसी पीसी पर पढ़ना"

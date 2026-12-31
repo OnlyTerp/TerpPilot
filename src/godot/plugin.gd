@@ -497,6 +497,45 @@ func do_model_setup(_a: Dictionary) -> Dictionary:
 	return {source = WALK}
 
 
+func _player_box(root: Node) -> Variant:
+	for label in ["Player", "Figure", "Hero"]:
+		var n := root.find_child(label, true, false)
+		if n is Node3D:
+			var b = _box(n)
+			if b != null and b.size.y > 0.01:
+				return b
+	return null
+
+
+func _solid(box: AABB) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	var shape := CollisionShape3D.new()
+	shape.name = "Bounds"
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = box.size
+	shape.position = box.get_center()
+	body.add_child(shape)
+	return body
+
+
+func _along(near: Node3D, bounds: AABB, stride: Vector3, i: int, total: int) -> Variant:
+	# Use the path's real length and direction. Leave its walking surface free.
+	var t := (i + 0.5) / total
+	if near is Path3D and near.curve:
+		var length: float = near.curve.get_baked_length()
+		if length <= 0:
+			return null
+		var frame: Transform3D = near.global_transform * near.curve.sample_baked_with_rotation(t * length)
+		var side := Vector3(frame.basis.x.x, 0, frame.basis.x.z).normalized()
+		return frame.origin + side * (1.0 + maxf(stride.x, stride.z) / 2)
+	if bounds.size.x > bounds.size.z:
+		return Vector3(bounds.position.x + bounds.size.x * t, bounds.position.y, bounds.end.z + 0.25 + stride.z / 2)
+	if bounds.size.z > 0:
+		return Vector3(bounds.end.x + 0.25 + stride.x / 2, bounds.position.y, bounds.position.z + bounds.size.z * t)
+	return null
+
+
 func _model(plan: Dictionary, options: Dictionary) -> String:
 	# Work off-tree: a missing clip, bad neighbour or empty mesh must not
 	# leave a half-built body, animation or group in the user's scene.
@@ -506,6 +545,15 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 	var there = _box(near) if near else null
 	if near and there == null:
 		there = AABB(near.global_position, Vector3.ZERO)
+	var player = _player_box(plan.under) if options.auto or not near else null
+	var factor := 1.0
+	if options.auto:
+		if player != null:
+			factor = player.size.y / 1.8
+		elif near and str(near.name).to_lower() == "house" and there.size.y > 0:
+			factor = there.size.y / 5.0
+	if not near:
+		there = player
 	var boxes := []
 	var stride := Vector3.ZERO
 	plan.owned = []
@@ -545,16 +593,9 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 		if options.solid:
 			if not box.has_volume():
 				return "The model has no volume for collision"
-			var body := StaticBody3D.new()
-			body.name = "Solid"
-			var shape := CollisionShape3D.new()
-			shape.name = "Bounds"
-			shape.shape = BoxShape3D.new()
-			shape.shape.size = box.size
-			shape.position = box.get_center()
-			body.add_child(shape)
+			var body := _solid(box)
 			n.add_child(body, true)
-			plan.owned.append_array([body, shape])
+			plan.owned.append_array([body, body.get_child(0)])
 		if options.walk:
 			var players := n.find_children("*", "AnimationPlayer", true, false).filter(func(p): return p.has_animation(options.walk))
 			if players.size() != 1:
@@ -572,20 +613,75 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 			control.set("player", control.get_path_to(players[0]))
 			control.set("clip", StringName(options.walk))
 			plan.owned.append(control)
+		n.scale *= factor
 		var world: AABB = plan.under.global_transform * n.transform * box
 		boxes.append(world)
 		stride = stride.max(world.size)
 	var cols := ceili(sqrt(float(boxes.size())))
+	var occupied: Array[AABB] = []
 	for i in boxes.size():
 		var b: AABB = boxes[i]
 		var floor_at := Vector3.ZERO
-		if there != null:
-			floor_at = Vector3(there.end.x + 0.25 + stride.x / 2, there.position.y, there.get_center().z)
-		floor_at += Vector3((i % cols) * (stride.x + 0.25), 0, floori(float(i) / cols) * (stride.z + 0.25))
+		if options.along:
+			var spot = _along(near, there, stride, i, boxes.size())
+			if spot == null:
+				return "Choose a path with a curve or a visible surface"
+			floor_at = spot
+			var space := AABB(floor_at - Vector3(b.size.x, 0, b.size.z) / 2, b.size)
+			for earlier in occupied:
+				if space.intersects(earlier):
+					return "That path is too short for these trees without overlap"
+			occupied.append(space)
+		else:
+			if there != null:
+				floor_at = Vector3(there.end.x + 0.25 + stride.x / 2, there.position.y, there.get_center().z)
+			floor_at += Vector3((i % cols) * (stride.x + 0.25), 0, floori(float(i) / cols) * (stride.z + 0.25))
 		var delta := floor_at - Vector3(b.get_center().x, b.position.y, b.get_center().z)
 		plan.made[i].position += plan.under.global_basis.inverse() * delta
 		plan.placed.append([floor_at.x, floor_at.y, floor_at.z, b.size.x, b.size.y, b.size.z])
 	return ""
+
+
+# A follow-up is for the one model still selected, not a new object
+# with the same name. Keep its foot on the ground and the same gap.
+func do_model_change(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node) as Node3D
+	if not root or not n or root.scene_file_path != a.scene or str(n.get_instance_id()) != a.uid \
+			or EditorInterface.get_selection().get_selected_nodes() != [n] or n.get_parent() != root \
+			or _after(root).step != int(a.step) or _after(root).history != int(a.history):
+		return {wrong = "The scene or selection changed. Select the model and ask again"}
+	var body := n.get_node_or_null("Solid") as StaticBody3D
+	var solid: bool = body != null and body.get_node_or_null("Bounds") is CollisionShape3D and not body.get_node("Bounds").disabled
+	if a.change == "why" or (a.change == "solid" and solid):
+		return _with(_after(root), {solid = solid, changed = false})
+	var u := get_undo_redo()
+	if a.change == "solid":
+		if n.find_children("*", "CollisionObject3D", true, false):
+			return {wrong = "This model already has a physics setup. Check its layers first"}
+		var b = _box(n)
+		if b == null or not b.has_volume():
+			return {wrong = "I could not measure this model"}
+		body = _solid(n.global_transform.affine_inverse() * b)
+		u.create_action("Make solid (TerpPilot)", UndoRedo.MERGE_DISABLE, root)
+		u.add_do_method(n, "add_child", body, true)
+		u.add_do_method(body, "set_owner", root)
+		u.add_do_method(body.get_child(0), "set_owner", root)
+		u.add_do_reference(body)
+		u.add_undo_method(n, "remove_child", body)
+		solid = true
+	elif a.change in ["smaller", "bigger"]:
+		var factor := 0.8 if a.change == "smaller" else 1.25
+		var next := n.transform
+		next.basis = next.basis.scaled(Vector3.ONE * factor)
+		next.origin += root.global_basis.inverse() * Vector3(float(a.width) * (factor - 1.0) / 2, 0, 0)
+		u.create_action("Resize model (TerpPilot)", UndoRedo.MERGE_DISABLE, root)
+		u.add_do_property(n, "transform", next)
+		u.add_undo_property(n, "transform", n.transform)
+	else:
+		return {wrong = "Say smaller, bigger or solid"}
+	u.commit_action()
+	return _with(_after(root), {solid = solid, changed = true})
 
 
 func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
@@ -694,7 +790,8 @@ func do_add_many(a: Dictionary) -> Dictionary:
 			if not ok:
 				u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 				return {wrong = "Godot did not keep the requested nodes or settings"}
-		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual, placed = plan.get("placed", [])})
+		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual, placed = plan.get("placed", []),
+				uid = str(plan.made[0].get_instance_id()) if plan.has("placed") and plan.made.size() == 1 else ""})
 	_choose(made)
 	return _with(_after(root), {groups = groups})
 
@@ -1313,7 +1410,20 @@ func do_scan(a: Dictionary) -> Dictionary:
 	# A completed directory scan can precede the first import by several frames.
 	while Time.get_ticks_msec() < end:
 		await get_tree().process_frame
-		if not fs.is_scanning() and (not path or (FileAccess.file_exists(path + ".import") and ResourceLoader.exists(path, "" if a.get("any", false) else "PackedScene"))):
+		if fs.is_scanning():
+			continue
+		if not path:
+			return {over = true, imported = true}
+		if not FileAccess.file_exists(path + ".import"):
+			continue
+		if path.get_extension().to_lower() == "glb":
+			# A preset card exists *before* import. ResourceLoader.exists
+			# accepts it even though the imported scene isn't on disk yet.
+			var card := ConfigFile.new()
+			if card.load(path + ".import") != OK or not card.has_section_key("remap", "path") \
+					or not FileAccess.file_exists(card.get_value("remap", "path")):
+				continue
+		if ResourceLoader.exists(path, "" if a.get("any", false) else "PackedScene"):
 			return {over = true, imported = true}
 	return {over = false}
 

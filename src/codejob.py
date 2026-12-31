@@ -477,7 +477,10 @@ def handle(actor, goal, start, desktop, correction):
         actor.steps.append(dict(step, ms=ms))
         for _ in range(3):
             try:
-                return result(*job.run())
+                ended = job.run()
+                if ended[0] == 'declined' and getattr(getattr(actor.host, 's', None), 'changed_it', False):
+                    job.current()               # he changed the job instead of answering the card: it starts over with that
+                return result(*ended)
             except Revised:
                 continue
         raise Uncertain('The request kept changing, so I stopped before saving.')

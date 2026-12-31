@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -303,6 +304,19 @@ class Request(unittest.TestCase):
         self.send('Bevel this edge')
         self.assertEqual(self.seen[0][1]['do'], 'blender')
 
+    def test_blender_every_order_that_the_add_on_reads(self):
+        """What is new names these. In Blender each of them offers the add-on, and what is about something else does not."""
+        at = window('blender.exe')
+        for said in ('Give all the selected crates the same worn wood.', 'Blender, build a treasure chest that opens for Godot.', 'Number the selected meshes with prefix Rock, delete nothing.',
+                     'Get the selected model under 10,000 triangles, no, 8,000.', 'Export a blue copy 1.5 meters tall as GLB.', 'Put the taxi in my level next to the house.',
+                     'Export three GLB versions: red, gold and blue', 'Light this like evening and render a picture', 'Make this sword look worn'):
+            with self.subTest(said):
+                self.assertEqual(turnon.match(said, at), 'blender')
+        for said in ('undo that', 'Save the file', 'What is this?', 'Write to Sam that I am late', 'put a chair on my shopping list', 'Play some jazz'):
+            with self.subTest(said):
+                self.assertNotEqual(turnon.match(said, at), 'blender')
+        self.assertNotEqual(turnon.match('Give all the selected crates the same worn wood.', window('notepad.exe')), 'blender')
+
     def blender(self):
         import blender_setup
         self.front = window('blender.exe')
@@ -421,6 +435,10 @@ class Request(unittest.TestCase):
         day.today.return_value = datetime.datetime(2026, 1, 1).date()
         turnon.idle(s)
         s.at_work.return_value = False
+        s.asked = (time.perf_counter(),) * 2      # right behind a job of his
+        turnon.idle(s)
+        s.wanted.assert_not_called()
+        s.asked = (0, 0)
         with patch.dict(s.host.addons, {'gaming': Fake(on_air=True)}):
             turnon.idle(s)
         game.return_value = True

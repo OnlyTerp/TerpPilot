@@ -71,7 +71,7 @@ def requested(order):
     """An instruction to save the document, not a word to write in it."""
     said = NAMED.sub(" ", tongue.en(order))
     return bool(re.search(r"(?i)(?:^|[,;.!]\s*|\b(?:and|then|now|please|you)\s+)\s*"
-                          r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)", said)
+                          r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)|(?-i:\bSave (?:it|this|that|them|the)\b)", said)      # "prepared by Marta Vidal Save it as": said aloud, with a breath where a full stop belongs
                 and not re.search(r"(?i)\b(?:don['’]?t|do not|never|without|not)\s+(?:\w+\s+){0,2}(?:sav(?:e|ing)|ctrl|control)\b", said))
 
 
