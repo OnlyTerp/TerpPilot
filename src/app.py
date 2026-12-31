@@ -246,6 +246,7 @@ class LiveTask:
         self.session, self.through, self.changed = session, through, 0.0
         self.hints = ("", "")
         self.fast = False
+        self.game_build = False
         self.unfinished = None
         self.origin = None
 
@@ -565,6 +566,7 @@ class Session:
     spoken_at = None                        # the window he was in when they began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
     typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
+    current_order = None                    # stays with this job through publication of its result
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     slow_speech = slow_brain = 0            # consecutive slow replies; at two he has heard the suggestion
@@ -2846,12 +2848,26 @@ class Session:
             self.going = before
         self.jobs.put((self.epoch, text, self.voice_history(talk), upto))
 
+    def building_game(self):
+        task = self.current_order
+        return task and task.game_build and task.epoch == self.epoch and not task.switched
+
+    def queue_after_game(self, request):
+        # The bar associates a result with the last job announced. Wait until
+        # this request actually starts before showing it in place of the game.
+        request.after_game = True
+        note = "I’ve queued that after the game."
+        if self.state == "live":
+            self.speak(note)
+        else:
+            self.push(t="note", text=note)
+
     def steer(self, text, began, *, confirmed=False):
         """Handle live feedback without making a second job. Only a confirmed,
         independent command can replace work. A queued request stays queued."""
         with self.lane:
             task = getattr(self.terppilot, "live_task", None)
-            if (not task or task.epoch != self.epoch or task.switched or not self.active
+            if (not task or task.epoch != self.epoch or task.switched or not self.active or self.building_game()
                     or self.terppilot.halted or self.pending or self.mode or self.dictation.on
                     or self.state != "live" or began < self.answered or self.quoting(began)
                     or self.far() or self.terppilot.gone() or self.in_video(text)):
@@ -2955,6 +2971,8 @@ class Session:
         """He goes on after a pause that was long enough for his request to be passed on. It stays that one request as long as the brain is at it."""
         with self.lane:
             head = self.going
+            if self.building_game():
+                return False
             if head and (words.lead_only(text) or words.SHUT_IT.fullmatch(text)) and not self.quoting(began):
                 return False                    # neither an unfinished request nor a close belongs to the previous job
             if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not words.corrects(text) or self.far() or not words.goes_on(f"{head.text} {head.added}", text):
@@ -3742,7 +3760,7 @@ class Session:
             if self.steer(text, self.onset, confirmed=True):
                 return head and head.over(None)
             on = self.going
-            separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
+            separate = self.building_game() or on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
             if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
@@ -3776,17 +3794,21 @@ class Session:
                 return self.speak(addressed.doubt(self, text))
             text = rest or text
             addressed.sent(self, text, ended)
-        self.push(t="job", text=text)
+        queued = self.building_game()
+        if not queued:
+            self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
-        if head and head.over(text):
+        if head and head.over(None if queued else text) and not queued:
             return
         self.going = on
         talk = self.recent[-8:]
         local = addressed.candidate(self, text)
-        if local:
+        if local or queued:
             # Recognition and the queue can both outlast the question he answered.
             talk = self._VoiceHistory(talk)
             talk.entered = int(ended * 1_000_000_000)
+        if queued:
+            self.queue_after_game(talk)
         self.jobs.put((epoch, text, self.voice_history(talk), "local-final" if local else None))
 
     def ends(self, text):
@@ -4661,9 +4683,15 @@ class Session:
         text = self.meant(text)
         if self.takes_back(text, self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))):
             return
-        self.push(t="job", text=text)
         self.asked = (self.ear - .3 if self.ear else now, now)      # when he stopped talking (noticed .3 s later) and when it got here
-        self.goes(text, data["talk"] + self.onto(text, self.asked[0]), None, True)
+        talk = data["talk"] + self.onto(text, self.asked[0])
+        if self.building_game():
+            self.no_head()
+            talk = self._VoiceHistory(talk)
+            self.queue_after_game(talk)
+        else:
+            self.push(t="job", text=text)
+        self.goes(text, talk, None, True)
 
     def spent_turn(self, previous, final):
         """Retire a fully consumed command only after a fresh onset beyond its claim window."""
@@ -6280,7 +6308,7 @@ class Session:
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
         with self.lane:
             on = self.typed_job
-            if not on or not self.active or self.mode or self.terppilot.halted or not (onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
+            if not on or not self.active or self.mode or self.terppilot.halted or self.building_game() or not (onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
                 return False
             self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
@@ -6345,7 +6373,9 @@ class Session:
             if epoch != self.epoch:
                 self.push(t="result", status="stopped", text=f"Stopped before it began: {text}"[:200], ms=0)
                 return dict(status="stopped", say="Stopped before it began.")
-        if not (waits and (self.active or self.pending)):       # otherwise the bar would show it as if it were being done, see late.Line
+        if back.here and epoch == self.epoch and self.building_game():
+            self.queue_after_game(back)
+        elif not (waits and (self.active or self.pending)):       # otherwise the bar would show it as if it were being done, see late.Line
             self.push(t="job", text=text, **(dict(waits=True) if waits else {}))
         if back.here and epoch != self.epoch:
             self.push(t="result", status="stopped", text="Stopped before I changed anything.", ms=0)
@@ -6611,6 +6641,7 @@ class Session:
 
     def carry_out(self):
         while True:
+            self.current_order = None
             self.jobs.taking = None
             spare.between(self)
             watch = getattr(self, "standing", None)
@@ -6664,13 +6695,15 @@ class Session:
             previous = getattr(self, "voice_app", None)
             if goal:
                 self.voice_app = None           # even if this attempt fails, do not fall back to an older opening
-            live = LiveTask(epoch, self, head.ended if head else self.asked[0])
+            self.current_order = live = LiveTask(epoch, self, head.ended if head else self.asked[0])
             self.terppilot.gone = lambda epoch=epoch, errand=errand, live=live: live.switched or epoch != self.epoch or bool(errand and (errand.late or errand.off))
             ours = None if errand or returning else self.takes(goal, early)          # what of it was done while he was still talking
             sent.BOOK.begin(goal)
             self.active, self.pondering = None if head and not self.alone else goal, False         # with a voice service nobody knows yet whether it is a request
             self.jobs.taking = None
             if not early and not head:
+                if getattr(errand or talk, "after_game", False):
+                    self.push(t="job", text=goal)
                 self.push(t="working", text=goal)
             start, more = time.perf_counter(), head     # more: he may still go on with it
             said = errand and errand.said and not addressed.candidate(self, goal) and errand.said       # what goes to another app has its own wait, see addressed.whole

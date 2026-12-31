@@ -116,6 +116,40 @@ class Check(Origin):
         self.assertFalse(self.a.direct_pending())
         self.assertTrue(s.jobs.empty())
 
+    def test_game_result_stays_with_its_order(self):
+        s = self.s
+        first = 'Make a game, add a timer and then play it'
+        changes = ['Make the jumps higher', 'Give me three lives', 'Change the hero to a cat',
+                   'Add a boss at the end', 'Actually, make the timer longer']
+        other = ['Open Notepad', 'Set a timer for two minutes', 'What is 12 plus 7?',
+                 'Show my downloads', 'Turn up the volume']
+        orders = [x for pair in zip(changes, other) for x in pair]
+        s.desktop.current.side_effect = None
+        s.desktop.current.return_value = None
+        messages = []
+        s.push = lambda **m: messages.append((m['t'], m.get('text')))
+        s.speak = lambda text, **kw: messages.append(('speech', text))
+        def run(goal, *a, **kw):
+            if goal == first:
+                s.terppilot.live_task.game_build = True
+                s.steer = app.Session.steer.__get__(s)
+                for i, order in enumerate(orders):
+                    self.enqueue('voice' if i in (1, 2, 5) else 'typed', order)
+                self.assertFalse(s.terppilot.live_task.switched)
+            return dict(status='fail', say='Result: ' + goal, steps=[], calls=0)
+        s.terppilot.run.side_effect = run
+        self.enqueue('typed', first)
+        with self.assertRaises(Complete):
+            s.carry_out()
+        self.assertEqual(s.jobs.qsize(), 10)
+        self.assertEqual([x for x in messages if x[0] == 'job'], [('job', first)])
+        self.assertEqual(sum('queued' in (text or '').lower() for _, text in messages), 10)
+        for order in orders:
+            with self.assertRaises(Complete):
+                s.carry_out()
+        self.assertEqual([x for x in messages if x[0] in ('job', 'result')],
+                         [x for goal in [first, *orders] for x in (('job', goal), ('result', 'Result: ' + goal))])
+
     def test_voice_queued_for_previous_menu(self):
         self.replaced_voice()
 

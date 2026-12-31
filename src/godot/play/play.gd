@@ -12,6 +12,7 @@ var held := {}
 var seen := {}
 var trail := []
 var photos := {}
+var pictures := false
 var ticks := 0
 var budget := 60 * 300
 var facts := {}
@@ -81,11 +82,9 @@ func point(at: Vector2, press := true):
 		root.push_input(event)
 
 func photo(label: String):
-	if photos.has(label) or photos.size() > 15:
+	if not pictures or photos.has(label):
 		return
 	photos[label] = second()
-	if DisplayServer.get_name() == "headless":
-		return
 	RenderingServer.render_loop_enabled = true
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -209,6 +208,7 @@ func end(problem: String):
 
 func start():
 	dice.seed = 5
+	pictures = DisplayServer.get_name() != "headless"
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 1:
 		budget = int(args[1]) * 60
@@ -225,7 +225,7 @@ func start():
 		if game.state != "title":
 			return await end("no title screen")
 		await photo("title")
-		if not await screens():
+		if not pictures and not await screens():
 			return
 		tap(KEY_ENTER)
 		await step(2)
@@ -234,7 +234,15 @@ func start():
 	if game.state != "play":
 		return await end("Play does not start the game")
 	await step(20)
-	await photo("start")
+	if pictures:
+		# Just the opening moves. Only the separate headless run checks a win and a restart.
+		await photo("start")
+		fresh_level()
+		for i in 120:
+			await move()
+			if i in [24, 59, 119]:
+				await photo("play%d" % i)
+		return await end("")
 	if not await pausing():
 		return
 	if world.get("hearts") != false and game.lives > 0 or game.timer:
@@ -242,7 +250,6 @@ func start():
 			return
 	if not await winning():
 		return
-	await photo("won")
 	facts.win_score = game.score
 	tap(KEY_ENTER)
 	await step(2)
@@ -261,7 +268,6 @@ func start():
 		if game.state != "lost":
 			return await end("the clock runs out and nothing happens")
 		note("lost")
-		await photo("lost")
 		tap(KEY_ENTER)
 		await step(2)
 		if not await story():
@@ -272,7 +278,6 @@ func start():
 		for i in 60 * 8:
 			await move()
 			if seen.has("ghost"):
-				await photo("ghost")
 				break
 	if game.options.get("keep") and game.level_count > 1:
 		# They are open now, one after another: choose one
@@ -294,12 +299,6 @@ func start():
 		if game.options.get("best") and other.best < facts.win_score or game.options.get("keep") and other.opened < game.level_count or game.options.get("best") and facts.win_score > 0 and other.scores.is_empty() or game.options.get("ghost") and other.ghosts.size() < game.ghosts.size():
 			return await end("it forgot what it should keep")
 		note("kept")
-		if game.options.get("best"):
-			game.visible = false
-			game.hud.visible = false
-			await photo("scores")
-			game.visible = true
-			game.hud.visible = true
 		other.free()
 	await end("")
 
@@ -359,9 +358,7 @@ func screens() -> bool:
 					for i in 2:
 						point(item.get_global_rect().get_center())
 						await step(2)
-			await photo("settings")
 		elif name == "Levels":
-			await photo("levels")
 			if game.options.get("keep") and game.level_count > 1 and not game.hud.items[1].disabled:
 				await end("levels are not locked")
 				return false
@@ -386,7 +383,6 @@ func choosing() -> bool:
 		return false
 	note("chosen", "level 2")
 	await step(12)
-	await photo("level2")
 	return await homewards()
 
 func homewards() -> bool:
@@ -417,7 +413,6 @@ func pausing() -> bool:
 	if game.state != "pause" or game.clock != before:
 		await end("pause does not stop the game")
 		return false
-	await photo("pause")
 	point(game.hud.items[0].get_global_rect().get_center())
 	await step(2)
 	if game.state != "play":
@@ -448,7 +443,6 @@ func losing() -> bool:
 		await end("nothing in it can be lost")
 		return false
 	note("lost")
-	await photo("lost")
 	tap(KEY_ENTER)
 	await step(2)
 	if not await story():
@@ -473,8 +467,6 @@ func linger():
 		for i in 90:
 			await step(1)
 			watch()
-			if i > 20 and world.me.up > 15:
-				await photo("jump")
 	if world.has("jet") and not seen.has("jet"):
 		for i in 170:
 			if world.me.on != null or world.flat and world.me.up <= 0:
@@ -485,8 +477,6 @@ func linger():
 				key(KEY_SPACE, true)
 			await step(1)
 			watch()
-			if i == 40:
-				await photo("jet")
 		only([])
 	if world.has("jump") and world.flat and not world.hollow and not seen.has("leap"):
 		await leaping()
@@ -497,8 +487,6 @@ func linger():
 		only([])
 		await step(1)
 		watch()
-		if tides() > 3:
-			await photo("tide")
 
 func leaping():
 	# Over something that hurts, on purpose: a run-up, a jump, and down on the other side
@@ -535,8 +523,6 @@ func winning() -> bool:
 			last = game.level
 			fresh_level()
 		await move()
-		if ticks % 40 == 0 and game.state == "play" and photos.size() < 11 and ticks > 60 * photos.get("play%d" % (photos.size() - 1), 0) + 260:
-			await photo("play%d" % photos.size())
 		if game.state == "won":
 			return true
 		if game.state == "lost":
@@ -616,9 +602,6 @@ func move():
 	try_extras()
 	await step(1)
 	watch()
-	for what in ["hatched", "newplace", "bonus", "pulled", "found", "ghost", "tide", "town", "fetched", "fought", "pal", "extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
-		if seen.has(what) and not photos.has(what) and photos.size() < 12 and (what != "tide" or tides() > 3):
-			await photo(what)
 
 # ---- a hero who walks ------------------------------------------------------------------------
 

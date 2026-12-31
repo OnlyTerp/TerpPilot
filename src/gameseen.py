@@ -450,13 +450,13 @@ def listed(names):
     return ', '.join(names)
 
 
-def told(title, wanted, extra=(), change=False, substitutes=()):
+def told(title, wanted, extra=(), change=False, substitutes=(), no_pictures=False):
     """What he hears. "Ready" only when all he named was seen."""
     has = lambda state: [w.name for w in wanted if w.state == state]
     out = [*dict.fromkeys([*has(NO), *extra])]
     if change:
         return ' '.join(f'{what}: {listed(names)}.' for what, names in ((f'{title}, changed', has(YES)), ('Not done', out), ('Not sure', has(OPEN))) if names) + (' I did not see that in the test.' if has(OPEN) else '')
-    if not out and not has(OPEN) and not substitutes:
+    if not out and not has(OPEN) and not substitutes and not no_pictures:
         return f'{title} is ready' + (f': {listed(has(YES))}. I saw all of it in the test.' if wanted else '.')
     text = f'You can play {title}' + (f': {listed(has(YES))}.' if has(YES) else '.')
     for name, look in substitutes:

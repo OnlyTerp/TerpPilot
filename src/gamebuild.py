@@ -1,6 +1,6 @@
 """Builds little Godot games that play: from a wish to a folder of ordinary scenes and scripts that has been played through.
 
-A game is tried in a project of its own, in a Godot window off the screen, by a player that only presses keys and the mouse.
+A game is tried without a window in a project of its own. A second, short run off screen takes pictures.
 What cannot be won or is never seen working is taken out and named. Nothing in his project is replaced without his yes, and
 what is there of the game only when it is still as it was left.
 """
@@ -44,6 +44,7 @@ ACTS = {'swoop': 'swoop', 'chase': 'chase', 'sleep': 'wake'}
 
 
 SLOW = 'it took too long to play'
+INTERRUPTED = (SLOW, 'Godot stopped', 'there is no proof')
 
 
 class Spoken(dict):
@@ -196,7 +197,7 @@ def pictures(root, proof):
                 return f'the picture of {name} is empty'
         play = [name for name in names if name not in ('title', 'settings', 'levels', 'story', 'pause', 'lost', 'won')]
         first = shots[play[0]]
-        if not any(sum(ImageChops.difference(first, shots[name]).convert('L').histogram()[24:]) > 40 for name in play[1:] + ['won']):
+        if not any(sum(ImageChops.difference(first, shots[name]).convert('L').histogram()[24:]) > 40 for name in play[1:]):
             return 'nothing moves in the pictures'
     except (OSError, KeyError, IndexError):
         return 'there are no pictures of it'
@@ -281,11 +282,13 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
         proof = trial(files, plan)
         made.trials += 1
         why = judge(plan, proof)
-        if why in ('Godot stopped', SLOW):      # it fell over by itself, now and then, or the PC had no time for it. That says nothing about the game: once more with the same one
+        if why in INTERRUPTED:                 # A stalled player says nothing about the game. Do not keep changing it and starting over.
             check()
             proof = trial(files, plan)
             made.trials += 1
             why = judge(plan, proof)
+            if why in INTERRUPTED:
+                raise pc.Trouble('Godot could not finish the test in two tries, so I left your project unchanged.')
         loose = unproven(plan, proof) if not why else []
         # A little extra that he did not ask for ("shake when hurt") and that never came up is no reason to play it all again
         his = {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', ' '.join([order, *(str(a.get('words')) for a in gameplan.rows(plan.form.get('asked')))]).casefold())}
@@ -297,8 +300,6 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
         back = [name for key, name in loose if (key, name) in out_before]
         if back:                                # taken out, and his sentence brought it back: the game works, and he hears that this does not
             made.left += [his for name in back if (his := his_words(plan, name) or gameseen.in_words(name, order))]
-        if why == SLOW:
-            raise pc.Trouble('This PC is too busy just now to play the game through, twice, so I put nothing into your project. Close what takes much of it, and tell me once more.')
         if not why and (not loose or back):
             plan['ease'] = ease
             made.plan, made.files, made.proof = plan, files, proof
@@ -463,7 +464,9 @@ def message(made):
     near = [] if made.change else gamesure.unlike([w.words for w in made.wanted], plan, made.proof)
     # Seeing the ducks does not mean the missing rescue was done.
     more = [w for w in made.left if not any(w == x.words or x.state != gameseen.YES and gameseen.same(w, x.words) for x in wanted)]
-    return f'{gameseen.told(plan["title"], wanted, more, made.change, near)} {done}{new}'
+    missed = made.proof.get('no_pictures', False)
+    told = gameseen.told(plan['title'], wanted, more, made.change, near, missed)
+    return f'{told} {done}{new}' + (' I couldn’t check the pictures.' if missed else '')
 
 
 # ---- in Godot --------------------------------------------------------------------------------
@@ -475,7 +478,54 @@ def write(folder, files):
             out.write(text)
 
 
-def play(exe, root, name, files, ways, check, seconds=150):
+def player(line, root, check, seconds):
+    """A private process tree, never the editor or the game he plays. None means the deadline expired."""
+    check()
+    end = time.monotonic() + seconds
+    job = child = None
+    try:
+        if os.name == 'nt':
+            import psutil
+            import workers
+            try:
+                job = workers.bundle()
+            except workers.win32job.error as exc:
+                raise OSError('Cannot contain the test player') from exc
+            # Suspend before the first instruction: even a launcher must not leave a child outside our job.
+            launch = dict(creationflags=subprocess.CREATE_NO_WINDOW | 0x4)
+        else:
+            launch = dict(start_new_session=True)
+        with (root / 'console.txt').open('wb') as log:
+            child = subprocess.Popen(line, cwd=root, shell=False, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **launch)
+        if job is not None:
+            try:
+                workers.win32job.AssignProcessToJobObject(job, int(child._handle))
+                psutil.Process(child.pid).resume()
+            except (workers.win32job.error, psutil.Error) as exc:
+                raise OSError('Cannot start the test player') from exc
+        while child.poll() is None:
+            check()
+            if time.monotonic() >= end:
+                return None
+            time.sleep(.05)
+        return child.returncode
+    finally:
+        if job is not None:
+            workers.end(job)
+            job.Close()
+            if child and child.poll() is None:  # including a failure to assign the suspended child
+                child.kill()
+        elif child:
+            import signal
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if child:
+            child.wait(timeout=2)
+
+
+def play(exe, root, name, files, ways, check, *, photos=False):
     """Runs the test player on the files in a project of their own. The proof, or a dict that says what failed."""
     import playtest
     write(root / name, files)
@@ -483,37 +533,51 @@ def play(exe, root, name, files, ways, check, seconds=150):
     (root / 'play.gd').write_bytes((gamelay.PLAY / 'play.gd').read_bytes())
     if ways:
         (root / 'ways.json').write_text(json.dumps(ways), 'utf-8')
-    line = [exe, '--path', str(root), '--audio-driver', 'Dummy', '--fixed-fps', '60', '--disable-vsync', '--position', '-20000,-20000', '--script', 'res://play.gd', '--', f'res://{name}/{name}.tscn', '260']
-    check()
-    end = time.monotonic() + seconds
-    with (root / 'console.txt').open('wb') as log:
-        with subprocess.Popen(line, shell=False, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as child:
-            try:
-                while child.poll() is None:
-                    check()
-                    if time.monotonic() > end:
-                        return dict(failed=SLOW)
-                    time.sleep(.05)
-            finally:
-                if child.poll() is None:
-                    child.kill()
-    check()
-    return proof_of(root, playtest.godot_fault((root / 'console.txt').read_text('utf-8', errors='replace').splitlines()), child.returncode)
-
-
-def proof_of(root, fault, code):
-    if fault:
-        text = (root / 'console.txt').read_text('utf-8', errors='replace')
-        found = re.search(r'SCRIPT ERROR: ([^\n]{0,160})', text)
-        return dict(failed='a script error' + (': ' + found[1] if found else ''))
+    display = ['--disable-vsync', '--position', '-20000,-20000'] if photos else ['--headless']
+    line = [exe, '--path', str(root), '--audio-driver', 'Dummy', '--fixed-fps', '60', *display, '--script', 'res://play.gd', '--', f'res://{name}/{name}.tscn', '260']
     try:
-        proof = json.loads((root / 'proof.json').read_text('utf-8'))
-    except (OSError, ValueError):
-        return dict(failed='Godot stopped' if code else 'there is no proof')
-    if not proof.get('failed'):
+        code = player(line, root, check, 10 if photos else 40)
+    except (OSError, subprocess.TimeoutExpired):
+        return dict(failed='Godot stopped')
+    check()
+    if code is None:
+        return dict(failed=SLOW)
+    if code:
+        return dict(failed='Godot stopped')
+    # A graphics driver can repeat a warning for every frame. Never load an unbounded log.
+    with (root / 'console.txt').open('rb') as log:
+        text = log.read(1_000_001)
+    if len(text) > 1_000_000:
+        return dict(failed='there is no proof')
+    proof = proof_of(root, playtest.godot_fault(text.decode('utf-8', 'replace').splitlines()))
+    if photos and not proof.get('failed'):
         proof['failed'] = pictures(root, proof)
-        proof['sheet'] = gameseen.sheet(root, gameseen.chosen(proof))
+        if not proof['failed']:
+            proof['sheet'] = gameseen.sheet(root, gameseen.chosen(proof))
     return proof
+
+
+def proof_of(root, fault):
+    if fault:
+        return dict(failed='a script error: ' + fault[0][:160])
+    try:
+        return json.loads((root / 'proof.json').read_text('utf-8'))
+    except (OSError, ValueError):
+        return dict(failed='there is no proof')
+
+
+def illustrate(made, trial):
+    """Photograph only the final version. Never replace the full playthrough with a partial run."""
+    for _ in range(2):
+        try:
+            preview = trial(made.files, made.plan, photos=True)
+        except OSError:
+            continue
+        if preview.get('sheet'):
+            for key in ('photos', 'taken', 'sheet'):
+                made.proof[key] = preview.get(key)
+            return
+    made.proof['no_pictures'] = True
 
 
 def own_uid(file, files):
@@ -592,6 +656,8 @@ def build(owner, editor, step, window):
             or reflex.smooth(host.goal) != step.text or not (host.order == host.goal or host.order.startswith(host.goal + ' user: '))):
         raise pc.Trouble('Ask directly with the Godot editor in front.')
     host.private()
+    if task := getattr(host.terppilot, 'live_task', None):
+        task.game_build = True
     root = editor.folder
     project = root / 'project.godot'
     if target(editor) != step.where or root.resolve() != root or not project.is_file() or project.is_symlink():
@@ -683,10 +749,11 @@ def build(owner, editor, step, window):
     current()
     host.say('I’ll build it and play it through.')
 
-    def trial(files, _plan):
+    def trial(files, _plan, *, photos=False):
+        current()
         behind(owner.games(editor))
         with tempfile.TemporaryDirectory(prefix='game-') as tmp:
-            return play(editor.exe, Path(tmp), name, files, _plan['ways'], check)
+            return play(editor.exe, Path(tmp), name, files, _plan['ways'], check, photos=photos)
 
     def fixed(form_, order_, seed=0):
         plan_ = gameplan.compile(form_, order_, seed)
@@ -697,6 +764,7 @@ def build(owner, editor, step, window):
 
     def hand_over(made):
         """Lays the files into his project and starts them. True when the game runs."""
+        illustrate(made, trial)
         files = dict(made.files)
         kept_form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
         files[FORM] = json.dumps(dict(form=kept_form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)

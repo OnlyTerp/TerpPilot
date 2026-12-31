@@ -385,9 +385,9 @@ class Voice(unittest.TestCase):
         self.enterContext(patch.object(self.part, 'games', return_value=[]))
         self.enterContext(patch('privacy.names.shut', return_value=False))
         self.plans = []
-        def played(exe, root, name, files, ways, check, seconds=100):
+        def played(exe, root, name, files, ways, check, *, photos=False):
             check()
-            return proof(self.plan)
+            return dict(sheet='pictures') if photos else proof(self.plan)
         real = gameplan.compile
         def compiled(*a, **kw):
             self.plan = real(*a, **kw)
@@ -454,6 +454,36 @@ class Voice(unittest.TestCase):
         self.part.serve(self.order('Make the jumps higher'), self.window)
         self.assertIn('; mine', mine.read_text('utf-8'))
         self.assertTrue((self.root / 'AcornRun2' / 'AcornRun2.tscn').is_file())
+
+    def test_two_stalled_players_leave_every_byte_alone(self):
+        self.yes = True
+        mine = self.root / 'Level1.tscn'
+        mine.write_bytes(b'original\r\n')
+        snapshot = lambda: {f.name: f.read_bytes() for f in self.root.iterdir() if f.is_file()}
+        before = snapshot()
+        for reason in (gamebuild.SLOW, 'Godot stopped', 'there is no proof'):
+            with self.subTest(reason=reason), patch('gamebuild.play', return_value=dict(failed=reason)) as player:
+                with self.assertRaisesRegex(pc.Trouble, 'nothing|alone|unchanged'):
+                    self.part.serve(self.order(WISH), self.window)
+                self.assertEqual(player.call_count, 2)
+                self.assertFalse(self.ran)
+                self.assertEqual(snapshot(), before)
+                self.assertEqual(len(list(self.root.iterdir())), len(before))
+
+    def test_stalled_pictures_do_not_lose_a_won_game(self):
+        self.yes = True
+        passes = []
+        def play(exe, root, name, files, ways, check, *, photos=False):
+            passes.append(photos)
+            return dict(failed=gamebuild.SLOW) if photos else proof(self.plan)
+        with patch('gamebuild.play', side_effect=play):
+            said = self.part.serve(self.order(WISH), self.window)
+        self.assertIn('pictures', said)
+        self.assertNotIn('ready', said)
+        self.assertIn('played it through', said)
+        self.assertEqual(passes, [False, True, True])
+        self.assertEqual(self.ran, ['res://AcornRun/AcornRun.tscn'])
+        self.assertTrue((self.root / 'AcornRun/AcornRun.tscn').is_file())
 
     def test_he_may_look_at_something_else_meanwhile(self):
         """Building takes a minute. Another window in front is no reason to throw the game away."""
@@ -769,6 +799,38 @@ class Parts(unittest.TestCase):
 
 
 class Proof(unittest.TestCase):
+    def test_only_the_private_players_tree_ends_on_stop_or_timeout(self):
+        import psutil
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            child = root / 'child'
+            script = ('import pathlib,subprocess,sys,time; '
+                      'p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(10)"]); '
+                      'pathlib.Path("child").write_text(str(p.pid));time.sleep(10)')
+            for stop in (True, False):
+                def check():
+                    if stop and child.exists() and child.stat().st_size:
+                        raise pc.Trouble('Stopped')
+                run = lambda: gamebuild.player([sys.executable, '-c', script], root, check, 2)
+                if stop:
+                    with self.assertRaisesRegex(pc.Trouble, 'Stopped'):
+                        run()
+                else:
+                    self.assertIsNone(run())
+                pid = int(child.read_text())
+                end = time.monotonic() + 1
+                while True:
+                    try:
+                        if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+                            break
+                    except psutil.NoSuchProcess:
+                        break
+                    if time.monotonic() > end:
+                        self.fail('The private player left its child running')
+                    time.sleep(.01)
+                child.unlink()
+
     def test_the_pictures_have_to_show_something_that_moves(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as tmp:
@@ -776,14 +838,13 @@ class Proof(unittest.TestCase):
             names = ['title', 'start', 'play4', 'won']
             for name in names:
                 Image.new('RGB', (960, 540), '#232a3e').save(root / f'{name}.png')
-            (root / 'proof.json').write_text(json.dumps(dict(failed='', photos=names)))
-            self.assertIn('empty', gamebuild.proof_of(root, '', 0)['failed'])
+            self.assertIn('empty', gamebuild.pictures(root, dict(photos=names)))
             for name in names:
                 Image.effect_noise((960, 540), 80).convert('RGB').save(root / f'{name}.png')
             Image.open(root / 'start.png').save(root / 'play4.png')
             Image.open(root / 'start.png').save(root / 'won.png')
-            self.assertIn('moves', gamebuild.proof_of(root, '', 0)['failed'])
-            self.assertIn('script error', gamebuild_fault(root))
+            self.assertIn('moves', gamebuild.pictures(root, dict(photos=names)))
+            self.assertIn('script error', gamebuild.proof_of(root, ['SCRIPT ERROR: Invalid call'])['failed'])
 
     def test_a_claim_without_each_level_is_no_proof(self):
         plan = gameplan.compile(json.loads(json.dumps(FORM)), WISH)
@@ -794,11 +855,6 @@ class Proof(unittest.TestCase):
         p = proof(plan)
         del p['seen']['retry']
         self.assertIn('retry', gamebuild.judge(plan, p))
-
-
-def gamebuild_fault(root):
-    (root / 'console.txt').write_text('SCRIPT ERROR: Invalid call\n')
-    return gamebuild.proof_of(root, 'fault', 0)['failed']
 
 
 if __name__ == '__main__':

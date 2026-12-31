@@ -13,7 +13,7 @@ With a project open in Godot 4, say what you want to play. Try:
 - “Make a puzzle game where a penguin slides across the ice and collects fish.”
 - “Make a top-down farm game where I feed chickens, water crops and sell eggs at a market stall.”
 
-It shows what you named and what kind of game it becomes, and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Then it opens the scene in your editor and starts it. You hear which folder it is in. Look at something else meanwhile if you like, only keep the project open.
+It shows what you named and what kind of game it becomes, and asks. After your yes it builds the game in a folder of its own and plays it from the title to the end without a window. If that test stalls twice, your project stays as it was. It takes pictures in a separate short run off screen. If that fails, it tells you and you still get the game. Then it puts the game in your project, opens the scene in your editor and starts it. You hear which folder it is in. Keep the project open. You can give another order meanwhile: it waits its turn and gets its own answer.
 
 You may change your mind in the middle: “Make a platformer with a fox, no wait, a cat, that collects fish.” Only the cat counts.
 
@@ -37,7 +37,7 @@ Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors,
 - The pictures are simple figures drawn by the program, and the sounds are made by it too. There are no downloads.
 - The scenes and scripts are ordinary Godot files. Levels are separate scenes, and names, numbers and figures are in the Inspector.
 - The test shows that the game can be won, lost and started again. It cannot tell you whether it is fun.
-- Plain wishes are read on your PC. For others the sentence goes to the AI model you have set up. After the test it also gets a log of what the new game did and four pictures of it. It never gets your project.
+- Plain wishes are read on your PC. For others the sentence goes to the AI model you have set up. After the test it also gets a log of what the new game did and up to four pictures of it. It never gets your project.
 - Speak English to it. It makes its own small games and does not add parts to a game you made yourself.
 
 ## The first time
