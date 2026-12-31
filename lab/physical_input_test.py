@@ -84,6 +84,48 @@ class InputTests(unittest.TestCase):
                 h.click(0, 0)
         self.assertEqual(b.events, [])
 
+    def bar(self, card=None):
+        """TerpPilot's own bar: a clear window over all of it takes the mouse while the mouse is over what shows, and lets go a moment after it has left. card: what shows of it."""
+        class Bar(Fake):
+            left = 0
+            def shows(self, x, y):
+                return y > 150 or card is not None and card[0] <= x < card[2] and card[1] <= y < card[3]
+            def point(self, x, y, target):
+                if not self.shows(*self.at):
+                    self.left += 1              # it looks where the mouse is now and then
+                if target and self.left < 3:
+                    raise physical.Covered("my own bar")
+        b = Bar()
+        b.at = 20, 180                          # he has just clicked its yes
+        return b
+
+    def test_our_own_bar_lets_a_press_through(self):
+        b = self.bar()
+        with physical.Session(7, backend=b) as h:
+            h.click(100, 50)
+            self.assertEqual(h.where(), (100, 50))
+        self.assertEqual([e[4] for e in b.events if e[4] in (2, 4)], [2, 4])
+
+    def test_what_shows_of_the_bar_is_never_pressed(self):
+        b = self.bar(card=(50, 0, 150, 200))
+        with physical.Session(7, backend=b) as h:
+            with self.assertRaises(physical.Covered):
+                h.click(100, 50)
+            self.assertEqual(h.where(), (20, 180))          # and his mouse is where he left it
+        self.assertEqual([e for e in b.events if e[4] in (2, 4)], [])
+
+    def test_the_helper_goes_beside_an_open_card(self):
+        import blender_setup
+        for card in (None, (50, 0, 150, 200)):
+            b = self.bar(card)
+            with physical.Session(7, backend=b) as h:
+                point = blender_setup.over(h, (-100, -100, 300, 200))
+                self.assertEqual(h.where(), point)
+                self.assertFalse(b.shows(*point))
+        b = self.bar(card=(-100, -100, 300, 200))
+        with physical.Session(7, backend=b) as h, self.assertRaisesRegex(Exception, "My own bar"):
+            blender_setup.over(h, (-100, -100, 300, 200))
+
     @unittest.skipUnless(sys.platform == "win32", "Windows double-click settings")
     def test_drag_after_click_is_not_double_click(self):
         import strokes
