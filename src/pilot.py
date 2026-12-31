@@ -171,6 +171,7 @@ add 5 "..."  keep what is in field 5 and write after it.⟧
 {"do":"undo"}  takes back all you did for his last request. With "n":3 for the last three, or "all". For his own typing use the app's ctrl+z.
 {"do":"remember","note":"..."}  keep a lasting fact about the user or how they want things done. {"do":"forget","note":"the exact old note"} drops one. To change one, forget and remember.
 {"do":"feedback","note":"..."}  something they want changed or fixed about you, for whoever builds you. Add what you know about why it went wrong.
+{"do":"read","op":"read_text|read_json|read_csv|read_xlsx|read_docx|list_dir|file_stat","path":"..."}  read a local file or folder directly without opening a window (read-only; optional: start_line/max_lines for read_text, pointer for read_json, sheet/cell_range for read_xlsx, pattern/recursive for list_dir). Never reads private files. End with look to see what came back.
 ⟦After scroll, pc, timer, undo, remember, forget and feedback, end with done and no expect: those are checked for you.¦After scroll, pc, timer, undo, remember, forget and feedback, end with done and no checks: those are checked for you.⟧
 
 ⟦These move you somewhere and must be the last line. You get the new place next. When going there is the whole goal, add "say" and you are finished:
@@ -6871,7 +6872,7 @@ class TerpPilot:
             cut = False
             behind = None                                           # what it wrote after its own look or the like, which ended its answer. That never runs
             glance, had, rethink = None, len(self.steps), False
-            unclear = looking = slip = False       # looking: it was told just now where else to look
+            unclear = looking = slip = did_read = False       # looking: it was told just now where else to look
             source_square, before_square = "", None
             drag_window = self.window if game else None
             drag_board = horizon.DragBoard.read(drag_window, game.positions) if game else None
@@ -7252,6 +7253,22 @@ class TerpPilot:
                     elif reading and step.get("do") == "look" and "offset" in step:
                         self.told.append(reading.following(step))
                         ending = step
+                    elif did_read and step.get("do") not in ("read", "look"):
+                        # Never act or answer on unread file data from this same reply: hand the data back first.
+                        ending, behind = dict(do="look"), [step]
+                    elif desktop and step.get("do") == "read" and not self.guest:
+                        import dataread
+                        t = time.perf_counter()
+                        res, msg = dataread.run_step(step)
+                        self.told.append(msg)
+                        ms = round(1000 * (time.perf_counter() - t))
+                        self.steps.append(dict(step, ms=ms))
+                        self.served += 1
+                        acted = did_read = True
+                        if self.window is not None:
+                            self.window.old = True
+                        self.emit("step", step=step, ok=res.ok, ms=ms, name=res.kind)
+                        self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
@@ -8017,6 +8034,8 @@ class TerpPilot:
                 self.emit("repair", code=problem_code, why=f"he went on: {goal!r}"[:300])
                 if recovery:
                     recovery.afresh()
+            if did_read and not ending and not trouble:
+                ending = dict(do="look")
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
@@ -8602,7 +8621,12 @@ class TerpPilot:
                         return finish("ask", f"I waited {horizon.WAIT_SECONDS} seconds for the app and it is still busy. Should I keep waiting?")
                 else:
                     listing = places if game else meanwhile()
-                    view = look()
+                    if did_read and self.steps[had:] and all(s.get("do") == "read" for s in self.steps[had:]) and self.shown is not None:
+                        view, listing = self.shown[3], lambda: ""
+                        if self.window is not None:
+                            self.window.old = True
+                    else:
+                        view = look()
                     if game and game.launching:
                         view = game.wait_for_board(self.window, view, lambda: self.halted or self.gone(), look)
                         if view is None:
@@ -9022,7 +9046,7 @@ class TerpPilot:
             return act == "list"
         if do == "appbook":
             return bool(step.get("go"))
-        if do in ("answer", "ask", "done", "fail", "look", "help", "open", "go",
+        if do in ("answer", "ask", "done", "fail", "look", "help", "open", "go", "read",
                   "timer", "sums", "weather", "work", "agent", "agenda", "papers", "list", "inbox", "pin",
                   "remember", "recall", "forget", "notice", "privacy", "play", "obs", "captions", "backup",
                   "ease", "patience", "meter", "renew", "hello", "fix", "space", "program", "media"):

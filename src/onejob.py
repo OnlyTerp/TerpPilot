@@ -323,7 +323,7 @@ DEEDS = re.compile(r"(?i)(?:add(?! up)|adjust|append|arrange|attach|change|commi
 
 def only_looked(pilot, say):
     """It says "done", and all it did was look for files or read them, though he wants something changed."""
-    looks = lambda s: s.get("do") in ("look", "wait") or s.get("do") == "sys" and s.get("act") == "find" and not s.get("open") or s.get("do") == "file" and s.get("act") in ("list", "read", "find", "folder", "search")
+    looks = lambda s: s.get("do") in ("look", "wait", "read") or s.get("do") == "sys" and s.get("act") == "find" and not s.get("open") or s.get("do") == "file" and s.get("act") in ("list", "read", "find", "folder", "search")
     return bool(pilot.steps) and all(map(looks, pilot.steps)) and any(DEEDS.match(LEAD.sub("", x)) for x in CUT.split(pilot.goal)) and not re.search(r"(?i)\balready\b|\bnothing to\b", say)
 
 
