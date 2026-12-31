@@ -288,7 +288,7 @@ def newest_files():
             p.mkdir()
             os.utime(p, (now - hours * 3600, now - hours * 3600))
         before = {p.name: b"<dir>" if p.is_dir() else p.read_bytes() for p in root.iterdir()}
-        host = Fake(hands=None, approve=lambda *a, **k: False)
+        host = Fake(hands=None, approve=lambda *a, **k: False, said="")
         s = system.System(host, clip=Fake(), sound=Fake(), power=Fake(), display=Fake(), where={"documents": [root]})
         h = 0
         try:

@@ -257,7 +257,8 @@ class FastTask(unittest.TestCase):
                 calls = sent.BOOK.list[-1].calls
                 self.assertEqual(len(calls), 0 if options.get("construction") else 1)
                 if calls and isinstance(failure, BaseException):
-                    self.assertIs(calls[0].wrong, failure)
+                    self.assertTrue(str(calls[0].wrong))            # what went wrong, and never the words of the exception
+                    self.assertNotIn("private-marker", str(calls[0].wrong))
                 if options.get("partial"):
                     self.assertEqual(calls[0].out, [options["partial"]])
 

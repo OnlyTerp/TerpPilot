@@ -4909,7 +4909,7 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
-                many = (bool(row) and window.lines(row)) or row is None and bool(openfile.unlisted(window))        # not while the cursor is in its terminal, where each line would run
+                many = (bool(row) and window.lines(row)) or row is None and openfile.fits(window) and bool(openfile.unlisted(window))        # not while the cursor is in its terminal, where each line would run
                 window.write(str(step["text"]), many)
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
