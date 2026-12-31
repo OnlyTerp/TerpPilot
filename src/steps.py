@@ -10,7 +10,7 @@ import re
 import threading
 
 JSON = json.JSONDecoder(strict=False)
-FORMS = "click|set|add|menu|key|point|scroll|type|look|done|ask|fail|answer|think|tab|go|open|window"
+FORMS = "click|set|add|menu|key|point|scroll|type|tell|look|done|ask|fail|answer|think|tab|go|open|window"
 HOLD = r"(?i)\b(ctrl|control|alt|shift|win|cmd)\s*[+-]\s*(?=\S)"
 KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space(?: ?bar)?|backspace|delete|del|home|end|insert|(?:page|pg)[_ ]?(?:up|down|dn)|(?:arrow[_ ]?)?(?:up|down|left|right)(?:[_ ]?arrow)?|f\d{1,2}|plus|minus|\S)")
 LINE = re.compile(rf"^[ \t`>*-]*({FORMS})(?:\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|:(?=[ \t]*[\"“\[\d]))|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
@@ -173,7 +173,7 @@ def shortest(line):
     if do == "point" and (m := re.search(r"[\"”]\s*(?:(?:at\s*)?[\[(]?(\d+)\s*,\s*(\d+)[\])]?|\[?(\d+)\]?)$", rest)):      # with its number, or its place in the picture
         value, _ = text_at(rest[:m.start() + 1])
         return dict(do=do, target=value, **(dict(id=int(m[3])) if m[3] else dict(at=[int(m[1]), int(m[2])])))
-    if do in ("type", "point", "ask", "fail", "answer"):
+    if do in ("type", "point", "ask", "fail", "answer", "tell"):
         value, more = text_at(rest)
         if not more:
             return {"do": do, dict(type="text", point="target").get(do, "say"): value}
@@ -226,7 +226,7 @@ def brief(step):
         out = "look"
     elif do == "look" and have == {"wait"} and step["wait"] is True:
         out = "look wait"
-    elif do in ("ask", "fail", "answer") and have == {"say"}:
+    elif do in ("ask", "fail", "answer", "tell") and have == {"say"}:
         out = do + say
     elif do == "think" and have == {"needs"}:
         out = f"think {step['needs']}"
@@ -266,7 +266,7 @@ def proper(step):
     if do == "menu":                                        # always a list of names. Left out, or "File" for ["File"], is put right further on, and until then everybody looks at its last one
         path = step.get("path")
         step["path"] = [str(x) for x in path] if isinstance(path, list) else [] if path in (None, "") else [str(path)]
-    if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
+    if do in ("done", "ask", "fail", "answer", "tell", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
         if say is None:                                     # nothing to say
             del step["say"]
         else:                                               # true stays true, as he would write it: "is seven a prime number"

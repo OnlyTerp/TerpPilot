@@ -65,10 +65,11 @@ class Shop:
 
 class Call:
     """A whole call without a window: the real session, planner loop, voice and add-on. The window plays what it is sent, as far as `plays` says."""
-    def __init__(self, steps=False):
+    def __init__(self, steps=False, talkback=None):
         self.shop, self.pushed, self.logs, self.plays, self.sounds = Shop(), [], [], True, queue.Queue(); threading.Thread(target=self.window, daemon=True).start()
         s = self.s = app.Session.__new__(app.Session); s.data, s.alone, s.state, s.epoch, s.hush, s.goes_on, s.ringing = HOME, True, "live", 1, False, False, False
-        HOME.mkdir(parents=True, exist_ok=True); (HOME / "settings.json").write_text(json.dumps(dict(steps=steps)), "utf-8")
+        data = dict(steps=steps) if talkback is None else dict(steps=talkback == "full", talkback=talkback)
+        HOME.mkdir(parents=True, exist_ok=True); (HOME / "settings.json").write_text(json.dumps(data), "utf-8")
         s.jobs, s.pending, s.answered, s.active, s.lane, s.asking, s.outcome, s.asked = queue.Queue(), None, 0.0, None, threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.quiet, s.moved, s.file, s.last, s.tell_front, s.head, s.goals, s.odd = None, 0, None, None, lambda: None, None, 0, {}
         s.push, s.log, s.hands = self.push, lambda kind, **k: self.logs.append((kind, k)), self.shop; s.ears = Fake(talking=False, level=.08, peak=.08, up=threading.Event())
@@ -82,7 +83,9 @@ class Call:
 
     def push(self, **m):
         self.pushed.append(m)
-        if m["t"] == "say steps": (HOME / "settings.json").write_text(json.dumps(dict(steps=m["on"])), "utf-8")
+        if m["t"] == "say steps":
+            mode = m.get("mode") or ("full" if m["on"] else "off")
+            (HOME / "settings.json").write_text(json.dumps(dict(steps=mode == "full", talkback=mode)), "utf-8")
         if m.get("wav") and self.plays: self.sounds.put(m["n"])
 
     def window(self):               # plays one after the other, as the real one does
@@ -290,8 +293,52 @@ def real():
         c.close(); D and D.close(); lc.stop(); web.shutdown(); hasattr(hands, "close") and hands.close()
 
 
+def talkback():
+    import steps as step_parse
+    check("short-form tell parses", step_parse.short('tell "Sydney to Cairns is 27 hours."') == dict(do="tell", say="Sydney to Cairns is 27 hours."), step_parse.short('tell "Sydney to Cairns is 27 hours."'))
+    check("brief tell round-trips", step_parse.brief(dict(do="tell", say="Sydney to Cairns is 27 hours.")) == 'tell "Sydney to Cairns is 27 hours."')
+    finding = "Driving from Sydney to Cairns takes about 27 hours."
+    final = "Playing the first baking a tart video on YouTube."
+    t1 = [dict(do="tell", say=finding), dict(do="click", id=5), dict(do="look")]
+    t2 = [dict(do="click", id=6), done(final)]
+    for mode in ("minimal", "full", "off"):
+        c = Call(talkback=mode)
+        said, _ = c.ask("Find out how long from Sydney to Cairns, then play a baking a tart video on YouTube", t1, t2)
+        joined = " ".join(said)
+        if mode == "minimal":
+            check("minimal speaks finding before ending and omits mechanical steps", finding in joined and "Clicked Add" not in joined and "Clicked Refresh" not in joined and joined.find(finding) < joined.find("couldn't confirm") if "couldn't confirm" in joined else finding in joined, (mode, said))
+            check("minimal tells planner the finding was already spoken", len(c.brain.told) >= 2 and "Already told the user" in c.brain.told[1], c.brain.told[1:2])
+        elif mode == "full":
+            check("full speaks finding and mechanical steps", finding in joined and "clicked add" in joined.casefold() and "clicked refresh" in joined.casefold(), (mode, said))
+            check("full speaks finding before steps", joined.find(finding) < joined.casefold().find("clicked add"), (mode, said))
+        else:
+            check("off suppresses finding and mechanical steps", finding not in joined and "clicked add" not in joined.casefold() and "clicked refresh" not in joined.casefold(), (mode, said))
+        c.close()
+    c = Call(talkback="minimal")
+    said, asked = c.ask("full talkback")
+    check("voice switches to full", asked == 0 and c.n.mode() == "full" and c.n.on() and said == ["Okay, I say every step."], (said, c.n.mode()))
+    said, asked = c.ask("minimal talkback")
+    check("voice switches to minimal", asked == 0 and c.n.mode() == "minimal" and not c.n.on() and "summaries" in said[0], (said, c.n.mode()))
+    said, asked = c.ask("turn off talkback")
+    check("voice switches to off", asked == 0 and c.n.mode() == "off" and not c.n.on(), (said, c.n.mode()))
+    c.close()
+    c = Call(talkback="minimal")
+    dup = "Sydney to Cairns is about 27 hours."
+    said, _ = c.ask("repeat check", [dict(do="tell", say=dup), dict(do="tell", say=dup), dict(do="click", id=5), dict(do="look")], [done("Done.")])
+    check("duplicate tell spoken once", " ".join(said).count(dup) == 1, said)
+    c.close()
+    c = Call(talkback="minimal")
+    c.s.hush = True
+    c.n.finding("Secret travel detail")
+    check("private hush redacts finding and stays silent", not c.n.waiting and "Secret travel detail" not in str(c.n.steps), (c.n.waiting, c.n.steps))
+    c.s.hush = False
+    c.n.finding("password is supersecretpassword123")
+    check("secret string is redacted and stays silent", not c.n.waiting and "supersecretpassword123" not in str(c.n.steps), (c.n.waiting, c.n.steps))
+    c.close()
+
+
 try:
-    for f in ((real,) if sys.argv[1:] == ["real"] else [globals()[n] for n in sys.argv[1:]] or (phrases, cut, private, did, steps, questions)):
+    for f in ((real,) if sys.argv[1:] == ["real"] else [globals()[n] for n in sys.argv[1:]] or (phrases, cut, private, did, steps, questions, talkback)):
         try: f()
         except Exception: import traceback; check(f.__name__ + ": no surprises", False, traceback.format_exc())
 finally: shutil.rmtree(HOME, True)

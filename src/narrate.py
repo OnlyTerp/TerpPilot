@@ -40,6 +40,10 @@ FOCUS = re.compile(r"where(?:'s| is) (?:the|my) (?:focus|cursor|caret|keyboard)|
 LOUD, STEP = r"(?: (?:out loud|aloud))*", r"(?: (?:step|thing|move)s?(?: (?:that )?you (?:do|take|make))?)"
 START = re.compile(rf"(?!read (?:every|each) \w+$)(?:say|speak|announce|read|tell me){LOUD} (?:every|each){STEP}{LOUD}")       # "read each step": that is the recipe on the screen
 END = re.compile(rf"(?:stop|quit|don't|do not|no more) (?:say|saying|speak|speaking|announce|announcing|read|reading|telling me|tell me){LOUD} (?:every|each|the|your|all the){STEP}{LOUD}")
+TALKBACK_FULL = re.compile(r"(?:(?:set|switch|change|put|turn) )?talk ?back (?:to |on )?full|full talk ?back")
+TALKBACK_MIN = re.compile(r"(?:(?:set|switch|change|put|turn) )?talk ?back (?:to )?minimal|minimal talk ?back")
+TALKBACK_OFF = re.compile(r"(?:(?:turn|switch) off|disable|stop) talk ?back|talk ?back off|no talk ?back")
+MODES = ("off", "minimal", "full")
 KINDS = dict(Edit="box", ComboBox="list", Button="button", Hyperlink="link", CheckBox="check box", RadioButton="option", TabItem="tab", ListItem="row", DataItem="row", TreeItem="row", MenuItem="menu item", Slider="slider", Document="text")
 OWN = ("Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "Edit", "ComboBox")        # a tab may take its name from a file or folder, just as a row can
 USES = ("Edit", "ComboBox", "Button", "SplitButton", "CheckBox", "RadioButton", "TabItem", "Hyperlink")          # in this order they are told
@@ -68,12 +72,25 @@ class Narrate:
         self.waiting, self.said, self.busy_, self.lock, self.quiet = [], deque(maxlen=8), False, threading.Lock(), 0.0       # steps still to be said, and what was
         self.long = None                        # how far the job is that is running, see keep_up()
 
-    def on(self):
-        """The switch in the settings."""
+    @staticmethod
+    def _mode(host):
+        """The talkback level in the settings: off, minimal or full."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("steps") is True
+            data = json.loads((host.data / "settings.json").read_text("utf-8-sig"))
         except (OSError, ValueError, AttributeError):
-            return False
+            return "off"
+        if not isinstance(data, dict):
+            return "off"
+        if data.get("talkback") in MODES:
+            return data["talkback"]
+        return "full" if data.get("steps") is True else "minimal"
+
+    def mode(self):
+        return Narrate._mode(self.host)
+
+    def on(self):
+        """Whether every step is said out loud (full talkback)."""
+        return Narrate._mode(self.host) == "full"
 
     # ---- his words --------------------------------------------------------
     @staticmethod
@@ -97,6 +114,12 @@ class Narrate:
             return None
         if START.fullmatch(said) or END.fullmatch(said):
             return act("steps", on=bool(START.fullmatch(said)))
+        if TALKBACK_FULL.fullmatch(said):
+            return act("steps", on=True, mode="full")
+        if TALKBACK_MIN.fullmatch(said):
+            return act("steps", on=False, mode="minimal")
+        if TALKBACK_OFF.fullmatch(said):
+            return act("steps", on=False, mode="off")
         if tongue.code == "en":                 # the answers to these are put together here, in English. In another language the brain gives them
             if SCREEN.fullmatch(said) or FOCUS.fullmatch(said):
                 return act("focus" if FOCUS.fullmatch(said) else "screen") if self.reads(window) else None
@@ -149,10 +172,12 @@ class Narrate:
         if act == "steps":
             if getattr(self.host, "by_phone", False):
                 raise RuntimeError("that is switched at the PC")
-            self.host.push(t="say steps", on=step["on"])
-            if self.on() != step["on"]:
+            wanted = step["mode"] if step.get("mode") in MODES else ("full" if step["on"] else "off")
+            extra = dict(mode=wanted) if "mode" in step else {}
+            self.host.push(t="say steps", on=step["on"], **extra)
+            if self.mode() != wanted:
                 raise RuntimeError("the setting could not be written")
-            return "Okay, I say every step." if step["on"] else "Okay, I only tell you what came of it."
+            return {"full": "Okay, I say every step.", "minimal": "Okay, I'll speak summaries and findings as I go.", "off": "Okay, I only tell you what came of it."}[wanted]
         if act == "clock":
             return time.strftime("It is %A, %B ") + f"{time.localtime().tm_mday}." if step.get("day") else f"It's {when.clock(time.time())}."
         if act == "asked":                      # the logs have it once. What he hears of it is not written down a second time
@@ -171,9 +196,27 @@ class Narrate:
         return self.focus(window) if act == "focus" else self.screen(window)
 
     def told(self, step):
-        return dict(again="Said it again", on="Went on", did="Told you what I did", asked="Told you what you said yes and no to", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], "Steps out loud: " + ("on" if step.get("on") else "off"))
+        default = f"Talkback: {step['mode']}" if step.get("mode") in MODES else "Steps out loud: " + ("on" if step.get("on") else "off")
+        return dict(again="Said it again", on="Went on", did="Told you what I did", asked="Told you what you said yes and no to", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], default)
 
     # ---- what it did ------------------------------------------------------
+    def finding(self, text):
+        """An intermediate summary or answer during a multi-part request."""
+        s = self.host.s
+        text = str(text or "").strip()
+        if not text or getattr(s.terppilot, "guest", None):
+            return
+        private = getattr(s, "hush", False) or s.secret(text, 1e9) or privacy.secret(text)
+        self.steps.append((privacy.GONE if private else text, True))
+        if private or self.mode() == "off":
+            return
+        if s.state == "live" and not s.mode and not silent.on and not s.terppilot.halted and not getattr(s, "aside", bool)() and not pc.others(self.host):
+            with self.lock:
+                self.waiting.append(("finding", text))
+                begins, self.busy_ = not self.busy_, True
+            if begins:
+                threading.Thread(target=self.talk, daemon=True).start()
+
     def stepped(self, text, ok, sure=None):
         """A step is done. More about both in app.py: this is what the bar shows. sure: the step and its name, and nothing while nobody knows yet what came of it."""
         s = self.host.s
@@ -186,9 +229,9 @@ class Narrate:
         self.further(sure)
         if private:
             return
-        if self.on() and s.state == "live" and not s.mode and (tongue.code == "en" or tongue.say(text) != text) and text not in ("Said it again", "Went on", "Looked at your notifications") and not text.startswith(("Told you ", "Steps out loud")):
+        if self.on() and s.state == "live" and not s.mode and (tongue.code == "en" or tongue.say(text) != text) and text not in ("Said it again", "Went on", "Looked at your notifications") and not text.startswith(("Told you ", "Steps out loud", "Talkback: ")):
             with self.lock:
-                self.waiting.append((text, ok))
+                self.waiting.append(("step", text, ok))
                 begins, self.busy_ = not self.busy_, True
             if begins:
                 threading.Thread(target=self.talk, daemon=True).start()
@@ -276,13 +319,22 @@ class Narrate:
             s = self.host.s
             if not some or s.mode or s.terppilot.halted or getattr(s, "aside", bool)():       # the last: it began by itself, and he is in a video call
                 return
-            n, last = len(some), [small(short(tongue.say(t), 50)) + ("" if ok else ", which did not work") for t, ok in some[-2:]]
-            text = f"{n} steps, the last two: " * (n > 2) + ", ".join(last) + "."
-            text = text[:1].upper() + text[1:]
-            self.said.append(text)
-            self.quiet = time.perf_counter() + (.8 if s.alone else 2)        # until it has begun
-            s.log("tell", text=text)
-            (s.give if access.reads() else s.voice.say)("[read] " + text)
+            findings = [item[1] for item in some if len(item) == 2 and item[0] == "finding"]
+            steps = [(item[1], item[2]) if len(item) == 3 and item[0] == "step" else item for item in some if not (len(item) == 2 and item[0] == "finding")]
+            say = s.give if access.reads() else s.voice.say
+            for found in findings:
+                spoken = stop(found)
+                self.quiet = time.perf_counter() + (.8 if s.alone else 2)
+                s.log("tell", text=spoken)
+                say("[read] " + spoken)
+            if steps:
+                n, last = len(steps), [small(short(tongue.say(t), 50)) + ("" if ok else ", which did not work") for t, ok in steps[-2:]]
+                text = f"{n} steps, the last two: " * (n > 2) + ", ".join(last) + "."
+                text = text[:1].upper() + text[1:]
+                self.said.append(text)
+                self.quiet = time.perf_counter() + (.8 if s.alone else 2)        # until it has begun
+                s.log("tell", text=text)
+                say("[read] " + text)
         except RuntimeError as e:
             self.host.log("note", text=str(e))
         finally:

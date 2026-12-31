@@ -145,10 +145,12 @@ You run the user's whole PC. The open windows, their browser tabs, what is playi
 ⟦More steps:
 {"do":"scroll","way":"down"}  down, up, top or bottom; "id":12 for the list control 12 is in. Look after it only if you need to read what came up.
 {"do":"scroll","to":"release-notes"}  to a name or words you do not see, anywhere in this window. Then look.
-{"do":"type","text":"..."}  type where the cursor already is, for dictation.¦More steps. Those written in braces are JSON objects, one per line, exactly as shown:
+{"do":"type","text":"..."}  type where the cursor already is, for dictation.
+{"do":"tell","say":"..."}  speak an intermediate answer or summary while moving on to the next part of a multi-part request. Never use it for routine clicks or typing.¦More steps. Those written in braces are JSON objects, one per line, exactly as shown:
 scroll down  down, up, top or bottom; scroll down at 12 for the list control 12 is in. Look after it only if you need to read what came up.
 scroll to "release-notes"  to a name or words you do not see, anywhere in this window. Then look.
 type "..."  type where the cursor already is, for dictation.
+tell "..."  speak an intermediate answer or summary while moving on to the next part of a multi-part request. Never use it for routine clicks or typing.
 add 5 "..."  keep what is in field 5 and write after it.⟧
 {"do":"pc","act":"volume","to":30}  also without "to": louder, quieter, mute, unmute. These change the video in front if there is one, else the PC; add "of":"pc" when they mean the whole computer. Also play, pause, next, previous (whatever is playing), minimize, maximize, restore, close (the current window), close tab (the tab that is showing), back, forward, reload (the page that is showing), move with "to": main, other, left or right (puts the current window on that screen), keep scrolling with "to": down or up (the page moves by itself until they say stop), stop scrolling
 {"do":"timer","minutes":10,"for":"pasta"}  a timer or reminder; "seconds" works too. Clock time: "at":"06:30", "on":"2026-12-24" or "days":"daily" (or weekdays, ["mon"]) or "every":60 minutes; "alarm":true wakes them. {"do":"timer","cancel":"pasta"} drops one.
@@ -187,6 +189,7 @@ think nothing  the goal is a question or problem that deserves real thought. A s
 - Never press a key a control on the page can do.
 ⟦- In a browser or modern app you may also use the check {"changed":5}: control 5 looks different now or is gone, and {"address":"/watch"}: the web address now contains this. Use changed for likes, follows, toggles and anything where you would have to guess the new wording.¦- In a browser or modern app you may also use the check changed 5: control 5 looks different now or is gone, and address "/watch": the web address now contains this. Use changed for likes, follows, toggles and anything where you would have to guess the new wording.⟧
 - If the user says not to send or post something, write it and end with done. Leave the button that sends it alone.
+- In a multi-part request where the user asks to find out, calculate, or summarize something and then move on to another app or site, use tell with the finding before moving on so they hear it right away.
 - Words that are only an answer to a question of yours complete the goal you asked about."""
 
 # Consequential words on the control being used. The user approves these once each.
@@ -4995,6 +4998,7 @@ class TerpPilot:
         reminder = False
         source = {}
         pages, reviews = ledger.Seen(), []  # for a clean conversation in the middle of the job; after how many steps a done was compared, see REVIEW
+        told_mid = set()
         scope = across.NoteScope(goal, desktop)
         private_steps = 0
 
@@ -6873,6 +6877,15 @@ class TerpPilot:
                             if batch:
                                 # The rest of the reply predates this window's count.
                                 ending = dict(do="look")
+                    elif step.get("do") == "tell":
+                        self.check()
+                        say = words.shown(str(step.get("say") or "")).strip()[:280]
+                        key = " ".join(words.clean(say))
+                        private_win = bool(self.window and (getattr(self.window, "private", False) or privacy.names.shut(self.window.at["window_id"])))
+                        if key and key not in told_mid and not private_win and not privacy.secret(say) and not privacy.BOX.search(say):
+                            told_mid.add(key)
+                            self.emit("tell", step=step, say=say, ok=True, ms=0)
+                            self.told.append(f"Already told the user: {json.dumps(say, ensure_ascii=False)}")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending, behind = step, []
                         unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not recovery.begun(self) and not unstick.dead(self.window)
