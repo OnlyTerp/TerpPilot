@@ -16,9 +16,22 @@ import pc
 import undo
 
 
+BACK = 2                # seconds for the keyboard to come back from the bar, where he typed his request
+
+
+def returned(me, window):
+    """The editor has to be in front again before anything asks where its cursor is."""
+    import native
+    until = time.monotonic() + BACK
+    while (front := native.u.GetForegroundWindow()) and front != window.at['window_id'] and time.monotonic() < until:
+        me.check()
+        time.sleep(.03)
+
+
 def opened(me, window, *, refreshed=False):
     """Process first, then the editor's own proof of the file. No title-based dispatch."""
     app = window.app.casefold()
+    returned(me, window)
     if app in codeapps.MONACO:
         if not refreshed:
             window.read()
@@ -159,6 +172,10 @@ class Editor:
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
+        until = time.monotonic() + BACK
+        while not self.root.FindFirst(4, self.focus) and time.monotonic() < until:
+            me.check()                          # in front, and the cursor follows a moment later
+            time.sleep(.03)
         self.path = self.file()
 
     def file(self):

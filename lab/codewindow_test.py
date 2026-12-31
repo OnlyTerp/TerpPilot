@@ -15,6 +15,7 @@ import codepatch
 import codewindow
 import daywords
 import deskwork
+import native
 import pc
 import openfile
 import pilot
@@ -75,6 +76,23 @@ class SplitEditor(unittest.TestCase):
             if other != 'price.py':
                 ed.window.title = 'total.py - Project - Visual Studio Code'
             self.assertFalse(ed.file())
+
+
+class ComingBack(unittest.TestCase):
+    def test_an_order_typed_in_the_bar_waits_for_the_editor_and_not_for_ever(self):
+        for bar, there, waited in ([1, 1, 8, 8], True, 2), ([1] * 999, False, 0), ([8], True, 0):
+            fronts, now, sleeps = iter(bar), [0.0], []
+            def sleep(s):
+                now[0] += s
+                sleeps.append(s)
+            window = Box(app='notepad++.exe', at=dict(window_id=8))
+            with patch.object(native.u, 'GetForegroundWindow', lambda: next(fronts)), patch.object(codewindow.time, 'monotonic', lambda: now[0]), \
+                    patch.object(codewindow.time, 'sleep', sleep), patch.object(codecontrol, 'active', lambda me, w: 'editor'):
+                self.assertEqual(codewindow.opened(Box(check=lambda: None), window), 'editor')
+            if there:
+                self.assertEqual(len(sleeps), waited)
+            else:
+                self.assertLess(now[0], codewindow.BACK + .1)
 
 
 class NativeProof(unittest.TestCase):
