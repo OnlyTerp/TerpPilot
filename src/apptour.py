@@ -95,7 +95,8 @@ EYES = r'''(() => {
     at.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
     const r = at.getClientRects()[0], x = r.left + Math.min(r.width / 2, 300), y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
     const mine = top && (at.contains(top) || top.contains(at) && top.matches('label,button,a') || [...(e.labels || [])].some(l => l.contains(top)));
-    return {x, y, off: e.matches(':disabled'), under: mine ? '' : top ? (names(top)[0] || top.tagName).slice(0, 60) : 'nothing'};
+    const v = visualViewport;                 // a phone zooms out from a page that is too wide
+    return {x: (x - v.offsetLeft) * v.scale, y: (y - v.offsetTop) * v.scale, off: e.matches(':disabled'), under: mine ? '' : top ? (names(top)[0] || top.tagName).slice(0, 60) : 'nothing'};
   };
   const set = (e, text) => {
     if (e.matches('select')) {
@@ -163,12 +164,13 @@ EYES = r'''(() => {
       if (!phone && r.every(x => Math.abs(x.top - r[0].top) < 3 && Math.abs(x.width - r[0].width) < 3 && x.width > 180) && kids.every(k => k.querySelector('svg,img,[class*=icon]') && k.querySelector('h2,h3,h4') && k.querySelector('p')))
         say('three', 'three equal cards with an icon, a heading and a line stand in a row; that is what every generated page has');
     }
+    const sheet = e => { for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (/fixed|absolute|sticky/.test(s.position) && (rgb(s.backgroundColor)[3] ?? 1) > .9 || a.matches('dialog[open]')) return a; } return null; };        // something that lies over the page on purpose
     const inked = r => ({left: r.left, right: r.right, width: r.width, top: r.top + r.height * .24, bottom: r.bottom - r.height * .24, height: r.height * .52});       // a line is higher than its letters
     const flat_ = [...document.body.querySelectorAll('button,input:not([type=hidden]),select,textarea,h1,h2,h3,p,li,td,th,label,span,a,div,summary')].filter(e => shown(e) && !e.closest('svg') && (e.matches('button,input,select,textarea') || [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()))).slice(0, 160)
       .map(e => { const range = document.createRange(); range.selectNodeContents(e); return [e, e.matches('button,input,select,textarea') ? e.getBoundingClientRect() : inked(range.getBoundingClientRect())]; });
     for (let i = 0; i < flat_.length; i++) for (let j = i + 1; j < flat_.length; j++) {
       const [a, p] = flat_[i], [b, q] = flat_[j];
-      if (a.contains(b) || b.contains(a) || a.closest('label') && a.closest('label') === b.closest('label') || a.parentElement === b.parentElement && [a, b].some(e => getComputedStyle(e).display === 'inline')) continue;
+      if (a.contains(b) || b.contains(a) || sheet(a) !== sheet(b) || a.closest('label') && a.closest('label') === b.closest('label') || a.parentElement === b.parentElement && [a, b].some(e => getComputedStyle(e).display === 'inline')) continue;
       const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (w > 6 && h > 6 && w * h > .15 * Math.min(p.width * p.height, q.width * q.height)) say('over', `"${(names(a)[0] || a.innerText || a.tagName).trim().slice(0, 40)}" and "${(names(b)[0] || b.innerText || b.tagName).trim().slice(0, 40)}" lie on each other` + (phone ? ' at phone size' : ' at desktop size'));
     }

@@ -197,7 +197,9 @@ def hinted(host, folder):
 
 def about_it(host, goal, window, talk=()):
     """The app that these words want different, or None. It has to be in front, or be what was just talked about."""
-    mind = memory(host)
+    mind = vars(host).get('_made') if hasattr(host, '__dict__') else None
+    if not mind:
+        return None
     app, url = mind.last, str(getattr(window, 'url', '') or '')
     front = next((a for a in mind.apps.values() if url and url.startswith((a.url, a.url.replace('127.0.0.1', 'localhost')))), None)
     if front:
@@ -1101,6 +1103,8 @@ def unlike(job, seen):
             out.append(f'he wants the old colours back. They were {shades(old)}. Now they are {shades(now)}. Take them from the earlier changes')
     elif moved and not COLOUR.search(said):
         out.append(f"{' and '.join(moved)} got another colour, and he did not ask for that. Before: {shades(was)}. Now: {shades(now)}")
+    if not old and re.search(r'(?i)\bbackground\b', said) and re.search(r'(?i)\b(?:black|gr[ea]y|red|green|blue|yellow|orange|pink|purple|brown|beige|cream|teal|white|dark\w*|light\w*|colou?r)\b', said) and 'the background' not in moved:
+        out.append(f"he speaks of the background, and behind the whole page it is still {now['paper']}")
     if m := SIZE.search(said):
         both = 'buttons' if re.search(r'(?i)\bbuttons?\b', said) else 'lines' if re.search(r'(?i)\b(?:text|writing|letters?|font|words|read)\b', said) else ''
         size = lambda x: x[1] * 10 + x[2] if isinstance(x, list) else x
@@ -1295,6 +1299,7 @@ TELL = '''You change one small app that you made for him. {what}
 Rules that still hold:
 {rules}
 Change exactly what he asks and nothing else: all other texts, colours, sizes, controls and what he has saved in it stay as they are. When something stored gets another form, what is stored already must still be read.
+"The background" is the whole page behind everything, also when he names its colour of now wrongly; "the buttons" are all of them.
 If he means something that was so before ("the old colour", "like it was"), take exactly the values from the earlier changes below, and leave the later changes that he does not mean.
 If it is so already as he wants it, change nothing, say so in <done>, and add a <check> that proves it unless one does.
 If these words are not about the app itself but about using it or about something else on his PC, answer only <use/>.'''

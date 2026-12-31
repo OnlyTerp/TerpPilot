@@ -5242,7 +5242,8 @@ class TerpPilot:
         self.wait_status, self.talk, self.said_before = "", tuple(talk or ()), unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
-        kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
+        import newapp                       # "no, the old colour" over an app that was made here is about that app, not about the parts of the wish it came from
+        kept = lambda goal: None if turns is LOCAL_TURNS and newapp.about_it(self.host, goal, window, talk) else self.ledger.meant(goal, talk) or self.ledger.joins(goal)
         own = lambda led, goal: bool(led.get("joined") and onejob.OPENS.search(goal))          # "Leave the call" and "Don't look at this site" begin like a change of the job before them. What needs no model is an order of its own
         if desktop and not (went or returning or begun) and (led := kept(goal)) and not (quick and own(led, goal)):
             if quick:
