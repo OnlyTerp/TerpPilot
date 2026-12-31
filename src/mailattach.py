@@ -29,6 +29,11 @@ def measured(label):
     return name, match[2].replace(',', '.'), match[3].lower()
 
 
+def attachment_row(role, label):
+    return (role == 'Button' and REMOVE.fullmatch(label.strip()) or
+            role in ('ListItem', 'Group', 'Button', 'Text') and measured(label))
+
+
 def matches(rows, files):
     """Use the client's units and precision. Multiplicity matters, also for two namesakes."""
     left = list(files)
@@ -223,19 +228,26 @@ class Delivery:
         if not undo.until(there, 40, .15):
             raise Trouble('A file is missing, is the wrong size or is still uploading. The draft was not sent.')
 
-    def approve(self, send, warning=''):
+    def approve(self, send, warning='', *, page_card=None):
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
-        to = ', '.join(mailstore.addressed([person])[0] for person in who)
         old = self.previous.files[:] if self.previous else []
         self.verify(old)
+        if page_card:
+            what, subject, unchanged = page_card
+            unchanged()
+            to = None
+        else:
+            to = ', '.join(mailstore.addressed([person])[0] for person in who)
+            what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
         lines = self.batch.card(to, subject, text)
         if old and self.previous is not self.batch:
-            lines.insert(2, 'Replace: ' + ', '.join(f.name for f in old))
-        what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
+            lines.insert(1 if page_card else 2, 'Replace: ' + ', '.join(f.name for f in old))
         self.web.ask(what + warning, lines=lines)
         self.verify(old)
+        if page_card:
+            unchanged()
         if self.previous is not self.batch:
             while old:
                 self.surface.remove(old.pop())
@@ -245,6 +257,8 @@ class Delivery:
                 if self.surface.draft() != self.draft or not self.surface.holds(self.batch.files[:i]):
                     raise Trouble('The draft changed. Ask again before attaching another file.')
                 file.check()
+                if page_card:
+                    unchanged()
                 self.surface.add(file)
                 self.ready(self.batch.files[:i + 1])
         self.verify(self.batch.files)

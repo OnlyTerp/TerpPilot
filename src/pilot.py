@@ -2191,6 +2191,7 @@ class TerpPilot:
         self.switches = proof.Switches()    # what it ticked in menus for this request
         self.stray = None
         self.unfolded, self.served = "", 0  # the menu that was clicked open since the brain last looked; how many of the steps the host itself saw to have worked
+        self.saving = {}                    # which folder a file window for saving came up with
         self.drafts = {}                    # the last draft that was saved without a yes: the window, what stood there, and what it says now if it went out all the same
         self.filled, self.covered, self.agreed, self.looked = {}, set(), set(), {}      # what it put into which box, what of that he has agreed to and where, and the windows of this job as they were at first
         self.memory = None                  # what he told it and what it learned, see memory.py
@@ -2445,6 +2446,8 @@ class TerpPilot:
             label = path if isinstance(path, str) else str(path[-1])
             if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
                 return what
+        if not page and (what := self.gives_away(step, window)):
+            return what
         if self.guest and (what := self.guest.risk(step, window)):
             return what
         if do == "key" and not page and (getattr(window, "app", "") or "").casefold() in ("robloxstudiobeta.exe", "robloxstudio.exe"):
@@ -2583,6 +2586,25 @@ class TerpPilot:
                 return f'Send "{whole(text)}" in {box or window.app or "this window"}'
             return f"Press {keys}" + (f': {whole(" > ".join(means))}' if means else "")
         return None
+
+    def gives_away(self, step, window):
+        """Save in a file window, by click or by a key, into a folder that others can see. Not if he named it, nor if the window came up with it: then it is where he works."""
+        import pickers                          # it needs page, which needs this
+        if not (now := pickers.saving(window)):
+            return None
+        key = window.at["window_id"], native.title(window.at["window_id"])
+        if key not in self.saving:              # the first step in this window: nothing has been done in it yet
+            self.saving = dict([*self.saving.items()][-9:] + [(key, now.shows)])
+        if not (pressed := pickers.presses(step, window, now)):
+            return None
+        if step["do"] in ("set", "type") and (typed := str(step.get("value", step.get("text", ""))).strip()):
+            now.name = typed
+        places = getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {})
+        folder, name = pickers.goes(now, self.saving[key], places) or ("", "")
+        said = "" if self.guest else self.order or self.spoken
+        if not folder or not envelope.shared(Path(folder.replace("\\", "/")), said, envelope.homes(self.host)):
+            return None
+        return f"Press {whole(knobs.bare(knobs.flat(pressed)), 40).capitalize()}: {name or 'the file'} goes to {folder}, where others can see it"
 
     def real_names(self, window):
         """For File Explorer with the endings hidden: what the files are really called, and what came of a new name. The list showed "notes" for notes.txt, and it was renamed again and again."""

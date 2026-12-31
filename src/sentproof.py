@@ -237,6 +237,7 @@ class Ticket:
         if private(host):
             raise Trouble("I can't keep a receipt in private mode. I didn't send or save anything.")
         self.before_press = getattr(step, 'before_press', None)
+        self.target, self.named = target, False         # named: one of the receivers stands in the draft without an address
         self.fp = step.fingerprint if isinstance(step, _Bound) else secrets.token_hex(32)
         self.unknown = UNSAVED if place.endswith('calendar') else UNKNOWN
         with book(host.data) as (db, key):
@@ -248,6 +249,13 @@ class Ticket:
         self.warning = ''
         if self.previous:
             self.warning = '. ' + (tongue.MAY_COME if self.previous[1] == 'unknown' else tongue.IS_THERE)
+
+    def is_it(self, target, text, subject):
+        """Is a mail among the sent ones this one? The same text, subject and receivers. Where the draft showed somebody by a name alone, those whose address it did show have to be among them."""
+        if self.digest(target, text, subject) == self.content:
+            return True
+        here, addresses = target
+        return self.named and set(self.target[1]) <= set(addresses) and self.digest((here, self.target[1]), text, subject) == self.content
 
     def digest(self, target, text, subject=''):
         return mark(self.key, self.place, target, subject, len(text), text)
@@ -269,13 +277,14 @@ class Ticket:
         yield
 
     @contextmanager
-    def pressing(self):
+    def pressing(self, verify=None):
         import comtypes
         import pilot
         if private(self.host):
             raise Trouble("I can't keep a receipt in private mode. I didn't send or save anything.")
         if self.before_press:
             self.before_press()
+        control = verify() if verify else None
         self.host.terppilot.check()
         self.record('unknown')             # commit AND close before the irreversible operation
         try:
@@ -288,7 +297,7 @@ class Ticket:
             raise
         self.proven, self.pending = False, ''
         try:
-            yield
+            yield control
         except NotSent:
             with book(self.host.data) as (db, _):
                 db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))

@@ -472,6 +472,10 @@ SENT_CLOCK = r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d ?[AP]M|(?:[01]?\d|2[0-3]):[0-5]\d)"
 GMAIL_SENT = re.compile(rf"To: (.+?) , (.*?), ({SENT_CLOCK}),(?: (.*))?", re.I)
 
 
+# What the page says while it is not out yet
+SENDING = re.compile(r"(?i)(?:sending|wird gesendet|senden …|envoi en cours|enviando|invio in corso|verzenden)\b")
+
+
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
     if not label.startswith('To: '):
@@ -678,13 +682,15 @@ class Mailweb:
             self.post = job, [], []
         return self.post[1:]
 
-    def gone(self, who):
+    def gone(self, who, text=""):
+        """text: for a page, where the names that were read may not be all."""
         sent, left = self.mailbag()
         sent.extend(p for p in who if p not in sent)
         left[:] = [x for x in left if not any(self.is_him(p, q) for p in who for q in x[0])]
-        text = self.says(f"Sent to {mailstore.everybody(who)}.")
-        self.terppilot.report = f"Sent to {mailstore.everybody(sent)}."          # of three mails in one job he hears all three
-        return text
+        said = self.says(text or f"Sent to {mailstore.everybody(who)}.")
+        if not text:
+            self.terppilot.report = f"Sent to {mailstore.everybody(sent)}."      # of three mails in one job he hears all three
+        return said
 
     @staticmethod
     def is_him(p, q):
@@ -1102,9 +1108,32 @@ class Mailweb:
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.says("The draft has the new text. It is not sent.")
 
+    def page_draft(self, window, attaching):
+        """Keep raw rows, not the recipient reader's interpretation. Wrapping, collapsed chips and unknown fields matter too."""
+        box = self.editor(window)
+        if not box:
+            raise Trouble("The draft is no longer open. Nothing was sent.")
+        read = getattr(window, "all_of", window.value_of)
+        rows, subjects, below = [], [], False
+        for r in window.body:
+            if not r["web"]:
+                continue
+            role, label = r["role"], r["label"] or ""
+            if attaching and below and mailattach.attachment_row(role, label):
+                continue                        # verified separately against the exact approved files
+            value = read(r) if role in ("Edit", "ComboBox", "Document") else r.get("value")
+            if not below and role == "Edit" and re.fullmatch(r"(?i)(?:add a )?(?:subject|betreff|asunto|objet)[: ]*", label):
+                subjects.append(value)
+            rows.append((role, label, value, r.get("hint")))
+            if r["id"] == box["id"]:
+                below = True
+        subject = subjects[0] if len(subjects) == 1 and subjects[0] else "(I cannot read the subject. Check it in the draft.)"
+        return (window.url, window.title, rows), subject
+
     def send(self, step, window, delivery=None):
-        """One yes, for these people, this subject and this text. If anything of it is another a moment later, nothing is sent."""
-        who, about, text = draft = self.draft(window.steady())
+        """One question for the page's Send button. Only the open draft can show him everyone who gets it."""
+        now = window.steady()
+        who, about, text = draft = self.draft(now)
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text:
@@ -1113,42 +1142,56 @@ class Mailweb:
         here = base(window.url)
         place = "gmail" if site(here)[0] == "google" else "outlook"
         sent = here + ("#sent" if place == "gmail" else "sentitems")
-        target = here, sorted(m.casefold() for _, m in who)
+        target = here, sorted(m.casefold() for _, m in who if m)
         delivery = delivery or mailattach.existing(self, step, window)
+        snapshot, subject = self.page_draft(now, bool(delivery))
         body = " ".join(text.split())
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
-        with ticket.approval():
+        ticket.named, ticket.unknown = not all(m for _, m in who), sentproof.PRESSED
+
+        def unchanged():
+            fresh = window.steady()
+            if self.page_draft(fresh, bool(delivery))[0] != snapshot or self.draft(fresh) != draft or self.whole != whole:
+                raise Trouble("The draft changed. Check it and ask again; nothing was sent.")
+            return fresh
+
+        def button():
             if delivery:
-                delivery.approve(True, ticket.warning + ". I could not read all receivers" * (not whole))
-            else:
-                to, all_ = mailstore.addressed(who)
-                self.ask(f"Send your email to {to}" + ticket.warning, "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}')
-        before = self.among_sent(window, sent)
-        now = window.steady()
-        if base(now.url) != here or self.draft(now) != draft or self.whole != whole:
-            raise Trouble("the mail changed while I asked, so it was not sent")
-        box, below = self.editor(now), None
-        for r in now.body[next(n for n, r in enumerate(now.body) if r["id"] == box["id"]):]:
-            if own(r) and SEND.match(r["label"] or ""):
-                below = r
-                break
-        if not below and self.new_outlook(window):
-            choices = buttons(SEND, now)
-            if len(choices) == 1:
-                below = choices[0]
-        if not below:
-            raise Trouble("I do not see its Send button, so it was not sent")
-        if delivery:
-            delivery.before_send()
-        else:
+                delivery.before_send()
+            fresh = unchanged()
+            box = self.editor(fresh)
+            rows = fresh.body
+            start = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
+            choices = [r for r in rows[start:] if own(r) and SEND.match(r["label"] or "")]
+            if not choices and self.new_outlook(fresh):
+                choices = buttons(SEND, fresh)
+            if len(choices) != 1:
+                raise Trouble("I cannot identify one Send button, so it was not sent.")
             door.still_wanted(self.terppilot, ticket.since)
-        with ticket.pressing():
+            return choices[0]
+
+        with ticket.approval():
+            what = "First upload these files, then press Send" if delivery and delivery.previous is not delivery.batch else "Press Send"
+            what += " on this page? Check all recipients in the open draft." + ticket.warning
+            if delivery:
+                if delivery.draft != draft:
+                    raise Trouble("The draft changed before the question. Nothing was sent.")
+                delivery.approve(True, page_card=(what, subject, unchanged))
+            else:
+                self.ask(what, f"Subject: {subject}\nMessage: {text}")
+        before = self.among_sent(window, sent)
+        with ticket.pressing(button) as below:
             window.click(below)
-            if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):
-                self.among_sent(window, sent, before, ticket, body)
+            left = lambda w: base(w.url) == here and not self.editor(w)
+            gone = self.wait(window, left, 10)
+            self.among_sent(window, sent, before, ticket, body)         # a draft that is closed proves nothing, and neither does one that is still open or a word of the page
+            if not ticket.proven and not gone and not self.wait(window, left, 2):
+                now = window.steady()
+                if self.draft(now) == draft and not any(r["web"] and SENDING.match(r["label"] or "") for r in now.body):
+                    raise sentproof.NotSent("I pressed Send, and the draft is still open and not among the sent mails. Look at it before trying again.")
         self.ours = self.enclosed = None
-        undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
-        return self.gone(who)
+        undo.note(self.host, "mail", "the email from the open draft is sent and cannot be taken back.")
+        return self.gone(who, "Sent to the recipients in the open draft.")
 
     def among_sent(self, window, sent, before=None, ticket=None, body=None):
         """Read Sent in the same browser profile without navigating away from a draft."""
@@ -1177,7 +1220,7 @@ class Mailweb:
             ident, label = items[0]
             if parts := sent_mail(sent, label):
                 target, preview, title = parts
-                if ticket.digest(target, body, title) != ticket.content:
+                if not ticket.is_it(target, body, title):
                     return None
                 if body == preview:
                     return ident, None
@@ -1242,7 +1285,7 @@ class Mailweb:
         text = rows[n].get('value') or ' '.join(r['label'] for r in rows[n + 1:] if r['role'] in ('Text', 'Hyperlink'))
         addresses = sorted(x.casefold() for x in envelope.MAIL.findall(to[0]))
         target = base(sent), addresses
-        if addresses and any(ticket.digest(target, ' '.join(text.split()), title) == ticket.content for title in heads):
+        if addresses and any(ticket.is_it(target, ' '.join(text.split()), title) for title in heads):
             return sentproof.identifier(opened[1])
 
     @staticmethod
@@ -1274,7 +1317,7 @@ class Mailweb:
                 body.append(r['label'])
         text = ' '.join(' '.join(body).split())
         prefix = start.removesuffix('…').removesuffix('...')
-        return bool(prefix) and text.startswith(prefix) and ticket.digest((base(sent), addresses), text, subject) == ticket.content
+        return bool(prefix) and text.startswith(prefix) and ticket.is_it((base(sent), addresses), text, subject)
 
     def received(self, window, receipt, key, content):
         if not hasattr(window, "tap"):

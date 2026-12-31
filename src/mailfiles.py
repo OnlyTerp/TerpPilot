@@ -599,7 +599,9 @@ class Batch:
         return True
 
     def card(self, who, subject, text):
-        lines = ['To: ' + who, 'Subject: ' + (subject or '(none)'), *(line for f in self.files for line in f.lines()), *('Look twice: ' + x for x in self.doubts), 'Message: ' + text]
+        lines = ['Subject: ' + (subject or '(none)'), *(line for f in self.files for line in f.lines()), *('Look twice: ' + x for x in self.doubts), 'Message: ' + text]
+        if who is not None:
+            lines.insert(0, 'To: ' + who)
         if len('\n'.join(lines)) > 30000:
             raise Trouble('I cannot show the whole email and all files for approval. Nothing was sent.')
         return lines
