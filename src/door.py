@@ -195,6 +195,8 @@ def sound(f, given, right):
 
 def away(out, key, wait):
     """Is this one still out from the last time? One that is only slow is given the rest of its time, one that hangs costs that once."""
+    if key not in out:                          # nearly always, and asked of every part for each order
+        return False
     asked = watch()
     while key in out and time.perf_counter() - out.get(key, 0) < wait and not (asked and (asked.left() or 1) < 0):
         time.sleep(.005)

@@ -324,5 +324,21 @@ class Fast(unittest.TestCase):
             self.assertFalse(self.ask(text), text)
 
 
+class Once(unittest.TestCase):
+    def test_one_order_is_put_into_plain_words_once(self):
+        """Each part that compares by meaning asked for it again, before the first act of every order. And only the last one stays in memory."""
+        import words
+        import workbook
+        from unittest.mock import patch
+        read, names = [], words.names
+        with patch.object(words, 'names', lambda text: read.append(text) or names(text)):
+            for order in ('find the oldest pdf in pictures', 'copy the third heading of this page'):
+                for app in ('', 'excel.exe', 'code.exe'):
+                    daywords.classify(app, order)
+                workbook.request(order)
+        self.assertEqual(read, ['find the oldest pdf in pictures', 'copy the third heading of this page'])
+        self.assertEqual(phrase.cache_info().maxsize, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

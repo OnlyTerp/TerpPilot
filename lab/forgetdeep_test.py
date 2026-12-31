@@ -135,7 +135,7 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
     note("new", new, NEW, ended=new); note("busy", new, NEW); note("again", new, OLD + " j1", ended=old); note("old", yesterday, OLD + " j0", ended=yesterday); note("other", new, "not this one's", home=OUT / "else", ended=new); put(jobs / "odd.json", "{half", new); put(workers.WORK / "report.txt", "made for him")
     # the session around it
     s = Fake(data=data, asked=[], yes=True, seen=[], file=None, thinker=Fake(close=lambda: s.seen.append("old thinker")), state="idle", active=None, speaking=False, pending=None, from_phone=lambda: False, terppilot=Fake(past=undo.Past(), goal="", window=None, pages_read={}), outside=Fake(now=None, brain=Fake(close=lambda: s.seen.append("closed")), known={1: NEW}), warm_thinker=lambda: s.seen.append("renewed"), log=lambda kind, **f: s.seen.append((kind, f)),
-             recent=[("user", NEW)], handed=[NEW], outcome=(1, NEW), last=NEW, raw=NEW, kept=NEW, piece=(NEW, 1.0), lastly=NEW, rest=NEW)
+             PEN=threading.Lock(), recent=[("user", NEW)], handed=[NEW], outcome=(1, NEW), last=NEW, raw=NEW, kept=NEW, piece=(NEW, 1.0), lastly=NEW, rest=NEW)
     mind = Fake(lock=threading.Lock(), real=Fake(close=lambda: s.seen.append("mind"))); approve = lambda what, item: s.asked.append((what, item)) or s.yes
     s.host = host = Fake(s=s, data=data, addons={}, minds=dict(fast=mind), push=lambda **m: None, log=s.log, approve=approve, terppilot=s.terppilot, desktop=Fake(has=lambda n: False), said="", asked="")
     privacy.names = privacy.Names(data / "private.txt"); s.notes, s.timers = pc.Notes(data / "memory.md"), pc.Timers(data / "timers.json", lambda *a: None, waits=True)

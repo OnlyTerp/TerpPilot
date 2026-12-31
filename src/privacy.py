@@ -25,6 +25,7 @@ from pc import Trouble
 
 GONE = "(not kept)"
 KEEP = 30                       # days a log stays, unless settings.json says "keep": another number. 0 keeps them
+ANSWER_DAYS = 90                # the separate rolling history of confirmation cards
 
 # Everything that is written into data/, what it is, and whether "delete everything you have on me" takes it.
 FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did", True), ("agents.old.jsonl", "what other programs did before", True),
@@ -370,6 +371,9 @@ def cut(path, stays):
     return len(lines) - len(left)
 
 
+HALF = re.compile(r'\{"at": ?(\d+(?:\.\d+)?),')
+
+
 def when(line):
     """The time a line was written: a call log's, agents.jsonl's or feedback.md's. A line that does not say is old."""
     try:
@@ -378,21 +382,51 @@ def when(line):
         at = json.loads(line)["at"]
         return float(at) if not isinstance(at, str) else time.mktime(time.strptime(at, "%Y-%m-%d %H:%M:%S"))
     except (ValueError, KeyError, TypeError):
-        return 0.0
+        half = HALF.match(line)                 # the PC went off, or the disk was full, in the middle of it
+        return float(half[1]) if half else 0.0
+
+
+def log_days(kept, logs):
+    if "keep" not in kept:                      # logs from before automatic cleanup stay
+        return 0 if any(logs.glob("*.jsonl")) else KEEP
+    days = kept["keep"]
+    return days if type(days) in (int, float) and 0 <= days < float("inf") else None
+
+
+def retention(data):
+    """An unreadable choice is not permission to delete anything, even the separate history."""
+    try:
+        kept = json.loads((data / "settings.json").read_text("utf-8-sig"))
+    except FileNotFoundError:
+        kept = {}
+    except (OSError, ValueError, RecursionError):
+        return None
+    return log_days(kept, data / "calls") if isinstance(kept, dict) else None
 
 
 def tidy(data, days):
-    """The logs that are older than this many days go."""
-    if not days:
+    """Zero leaves ordinary logs alone but switches off the separate confirmation history."""
+    if days is None:
         return 0
-    old, n = time.time() - days * 86400, 0
+    n, now = 0, time.time()
+    before = now - min(ANSWER_DAYS, days) * 86400
+    for path in data.glob("calls/*.answers"):
+        try:
+            if not days or path.stat().st_mtime < before:
+                path.unlink()
+                n += 1
+        except OSError:
+            continue                            # try again at the next cleanup
+    if not days:
+        return n
+    old = now - days * 86400
     for path in [*data.glob("calls/*.jsonl"), *data.glob("menus/*.json")]:
         try:
             if path.stat().st_mtime < old:
                 path.unlink()
                 n += 1
-        except OSError:                         # another program has it open; there is a next time
-            pass
+        except OSError:
+            continue
     return n + sum(cut(data / name, lambda x: when(x) >= old) for name in ("agents.jsonl", "agents.old.jsonl"))
 
 
@@ -440,7 +474,8 @@ class Privacy:
         while True:
             try:
                 rowbook.tidy(self.host.data)    # these go after two weeks, also where logs are kept for good
-                n = tidy(Path(self.host.data), self.days())
+                data = Path(self.host.data)
+                n = tidy(data, retention(data))
                 if n:
                     self.host.log("tidy", gone=n)
             except OSError as e:
@@ -451,19 +486,7 @@ class Privacy:
                     return
 
     def days(self):
-        data = Path(self.host.data)
-        try:
-            kept = json.loads((data / "settings.json").read_text("utf-8-sig"))
-        except FileNotFoundError:
-            kept = {}
-        except (OSError, ValueError, RecursionError):       # it may say that he wants to keep them
-            return 0
-        if not isinstance(kept, dict):
-            return 0
-        if "keep" not in kept:                  # as at the first start, in case it could not write that down
-            return 0 if any((data / "calls").glob("*.jsonl")) else KEEP
-        days = kept["keep"]
-        return days if type(days) in (int, float) and days >= 0 else 0
+        return retention(Path(self.host.data)) or 0
 
     def quick(self, text, window):
         if ALL.fullmatch(text):
@@ -541,8 +564,12 @@ class Privacy:
 
     # ---- forgetting
     def have(self, *_):
-        found = self.found()
-        return ("On this PC: " + ", ".join(found) + ". Say delete everything you have on me, and it goes. " if found else "Nothing is kept about you on this PC. ") + (f"Logs go by themselves after {self.days():g} days." if self.days() else "Logs stay until you delete them.")
+        found, days = self.found(), self.days()
+        where = "On this PC: " + ", ".join(found) + ". Say delete everything you have on me, and it goes. " if found else "Nothing is kept about you on this PC. "
+        if not days:
+            return where + "Call logs stay until you delete them. Separate confirmation history is off."
+        span = lambda n: "1 day" if n == 1 else f"{n:g} days"
+        return where + f"Call logs go after {span(days)}. Separate confirmation history goes after {span(min(days, ANSWER_DAYS))}."
 
     def found(self):
         """What there is, in his words: "12 call logs", "1 timer"."""
@@ -561,6 +588,8 @@ class Privacy:
             n = count.get(name)
             if goes and (data / name).exists() and n != 0:
                 out.append(f"{n} " + (re.sub(r"s\b", "", what, count=1) if n == 1 else what) if n and name != "habits.json" else what)
+        if any(data.glob("calls/*.answers")):
+            out.append("separate confirmation history")
         if any(path.exists() for path in copies(data, 0)):
             out.append("unfinished saves")
         return out
@@ -779,20 +808,32 @@ class Privacy:
         except Trouble:
             held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
-            path = self.writing()
-            s.file.close()
-            try:
-                cut(path, lambda x: when(x) < since)
-            except OSError:
-                held.append(path.name)
-            finally:
-                s.file = open(path, "a", encoding="utf-8")
+            with s.PEN:
+                if path := self.writing():
+                    s.file.close()
+                    try:
+                        cut(path, lambda x: when(x) < since)
+                    except OSError:
+                        held.append(path.name)
+                    finally:
+                        s.file = open(path, "a", encoding="utf-8")
         for path in [*data.glob("calls/*.jsonl"), data / "agents.jsonl", data / "agents.old.jsonl", data / "feedback.md"]:
             try:
                 if path != self.writing() and path.exists() and path.stat().st_mtime >= since:
                     cut(path, lambda x: when(x) < since)
             except OSError:
                 held.append(path.name)
+        if getattr(s, "journal", None) or any(data.glob("calls/*.answers")):
+            with s.PEN:
+                s.journal = None
+                for path in data.glob("calls/*.answers"):
+                    try:
+                        cut(path, lambda x: when(x) < since)
+                    except OSError:
+                        held.append(path.name)
+        if getattr(s, "logged", None) is not None:
+            with s.PEN:
+                s.logged = None                 # the next entry counts the space just freed
         try:
             for note, at in list(s.notes.new.items()):
                 if at >= since and note in s.notes.all(True):
