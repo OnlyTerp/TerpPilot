@@ -73,6 +73,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Lines in another order.** A list in Writer or Word that you have sorted, turned around or moved about changes all at once or not at all. If it breaks off, your text is back and you hear that. The same holds for several lines in a box and for cells in a Google sheet. Try this: "Sort this list alphabetically."
 - **It looks before it says no.** When it is about to say that it cannot see your file or does not know the program, it first looks through your folders for the names you said, and goes on with what is there. If that is not enough, it tells you what it saw. Try this: "What did I note about the roof repair?"
 - **Tables as text stay as they are.** A .csv keeps its separators, letters such as ü, and numbers such as 007, whether it is changed directly or opened in LibreOffice, which no longer stops to ask how to read it. Calendar files (.ics) are found, read and changed as files. Try this: "Move the training to 3 pm in the calendar file mia.ics."
+- **Lost in a big program.** TerpPilot points at the next button and waits until you pressed it, now also in LibreOffice and, if your AI sees pictures, in programs that draw their own window such as Blender and Godot. Click something else and it tells you. Try this: "What does this button do?" with your mouse on it, "I'm lost, what now?" or "Do it for me, slowly, sort this by price."
 
 ### Fixed
 
