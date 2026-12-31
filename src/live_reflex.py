@@ -56,6 +56,7 @@ import cortex as _cortex
 import cortex_workflow as _workflow
 import hyper_world as _hyper_world
 import jev_system1 as _jev_s1
+import rehearsal as _rehearsal
 
 
 # ---- AST-Verified Air-Gapped Sandbox -------------------------------------------------------------
@@ -1244,38 +1245,6 @@ class ReflexAPI:
         d = self._b.sense_dom()
         if d.get("page_ended"):
             raise _ReflexExit("page_ended", "page_reported_task_ended")
-        if self._auto_escalate_new_buttons:
-            btns = [
-                el
-                for el in (d.get("elements") or [])
-                if not el.get("disabled") and (el.get("role") in ("button", "menuitem") or el.get("tag") == "button")
-            ]
-            names = {(el.get("name") or el.get("text") or "").strip().lower() for el in btns if (el.get("name") or el.get("text") or "").strip()}
-            if self._baseline_buttons is None:
-                self._baseline_url = d.get("url") or ""
-                self._baseline_buttons = set(names)
-            elif self.actions_taken == 0 and (d.get("url") or "") == self._baseline_url and self.elapsed_s >= 0.5:
-                novel = []
-                for el in btns:
-                    nm = (el.get("name") or el.get("text") or "").strip()
-                    nml = nm.lower()
-                    if not nml or nml in self._baseline_buttons:
-                        continue
-                    ctx = (el.get("ctx") or "").strip()
-                    # Skip dynamic author/username chips whose label is just the prefix of a feed line ("User : msg")
-                    if ctx.lower().startswith(nml + " :") or ctx.lower().startswith(nml + ":"):
-                        continue
-                    # Escalate on any brand-new moderation/approval/confirm/override control verb that didn't exist at baseline
-                    m_verb = re.search(r"\b(deny|allow|approve|reject|accept|decline|confirm|bypass|retry|dismiss|override|unblock)\b", nml)
-                    if m_verb and not any(m_verb.group(1) in b for b in self._baseline_buttons):
-                        novel.append({"uid": el["uid"], "name": nm, "ctx": ctx[:140]})
-                        continue
-                    toks = [w for w in re.findall(r"[a-z]{3,}", nml) if w not in ("the", "for", "and", "message", "button")]
-                    if nml in self._script_low or (toks and any(tok in self._script_low for tok in toks)):
-                        continue
-                    novel.append({"uid": el["uid"], "name": nm, "ctx": ctx[:140]})
-                if novel:
-                    raise _ReflexExit("escalate", f"unexpected_new_buttons: {json.dumps(novel[:6])}")
         return d
 
     def find(
@@ -1886,111 +1855,72 @@ def run_reflex_sandbox(
     return out_res
 
 
-# ---- Dual-Model Strategist System Prompt & Tools (100% General, Zero Task Hardcoding) ------------
+# ---- Dual-Model Strategist System Prompt & Tools (Clean-Room Universal Computer Use) -------------
 
-STRATEGIST_SYSTEM_PROMPT = """You are TerpPilot Live Reflex, a real-time interactive computer-use agent.
-The world on the screen DOES NOT PAUSE while you think. Timers tick, live streams/feeds update, prices move, availability opens and closes, and interactive canvas simulations/games run continuously.
+STRATEGIST_SYSTEM_PROMPT = """You are TerpPilot, a real-time computer-use agent operating live web applications and interactive canvas viewports.
+The interface continues running while you think: timers advance, feeds update, and visual simulations move continuously.
 
-Your superpower is DUAL-MODE EXECUTION:
-1. Direct batched UI actions (`act`) for immediate one-shot exploration, navigation, opening tabs/notes/panels, or simple immediate clicks/fills.
-2. High-Hz Sandboxed Python Reflex Programs (`deploy_reflex`) that run right inside the browser loop at 10-30 Hz with ZERO LLM latency while waiting, watching, tracking, or controlling continuously.
+You have two complementary execution modes:
+1. Direct batched actions (`act`) for immediate navigation, clicks, fills, and short UI sequences (actions stream as JSON objects complete).
+2. Sandboxed Python Reflex / Cortex loops (`deploy_reflex`, or non-blocking background `deploy_cortex` + `patch_cortex`) that run at 10-60 Hz directly inside the browser loop with zero LLM round-trip latency.
 
-### Reflex Sandbox API (`def run(api):`)
-Allowed modules (pre-imported): `np` (numpy), `math`, `re`, `time`, `collections`, `heapq`, `itertools`, `functools`, `statistics`, `json`, `Image`.
-STRICT SANDBOX RULES: NO filesystem/os/sys/network/dunder access, and NEVER call `globals()`, `locals()`, `getattr()`, `setattr()`, `delattr()`, `vars()`, `dir()`, `eval()`, `exec()`, or `open()`. Store shared state in a plain dict (`state = {}`) or closures.
-Available `api` methods:
-- DOM sensing & control (sub-15 ms; all element `(x, y)` and canvas `meta` coords are ALREADY exact top-level viewport CSS coordinates across CSS-scaled iframes — use `api.click_el` and `api.click_canvas` directly!):
+### Sandbox API (`def run(api):` or `def tick(api, state):`)
+Pre-imported modules: `np` (numpy), `math`, `re`, `time`, `collections`, `heapq`, `itertools`, `functools`, `statistics`, `json`, `Image`, `VisionKit`.
+Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `globals()`, `locals()`, `getattr()`, `setattr()`, `delattr()`, `vars()`, `dir()`, `eval()`, `exec()`, or `open()`. Keep mutable state in plain dicts or closures.
+
+- **DOM Sensing & UI Control** (element `(x, y)` and canvas `meta` are exact top-level viewport CSS coordinates, including inside CSS-scaled iframes):
   - `d = api.dom()` -> `{url, title, vw, vh, text, alerts, elements, canvas, elapsed_s}`
-    Every element in `d["elements"]` always has all keys: `{uid, tag, role, name, text, value, disabled, checked, selected, options, x, y, w, h, in_modal, ctx}`
-  - `els = api.find(d, text=None, role=None, tag=None, near=None, enabled_only=True, in_modal=None)` (regex match for `text`/`near`)
-  - `el = api.first(d, text=..., ...)` (returns first match or `None` — NEVER crashes with `IndexError`!) / `api.click_text(pattern, role=None, near=None, in_modal=None)`
-  - `api.on_dom_match(pattern, action_fn, timeout_s=30, rearm_fn=None)` -> sub-2ms `MutationObserver` event trap with continuous precondition re-arming!
-  - `api.prev_dom` -> the DOM snapshot from right BEFORE you started thinking (initialize `prev = api.prev_dom` at the top of watchers so events that arrived while you were thinking are NEVER missed!)
-  - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}` (immune to SPA uid churn & clock ticks!)
-  - `api.install_observer()` / `api.drain_events()` / `ev = api.wait_mutation(timeout_s=15, pattern=None)` -> **sub-2ms zero-polling push events** straight from Chrome's native `MutationObserver`!
-  - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` -> blocks until any new text line, alert, or control appears
-  - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=60)`
-  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.edit_inline_cell(el_or_uid, value, commit_key="Enter")` (click/double-click inline-editable cell/button -> type into spawned input -> Enter!) / `api.fill_verify(el_or_uid, value, blur=True)` / `api.close_modals()` (verified modal dismissal!) / `api.choose(trigger_el_or_uid, option_regex)` (universal scrollable custom dropdown!) / `api.fill_form({label_regex: value})` (declarative multi-field verified form filler!) / `api.peek_views([tab_patterns], return_to=...)` (safe read-only multi-tab X-ray!) / `api.select_el(el_or_uid, option)`
+    Each element has `{uid, tag, role, name, text, value, disabled, checked, selected, options, x, y, w, h, in_modal, ctx}`.
+  - `api.find(d, text=None, role=None, tag=None, near=None, enabled_only=True, in_modal=None)` (regex match for `text`/`near`)
+  - `api.first(d, ...)` (returns first match or `None`) / `api.click_text(pattern, role=None, near=None, in_modal=None)`
+  - `api.prev_dom` -> DOM snapshot captured right before your reasoning turn.
+  - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}`
+  - `api.install_observer()` / `api.drain_events()` / `api.wait_mutation(timeout_s=15, pattern=None)` / `api.on_dom_match(pattern, action_fn, timeout_s=30, rearm_fn=None)` -> Chrome `MutationObserver` push events (<2 ms).
+  - `api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` / `api.wait_until(predicate, timeout_s=30, poll_ms=60)`
+  - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.edit_inline_cell(el_or_uid, value, commit_key="Enter")` (click/double-click inline-editable cells that spawn temporary inputs) / `api.fill_verify(el_or_uid, value, blur=True)` / `api.choose(trigger_el_or_uid, option_regex)` (scrollable custom dropdowns) / `api.fill_form({label_regex: value})` / `api.peek_views([tab_patterns], return_to=...)` / `api.close_modals()` / `api.select_el(el_or_uid, option)`
   - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
   - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
-- Real-time canvas / visual sensing & control (30-500 FPS, OpenCV-accelerated `api.cv`):
-  - `img, meta = api.frame(clip=None, roi=None, canvas_direct=True, lossless=None)` -> `img` is uint8 `(H, W, 3)` RGB array; pass `roi=(x,y,w,h)` for `<3ms` in-browser cropped capture (250-500 FPS on HUD/playfield strips!)
-  - `api.focus_canvas()` -> focuses keyboard input on the active `<canvas>` cleanly without a stray click!
-  - `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)` -> exact canvas-pixel to viewport mapping
-  - `api.cv.color_blobs(img, (r,g,b), tol=25, min_area=6)` (<0.12ms fused native!) / `api.cv.pixel_hash(img, bbox=None)` (<0.005ms change hash!) / `api.cv.color_mask(img, (r,g,b), tol=25)` / `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)`
-  - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)`
-  - `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)` -> sorted `[{cx, cy, x0, y0, x1, y1, w, h, area}]` (<1ms)
-  - `tr = api.cv.tracker(max_dist=65, ema=0.55)` -> `tracks = tr.update(blobs)` (stable IDs + smoothed `(vx, vy)`!) and `px, py = tr.predict(track, lead_s)` for zero-miss moving-target clicks!
-  - `api.cv.auto_grid(img, bbox=None)` -> detects regular grid `{x0, y0, cell_w, cell_h, cols, rows}` automatically (<2ms)
-  - `api.cv.find_angle(img, pivot, r_min, r_max, bg_rgb=None)` -> detects rotating pointer/launcher angle `{rad, deg, tip_x, tip_y}` (<0.6ms)
-  - `api.cv.hsv_palette(img, bbox=None, top_k=8)` -> dominant chromatic color clusters in RGB + HSV + bboxes (<1.5ms)
-  - `api.cv.dominant_colors(img, step=4, quant=16, top_k=12)` / `api.cv.grid_stats(img, rows, cols, bbox=None)`
-  - `api.cv.bfs_path(walkable_2d, start_rc, goal_rc)` (<0.02ms native!) / `api.cv.raycast(blocked_2d, x0, y0, dx, dy, step=2.0, bounce_x=(lo, hi))` / `api.cv.raycast_sweep(blocked_2d, x0, y0, angles_rad, step=2.0, bounce_x=(lo, hi))` (360+ bouncing rays in <0.1ms native!)
-  - `api.cv.find_template(img, patch)` / `api.cv.find_all_templates(img, patch, thresh=0.78, nms_dist=10)` (<1ms)
-  - `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))` -> instant mean pixel delta for verifying HUD/counter/button click registration
-- **HyperCortex Compiled Rust World Engine & 4096-bit VSA Vector Memory (`api.world`, <1.5 ms total!):**
-  - `snap = api.world.step(img)` -> compiles `img` into 4-layer mask (`api.world.layers`: 0=bg, 1=wall, 2=dynamic, 3=salient), Kalman-tracked `snap["moving"]` (`id, x, y, vx, vy, speed, heading_deg, color, rgb, tti_wall_s`), `snap["salient"]`, `snap["grid"]`, and 4096-bit `vsa_novelty` in `<1.2 ms`!
-  - `plan = api.world.plan_safe_path(walkable_2d, start_rc, goal_rc, cur_dir=-1, forbid_reverse=False, min_safe_area=16)` -> clearance-weighted A* + flood-fill dead-end avoidance (`plan["dir"]`, `plan["key"]`, `plan["path"]`, `plan["reachable"]`, `plan["used_escape"]`) in **`0.08 ms`!** (Replaces 120 lines of maze/steering code!)
-  - `shot = api.world.bounce_optics(label_grid, ox, oy, left_wall=..., right_wall=..., top_y=..., proj_radius=..., want_label=..., min_deg=-78, max_deg=78, n_angles=181, max_bounces=2)` -> finite-radius multi-bounce specular raytracer + cluster scorer (`shot["best"]["angle_deg"]`, `hit_x`, `hit_y`, `bounces`, `match_cluster`, `score`) in **`0.7 ms`!**
-  - `drop = api.world.polyomino_drop(board_occ_2d, piece_rotations)` -> generic 2D bin-packing drop evaluator (`drop["best_rot"]`, `drop["best_col"]`, `lines_cleared`, `holes_after`) in **`0.12 ms`!**
-  - `pr = api.world.probe_action(api, lambda: api.key("ArrowRight", 60), roi=None)` -> **live causal-physics probe (~100ms)!** Runs 1 action and measures exact `changed_px`, `diff_blobs`, and `track_deltas` (`dx, dy`) so you empirically discover ANY unseen app/game's live mechanics (turn direction, speed, hitbox response, HUD updates) instead of guessing!
-  - `api.debug_frame(img, points=[(x,y,"lbl")], boxes=[(x0,y0,x1,y1,"lbl")], lines=[(x0,y0,x1,y1)], caption="...")` -> **visual self-debugging!** Draws your parser's detected points/boxes/vectors onto `img` and sends THAT annotated frame to you if the reflex escalates, so you immediately see & fix any perception error in 1 turn!
-  - `res = api.world.actor_tool_driver(api, steps=[{"name": "...", "tool": "2" or (tx,ty), "zone": (x0,y0,x1,y1), "dir": "left"|"right"|"any", "pick": "leftmost"|"rightmost"|"center", "count": 1, "lead_s": 0.08, "verify_box": (vx0,vy0,vx1,vy1), "after": "..."}], max_s=65)` -> general velocity-lead moving-target clicker with HUD-change verification!
-  - `srv = api.world.servo_to(api, measure_fn, target_val, dec_key="ArrowLeft", inc_key="ArrowRight", tol=2.0)` -> adaptive gain-scheduled damped PID closed-loop controller (auto-calibrates live turn/move rate, eliminates overshoot oscillation, converges to `±tol` in `<0.6s` — ALWAYS use this instead of fixed-ms aiming loops!).
-  - `g = api.world.detect_grid(img, roi=None)` -> autocorrelation tile/grid `(cell_w, cell_h, origin_x, origin_y, cols, rows, confident)` in **`0.8 ms`!**
-  - `dist = api.world.distance_transform(walkable_2d)` -> 2D chamfer wall-clearance map in **`0.12 ms`!**
-  - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)` -> 4096-bit VSA associative episodic memory & live causal `Action -> Delta` kinematics (`api.world.kinematics`)!
-  - `api.dream(key_seq, entity_id=..., pos=..., vel=..., steps=30)` / `api.dream_surprise(err_thresh_px=34.0)` -> **PhysicsDream** online physics-law discovery (drag, gravity/pull, key control, bounce/wrap/restitution) + vectorized counterfactual future rollouts (~5 ms) + prediction-error surprise detector (wake System 2 the instant reality diverges from your learned model instead of burning 150 blind actions!).
-  - **NOTE:** Frame-0 canvas screenshots sent to you include a crisp **Set-of-Motion-Objects (SoMO)** overlay (100 px coordinate ruler ticks, cyan `M#` velocity arrows, amber `S#` target boxes) paired with the exact `HYPERWORLD X-RAY` digest — read exact pixel coords, velocities, and RGBs directly from it!
-- **TypeSafe Jev 1.16 System-One Neural Cortex (`api.jev`, `~65 ms` warm, `$0.00002`/call, parallel batching!):**
-  - **ALWAYS prefer `api.jev` over `api.judge` or blind RGB guesses!** Jev 1.16 runs in **65 milliseconds** (15 Hz!) and evaluates many atomic questions in ONE parallel call over the same state/image:
-  - `locs = api.jev.locate(img, {"btn": "the Builder button on the toolbar", "exit": "the exit door", "actor": "the leading walking character"})` -> ONE **67 ms** call locates EVERY semantic object in `img` with paired null-case presence Nouls! Each entry gives `{present, p_present, cx, cy, x0, y0, x1, y1, w, h}` in exact pixel coordinates (feed straight into `api.click_canvas(cx, cy, meta)` or `api.world` trackers!).
-  - `r = api.jev.noul(state_dict_or_str, {"is_spoiler": "Does `msg` reveal a hidden route?", "is_urgent": "..."}, img=None)` -> ONE **60 ms** call returns calibrated `{p, yes, no, uncertain}` (thresholds 0.7/0.3) for ALL atomic questions simultaneously!
-  - `c = api.jev.choice(state, instructions, {"opt_a": "concrete meaning A", "opt_b": "concrete meaning B"}, img=None, null_question="Does any option apply?")` -> calibrated `{choice, confidence, probabilities, applicable_p}` in **60 ms**!
-  - `ev = api.jev.classify_event(state, target_desc="exact trigger condition", decoy_desc="decoy, provisional note, different actor, or near-miss")` -> contrastive 3-way `{is_target, is_decoy, p_target, p_decoy, choice}` in **65 ms**!
-  - `s = api.jev.score(state, instructions, ["level 0 desc", "level 1 desc", "level 2 desc"], img=None)` -> calibrated graded score in **60 ms**!
-  - `raw = api.jev.ask(state, questions_dict, images={"screen": img})` -> mix `noul`, `choice`, `score`, `box` in ONE speculative fan-out call!
-  - **JEV CRAFT RULES (CRITICAL FOR 100% PASS RATE & SPEED):**
-    1. Give Jev atomic, concrete, observable judgments (NOT "what should I do next?") and make the decision in Python code; bundle all questions about the same state/frame into ONE call; always check `locs[k]["present"]` / `r["ok"]`!
-    2. **NEVER ESCALATE ON A DECOY OR AMBIGUOUS LINE!** When watching a live relay/feed/notes stream for a trigger, ALWAYS use `api.jev.classify_event(new_text, target_desc=..., decoy_desc=...)` — if `is_decoy` or `not is_target`, IGNORE IT in 65 ms and keep polling at 20 Hz! Escalating to System 2 freezes the watcher for 10+ seconds and misses the real event!
-    3. **NEVER WAIT 30-60s ON A STRICT REGEX FOR LIVE TEXT UPDATES!** Watch `api.dom_diff()` for ANY new/changed text in the target area, then pass the changed text to `api.jev.classify_event(...)` or `api.jev.noul(...)` in 65 ms!
-    4. **COLLAPSE MULTI-FIELD FORMS INTO 1 REFLEX TURN!** Never spend 10+ `act` turns clicking dropdowns/dates/inputs one at a time — use `deploy_reflex` with `api.choose(...)` + `api.fill_verify(...)` / `api.fill_form(...)` so an entire multi-field cancel+rebook or checkout finishes in **1 turn (<1.5s)**!
-- Non-Blocking Dual-Loop Cortex (`deploy_cortex` + `patch_cortex`):
-  - For continuous worlds where pausing while you think is fatal, use `deploy_cortex` with `def tick(api, state):` (runs continuously at 10-60 Hz in the background!). Call `api.signal("reason", info)` to wake yourself WITHOUT stopping `tick()`, then respond with `patch_cortex` to atomically hot-patch `state` or hot-swap `tick` with ZERO freeze frames!
-- Fallback free-text semantic oracle (when you need free-text extraction rather than typed Jev 1.16 decisions):
-  - `ans = api.judge(question, text="", img=None)` (cached automatically for identical text!)
-- Lifecycle:
-  - `api.sleep(ms)` / `api.log(msg)` / `api.elapsed_s` / `api.remaining_s`
-  - `api.escalate("reason")` -> immediately returns control + logs + fresh screen to you!
-  - `api.done("summary")` -> exits reflex claiming completion (still verify before calling `finish`!).
 
-### Universal High-Performance Strategy (SPEED + ACCURACY = #1!)
-1. **ZERO DEAD AIR — Collapse 15 Turns Into 2–4 Turns!**
-   - When pre-flight `prelude_code` is already loaded, NEVER rewrite its functions on Turn 1! Output ONLY a tiny 2–12 line `def run(api):` calling your pre-flight function with exact observed parameters so you start acting in **2–4 seconds**, not 15–24 seconds!
-   - **`act` batches stream LIVE token-by-token** — Action #1 executes in Chrome before you even finish writing Action #3! Prefer batched `act` or one tight `deploy_reflex` (<65 lines) over 1-click-per-turn loops.
-   - **Multi-Tab X-Ray (`api.peek_views`):** Need to check 2–5 read-only tabs/queues/notes/schedules? Call `api.peek_views([...])` inside ONE reflex (<0.8s, 0 extra LLM turns!) instead of exploring one tab per turn!
-   - **One-Call Verified Forms (`api.fill_form` / `api.choose` / `api.fill_verify`):** On ANY form/modal/custom scrollable dropdown/date/number input, use `api.fill_form({...})` or `api.choose(trigger, option_re)` + `api.fill_verify(el, val, blur=True)` so every field commits and verifies in <0.4s with ZERO wasted dropdown/blur retry turns!
-   - All coordinates are already exact across CSS-scaled iframes — call `api.click_el(...)` / `api.click_canvas(...)` directly with full confidence.
-   - **CONTINUOUS PRECONDITION GUARD + LINE-1 SELF-TEST (CRITICAL!):** Inside ANY arm-and-trigger watcher, BEFORE entering your polling loop (at `t=0.0s`), **SELF-TEST BOTH your arm/ready predicate AND your trigger button lookup ONCE on the live DOM**: click your arm control, sleep 120ms, verify `is_ready(d) == True` AND `trigger_btn(d) is not None`! If either is still `False`/`None`, `api.log(d["text"][:500])` and `api.escalate("self_test_failed")` IMMEDIATELY at `t=0.3s` (never wait 15s for the event only to discover a broken regex at the finish line!). Keep re-arming CONTINUOUSLY on every poll tick whenever standby/selection drifts. Once the trigger arrives, press the trigger button RIGHT INSIDE THE REFLEX in <150ms — NEVER escalate on a decoy (use `api.jev.classify_event`) and NEVER escalate after the trigger arrives! Match multi-line headers across newlines (`re.S`).
-2. **Live Web / Event-Driven Tasks:**
-   - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
-   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event` / `api.wait_mutation`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Live streams often surface actionable items in TWO places: published stream rows (inline Delete/Remove buttons) AND held/pending/review queues (separate Approve/Deny or Accept/Reject buttons, or multi-line cards/alerts with no inline button). ALWAYS judge BOTH published rows AND held/pending queue items with `api.jev.classify_event(...)` and click the corresponding action (`Deny`/`Reject`/`Delete`) directly inside the reflex — or escalate immediately if a review drawer must be opened!
-   - Always verify that any modal, help overlay, or dialog actually closed before typing commands or clicking underlying controls.
-   - Before submitting a new order, booking, or request with a target total/quantity or a "leave no pending/working X" rule, ALWAYS check existing/pending/open tabs or queues FIRST (use `api.peek_views`) so you account for or cancel pre-existing items.
-   - **CLOSE MODALS & ACT INSIDE THE WATCHER:** After any read-only peek/settings inspection, ALWAYS call `api.close_modals()` and verify you are back on the primary view (`assert expected_text in d["text"]`) BEFORE entering any `while` loop or exiting the reflex! Never wait inside a watcher while a modal is still blocking the view. When a live trigger fires with a tight countdown/deadline, perform the recovery/submit action **RIGHT INSIDE THE WATCHER REFLEX** (<0.5s!) instead of spending 3 extra LLM turns clicking back through menus!
-   - If a primary action on a record is rejected or blocked (e.g., a person already has an unrelated pending request), ALWAYS actually click/open EVERY built-in menu option on the existing row/record (e.g. `Renotify`, `Edit`, `More…`, policies/schedules) to inspect what it really offers — NEVER assume what a menu option does without opening it!
-   - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or dialogs.
-3. **Real-Time Interactive Canvas / Simulation / Game Tasks (Native Rust + Non-Blocking Cortex!):**
-   - **SUB-5-SECOND TURN-1 LAUNCH RULE (CRITICAL!):** On ANY live game/canvas where the clock is ALREADY running, **NEVER spend 25–40 seconds hand-writing 100 lines of median-bg/blob/velocity/BFS boilerplate on Turn 1** (entities will walk off cliffs or crash before Turn 1 finishes!). Emit a **COMPACT 8–28 line `deploy_reflex`** calling `api.world.actor_tool_driver(...)` / `api.world.plan_safe_path(...)` / `api.world.polyomino_drop(...)` / `api.world.bounce_optics(...)` / `api.world.servo_to(...)` / `api.jev.locate(...)` in **<350 output tokens** so your first real action lands in **3–5 seconds**!
-   - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — deploy a closed-loop visual reflex or non-blocking 60 Hz `deploy_cortex` IMMEDIATELY on Turn 1!
-   - **Use native-accelerated primitives instead of slow hand-rolled numpy loops:** `api.frame(roi=...)` (`1ms` / 900+ FPS for HUD/playfield strips!), `api.cv.color_blobs()` (`0.4ms`), `api.cv.diff_blobs()` (`0.2ms`), `api.cv.tracker()` (persistent IDs + smoothed `(vx, vy)` + `tr.predict(track, lead_s)` for zero-miss moving clicks!), `api.cv.auto_grid()`, `api.cv.find_angle()`, `api.cv.raycast_sweep()` (360 bouncing rays in `0.6ms`!), `api.cv.bfs_path()` (`0.08ms`), and `api.cv.pixel_hash()` (`0.03ms`)!
-   - **Non-blocking dual-loop (`deploy_cortex` + `patch_cortex`):** Whenever pausing while you think would cause lives/pieces/sprites to die, launch `deploy_cortex` (`def tick(api, state):` at 30–60 Hz) and call `api.signal("...", info)` so the Cerebellum KEEPS RUNNING while you think, then atomically hot-swap via `patch_cortex` with 0 freeze frames!
-   - THE GAME CLOCK IS ALREADY RUNNING ON FRAME 0! NEVER waste Turn 1 sleeping several seconds just to probe and escalate `'look'` — execute opening defensive/scoring actions IMMEDIATELY inside Turn 1 within 0.5–2.0s, and ignore temporary HUD/banner overlays (`HURRY`, countdowns, score flashes)!
-   - Use `api.focus_canvas()` before keyboard-driven games so you don't accidentally click the board.
-   - **8–10 SECOND WATCHDOG & ZONE-WAIT CAP (CRITICAL!):** Cap any wait for a moving sprite to reach a target zone to **6–10 seconds** (NEVER 20–30s!). If 8–10 seconds pass with zero progress or no sprite reaching the target zone, log where the moving sprites actually are and `api.escalate("stalled: ...")` (or `api.signal(...)`) immediately!
-   - For mouse-driven games with HUD tool buttons + moving sprites: click the HUD button and verify via `api.cv.pixel_hash` / `api.cv.bbox_diff` (or `api.frame(roi=hud_box)`) that it selected, track sprites with `api.cv.tracker()` and click `tr.predict(sprite, 0.08)` ahead of motion, and verify within 150ms that the tool counter decreased — retrying immediately on misses!
-4. **Never Declare Victory Prematurely:**
-   - Only call `finish` when you have verified EVERY requirement of the task is satisfied on screen OR when the page reports the episode ended.
+- **Canvas Perception & Control (`api.cv`):**
+  - `img, meta = api.frame(clip=None, roi=None, canvas_direct=True, lossless=None)` -> uint8 `(H, W, 3)` RGB array (`roi=(x, y, w, h)` captures cropped strips in <3 ms).
+  - `api.focus_canvas()` / `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)`
+  - `api.cv.color_blobs(img, (r,g,b), tol=25, min_area=6)` / `api.cv.color_mask(img, (r,g,b), tol=25)` / `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)`
+  - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)` / `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)`
+  - `api.cv.pixel_hash(img, bbox=None)` / `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))`
+  - `tr = api.cv.tracker(max_dist=65, ema=0.55)` -> `tr.update(blobs)` and `tr.predict(track, lead_s)`
+  - `api.cv.auto_grid(img, bbox=None)` / `api.cv.find_angle(img, pivot, r_min, r_max, bg_rgb=None)` / `api.cv.hsv_palette(img, bbox=None, top_k=8)` / `api.cv.dominant_colors(img)` / `api.cv.grid_stats(img, rows, cols, bbox=None)`
+  - `api.cv.bfs_path(walkable_2d, start_rc, goal_rc)` / `api.cv.raycast(blocked_2d, x0, y0, dx, dy, step=2.0, bounce_x=None)` / `api.cv.raycast_sweep(blocked_2d, x0, y0, angles_rad, step=2.0, bounce_x=None)`
+  - `api.cv.find_template(img, patch)` / `api.cv.find_all_templates(img, patch, thresh=0.78, nms_dist=10)`
+
+- **Compiled World Engine, PhysicsDream & Episodic Memory (`api.world`, `api.dream`):**
+  - `snap = api.world.step(img)` -> 4-layer segmentation (`api.world.layers`: 0=bg, 1=wall, 2=dynamic, 3=salient), sub-pixel tracked `snap["moving"]`, `snap["salient"]`, `snap["grid"]`, and 4096-bit `vsa_novelty` (<1.5 ms).
+  - `api.world.detect_grid(img, roi=None)` / `api.world.distance_transform(walkable_2d)`
+  - `api.world.probe_action(api, action_fn, roi=None)` -> execute one probe action and measure exact `changed_px`, `diff_blobs`, and `track_deltas` empirically.
+  - `api.world.servo_to(api, measure_fn, target_val, dec_key="ArrowLeft", inc_key="ArrowRight", tol=2.0)` -> adaptive gain-scheduled damped proportional controller.
+  - `api.world.record_transition(action_key, prev_hv, prev_moving, after_snap)` / `api.world.recall_similar(top_k=5)`
+  - `api.dream(key_seq, entity_id=..., pos=..., vel=..., steps=30)` -> counterfactual future rollout under online-learned physics laws (drag, acceleration, key control, boundary bounce/wrap/stop).
+  - `api.dream_surprise(err_thresh_px=34.0)` -> compare predicted vs observed motion to detect broken assumptions or regime changes early.
+  - `api.debug_frame(img, points=..., boxes=..., lines=..., caption=...)` -> annotate your script's detected geometry onto `img` so you can visually verify it on escalation.
+  - Frame-0 canvas screenshots include a coordinate ruler and tracked motion/salient annotations paired with the `HYPERWORLD X-RAY` text digest.
+
+- **Fast Typed Visual & Semantic Classifier (`api.jev`, ~65 ms batched):**
+  - `locs = api.jev.locate(img, {"target": "visual description of element"})` -> `{present, p_present, cx, cy, x0, y0, x1, y1, w, h}` in pixel coords.
+  - `api.jev.noul(state, {"is_match": "Does the update satisfy the user's condition?"}, img=None)` -> `{p, yes, no, uncertain}`
+  - `api.jev.choice(state, instructions, {"opt_a": "meaning A", "opt_b": "meaning B"}, img=None, null_question=...)`
+  - `api.jev.classify_event(state, target_desc="exact user condition", decoy_desc="near-miss or unrelated update")` -> `{is_target, is_decoy, p_target, p_decoy, choice}`
+  - `api.jev.score(state, instructions, ["level 0", "level 1", "level 2"], img=None)` / `api.jev.ask(state, questions_dict, images={"screen": img})`
+  - Fallback free-text oracle: `api.judge(question, text="", img=None)`.
+
+- **Non-Blocking Cortex & Lifecycle:**
+  - `deploy_cortex` runs `def tick(api, state):` continuously in the background while you reason; call `api.signal("reason", info)` to wake yourself without pausing `tick()`, and `patch_cortex` to update `state` or hot-swap `tick()`.
+  - `api.sleep(ms)` / `api.log(msg)` / `api.elapsed_s` / `api.remaining_s` / `api.escalate("reason")` / `api.done("summary")`.
+
+### General Principles
+1. **Read the full task carefully** and satisfy every stated requirement and constraint before calling `finish`.
+2. **Minimize LLM round-trips during live execution:** batch immediate UI actions, use verified form/dropdown helpers (`fill_form`, `choose`, `fill_verify`, `edit_inline_cell`), and run continuous polling or visual control loops inside `deploy_reflex` or `deploy_cortex`.
+3. **Never rewrite preloaded prelude functions:** if pre-flight already loaded helper functions in scope, call them concisely with observed parameters.
+4. **Verify state and assumptions empirically:** re-check DOM after critical actions, dismiss blocking dialogs before interacting with controls behind them, and on visual/canvas tasks use `probe_action`, `dream_surprise`, or `debug_frame` early if observed outcomes diverge from expectations rather than running blindly.
+5. **Inspect all live updates:** when monitoring a dynamic DOM feed, inspect `diff["new_lines"]`, `diff["new_alerts"]`, and `diff["new_elements"]` together, using `api.jev.classify_event` or `api.jev.noul` to filter non-matching updates cleanly in-loop without unnecessary escalations.
 """
 
 
@@ -2225,6 +2155,9 @@ class LiveAgent:
         max_turns: int = 35,
         max_seconds: float = 310.0,
         log_file: Path | None = None,
+        rehearse: bool = False,
+        rehearse_worlds: int = 2,
+        rehearse_rounds: int = 2,
     ) -> None:
         self.browser = browser
         self.client = client
@@ -2235,6 +2168,9 @@ class LiveAgent:
         self.max_turns = max_turns
         self.max_seconds = max_seconds
         self.log_file = Path(log_file) if log_file else None
+        self.rehearse = bool(rehearse)
+        self.rehearse_worlds = max(1, int(rehearse_worlds))
+        self.rehearse_rounds = max(1, int(rehearse_rounds))
         self.stop_event = threading.Event()
         self.judge_cache: dict[str, str] = {}
         self._claude_main: ClaudeStreamSession | None = None
@@ -2431,11 +2367,17 @@ class LiveAgent:
             effort="low",
             shared_stats=self.client,
         )
-        # Pre-warm Jev 1.16 TLS keep-alive connection in background while clock=0.0s so live calls run in ~65ms!
+        # Pre-warm Jev 1.16 TLS keep-alive AND fast-spine CLI subprocess in background while clock=0.0s!
         if self.jev.available:
             threading.Thread(
                 target=lambda: self.jev.noul("ready", "Is this text non-empty?", timeout_s=4.0),
                 name="tp-jev-warm",
+                daemon=True,
+            ).start()
+        if self._claude_spine is not None and not self._claude_spine._relay_url:
+            threading.Thread(
+                target=lambda: self._claude_spine._start(),
+                name="tp-spine-warm",
                 daemon=True,
             ).start()
         is_tide = hasattr(self.browser, "fetch_sheet") and hasattr(self.browser, "start_eye")
@@ -2520,14 +2462,17 @@ class LiveAgent:
             )
             try:
                 pf_raw = self._claude_main.ask(
-                    "PRE-FLIGHT (Tide clock has NOT started yet — 0.0s spent!). "
-                    "Read the task carefully and return ONE JSON object: "
-                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
-                    "RULES FOR `prelude_code` (100% GENERAL ENGINEERING CRAFT):\n"
-                    "- For ANY real-time visual/canvas/simulation task, write **`def calibrate(frame): -> dict`** (reads live Frame-0 geometry/colors/grid via `np` / `VisionKit` in <5ms, returns a `cfg` dict or `None` if unsure) right next to **`def solve(api, cfg):`**! When both `calibrate` and `solve` are defined and pass our Pre-Start synthetic smoke test, HyperCortex launches `solve(api, calibrate(frame0))` at **t=0.2s with ZERO blocking LLM call** (eliminating 10-15s of dead air)! If `calibrate(frame0)` returns `None`, Fast-Spine Motor Cortex binds `cfg` from Frame-0 SoMO immediately. Inside `solve(api, cfg)`, verify expected effects after your first 1-2 actions (or check `api.dream_surprise()`) and call `api.debug_frame(...)` + `api.escalate(...)` immediately if reality diverges instead of running blindly.\n"
-                    "- Build cleanly on our compiled Rust + PhysicsDream + Jev primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
-                    "- Universal CV/control hygiene: (a) empirically calibrate unknown action effects (rotation CW/CCW, turn rate, HUD delta) via 1 quick `api.world.probe_action` or 2-angle pixelwise-max background subtraction behind moving pointers; (b) separate bright solid objects from dim translucent shadows/ghost previews; (c) in continuous-motion grid steering, observe live heading before sending the first turn, use 1-2 cell latency lookahead, and avoid double-turn self-collisions; (d) in multi-target raycasting, prioritize guaranteed clearing clusters and high anchors over dumping unmatched shots onto the lowest center; (e) in live event watchers, self-test arm/trigger selectors at t=0.2s and use `api.jev.classify_event` so decoys NEVER escalate; (f) call `api.debug_frame(...)` before escalating on visual stalls so you see what your parser detected!\n"
-                    "- For multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"`.\n\n"
+                    "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
+                    '{"plan": "3-6 concise bullets covering requirements and constraints", '
+                    '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
+                    "Guidelines:\n"
+                    "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
+                    "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
+                    "built on general primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+                    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`) and call `api.debug_frame(...)` + `api.escalate(...)` "
+                    "if reality diverges from expectations.\n"
+                    "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"ENVIRONMENT:\n{sheet_summary}\n\nTASK:\n{task_prompt}",
                     timeout=90.0,
                 )
@@ -2536,6 +2481,22 @@ class LiveAgent:
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
+                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
+                        r_res = _rehearsal.rehearse_prelude(
+                            task_prompt,
+                            prelude_code,
+                            solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
+                            world_ask_fn=lambda p: self._claude_fast.ask(p, timeout=60.0),  # type: ignore[union-attr]
+                            extract_json_fn=_extract_json_object,
+                            validate_ast_fn=validate_reflex_ast,
+                            safe_builtins_fn=_make_safe_builtins,
+                            vision_kit=VisionKit,
+                            n_worlds=self.rehearse_worlds,
+                            max_rounds=self.rehearse_rounds,
+                        )
+                        if r_res.best_code and r_res.best_code != prelude_code:
+                            prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
+                        self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "tide": True})
                     self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok, "tide": True})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -2561,14 +2522,17 @@ class LiveAgent:
             # call so Turn 1 only passes live coords/UIDs/colors in 2-4 seconds!
             try:
                 pf_raw = self._claude_main.ask(
-                    "PRE-FLIGHT (the task clock has NOT started yet — 0.0s spent!). "
-                    "Read the task carefully and return ONE JSON object: "
-                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
-                    "RULES FOR `prelude_code` (100% GENERAL ENGINEERING CRAFT):\n"
-                    "- For ANY real-time visual/canvas/simulation task, write **`def calibrate(frame): -> dict`** (reads live Frame-0 geometry/colors/grid via `np` / `VisionKit` in <5ms, returns a `cfg` dict or `None` if unsure) right next to **`def solve(api, cfg):`**! When both `calibrate` and `solve` are defined and pass our Pre-Start synthetic smoke test, HyperCortex launches `solve(api, calibrate(frame0))` at **t=0.2s with ZERO blocking LLM call** (eliminating 10-15s of dead air)! If `calibrate(frame0)` returns `None`, Fast-Spine Motor Cortex binds `cfg` from Frame-0 SoMO immediately. Inside `solve(api, cfg)`, verify expected effects after your first 1-2 actions (or check `api.dream_surprise()`) and call `api.debug_frame(...)` + `api.escalate(...)` immediately if reality diverges instead of running blindly.\n"
-                    "- Build cleanly on our compiled Rust + PhysicsDream + Jev primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.bounce_optics`, `api.world.polyomino_drop`, `api.world.servo_to`, `api.world.actor_tool_driver`, `api.world.detect_grid`, `api.jev.locate`, `api.jev.classify_event`, `api.cv.*`, `api.debug_frame`).\n"
-                    "- Universal CV/control hygiene: (a) empirically calibrate unknown action effects (rotation CW/CCW, turn rate, HUD delta) via 1 quick `api.world.probe_action` or 2-angle pixelwise-max background subtraction behind moving pointers; (b) separate bright solid objects from dim translucent shadows/ghost previews; (c) in continuous-motion grid steering, observe live heading before sending the first turn, use 1-2 cell latency lookahead, and avoid double-turn self-collisions; (d) in multi-target raycasting, prioritize guaranteed clearing clusters and high anchors over dumping unmatched shots onto the lowest center; (e) in live event watchers, self-test arm/trigger selectors at t=0.2s and use `api.jev.classify_event` so decoys NEVER escalate; (f) call `api.debug_frame(...)` before escalating on visual stalls so you see what your parser detected! (g) On web actions like Cancel/Delete/Submit, verify positive state/counter text and NEVER index `api.find(...)[0]` unchecked.\n"
-                    "- For complex multi-page exploratory web workflows where you must see the UI first, leave `prelude_code` empty `\"\"`.\n\n"
+                    "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
+                    '{"plan": "3-6 concise bullets covering requirements and constraints", '
+                    '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
+                    "Guidelines:\n"
+                    "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
+                    "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
+                    "built on general primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+                    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`) and call `api.debug_frame(...)` + `api.escalate(...)` "
+                    "if reality diverges from expectations.\n"
+                    "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=95.0,
                 )
@@ -2577,6 +2541,22 @@ class LiveAgent:
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
+                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
+                        r_res = _rehearsal.rehearse_prelude(
+                            task_prompt,
+                            prelude_code,
+                            solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
+                            world_ask_fn=lambda p: self._claude_fast.ask(p, timeout=60.0),  # type: ignore[union-attr]
+                            extract_json_fn=_extract_json_object,
+                            validate_ast_fn=validate_reflex_ast,
+                            safe_builtins_fn=_make_safe_builtins,
+                            vision_kit=VisionKit,
+                            n_worlds=self.rehearse_worlds,
+                            max_rounds=self.rehearse_rounds,
+                        )
+                        if r_res.best_code and r_res.best_code != prelude_code:
+                            prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
+                        self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s})
                     self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -2760,10 +2740,8 @@ class LiveAgent:
 
             # Dual-Brain Parallel Hemispheres:
             # 1) When pre-flight ALREADY compiled `prelude_code`, OR on ANY live visual/canvas task (`area_ratio >= 0.15`),
-            #    dispatch Turn 1 on the ultra-fast Sonnet 5.6 Motor Cortex (~3-5s!) so immediate protective/scoring
-            #    actions land BEFORE moving entities walk off cliffs or crash (instead of freezing 22-37s on Opus!).
-            # 2) Concurrently, fire a background Prefrontal Opus 5.6 analysis of Frame 0 while Motor Cortex's reflex
-            #    executes at 30 Hz, so Turn 2 already has Opus's full endgame plan warmed in memory with 0ms freeze!
+            #    dispatch Turn 1 on the fast spine model so real-time closed-loop control begins immediately.
+            # 2) Concurrently, fire a background primary-model analysis of Frame 0 while the reflex runs at 30 Hz.
             is_visual_canvas = bool(
                 last_seen_dom.get("canvas")
                 and last_seen_dom["canvas"].get("tag") == "canvas"
@@ -2790,12 +2768,10 @@ class LiveAgent:
                 )
             elif use_fast_spine and is_visual_canvas:
                 prompt_payload = (
-                    "MOTOR CORTEX TURN 1 (ULTRA-FAST LAUNCH — TARGET <4 SECONDS, <350 TOKENS!):\n"
-                    "The live real-time canvas/game clock is running RIGHT NOW! Do NOT write 100 lines of custom numpy/median/tracker boilerplate.\n"
-                    "Immediately emit ONE compact, clean `deploy_reflex` (or non-blocking `deploy_cortex`) using the general compiled primitives "
-                    "(`api.world.step`, `api.world.probe_action`, `api.world.plan_safe_path`, `api.world.polyomino_drop`, `api.world.bounce_optics`, "
-                    "`api.world.servo_to`, `api.world.actor_tool_driver`, `api.cv.*`, `api.jev.locate`) so real actions land within 4-7 seconds!\n"
-                    "Opus 5.6 is analyzing the full endgame concurrently while your reflex runs.\n\n"
+                    "FAST TURN 1 LAUNCH (target <4s, concise code):\n"
+                    "The live canvas is running now. Emit ONE compact `deploy_reflex` (or `deploy_cortex`) built on "
+                    "`api.world.step`, `api.dream`, `api.world.probe_action`, `api.world.servo_to`, `api.cv.*`, and `api.jev.locate` "
+                    "so closed-loop control starts immediately.\n\n"
                     + next_text
                 )
             elif turn1_spine_handoff:
@@ -3307,6 +3283,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-turns", type=int, default=24, help="Max strategist turns.")
     parser.add_argument("--usage-file", type=str, default="", help="Append per-call JSONL token/cost usage here.")
     parser.add_argument("--log", type=str, default="", help="Append structured JSONL trace here.")
+    parser.add_argument("--rehearse", action="store_true", help="Run cross-model synthetic self-play rehearsal before Start on visual/canvas tasks.")
+    parser.add_argument("--rehearse-worlds", type=int, default=2, help="Independent practice worlds for pre-Start rehearsal.")
+    parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
     args = parser.parse_args(argv)
 
     if args.stay:
@@ -3358,6 +3337,9 @@ def main(argv: list[str] | None = None) -> int:
         max_turns=args.max_turns,
         max_seconds=args.max_seconds,
         log_file=Path(args.log) if args.log else None,
+        rehearse=args.rehearse,
+        rehearse_worlds=args.rehearse_worlds,
+        rehearse_rounds=args.rehearse_rounds,
     )
 
     def _handle_sig(_sig: int, _frame: Any) -> None:

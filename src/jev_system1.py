@@ -578,23 +578,19 @@ class JevSystemOne:
         state: Any,
         target_desc: str,
         *,
-        decoy_desc: str = "a decoy, provisional/unconfirmed update, different actor, rehearsal, or near-miss that does NOT meet the exact trigger",
+        decoy_desc: str = "a near-miss or partial match that does not satisfy the exact condition",
         img: Any = None,
         target_thresh: float = 0.72,
         timeout_s: float = 5.0,
     ) -> dict[str, Any]:
-        """Contrastive 3-way event classifier (`target` vs `decoy` vs `unrelated`) in ONE ~65ms call!
-
-        Prevents false escalations on decoys/provisional lines: decoys score high on `decoy` instead
-        of landing in an ambiguous 0.45-0.55 grey zone.
-        """
+        """Contrastive 3-way event classifier (`target` vs `decoy` vs `unrelated`) in ONE ~65ms call."""
         c = self.choice(
             state,
-            "Classify whether this event satisfies the exact trigger condition, is a decoy/provisional near-miss, or is unrelated.",
+            "Classify whether this update satisfies the exact target condition, is a near-miss, or is unrelated.",
             {
                 "target": str(target_desc),
                 "decoy": str(decoy_desc),
-                "unrelated": "Ordinary background activity unrelated to the trigger condition.",
+                "unrelated": "Unrelated background content.",
             },
             img=img,
             timeout_s=timeout_s,

@@ -112,60 +112,15 @@ def test_native_world_compiler_and_vsa() -> None:
 
 
 def test_universal_native_solvers() -> None:
-    # 1. plan_safe_path: dead-end trap avoidance!
-    # 20x20 walkable grid with a narrow 3-cell dead-end pocket to the Right containing a blocked-beyond goal,
-    # and a wide open arena to the Left/Down.
+    # 1. distance_transform: 2D chamfer wall-clearance map
     g = np.ones((20, 20), dtype=np.uint8)
     g[0, :] = g[-1, :] = g[:, 0] = g[:, -1] = 0
-    # Build a 1-cell-wide sealed tunnel from (10,11) to (10,14) with mouth open at (10,10)
-    g[9, 11:16] = 0
-    g[11, 11:16] = 0
-    g[10, 15] = 0
-    # Goal is at (10,14) — deep inside a 4-cell dead-end pocket (reachable area = 4 < min_safe_area=20)!
     t0 = time.perf_counter()
-    plan = hw.plan_safe_path(g, (10, 10), (10, 14), cur_dir="Right", forbid_reverse=True, min_safe_area=20)
-    plan_ms = (time.perf_counter() - t0) * 1000.0
-    assert plan["ok"] and plan["dir"] in ("Up", "Down"), f"Should avoid 4-cell dead-end Right! got {plan}"
-    assert plan["dir_reach"]["Right"] == 4 and plan["reachable"] >= 100, f"Flood-fill mismatch: {plan}"
+    dist = hw.distance_transform(g)
+    dt_ms = (time.perf_counter() - t0) * 1000.0
+    assert dist.shape == (20, 20) and float(dist[10, 10]) >= 8.0 and float(dist[0, 0]) == 0.0, f"Bad distance_transform: {dist}"
 
-    # When goal IS in open space, should take direct A* path
-    plan2 = hw.plan_safe_path(g, (10, 10), (4, 4), cur_dir="Up", forbid_reverse=True, min_safe_area=15)
-    assert plan2["ok"] and not plan2["used_escape"] and plan2["path_len"] >= 10, f"Expected A* path: {plan2}"
-
-    # 2. bounce_optics: blocked direct line -> must find 1-bounce specular wall bank shot!
-    arena = np.zeros((300, 240), dtype=np.uint8)
-    # Matching target cluster (label=2) high-left at x=20..70, y=30..65
-    arena[30:65, 20:70] = 2
-    # Blocker cluster (label=1, wrong color) directly between cannon (120, 270) and target (45, 50)
-    arena[130:180, 10:155] = 1
-    t1 = time.perf_counter()
-    shot = hw.bounce_optics(
-        arena, ox=120.0, oy=270.0,
-        left_wall=10.0, right_wall=230.0, top_y=10.0,
-        proj_radius=10.0, want_label=2, min_deg=-75.0, max_deg=75.0, n_angles=151, max_bounces=2,
-    )
-    bounce_ms = (time.perf_counter() - t1) * 1000.0
-    assert shot["ok"] and shot["best"] is not None, f"Bounce optics failed: {shot}"
-    best = shot["best"]
-    assert best["hit_label"] == 2 and best["bounces"] == 1 and best["angle_deg"] > 15.0, (
-        f"Expected right-wall 1-bounce bank shot hitting label=2, got {best}"
-    )
-
-    # 3. polyomino_drop: 20x10 board with bottom 4 rows full EXCEPT col 9 -> vertical I-piece must pick col=9 clearing 4 rows!
-    board = np.zeros((20, 10), dtype=np.uint8)
-    board[16:20, 0:9] = 1
-    i_rots = [
-        [(0, 0), (0, 1), (0, 2), (0, 3)],  # horizontal
-        [(0, 0), (1, 0), (2, 0), (3, 0)],  # vertical
-    ]
-    t2 = time.perf_counter()
-    drop = hw.polyomino_drop(board, i_rots)
-    drop_ms = (time.perf_counter() - t2) * 1000.0
-    assert drop["ok"] and drop["best_rot"] == 1 and drop["best_col"] == 9 and drop["lines_cleared"] == 4 and drop["holes_after"] == 0, (
-        f"Expected 4-line tetris drop at rot=1 col=9, got {drop}"
-    )
-
-    # 4. detect_grid: synthetic 24x24 checkerboard grid
+    # 2. detect_grid: synthetic 24x24 checkerboard grid
     grid_img = np.zeros((288, 384, 3), dtype=np.uint8)
     for r in range(12):
         for c in range(16):
@@ -198,7 +153,7 @@ def test_universal_native_solvers() -> None:
     srv3 = w_srv2.servo_to(_SimApi(), lambda: sim["angle"], -28.0, tol=2.0, settle_ms=0, max_steps=14)
     assert srv3["ok"] and abs(sim["angle"] - (-28.0)) <= 7.2 and srv3["steps"] <= 8, f"servo_to coarse failed: {srv3}"
 
-    print(f"[PASS] universal_native_solvers: safe_path={plan_ms:.3f}ms bounce_151={bounce_ms:.2f}ms poly_drop={drop_ms:.3f}ms grid={grid_ms:.2f}ms servo_steps={srv1['steps']}/{srv2['steps']}")
+    print(f"[PASS] universal_native_solvers: dist_xform={dt_ms:.3f}ms grid={grid_ms:.2f}ms servo_steps={srv1['steps']}/{srv2['steps']}")
 
 
 # ---- 2. Live Headless Chrome Regressions + Live Canvas Autonomous Gym ----------------------------
@@ -376,7 +331,7 @@ def run(api):
         res_web = live_reflex.run_reflex_sandbox(web_script, browser, None, "none", max_seconds=10.0)
         assert res_web["status"] == "done", f"Web regression reflex failed: {res_web}"
 
-        # Regression 3: Live HTML5 <canvas> maze solved inside AST sandbox using ONLY compiled Rust `api.world.plan_safe_path`!
+        # Regression 3: Live HTML5 <canvas> maze solved inside AST sandbox using pure general `api.cv.bfs_path`!
         browser.cdp("Page.navigate", {"url": f"http://127.0.0.1:{port}/maze"})
         time.sleep(0.25)
         browser.wait_ready(timeout_s=5.0)
@@ -395,7 +350,6 @@ def run(api):
         if "CRASHED" in txt:
             api.escalate("maze_crashed:" + txt)
         img, _ = api.frame(canvas_direct=True, lossless=True)
-        # Build 16x16 walkable grid, locate cyan head and red apple via cell center pixels
         walk = np.ones((N, N), dtype=np.uint8)
         head = None
         apple = None
@@ -408,15 +362,20 @@ def run(api):
                 elif rr < 40 and gg > 200 and bb > 200:
                     head = (r, c)
                 elif rr < 40 and gg > 120 and bb > 90:
-                    walk[r, c] = 0  # snake body
+                    walk[r, c] = 0
                 elif rr > 80 and gg > 80 and bb > 80:
-                    walk[r, c] = 0  # maze wall
+                    walk[r, c] = 0
         if head and apple:
             walk[head[0], head[1]] = 1
-            plan = api.world.plan_safe_path(walk, head, apple, cur_dir=cur_dir, forbid_reverse=True, min_safe_area=12)
-            if plan["ok"] and plan["dir"] and plan["dir"] != cur_dir:
-                api.key(plan["key"], hold_ms=25)
-                cur_dir = plan["dir"]
+            path = api.cv.bfs_path(walk, head, apple)
+            if path and len(path) >= 2:
+                dr = path[1][0] - head[0]
+                dc = path[1][1] - head[1]
+                dmap = {(-1, 0): ("Up", "ArrowUp"), (1, 0): ("Down", "ArrowDown"), (0, -1): ("Left", "ArrowLeft"), (0, 1): ("Right", "ArrowRight")}
+                nd = dmap.get((dr, dc))
+                if nd and nd[0] != cur_dir:
+                    api.key(nd[1], hold_ms=25)
+                    cur_dir = nd[0]
         api.sleep(45)
     api.escalate("timeout")
 """

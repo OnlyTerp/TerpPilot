@@ -1,0 +1,183 @@
+"""Clean-Room Integrity Audit + Cross-Model Rehearsal Behavioral Regression Tests."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import live_reflex
+import rehearsal
+
+
+def test_adversarial_clean_room_audit() -> None:
+    """Assert 0 benchmark task/game names, 0 single-game solvers, and 0 leaked prompt heuristics across src/ and native/."""
+    banned = re.compile(
+        r"(?:"
+        r"quadrapassel|nibbles|pingus|frozen[_\s-]bubble|cuewright|labelcrest|nightbell|"
+        r"skyfold|rushvale|campfinch|wrenfield|hushgate|tickmoor|automod|"
+        r"aim_trainer|click_grid|neon_breakout|"
+        r"polyomino_drop|tp_polyomino_best_drop|bounce_optics|tp_bounce_optics_sweep|"
+        r"plan_safe_path|tp_plan_safe_path|actor_tool_driver|"
+        r"dellacherie|el-tetris|renotify|is_spoiler|hidden route|"
+        r"walk off cliffs|standby drifting|leave no order working|held/pending review queue|"
+        r"translucent shadows/ghost previews|double-turn self-collisions"
+        r")",
+        re.I,
+    )
+    cortex_extra = re.compile(r"(?:banner overlays.*HURRY|HURRY,\s*countdowns)", re.I)
+    scan_dirs = [ROOT / "src", ROOT / "native" / "terp_cortex_native" / "src"]
+    hits: list[str] = []
+    for sd in scan_dirs:
+        if not sd.exists():
+            continue
+        for p in sorted(sd.rglob("*")):
+            if not p.is_file() or p.suffix not in (".py", ".rs", ".toml"):
+                continue
+            txt = p.read_text(encoding="utf-8", errors="replace")
+            for m in banned.finditer(txt):
+                ln_no = txt.count("\n", 0, m.start()) + 1
+                hits.append(f"{p.relative_to(ROOT)}:{ln_no}: {m.group(0)!r}")
+            for m in cortex_extra.finditer(txt):
+                ln_no = txt.count("\n", 0, m.start()) + 1
+                hits.append(f"{p.relative_to(ROOT)}:{ln_no}: {m.group(0)!r}")
+    assert not hits, "Clean-room contamination detected:\n" + "\n".join(hits)
+
+
+def test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds() -> None:
+    """Rehearsal detects a broken calibration/control solver across 2 distinct synthetic worlds and mends it to 100%."""
+    world_dark = r"""
+class PracticeEnv:
+    def reset(self, seed):
+        self.rng = random.Random(seed)
+        self.w = 320 + (seed % 3) * 40
+        self.h = 240 + (seed % 2) * 40
+        self.hits = 0
+        self.ticks = 0
+        self._spawn()
+        return self._render()
+    def _spawn(self):
+        self.tx = self.rng.randint(30, self.w - 30)
+        self.ty = self.rng.randint(30, self.h - 30)
+    def _render(self):
+        fr = np.full((self.h, self.w, 3), 18, dtype=np.uint8)
+        y0, y1 = max(0, self.ty - 12), min(self.h, self.ty + 12)
+        x0, x1 = max(0, self.tx - 12), min(self.w, self.tx + 12)
+        fr[y0:y1, x0:x1] = [245, 50, 50]
+        return fr
+    def step(self, action):
+        self.ticks += 1
+        if action.get("type") == "click":
+            dx = float(action["x"]) - self.tx
+            dy = float(action["y"]) - self.ty
+            if math.hypot(dx, dy) <= 16.0:
+                self.hits += 1
+                if self.hits >= 3:
+                    return self._render(), True, True, "won"
+                self._spawn()
+        done = self.ticks >= 40
+        return self._render(), done, False, f"hits={self.hits}"
+"""
+    world_light = r"""
+class PracticeEnv:
+    def reset(self, seed):
+        self.rng = random.Random(seed + 77)
+        self.w = 400 + (seed % 2) * 60
+        self.h = 300
+        self.hits = 0
+        self.ticks = 0
+        self._spawn()
+        return self._render()
+    def _spawn(self):
+        self.tx = self.rng.randint(40, self.w - 40)
+        self.ty = self.rng.randint(40, self.h - 40)
+    def _render(self):
+        fr = np.full((self.h, self.w, 3), 235, dtype=np.uint8)
+        y0, y1 = max(0, self.ty - 10), min(self.h, self.ty + 10)
+        x0, x1 = max(0, self.tx - 10), min(self.w, self.tx + 10)
+        fr[y0:y1, x0:x1] = [220, 35, 35]
+        return fr
+    def step(self, action):
+        self.ticks += 1
+        if action.get("type") == "click":
+            dx = float(action["x"]) - self.tx
+            dy = float(action["y"]) - self.ty
+            if math.hypot(dx, dy) <= 15.0:
+                self.hits += 1
+                if self.hits >= 3:
+                    return self._render(), True, True, "won"
+                self._spawn()
+        done = self.ticks >= 40
+        return self._render(), done, False, f"hits={self.hits}"
+"""
+    # Initial buggy prelude assumes dark background (clicks wrong spot on light world and clicks hardcoded center)
+    buggy_prelude = r"""
+def calibrate(frame):
+    return {"cx": frame.shape[1] // 2, "cy": frame.shape[0] // 2}
+
+def solve(api, cfg):
+    for _ in range(5):
+        img, meta = api.frame()
+        api.click_canvas(cfg["cx"], cfg["cy"], meta)
+"""
+    # Mended general prelude uses contrast against frame median background (works on BOTH dark & light themes!)
+    fixed_prelude = r"""
+def calibrate(frame):
+    bg = np.median(frame[::4, ::4].reshape(-1, 3), axis=0)
+    return {"bg": [int(bg[0]), int(bg[1]), int(bg[2])]}
+
+def solve(api, cfg):
+    bg = np.array(cfg["bg"], dtype=np.int16).reshape(1, 1, 3)
+    for _ in range(12):
+        img, meta = api.frame()
+        diff = np.max(np.abs(img.astype(np.int16) - bg), axis=2) > 40
+        blobs = api.cv.blobs(diff, min_area=50)
+        if blobs:
+            api.click_canvas(blobs[0]["cx"], blobs[0]["cy"], meta)
+        else:
+            api.sleep(35)
+"""
+    w_calls = [0]
+
+    def _world_ask(_prompt: str) -> str:
+        idx = w_calls[0]
+        w_calls[0] += 1
+        return json.dumps({"env_code": world_dark if idx == 0 else world_light})
+
+    m_calls = [0]
+
+    def _solver_ask(prompt: str) -> str:
+        m_calls[0] += 1
+        assert "hits=" in prompt or "REHEARSAL RESULTS" in prompt
+        return json.dumps({"prelude_code": fixed_prelude})
+
+    res = rehearsal.rehearse_prelude(
+        "Click 3 red squares on the canvas as fast as possible.",
+        buggy_prelude,
+        solver_ask_fn=_solver_ask,
+        world_ask_fn=_world_ask,
+        extract_json_fn=live_reflex._extract_json_object,
+        validate_ast_fn=live_reflex.validate_reflex_ast,
+        safe_builtins_fn=live_reflex._make_safe_builtins,
+        vision_kit=live_reflex.VisionKit,
+        n_worlds=2,
+        seeds_per_world=3,
+        max_rounds=2,
+        max_steps=60,
+    )
+    assert res.worlds_built == 2
+    assert res.history[0]["wins"] < res.total_episodes, f"Buggy solver should fail initially: {res.history}"
+    assert res.best_wins == res.total_episodes == 6, f"Mended solver must win 6/6 across dark+light worlds: {res}"
+    assert m_calls[0] == 1, f"Should stop immediately after winning 100%, got {m_calls[0]} mend calls"
+
+
+if __name__ == "__main__":
+    test_adversarial_clean_room_audit()
+    print("[PASS] test_adversarial_clean_room_audit (0 banned task names, solvers, or prompt hints across src/ & native/)")
+    test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds()
+    print("[PASS] test_cross_model_rehearsal_fixes_buggy_solver_across_two_diverse_worlds (0/6 -> 6/6 across dark+light worlds)")
+    print("ALL CLEAN-ROOM & REHEARSAL TESTS PASSED")
