@@ -107,6 +107,18 @@ class Desktop054ParityTest {
         assertEquals(1, asked.size)
     }
 
+    @Test fun failedPasteBlocksSubsequentOutwardAction() = runBlocking {
+        val phone = FakePhone(listOf(Row(1, Kind.FIELD, "Message")), "Mail", "example.mail")
+        val brain = ScriptedBrain(
+            """{"do":"paste","id":99}""",
+            """{"do":"message","to":"+12025550111","text":"hi"}"""
+        )
+        val result = Pilot(phone, phone, { brain }, { null }, { true }).run("Paste the note and message Sam")
+        assertEquals(Status.FAIL, result.status)
+        assertEquals(Line.Key.LEFT_AFTER_FAILURE.english, result.english)
+        assertTrue(phone.served.isEmpty())
+    }
+
     @Test fun unaskedTimerCancelFromPlannerIsBlockedButExplicitOrCorrectionAllowed() = runBlocking {
         val phone = FakePhone()
         val pilot = Pilot(phone, phone, {
