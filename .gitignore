@@ -1,3 +1,6 @@
+src/terp_cortex_native.dll
+src/libterp_cortex_native.so
+src/libterp_cortex_native.dylib
 __pycache__/
 *.pyc
 data/
