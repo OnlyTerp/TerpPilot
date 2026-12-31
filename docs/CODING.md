@@ -65,6 +65,8 @@ One card shows the new folder under **Projects**, who writes, what that one gets
 Then say what should be different: “Bigger buttons”, “Keep it after a reload”, “No, the old colour.” Changes go in right away and are tried again, together with the earlier checks. “Undo that” takes the last one back. When you ask “Why does it not work?”, you hear the cause first, and nothing is changed before your yes. “Open my habit tracker” starts it again another day, at the same address, so your browser still has what you put in.
 
 - It is a plain page: `index.html`, `style.css` and `app.js`, without packages and without the internet. What you put in stays in your browser on this PC.
+- To use your own CSV, name it and its folder. Check the exact file on the card before you agree: the app gets a copy and the writer and your brain can see it. Asking for CSV export doesn't select a file.
+- It tries edits on a copy. If you change a file while it works, it won't write over your change. Undo also checks the files first.
 - An app that works with your files, or a bot to try out, also has a small server that only this PC can reach. Its code may not start programs, use the network or delete files, and it is tried on a copy with sample files first.
 - Every version is kept with Git in that folder, if Git is on your PC.
 - It publishes nothing. Accounts, payments, real bots on Discord and apps for several people at once are not part of this.

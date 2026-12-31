@@ -33,7 +33,7 @@ answer: he only asks, and what he is told answers it, wholly and truly. Name the
 overruled: only for earlier words that he replaced or took back later.
 open: missing, half done, other than he says, or new code that nothing in the program ever reaches. What was there before and was changed in its place is reached as it was before, also when you see no caller.
 unsure: it cannot be seen in the files at all, such as what a service elsewhere does. Not for what the line and its test show, and not for what stands in a file that you could read: look there first.
-Words that ask for nothing, such as a greeting, a reason or how it is today: <aside>those words, copied</aside>. Each of his sentences is in a part or in an aside, none is passed over.
+Words that ask for nothing, such as a greeting, a reason or how it is today: <aside>those words, copied</aside>. Every word of his that says something is in a part or in an aside. Take the whole stretch: "an app that tracks loans, with a timer" is not proven by "an app".
 Something was changed that he did not ask for, that had to stay, or that takes his own unfinished lines away, or a test was made weaker: <wrong>one short line with the file</wrong>. Tests and documents that belong to his order are not wrong, and taste is none of your business.
 Be strict. Go through the code with a real example of what he wants and with the edges that he names, step by step, before you write change. When his later words change the earlier ones, the files have to fit the later ones, and the tests as well.
 '''
@@ -43,17 +43,22 @@ NUMBERS = {w: str(n) for n, w in enumerate('zero one two three four five six sev
 FILLER = set('''a an the this that these those it its i me my mine we us our you your he she they them their his her is are was were be been being am do does did done have has had having will would can could should shall may might must
  to of in on at by for from with as if so and or but then than when while where which who what how why there here not no yes yeah oh okay ok hey hi well um uh hmm hm actually wait also just only even still too very really please thanks thank want wants need needs like
  make makes made let lets get gets got go goes going thing things stuff kind sort some any all every each other another one ones more most much many way right now up down out over into about after before because since time bit little lot sure maybe think know
- project code repo app something anything everything nothing somebody people person guys instead same new old again already back it's i'm don't doesn't isn't can't i'd i've that's there's let's'''.split())
+ project code repo app something anything everything nothing eh mm ah tho though anyway somebody people person guys instead same new old again already back it's i'm don't doesn't isn't can't i'd i've that's there's let's'''.split())
 ORDERS = re.compile(r"(?i)^(?:(?:also|please|can|could|you|then|to|i|want|need|we|let|us|just|maybe|and|but|now|only|instead) )*(?:add|make|give|put|build|implement|write|create|change|rename|replace|split|clean|refactor|rewrite|speed|update|upgrade|bump|switch|convert|undo|revert|take|remove|get|drop|finish|commit|sort|turn|stop|prevent|handle|support|use|translate|show|let|move|extract|fix|round|double|halve|cap|raise|lower|set|keep|leave|print|return|greet|sell|buy|pick|skip|hide|count|check|allow|refuse|reject)\b|\b(?:should|must|shall|has to|have to|needs? to|want|instead of)\b")
+QUALIFIER = re.compile(r'(?i)(?:and |but |also )?(?:with|without|plus|including|using)\b')         # never said for nothing
 SPEED = re.compile(r'(?i)\b(?:slow\w*|speed\w*|quick\w*|fast\w*|takes? (?:ages|forever|too long))\b')
 
 
+def spoken(text):
+    return re.findall(r"[^\W_]+(?:['’][^\W_]+)?", text.casefold())
+
+
 def tokens(text):
-    return [NUMBERS.get(w, w) for w in re.findall(r"[a-z0-9]+(?:['’][a-z]+)?", text.casefold().replace('_', ' '))]
+    return [NUMBERS.get(w, w) for w in spoken(text)]
 
 
 def content(text):
-    return {w for w in tokens(text) if w not in FILLER and (len(w) > 2 or w.isdigit())}
+    return {w for w in tokens(text) if w not in FILLER and (len(w) > 1 or w.isdigit())}
 
 
 def rows(text):
@@ -215,16 +220,17 @@ class Evidence:
             for says, aside in spans:
                 want = tokens(says)
                 for at in range(len(all_) - len(want) + 1) if want else ():
-                    if all_[at:at + len(want)] == want and not (aside and n and not self.small(text, says)):
+                    if all_[at:at + len(want)] == want and not (aside and (n and not self.small(text, says) or QUALIFIER.match(says.strip()))):
                         marked[at:at + len(want)] = [True] * len(want)
-            at = 0
-            for clause in re.split(r'(?<=[.!?;:,\n])\s+|\s+(?=(?:and|but|then|except|unless|without|instead)\b)', text):
-                size = len(tokens(clause))
-                words = [(w, marked[at + i]) for i, w in enumerate(all_[at:at + size]) if w in content(clause) - self.own]
-                at += size
-                open_ = [w for w, seen in words if not seen]
-                if open_ and len(open_) * 2 > len(words) and (len(open_) > 1 or n and len(words) == 1):
-                    out.append(clause.strip())
+            told = {w.rstrip('s') for w, seen in zip(all_, marked) if seen}
+            run = []                            # words side by side that nobody spoke of. One that says something is enough: "with CSV export" is a wish
+            for w, seen in [*zip(spoken(text), marked), ('', True)]:
+                if not seen:
+                    run.append(w)
+                    continue
+                if {x for x in content(' '.join(run)) - self.own if x.rstrip('s') not in told}:
+                    out.append(' '.join(run))
+                run = []
         return out
 
     @staticmethod

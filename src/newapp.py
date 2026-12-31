@@ -47,7 +47,7 @@ MAKE = (r"(?:make|build|create|code|write|program|develop|design|whip up|knock u
 KIND = r"(?:tracker|log|planner|diary|counter|timer|splitter|calculator|quiz|trainer|organi[sz]er|picker|generator|maker|chat|game|list|box|card|cards)"
 SURE = (r"(?:web|phone|mobile|browser|desktop|little|small|simple|tiny)? ?apps?\b(?! (?:store|icon|idea|bar|window|settings?))|web ?apps?|web ?sites?|web ?pages?|landing pages?|home ?pages?|one[- ]pager|(?:browser|web|arcade|puzzle|clicker|memory|word|card|typing|platform)[- ]?games?"
         rf"|(?:discord|telegram|slack|chat)[- ]?(?:style |like )?bots?|chat ?bots?|(?:habit|expense|budget|workout|water|mood|sleep|calorie|plant|reading|chore|book|period|medication|savings) ?(?:tracker|log|planner|diary|counter)s?|(?:\w+ )?{KIND} things?|flash ?cards?(?: app| tool| trainer)?|invoice (?:maker|generator|builder|tool|creator)|pomodoro(?: timer)?")
-MAYBE = r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?|thing (?:that|to|where|which|for|i can)|something (?:\w+ )?(?:that|where|which|i can)"
+MAYBE = r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|(?:\w+ )?(?:practice|puzzle|typing|language|memory|maths?|vocabulary|spelling|music|ear|tactics?) trainers?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?|thing (?:that|to|where|which|for|i can)|something (?:\w+ )?(?:that|where|which|i can)"
 A = r"(?:an?|my own|my|our|some|another|one|the)?"
 WISH = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>{A}) ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<sure>{SURE})(?=\W|$)")
 PERHAPS = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>an?|my own|some|another)? ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<what>{MAYBE})(?=\W|$)(?P<rest>.*)")
@@ -225,7 +225,7 @@ def about_it(host, goal, window, talk=()):
 
 
 # ---- files -------------------------------------------------------------------------------------------------
-def listed(folder):
+def listed(folder, saved=None):
     """{name: text} of what the app is made of. Not its data, and nothing through a link."""
     out = {}
     for at, folders, files in os.walk(folder):
@@ -236,7 +236,10 @@ def listed(folder):
             if (path.suffix.lower() in KINDS and not name.startswith('.') and not playtest.SECRET.search(rel) and projectrun.local(path)
                     and path.stat().st_size <= 2 * MOST and rel not in ('data.js', TEMPLATE, HELP)):
                 try:
-                    out[rel] = path.read_text('utf-8').replace('\r\n', '\n')
+                    raw = path.read_bytes()
+                    out[rel] = raw.decode('utf-8').replace('\r\n', '\n')
+                    if saved is not None:
+                        saved[rel] = raw
                 except (OSError, UnicodeDecodeError):
                     continue
             if len(out) >= 40:
@@ -255,17 +258,38 @@ def projectrun_reserved(parts):
     return any(RESERVED.fullmatch(p.split('.')[0].lower()) or p.endswith('.') for p in parts)
 
 
-def write(folder, files):
-    """Saves these texts, each whole or not at all."""
+def inside(folder, name):
+    path = folder / name
+    for up in reversed(path.relative_to(folder).parents):
+        if os.path.lexists(folder / up) and not projectrun.local(folder / up):
+            raise Trouble(f'{name} leads out of the project, so I left it.')
+    if os.path.lexists(path) and not projectrun.local(path):
+        raise Trouble(f'{name} is a link, so I left it.')
+    return path
+
+
+def verify(folder, expected, names):
+    """Use the original bytes, not the text with line endings changed. An unlisted file isn't ours."""
+    for name in names:
+        path = inside(folder, name)
+        if (os.path.lexists(path) if expected.get(name) is None else pc.bytes_of(path) != expected[name]):
+            raise Trouble(f'{name} changed while I was working, so I left it.')
+
+
+def write(folder, files, expected=None):
+    """In his folder: check all names before writing any, then again just before each replacement."""
+    if expected is not None:
+        verify(folder, expected, expected.keys() | files.keys())
     for name, text in files.items():
-        path = folder / name
-        for up in reversed(path.relative_to(folder).parents):
-            if os.path.lexists(folder / up) and not projectrun.local(folder / up):
-                raise Trouble(f'{name} leads out of the project, so I left it.')
-        if os.path.lexists(path) and not projectrun.local(path):
-            raise Trouble(f'{name} is a link, so I left it.')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        pc.keep(path, text.encode('utf-8'))
+        path = inside(folder, name)
+        if text is None:
+            verify(folder, expected, (name,))
+            path.unlink()
+        else:
+            if os.path.lexists(path.with_name(path.name + '.new')):
+                raise Trouble(f'{name}.new is already there, so I left it.')
+            check = (lambda: verify(folder, expected, (name,))) if expected is not None else None
+            pc.keep(path, text.encode('utf-8') if isinstance(text, str) else text, before_replace=check)
 
 
 class Versions:
@@ -651,6 +675,7 @@ class Job:
         self.idle = False         # the agent answered and had written nothing
         self.was = self.then = None             # the controls and the looks before a change
         self.original, self.previous, self.first = {}, {}, None
+        self.saved, self.folder = {}, None
         self.loop = getattr(actor.host, 'addons', {}).get('playtest')
 
     # ---- his side ----
@@ -699,6 +724,27 @@ class Job:
         return reply
 
     # ---- what was written ----
+    def draft(self):
+        """The writer, including an agent with file access, works on a copy. Only the finished changes go into his folder."""
+        root = self.app.folder
+        self.original = listed(root, self.saved)
+        for name in (ABOUT, TEMPLATE, HELP, 'data.js', CHECKS, OWN + '/checks.txt'):
+            self.saved[name] = pc.bytes_of(inside(root, name))
+        self.folder = Path(tempfile.mkdtemp(prefix='TerpPilot-draft-'))
+        write(self.folder, {k: v for k, v in self.saved.items() if v is not None})
+        self.files = dict(self.original)
+
+    def publish(self, goal):
+        changed = {k: v.encode('utf-8') for k, v in self.files.items() if self.original.get(k) != v}
+        changed[CHECKS] = script(self.checks).encode('utf-8')
+        if self.saved[ABOUT] is None:
+            changed[ABOUT] = json.dumps(self.app.about, indent=1, ensure_ascii=False).encode('utf-8')
+            if self.kind == 'local':
+                changed.update({TEMPLATE: (SERVER % self.app.about['port']).encode(), HELP: HELPERS.encode()})
+        write(self.app.folder, changed, self.saved)
+        self.versions.save(goal)
+        return changed
+
     def take(self, reply, mends=False):
         """Puts an answer into self.files and self.checks. Gives what is wrong with it."""
         wrong, files = [], dict(self.files)
@@ -762,38 +808,35 @@ class Job:
                 out.append(f'{name} has something in it that looks like a key or a password; take it out')
             if name.endswith(('.css', '.js', '.html')) and re.search(r'''(?i)@import|url\(\s*["']?(?:https?:)?//|\b(?:fetch|import)\(\s*["'`]https?:''', text):
                 out.append(f'{name} loads something from the internet, and it has to work without')
-        if self.kind == 'local' and 'tool.py' not in self.files and '/api/' not in ''.join(self.files.values()) and self.app:
+        if self.kind == 'local' and self.app and self.saved[ABOUT] is None and 'tool.py' not in self.files and '/api/' not in ''.join(self.files.values()):
             self.app.about['kind'] = 'page'                 # it was planned with a server, and the page does it alone
-            write(self.app.folder, {ABOUT: json.dumps(self.app.about, indent=1, ensure_ascii=False)})
-            for name in (TEMPLATE, HELP):
-                (self.app.folder / name).unlink(missing_ok=True)
         if self.kind == 'local':
             out += python_slips(self.files['tool.py']) if 'tool.py' in self.files else ['tool.py is missing']
         return out
 
-    def save(self, title):
-        folder = self.app.folder
-        before = listed(folder)
-        write(folder, {n: t for n, t in self.files.items() if before.get(n) != t})
-        write(folder, {CHECKS: script(self.checks)})
-        return self.versions.save(title)
+    def save(self):
+        before = listed(self.folder)
+        for name in before.keys() - self.files.keys():
+            inside(self.folder, name).unlink()
+        write(self.folder, {n: t for n, t in self.files.items() if before.get(n) != t})
+        write(self.folder, {CHECKS: script(self.checks)})
+        verify(self.folder, self.saved, ('data.js',))
 
     # ---- the look ----
     def look(self, crawl=True, *, prior=None):
         """Uses the app as it lies in the folder. A local tool, or a replay of new checks on the earlier version, runs on a copy."""
-        folder, scratch = self.app.folder, None
+        folder, scratch = self.folder, None
         checks = checks_of(script(self.checks if prior is None else prior))
         try:
             if self.kind == 'local' or prior is not None:
                 scratch = tempfile.mkdtemp(prefix='TerpPilot-try-')
                 folder = Path(scratch) / 'app'
                 if prior is None:
-                    shutil.copytree(self.app.folder, folder, ignore=shutil.ignore_patterns('.git', 'data', 'sample', '__pycache__'))
+                    shutil.copytree(self.folder, folder, ignore=shutil.ignore_patterns('.git', 'data', 'sample', '__pycache__'))
                 else:
                     write(folder, self.original)
-                    table = self.app.folder / 'data.js'
-                    if table.is_file() and projectrun.local(table):
-                        shutil.copyfile(table, folder / 'data.js')
+                    if self.saved['data.js'] is not None:
+                        write(folder, {'data.js': self.saved['data.js']})
                 if self.kind == 'local':
                     write(folder, {TEMPLATE: SERVER % self.app.about['port'], HELP: HELPERS})
             preview = projectrun.Preview(started(folder, self.kind), alone=True)
@@ -856,31 +899,37 @@ def port_for(folder):
 
 
 # ---- his tables -----------------------------------------------------------------------------------------------
-CSV = re.compile(r'(?i)\bcsv\b')
-
-
 def tables(goal):
-    """The CSV files that he can mean, the likeliest first."""
+    """Only a named input. A request to support CSV or to write one never selects a file on his disk."""
     import workers
-    if not CSV.search(goal):
-        return [], False
-    low, found = goal.casefold(), {}
-    for name in ('Downloads', 'Documents', 'Desktop'):
+    if not re.search(r'(?i)\.csv\b', goal):
+        return []
+    places = ('Downloads', 'Documents', 'Desktop')
+    named = [name for name in places if re.search(rf'(?i)\b{name}\b', goal.split('\nHe answered: ')[-1])]
+    found = []
+    for name in named or places:
         try:
             for f in workers.place(name).iterdir():
-                if f.suffix.lower() == '.csv' and projectrun.local(f) and f.is_file() and f.stat().st_size <= 3_000_000 and not playtest.SECRET.search(f.name) and not privacy.names.hides(title=f.name):
-                    hit = 100 * (f.name.casefold() in low) + sum(1 for w in re.findall(r'[^\W\d_]{3,}', f.stem.casefold()) if re.search(rf'\b{re.escape(w)}', low))
-                    found[f] = hit, f.stat().st_mtime
+                if f.suffix.lower() != '.csv' or not re.search(rf'(?i)(?<![\w.-]){re.escape(f.name)}\b', goal):
+                    continue
+                if not re.search(rf'(?i)\b(?:from|using|reads?|loads?|imports?|opens?|shows?|sorts?|plots?|displays?|analy[sz]es?|charts?|summari[sz]es?)\s+(?:(?:my|the|our|file|table|data|in|called)\s+)*["“\']?{re.escape(f.name)}\b', goal):
+                    continue
+                if projectrun.local(f) and f.is_file() and f.stat().st_size <= 3_000_000 and not playtest.SECRET.search(f.name) and not privacy.names.hides(title=f.name):
+                    found.append(f)
         except (OSError, Trouble):
             continue
-    rows = sorted(found, key=found.get, reverse=True)
-    sure = len(rows) == 1 or len(rows) > 1 and found[rows[0]][0] > found[rows[1]][0]
-    return rows, sure
+    return found
 
 
-def table(path):
-    """(whole text, what the writer is told of it)."""
-    raw = path.read_bytes()
+def table(path, was):
+    """(whole text, what the writer is told of it). Only open the named file after the card."""
+    if not projectrun.local(path):
+        raise Trouble('The table changed, so I left it alone.')
+    with path.open('rb') as stream:
+        now = os.fstat(stream.fileno())
+        if not os.path.samestat(was, now) or (was.st_size, was.st_mtime_ns) != (now.st_size, now.st_mtime_ns):
+            raise Trouble('The table changed, so I left it alone.')
+        raw = stream.read(was.st_size)
     try:
         text = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
@@ -906,17 +955,14 @@ class Asks(Exception):
 
 def plan(job, answered):
     """What will be built, before he is asked for his yes."""
-    rows, sure = tables(job.wish)
-    source = rows[0] if rows and sure else None
-    if rows and not sure:
+    rows = tables(job.wish)
+    if len(rows) > 1:
         if answered:
-            source = rows[0]
-        else:
-            some = [f.name for f in rows[:3]]
-            raise Asks(f"Which table should it show: {', '.join(some[:-1])} or {some[-1]}?")
-    told = table(source) if source else None
-    more = f'\nHis table, which lies in the app as it is:\n{told[1]}\n' if told else ''
-    reply = job.ask(f'{PLAN}{more}\nHis wish: {job.wish}', owner=job.planner)
+            raise Trouble('I could not tell which table to use. Name the file and its folder.')
+        raise Asks('Which table should it show: ' + ' or '.join(f'{f.name} in {f.parent.name}' for f in rows[:3]) + '?')
+    source = rows[0] if rows else None
+    identity = source.stat() if source else None
+    reply = job.ask(f'{PLAN}\nHis wish: {job.wish}', owner=job.planner)
     try:
         got = json.loads(re.search(r'\{.*\}', reply, re.S)[0])
         if not isinstance(got, dict):
@@ -925,7 +971,7 @@ def plan(job, answered):
         got = {}
     text = lambda k, most: ' '.join(str(got.get(k) or '').split())[:most]
     out = dict(name=text('name', 40), kind='local' if got.get('kind') == 'local' and not source else 'page', idea=text('idea', 400), layout=text('layout', 400), sample=text('sample', 300),
-               type=got.get('type') if got.get('type') in STACKS else 'plain', must=[' '.join(str(x).split())[:160] for x in got.get('must') or () if str(x).strip()][:8] if isinstance(got.get('must'), list) else [], source=source, table=told, **colours(got, job.wish))
+               type=got.get('type') if got.get('type') in STACKS else 'plain', must=[' '.join(str(x).split())[:160] for x in got.get('must') or () if str(x).strip()][:8] if isinstance(got.get('must'), list) else [], source=source, identity=identity, table=None, **colours(got, job.wish))
     out['name'] = re.sub(r'[^\w &\'’.-]', '', out['name']).strip(' .-') or 'My App'
     if not answered and not source and (question := text('ask', 200)).endswith('?'):
         raise Asks(question)
@@ -954,7 +1000,7 @@ Cope with empty and broken cells and count them in a quiet line. Offer a button 
 def agent_text(job, body):
     """The same order for a coding agent, which writes the files itself."""
     names = 'index.html, style.css, app.js' + (' and tool.py' if job.kind == 'local' else '')
-    return (f'{body}\n\nWork only in this folder: {job.app.folder}\nWrite the files there yourself ({names}). Do not install anything, do not commit, push, publish or start anything: I run it, look at it in a browser and come back with what I see.\n'
+    return (f'{body}\n\nWork only in this folder: {job.folder}\nWrite the files there yourself ({names}). Do not install anything, do not commit, push, publish or start anything: I run it, look at it in a browser and come back with what I see.\n'
             f'Write the checks into {CHECKS}, two to four of them, the main one first. Each begins with its name in square brackets on a line of its own, then one step per line:\n[add a habit]\n{apptour.STEPS}\n'
             'Each check starts with an empty memory. Texts in a check stand exactly as they do in the page. Leave out what cannot be known beforehand.\n'
             'End with one short plain sentence for somebody who cannot program: what is there or different now, and what you left out or invented. No file names, nothing about code.\n')
@@ -977,7 +1023,7 @@ def agent_for(job, goal):
 
 def hand_over(job, text, wish_, mends=False):
     """Lets the agent work in the folder. The words come back, the files are read from the disk."""
-    loop, folder = job.loop, job.app.folder
+    loop, folder = job.loop, job.folder
     own = loop.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
     own.mkdir(parents=True)
     work = playtest.Job(own, playtest.Place(str(folder)), wish_)
@@ -1012,6 +1058,10 @@ def hand_over(job, text, wish_, mends=False):
     if slip:
         raise slip[0] if isinstance(slip[0], Trouble) else Trouble(f'{work.called} broke off')
     job.files = listed(folder)
+    if job.original.keys() - job.files.keys():
+        raise Trouble('The writer removed an existing file, so I left the app alone.')
+    if any(not fits(name) or name.endswith('.py') and job.kind == 'page' for name in job.files.keys() - before.keys()):
+        raise Trouble('The writer added a file that does not belong to the app.')
     try:
         text = (folder / CHECKS).read_text('utf-8') if projectrun.local(folder / CHECKS) else ''
     except OSError:
@@ -1071,7 +1121,8 @@ def proven(job):
     was = {**before, CHECKS: script(job.previous)}
     now = {**after, CHECKS: script(job.checks)}
     names = {n: 'new' if n not in was else 'gone' if n not in now else 'changed' for n in was.keys() | now.keys() if was.get(n) != now.get(n)}
-    evidence = wholeproof.Evidence(job.app.folder, wholeproof.his(job.goal, job.added), names, was.get, now.get, before=job.first, after=tour, tested=True, told=job.said)
+    told = sentence(job.cause) if job.cause else sentence(heard(job.said, 260))
+    evidence = wholeproof.Evidence(job.folder, wholeproof.his(job.goal, job.added), names, was.get, now.get, before=job.first, after=tour, tested=True, told=told)
     facts = [f'=== In the browser, at 1280, 768 and 360 pixels. The checks in {CHECKS} all passed. ===',
              tour.words, json.dumps(tour.traits, ensure_ascii=False), f'=== {CHECKS} ===', now[CHECKS]]
     if job.first:
@@ -1094,7 +1145,7 @@ def proven(job):
 
     owner = object()
     try:
-        missing, untested, unsure = wholeproof.judge(lambda text: job.ask(text, picture, owner), look, evidence, privacy.sure('\n'.join(facts)), job.said)
+        missing, untested, unsure = wholeproof.judge(lambda text: job.ask(text, picture, owner), look, evidence, privacy.sure('\n'.join(facts)), told)
     except pc.Declined:
         raise
     except Trouble:
@@ -1112,7 +1163,7 @@ def mend(job, faults, rounds=3, change='', before=None):
     title = job.added[-1] if job.added else job.goal
     for n in range(rounds + 1):
         if not wrong:
-            job.save(title if n == 0 else 'Mend what the look found')
+            job.save()
             seen = job.look()
             if seen is None:
                 return None, []
@@ -1146,7 +1197,7 @@ def mend(job, faults, rounds=3, change='', before=None):
         return False, wrong
     if (best[2], best[3]) != (job.files, job.checks):       # an earlier one was better
         job.files, job.checks = dict(best[2]), dict(best[3])
-        job.save('Back to the version that worked best')
+        job.save()
     job.said, job.seen = best[4] or job.said, best[7]       # what is told and noted is of the version that stays
     if best[0]:
         return False, best[6]
@@ -1306,9 +1357,9 @@ def remember(host, app):
 
 def card(job, folder):
     p, who = job.plan, playtest.HEADLESS[job.agent][0] if job.agent else 'your brain'
-    out = [f'A new folder: {folder}', f'"{job.goal}"', f"{who[:1].upper() + who[1:]} writes it{', or your brain if that cannot' if job.agent else ''}. It gets your words, the files of this app and pictures of its page" + (f", and the first rows of {p['source'].name}" if p['source'] else '')]
+    out = [f'A new folder: {folder}', f'"{job.goal}"', f"{who[:1].upper() + who[1:]} writes it{', or your brain if that cannot' if job.agent else ''}. It gets your words, the files of this app and pictures of its page"]
     if p['source']:
-        out.append(f"A copy of {p['source']} goes into the folder")
+        out.append(f"A copy of {p['source']} goes into the folder. The writer and your brain can see the whole table")
     out.append("It runs on this PC only, at 127.0.0.1, and opens in your browser. It needs no packages and nothing from the internet")
     if p['kind'] == 'local':
         out.append(f'It is started with: python {TEMPLATE}, now and after each change. That runs what was written for it: only work on files that you point it to, no other programs, no network, no deleting')
@@ -1339,17 +1390,22 @@ def make(actor, goal, correction=None, answered=False):
         if not job.host.approve(f"Make {job.plan['name']} for you?", job.plan['name'], many=card(job, folder)):
             return 'declined', 'Then I made nothing.', job.calls
         actor.check()
+        if source := job.plan['source']:
+            job.plan['table'] = table(source, job.plan['identity'])
         if os.path.lexists(folder) or folder_for(folder.name) != folder:
             raise Trouble('The project folder changed. I made nothing.')
         folder.mkdir(parents=True, exist_ok=False)
         about = dict(name=job.plan['name'], wish=goal, kind=job.plan['kind'], port=port_for(folder), made=time.strftime('%Y-%m-%d'), by=job.agent or 'brain',
                      colours={k: job.plan[k] for k in ('paper', 'ink', 'accent')})
         job.app = Made(folder, about)
-        write(folder, {ABOUT: json.dumps(about, indent=1, ensure_ascii=False), '.gitignore': 'node_modules/\n__pycache__/\n.env\ndata/\nsample/\n'})
-        if about['kind'] == 'local':
-            write(folder, {TEMPLATE: SERVER % about['port'], HELP: HELPERS})
+        write(folder, {'.gitignore': 'node_modules/\n__pycache__/\n.env\ndata/\nsample/\n'}, {})
         if job.plan['table']:
-            write(folder, {'data.js': f"window.TABLE_NAME = {json.dumps(job.plan['source'].name)};\nwindow.TABLE_TEXT = {json.dumps(job.plan['table'][0])};\n"})
+            write(folder, {'data.js': f"window.TABLE_NAME = {json.dumps(job.plan['source'].name)};\nwindow.TABLE_TEXT = {json.dumps(job.plan['table'][0])};\n"}, {})
+        job.draft()
+        if job.original or any(job.saved[n] is not None for n in (ABOUT, CHECKS, TEMPLATE, HELP, OWN + '/checks.txt')):
+            raise Trouble('The project folder changed. I left it alone.')
+        if about['kind'] == 'local':
+            write(job.folder, {TEMPLATE: SERVER % about['port'], HELP: HELPERS})
         job.versions = Versions(folder)
         try:
             kept = job.versions.begin() and job.versions.save('Start: ' + goal)
@@ -1367,6 +1423,8 @@ def make(actor, goal, correction=None, answered=False):
         finally:
             job.versions.close()
     finally:
+        if job.folder:
+            shutil.rmtree(job.folder, ignore_errors=True)
         for owner in (job, job.planner, job.viewer):
             actor.host.forget(owner, finished=True)
 
@@ -1374,8 +1432,9 @@ def make(actor, goal, correction=None, answered=False):
 def ended(job, works, rest, kept):
     """Opens it and says how it is, no better than it was seen."""
     app, seen = job.app, job.seen
-    if 'index.html' not in listed(app.folder):
+    if 'index.html' not in job.files:
         return 'fail', f'I did not get {app.name} written. The folder {app.folder.name} in Projects has only the start of it. Say it once more and I try again.', job.calls
+    job.publish(job.wish)
     hidden = open_it(job, app)
     remember(job.host, app)
     if seen and seen.traits:
@@ -1453,17 +1512,17 @@ def change(actor, app, goal, correction=None):
                 return 'declined', 'Then it stays as it is.', 0
             job.mind.agreed.add(key)
         history(app)
-        before = listed(app.folder)
+        job.draft()
+        before = job.original
         his = job.versions.own() and job.versions.run('status', '--porcelain', '--', '.').text
         own = job.versions.run('diff', '--unified=1', 'HEAD', '--', '.').text if his else ''
         lost = {n: t for n in (job.versions.run('ls-files', '--deleted', '-z').parts() if his else ()) if fits(n) and (t := job.versions.text(n))}
         if his:                                             # what he did there himself is kept as his, before anything is changed
             job.versions.save('Your own changes')
-        job.files = dict(before)
         try:
-            path = app.folder / CHECKS
+            path = job.folder / CHECKS
             if not path.exists():
-                path = app.folder / OWN / 'checks.txt'
+                path = job.folder / OWN / 'checks.txt'
             job.checks = {n: '\n'.join(x.strip() for x in t.strip().splitlines()) for n, t in re.findall(r'(?ms)^\[(.+?)\]\n(.*?)(?=^\[|\Z)', path.read_text('utf-8'))} if projectrun.local(path) else {}
         except OSError:
             job.checks = {}
@@ -1471,7 +1530,7 @@ def change(actor, app, goal, correction=None):
         dead = bool(app.preview and not app.preview.ready())
         job.say(f'I look at {app.name}.')
         old_checks = dict(job.checks)
-        job.original, job.previous = before, old_checks
+        job.previous = old_checks
         job.first = seen = job.look(crawl=wrong)
         broken = [*seen.broken, *(f'the check "{k}" fails at {v}' for k, v in seen.checks.items() if v)] if seen else []
         job.was = seen.traits.get('controls') if seen and not broken else None
@@ -1496,7 +1555,7 @@ def change(actor, app, goal, correction=None):
             job.files.update(lost)
             job.was = job.then = None
             works, rest = mend(job, [], change=f'He asked why it does not work. {job.cause}. That was put back.\n')
-            return mended(job, app, before, old_checks, goal, wrong, works, rest)
+            return mended(job, app, before, goal, wrong, works, rest)
         order = f'What he says now, and it counts most: {goal}' + '\n(The picture shows the page twice on grey, at desktop and at phone size. The grey is not part of it.)' * bool(seen and seen.pictures)
         picture = apptour.sheet([seen.pictures[k] for k in ('desktop', 'phone') if k in seen.pictures]) if seen and seen.pictures else None
         job.agent = about.get('by') if about.get('by') in playtest.HEADLESS and job.loop and about['by'] not in job.loop.out and agent_there(about['by']) and not question else ''
@@ -1529,35 +1588,32 @@ The first picture is the desktop BEFORE the change. Say only what is wrong becau
 '''
         works, rest = mend(job, slips, change=looked, before=shot)
         if works is False and not broken and (job.seen and (job.seen.broken or any(v for k, v in job.seen.checks.items() if k in old_checks))):
-            now = listed(app.folder)
-            write(app.folder, before)                       # it worked before, so he gets that back
-            for name in now.keys() - before.keys():
-                (app.folder / name).unlink()
-            write(app.folder, {CHECKS: script(old_checks)})
-            job.versions.save('Back to the version before: ' + goal)
             open_it(job, app)
             remember(host, app)
             return 'fail', f"I did not get that to work: {sentence(trouble((rest or ['it broke something else'])[0]))} {app.name} is as it was before.", job.calls
-        if works is False and listed(app.folder) == before:
+        if works is False and job.files == before:
             open_it(job, app)
             remember(host, app)
             return 'fail', f"I did not get that change written: {sentence(trouble((rest or ['my edits did not fit'])[0]))} {app.name} is as it was.", job.calls
-        return mended(job, app, before, old_checks, goal, wrong, works, rest)
+        return mended(job, app, before, goal, wrong, works, rest)
     finally:
+        if job.folder:
+            shutil.rmtree(job.folder, ignore_errors=True)
         job.versions.close()
         for owner in (job, job.viewer):
             host.forget(owner, finished=True)
 
 
-def mended(job, app, before, old_checks, goal, wrong, works, rest):
+def mended(job, app, before, goal, wrong, works, rest):
     """Notes the change, shows it and says how it is."""
+    changed = job.publish(goal)
     after = listed(app.folder)
     if after != job.files:
         return 'unproven', 'The app changed after I checked it.', job.calls
     app.past.append((goal, difference(before, after)))
     if job.seen and job.seen.traits and (not app.states or painted(app.states[-1], job.seen.traits)):
         app.states = [*app.states[-9:], job.seen.traits]
-    note_undo(job, app, before, after, old_checks, goal)
+    note_undo(job, app, before, after, changed, goal)
     hidden = open_it(job, app)
     remember(job.host, app)
     done = sentence(heard(job.said, 260)) or 'I changed that.'
@@ -1593,17 +1649,18 @@ def same(job, app, broken, dead, wrong):
     return 'answer', 'I changed nothing. I could not verify that it was already as you asked.', job.calls
 
 
-def note_undo(job, app, before, after, checks, goal):
+def note_undo(job, app, before, after, changed, goal):
     host = job.host
+    previous = {n: job.saved.get(n) for n in changed}
+    current = {**job.saved, **changed}
 
     def back():
-        now = listed(app.folder)
-        if now != after:
+        if listed(app.folder) != after:
             raise undo.Left(f'{app.name} was changed again since, so I left it.')
-        write(app.folder, {n: t for n, t in before.items() if now.get(n) != t})
-        for name in now.keys() - before.keys():
-            (app.folder / name).unlink()
-        write(app.folder, {CHECKS: script(checks)})
+        try:
+            write(app.folder, previous, current)
+        except Trouble as e:
+            raise undo.Left(str(e)) from e
         v = Versions(app.folder)
         try:
             v.save('Taken back: ' + goal)

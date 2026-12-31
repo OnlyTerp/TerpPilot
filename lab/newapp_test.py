@@ -89,6 +89,30 @@ class Apps(unittest.TestCase):
         self.assertEqual(len(self.cards), 1)
         self.assertFalse((self.home / 'Projects').exists())
 
+    def test_a_table_is_never_sent_to_the_planner_or_guessed_from_an_export(self):
+        import workers
+        folder = self.home / 'Downloads'
+        folder.mkdir()
+        source = folder / 'reading.csv'
+        source.write_text('Book,Author\nPrivate Title,Private Author\n')
+        self.yes = False
+        with patch.object(workers, 'place', side_effect=lambda name: self.home / name):
+            for extra in ('with CSV export', 'from missing.csv', 'that exports to reading.csv', 'from my reading.csv'):
+                with self.subTest(extra=extra):
+                    got = self.say('make me a reading log app ' + extra, [PLAN], [seen()])
+                    self.assertEqual(got['status'], 'declined')
+                    self.assertNotIn('Private Title', '\n'.join(self.brain.asked))
+                    self.assertEqual(str(source) in self.cards[-1][1], extra == 'from my reading.csv')
+            self.yes = True
+            self.say('make me a reading log app that reads reading.csv in Downloads', [PLAN, PAGE], [seen()])
+            self.assertNotIn('Private Title', self.brain.asked[0])
+            self.assertIn('Private Title', self.brain.asked[1])
+            self.assertIn('Private Title', (newapp.memory(self.host).last.folder / 'data.js').read_text())
+
+    def test_one_proved_feature_is_not_the_whole_wish(self):
+        got = self.say('make me a reading log app with a timer', [PLAN, PAGE], [seen()])
+        self.assertEqual(got['status'], 'unproven')
+
     def test_it_is_written_tried_and_opened(self):
         app = self.made()
         self.assertEqual(len(self.cards), 1)
@@ -268,6 +292,54 @@ class Apps(unittest.TestCase):
         back()
         self.assertEqual(newapp.listed(app.folder), was)
 
+    def test_concurrent_edits_survive_a_failed_check(self):
+        app = self.made()
+        source, personal = app.folder / 'app.js', app.folder / 'mine.js'
+        self.brain = Brain(['<edit file="style.css"><old>#111111</old><new>#222222</new></edit>', *['nothing'] * 5], BOOKS)
+        calls = []
+        def look(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                return seen()
+            if len(calls) == 2:
+                source.write_bytes(b'work in progress')
+                personal.write_bytes(b'private')
+            return seen(checks={'add a book': 'no Add button'})
+        with patch.object(newapp.apptour, 'tour', side_effect=look):
+            got = newapp.handle(self.actor, 'make the heading dark', 0, None, lambda: None)
+        self.assertEqual(got['status'], 'fail')
+        self.assertEqual(source.read_bytes(), b'work in progress')
+        self.assertEqual(personal.read_bytes(), b'private')
+
+    def test_a_file_the_reader_cannot_decode_is_not_free_to_overwrite(self):
+        app = self.made()
+        path = app.folder / 'mine.js'
+        path.write_bytes('private'.encode('utf-16'))
+        got = self.say('add a button', ['<file name="mine.js">document.body.append("hello")</file>'], [seen()])
+        self.assertNotEqual(got['status'], 'done')
+        self.assertEqual(path.read_bytes(), 'private'.encode('utf-16'))
+
+    def test_undo_also_protects_the_check_file(self):
+        app = self.made()
+        self.say('make the heading green', ['<edit file="style.css"><old>#111111</old><new>#006633</new></edit>'], [seen(), seen(head='rgb(0, 102, 51)')])
+        _, back = self.deeds[-1]
+        path = app.folder / newapp.CHECKS
+        path.write_bytes(b'my new check')
+        with self.assertRaises(newapp.undo.Left):
+            back()
+        self.assertEqual(path.read_bytes(), b'my new check')
+        self.assertIn('#006633', (app.folder / 'style.css').read_text())
+
+    def test_a_declined_why_cannot_remove_or_replace_helpers(self):
+        app = self.made()
+        app.about['kind'] = 'local'
+        files = {newapp.ABOUT: json.dumps(app.about), newapp.TEMPLATE: 'my server', newapp.HELP: 'my helpers'}
+        newapp.write(app.folder, files)
+        self.yes = False
+        with patch.object(newapp.projectrun, 'own_python', return_value=sys.executable):
+            self.say('why does it not work?', ['<edit file="style.css"><old>#111111</old><new>#006633</new></edit>', 'nothing', 'nothing'], [seen()])
+        self.assertEqual({k: (app.folder / k).read_text() for k in files}, files)
+
     def test_an_engine_or_a_named_agent_is_not_for_here(self):
         projects = Fake(starter=lambda goal: ([], 'codex'))
         self.host.addons['agents'] = Fake(projects=projects)
@@ -323,6 +395,8 @@ class Words(unittest.TestCase):
                           ('', "don't make a website"), ('', 'I need the app you made'), ('Figma.exe', 'create a landing page'), ('', 'make a list of things that we need'), ('', 'create a new folder called app')):
             self.assertFalse(newapp.wish(text, Fake(app=app)), text)
         self.assertFalse(newapp.wish('make me a landing page', Fake(app='chrome.exe', url='https://www.figma.com/file/1')))
+        self.assertFalse(newapp.wish('I need a personal trainer', Fake(app='notepad.exe')))
+        self.assertTrue(newapp.wish('Could you build me a little spelling trainer?', Fake(app='notepad.exe')))
 
     def test_what_is_about_the_app(self):
         with tempfile.TemporaryDirectory() as tmp:
