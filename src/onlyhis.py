@@ -116,6 +116,10 @@ class OnlyHis:
     def knows(self):
         return self.on and bool(self.voices.known())
 
+    def surely(self, began):
+        """Was that phrase his by his voice? Then it does not matter how loud it was."""
+        return self.knows() and bool(m := self.moment(began)) and m.who == "his"
+
     def another(self, began):
         """Was the phrase that began then somebody else's?"""
         return self.on and bool(m := self.moment(began)) and m.who == "other"

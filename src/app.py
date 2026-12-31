@@ -543,6 +543,7 @@ PreviousReply = collections.namedtuple("PreviousReply", "at rules text document 
 
 class PlannerTalk(list):
     """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
+    aloud = False                           # did he say it to this PC's own ears? See onejob.ALOUD
     reply = at = None                       # at: before which line it was said, if the voice wrote it down as well
 
     @staticmethod
@@ -3383,7 +3384,7 @@ class Session:
                 return bool(earlier)                    # "mhm", "okay": he listens, and wants nothing
         if self.mode != "dictate" and self.made_up(text):
             return self.log("far", text=kept)
-        if self.far() and not over and (words.verdict(text) if self.pending else asked and not self.asks_me(text) and not self.trails_off(text, began)):
+        if self.far() and not over and not (not self.pending and self.onlyhis.surely(began)) and (words.verdict(text) if self.pending else asked and not self.asks_me(text) and not self.trails_off(text, began)):
             p = self.pending
             if p and not p.get("soft"):
                 p["soft"] = True                        # he may have stepped back, so it says once why nothing happens
@@ -6311,7 +6312,8 @@ class Session:
                 lines.at = len(lines)
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
-        if self.alone and onejob.several(goal) and (not isinstance(source, queue.Queue) or getattr(source, "said", None)) and not isinstance(source, horizon.Watch):
+        lines.aloud = bool(self.alone and (not isinstance(source, queue.Queue) or getattr(source, "said", None)) and not isinstance(source, horizon.Watch))
+        if lines.aloud and onejob.several(goal):
             lines.append(onejob.ALOUD)
         if note := self.doubt(goal):
             lines.append(note)

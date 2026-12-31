@@ -321,6 +321,22 @@ class Gives(ledger_test.Lab):
                 live.changed = 1.0                                              # his own correction holds the step, as ever
                 self.assertRaises(app.Halt, live.before_effect)
 
+    def test_a_short_order_that_grows_into_a_job(self):
+        """ "Can you open the shop folder in VS Code?", a breath, and then all the rest: the brain never heard of the file steps, because the first order was a short one."""
+        import filework
+        w, more = Form(fields=FIELDS, button="Build"), []
+        p = self.start(w, lambda text, p: [dict(do="sys", act="find", words="demo"), dict(do="look")] if len(p.brain.prompts) < 2 else [dict(do="fail", say="Enough.")])
+        p.host.addons["filework"] = filework.Filework(p.host)
+        p.host.owner = lambda do: self if do == "sys" else None
+        p.serve = lambda step, window: (more.append("Open the demo folder. " + BUILD), p.steps.append(dict(step)))[1] or DONE
+        talk = app.PlannerTalk()
+        talk.aloud = True
+        p.run("Open the demo folder.", w, pilot.LOCAL_TURNS, self.desk, talk, late=lambda: more.pop() if more else "")
+        self.assertNotIn('"act":"change"', p.brain.prompts[0])
+        after = next(x for x in p.brain.prompts if "He went on talking" in x)
+        self.assertIn('"act":"change"', after)
+        self.assertIn("He said this job aloud", after)
+
     def test_where_the_job_is_ends_no_job(self):
         first = "Can you make the build script merge base with the environment file?"
         self.assertTrue(onejob.opens_for_it("Open Billing SVC in VS Code.", first, 3.5))
