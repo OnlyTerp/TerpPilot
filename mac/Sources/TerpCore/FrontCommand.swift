@@ -8,11 +8,16 @@ enum FrontCommand {
 
     enum App: String {
         case terminal = "Terminal", code = "Visual Studio Code", godot = "Godot"
+        case xcode = "Xcode", blender = "Blender", pages = "Pages", keynote = "Keynote"
         func matches(_ bundle: String) -> Bool {
             switch self {
             case .terminal: return bundle == "com.apple.Terminal"
             case .code: return ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"].contains(bundle)
             case .godot: return bundle == "org.godotengine.godot"
+            case .xcode: return bundle == "com.apple.dt.Xcode"
+            case .blender: return bundle == "org.blenderfoundation.blender"
+            case .pages: return bundle == "com.apple.iWork.Pages"
+            case .keynote: return bundle == "com.apple.iWork.Keynote"
             }
         }
     }
@@ -88,8 +93,20 @@ enum FrontCommand {
         return scopedPlayer.has(Words.joined(goal))
     }
     private static let playerLocation = Rule(#"(?<!\w)(?:\#(reference)|here|online|web|playing|watching|active|open|foreground|frontmost|front|browser|tab|page|currently|visible|player|embedded|that's|that is|which is)(?!\w)"#)
+    private static let build = Rule(#"(?:(?:in|using) \#(front)xcode(?: window)? )?(?:build|product build)(?: (?:the |my |this |current |open |active )*(?:project|scheme|workspace))?(?: (?:in|with|using|for) \#(front)xcode(?: window)?)?(?: (?:with|via|using) product (?:then )?build)?"#)
+    private static let render = Rule(#"(?:(?:in|using) \#(front)blender(?: window)? )?(?:render (?:a |an |one |the |current |single |still )*(?:frame|image|still)|(?:use |choose )?render image)(?: (?:in|with|using) \#(front)blender(?: window)?)?(?: (?:with|through|via|using) (?:render (?:then )?)?render image)?"#)
+    private static let find = Rule(#"(?:(?:in|using) \#(front)pages(?: document| doc)? )?(?:open|show|pull up|bring up|activate) (?:the )?find(?: bar| tool| panel| dialog| window)?(?: (?:in|for|on) \#(front)pages(?: document| doc)?)?(?: (?:no search term(?: yet)?|leave (?:the )?search blank|nothing typed in))?"#)
+    private static let slideshow = Rule(#"(?:(?:in|using) \#(front)keynote )?(?:play|start|show|launch) (?:the |my |this |current |keynote )*(?:slide ?show|presentation)(?: in \#(front)keynote)?(?: (?:starting )?(?:at|from|on) (?:the |this |my )?(?:current slide|slide i'm on|slide i am on|selected slide))?"#)
+
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
         let spoken = local(Words.joined(text))
+        if let front, !front.isBrowser, !spoken.hasPrefix("no "), !text.contains(where: { "\"“”‘`".contains($0) }) {
+            let command = local(Reflexes.civil(text))
+            if App.pages.matches(front.bundle), find.full(command) != nil { return .menu(.pages, "Edit", "Find") }
+            if App.keynote.matches(front.bundle), slideshow.full(command) != nil { return .menu(.keynote, "Play", "Play Slideshow") }
+            if App.xcode.matches(front.bundle), build.full(command) != nil { return .menu(.xcode, "Product", "Build") }
+            if App.blender.matches(front.bundle), render.full(command) != nil { return .menu(.blender, "Render", "Render Image") }
+        }
         guard !text.contains(where: { "\"“”‘`".contains($0) }),
               !negative.has(spoken) || !negative.has(projectOnly.replace(tabOnly.replace(spoken, ""), "")) else { return nil }
         let whole = frontPrefix.replace(alreadyFront.replace(local(Reflexes.civil(text)), " $1"), "$1 ")
@@ -186,7 +203,10 @@ enum FrontCommand {
             return control.requested ? Step(["do": "click", "id": control.row.id]) : nil
         case .menu(let app, let menu, let item):
             guard app.matches(s.bundle), !s.isBrowser else { throw Trouble("Bring the \(app.rawValue) window you want to the front first") }
-            let paths = s.menuCommands().filter { $0.count == 2 && $0[0] == menu && $0[1].trimmingCharacters(in: CharacterSet(charactersIn: "….")) == item }
+            let parent = app == .pages ? [menu, "Find"] : [menu]
+            let paths = s.menuCommands().filter {
+                $0.dropLast().elementsEqual(parent) && $0.last?.trimmingCharacters(in: CharacterSet(charactersIn: "….")) == item
+            }
             if paths.count == 1 { return Step(["do": "menu", "path": paths[0]]) }
             if paths.isEmpty, app == .godot, !s.partial {
                 let key = item == "Run Project" ? "F5" : "F6"
@@ -222,6 +242,21 @@ enum FrontCommand {
             }
             guard !s.partial, !running() else { return nil }
             return { !s.partial && running() ? "Godot now shows Stop Running Project." : nil }
+        case .menu(.pages, _, _):
+            let before = s.focused()?.id
+            guard !s.partial else { return nil }
+            return {
+                guard !s.partial, let box = s.focused(), box.id != before, box.enabled, !box.web,
+                      box.kind == .field, ["find", "find text"].contains(Words.joined(box.name)) else { return nil }
+                return "Find has focus in Pages."
+            }
+        case .menu(let app, _, _) where app == .keynote || app == .blender || app == .xcode:
+            let label = app == .keynote ? "Exit Slideshow" : app == .xcode ? "Build Succeeded" : "Render Result"
+            func visible() -> Bool {
+                s.rows.contains { !$0.web && $0.enabled && $0.kind == (app == .keynote ? .button : .text) && $0.label == label }
+            }
+            guard !s.partial, !visible() else { return nil }
+            return { !s.partial && visible() ? "\(app.rawValue) now shows \(label)." : nil }
         case .menu(.code, _, "New Terminal"):
             let before = Set(s.rows.map(\.id))
             guard !s.partial else { return nil }

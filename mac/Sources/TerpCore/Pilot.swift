@@ -521,7 +521,14 @@ public final class Pilot: @unchecked Sendable {
         if !armed { arm() }
         let these = Requests(quick: quick)
         let before = lock.withLock { requests = these; return pauseVersion }
-        let result = await execute(goal, talk: talk, quick: quick, more: more, guest: guest, fix: fix, marked: marked, markedTarget: markedTarget, direct: direct)
+        var request = goal
+        if direct, !guest, !more, fix == nil, marked == nil, let replacement = Reflexes.revised(goal) {
+            if quick { return nil }
+            if FrontCommand.heard(replacement, desktop.current()) != nil || Project.job(replacement) != nil {
+                request = replacement
+            }
+        }
+        let result = await execute(request, talk: talk, quick: quick, more: more, guest: guest, fix: fix, marked: marked, markedTarget: markedTarget, direct: direct)
         if !guest, let result {
             lock.withLock {
                 if requests === these && before == pauseVersion && startedIn == conversation && !_halted {

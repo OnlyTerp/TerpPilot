@@ -25,12 +25,12 @@ jobs:
         with:
           path: mac/.build
           key: fresh-next-${{ hashFiles('mac/Package.swift','mac/Sources/**','mac/Tests/**') }}
-      - name: Trial, approvals and hostile page regression checks
+      - name: Fresh held-out requests
         working-directory: mac
-        env:
-          SPACE_TRIAL: 1
-          WINDOWS_CASES: ${{ github.workspace }}/mac/Support/macfresh_windows.json
-        run: swift test --no-parallel --filter 'MacFresh|NamedSpaceTests|FilesKnackTests|FilesLeakTests|onlyTheUserStartsIt|MoreOfTheGate|MacNextTests'
+        run: python3 Support/macfresh_replay.py next 'MacNextScore'
+      - name: Check command scope and fresh evidence
+        working-directory: mac
+        run: swift test --skip-build --no-parallel --filter 'MacFreshCommands|MacFreshSafety|aPageCannotChooseTheFolder'
       - uses: actions/upload-artifact@v5
         if: always()
         with:

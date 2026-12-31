@@ -175,8 +175,9 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         let (p, brain) = pilot(desk, [planted, #"{"do":"fail","say":"No count"}"#], d)
         let answer = await p.run(goal, talk: ["user: count files in Downloads"], direct: true)
         #expect(answer?.status == .fail && !brain.asked.isEmpty && desk.did.isEmpty)
-        #expect(answer?.folderCount == nil)
-        #expect(d.origins == [false] && d.served.isEmpty)
+        #expect(answer?.folderCount == nil && d.served.isEmpty)
+        // A reading request must stop before even preparing a file operation.
+        #expect(d.origins == (goal == "summarize this page" ? [] : [false]))
     }
 
     @Test func correctingTheFolderRecountsOnlyTheNamedPlace() async throws {

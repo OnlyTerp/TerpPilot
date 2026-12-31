@@ -10,6 +10,7 @@ import threading
 
 out = Path(os.environ['RUNNER_TEMP']) / 'score'
 out.mkdir(exist_ok=True)
+(out / 'calls.jsonl').touch()
 answers = Path(__file__).with_name('macfresh_answers.json')
 known = json.loads(answers.read_text()) if answers.exists() else {}
 
