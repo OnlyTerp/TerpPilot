@@ -15,8 +15,8 @@ A small release: one new request, three things in the settings, and many repairs
 
 ### Fixed
 
-- A piece of what you said no longer ends up as the name of a file. If a code file has more changes after saving than the one you asked for, you hear it, and nothing is put back over your work.
-- On a page that sends money out, a button without a name, or one that only says "Execute", asks first. So does anything but a no to Windows' own security questions.
+- A piece of what you said no longer ends up as the name of a file, and a file you want copied into another folder is copied: it could be moved. If a code file has more changes after saving than the one you asked for, you hear it, and nothing is put back over your work.
+- On a page that sends money out, a button without a name, or one that only says "Execute", asks first. So does anything but a no to Windows' own security questions. One yes to a payment is one press: it could be a double click.
 - What you change yourself meanwhile in a filled-in PDF form stays. In Google Sheets, 3:30 in the morning no longer counts as 3:30 in the afternoon, and in a filtered Excel table a lost formula is noticed.
 - If you correct yourself, the part of your sentence that has not begun yet is dropped. When it cannot tell whether a learned step went through, it stops and does not press twice.
 
