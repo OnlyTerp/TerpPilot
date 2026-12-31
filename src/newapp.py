@@ -643,6 +643,7 @@ class Job:
         self.mind, self.began, self.calls, self.cut, self.brain, self.added = memory(actor.host), clock(), 0, 0, None, []
         self.app = self.plan = self.agent = None
         self.files, self.checks, self.said, self.left, self.cause, self.seen, self.sees = {}, {}, '', '', '', None, True
+        self.idle = False         # the agent answered and had written nothing
         self.was = self.then = None             # the controls and the looks before a change
         self.loop = getattr(actor.host, 'addons', {}).get('playtest')
 
@@ -989,6 +990,7 @@ def hand_over(job, text, wish_, mends=False):
         hand.join(5)
         raise
     job.calls += 1
+    before = job.files
     if slip and job.agent in loop.out and not isinstance(slip[0], pc.Declined):
         job.say(f'{work.called} cannot write now, so your brain does.')
         job.agent = ''
@@ -1002,7 +1004,10 @@ def hand_over(job, text, wish_, mends=False):
         text = ''
     job.checks = {n: '\n'.join(x.strip() for x in body.strip().splitlines()) for n, body in re.findall(r'(?ms)^\[(.+?)\]\s*\n(.*?)(?=^\[|\Z)', text)}
     job.checks = {n: good for n, body in job.checks.items() if (good := apptour.valid(body))}
-    job.said = job.said if mends and job.said else first(work.answer)
+    wrote = job.files != before
+    if not mends or not job.said or job.idle and wrote:         # what it said before it had written anything is not true any more
+        job.said = first(work.answer)
+        job.idle = not wrote
     return job.slips()
 
 

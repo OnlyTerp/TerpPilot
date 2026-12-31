@@ -85,6 +85,27 @@ class Apps(unittest.TestCase):
         same = newapp.port_for(app.folder)
         self.assertEqual(same, app.about['port'])           # what he put in lies in the browser under this address
 
+    def test_an_agent_that_only_read_at_first_is_not_quoted_with_that(self):
+        turns = []
+
+        def alone(work):
+            turns.append(work)
+            work.answer = 'Nothing has changed yet, I have only read the files.'
+            if len(turns) > 1:
+                folder = Path(work.root)
+                for name, text in dict(newapp.re.findall(r'(?s)<file name="([^"]+)">(.*?)</file>', PAGE)).items():
+                    (folder / name).write_text(text)
+                (folder / newapp.CHECKS).parent.mkdir(exist_ok=True)
+                (folder / newapp.CHECKS).write_text('[add a book]\nclick "Add"\nsee "Dune"\n')
+                work.answer = 'You can write down what you read.'
+        self.host.addons['playtest'] = Fake(home=self.home / 'jobs', alone=alone, out=set(), ports={}, touch=lambda place: None)
+        with patch.object(newapp, 'agent_for', return_value='codex'):
+            got = self.say('make me a reading log app', [PLAN], [seen()])
+        self.assertEqual(len(turns), 2)
+        self.assertEqual(got['status'], 'done', got)
+        self.assertNotIn('only read', got['say'])
+        self.assertIn('write down what you read', got['say'])
+
     def test_never_ready_when_a_check_fails(self):
         bad = seen(checks={'add a book': 'step 2 (see Dune): "Dune" does not stand on the page'})
         got = self.say('make me a reading log app', [PLAN, PAGE, *['<edit file="app.js"><old>let books</old><new>let books</new></edit>'] * 5], [bad])
