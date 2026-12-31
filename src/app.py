@@ -2855,7 +2855,7 @@ class Session:
             head.ended = self.asked[0]
             if (len(all_) > len(said) and all_[:len(said)] == said and head.text == self.piece[0]
                     and (not head.preview or head.text != head.preview)
-                    and not (project and horizon.watching(text) == "sessions")):  # already heard the rest after a pause
+                    and not (project and horizon.watching(text) == "sessions") and self.onlyhis.only(head.text)):  # already heard the rest after a pause
                 same, self.handed, head.ended = True, all_, self.piece[1]
                 self.spend(words.tail(head.text, len(all_) - len(said)), head.ended)
             text = head.text if same else text
@@ -4722,7 +4722,6 @@ class Session:
         if self.played(text):
             self.taken, self.kept = len(self.turn), ""      # done with, or they would be passed on as missed once the video is over
             return
-        text = self.onlyhis.without_others(text)
         if self.onlyhis.holds_service(text):
             self.taken, self.kept = len(self.turn), ""
             return

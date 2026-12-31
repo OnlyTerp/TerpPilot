@@ -139,9 +139,15 @@ class OnlyHis:
         some = [m for m in list(self.moments) if m.began >= began - .05 and m.ended <= ended + .05 and m.who != "other"]
         if not some:
             return ""
-        if any(m.who == "his" for m in some) and all(m.who == "his" or not acts(m.text) for m in some):
+        return self.together([(m.text, m) for m in some])
+
+    def together(self, parts):
+        """Whose are these words, each stretch of them with its phrase? What somebody else could have added has to be proven by itself: his voice in front of it proves nothing."""
+        open_ = [m for text, m in parts if m.who != "his" and acts(text)]
+        if not open_ and any(m.who == "his" for _, m in parts):
             return "his"
-        return self.who(hisvoice.one([m.got for m in some]))
+        some = open_ or [m for _, m in parts]
+        return self.who(hisvoice.one([m.got for m in some])) if all(m.got for m in some) else "unsure" if self.voices.known() or self.called else "new"
 
     def hands(self):
         """Is his hand on this PC right now? Not while this program itself presses keys: Windows counts those as well."""
@@ -279,8 +285,12 @@ class OnlyHis:
                 time.sleep(.02)
             return self.woke == "his"
         m = self.moment(began)
-        some = [m] if m else [] if self.s.alone else self.service(text)
+        some = [m] if m else [] if self.s.alone else [x for _, x in self.service(text)]
         return bool(some) and all(x.sure for x in some)
+
+    def only(self, text):
+        """Is every order in these words surely nobody else's? For words that were taken down before all of it was judged."""
+        return not self.on or self.s.alone or self.passed == text or addressed.mine(self.s, text) or not acts(text) or all(m.who == "his" for _, m in self.service(text))
 
     def goes_on(self):
         s = self.s
@@ -417,33 +427,75 @@ class OnlyHis:
 
     # ---- with a voice service ----------------------------------------------
     def service(self, text):
-        """The moments that these words of the voice service are from, never none: what this PC did not hear is uncertain. An order waits a second for its ears."""
+        """[(some of these words of the voice service, the phrase they are from)], in their order and never none: what this PC did not hear is uncertain. An order waits a second for its ears."""
         said = " ".join(words.clean(text))
         if self.patience[0] != said or time.perf_counter() > self.patience[1] + LATELY:
             self.patience = said, time.perf_counter() + (PATIENCE if (acts(text) or lifts(text)) and self.s.ears and not hisvoice.fault else 0)
-        while not (some := self.evidence(said)) and time.perf_counter() < self.patience[1]:
+        while True:
+            parts = self.parts(text)
+            if all(m for _, m in parts) or time.perf_counter() >= self.patience[1]:
+                break
             time.sleep(.04)
         now = time.perf_counter()
-        return some or [Moment(now - 1, now, "", None, "unsure")]
+        return [(part, m or Moment(now - 1, now, "", None, "unsure")) for part, m in parts]
 
-    def evidence(self, said):
-        """By the words, where this PC has written them down; else by the sound itself, where it is still reading."""
-        now = time.perf_counter()
-        lately = [m for m in list(self.moments) if now - m.ended < LATELY]
-        def close(m):
-            one = " ".join(words.clean(m.text))
-            return bool(one) and (f" {one} " in f" {said} " or f" {said} " in f" {one} " or difflib.SequenceMatcher(None, said, one, autojunk=False).ratio() > .7)
-        fits = [m for m in lately if close(m)]
-        fits = [m for m in fits if not m.spent] or fits[-1:]
+    def parts(self, text):
+        """The same as it is known at this moment, with nothing for words that no phrase had."""
+        now, said = time.perf_counter(), words.clean(text)
+        lately, sound = [m for m in list(self.moments) if now - m.ended < LATELY], self.just_said()
         busy = getattr(self.s.ears, "talking", False) is True
-        sound = self.just_said()
-        if fits and not (fits[-1].spent and (busy or self.sounded > fits[-1].ended + .5)):         # the same words again, and somebody has talked since: those are not the old ones
-            return fits
-        if not busy and (long := [m for m in lately if not m.spent and not m.text]):
-            return long
-        if got := hisvoice.place(sound):
-            return [Moment(now - 1, now, "", got, self.who(got))]       # still being read, or this PC could make nothing of it
-        return fits if all(m.who == "other" for m in fits) else []
+        label, front, back = [None] * len(said), {}, {}
+        for old in (False, True):               # the same words said again are the new ones
+            found = []
+            for m in lately:
+                one = words.clean(m.text)
+                if not one or m.spent != old or old and (busy or self.sounded > m.ended + .5):         # somebody has talked since: they need not be those
+                    continue
+                blocks = [b for b in difflib.SequenceMatcher(None, said, one, autojunk=False).get_matching_blocks() if b.size]
+                same = sum(b.size for b in blocks)
+                if same >= .6 * min(len(one), len(said)) and same > (len(said) > 2):         # one word alone is found in anything
+                    found.append((same / len(one), m.ended, m, one, blocks))
+            for _, _, m, one, blocks in sorted(found, key=lambda f: f[:2], reverse=True):
+                free = [b for b in blocks if all(x is None for x in label[b.a:b.a + b.size])]
+                if sum(b.size for b in free) < .6 * min(len(one), label.count(None)):
+                    continue
+                first, last = free[0], free[-1]
+                for n in range(first.a, last.a + last.size):       # words in between were only heard differently
+                    label[n] = label[n] or m
+                for n in range(first.a - 1, max(-1, first.a - 1 - first.b), -1):
+                    label[n] = label[n] or m
+                for n in range(last.a + last.size, min(len(said), last.a + last.size + len(one) - last.b - last.size)):
+                    label[n] = label[n] or m
+        runs = []
+        for n, m in enumerate(label):
+            if runs and runs[-1][2] is m:
+                runs[-1][1] = n + 1
+            else:
+                runs.append([n, n + 1, m])
+        rest = [words.tail(text, len(said) - n) for n in range(len(said))] + [""]
+        cut = lambda a, b: rest[a][:len(rest[a]) - len(rest[b])]
+        out = []
+        for a, b, m in runs:
+            if m is None and len(runs) > 1 and not acts(cut(a, b)) and not lifts(cut(a, b)):
+                if out:                         # "and", "please"
+                    out[-1][1] = b
+                    continue
+            elif out and out[-1][2] is None and not acts(cut(*out[-1][:2])) and not lifts(cut(*out[-1][:2])):
+                out[-1][1:] = b, m
+                continue
+            out.append([a, b, m])
+        if any(m is None for *_, m in out) or not out:
+            heard = max((m.ended for *_, m in out if m), default=-1e9)
+            mute = [m for m in lately if not m.spent and not m.text and m.ended > heard]
+            m = None
+            if mute and not busy:               # it heard somebody, and could read nothing in it
+                m = mute[-1] if all(x.who == mute[-1].who for x in mute) else Moment(now - 1, now, "", None, "unsure")
+            elif self.sounded > heard + .3 and (got := hisvoice.place(sound)):         # it is still reading that
+                m = Moment(now - 1, now, "", got, self.who(got))
+            missing = [n for n, x in enumerate(out) if x[2] is None]
+            if m and missing:
+                out[missing[-1]][2] = m         # the sound is of what was said last
+        return [(cut(a, b), m) for a, b, m in out] or [(text, None)]
 
     def just_said(self):
         """The sound of the last thing that somebody said and finished. The voice service can be faster than a slow PC, which has not read that yet, but its microphone has it."""
@@ -469,42 +521,25 @@ class OnlyHis:
             return False
         if time.perf_counter() < self.read_until and max(difflib.SequenceMatcher(None, " ".join(words.clean(text)), " ".join(words.clean(one)), autojunk=False).ratio() for one in (*SENTENCES, " ".join(SENTENCES))) > .6:
             return True                         # read aloud so that the voice is learned
-        some = self.service(text)
-        return bool(some) and all(m.who == "other" for m in some)
-
-    def without_others(self, text):
-        """The voice service takes two people who talk close together for one: "Dinner is at seven, call your mother. Set a timer for ten minutes." Only his part of it is a request."""
-        if not self.on or self.s.alone or self.passed == text:
-            return text
-        some = [m for m in self.service(text) if m.text]
-        others = [" ".join(words.clean(m.text)) for m in some if m.who == "other"]
-        if not others or len(others) == len(some):
-            return text
-        left = []
-        for part in re.split(r"(?<=[.!?])\s+", text):
-            said = " ".join(words.clean(part))
-            if not any(said in one or difflib.SequenceMatcher(None, said, one, autojunk=False).ratio() > .7 for one in others):
-                left.append(part)
-        return " ".join(left)
+        return all(m.who == "other" for _, m in self.service(text))
 
     def holds_service(self, text):
         if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
             return False
-        some = [m for m in self.service(text) if m.who != "other"]
+        some = [m for _, m in self.service(text)]
         for m in list(self.moments):
             m.spent = True
-        if not some:
-            return True                         # all of it was another voice
-        if any(m.who == "his" for m in some) and all(m.who == "his" or not acts(m.text) for m in some):
+        if all(m.who == "his" for m in some):   # it is as sure as the least sure piece of it. Which order was whose is not sorted out
             return False
-        who = self.who(hisvoice.one([m.got for m in some]))
-        return who != "his" and self.asks(text, who, [m.got for m in some])
+        return self.asks(text, "unsure" if self.voices.known() or self.called else "new", [m.got for m in some if m.who not in ("his", "other")])
 
     def doubts(self, text, began=None, ended=None):
-        """Is this an order that waits until all of it is here, because it may not be his? Without a time: the latest phrase."""
+        """Is this an order that waits until all of it is here, because it may not be his? Without a time: words of the voice service."""
         if not self.on or self.passed == text or addressed.mine(self.s, text) or not acts(text):
             return False
-        m = self.moment(began, ended) if began is not None else next(reversed(list(self.moments)), None)
+        if began is None:
+            return any(not m or m.who != "his" for _, m in self.parts(text))
+        m = self.moment(began, ended)
         return not m or m.who != "his"
 
     def now(self, text):
