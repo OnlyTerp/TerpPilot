@@ -348,6 +348,9 @@ class Fallback(unittest.TestCase):
                                    write=lambda a, b: writes.append(b) is None)
         self.assertEqual(result['status'], 'done')
         self.assertEqual(writes, [before.replace('6', '12')])
+        for old, new, right in (('gap = 6       ', 'gap = 12      ', 'gap = 12       '), ('# x\ngap = 6       # border', '# x\ngap = 12      # border', '# x\ngap = 12       # border'),
+                                ('gap = 6', 'gap = 12', 'gap = 12'), ('gap = 6 # px', 'gap = 6 # em', 'gap = 6 # em')):
+            self.assertEqual(codeintent.replacement(old, new), right)
 
     def test_truncated_call_does_not_replace_parseable_code(self):
         writes = []
@@ -554,7 +557,8 @@ class Fallback(unittest.TestCase):
         self.assertEqual(text.count(got[0]), 1)
         self.assertEqual(text.replace(*got[:2]), text.replace('Waiting', 'Paused'))
         self.assertIsNone(codepatch.plan(host, 'Change Waiting to Paused in this script.', 'res://a.gd', text, lambda: None))
-        for goal in ('Could you change just the upload limit variable in this script to 61? Nothing else, please.', 'Replace every occurrence of Waiting in this script with Paused, would you?'):
+        for goal in ('Could you change just the upload limit variable in this script to 61? Nothing else, please.', 'Replace every occurrence of Waiting in this script with Paused, would you?',
+                     'Hey, could you change only the refresh interval variable in this script to 64?', 'Okay so rename this function to shorten.'):
             self.assertTrue(codepatch.script(goal), goal)
         self.assertFalse(codepatch.script('Could you change this script? What would it do?'))
 

@@ -102,7 +102,7 @@ def proposal(reply):
 
 # A model sometimes re-aligns a trailing comment when it changes a number.
 # Keep the original whitespace, even when that moves the comment one column.
-ASSIGNMENT = re.compile(rf'([^\n]*?[:=][ \t]*)({codevalue.NUMBER})[ \t]*((?:#|//|--|;)[^\n]*)')
+ASSIGNMENT = re.compile(rf'([^\n]*?[:=][ \t]*)({codevalue.NUMBER})[ \t]*((?:(?:#|//|--|;)[^\n]*)?)')
 
 
 def exact(*args, **kw):
@@ -117,8 +117,10 @@ def exact(*args, **kw):
 
 
 def replacement(old, new):
+    if '\n' in old and old.count('\n') == new.count('\n'):     # it may give the lines around it as well
+        return '\n'.join(map(replacement, old.split('\n'), new.split('\n')))
     first = ASSIGNMENT.fullmatch(old)
-    if first and (last := ASSIGNMENT.fullmatch(new)) and first[1] == last[1] and first[3] == last[3]:
+    if first and (last := ASSIGNMENT.fullmatch(new)) and first[1] == last[1] and first[3].rstrip() == last[3].rstrip():
         return old[:first.start(2)] + last[2] + old[first.end(2):]
     return new
 

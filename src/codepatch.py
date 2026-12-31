@@ -55,6 +55,7 @@ def requested(text, goal):
 
 def script(goal):
     """In a game editor 'rename this' and 'change the text' can be scene operations."""
+    goal = re.sub(r'(?i)^(?:(?:hey|hi|hello|ok|okay|so|now|alright|also|well|uh|um|yeah|right)\b[,.!]?\s+)+', '', goal)
     text = ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))
     text = re.sub(r'^(?:in (?:godot|(?:roblox )?studio) )', '', text)
     text = re.sub(r'^in (?:this|the (?:open|current)) script ', '', text)
