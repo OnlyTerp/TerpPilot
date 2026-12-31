@@ -850,7 +850,7 @@ class Arrival(unittest.TestCase):
                          'In the minutes document write Paul', 'In notes 2.txt, type Paul',
                          'Add Paul to the note called Minutes', 'Write Paul in the Minutes tab',
                          'Add Paul to the file called Memo', 'In Memo.txt write Paul',
-                         'In Documents/notes.txt type Paul'):
+                         'Add Paul to the end of my minutes', 'In Documents/notes.txt type Paul'):
                 w = kind(I.box('Text', focused=True, value='Ines'), app=app, title='*notes.txt - Editor')
                 r = I.Rig(w, [I.into(1, 'Paul')], goal, files=list(map(str, documents)))
                 with self.subTest(app=app, goal=goal):
@@ -975,6 +975,19 @@ class Arrival(unittest.TestCase):
                         r.L.serve(step, w)
                     self.assertFalse(writes)
 
+    def test_the_editor_name_is_not_the_position_or_the_replacement_text(self):
+        for goal in ('Write Rome in the open notes.txt window', 'Put Rome in the open file notes.txt',
+                     'Add Rome to the end of notes.txt', 'Put Rome on a new line in notes.txt',
+                     'Change London to Rome in notes.txt', 'I need you to put Rome in the file called notes.txt',
+                     'Type Rome inside notes.txt', 'Append Rome onto notes.txt', 'For notes.txt, put in Rome',
+                     'notes.txt: type Rome', 'In "Back to School.txt" type Rome'):
+            want = 'Back to School.txt' if 'School' in goal else 'notes.txt'
+            for name in (want, 'minutes.txt'):
+                w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+                with self.subTest(goal=goal, name=name):
+                    I.Rig(w, [I.into(1, 'Rome')], goal)
+                    self.assertEqual(w.rows[1]['value'], 'Rome' if name == want else '')
+
     def test_a_document_we_read_is_not_the_one_we_write(self):
         for goal in ('Put the first line of a.txt into b.txt', 'Open a.txt and write its text into b.txt',
                      'Add the numbers of a.txt to b.txt', 'Write hi in c.txt and bye in b.txt'):
@@ -984,11 +997,14 @@ class Arrival(unittest.TestCase):
                     I.Rig(w, [I.into(1, 'Paul')], goal)
                     self.assertEqual(w.rows[1]['value'], 'Paul' if name == 'b.txt' else '')
 
-    def test_the_full_name_is_checked_even_with_to_in_the_title(self):
-        for name in ('Back to School.txt', 'School.txt'):
-            w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
-            I.Rig(w, [I.into(1, 'Paul')], 'In Back to School.txt add Paul')
-            self.assertEqual(w.rows[1]['value'], 'Paul' if name.startswith('Back') else '')
+    def test_the_full_name_is_checked_even_with_a_preposition_in_the_title(self):
+        for full in ('Back to School.txt', 'End of Summer.txt'):
+            for name in (full, full.split()[-1]):
+                w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+                with self.subTest(full=full, name=name):
+                    I.Rig(w, [I.into(1, 'Paul')], f'In {full} add Paul')
+                    self.assertEqual(w.rows[1]['value'], 'Paul' if name == full else '')
+
     def test_writing_the_minutes_by_path_cannot_change_the_open_notes(self):
         self.r.host.data = self.source / 'data'
         part = filework.Filework(self.r.host)

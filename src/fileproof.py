@@ -420,7 +420,9 @@ def fits(text, found, how, places, host, chosen):
 
 # A document name belongs to the destination of an edit, not to the text
 # being entered ("type minutes.txt here") or a new Save As name.
-EDIT_AT = re.compile(r'\b(?:in|into|on|to|of|edit|update|change|open|overwrite|replace) (?:my |the )?')
+EDIT_AT = re.compile(r'\b(?:in|inside|into|on|onto|to|of|edit|update|change|open|overwrite|replace|^for) '
+                     r'(?:the (?:start|end|top|bottom|beginning) of |(?:a |the )(?:new |first |last )?line (?:in|of) )?'
+                     r'(?:(?:my |the )(?:(?:open|current|active) )?)?')
 KIND = r'document|file|note|tab|worksheet|sheet|workbook'
 LABEL = re.compile(rf'(?:(?P<kind>{KIND}) (?:named |called |titled )?["\u201c]?(?P<label>[^,:;!?"\u201d]{{1,100}}?)'
                    rf'(?=$|[,:;!?"\u201d]|\.?$| (?:and|then|to|in|on|with|write|type|put|add|change|append)\b)'
@@ -441,6 +443,10 @@ def document(text):
                          if not re.match(rf'{START}{DISK_ACTION}\b', part))
     import files_kept
     targets, indirect, end = [], [], 0
+    # A filename can be the heading of the instruction, not its content.
+    if (heading := re.match(r'("[^"]+"|[^\s:]+):\s+', text)) and files_kept.NAME.fullmatch(heading[1].strip('"')):
+        targets.append(('file', heading[1].strip('"')))
+        end = heading.end()
     for at in EDIT_AT.finditer(text):
         if at.start() < end:
             continue
@@ -457,8 +463,14 @@ def document(text):
             if more := re.match(r'(?:\.[\w-]+)+', tail[stop:]):
                 stop += more.end()
             name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', tail[match.start(1):stop])
-            if at[0].startswith(('change ', 'replace ', 'update ')) and re.search(r'\b(?:in|on|into) ', name):
-                continue
+            if re.search(r'\b(?:in|inside|on|into|onto) ', name):
+                if at[0].startswith(('change ', 'replace ', 'update ')):
+                    continue
+                # In "change X to Y in file" and "I need you to write Y
+                # in file", "to" does not introduce the filename.
+                if at[0] == 'to ' and (re.match(r'(?:put|type|write|enter|add|insert|append) ', name)
+                                       or re.search(r'\b(?:change|replace|update) [^,;:]+$', text[:at.start()])):
+                    continue
             if re.search(r'\b(?:then|and) (?:copy|move|open|save|attach|upload) ', name):
                 continue
             if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[stop:]):
