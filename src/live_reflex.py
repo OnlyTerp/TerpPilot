@@ -65,6 +65,7 @@ import rehearsal as _rehearsal
 ALLOWED_IMPORTS = frozenset(
     {
         "math",
+        "random",
         "re",
         "time",
         "collections",
@@ -73,6 +74,9 @@ ALLOWED_IMPORTS = frozenset(
         "functools",
         "statistics",
         "json",
+        "typing",
+        "dataclasses",
+        "copy",
         "numpy",
         "PIL",
         "PIL.Image",

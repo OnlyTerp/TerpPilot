@@ -113,6 +113,23 @@ class SyntheticAPI:
         self._frame = np.ascontiguousarray(init_frame[:, :, :3], dtype=np.uint8)
         self.cv = vision_kit
         self.world = _hyper_world.HyperWorld(step_px=2)
+
+        class _OfflineJev:
+            available = False
+            def locate(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"_ok": False, "_error": "offline_rehearsal"}
+            def noul(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"ok": False, "error": "offline_rehearsal"}
+            def choice(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"ok": False, "error": "offline_rehearsal", "choice": None}
+            def classify_event(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"ok": False, "is_target": False, "is_decoy": False, "choice": None, "p_target": 0.0}
+            def score(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"ok": False, "score": None}
+            def ask(self, *_a: Any, **_kw: Any) -> dict[str, Any]:
+                return {"ok": False, "answers": {}}
+
+        self.jev: Any = _OfflineJev()
         self.logs: list[str] = []
         self.actions_taken = 0
         self.steps = 0
@@ -225,8 +242,77 @@ class SyntheticAPI:
             "capture_ms": 0.1,
         }
 
+    def find(self, dom: Any = None, **_kw: Any) -> list[dict[str, Any]]:
+        return []
+
+    def first(self, dom: Any = None, **_kw: Any) -> dict[str, Any] | None:
+        return None
+
+    def click_text(self, pattern: str, **_kw: Any) -> dict[str, Any]:
+        return {"ok": False, "reason": "not_found"}
+
+    def click_el(self, el_or_uid: Any) -> dict[str, Any]:
+        return {"ok": False, "reason": "not_found"}
+
+    def close_modals(self, **_kw: Any) -> dict[str, Any]:
+        return {"ok": True, "closed": False, "remaining_modal_els": 0}
+
+    def dom_diff(self, _prev: Any, _cur: Any, **_kw: Any) -> dict[str, Any]:
+        return {"new_lines": [], "new_alerts": [], "new_elements": [], "enabled_elements": []}
+
+    def install_observer(self) -> dict[str, Any]:
+        return {"ok": True}
+
+    def drain_events(self) -> list[dict[str, Any]]:
+        return []
+
+    def wait_mutation(self, timeout_s: float = 1.0, **_kw: Any) -> None:
+        self.sleep(min(float(timeout_s) * 1000.0, 200.0))
+        return None
+
+    def wait_event(self, prev_dom: Any, timeout_s: float = 1.0, **_kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        self.sleep(min(float(timeout_s) * 1000.0, 200.0))
+        return self.dom(), {"new_lines": [], "new_alerts": [], "new_elements": [], "enabled_elements": []}
+
+    def wait_until(self, predicate: Any, timeout_s: float = 1.0, poll_ms: int = 60) -> Any:
+        steps = max(1, int(round(min(float(timeout_s), 5.0) * 1000.0 / max(15, int(poll_ms)))))
+        for _ in range(steps):
+            val = predicate(self.dom())
+            if val:
+                return val
+            self.sleep(poll_ms)
+        return None
+
+    def canvas_box(self) -> dict[str, Any]:
+        h, w = self._frame.shape[:2]
+        return {"tag": "canvas", "x": 0, "y": 0, "w": w, "h": h, "cw": w, "ch": h, "area_ratio": 1.0}
+
     def focus_canvas(self) -> dict[str, Any]:
         return {"ok": True}
+
+    def mouse_move(self, x: float, y: float) -> dict[str, Any]:
+        return {"ok": True}
+
+    def drag(self, x1: float, y1: float, x2: float, y2: float, steps: int = 8) -> dict[str, Any]:
+        self.actions_taken += 1
+        self._advance({"type": "click", "x": float(x2), "y": float(y2)})
+        return {"ok": True}
+
+    def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
+        return self.drag(x1, y1, x2, y2, steps=steps)
+
+    def scroll(self, x: float, y: float, dx: float = 0, dy: float = 300) -> dict[str, Any]:
+        self.actions_taken += 1
+        self._advance({"type": "noop"})
+        return {"ok": True}
+
+    def type_text(self, text: str) -> dict[str, Any]:
+        self.actions_taken += 1
+        self._advance({"type": "noop"})
+        return {"ok": True}
+
+    def signal(self, reason: str, data: Any = None) -> None:
+        raise _SynthStop("escalate", str(reason))
 
     def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
         self.actions_taken += 1
@@ -395,6 +481,7 @@ class RehearsalResult:
     worlds_built: int
     rounds_run: int
     history: list[dict[str, Any]] = field(default_factory=list)
+    world_errors: list[str] = field(default_factory=list)
     elapsed_s: float = 0.0
 
 
@@ -420,6 +507,7 @@ def rehearse_prelude(
     """
     t0 = time.monotonic()
     env_classes: list[Any] = []
+    world_errors: list[str] = []
     for wi in range(max(1, int(n_worlds))):
         hint = VARIANT_HINTS[wi % len(VARIANT_HINTS)]
         prompt = WORLD_GEN_PROMPT.format(task_text=task_text, variant_hint=hint)
@@ -429,11 +517,13 @@ def rehearse_prelude(
                 obj = extract_json_fn(raw)
                 ecode = str((obj or {}).get("env_code") or "").strip()
                 if not ecode:
+                    world_errors.append(f"w{wi}:empty_env_code")
                     continue
                 cls = _compile_practice_env(ecode, validate_ast_fn, safe_builtins_fn)
                 env_classes.append(cls)
                 break
-            except Exception:
+            except Exception as exc_w:
+                world_errors.append(f"w{wi}:{type(exc_w).__name__}:{str(exc_w)[:140]}")
                 continue
 
     if not env_classes:
@@ -443,6 +533,7 @@ def rehearse_prelude(
             total_episodes=0,
             worlds_built=0,
             rounds_run=0,
+            world_errors=world_errors,
             elapsed_s=round(time.monotonic() - t0, 2),
         )
 
@@ -472,7 +563,17 @@ def rehearse_prelude(
                     wins += 1
             all_res.extend(wres)
 
-        history.append({"round": rnd, "wins": wins, "total": total_ep, "errors": sum(1 for r in all_res if r["error"])})
+        uniq_errs = []
+        for r in all_res:
+            if r["error"] and r["error"] not in uniq_errs:
+                uniq_errs.append(r["error"])
+        history.append({
+            "round": rnd,
+            "wins": wins,
+            "total": total_ep,
+            "errors": sum(1 for r in all_res if r["error"]),
+            "sample_errors": uniq_errs[:2],
+        })
         if wins > best_wins:
             best_wins = wins
             best_code = cur_code
@@ -510,5 +611,6 @@ def rehearse_prelude(
         worlds_built=len(env_classes),
         rounds_run=len(history),
         history=history,
+        world_errors=world_errors,
         elapsed_s=round(time.monotonic() - t0, 2),
     )
