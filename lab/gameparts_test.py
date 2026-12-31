@@ -4,9 +4,11 @@
 
 No Godot, no Blender, no model, no window: made.py, gameparts.py and the sentences of the Blender add-on. The real editors are tried in lab/engine_test.py (a stand-in for the helper) and by hand.
 """
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -245,6 +247,18 @@ class End(Case):
             made.begin(pilot, False)
             made.scripted(pilot, "o = bpy.data.objects['Barrel']\no.scale *= 2\nbpy.ops.wm.save_mainfile()")
             self.assertRegex(made.behind(pilot), "old Barrel")
+
+    def test_what_a_script_left_in_the_exports_is_of_this_job(self):
+        out = self.dir / "TerpPilot Exports"
+        out.mkdir()
+        for name, age in (("Old.glb", 900), ("Lion.glb", 0), ("note.txt", 0)):
+            (out / name).write_bytes(b"x")
+            os.utime(out / name, (time.time() - age,) * 2)
+        eng, pilot = self.parts("Put the lion from Blender into my game")
+        with patch.object(Path, "home", lambda: self.dir):
+            made.scripted(pilot, "import bpy", time.time() - 5)
+        self.assertEqual([x["name"] for x in made.of(pilot)], ["Lion.glb"])
+        self.assertEqual([x["path"] for x in made.of(pilot).file("lion")], [str(out / "Lion.glb")])          # so the next step finds it by its name
 
     def test_a_new_export_takes_the_place_of_the_older_one(self):
         for name in ("Teddy-349e25.glb", "models/Teddy-65300566.glb", "Teddy-349e25_2.glb", "res://a/teddy.glb"):          # as both ways out of Blender name it

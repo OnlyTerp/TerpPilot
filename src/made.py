@@ -241,8 +241,13 @@ def missing(ending, pilot, sent_on):
     return ""
 
 
-def scripted(pilot, script):
-    """A script for Blender ran and saved his file: the objects that it takes by name were changed."""
+def scripted(pilot, script, since=0.0):
+    """A script for Blender ran. What it left in the exports since then is of this job, as what our own half saves. If it saved his file, the objects that it takes by name were changed."""
+    from pathlib import Path
+    out = Path.home() / "TerpPilot Exports"
+    for f in [*out.glob("*.*"), *out.glob("*/*.*")] if since and out.is_dir() else ():
+        if f.suffix.casefold() in (".glb", ".gltf", ".fbx", ".obj") and f.is_file() and f.stat().st_mtime >= since:
+            of(pilot).note("file", f.relative_to(out).as_posix(), path=str(f), of=f.stem)
     if re.search(r"\bsave(?:_as)?_mainfile\b", script):
         of(pilot).edits += [(time.monotonic(), name) for name in dict.fromkeys(re.findall(r"\bobjects(?:\.get\(|\[)\s*[\"']([^\"']{1,63})[\"']", script))]
 
