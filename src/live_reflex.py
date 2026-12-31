@@ -2446,9 +2446,9 @@ class LiveAgent:
         first_canvas_frame: tuple[np.ndarray, dict[str, Any]] | None = None
         calibrate_smoke_ok = False
 
-        def _dry_run_calibrate(ptree_obj: ast.Module, fns_list: list[str]) -> bool:
+        def _dry_run_calibrate(ptree_obj: ast.Module, fns_list: list[str]) -> tuple[bool, str]:
             if "calibrate" not in fns_list:
-                return False
+                return False, ""
             try:
                 _dry_ns: dict[str, Any] = {
                     "__builtins__": _make_safe_builtins(),
@@ -2461,12 +2461,49 @@ class LiveAgent:
                 exec(compile(ptree_obj, "<terppilot-prelude-dry>", "exec"), _dry_ns, _dry_ns)
                 _cal_fn = _dry_ns.get("calibrate")
                 if not callable(_cal_fn):
-                    return False
+                    return False, "calibrate is not callable"
                 _cal_res = _cal_fn(np.zeros((480, 640, 3), dtype=np.uint8))
-                return (_cal_res is None) or isinstance(_cal_res, dict)
+                if (_cal_res is None) or isinstance(_cal_res, dict):
+                    return True, ""
+                return False, f"calibrate returned {type(_cal_res).__name__}, expected dict or None"
             except Exception as _dry_exc:
-                self._trace("preflight_calibrate_dryrun_fail", {"error": str(_dry_exc)[:180]})
-                return False
+                err_s = str(_dry_exc)[:180]
+                self._trace("preflight_calibrate_dryrun_fail", {"error": err_s})
+                return False, err_s
+
+        def _validate_and_heal_prelude(cand_src: str) -> tuple[str, list[str], bool]:
+            """Validate AST + calibrate dry-run at t=0.000s; on sandbox/syntax typo, self-heal once before Start."""
+            src = cand_src
+            for attempt in range(2):
+                err_msg = ""
+                try:
+                    pt = validate_reflex_ast(src, require_run=False)
+                    fns = [n.name for n in pt.body if isinstance(n, ast.FunctionDef)]
+                    cal_ok, cal_err = _dry_run_calibrate(pt, fns)
+                    if not cal_err:
+                        return src, fns, cal_ok
+                    err_msg = f"calibrate() dry-run failed on 480x640 uint8 frame: {cal_err}"
+                except Exception as exc_v:
+                    err_msg = str(exc_v)[:220]
+                if attempt == 0 and self._claude_main is not None:
+                    self._trace("preflight_prelude_heal", {"error": err_msg})
+                    try:
+                        fix_raw = self._claude_main.ask(
+                            f"PRE-FLIGHT FIX (still t=0.0s before Start): Your `prelude_code` failed validation:\n"
+                            f"{err_msg}\n"
+                            "Fix ONLY that violation (no dunders, no getattr/setattr/globals/locals/vars, valid syntax, "
+                            "safe `calibrate(frame)` returning dict or None) and return ONE JSON object: "
+                            '{"prelude_code": "..."}.',
+                            timeout=40.0,
+                        )
+                        fixed = str((_extract_json_object(fix_raw) or {}).get("prelude_code") or "").strip()
+                        if fixed:
+                            src = fixed
+                            continue
+                    except Exception:
+                        pass
+                raise SandboxViolation(err_msg)
+            return "", [], False
 
         if is_tide:
             # Tide protocol: GET /sheet does NOT start the episode clock (POST /look {} starts it!).
@@ -2498,10 +2535,7 @@ class LiveAgent:
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
-                    ptree = validate_reflex_ast(cand, require_run=False)
-                    prelude_code = cand
-                    prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
-                    calibrate_smoke_ok = _dry_run_calibrate(ptree, prelude_fns)
+                    prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
                     self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok, "tide": True})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -2542,10 +2576,7 @@ class LiveAgent:
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
-                    ptree = validate_reflex_ast(cand, require_run=False)
-                    prelude_code = cand
-                    prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
-                    calibrate_smoke_ok = _dry_run_calibrate(ptree, prelude_fns)
+                    prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
                     self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
