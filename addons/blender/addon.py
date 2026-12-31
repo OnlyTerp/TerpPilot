@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import OBJECT, PLACE, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer
+from .spoken import COLOR, OBJECT, PLACE, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -63,6 +63,7 @@ class Addon:
         # the sentences that parse() knows. No arguments, no Python.
         if set(step) - {'do', 'more', 'mark', 'words'}:
             raise RuntimeError('Say the Blender edit directly. I cannot run scripts or extra instructions.')
+        order = ''
         if 'mark' in step:
             command = dict(action='undo', mark=step['mark'])
         else:
@@ -125,7 +126,10 @@ class Addon:
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
             self.back = None                # a new local file is not part of Blender's undo stack
-        return self.host.result("done", reply['say'], command['action'])
+        say = reply['say']
+        if command['action'] == 'gamecopy' and command.get('name') and not command['color'] and (said := re.findall(rf"(?i)\b(?:{COLOR})\b", order)):
+            say += f" It keeps its own colour. If he wants {command['name']} {said[-1].lower()}, export it again as a {said[-1].lower()} copy."
+        return self.host.result("done", say, command['action'])
 
     def way_back(self, step):
         return self.back

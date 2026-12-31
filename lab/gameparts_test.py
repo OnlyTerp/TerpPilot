@@ -238,6 +238,9 @@ class End(Case):
             self.assertRegex(made.behind(pilot), "old Barrel")
 
     def test_a_new_export_takes_the_place_of_the_older_one(self):
+        for name in ("Teddy-349e25.glb", "models/Teddy-65300566.glb", "Teddy-349e25_2.glb", "res://a/teddy.glb"):          # as both ways out of Blender name it
+            self.assertEqual(gameparts.Parts.thing(name), "teddy")
+        self.assertEqual(gameparts.Parts.thing("Oak-tree.glb"), "oak-tree")
         eng, pilot = self.parts("Put the teddy into the game again, it is bigger now")
         made.of(pilot).note("file", "Teddy-aaaaaa.glb", path="x", of="Teddy")
         old = node("Teddy", "Node3D", scene="res://models/Teddy-349e25.glb")

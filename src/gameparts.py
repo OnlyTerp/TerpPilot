@@ -246,7 +246,7 @@ class Parts:
 
     def blender(self, one=False):
         """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older. one: the hand-off of a single model was told already."""
-        return [('For a new colour, a share of its size or several objects instead: ' if one else '') + 'Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. If the scene has an older copy of it, add asks him itself and puts the new one in its place. No script and no file run for that.'] if made.blender_open(self.host) else []
+        return [('For a new colour, a share of its size or several objects instead: ' if one else '') + 'Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a dark green copy of NAME 1.5 meters tall as glb"}, the colour before copy and the size only where he said one of that object, then add with that file name here. If the scene has an older copy of it, add asks him itself and puts the new one in its place. No script and no file run for that.'] if made.blender_open(self.host) else []
 
     @staticmethod
     def near_top(root, most=3000):
@@ -525,8 +525,8 @@ class Parts:
 
     @staticmethod
     def thing(path):
-        """What a model file was made from, by its name: models/Teddy-349e25_2.glb is Teddy."""
-        return re.sub(r"(?:-[0-9a-f]{6}|_\d+)+$", "", Path(str(path)).stem).casefold()
+        """What a model file was made from, by its name: models/Teddy-349e25_2.glb and Teddy-65300566.glb are Teddy."""
+        return re.sub(r"(?:-(?:[0-9a-f]{6}|[0-9a-f]{8})|_\d+)+$", "", Path(str(path)).stem).casefold()
 
     def exported(self, names):
         """Which of these objects of Blender the open game has a copy of, by the names of its models."""
