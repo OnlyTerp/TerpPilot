@@ -3455,7 +3455,7 @@ class Session:
         if words.is_goodbye(text):
             return self.goodbye(text, ended)
         if p := self.pending:
-            if self.changes_asked(p, text, ended):
+            if not doubted and self.changes_asked(p, text, ended):
                 return True
             if door.ask(self.host, "narrate", "again", text):
                 if self.repeating(p, again=True):
