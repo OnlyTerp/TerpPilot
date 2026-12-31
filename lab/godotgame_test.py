@@ -725,7 +725,7 @@ class Seen(unittest.TestCase):
 
     def test_a_reader_describing_a_substitute_does_not_prove_the_hero(self):
         plan = gameplan.compile({'kind': 'platformer', 'hero': {'name': 'frog chef', 'look': 'chef'}}, 'a frog chef')
-        for contrast in ('rather than', 'instead of', 'in place of'):
+        for contrast in ('rather than', 'instead of', 'in place of', 'rather  than', 'instead\tof', 'in\nplace\u00a0of'):
             answer = json.dumps({'seen': [dict(n=1, line=2, shows=f'a human chef {contrast} a frog', verdict='yes')]})
             got = gameseen.look('a frog chef', [gameseen.Want('frog chef', 'frog chef')], plan, proof(plan), lambda *_: answer)
             said = gamebuild.message(gamebuild.Made(plan, proof=proof(plan), wanted=got))
