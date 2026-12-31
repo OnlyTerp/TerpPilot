@@ -148,6 +148,17 @@ def named_literal(text, goal, old, new):
 GOING = re.compile(r'(?i)\b(?:go|jump|take|bring|show|scroll|move|navigate|where|find|see|look|head|locate|cursor|lines?|open|put me|get me|gets? to|skip|visit|reveal)\b')
 
 
+def named_line(text, goal, lines):
+    """Of the lines that would fit, the one whose own name he said: "the header" is header = ..., and "no other place" is not other = ..."""
+    rows, hits = text.split('\n'), []
+    for n in lines:
+        name = re.match(r'''[ \t]*(?:(?:const|let|var|local|static|public|private|final|export|string|int|float|bool)[ \t]+)*["']?([A-Za-z_]\w*)["']?[ \t]*[:=](?!=)''', rows[n - 1])
+        words = re.findall(r'[A-Z]?[a-z\d]+|[A-Z]+(?![a-z])', name[1]) if name else ()
+        if words and re.search(r"(?i)\b(?:the|my|its|this|that) " + r'[ _-]?'.join(map(re.escape, words)) + r'\b', goal):
+            hits.append(n)
+    return hits[0] if len(hits) == 1 else None
+
+
 def global_scope(goal, scope):
     """Check the order itself. A quoted literal or a substring of a name is not a quantifier."""
     words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
@@ -235,6 +246,17 @@ def resolve(editor, action, *, edit_only=False):
             plan = proposal(reply.rstrip().rpartition('\n')[2])
             if plan.keys() != {'answer'}:
                 return None
+        old = plan.get('old')
+        lines = (plan.get('lines') if plan.keys() == {'lines'} else
+                 [text.count('\n', 0, m.start()) + 1 for m in re.finditer(re.escape(old), text)] if isinstance(old, str) and old.strip() and question(text, old) else [])
+        if (kind == 'one' and isinstance(lines, list) and 2 <= len(lines) <= 20 and all(type(n) is int and 0 < n <= text.count('\n') + 1 for n in lines)
+                and (line := named_line(text, goal, lines))):
+            reply, count = exact(me.host, PROMPT + OUTPUT[kind] + f'He means line {line}. Give old with all of the setting in that line.\n', goal, name, numbered,
+                                 editor.guard, kind=kind, target=target, line=line, selection='', language=file.language)
+            calls += count
+            again = proposal(reply)
+            if isinstance(again.get('old'), str) and again['old'].strip() and text.count(again['old']) == 1 and text.count('\n', 0, text.index(again['old'])) + 1 == line:
+                plan = again
         if plan.keys() == {'lines'}:
             ask = codepatch.proposal(text, reply)
             return ('ask', ask, calls) if ask else None

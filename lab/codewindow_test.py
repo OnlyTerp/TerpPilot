@@ -372,6 +372,20 @@ class Fallback(unittest.TestCase):
         self.run_order('When the text is done, what does this function return in this file?', reads=reads)
         self.assertTrue(reads)
 
+    def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
+        text = 'header = "Initial"\nother = "Initial"\n'
+        exactly = '{"old":"header = \\"Initial\\"","new":"header = \\"Online\\""}'
+        for goal, last, status, changed in (('Can you change the header from Initial to Online here, not in other places?', exactly, 'done', [text.replace('header = "Initial"', 'header = "Online"')]),
+                                            ('Can you change the header from Initial to Online here, not in other places?', '{"old":"other","new":"another"}', 'ask', []),
+                                            ('Change Initial to Online here.', exactly, 'ask', [])):
+            for first in ('{"lines":[1,2]}', '{"old":"\\"Initial\\"","new":"\\"Online\\""}'):
+                if status != 'done' and first[2] == 'o' and 'header' in goal:
+                    continue                    # that one is settled without a second question
+                writes, replies = [], iter(('{"kind":"one","target":"Initial to Online"}', first, last))
+                with patch.object(codepatch, 'ask', lambda *a, **kw: (next(replies), 1)):
+                    _, result = self.run_order(goal, shown=text, approve=lambda *a: True, write=lambda a, b: writes.append(b) is None)
+                self.assertEqual((result['status'], writes), (status, changed), (goal, first, result))
+
     def test_a_value_without_a_verb_is_never_done_by_going_to_the_place(self):
         go = '{"kind":"go","target":"the width"}'
         for goal, asked in (('Width 6 here, that is all.', 1), ('Take me to the width in this file.', 2)):
