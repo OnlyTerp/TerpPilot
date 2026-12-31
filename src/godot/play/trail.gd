@@ -99,6 +99,8 @@ func advance(s: Dictionary, stick: Vector2, press: bool, hold: bool, delta: floa
 			s.v.y = move_toward(s.v.y, -330, 3400 * delta)
 	if not zone:
 		s.v.y = minf(s.v.y + gravity * delta, 760)
+	if has("jet"):
+		s.v.y = maxf(s.v.y - lifted(s, hold, delta), minf(s.v.y, -230))
 	if has("glide") and hold and s.v.y > 95:
 		s.v.y = 95.0
 	var feet: float = s.at.y + 20
@@ -139,6 +141,7 @@ func tick(delta: float):
 		game.tell("dash")
 	elif has("dash"):
 		me.dash = maxf(-.6, me.dash - delta if me.dash <= 0 else me.dash)
+	jetting(delta)
 	var alive := advance(me, stick, press, game.down([KEY_SPACE, KEY_UP, KEY_W]), delta)
 	if me.jumps > jumps:
 		game.sound.play("jump", 1.0 if me.jumps == 1 else 1.3)

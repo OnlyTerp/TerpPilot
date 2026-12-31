@@ -293,6 +293,16 @@ func _build(place: String):
 				if (i + k) % 2:
 					block(spot(a.position + Vector2(80 * i + 40, 80 * k + 40), .2), Vector3(80 * UNIT, .012, 80 * UNIT), ground.darkened(.07), true)
 		block(spot(a.get_center(), -24 if not pier else -70), Vector3(a.size.x * UNIT + 90, 1, a.size.y * UNIT + 90), Color("3f9fd0") if pier else ground.darkened(.3) if not wet else ground.darkened(.12), true)
+		var road: PackedVector2Array = world.road
+		for i in road.size():
+			var from := road[i]
+			var to := road[(i + 1) % road.size()]
+			for row in [[142.0, .5, world.road_color.lightened(.3)], [122.0, .9, world.road_color if world.road_color != Color.WHITE else world.rainbow(i)]]:
+				var piece := block(spot((from + to) / 2, row[1] + .01 * (i % 3)), Vector3((from.distance_to(to) + 34) * UNIT, .012, row[0] * UNIT), row[2], true)
+				piece.rotation.y = -from.angle_to_point(to)
+			if i % 3 == 0 and world.road_color != Color.WHITE:
+				var dash := block(spot((from + to) / 2, 1.5), Vector3(from.distance_to(to) * .7 * UNIT, .012, 5 * UNIT), Color.WHITE, true)
+				dash.rotation.y = -from.angle_to_point(to)
 		var scenery: Array = Models.SCENERY
 		for i in 34:
 			# Something to see behind the border
@@ -371,9 +381,8 @@ func add_thing(x):
 		if x.look == "finishflag":
 			for i in 24:
 				block(spot(x.base + Vector2(-7 + 14 * (i % 2), -77 + 14 * (i / 2)), .5), Vector3(14, 1, 14) * UNIT, Art.INK if (i + i / 2) % 2 else Color("d9d9e6"), true)
-			for side in [-92, 92]:
-				var pole := model("finishflag", "white", 34)
-				pole.position = spot(x.base + Vector2(0, side), 34)
+			var pole := model("finishflag", "white", 28)
+			pole.position = spot(x.base + Vector2(0, -98), 28)
 	elif x.look == "hoop":
 		var whole := Node3D.new()
 		var ring := MeshInstance3D.new()

@@ -237,7 +237,7 @@ def without(form, key, name):
 
 def his_words(plan, name):
     """How he called this piece, if the form knows it."""
-    stems = lambda text: {gamelooks.singular(w)[:5] for w in re.findall(r'[a-z]+', str(text).casefold()) if w not in gameplan.FILLER}
+    stems = lambda text: {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', str(text).casefold()) if w not in gameplan.FILLER}
     for a in gameplan.rows(plan.form.get('asked')):
         if stems(name) & stems(a.get('words')):
             return gameplan.line(a.get('words'), 60)
@@ -247,17 +247,20 @@ def his_words(plan, name):
 def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, most=7):
     """Tries the game, and eases it or takes a piece out until it can be played to the end."""
     made = Made(plan)
-    ease, seed = 1.0, 0
+    ease, seed, out_before = 1.0, 0, set()
     turn = -1
     while turn < most:
-        turn += 1                               # a loose piece goes for good, so this ends
+        turn += 1
         check()
         files = gamelay.files(plan, ease)
         proof = trial(files, plan)
         made.trials += 1
         why = judge(plan, proof)
         loose = unproven(plan, proof) if not why else []
-        if not why and not loose:
+        back = [name for key, name in loose if (key, name) in out_before]
+        if back:                                # taken out, and his sentence brought it back: the game works, and he hears that this does not
+            made.left += [his_words(plan, name) or gameseen.in_words(name, order) or name for name in back]
+        if not why and (not loose or back):
             plan['ease'] = ease
             made.plan, made.files, made.proof = plan, files, proof
             return made
@@ -276,6 +279,7 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             if turn < 2 and seed < 2 and len(loose) < 3 and loose[0][0][0] in ('thing', 'floor') and turn == 0:
                 seed = 2                        # perhaps it only stood where the player did not come by
             else:
+                out_before |= set(loose)
                 for key, name in reversed(loose):
                     form = without(form, key, name)
                     if key[0] == 'rule' and gameplan.told(plan, his_words(plan, name)):

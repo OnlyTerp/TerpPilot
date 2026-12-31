@@ -22,6 +22,15 @@ func _draw():
 		draw_set_transform(Vector2.ZERO)
 	if game.shield:
 		draw_circle(at - Vector2(0, world.me.up), r * 1.6, Color(.4, .75, 1, .3))
+	if world.has("jet"):
+		var back := at + Vector2(-world.face * r * .7, -world.me.up + r * .1)
+		if world.flaming:
+			for i in 3:
+				draw_circle(back + Vector2(2 * sin(game.clock * 40 + i), r * (.9 + .5 * i)), r * (.42 - .1 * i), [Art.TINT.red, Art.TINT.orange, Art.TINT.yellow][i])
+		Art.plate(self, Rect2(back - Vector2(r * .35, r * .6), Vector2(r * .7, r * 1.3)), Color("8a93b8"), 5, 3)
+		if world.fuel < 1:
+			draw_rect(Rect2(at + Vector2(-20, -world.me.up - r * 2.1), Vector2(40, 6)), Art.INK)
+			draw_rect(Rect2(at + Vector2(-19, -world.me.up - r * 2.1 + 1), Vector2(38 * world.fuel, 4)), Art.TINT.orange)
 	var float_: float = world.hover + 3 * sin(game.clock * 3) if world.hover else 0.0
 	if world.flat:
 		float_ += world.lift * .5 + world.hopping()

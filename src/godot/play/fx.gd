@@ -100,10 +100,12 @@ func _draw():
 	var shift: Vector2 = Vector2(480, 270) - game.camera.position if game.view == "2d" else Vector2.ZERO
 	if game.dark > 0 and game.state != "title":
 		var at: Vector2 = game.world.on_screen() if game.world.has_method("on_screen") else Vector2(480, 270)
+		var beam: bool = game.options.has("beam")
+		var look: float = snappedf(game.world.aim.angle(), TAU / 24) if beam else 0.0
 		var hole := PackedVector2Array()
 		var colors := PackedColorArray()
 		for i in 25:
-			hole.append(at + Vector2.from_angle(i * TAU / 24) * 170)
+			hole.append(at + Vector2.from_angle(i * TAU / 24) * (170.0 if not beam else 430.0 if absf(angle_difference(i * TAU / 24, look)) < .3 else 74.0))
 		for i in 24:
 			var out0 := at + Vector2.from_angle(i * TAU / 24) * 1300
 			var out1 := at + Vector2.from_angle((i + 1) * TAU / 24) * 1300

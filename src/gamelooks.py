@@ -232,6 +232,7 @@ LOOKS = {
     'wheat': ('gold', 'l 0 1 0 -.7 .1 2; e -.25 -.05 .13 .26 1; e .25 -.05 .13 .26 1; e -.25 -.42 .13 .26 1; e .25 -.42 .13 .26 1; e 0 -.8 .14 .28 1; e -.22 .32 .13 .24 1; e .22 .32 .13 .24 1', 'barley rice grain oats'),
     'drum': ('red', 'r -.8 -.35 1.6 1 1; e 0 .65 .8 .25 1; e 0 -.35 .8 .28 white; l -.7 -.1 -.3 .7 .07 gold; l -.3 .7 .1 -.05 .07 gold; l .1 -.05 .5 .7 .07 gold; l .5 .7 .78 -.1 .07 gold; l -.2 -.5 -.8 -1 .1 brown; l .2 -.5 .8 -1 .1 brown', 'drums'),
     'finishflag': ('white', 'l -.65 1 -.65 -1 .13 brown; r -.6 -.95 1.5 .96 1; r -.6 -.95 .3 .32 ink; r 0 -.95 .3 .32 ink; r .6 -.95 .3 .32 ink; r -.3 -.63 .3 .32 ink; r .3 -.63 .3 .32 ink; r -.6 -.31 .3 .32 ink; r 0 -.31 .3 .32 ink; r .6 -.31 .3 .32 ink', 'finish finishline checkered chequered'),
+    'map': ('skin', 'p -.95,-.6 -.35,-.75 .3,-.55 .95,-.72 .95,.62 .3,.76 -.35,.58 -.95,.74 1; l -.35 -.72 -.35 .56 .05 2; l .3 -.54 .3 .74 .05 2; l -.72 .4 -.5 .12 .09 brown; l -.36 .02 -.12 .12 .09 brown; l .02 .06 .2 -.1 .09 brown; l .42 -.34 .74 -.02 .13 red; l .74 -.34 .42 -.02 .13 red', 'maps chart scroll'),
     'earth': ('blue', 'c 0 0 .95 1; e -.35 -.3 .34 .28 green; e .4 -.05 .26 .42 green; e -.2 .5 .3 .18 green; e -.05 -.85 .3 .08 white; e .05 .87 .26 .06 white', 'globe'),
     'slug': ('brown', 'p -1.05,.8 -.75,.35 -.2,.1 .35,.05 .55,-.45 .9,-.45 .95,.2 .8,.8 1; e -.1 .62 .75 .16 3; l .62 -.4 .5 -.95 .09 1; l .82 -.4 .95 -.95 .09 1; c .5 -.98 .12 1; c .95 -.98 .12 1; c .5 -.98 .05 ink; c .95 -.98 .05 ink', 'slugs caterpillar worm'),
     'wave': ('blue', 'p -1.05,.95 -1,.1 -.6,-.55 0,-.85 .6,-.75 .95,-.3 .55,-.4 .2,-.2 .2,.2 .55,.55 1.05,.95 1; p -.75,.95 -.55,.15 -.15,-.3 -.1,.35 .2,.95 3; c .62 -.72 .16 white; c .9 -.42 .13 white; c .3 -.84 .14 white', 'waves tsunami surf'),
@@ -242,15 +243,23 @@ ALIAS.update({name: name for name in LOOKS})
 
 
 def singular(word):
-    if word in ALIAS or len(word) < 4:
+    """For looking up a figure: a word the list knows as it is stays so."""
+    return word if word in ALIAS else stem(word)
+
+
+def stem(word):
+    """For comparing words: logs and log are the same thing."""
+    if len(word) < 4:
         return word
+    if word[-1] == 's' and (word[:-1] in ALIAS or word[:-1] in LOOKS):
+        return word[:-1]                    # waves are no waf
     for end, other in (('ies', 'y'), ('ves', 'f'), ('ses', 's'), ('xes', 'x'), ('ches', 'ch'), ('shes', 'sh'), ('oes', 'o'), ('s', '')):
         if word.endswith(end) and not word.endswith('ss'):
             return word[:-len(end)] + other
     return word
 
 
-PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'checkered flag': 'finishflag', 'chequered flag': 'finishflag', 'finish flag': 'finishflag', 'finish line': 'finishflag', 'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'map', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):

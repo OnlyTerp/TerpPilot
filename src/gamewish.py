@@ -40,10 +40,10 @@ def change(text, form):
     if OTHER.search(words) or EDITOR.search(words) or not CHANGE.match(words + ' '):
         return False
     names = [form.get('title', ''), gameplan.table(form.get('hero')).get('name', ''), *(x.get('name', '') for x in gameplan.rows(form.get('things')) + gameplan.rows(form.get('upgrades')))]
-    known = {gamelooks.singular(w) for n in names for w in re.findall(r'[a-z]{3,}', str(n).casefold())}
+    known = {gamelooks.stem(w) for n in names for w in re.findall(r'[a-z]{3,}', str(n).casefold())}
     common = (r'\b(?:jump\w*|faster|slower|speed|harder|easier|levels?|lives|life|hearts?|timer?|seconds|boss|enem(?:y|ies)|score|music|sounds?|hero|player|coins?|title|background|night|snow\w*|dark\w*|bigger|smaller|shoots?|weapon|'
               r'game|menu|checkpoints?|platforms?|powers?|shield|double|end|ending|story|theme|call it|call the|name it|' + '|'.join(gameplan.THEMES) + r')\b')
-    return bool(re.search(common, words) or known & {gamelooks.singular(w) for w in words.split()})
+    return bool(re.search(common, words) or known & {gamelooks.stem(w) for w in words.split()})
 
 
 # ---- without a brain -------------------------------------------------------------------------
@@ -76,11 +76,11 @@ def simple(text):
         form['set']['timer'] = count(m[1], 60)
         left = left.replace(m[0], ' ', 1)
     for m in list(re.finditer(rf'\b(?:({NUMBER}) )?(coins?|gems?|stars?|keys?|apples?|diamonds?)\b', left)):
-        what = gamelooks.singular(m[2])
+        what = gamelooks.stem(m[2])
         form['things'].append({'is': 'pickup', 'name': what, 'look': what, 'count': count(m[1], 8 if m[2].endswith('s') else 1)})
         left = left.replace(m[0], ' ', 1)
     if m := re.search(rf'\b(?:({NUMBER}|some|an|a) )?(enem(?:y|ies)|slimes?|bats?|ghosts?|robots?)(?: (?:that |which |who )?(?:patrols?|walks? back and forth))?\b', left):
-        what = gamelooks.singular(m[2])
+        what = gamelooks.stem(m[2])
         form['things'].append({'is': 'enemy', 'name': what, 'look': what if what != 'enemy' else 'slime', 'count': count(m[1], 3) if m[1] not in (None, 'some', 'a', 'an') else 1 if m[1] in ('a', 'an') else 3})
         left = left.replace(m[0], ' ', 1)
     if re.search(r'\bspikes\b', left):
@@ -144,16 +144,16 @@ def adjust(form, text):
         new['theme'] = dict(snowy='snow', winter='snow', underwater='sea', spooky='haunted', jungle='forest', beach='sea', dark='night').get(m[1], m[1])
         return new
     if m := re.fullmatch(rf'(?:add |put in |give me |i want |make it |make )?(?:the )?({NUMBER}|more|some more|a few more|fewer|less|a couple more)(?: of the)? ((?:\w+ )?\w+)', words):
-        what = {gamelooks.singular(w) for w in m[2].split()} - {'more'}
+        what = {gamelooks.stem(w) for w in m[2].split()} - {'more'}
         for t in things:
-            if what and what <= {gamelooks.singular(w) for w in str(t.get('name', '')).casefold().split()} | {{'enemy': 'enemy', 'pickup': 'pickup'}.get(str(t.get('is')), '')}:
+            if what and what <= {gamelooks.stem(w) for w in str(t.get('name', '')).casefold().split()} | {{'enemy': 'enemy', 'pickup': 'pickup'}.get(str(t.get('is')), '')}:
                 now = gameplan.number(t.get('count'), 1, 99, 6 if t.get('is') == 'pickup' else 2)
                 t['count'] = {'fewer': max(1, now // 2), 'less': max(1, now // 2)}.get(m[1]) or (enginewords.number(m[1]) + (now if ' more ' in words else 0) if re.fullmatch(NUMBER, m[1]) else now + max(2, now // 2))
                 return new
         return None
     if m := re.fullmatch(r'(?:remove|get rid of|take (?:out|away)|drop) (?:all )?(?:the )?(\w+(?: \w+)?)', words):
-        what = {gamelooks.singular(w) for w in m[1].split()}
-        rest = [t for t in things if not what & ({gamelooks.singular(w) for w in str(t.get('name', '')).casefold().split()} | {str(t.get('is'))})]
+        what = {gamelooks.stem(w) for w in m[1].split()}
+        rest = [t for t in things if not what & ({gamelooks.stem(w) for w in str(t.get('name', '')).casefold().split()} | {str(t.get('is'))})]
         if len(rest) < len(things):
             new['things'] = rest
             return new

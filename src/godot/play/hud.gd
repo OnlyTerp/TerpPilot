@@ -181,7 +181,7 @@ func presses() -> Array:
 	var out := []
 	if game.options.get("hint"):
 		out.append(["Hint", KEY_H])
-	if game.world.has_method("mix"):
+	if game.world.has_method("mix") or "shuffles" in game.world and game.world.style != "join":
 		out.append(["Shuffle", KEY_S])
 	if game.goal.get("kind") == "solve":
 		if "past" in game.world:

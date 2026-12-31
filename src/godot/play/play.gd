@@ -128,6 +128,8 @@ func watch():
 	number("fog", game.mist() if game.options.get("fog") else 0.0)
 	if game.timer:
 		number("clock", game.left)
+	if game.options.get("watch"):
+		number("watch", game.watch)
 	if game.fx.notice_left > 0 and (texts.is_empty() or texts[-1][1] != game.fx.notice) and texts.size() < 30:
 		texts.append([second(), game.fx.notice])
 	if ticks % 30 == 0:
@@ -410,7 +412,7 @@ func pausing() -> bool:
 
 func losing() -> bool:
 	danger = true
-	for i in 60 * maxi(75, game.timer + 5):
+	for i in 60 * maxi(maxi(75, game.timer + 5), 3 * world.gates.size() * int(game.goal.get("count", 1)) if "gates" in world else 0):
 		await move()
 		if game.state == "lost":
 			break
@@ -457,6 +459,19 @@ func linger():
 			watch()
 			if i > 20 and world.me.up > 15:
 				await photo("jump")
+	if world.has("jet") and not seen.has("jet"):
+		for i in 170:
+			if world.me.on != null or world.flat and world.me.up <= 0:
+				key(KEY_SPACE, false)
+				await step(2)
+				if seen.has("jet") or i > 120:
+					break
+				key(KEY_SPACE, true)
+			await step(1)
+			watch()
+			if i == 40:
+				await photo("jet")
+		only([])
 	if world.has("jump") and world.flat and not world.hollow and not seen.has("leap"):
 		await leaping()
 	for i in 60 * 45:
@@ -571,7 +586,7 @@ func move():
 		if game.options.get("hint") and not seen.has("hint") and game.clock > .4:
 			press("Hint", KEY_H)
 		if "shuffles" in world and world.style != "join" and not seen.has("shuffle") and game.clock > .2:
-			tap(KEY_S)
+			press("Shuffle", KEY_S)
 	if game.state == "talk":
 		await story()
 		return
@@ -585,7 +600,7 @@ func move():
 	try_extras()
 	await step(1)
 	watch()
-	for what in ["ghost", "tide", "town", "fetched", "fought", "pal", "extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
+	for what in ["hatched", "newplace", "bonus", "pulled", "found", "ghost", "tide", "town", "fetched", "fought", "pal", "extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
 		if seen.has(what) and not photos.has(what) and photos.size() < 12 and (what != "tide" or tides() > 3):
 			await photo(what)
 
@@ -1285,6 +1300,10 @@ func bot_tiles():
 				tap(WAYS[pick])
 
 func bot_clicker():
+	if world.bonus and world.bonus_at != Vector2.INF:
+		if every(6):
+			point(world.bonus_at)
+		return
 	if world.ripe() and not seen.has("prestige") and seen.get("buy", {}).size() >= world.shop.size() and every(10):
 		tap(KEY_0)
 		return

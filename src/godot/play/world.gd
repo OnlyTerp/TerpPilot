@@ -40,6 +40,8 @@ var bag := {}
 var keys := 0
 var keys_all := 0
 var extra_jump := false
+var fuel := 1.0              # of the jetpack
+var flaming := false
 var wave := 0
 var wave_left := 0
 var wave_age := 0.0
@@ -148,6 +150,21 @@ func high() -> float:
 func can_double() -> bool:
 	return has("double") and (extra_jump or not things.any(func(x): return x.power == "jump"))
 
+func jetting(delta: float):
+	# Space held in the air: up, until it is empty. On the ground it fills again
+	if not has("jet"):
+		return
+	var up: bool = game.down([KEY_SPACE, KEY_UP, KEY_W] if not flat else [KEY_SPACE]) and me.on == null and fuel > 0 and (not flat or me.up > 0)
+	if up and not flaming:
+		game.sound.play("jump", .5)
+		game.tell("jet")
+	flaming = up
+	fuel = clampf(fuel + (-delta / 1.6 if up else delta * 1.2 if me.on != null or flat and me.up <= 0 else 0.0), 0, 1)
+
+func lifted(s: Dictionary, hold: bool, delta: float) -> float:
+	# How fast it goes up with the jetpack: the same for him and for the test that looks ahead
+	return delta * 2300 if has("jet") and hold and s.on == null and fuel > 0 else 0.0
+
 func hopping() -> float:
 	return 24 * absf(sin(stride * PI / 7)) if has("hop") else 0.0
 
@@ -196,6 +213,10 @@ func counters() -> Array:
 		if x.role == "chore":
 			var word: String = "Catch" if x.verb == "fish" else x.verb.capitalize()
 			jobs[word] = jobs.get(word, Vector2i.ZERO) + Vector2i(int(x.used), 1)
+	for x in things:
+		if x.role == "chore" and x.needs and out.size() < 3:
+			out.append("%s %d" % [x.needs.capitalize(), bag.get(x.needs, 0)])
+			break
 	for word in jobs:
 		if out.size() < 3:
 			out.append("%s %d / %d" % [word, jobs[word].x, jobs[word].y])
@@ -279,6 +300,7 @@ func contacts():
 			use(one)
 			if game.state != "play":
 				return
+	pull()
 	for x in things:
 		if x.secret and x.now.distance_to(me.at) < 170:
 			x.secret = false
@@ -286,6 +308,11 @@ func contacts():
 			game.burst(seen(x.now, x.height), "gold", 14)
 			game.toast("You found it: %s" % x.label)
 			game.tell("found", x.label)
+		if x.role == "goal" and not x.over and open_goal():
+			x.over = true
+			if game.need > 0:
+				game.sound.play("open", .8)
+				game.tell("opened", x.label)
 		if x.role in ["foe", "hazard"] and not x.gone:
 			leap_over(x)
 	for x in things:
@@ -320,6 +347,7 @@ func contacts():
 					game.tell("post", x.label)
 			"goal":
 				if open_goal():
+					game.tell("reach", x.label)
 					game.done()
 					return
 				elif not x.used:
@@ -360,6 +388,20 @@ func contacts():
 						knock(x.now)
 						if game.state != "play":
 							return
+
+func pull():
+	# A magnet: what is to be picked up flies to the hero
+	if not game.boost("magnet"):
+		return
+	for x in things:
+		if x.role == "pickup" and not x.gone and not x.power and x.now.distance_to(me.at) < 210:
+			x.base = x.base.move_toward(me.at, 7)
+			x.position = x.base
+			x.now = x.base
+			x.floor_node = null
+			if not x.over:
+				x.over = true
+				game.tell("pulled", x.label)
 
 func leap_over(x):
 	# Jumped over it, and came down on the other side without touching it
@@ -406,9 +448,9 @@ func power(name: String):
 		"shield":
 			game.shield += 1
 			game.toast("Shield!")
-		"fast", "high", "big", "small", "slow":
+		"fast", "high", "big", "small", "slow", "magnet":
 			game.boosts[name] = game.clock + 6
-			game.toast({"fast": "Speed!", "high": "Super jump!", "big": "Giant!", "small": "Tiny!", "slow": "Slow..."}[name])
+			game.toast({"fast": "Speed!", "high": "Super jump!", "big": "Giant!", "small": "Tiny!", "slow": "Slow...", "magnet": "Magnet!"}[name])
 		"jump":
 			extra_jump = true
 			game.toast("Now you can jump twice!")

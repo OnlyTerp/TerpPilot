@@ -15,6 +15,17 @@ extends "board.gd"
 @export var town := {}
 ## What is hoarded lies there as a heap that gets higher: name, look, tint
 @export var pile := {}
+## Now and then this one floats by; a click on it earns a lot: name, look, tint, seconds
+@export var bonus := {}
+## New places to unlock, one with each badge: names of themes
+@export var places: PackedStringArray
+## What hatches from it, one with each badge: figures from looks.gd
+@export var pets: PackedStringArray
+@export var pet_tints: PackedStringArray
+var home_place := ""
+var bonus_at := Vector2.INF
+var bonus_left := 0.0
+var bonus_in := 0.0
 var homes := 0
 var doubled := 1
 var since := 0.0
@@ -42,6 +53,12 @@ func setup(index: int):
 	guests.clear()
 	open.clear()
 	homes = 1
+	bonus_left = 0
+	bonus_in = minf(12, bonus.get("seconds", 12))
+	bonus_at = Vector2.INF
+	if places:
+		home_place = game.theme if not home_place else home_place
+		game.theme = home_place
 	stage = 0
 	owned = shop.map(func(_s): return 0)
 	game.need = need * (index + 1)
@@ -87,6 +104,28 @@ func tick(delta: float):
 				game.fx.float_up("+%d" % int(4 * each + auto), Vector2(430, 400))
 				game.tell("visitor", visitor.name)
 		guests = guests.filter(func(g): return g < 1)
+	if bonus:
+		bonus_in -= delta
+		if bonus_in <= 0:
+			bonus_in = bonus.get("seconds", 30)
+			bonus_left = 7.0
+			game.toast("A %s! Quick, click it" % bonus.name)
+			game.sound.play("open", 1.4)
+			game.tell("bonus", bonus.name)
+		if bonus_left > 0:
+			bonus_left -= delta
+			bonus_at = Vector2(60 + 62 * (7 - bonus_left), 230 + 60 * sin(bonus_left * 2))
+			if game.clicked and game.mouse.distance_to(bonus_at) < 40:
+				var gift := 10 * each + 10 * auto
+				gain(gift)
+				bonus_left = 0
+				game.clicked = false
+				game.sound.play("power")
+				game.burst(bonus_at, bonus.tint, 30)
+				game.fx.float_up("+%d" % int(gift), bonus_at)
+				game.tell("caught", bonus.name)
+		if bonus_left <= 0:
+			bonus_at = Vector2.INF
 	if town:
 		var many := 1 + int(11 * minf(1, all / game.need))
 		if many > homes:
@@ -153,6 +192,14 @@ func tick(delta: float):
 			game.tell("grow", game.hero.name)
 		if pile:
 			game.tell("pile", pile.name)
+		if stage <= pets.size():
+			game.burst(hero, "white", 30)
+			game.toast("A little %s hatched!" % pets[stage - 1])
+			game.tell("hatched", pets[stage - 1])
+		if places and stage <= places.size():
+			game.theme = places[stage - 1]
+			game.toast("New place: %s" % game.theme)
+			game.tell("newplace", game.theme)
 	if all >= game.need:
 		game.done()
 
@@ -191,6 +238,11 @@ func _draw():
 	for g in guests:
 		var there: float = 1 - absf(2 * g - 1)
 		Art.figure(self, visitor.look, visitor.tint, Vector2(545 - 115 * there, 418), 26, game.clock, game.clock * 12, -1.0 if g < .5 else 1.0)
+	for i in mini(stage, pets.size()):
+		Art.figure(self, pets[i], pet_tints[i], Vector2(208 + 62 * i, 416 - 8 * absf(sin(game.clock * 3 + i))), 24, game.clock)
+	if bonus_at != Vector2.INF:
+		draw_circle(bonus_at, 40 + 4 * sin(game.clock * 8), Color(1, .9, .4, .4))
+		Art.figure(self, bonus.look, bonus.tint, bonus_at, 27, game.clock)
 	if prestige:
 		var can_: bool = ripe()
 		Art.plate(self, fresh_start(), Color("8a4a9a") if can_ else Color("282e4d"), 14, 3, Art.GOLD if can_ else Color("3a4268"))

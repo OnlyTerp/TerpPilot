@@ -54,6 +54,20 @@ class Raw(str):
 ROOMS = {4: (2, 2), 6: (3, 2), 8: (4, 2), 9: (3, 3), 10: (5, 2), 12: (4, 3), 15: (5, 3)}
 
 
+BENDS = [(250, 800), (560, 860), (820, 745), (1080, 850), (1400, 830), (1540, 620), (1330, 480), (1520, 270), (1290, 150), (1010, 270), (760, 150), (480, 200), (530, 430), (240, 400), (130, 610)]
+
+
+def curve(points, steps=9):
+    """A closed soft line through the points."""
+    out, n = [], len(points)
+    for i in range(n):
+        a, b, c, d = (points[(i + k) % n] for k in (-1, 0, 1, 2))
+        for s in range(steps):
+            t = s / steps
+            out.append(tuple(.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    return out
+
+
 def size(thing, big=1.0):
     base = dict(pickup=15, foe=20, hazard=17, boss=46, goal=34, friend=24, pal=15, shop=26, post=26, hide=34, chore=21, stall=32, patch=20, zone=34, gate=44).get(thing['role'], 18)
     return round(base * thing.get('size', 1.0) * big, 1)
@@ -104,8 +118,8 @@ def trail(plan, level, dice, ease):
     order = mixed(calm) + foes if not foes else [x for pair in zip(foes, calm) for x in pair] + foes[len(calm):] + calm[len(foes):]
     for i, thing in zip(sorted(set(range(middle)), key=lambda i: (i not in spots, i))[:len(order)], order):
         row[i] = thing
-    thin = ground['look'] in ('cloud', 'leaf', 'plank', 'pancake', 'moon') or plan['shape'] == 'islands' or up
-    tall = 30 if ground['look'] in ('leaf', 'plank', 'pancake') else 46 if thin else 260
+    thin = ground['look'] in ('cloud', 'leaf', 'plank', 'pancake', 'moon', 'island') or plan['shape'] == 'islands' or up
+    tall = 30 if ground['look'] in ('leaf', 'plank', 'pancake') else 62 if ground['look'] == 'island' else 46 if thin else 260
     if up:
         x, y, side = 480, 0, 1
         floors.append((480, 0, 620, tall, 'still'))
@@ -415,13 +429,23 @@ def field(plan, level, dice, ease):
                 x, y = middle(c)
                 place(scene, thing, x - 22 + 22 * (k // max(1, len(free))), y - (14 if thing['role'] == 'pickup' else 6))
         else:
-            if shape == 'wide' or many > 16 or plan['options'].get('rise') and shape == 'open':
+            road = plan.get('road')
+            if road or shape == 'wide' or many > 16 or plan['options'].get('rise') and shape == 'open':
                 area = (0, 64, 1680, 900)
             ax, ay, aw, ah = area
             rim = 160 if plan['options'].get('rise') and shape != 'track' else 50          # what comes in from the borders covers nothing that is needed
             start = (ax + max(90, rim), ay + ah / 2)
             finish = (ax + aw - max(90, rim), ay + ah / 2)
-            if shape == 'track':
+            way = []
+            if road:
+                # One long bend after another, drawn anew for each level
+                turns = [(x + dice.randint(-45, 45), y + dice.randint(-32, 32)) for x, y in BENDS]
+                way = curve(turns)
+                start = turns[0]
+                for i, (x, y) in enumerate(turns[1:] + turns[:1]):
+                    last = i == len(turns) - 1
+                    scene.node('Gate', script='thing.gd', position=(x, y), role='gate', label='finish line' if last else 'gate', look='finishflag' if last else 'flag', tint='white' if last else 'gold', size=62.0)
+            elif shape == 'track':
                 walls.append((480, 284, 470, 150, 'wall'))
                 start = (250, 440)
                 gates = ((480, 432), (800, 420), (846, 284), (800, 140), (480, 134), (160, 140), (112, 284), (160, 420))
@@ -434,7 +458,14 @@ def field(plan, level, dice, ease):
             def spot(room, tries=300):
                 best = None
                 for k in range(tries):
-                    if shape == 'track':
+                    if road and room != 45:
+                        x, y = way[dice.randint(6, len(way) - 7)]
+                        x, y = x + dice.randint(-34, 34), y + dice.randint(-34, 34)
+                    elif road:
+                        x, y = ax + dice.uniform(rim, aw - rim), ay + dice.uniform(rim, ah - rim)
+                        if min(math.hypot(x - a, y - b) for a, b in way) < 125:
+                            continue
+                    elif shape == 'track':
                         turn = dice.random() * math.tau
                         x, y = 480 + 368 * math.cos(turn), 284 + 160 * math.sin(turn)
                         if abs(x - 480) < 260 and abs(y - 284) < 104:
@@ -452,10 +483,10 @@ def field(plan, level, dice, ease):
             for thing in boss:
                 used.append((ax + aw * .68, ay + ah / 2, 110))
                 place(scene, thing, ax + aw * .68, ay + ah / 2, reach=120, speed=80)
-            if shape != 'track':
-                blocks = plan['walls']['count'] * (3 if aw > 960 else 1)
+            if shape != 'track' or road:
+                blocks = 16 if road else plan['walls']['count'] * (3 if aw > 960 else 1)
                 for _ in range(blocks):
-                    x, y = spot(44)
+                    x, y = spot(44 if not road else 45)
                     s = dice.randint(44, 58)
                     walls.append((x, y, s, s, 'wall'))
             shut = []
@@ -463,7 +494,7 @@ def field(plan, level, dice, ease):
                 still = thing.get('does', 'still') == 'still'
                 x, y = spot(44 if still else 74)
                 shut += [(x, y)] if still else []
-                place(scene, thing, x, y, speed=(60 + 5 * level) * thing.get('pace', 1.0), reach=70 if thing.get('does') != 'sleep' else 64, level_way=dice.random() < .5)
+                place(scene, thing, x, y, speed=thing.get('speed', 118) if thing.get('does') == 'lap' else (60 + 5 * level) * thing.get('pace', 1.0), reach=70 if thing.get('does') != 'sleep' else 64, level_way=dice.random() < .5)
             for thing in rest:
                 x, y = spot(34)
                 place(scene, thing, x, y)
@@ -477,6 +508,8 @@ def field(plan, level, dice, ease):
         if goal['kind'] == 'reach' or goal.get('exit'):
             place(scene, dict(goal, role='goal'), *finish[:2])
         root = [f'metadata/area = {lit(area)}']
+        if plan.get('road') and shape == 'track':
+            root += [f'metadata/road = PackedVector2Array({", ".join(f"{x:.0f}, {y:.0f}" for x, y in way)})', f'metadata/road_tint = {lit(plan["road"]["tint"])}']
     if shape == 'rooms':
         root.append(f'metadata/rooms = {lit(tuple(map(float, ROOMS[plan["rooms"]])))}')
     head = Scene(plan['folder'])
@@ -490,7 +523,7 @@ def field(plan, level, dice, ease):
     for x, y, wide, deep, top, thing in logs:
         head.node(thing['name'], script='floor.gd', position=(x, y), size=(wide, deep), does='wall', look='wood', tint=thing['tint'], top=float(top))
     for x, y, wide, high, does in walls:
-        head.node('Door' if does in ('door', 'shutter') else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape in ('open', 'wide') else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
+        head.node('Door' if does in ('door', 'shutter') else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape in ('open', 'wide') or plan.get('road') else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') or plan.get('road') else ground['tint'])
     head.rows += scene.rows
     return head
 

@@ -408,6 +408,9 @@ func _physics_process(delta):
 	world.tick(delta)
 	if "me" in world and "floors" in world:
 		walked += world.me.v.length() * delta
+	if options.get("beam") and dark > .3 and walked > 90 and not lapse.get("beam", false):
+		lapse.beam = true
+		tell("beam", options.beam)
 	if state == "play" and options.get("limit") and world.has_method("left_over") and world.left_over() < 0:
 		lose("last move")
 		return

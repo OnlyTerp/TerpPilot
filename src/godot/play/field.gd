@@ -9,6 +9,9 @@ var walls := []
 var cells := {}
 var marks := []              # the way, shown for a moment after H
 var marks_left := 0.0
+var road := PackedVector2Array()        # a winding track: beside it one is slow
+var road_color := Color.GRAY
+var off_road := false
 var lift := 0.0             # rising air carries him up. For the eye
 
 func begin_view():
@@ -16,6 +19,11 @@ func begin_view():
 	area = map.get_meta("area", Rect2(0, 64, 960, 440))
 	walls = floors.filter(func(f): return f.solid())
 	turn = -PI / 2
+	road = map.get_meta("road", PackedVector2Array())
+	if road.size():
+		var tint: String = map.get_meta("road_tint", "grey")
+		road_color = Color("6d7391") if tint == "grey" else Color("b07a48") if tint == "brown" else Art.paint(tint) if tint != "rainbow" else Color.WHITE
+		turn = road[0].angle_to_point(road[4])
 	if game.view != "2d":
 		game.get_node("Sky").visible = false
 		solid = load(get_script().resource_path.get_base_dir() + "/solid.gd").new()
@@ -88,7 +96,7 @@ func under(at: Vector2, up: float, ahead: float):
 			best = f
 	return best
 
-func advance(s: Dictionary, stick: Vector2, press: bool, _hold: bool, delta: float, ahead := 0.0) -> bool:
+func advance(s: Dictionary, stick: Vector2, press: bool, hold: bool, delta: float, ahead := 0.0) -> bool:
 	var pace := fast()
 	if s.dash > 0:
 		s.dash -= delta
@@ -121,6 +129,8 @@ func advance(s: Dictionary, stick: Vector2, press: bool, _hold: bool, delta: flo
 		s.late = 0.0
 		s.on = null
 	s.rise -= gravity * delta
+	if has("jet"):
+		s.rise = minf(s.rise + lifted(s, hold, delta), maxf(s.rise, 230))
 	s.up += s.rise * delta
 	var ground = under(s.at, s.up - s.rise * delta, ahead)
 	var level: float = ground.top if ground else -900.0 if hollow else 0.0
@@ -150,7 +160,15 @@ func tick(delta: float):
 		if game.hit_key([KEY_SHIFT, KEY_C]) and me.dash <= -.5:
 			me.dash = .16
 			game.tell("dash")
-	var alive := advance(me, stick, press, false, delta)
+	jetting(delta)
+	var alive := advance(me, stick, press, game.down([KEY_SPACE]), delta)
+	if road.size():
+		var beside := off(me.at)
+		if beside:
+			game.boosts.slow = maxf(game.boosts.get("slow", 0.0), game.clock + .1)
+			if not off_road:
+				game.tell("offroad")
+		off_road = beside
 	if me.jumps > jumps:
 		game.sound.play("jump", 1.0 if me.jumps == 1 else 1.3)
 		game.tell("jump" if me.jumps == 1 else "double")
@@ -215,6 +233,12 @@ func tick(delta: float):
 		return
 	shot_step(delta)
 	finish_check()
+
+func off(at: Vector2) -> bool:
+	for i in range(0, road.size(), 2):
+		if road[i].distance_to(at) < 84:
+			return false
+	return true
 
 func help():
 	# Dots on the floor: the way to what comes next
@@ -293,9 +317,22 @@ func _draw():
 						draw_line(p, p + Vector2(blade, -8), ground.darkened(.14), 3)
 	else:
 		draw_rect(area, Color(1, 1, 1, .16), false, 2)
+	if road.size():
+		var line := road.duplicate()
+		line.append(road[0])
+		line.append(road[1])
+		for row in [[146.0, Art.INK], [138.0, road_color.lightened(.3)], [122.0, road_color]]:
+			draw_polyline(line, row[1], row[0])
+			for p in road:
+				draw_circle(p, row[0] / 2, row[1])
+		for i in range(0, road.size(), 3):
+			draw_line(road[i], road[(i + 1) % road.size()], rainbow(i) if road_color == Color.WHITE else Color(1, 1, 1, .55), 40.0 if road_color == Color.WHITE else 5.0)
 	for i in marks.size():
 		draw_circle(marks[i], 6 + 2 * sin(game.clock * 8 - i), Art.INK)
 		draw_circle(marks[i], 4 + 2 * sin(game.clock * 8 - i), Art.GOLD)
+
+func rainbow(i: int) -> Color:
+	return Color.from_hsv(fposmod(i / 24.0, 1), .55, 1)
 
 func bump_line(from: Vector2, to: Vector2) -> bool:
 	for i in range(1, ceili(from.distance_to(to) / 14) + 1):

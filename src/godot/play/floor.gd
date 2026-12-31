@@ -4,7 +4,7 @@ const Art := preload("art.gd")
 @export var size := Vector2(300, 220)
 ## still, lift, slide, crumble, bounce, ice, wall, door
 @export var does := "still"
-## ground, plank, cloud, stone, wood, ice, leaf, moon, hedge
+## ground, plank, cloud, stone, wood, ice, leaf, moon, hedge, island
 ## What a swaying one is: a log, a boat. Empty is a plate
 @export var raft := ""
 @export var look := "ground"
@@ -80,7 +80,12 @@ func _draw():
 			draw_circle(Vector2((i - 1) * size.x * .26, 14 - 3 * (i % 2)), 5.5, Art.PAPER)
 		return
 	if raft and does == "slide":
-		Art.figure(self, raft, "brown", Vector2(0, 15), size.x * .5, 0)
+		if raft in ["log", "boat", "leaf", "cloud", "whale", "turtle"]:
+			Art.figure(self, raft, "brown", Vector2(0, 15), size.x * .5, 0)
+			return
+		var many := maxi(1, int(size.x / 50))
+		for i in many:
+			Art.figure(self, raft, "brown", Vector2((i + .5) * size.x / many - size.x / 2, size.x / many * .42), size.x / many * .5, 0)
 		return
 	match look:
 		"cloud":
@@ -106,6 +111,20 @@ func _draw():
 				var x := r.position.x + 26 + 44 * i
 				draw_line(Vector2(x, 2), Vector2(x, 12 + 7 * (i % 2)), Color("a5561f"), 7)
 			Art.plate(self, Rect2(-13, -7, 26, 10), Art.TINT.yellow, 3, 2)
+		"island":
+			# Earth that hangs in the air: grass on top, and it gets narrow below
+			var under := PackedVector2Array([Vector2(r.position.x, 12), Vector2(r.end.x, 12)])
+			for i in range(9, -1, -1):
+				var x := r.position.x + w * (.08 + .84 * i / 9.0)
+				under.append(Vector2(x, 34 + (size.y + minf(w, 260) * .2 - 34) * sin(PI * (i + .6) / 10.2) + 7 * (i % 2)))
+			draw_colored_polygon(under, soil)
+			under.append(under[0])
+			draw_polyline(under, Art.INK, 3)
+			for i in int(w / 62):
+				Art.plate(self, Rect2(r.position.x + w * .5 - 31 * int(w / 62) + 62 * i + 18, 34 + 10 * (i % 2), 22, 12), deep, 5, 0)
+			Art.plate(self, Rect2(r.position, Vector2(w, 21)), grass, 10, 3)
+			for i in int(w / 26):
+				draw_circle(Vector2(r.position.x + 14 + 26 * i, 19), 7, grass)
 		"plank", "wood":
 			var tall := minf(size.y, 34) if size.y < 71 else size.y
 			Art.plate(self, Rect2(r.position, Vector2(w, tall)), soil if tall > 40 else Art.TINT.brown, 8, 3)

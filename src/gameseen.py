@@ -32,7 +32,7 @@ ASKING = re.compile(r"^\W*(?:(?:hey|ok|okay|so|please|well|and)\W+)*(?:(?:can|co
 FRAME = re.compile(r'^\W*(?:an?\W+|the\W+)?', re.I)
 DEED = re.compile(r'^(?:(?:collect|avoid|dodg|grab|gather|catch|find|reach|get|watch|pick|tak|buy|unlock|hir)(?:e|s|es|ing)?(?: (?:up|out for))?|dodges)\s+(?:(?:a|an|the|some|his|her|their|my|every|each|all)\s+)?', re.I)
 JOIN = re.compile(r'^\W*(?:(?:where|about|with|in which|that|for|set in|of)\b\W*)+', re.I)
-SORT = re.compile(r'\b(?:(?:3d|2d|3-d|2-d|three-dimensional|top-?down|side-?scroll\w*|first-?person|third-?person|arcade|puzzle|clicker|platform(?:er|ing)?|racing|race|logic|memory|maze|dungeon|adventure|exploration|obstacle|shooter|shooting|shoot-?em-?up|action|casual|idle|cookie|breakout|frogger|tetris|snake|farming|sim|simulator|simulation|runner|crawler|course|matching|sliding|block|'
+SORT = re.compile(r'\b(?:(?:3d|2d|3-d|2-d|three-dimensional|top-?down|side-?scroll\w*|first-?person|third-?person|arcade|puzzle|clicker|platform(?:er|ing)?|racing|race|jumping|hopping|running|collecting|bouncing|scrolling|scroller|logic|memory|maze|dungeon|adventure|exploration|obstacle|shooter|shooting|shoot-?em-?up|action|casual|idle|cookie|breakout|frogger|tetris|snake|farming|sim|simulator|simulation|runner|crawler|course|matching|sliding|block|'
                   r'style|lite|like|clone|type|ish|kind|little|small|tiny|simple|quick|cozy|cosy|short|cute|fun|mini|relaxing|game|games|level|levels)[\s-]*)+', re.I)
 VAGUE = set('one ones way ways time times thing things bit lot lots little small tiny big simple fun cute nice cool short quick new whole over over again nearby around away back along together everything something them'.split())
 
@@ -116,17 +116,17 @@ POWER = dict(heal='one heart more', shield='a shield that takes the next hit', f
 TAKE = dict(shower='the hero caught {w}, and it was counted', cards='a pair was found, two times {w}: both cards stayed open', snake='the snake ate {w} and got one longer', cross='the hero got to {w} or picked it up on the way, for points', drop='a full row disappeared', echo='the player repeated the row of lights rightly', stack='a slab landed on the tower, which got one higher',
             quiz='a question was answered rightly', farm='{w} was harvested or sold, for gold', sort='{w} was put where it belongs', fishing='{w} was pulled out of the water', beat='a note was hit in time', flap='the hero flew through a gap or took {w} in it', four='a round was won', paddle='the ball was kept up or a point was won', crates='the hero took {w}')
 SAID = dict(start='the level began', beat='the hero beat {w}', hurt='{w} hurt the hero: one heart less', shielded='the shield took the hit of {w}', fire='the hero shot', talk='{w} began to talk', talked='the talk was over', buy='{w} was bought and paid for', post='the hero reached {w}: after a fall he goes on from there', cover='the hero went over {w}, and it was cleared away', row='a whole row was cleared',
-            gate='the hero drove through ring after ring in their order', lap='a lap was done, the next one began', spin='{w} made the hero spin and lose speed', jump='the hero jumped', double='the hero jumped a second time in the air', glide='the hero glided slowly down', dash='the hero dashed ahead', wind='the air of {w} carried the hero up', shoot='{w} shot at the hero', swoop='{w} came down from high above, dived at the hero and went up again', chase='{w} saw the hero and ran after him',
+            gate='the hero drove through {w}, a checkpoint, in the right order, and it was counted', lap='a lap was done, the next one began', spin='{w} made the hero spin and lose speed', jump='the hero jumped', double='the hero jumped a second time in the air', glide='the hero glided slowly down', dash='the hero dashed ahead', wind='the air of {w} carried the hero up', shoot='{w} shot at the hero', swoop='{w} came down from high above, dived at the hero and went up again', chase='{w} saw the hero and ran after him',
             wake='{w} woke up', asleep='{w} fell asleep', roam='{w} turned into a new direction of its own, at random', bounced='{w} ran against a wall and bounced off', struck='{w} was hit and lost some of its health', angry='{w} got angry at half health: faster, with more shots', boss='the boss {w} came', wave='a new wave of enemies came', chore='the job at {w} was done with the key E, and it was counted', sell='the goods were sold at {w} for gold',
             cast='the line was thrown into the water', bite='a fish bit', hook='the fish was hooked', reel='the fish was reeled in', hidden='the hero was in {w}, and no enemy saw him there', shutter='the hero went through a door that opens and shuts by itself', lift='the hero rode on a platform that goes up and down', slide='the hero rode on a platform that goes from side to side', crumble='a platform crumbled under the hero', ice='the hero slid on ice', spring='a bouncy platform threw the hero high up',
             combo='quick hits in a row counted double and more', faster='everything got faster', night='it became night', refill='the gauge "{w}" was filled up again', clicked='the button "{b}" on the screen was clicked with the mouse', hint='the hint showed the way or the next step', heal='a heart came back', lose='all hearts or the time were gone', lost='the game showed that it was lost', retry='"Try again" began the level anew', win='the game was won', again='"Play again" began from the first level', level='a level was finished', kept='after closing and opening the game the saved ones (the list of the best scores on the title screen, best times, open levels) were still there',
             screen='the page {w} of the title screen was opened and closed again', chosen='on the page of levels, {w} was clicked, and that level began', pause='the game was paused and went on', tide='{w} had come an eighth of its way further', ghost='a see-through copy of the hero ran the best way so far again, beside the hero ({w} seconds)', best='a new best time was saved with its way: {w} seconds', pal='{w} had come along beside the hero for a good while', fetched='{w} fetched a thing and gave it to the hero', fought='{w} hit an enemy',
             town='one more {w} house (or the like) stood there', visitor='{w} came by, bought and paid', prestige='prestige: the shop began again and everything counts double', click='it was clicked, and that earned something', unlock='{w} was unlocked in the shop', grow='{w} on the screen grew by another step (it is drawn bigger than before), and a badge lit up', undo='Z took back the last move', push='the hero pushed one, and it moved', move='one step or slide was made', place='{w} got to its place', solved='the puzzle was solved', turn='a piece was turned',
-            flip='a card was turned over', wrong='a mistake was made', shuffle='the board was mixed: the same pieces in new places', leap='the hero jumped over {w} and landed on the other side without touching it', found='{w} was hidden and could not be seen; now the hero came near and it showed itself', hopped='the hero hopped: he goes up and comes down again with each step', cheer='{w}, who sits beside the board, jumped up and cheered "Hooray!"', pile='the heap of {w} on the screen got higher', join='two equal tiles joined into the double', swap='two neighbours changed places', match='three or more alike in a row burst', chain='a combo chain: falling pieces burst as well, chain number {w}, and the points counted {w} times', bomb='four alike cleared a whole row', perfect='exactly right', order='an order of the recipe card was finished, a new one came', bounce='the ball bounced off the paddle', flip_='a flipper moved', launch='the ball was shot up',
+            flip='a card was turned over', wrong='a mistake was made', shuffle='the board was shuffled: the same pieces in new places', opened='everything needed for it was collected or done now, and that opened {w}: it was shut and grey before, now it has its colour and glows', hatched='a little {w}, a pet, hatched from it and stayed on the screen from then on', newplace='a new place was unlocked, and the whole background changed: now it is {w}', bonus='{w} came floating by over the screen', caught='{w} was clicked in time and gave a big bonus', reach='the hero got to {w}, it was open, and that was the end of the level', offroad='the hero left the road, and beside it he was slower', jet='the jetpack was used: the hero rose into the air with a flame as long as the key was held', pulled='the magnet pulled {w} through the air to the hero', beam='the beam of light of {w} pointed ahead in the dark and showed what is there', leap='the hero jumped over {w} and landed on the other side without touching it', found='{w} was hidden and could not be seen; now the hero came near and it showed itself', hopped='the hero hopped: he goes up and comes down again with each step', cheer='{w}, who sits beside the board, jumped up and cheered "Hooray!"', pile='the heap of {w} on the screen got higher', join='two equal tiles joined into the double', swap='two neighbours changed places', match='three or more alike in a row burst', chain='a combo chain: falling pieces burst as well, chain number {w}, and the points counted {w} times', bomb='four alike cleared a whole row', perfect='exactly right', order='an order of the recipe card was finished, a new one came', bounce='the ball bounced off the paddle', flip_='a flipper moved', launch='the ball was shot up',
             bumper='the ball hit {w}: it lit up and gave points', plant='{w} was planted', water='a bed was watered', ripe='{w} had grown ripe', pick='{w} was picked', scare='the hero scared {w} away', eaten='{w} ate one of the crop', build='{w} was built', stronger='a tower was made stronger', hop='the hero hopped one lane', flap='the hero flapped', land='a shape landed', put='a piece was put down', extra='the rule written for this game ({w}) did its thing', hit='something fell on {w}, which costs a heart')
 DULL = {'rule', 'stars', 'told', 'tick', 'room'}
 VIEWS = {'trail': 'seen from the side', 'field': 'seen from above', 'other': 'the whole game on one screen'}
-SHOW_FIRST = ('ghost', 'tide', 'town', 'fought', 'fetched', 'pal', 'extra', 'boss', 'angry', 'wave', 'swoop', 'chore', 'sell', 'wind', 'visitor', 'prestige', 'bite')
+SHOW_FIRST = ('hatched', 'bonus', 'newplace', 'jet', 'beam', 'ghost', 'tide', 'town', 'fought', 'fetched', 'pal', 'extra', 'boss', 'angry', 'wave', 'swoop', 'chore', 'sell', 'wind', 'visitor', 'prestige', 'bite')
 
 
 def quoted(who):
@@ -165,10 +165,10 @@ def log(plan, proof):
         for key, c in (proof.get('cast') or {}).items():
             role, name, look, tint = key.split('|')
             if role == 'gate':
-                here.append(f'{c["many"]} rings on the track, to drive through in their order')
+                here.append(f'{c["many"]} checkpoints on the track (rings), to drive through in their order; the last is the finish line')
                 continue
             use = dict(pickup='to pick up', foe='an enemy: touching it costs a heart' if any(t['name'] == name and t['does'] != 'lap' for t in plan['things']) or plan['waves'] else 'a rival', hazard='a danger: touching it costs a heart' if plan['shape'] != 'track' else 'on the track', boss='a big enemy at the end of the last level with a bar for its health, and the way out opens only when it is beaten', friend='somebody to talk to with E', shop='a shop, E buys', post='stands beside the way', hide='to hide in', zone='rising air', patch='lies all over the ground',
-                       chore=f'something to do beside it with E: "{next((t["verb"] for t in plan["things"] if t["name"] == name and t.get("verb")), "use")}"', stall='E sells there', goal='the way out, open when all is done', pal='a companion').get(role, role)
+                       chore=f'something to do beside it with E: "{next((t["verb"] for t in plan["things"] if t["name"] == name and t.get("verb")), "use")}"', stall='E sells there', goal='it stands at the end of the level as the thing to get to; it opens when all is done, and reaching it ends the level', pal='a companion').get(role, role)
             here.append(f'{c["many"]} x {quoted(name)}, {drawn(look, tint)}: {use}; {moves(c, role, next((t["does"] for t in plan["things"] if t["name"] == name), ""))}')
     else:
         here += gameplan.onscreen(plan)
@@ -192,13 +192,15 @@ def log(plan, proof):
         elif what in DULL:
             continue
         elif what == 'faster':
-            text = f'another {plan["options"].get("hurry", 20)} seconds of play were over: everything got faster by an eighth'
+            text = f'another {plan["options"].get("hurry", 20)} seconds of play were over, and from then on everything is faster than before'
         elif what == 'power':
             text = 'a power was picked up: ' + POWER.get(who, who)
         elif what == 'take':
             text = TAKE.get(plan['kind'], 'the hero picked up {w}').format(w=quoted(who))
         else:
             text = SAID.get(what, what.replace('_', ' ') + ' {w}').format(w=quoted(who), b=who)
+            if what == 'slide' and plan.get('raft'):
+                text = f'the hero rode on {quoted(plan["raft"]["name"])}, drawn as {plan["raft"]["look"]}, that moves from side to side in the air'
             if what == 'shoot' and who:
                 text += ' (so it shoots)'
         came.append((times[0], text + (f' ({many} times in all{", also at " + ", ".join(f"{t:g} s" for t in times[1:3]) if len(times) > 1 else ""})' if many > 1 else '')))
@@ -209,6 +211,8 @@ def log(plan, proof):
     said = lambda key: course.get(key) or [0, 0, 0, 0]
     if said('score')[2]:
         numbers.append(f'the score at the top began at 0 and went up to {said("score")[2]:g}' + (', and it also went down' if any(r['then'] == 'cost' for r in plan['rules']) else ''))
+    if plan['options'].get('watch') and said('watch')[2]:
+        numbers.append(f'the clock at the top ("Time") counted up from 0 since the first key or click, and stopped by itself in the moment when the game was won; the longest time it showed was {said("watch")[2]:.1f} seconds')
     if 'clock' in course:
         numbers.append(f'the clock at the top counted down from {said("clock")[2]:.0f} seconds')
     if said('tempo')[2] > 1.05 * max(.1, said('tempo')[0]):
@@ -347,10 +351,10 @@ def verdicts(answer, wanted, many, pictures, lines=()):
 
 
 # What has to have happened when he names such a thing. The log knows it for sure, so no reader can wave it through
-DEEDS = {r'teleport\w*|warp\w*': ('extra',), r'magnets?|magnetic': ('extra',), r'trampolines?|bounc(?:y|ing) (?:pads?|platforms?|mushrooms?)|springs? ?boards?': ('spring',), r'checkpoints?|save points?': ('post',), r'double.?jump\w*': ('double',), r'level.?select\w*|(?:choose|pick|select) (?:a |the |any )?levels?': ('chosen',),
+DEEDS = {r'teleport\w*|warp\w*': ('extra',), r'magnets?|magnetic': ('pulled', 'extra'), r'trampolines?|bounc(?:y|ing) (?:pads?|platforms?|mushrooms?)|springs? ?boards?': ('spring',), r'checkpoints?|save points?': ('post', 'gate'), r'double.?jump\w*': ('double',), r'level.?select\w*|(?:choose|pick|select) (?:a |the |any )?levels?': ('chosen',),
          r'shuffl\w*': ('shuffle',), r'hidden|secret': ('found', 'hidden', 'extra'), r'(?:jump|hop|leap)(?:s|ing)? over': ('leap', 'jump', 'hop'),
          r'hints?': ('hint',), r'undo': ('undo',), r'high.?scores?|best scores?|leaderboard|score ?board': ('kept',), r'ghosts? .*\b(?:best|time|lap|record)\b|\bbest .*\bghost': ('ghost',), r'tides?|(?:water|lava|flood) ris\w+|rising (?:\w+ )?(?:water|lava|flood|tide)\w*': ('tide',), r'random\w*': ('roam', 'extra'),
-         r'follows? (?:me|you|him|her|them|the)|companions?|sidekick': ('pal', 'chase', 'extra'), r'boss(?:es)?': ('angry', 'boss'), r'combos?': ('combo', 'chain'), r'grappl\w+|hookshot|swing on|swings? from|jetpack': ('extra',), r'dash\w*': ('dash', 'extra'), r'glid\w+': ('glide', 'wind', 'extra')}
+         r'follows? (?:me|you|him|her|them|the)|companions?|sidekick': ('pal', 'chase', 'extra'), r'boss(?:es)?': ('angry', 'boss'), r'combos?': ('combo', 'chain'), r'grappl\w+|hookshot|swing on|swings? from': ('extra',), r'jet.?packs?': ('jet', 'extra'), r'flash.?lights?|torch|head.?lights?': ('beam', 'extra'), r'dash\w*': ('dash', 'extra'), r'glid\w+': ('glide', 'wind', 'extra')}
 
 
 def impossible(words, proof):
@@ -398,15 +402,15 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
 
 
 def same(a, b):
-    stems = lambda text: {gamelooks.singular(w)[:6] for w in re.findall(r'[a-z0-9]+', str(text).casefold()) if w not in gameplan.FILLER and w not in VAGUE}
+    stems = lambda text: {gamelooks.stem(w)[:6] for w in re.findall(r'[a-z0-9]+', str(text).casefold()) if w not in gameplan.FILLER and w not in VAGUE}
     a, b = stems(a), stems(b)
     return bool(a and b) and (a <= b or b <= a or len(a & b) >= 2 and len(a & b) >= .6 * min(len(a), len(b)))
 
 
 def in_words(name, order):
     """This piece by its name, if he said that word at all."""
-    stems = {gamelooks.singular(w)[:5] for w in re.findall(r'[a-z]+', order.casefold()) if w not in gameplan.FILLER}
-    return name if any(gamelooks.singular(w)[:5] in stems for w in re.findall(r'[a-z]+', name.casefold()) if w not in gameplan.FILLER) else ''
+    stems = {gamelooks.stem(w)[:5] for w in re.findall(r'[a-z]+', order.casefold()) if w not in gameplan.FILLER}
+    return name if any(gamelooks.stem(w)[:5] in stems for w in re.findall(r'[a-z]+', name.casefold()) if w not in gameplan.FILLER) else ''
 
 
 def listed(names):

@@ -272,6 +272,18 @@ class Craft(unittest.TestCase):
         self.assertEqual(made.left, ['avoids spikes'])
         self.assertRegex(gamebuild.message(made), r'You can play Acorn Run: .*\. Not in it: spikes\.')
 
+    def test_what_his_words_bring_back_does_not_go_on_for_ever(self):
+        """Shooting comes from his sentence, the test never sees a shot, and taking it out of the form changes nothing."""
+        runs = []
+        def trial(files, plan):
+            runs.append(1)
+            self.assertLess(len(runs), 20, 'it would never end')
+            p = proof(plan)
+            p['seen'].pop('fire')
+            return p
+        made = gamebuild.craft({'kind': 'top-down', 'things': [{'is': 'enemy', 'name': 'dot', 'beaten_by': 'nothing'}]}, 'a hero who shoots', lambda text, picture=None: reader(text), trial)
+        self.assertEqual([w.state for w in made.wanted], ['no'])
+
     def test_never_an_empty_hand_when_the_plain_game_works(self):
         made = self.craft(lambda files, plan: proof(plan) if len(plan['things']) < 2 else dict(failed='could not win', why='hedgehog'))
         self.assertTrue(made.left)
@@ -437,6 +449,29 @@ class Seen(unittest.TestCase):
         self.assertEqual([k for k, v in look(missing=['avoids spikes']).items() if v == 'no'], ['spikes'])
         self.assertEqual([k for k, v in look(doubted=['spikes']).items() if v == 'open'], ['spikes'])
 
+    def test_what_never_happened_is_not_waved_through(self):
+        """The reader says yes to all of it. A thing with a job of its own has to have done it, and the log knows."""
+        plan = gameplan.compile({'kind': 'platformer', 'things': [{'is': 'pickup', 'name': 'teleporter', 'look': 'hole'}]}, 'x')
+        for words, event in (('teleporters', None), ('checkpoints', 'post'), ('checkpoints', 'gate'), ('a trampoline', 'spring'), ('a jetpack', 'jet'), ('a shuffle button', 'shuffle'), ('a hidden exit', 'found'), ('a high score list', 'kept'), ('a flashlight', 'beam'), ('a boss', 'angry')):
+            p = proof(plan)
+            p['seen'] = {k: v for k, v in p['seen'].items() if k in ('win', 'take')}
+            state = lambda: gameseen.look('Make a game with ' + words, [gameseen.Want(words, words)], plan, p, lambda text, picture=None: reader(text))[0].state
+            self.assertEqual(state(), 'no', words)
+            if event:
+                p['seen'][event] = {'': 1}
+                self.assertEqual(state(), 'yes', words)
+
+    def test_a_change_names_what_should_be_new(self):
+        got = lambda order: [w.name for w in gameseen.changes(order)]
+        self.assertEqual(got('Add a ghost of my best time'), ['add a ghost of my best time'])
+        self.assertTrue(any('puppy' in w for w in got('Make it snowy and add a puppy that follows him')))
+
+    def test_one_log_and_many_logs_are_the_same_thing(self):
+        """The piece was taken out as "log", he said "logs", the reader took a tree for one: it is not in it."""
+        for his, gone in (('jumps over logs', 'log'), ('surfs on waves', 'wave'), ('treasure maps', 'map')):
+            self.assertTrue(gameseen.same(his, gone), his)
+        self.assertFalse(gameseen.same('jumps over logs', 'frogs'))
+
     def test_ready_is_said_only_of_what_was_seen(self):
         some = lambda *states: [gameseen.Want(f'thing {i}', f'thing {i}', s) for i, s in enumerate(states)]
         self.assertIn('is ready', gameseen.told('X', some('yes', 'yes')))
@@ -493,6 +528,30 @@ class Parts(unittest.TestCase):
     def test_a_town_that_grows_and_one_that_does_not(self):
         self.assertEqual(gameplan.compile({'kind': 'clicker'}, 'a clicker where I sell loaves to a growing town').parts['town']['look'], 'house')
         self.assertNotIn('town', gameplan.compile({'kind': 'clicker'}, 'a clicker about a baker in a small town').parts)
+
+    def test_small_words_that_say_a_lot(self):
+        of = lambda kind, order, *things, **more: gameplan.compile(dict({'kind': kind, 'things': list(things)}, **more), order)
+        pick = {'is': 'pickup', 'name': 'coin'}
+        flag = {'goal': {'name': 'finish flag', 'look': 'flag', 'aim': 'reach'}}
+        self.assertEqual(of('3D world', 'a dog runs to a finish flag at the lake', pick, **flag)['goal']['by'], 'lake')
+        self.assertNotIn('by', of('3D world', 'a dog runs by the lake to collect coins', pick)['goal'])
+        self.assertTrue(of('3D maze', 'find the hidden exit door', pick, goal={'name': 'exit door', 'look': 'door', 'aim': 'reach'})['goal']['secret'])
+        self.assertNotIn('secret', of('3D maze', 'find the exit door', pick)['goal'])
+        self.assertEqual(of('platformer', 'a fox jumps across floating islands', pick)['ground']['look'], 'island')
+        self.assertEqual(of('racing', 'a race on a winding dirt track')['road'], {'name': 'dirt', 'tint': 'brown'})
+        self.assertNotIn('road', of('racing', 'toy cars race round a kitchen table'))
+        self.assertIn('jet', of('platformer', 'a robot with a jetpack', pick)['hero']['moves'])
+        self.assertEqual(of('match three', 'match tiles with a sleepy owl that cheers')['options']['mascot'], {'name': 'sleepy owl', 'look': 'owl', 'tint': 'brown', 'sleepy': True})
+        self.assertEqual(of('clicker', 'a clicker with a golden loaf bonus every minute').parts['bonus']['seconds'], 60)
+        self.assertNotIn('bonus', of('clicker', 'a clicker where I collect gold coins').parts)
+        self.assertEqual(of('top-down', 'a hero who dodges rolling rocks', {'is': 'hazard', 'name': 'rock'})['things'][0]['does'], 'roll')
+
+    def test_a_climb_does_not_wait_for_what_was_passed(self):
+        """Going back down for one bean he missed is no fun, and the test could not win either."""
+        bean = {'is': 'pickup', 'name': 'bean', 'count': 9}
+        up = gameplan.compile({'kind': 'climbing platformer', 'things': [bean], 'goal': {'aim': 'collect'}}, 'climb the beanstalk and collect beans')
+        self.assertEqual((up['goal']['kind'], up['things'][0]['counts'], up['spine']['name']), ('reach', False, 'beanstalk'))
+        self.assertTrue(gameplan.compile({'kind': 'platformer', 'things': [bean]}, 'collect beans')['things'][0]['counts'])
 
     def test_a_lamp_is_lit_and_not_pocketed(self):
         lamp = lambda order, name='lamp': gameplan.compile({'kind': '3D platformer', 'things': [{'is': 'pickup', 'name': name}]}, order)['things'][0]
