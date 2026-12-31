@@ -251,6 +251,22 @@ func start():
 	if game.state != "play" or game.level or game.score > 0:
 		return await end("Play again does not start over")
 	note("again")
+	if game.timer and not seen.has("lost") and game.goal.get("kind") != "survive":
+		# Nobody plays: does the clock end it?
+		only([])
+		for i in 60 * (game.timer + 4):
+			await step(1)
+			if game.state != "play":
+				break
+		if game.state != "lost":
+			return await end("the clock runs out and nothing happens")
+		note("lost")
+		await photo("lost")
+		tap(KEY_ENTER)
+		await step(2)
+		if not await story():
+			return
+		note("retry")
 	if game.options.get("ghost") and not seen.has("ghost"):
 		# The second time: does the best run come along?
 		for i in 60 * 8:

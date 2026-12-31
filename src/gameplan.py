@@ -511,11 +511,16 @@ def finer(plan, low):
                 goal['by'] = m[1]
             if re.search(r"\b(?:hidden|secret)\b[^,.]{0,24}\b(?:exit|door|way out|portal|gate|goal|" + re.escape(goal['name'].casefold().split()[-1]) + r")\b", low):
                 goal['secret'] = True
+        for t in things:
+            if re.search(rf"\b(?:glow\w*|shin(?:y|ing)|luminous|radiant|magical?|sparkling|neon)\s+(?:\w+\s+)?{re.escape(gamelooks.stem(t['name'].casefold().split()[-1]))}", low):
+                t['glows'] = True
         for t in [t for t in things if t['role'] in ('pickup', 'chore')]:
             if re.search(rf"\b(?:hidden|secret)\s+(?:\w+\s+){{0,2}}?{re.escape(gamelooks.stem(t['name'].casefold().split()[-1]))}", low):
                 t['secret'] = True
         if part == 'field' and plan['shape'] != 'islands' and not {'jump', 'fly', 'drive', 'run'} & set(plan['hero']['moves']) and re.search(r'\b(?:hop|hops|hopping|hoppy)\b', low):
             plan['hero']['moves'].append('hop')
+    elif part == 'paddle' and re.search(r'\b(?:glow\w*|shin(?:y|ing)|neon|fiery|luminous)\s+(?:\w+\s+)?ball\b', low):
+        plan['board']['ball_glows'] = plan.parts['ball_glows'] = True
     elif part != 'clicker':
         # On a board somebody can sit beside it, and be glad with the player
         who = next((t for t in things if t['role'] == 'friend'), None)
@@ -1204,6 +1209,8 @@ def onscreen(plan):
             out.append((f'after every {p["waves"]} waves ' if p.get('boss_each') and p.get('waves') else 'after every wave (level) ' if p.get('boss_each') else '') + f'a boss at the end: {p["boss"]["name"]}, {p["boss"]["health"]} hits, shoots, gets angry at half health')
     elif part == 'paddle':
         out.append(dict(bricks=f'a wall of bricks in rows of {"soft pastel" if p.get("pastel") else "rainbow"} colours; the bouncing ball breaks them with a sound and sparks', rival='the computer plays the paddle at the top', juggle='each time the ball is kept up gives a point')[p['style']])
+        if p.get('ball_glows'):
+            out.append('the bouncing ball glows: a halo of light goes with it')
         if p.get('ball_name'):
             out.append(f'the bouncing ball is a {p["ball_tint"]} {p["ball_name"]}')
         if p['style'] == 'bricks':
@@ -1387,6 +1394,8 @@ def tell(plan):
         if goal.get('secret'):
             out.append(f'the way out, the {goal["name"]}, is hidden: it cannot be seen until the hero comes near')
         for t in things:
+            if t.get('glows'):
+                out.append(f'{many(t["name"])} glow: a pulsing halo of light around each')
             if t.get('secret'):
                 out.append(f'{many(t["name"])} are hidden: they cannot be seen until the hero comes near')
         if 'hop' in hero['moves']:

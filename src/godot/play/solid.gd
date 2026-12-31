@@ -430,6 +430,21 @@ func _process(_delta):
 			add_thing(x)
 		var m: Node3D = models[x]
 		m.visible = not x.gone and not x.secret
+		if x.glows and not m.has_meta("glow"):
+			var halo := MeshInstance3D.new()
+			var ball_ := SphereMesh.new()
+			ball_.radius = x.size * UNIT * 2.0
+			ball_.height = ball_.radius * 2
+			halo.mesh = ball_
+			var light := StandardMaterial3D.new()
+			light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			light.albedo_color = Color(Art.paint(x.tint).lightened(.5), .3)
+			halo.material_override = light
+			halo.scale = Vector3.ONE / m.scale
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.add_child(halo)
+			m.set_meta("glow", true)
 		if x.gone:
 			continue
 		var bob := 5 * sin(time * 4 + x.phase) if x.role == "pickup" else 0.0

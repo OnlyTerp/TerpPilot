@@ -76,7 +76,7 @@ def size(thing, big=1.0):
 def place(scene, thing, x, y, **more):
     """One figure. y is where its feet are when it stands in a side view, its middle when seen from above."""
     keep = dict(role=thing['role'], label=thing['name'], look=thing['look'], tint=thing['tint'], size=size(thing), does=thing.get('does', 'still'))
-    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way', 'helps', 'secret', 'by'):
+    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way', 'helps', 'secret', 'glows', 'by'):
         if key in more or key in thing:
             keep[key] = more.get(key, thing.get(key))
     if 'speed' in keep:

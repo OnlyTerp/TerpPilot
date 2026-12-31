@@ -34,6 +34,8 @@ const Art := preload("art.gd")
 @export var helps := ""
 ## Not to be seen until the hero comes near
 @export var secret := false
+## A halo of light around it
+@export var glows := false
 ## It stands at this water: lake, river, sea, ...
 @export var by := ""
 ## Goes left and right, or else up and down
@@ -353,6 +355,9 @@ func _draw():
 	if not world or world.game.view != "2d" or gone or secret:
 		return
 	var t: float = world.game.clock + phase
+	if glows:
+		for i in 3:
+			draw_circle(Vector2(0, 4 * sin(t * 4) if role == "pickup" else 0.0), size * (1.25 + .4 * i) + 2 * sin(t * 5), Color(Art.paint(tint).lightened(.55), .24))
 	var stride := t * speed / 9 if role in ["foe", "boss", "pal"] and does in ["patrol", "chase", "wander", "roam", "lap", "boss", "sleep", "pal"] and (does != "sleep" or awake) else 0.0
 	match role:
 		"pickup":

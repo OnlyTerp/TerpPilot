@@ -6,6 +6,8 @@ extends "board.gd"
 @export var need := 5
 @export var speed := 300.0
 @export var powers: PackedStringArray
+## A halo of light around the ball
+@export var ball_glows := false
 @export var ball_name := "ball"
 @export var ball_look := "ball"
 @export var ball_tint := "gold"
@@ -152,4 +154,7 @@ func _draw():
 		Art.figure(self, {"heal": "heart", "wide": "gem", "shield": "shield", "star": "star", "slow": "snail", "fast": "bolt"}.get(item.power, "star"), {"heal": "red"}.get(item.power, "gold"), item.at, 14, game.clock)
 	Art.plate(self, Rect2(hero.x - half(), 460, half() * 2, 20), Art.paint(game.hero.get("tint", "teal")), 10, 3)
 	Art.figure(self, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(hero.x, 488), 15, game.clock)
+	if ball_glows:
+		for i in 3:
+			draw_circle(ball, 19 + 9 * i + 2 * sin(game.clock * 6), Color(Art.paint(ball_tint).lightened(.4), .26))
 	Art.figure(self, ball_look, ball_tint, ball, 12, game.clock, 0, 1, turns)

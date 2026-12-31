@@ -191,6 +191,8 @@ def log(plan, proof):
             text = f'right after "{when}"' + (f' {r["seconds"]} seconds' if r['when'] == 'every' else '') + f': {then}'
         elif what in DULL:
             continue
+        elif what == 'lose' and who == 'time':
+            text = 'the time ran out: the clock was at 0, and the level was lost'
         elif what == 'faster':
             text = f'another {plan["options"].get("hurry", 20)} seconds of play were over, and from then on everything is faster than before'
         elif what == 'power':
