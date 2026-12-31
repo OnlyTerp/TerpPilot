@@ -3,7 +3,9 @@ And a key that he holds is up for the moment of a press, and down again after it
 
     python lab/writing_real_test.py [how many times] [bare]        bare: without the watch, and then it has to fail
 """
+import atexit
 import ctypes as c
+import os
 import random
 import subprocess
 import sys
@@ -15,6 +17,7 @@ import testpc
 
 testpc.only()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import hidden  # noqa: F401  the fence asks it from two threads at once, and must not meet it half loaded
 import letup
 import native
 import writing
@@ -36,6 +39,7 @@ def check(name, ok, seen=""):
 def window(title, x, ups, top=False, life=600000):
     file = ROOM / f"{title}.txt"
     p = subprocess.Popen([sys.executable, "-c", BOX % dict(title=title, x=x, top=top, file=file, ups=ups, life=life)], creationflags=0x08000000)
+    atexit.register(p.kill)                 # a box that is left over would be taken for the next one
     return p, file
 
 
@@ -63,13 +67,15 @@ def types(text, rate=20):
 
 u.SendInput.argtypes, u.SendInput.restype = [w.UINT, c.c_void_p, c.c_int], w.UINT
 u.FindWindowW.restype = w.HWND
-_, his = window("Writing box", 40, [100], top=True)
-bar = until(lambda: u.FindWindowW(None, "Writing box"))
-until(lambda: u.GetForegroundWindow() == bar)
+NAME = f"Writing box {os.getpid()}"
+_, his = window(NAME, 40, [100], top=True)
+bar = until(lambda: u.FindWindowW(None, NAME))
+check("the box has the keyboard", until(lambda: u.GetForegroundWindow() == bar), (bar, u.GetForegroundWindow()))
 bare = "bare" in sys.argv                       # as it was without the watch: this has to fail
 if not bare:
     writing.bar.begin(lambda: (bar,), lambda: True, lambda **m: print("told", m, flush=True))
 time.sleep(.5)
+bare or check("and is watched", writing.bar.held == bar and writing.bar.hook, (bar, writing.bar.held))
 wants, lost = "", []
 for n in range(next((int(x) for x in sys.argv[1:] if x.isdigit()), 12)):
     text = "".join(random.choice("abcdefghijklmnopqrstuvwxyz ") for _ in range(30))
