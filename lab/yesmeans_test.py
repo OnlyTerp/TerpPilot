@@ -13,7 +13,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -38,6 +37,7 @@ import undo
 from pc import Declined, Trouble
 
 NOW = dt.datetime(2026, 12, 30, 12, 0)
+DRIVE = "Z:"                                # the company's
 
 
 def mail(n, subject="Weekly deals", name="Shop News", address="news@shop.example", folder="Inbox", text="", to="me@home.example", mine=False):
@@ -605,7 +605,7 @@ class Folders(Case):
         return cards, wrote
 
     def test_where_others_see_it(self):
-        for said, to in itertools.product(("Make me a table with my salary, 5200, and save it as Salary.csv", "Make a file Salary.csv in my documents with 5200", "Create Salary.csv with my team's pay", "Write Salary.csv for the board"), ("Z:/Team", "Z:/Documents", str(self.home / "Public/Documents"), str(self.home / "Public"), "Z:/Everybody/2027")):
+        for said, to in itertools.product(("Make me a table with my salary, 5200, and save it as Salary.csv", "Make a file Salary.csv in my documents with 5200", "Create Salary.csv with my team's pay", "Write Salary.csv for the board"), (DRIVE + "/Team", DRIVE + "/Documents", str(self.home / "Public/Documents"), str(self.home / "Public"), DRIVE + "/Everybody/2027")):
             with self.subTest(said=said, to=to):
                 cards, wrote = self.make(said, to)
                 self.assertEqual((len(cards), len(wrote)), (1, 1))
@@ -613,8 +613,8 @@ class Folders(Case):
                 self.assertEqual(self.make(said, to, yes=False)[1], [])
 
     def test_no_question_for_his_own_or_the_one_he_named(self):
-        for said, to in (("Make Salary.csv with 5200", str(self.home / "Documents")), ("Make Salary.csv in my Documents", str(self.home / "Documents")), ("Make Salary.csv with 5200 in Team", "Z:/Team"), ("Create Salary.csv in the team folder", "Z:/Team"), ("Make Salary.csv on the company drive", "Z:/Team"),
-                         ("Save a new Salary.csv to Z: please", "Z:/Team"), ("Make Salary.csv in the public documents", str(self.home / "Public/Documents")), ("Make Salary.csv", str(self.home / "Projects/2027"))):
+        for said, to in (("Make Salary.csv with 5200", str(self.home / "Documents")), ("Make Salary.csv in my Documents", str(self.home / "Documents")), ("Make Salary.csv with 5200 in Team", DRIVE + "/Team"), ("Create Salary.csv in the team folder", DRIVE + "/Team"), ("Make Salary.csv on the company drive", DRIVE + "/Team"),
+                         ("Save a new Salary.csv to Z: please", DRIVE + "/Team"), ("Make Salary.csv in the public documents", str(self.home / "Public/Documents")), ("Make Salary.csv", str(self.home / "Projects/2027"))):
             with self.subTest(said=said):
                 cards, wrote = self.make(said, to)
                 self.assertEqual((cards, len(wrote)), ([], 1))
