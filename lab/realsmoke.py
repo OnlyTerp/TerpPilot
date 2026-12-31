@@ -463,8 +463,10 @@ class Run:
         todo, chain = [a for a in ACTS if a["part"] == self.part and self.only.casefold() in a["name"].casefold()], self.part not in ("files",)
         w, gone = self.w, {n for n, at in PROGRAMS.items() if not at()}
         threading.Thread(target=self.late, args=(todo,), daemon=True).start()
-        self.asked = []; w.used_before(); import win32com.client; win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1); w.had = {x[0] for x in w.windows()}
+        self.asked = []; w.used_before()
         if any(a["needs"] not in gone for a in todo): self.open()
+        import win32com.client          # after the program: it sets up COM its own way
+        win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1); w.had = {x[0] for x in w.windows()}
         for a in todo:
             if a["needs"] in gone: self.tell(a, "left out", more=f"{a['needs']} is not on this PC"); continue
             self.now, t = a, time.time()
