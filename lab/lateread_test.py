@@ -12,7 +12,6 @@ across base and branch, at full speed and throttled CPU.
 import argparse
 import json
 import os
-import queue
 import re
 import sys
 import tempfile
