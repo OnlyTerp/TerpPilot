@@ -46,6 +46,29 @@ def not_now():
     r = rig(Page(*RESULTS, url=AT), "play Paper Lanterns by Mira Vale later"); check("most of the words are not enough when one of them says later", not [x for x in r.window.did if "watch" in x], r.window.did)
 
 
+def in_editors():
+    # Even if a tune was just recommended, "it" can be the selection in this window.
+    P = playit.Playit(Fake(terppilot=Fake(talk=["Pilot: Try ‘Cold Morning’ by Mira Vale."])))
+    def media(app, text):
+        window = Fake(app=app, title="Project", url="", at=dict(window_id=1))
+        return P.quick(text, window) or tunes.Tunes(Fake(asked=text)).quick(reflex.plain(text), window)
+
+    for app, edits in {
+        "blender.exe": ("spin the cube", "spin the active mesh by ninety degrees", "spin it", "spin the selected faces around y", "spin the wheel half a turn", "roll it left"),
+        "Godot_v4.5.1-stable_win64.exe": ("play the animation", "spin Player 30 degrees", "spin this", "spin my node", "spin the enemy about Z", "play this scene"),
+        "RobloxStudioBeta.exe": ("play the selected animation", "spin the part", "spin it right", "spin the model on x", "spin the selected", "spin Gate by 45"),
+        "Unity.exe": ("play the scene", "spin the object", "spin the selected prefab", "spin the ship by a quarter turn", "spin Tower clockwise", "spin this around the z axis"),
+        "gimp-3.0.exe": ("spin the layer", "play this animation", "please spin the selection", "spin the image by 15 degrees", "spin this left", "spin the canvas"),
+    }.items():
+        listening = ("play Spin by Mira Vale", "put on some music", "play The Animation by Mira Vale",
+                     "spin the song called Cube", "play Paper Lanterns", "play The Scene on YouTube")
+        for edit, song in zip(edits, listening, strict=True):
+            got = media(app, edit)
+            check(f"{app} keeps {edit!r}", not got, got)
+            got = media(app, song)
+            check(f"{app} still hears {song!r}", got and got.get("do") in ("play", "playit") and got == media("notepad.exe", song), got)
+
+
 def words_alone():
     for t in IT: check(f"it: {t!r}", (playit.meant(t) or {}).get("it"), playit.meant(t))
     for t, n in NTH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
@@ -394,5 +417,5 @@ def subtitles():
 
 
 if __name__ == "__main__":
-    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages(); heard_wrong(); finds(); beside()
+    words_alone(); not_now(); in_editors(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages(); heard_wrong(); finds(); beside()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))
