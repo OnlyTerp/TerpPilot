@@ -63,7 +63,8 @@ pieces: cut ALL of "said", from the first word to the last, into verbatim pieces
 - about: greeting, reason, complaint, or how the place is. It asks for nothing, even with numbers in it ("the city has two floors") or a "not" ("I have no clue why").
 - dropped: a target, amount or idea that he takes back in the same breath, together with the words that take it back ("I was thinking twelve, no,"). If only the amount or the extent changes, only that is dropped and the rest stays order.
 - always: what comes with every change anyway: one undo step, standing on the ground, evenly spaced, nothing overlapping or blocked, checking first, doing nothing else, no fixes, keeping something in mind, arrows that can be read at every crossing.
-- cannot: ["cannot","his words","why"]: he wants it done, but no property below does it: how a button behaves, scripts, animation, frame times, testing, publishing.
+- cannot: ["cannot","his words","why"]: he wants it done, but no property below does exactly that: moving, turning or recolouring things, other shapes, how a button behaves, blinking and other animation, scripts, frame times, testing, publishing. Never take the nearest property instead: new lamps are not moved lamps.
+  If that is the point of his order (existing things moved, arrows that blink, night for ten minutes only), all of the order is cannot and changes stays empty. If it is a wish of its own beside another one, only that part is cannot.
   why: a few words he understands ("that is in the scripts"), never about properties or lists.
 
 only: if he limits the change itself ("just the size", "only the look", "just scale it up"), the list of what may change, in the words of the keep list. Otherwise null.
@@ -71,8 +72,8 @@ only: if he limits the change itself ("just the size", "only the look", "just sc
 changes: only what the order pieces ask for, one entry for each property of each thing. "thing" is an id out of place. "words" lists every order piece, or part of one, that this change fulfils, copied exactly;
 every order piece belongs into the words of a change, also the general one ("make it night") beside the exact one. If the name of the thing stands in a dropped piece and yet still counts, add "means": his later words that point back to it ("the whole district").
 "property" is one of these words, spelled as here:
-- Row, for a way. new: {"model":"id of a stored model","count":4,"sides":"any"}. So many copies beside the way at equal distances. sides "one" or "both" only if he says so. For this road or the selected road take the way he has selected.
-- Trail, for the thing, group or sign that players shall find. new: {"from":"id of the spawn","along":null}. Arrows on the ground from there to this thing. along: id of a way only if he names a certain one.
+- Row, for a way: puts NEW copies there. new: {"model":"id of a stored model","count":4,"sides":"any"}. So many copies beside the way at equal distances. sides "one" or "both" only if he says so. For this road or the selected road take the way he has selected.
+- Trail, for the thing, group or sign that players shall find: lays NEW arrows. new: {"from":"id of the spawn","along":null}. Arrows on the ground from there to this thing. along: id of a way only if he names a certain one.
 - Size, for a sign. new: "readable" (big enough to read from the spawn; right for any wish for a bigger or readable sign), or {"times":2} if he gives a factor.
 - LetterColor, BoardColor, for a sign. new: "#rrggbb". Only if he speaks of colour or contrast.
 - Fits, for a menu. new: true. All of it shows on phone, tablet and PC.
@@ -89,6 +90,12 @@ every order piece belongs into the words of a change, also the general one ("mak
 untrue: [["his words","what is there instead"]], only if he says something about THE THING THAT CHANGES which place shows to be otherwise (he says the buttons have pictures, and they have none; he calls the menu by another name). Not for the scenery he describes.
 ask: one short question instead of changes if two things in place fit equally, if what he names is not there (name what comes closest), or if his final amounts contradict each other. Never for something you can read out of place, and never for permission.
 job false: he asks how something would be done, supposes, quotes, forbids it all, or wants scripts, game rules, another program or something new built.'''
+
+BEFORE = '''A program is about to change a Roblox Studio place for a user. "said" is his ONE spoken sentence, "would_do" what the program would do, measured, "left_out" what he will be told is not done.
+Is would_do the act he ordered, on the things he means? Answer with one JSON object and nothing else: {"same":true,"why":""}
+same false: he wants something else done with these things (he wants lamps that stand there moved, and would_do puts up new ones), or what is left out is the very point, so that the rest alone is not what he wants
+(arrows that blink, night for ten minutes only). why: one short sentence said to him, naming what cannot be done.
+same true: would_do is one of the things he ordered. What is left out is a wish of its own, or nothing is: "put up a fence and anchor the parts" with only the anchoring in would_do is true, because he hears that the fence is missing. How exactly things are placed, counted, anchored or spaced is not your question.'''
 
 AFTER = '''You check finished work in Roblox Studio against ONE spoken sentence. "said" is his sentence, "orders" are the parts of it that order something, "done" is a numbered list of what was
 measured in the place afterwards, "told" what he will hear was not done. Everything that is not in done is proven unchanged, whatever the picture seems to show. The picture has before on the left and
@@ -537,7 +544,7 @@ def run(owner, window, conn, spoken):
         if not reading.lines:
             no = reading.cannot()
             if no:
-                return Outcome('nothing', "I can't do that here: " + '; '.join(f'"{w}"' + (f' ({why.rstrip(".")})' if why else '') for w, why in no) + '. Nothing changed.')
+                return Outcome('nothing', "I can't do that here: " + '; '.join(why.rstrip('.') or f'"{w}"' for w, why in no) + '. Nothing changed.')
             return None
         result = work(owner, window, conn, reading, guard)
         if result != 'moved':
@@ -590,6 +597,13 @@ def work(owner, window, conn, reading, guard):
     if letters := before['facts'].get('sign') if isinstance(before['facts'], dict) else None:
         if contrast(letters['letters'], letters['backing']) < 3:
             told.append(f"The letters are still {letters['letters']} on {letters['backing']}, which is faint. I left the colours alone, say so if you want them clearer.")
+    # New things, lost things and half orders: is it his act at all, or only the nearest one that can be done here?
+    if reading.cannot() or reading.refused or reading.unmet() or any(line['property'] in ('Row', 'Trail', 'ReplacedBy', 'Removed') for line in reading.lines):
+        told_ = told + [f'Not done: "{w}".' for w in reading.unmet()]
+        got = answer(host, BEFORE, dict(said=reading.said, would_do=notes, left_out=told_), guard)
+        if got.get('same') is not True:
+            why = ' '.join(str(got.get('why') or '').split())[:200]
+            return Outcome('nothing', "I can't do that here" + (f': {why.rstrip(".")}' if why and why.isprintable() else '') + '. Nothing changed.')
     many = before['changes'] if before['changes'] > 200 else 0
     if many:
         host.say(f'That changes {many:,} things at once.')
@@ -641,4 +655,7 @@ def judged(host, reading, notes, told, before, after, guard):
             return got.get('sure') is True, f'it changed this: {done[n].split(". ")[0].rstrip(".")}. {" ".join(why.split())[:200].rstrip(".")}'
     for w, why in rows('missing'):
         if isinstance(w, str) and plain(w) and any(plain(w) in o or o in plain(w) for o in orders_):
+            if any(plain(w) in u or u in plain(w) for u in reading.unmet()):
+                told.append(f'Not done: "{w[:120]}".')
+                continue
             return False, f'"{w[:120]}": {" ".join(why.split())[:200].rstrip(".")}'
