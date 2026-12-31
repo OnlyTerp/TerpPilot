@@ -343,7 +343,7 @@ class Watch:
     def __init__(self, host, keys, name=""):
         self.host, self.keys, self.name, self.hwnd = host, keys, name, None
         self.steps, self.left_out, self.ticks, self.box, self.last_box, self.snap, self.apps = [], [], [], None, None, {}, {}
-        self.todo, self.on, self.start, self.last, self.calm_until = queue.Queue(), True, time.time(), time.time(), 0.0
+        self.todo, self.on, self._ended, self.start, self.last, self.calm_until = queue.Queue(), True, False, time.time(), time.time(), 0.0
         self.began = 0.0                        # when the mouse button went down last
         self.came, self.looks_at = 0.0, {}      # when his last press or key was noticed; the last two looks at each window, with the time each was over, see feel()
         self.texts, self.again = {}, 0.0        # documents he was in, and what they said, as a number only; when to look again
@@ -497,6 +497,10 @@ class Watch:
         self.show(told(d))
 
     def show(self, text):
+        owner = getattr(self.host, "teach", None)
+        if hasattr(owner, "show"):
+            owner.show(self, text)
+            return
         self.host.push(t="teach", do="step", n=len(self.steps), text=text)
 
     @staticmethod
@@ -668,10 +672,16 @@ class Watch:
             return self.out(f"what you changed inside a longer text in {short(about['name'], 40) or 'a box'}")
         self.add("set", about, text=now[len(was):].strip() if more else now, add=more, empty=not was, pick=self.picks(b["row"]))
 
+    def stop(self):
+        """Signal capture threads to stop at once, without waiting for joins."""
+        self.on = False
+        if not getattr(self, "_ended", False):
+            self._ended = True
+            self.todo.put("end")
+
     def end(self):
         """No more watching, at once. Gives the steps."""
-        self.on = False
-        self.todo.put("end")
+        self.stop()
         for t in self.threads:
             t.join(4)
         for d in self.steps:                    # the page he went to last may only just have come up
@@ -688,6 +698,7 @@ class Teach:
     def __init__(self, host):
         self.host, self.keys, self.lock = host, Keys, threading.RLock()
         self.watch = self.draft = self.fresh = self.armed = None         # what is going on; what has no name yet; the one saved last, for "the subject changes each time"; the step that is next
+        self.gen = self.watch_gen = 0
         self.line = ""
         self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.last_press, self.at_step, self.rest = None, None, None, {}, {}, False, None, "", ()        # while a routine runs; open_then: the windows there were at its first step; filled: what it put in which box; rest: the steps still to come; last_press: which one, and how the window looked after it
 
@@ -698,23 +709,24 @@ class Teach:
             self.draft = None                   # he had something else to do
         if self.armed and key(reflex.plain(self.armed[0])) == key(reflex.plain(text)):
             return dict(do="teach", act="step")
-        if self.watch:
+        watch = self.watch
+        if watch:
             for rule, act in ((DONE, "done"), (UNDO, "undo"), (DROP, "drop")):
                 if rule.fullmatch(said):
                     return dict(do="teach", act=act)
-            if self.watch.rows:
+            if getattr(watch, "rows", False):
                 return None
         elif (m := WATCH.fullmatch(said)) and (m[1] or m[2] or "").split()[-1:] not in [[x] for x in DANGLES]:
             return dict(do="teach", act="watch", name=m[1] or m[2] or "")
-        if self.watch or self.draft or self.fresh and self.shown():
-            if (m := NAMED.fullmatch(said)) and (self.watch or self.draft or re.match(r"(?:call|name) it ", said)):      # once it has a name, "name that song" is about something else, and "save it as budget" is about his file
+        if watch or self.draft or self.fresh and self.shown():
+            if (m := NAMED.fullmatch(said)) and (watch or self.draft or re.match(r"(?:call|name) it ", said)):      # once it has a name, "name that song" is about something else, and "save it as budget" is about his file
                 name = next(filter(None, m.groups()))
                 return None if name in ("a day", "quits") or name.split()[-1] in DANGLES else dict(do="teach", act="name", name=name)
             if self.draft and DROP.fullmatch(said):
                 return dict(do="teach", act="drop")
-            if not self.watch and (m := LESS.fullmatch(said)) and (m[1] or m[2]) in COUNT:
+            if not watch and (m := LESS.fullmatch(said)) and (m[1] or m[2]) in COUNT:
                 return dict(do="teach", act="less", step=m[1] or m[2])
-            if not self.watch and (m := VARIES.fullmatch(said)) and self.field(what := next(filter(None, m.groups()))):
+            if not watch and (m := VARIES.fullmatch(said)) and self.field(what := next(filter(None, m.groups()))):
                 return dict(do="teach", act="blank", what=what)
         return self.called(text)
 
@@ -732,10 +744,11 @@ class Teach:
         return None
 
     def around(self):
-        if self.watch and self.watch.rows:
+        watch = self.watch
+        if watch and getattr(watch, "rows", False):
             return ""
-        if self.watch:
-            return f'He is showing you something by hand, {len(self.watch.steps)} steps so far. When he is finished: {{"do":"teach","act":"done"}}. To forget it: "act":"drop"'
+        if watch:
+            return f'He is showing you something by hand, {len(watch.steps)} steps so far. When he is finished: {{"do":"teach","act":"done"}}. To forget it: "act":"drop"'
         if self.draft:
             return "You asked what to call what he just showed you: " + "; ".join(self.lines(self.draft)) + '. When he says: {"do":"teach","act":"name","name":"his words"}'
         return ""
@@ -750,31 +763,52 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") or s.get("do") == "habit" and s.get("act") == "rehearse" for s in result.get("steps") or []) and not sent.BOOK.here():
-            self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
-            self.watch.show(cap(request))
+        with self.lock:
+            watch = self.watch
+            if watch and not getattr(self.host, "by_phone", False) and not getattr(watch, "rows", False) and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") or s.get("do") == "habit" and s.get("act") == "rehearse" for s in result.get("steps") or []) and not sent.BOOK.here():
+                watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
+                watch.show(cap(request))
 
     def busy(self):
         return bool(self.watch)
+
+    def show(self, watch, text):
+        """Publish a step only while this watch is still the active session."""
+        with self.lock:
+            if self.watch is not watch:
+                return
+            self.host.push(t="teach", do="step", n=len(watch.steps), text=text)
 
     def clicked(self, d):
         """The bar says that he is watched for as long as he is, and not longer."""
         with self.lock:
             if self.watch:
-                self.host.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if self.watch.rows else {}))
+                self.host.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if getattr(self.watch, "rows", False) else {}))
             else:
                 self.host.push(t="teach", do="off", text="Stopped watching")
 
     def stop(self):
         """Nothing is watched any more. What he showed so far waits for a name."""
         self.armed = None
-        if self.watch:
-            threading.Thread(target=self.finish, args=(False,), daemon=True).start()
+        with self.lock:
+            watch = self.watch
+        if watch is not None:
+            threading.Thread(target=self.finish, args=(False, watch), daemon=True).start()
+
+    @staticmethod
+    def _halt(watch):
+        if hasattr(watch, "stop"):
+            watch.stop()
+            return
+        watch.on = False
+        if hasattr(watch, "todo"):
+            watch.todo.put("end")
 
     def close(self):
-        if self.watch:
-            self.watch.on = False
-            self.watch.todo.put("end")
+        with self.lock:
+            watch, self.watch = self.watch, None
+            if watch is not None:
+                self._halt(watch)
 
     def serve(self, step, window=None):
         if getattr(self.host, "by_phone", False):         # what is kept here runs later as his own word
@@ -785,6 +819,24 @@ class Teach:
         do(step)
 
     # ---- showing -------------------------------------------------------------
+    def start(self, make, *, end=None, before=None, say=None):
+        """Begin watching under the shared generation, serialized with retiring publication."""
+        with self.lock:
+            if self.watch:
+                return None
+            watch = make()
+            if before:
+                before()
+            self.draft = None
+            self.gen += 1
+            self.watch = watch
+            self.watch_gen = self.gen
+            threading.Thread(target=self.mind, args=(watch,), daemon=True).start()
+            self.host.push(t="teach", do="on", text="Watching you", **(dict(end=end) if end else {}))
+            if say:
+                self.say(say)
+            return watch
+
     def begin(self, step):
         said = re.split(r" (?:user|assistant): ", self.host.said or "")[0]
         if not (HIMSELF.search(key(said)) or tongue.wants("lesson", said)):
@@ -797,61 +849,98 @@ class Teach:
         if not name and (m := re.search(r"(?i)\b(?:do|show you how i do) (?:this|it)\W+(\w.*)$", said)):       # "Watch me do this. Send the report to Sam." came as two sentences
             name = m[1].strip(" .!")
         name = "" if foreign(name, said) or set(key(name).split()) <= FILLER else spelled(name, said)
-        self.draft, self.watch = None, Watch(self.host, self.keys(), name)
-        threading.Thread(target=self.mind, args=(self.watch,), daemon=True).start()
-        self.host.push(t="teach", do="on", text="Watching you")
-        self.say("Okay, I'm watching. Do it once, then say done.")
+        if not self.start(lambda: Watch(self.host, self.keys(), name), say="Okay, I'm watching. Do it once, then say done."):
+            raise Trouble("I am watching already")
 
     def mind(self, watch):
         """Nobody is watched for longer than he meant."""
         while watch.on:
             time.sleep(1)
             if watch.on and (time.time() - watch.last > IDLE or time.time() - watch.start > MOST):
-                self.finish(False)
+                self.finish(False, watch)
+                return
 
-    def end(self):
+    def retire(self, watch=None, *, clear_draft=False):
+        """Detach the matching active watch once under lock and signal capture to stop immediately."""
         with self.lock:
-            watch, self.watch = self.watch, None
-        steps = watch.end() if watch else []
-        self.host.push(t="teach", do="off", text="Stopped watching")
+            current = self.watch
+            if current is None or watch is not None and current is not watch:
+                return None, None
+            gen = self.watch_gen
+            self.watch = None
+            if clear_draft:
+                self.draft = None
+            self._halt(current)
+            return current, gen
+
+    def end(self, watch=None, *, clear_draft=False):
+        watch, gen = self.retire(watch, clear_draft=clear_draft)
+        if not watch:
+            return None, []
+        steps = watch.end()
+        with self.lock:
+            if self.gen == gen:
+                self.host.push(t="teach", do="off", text="Stopped watching")
         return watch, steps
 
-    def finish(self, save=True):
+    def finish(self, save=True, watch=None):
         """The end of watching: the steps in plain words, and what is still missing."""
-        watch, steps = self.end()
+        watch, gen = self.retire(watch)
         if not watch:
             return
-        if watch.rows:
-            return self.say(self.host.rest.over(watch, steps))
-        out = f" I left out {' and '.join(watch.left_out[:3])}: I cannot repeat that yet." if watch.left_out else ""
-        self.host.log("teach", steps=len(steps), left_out=len(watch.left_out))
-        if not steps:
-            return self.say("I stopped watching. I saw nothing I could repeat." + out)
-        self.draft = dict(steps=steps, blanks={}, order=[], out=out, at=time.time())
-        if save and watch.name:
+        steps = watch.end()
+        do_save = False
+        with self.lock:
+            if self.gen != gen:
+                return
+            self.host.push(t="teach", do="off", text="Stopped watching")
+            if getattr(watch, "rows", False):
+                self.say(self.host.rest.over(watch, steps))
+                return
+            left_out = getattr(watch, "left_out", ())
+            out = f" I left out {' and '.join(left_out[:3])}: I cannot repeat that yet." if left_out else ""
+            self.host.log("teach", steps=len(steps), left_out=len(left_out))
+            if not steps:
+                self.say("I stopped watching. I saw nothing I could repeat." + out)
+                return
+            self.draft = dict(steps=steps, blanks={}, order=[], out=out, at=time.time())
+            if save and watch.name:
+                do_save = True
+            else:
+                self.say(f"I stopped watching. {self.summary(steps, {})}{out} What should I call it?")
+                return
+        if do_save:
             try:
-                return self.save(watch.name)
+                self.save(watch.name)
             except Trouble as e:                # what he showed is still there, it only needs another name
-                return self.say(f"I stopped watching, but {e}. What should I call it?")
-        self.say(f"I stopped watching. {self.summary(steps, {})}{out} What should I call it?")
+                with self.lock:
+                    if self.gen == gen:
+                        self.say(f"I stopped watching, but {e}. What should I call it?")
 
     def done(self, step=None):
-        if not self.watch:
+        with self.lock:
+            watch = self.watch
+        if not watch:
             raise Trouble("I am not watching anything")
-        self.finish()
+        self.finish(True, watch)
 
     def drop(self, step=None):
-        if self.watch:
-            self.end()
-        self.draft = None
+        with self.lock:
+            watch = self.watch
+            if not watch:
+                self.draft = None
+                return
+        self.end(watch, clear_draft=True)
 
     def undo(self, step=None):
-        if not self.watch:
-            raise Trouble("I am not watching anything")
-        self.watch.leave()
-        if not self.watch.steps:
-            raise Trouble("there is no step yet")
-        self.watch.show("Left out: " + told(self.watch.steps.pop()))
+        with self.lock:
+            watch = self.watch
+            if not watch:
+                raise Trouble("I am not watching anything")
+            watch.leave()
+            if not watch.steps:
+                raise Trouble("there is no step yet")
+            watch.show("Left out: " + told(watch.steps.pop()))
 
     @staticmethod
     def lines(r):
@@ -880,9 +969,12 @@ class Teach:
         if foreign(name, self.host.said or ""):
             raise Trouble("that is not a name he said")
         name = spelled(name, self.host.said or "")
-        if self.watch:
-            self.watch.name = name
-            return self.finish()
+        with self.lock:
+            watch = self.watch
+            if watch:
+                watch.name = name
+        if watch:
+            return self.finish(True, watch)
         self.save(name)
 
     def save(self, name):

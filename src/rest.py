@@ -11,7 +11,6 @@ import datetime
 import difflib
 import functools
 import re
-import threading
 import time
 from collections import namedtuple
 from types import SimpleNamespace as Plan
@@ -580,7 +579,8 @@ class Rest:
             return None
         said = key(reflex.plain(text))
         step = lambda act, **more: Sure(do="rest", act=act, aloud=True, **more)
-        looking = bool(t.watch and t.watch.rows)
+        watch = t.watch
+        looking = bool(watch and getattr(watch, "rows", False))
         if self.asked() and (n := self.answer(said)) is not None:
             return step("pick", n=n)
         if LIKE.fullmatch(said) and (looking or self.seen() or self.left() or self.through()):
@@ -618,7 +618,8 @@ class Rest:
         t = self.teach
         if self.asked():
             return f'You asked him: {self.open.text} When he says which: {{"do":"rest","act":"pick","n":0}}, counted from 0'
-        if t and t.watch and t.watch.rows:
+        watch = t.watch if t else None
+        if watch and getattr(watch, "rows", False):
             return 'He does one row of a table by hand, so that you do the others. When he is done with it: {"do":"rest","act":"go"}'
         return ""
 
@@ -667,13 +668,11 @@ class Rest:
         t = self.teach
         if not isinstance(step, Sure):
             raise Trouble("he did not ask for this himself")
-        if t.watch:
+        def reset():
+            self.plan = self.open = self.kept = None
+            self.fixed, self.warned = {}, 0
+        if not t.start(lambda: Look(self.host, t.keys()), end="you do the rest", before=reset):
             return f"I am watching already: {SHOW}."
-        self.plan = self.open = self.kept = t.draft = None
-        self.fixed, self.warned = {}, 0
-        t.watch = Look(self.host, t.keys())
-        threading.Thread(target=t.mind, args=(t.watch,), daemon=True).start()
-        self.host.push(t="teach", do="on", text="Watching you", end="you do the rest")
         return f"Okay, I'm watching: {SHOW}."
 
     def over(self, watch, steps):
@@ -689,17 +688,27 @@ class Rest:
     def ready(self, above=False, himself=False):
         """(what there is to do, None), or (None, what he should hear). himself: these are his own words, and only those begin the watching."""
         t, watch = self.teach, None
-        if t.watch:
-            watch, end = t.watch, time.time() + 1
+        lock = getattr(t, "lock", None)
+        if lock:
+            with lock:
+                active = t.watch
+                kept = None if active else self.seen()
+                draft = None if active or kept else t.draft
+        else:
+            active = t.watch
+            kept = None if active else self.seen()
+            draft = None if active or kept else t.draft
+        if active:
+            watch, end = active, time.time() + 1
             while watch.box and time.time() < end:          # what he typed last counts as soon as he is done with the box, and he is done with it now
                 time.sleep(.02)
             watch.leave()
             watch.settle(True)
             steps = watch.steps
-        elif self.seen():
-            watch, steps = self.kept.watch, self.kept.steps
-        elif t.draft:
-            steps = t.draft["steps"]
+        elif kept:
+            watch, steps = kept.watch, kept.steps
+        elif draft:
+            steps = draft["steps"]
         elif self.left():
             steps = None
         elif self.through():
@@ -710,9 +719,18 @@ class Rest:
             return None, "I did not see how you did it. " + self.show(Sure()).replace("Okay, I'm watching", "I'm watching now")
         if steps is not None:
             self.plan = self.learn([dict(d) for d in steps], watch)
-            if t.watch:
-                t.end()
-            self.fixed, self.warned, self.kept, t.draft = {}, 0, None, None
+            if active:
+                t.end(active)
+            if lock:
+                with lock:
+                    if not t.watch:
+                        if self.kept is kept or active and self.kept and self.kept.watch is active:
+                            self.kept = None
+                        if t.draft is draft:
+                            t.draft = None
+            else:
+                self.kept, t.draft = None, None
+            self.fixed, self.warned = {}, 0
         plan = self.plan
         if above:
             plan.items, plan.above, plan.notes = plan.above + plan.items, [], [x for x in plan.notes if x != plan.over]
