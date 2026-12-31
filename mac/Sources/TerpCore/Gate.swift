@@ -525,7 +525,7 @@ public enum Gate {
     static let openingGoal = Rule(#"^(?:open|double ?click|launch|play|view|show(?: me)?|go (?:in|into|to)|look (?:at|in|into))\b"#)
     private static let steps = Rule(#"^\W*(?:ok|okay|yes|continue|proceed|next|done|apply|agree|accept|go on|do it|sure)\b"#, .caseInsensitive), backs = Rule(#"^\W*(?:cancel|no|not now|don['’]?t|keep|back|close|later|abbrechen|nein|annuler|non|cancelar|annulla|help|learn more|show)\b"#, .caseInsensitive)
     private static let noStep = Rule(#"^\W*(?:no|no,? thanks|leave|nein|non|nee|nie|não|нет|いいえ)\W*$"#, .caseInsensitive)
-    private static let keeps = Rule(#"\b(?:sav(?:e|ed|ing)|unsaved|keep|lose|lost|speichern|enregistrer|guardar|salvare?|salvar|opslaan)\b"#, .caseInsensitive)
+    private static let savesWork = Rule(#"\b(?:sav(?:e|ed|ing)|unsaved|keep|lose|lost|speichern|enregistrer|guardar|salvare?|salvar|opslaan)\b"#, .caseInsensitive)
     // What an "OK" under it would mean.
     private static let grave = Rule(#"\b(?:allow|access|permission|grant|permanently|can(?:['’]t|not) be undone|are you (?:really |absolutely )?sure|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may) be (?:lost|deleted|removed|erased|cleared|published)|for good|irreversible|sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot)\b|\b(?:order )?total\W{0,6}(?:[$€£¥₹]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£¥₹]|(?:usd|eur|gbp)\b))"#, .caseInsensitive)
     private static let closes = Rule(#"^\W*(?:close|keep)(?: (?:anyway|it|file|tab|window|download))?\W*$"#, .caseInsensitive), lost = Rule(#"\b(?:unsaved|(?:will|may|might) be lost|(?:lose|losing) (?:\w+ ){0,3}(?:changes|work|edits)|(?:harm|damage) your|malware|malicious|dangerous)\b"#, .caseInsensitive)
@@ -549,7 +549,7 @@ public enum Gate {
             }
         }
         // "No" under "Save changes?" discards work.
-        if noStep.full(name) != nil, let about = words.first(where: { keeps.has(plain($0)) }) {
+        if noStep.full(name) != nil, let about = words.first(where: { savesWork.has(plain($0)) }) {
             return "\(name.cut(60)), in the dialog “\(whole(about, 400))”"
         }
         // "Close" and "Keep" go back, unless the dialog says that this is what does the harm.
