@@ -221,6 +221,7 @@ def only_stop(said):
 
 
 MIN_LOGPROB = -.8
+FAINT = -.4                     # below this a phrase that counts has a wrong word in it more often than not: 4 of 6, against 24 of 209 above it (made voices, small.en)
 SIGNS = re.compile(r"(?:\s+[/\\|]+)+\s*$")       # "Stop. //": base.en ends some short words like that, and then it was no stop
 
 
@@ -280,6 +281,8 @@ def read(model, sound, likely=None, *, prompt=False):
     if len(parts) > 1:                          # a server tells it part by part: what it made up out of the quiet before or behind his words goes, and the words stay
         parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
     quiet = [p.no_speech_prob > .6 for p in parts]
+    if kept:
+        kept.faint = bool(parts) and not any(quiet) and min(p.avg_logprob for p in parts) < FAINT
     if all(quiet) or min(p.avg_logprob for p in parts) < MIN_LOGPROB:
         if kept and not any(quiet):             # "Hail on P-chick!": a name that it does not know makes it unsure of all of it
             kept.wrote = unlooped(" ".join(p.text.strip() for p in parts), len(sound) / RATE)
@@ -416,6 +419,7 @@ class Ears:
         self.acting = lambda: False             # is something being done that a stop would end
         self.stoplike = ""                      # what was written for the latest phrase, if a stop fits its sound as well
         self.vague = ""                         # what it wrote for the latest phrase, if it was too unsure of that
+        self.faint = ""                         # the latest phrase, if it counts and may well have a wrong word in it
         self.unheard = None                    # optionally told of speech with no trusted words: when it began, and whether it was more than a word
         self.approving = lambda: False
         self.missed = False                     # was he told that something is lost while the model was being loaded
@@ -746,8 +750,10 @@ class Ears:
                         except Exception as e:                        # what was heard still counts
                             self.failed = repr(e)[:300]
                     self.vague = "" if text or self.best or not fits else vague(model)
+                    faint = not self.best and getattr(getattr(model, "kept", None), "faint", False)
                     if self.vague and not self.approving() and self.unsure(self.vague):
                         text, self.vague = self.vague, ""
+                    self.faint = text if faint and len(text.split()) > 2 else ""
                     if self.best and not text and fits and loud >= A_WORD and self.acting():       # ElevenLabs made nothing of it, and it may have been a stop: then this PC listens as well
                         alone = words_in(np.concatenate(phrase), self.names)
                         text, self.vague = (alone, "") if words.is_stop(alone) else ("", alone or vague(model))
