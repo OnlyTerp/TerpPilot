@@ -14,7 +14,7 @@
  "drag": ["hold"],
  "editor": ["comment", "go on", "rename", "save all", "uncomment"],
  "engine": ["place model", "add", "animate", "buffer", "copy", "each", "edit", "layers", "move", "patch", "rename", "script", "set", "size", "when"],
- "event": ["attach", "copy", "day", "forward", "move", "redo", "reply", "save", "send", "unread", "write"],
+ "event": ["attach", "copy", "day", "files", "forward", "move", "redo", "reply", "save", "send", "unread", "write"],
  "fault": ["fix"],
  "field": ["again", "choose", "clear", "draft", "enable", "forget", "reply", "tick", "untick"],
  "file": ["change", "command", "copy", "create", "edit", "new", "replace", "run", "write"],
