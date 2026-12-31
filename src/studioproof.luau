@@ -123,7 +123,7 @@ local function tellof(k, v) return if v == nil then 'nothing' elseif typeof(v) =
 local function close_(e)                        -- one movement, from its beginning to its end, is one line
     if e.muted then say(`{e.name} stops {if e.k == 'turn' then 'turning' elseif e.k == 'pos' then 'moving' else 'changing'}`, e.last) return end
     local span = if e.last - e.from > .15 then ` (until {n_(e.last)} s)` else ''
-    if (e.flips or 0) >= 2 and e.most < 12 then
+    if (e.flips or 0) >= 2 and e.most < 12 and not e.name:find("'s place", 1, true) then
         if e.k == 'turn' then say(`{e.name} wobbles, turning to and fro {e.flips + 1} times{span}`, e.from) return end
         say(`{e.name} {if e.k == 'pos' then 'shakes to and fro' else 'changes size to and fro'}, {e.flips + 1} times, by up to {math.floor(e.most * 100 + .5) / 100}` .. (if differ(e.a, e.b) then `, and ends at {tellof(e.k, e.b)}` else ', and is back where it was') .. span, e.from)
     elseif e.k == 'turn' then
@@ -132,7 +132,7 @@ local function close_(e)                        -- one movement, from its beginn
             for _, p in players:GetPlayers() do
                 local r = p.Character and p.Character:FindFirstChild('HumanoidRootPart')
                 local way = r and (r.Position - e.x.Position) * Vector3.new(1, 0, 1)
-                if way and way.Magnitude > .5 and way.Unit:Dot(e.x.CFrame.LookVector) > .94 then to = ', and now faces ' .. p.Name end
+                if way and way.Magnitude > .5 and way.Magnitude < 25 and way.Unit:Dot(e.x.CFrame.LookVector) > .94 then to = ', and now faces ' .. p.Name end
             end
         end
         say(`{e.name} turns{to}{span}`, e.from)

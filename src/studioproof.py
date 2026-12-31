@@ -245,7 +245,7 @@ Is this what he asked for? Go through his sentence piece by piece:
 - whose it is: does it happen to the player who did it, and not to another? Something marked "(only on Player1's own screen)" is seen by nobody else: fine for his own hints and camera, wrong for what others should see (a wave, a trail, a thing in the world).
 - if the log has a second try at something that is used all the time (a button, a locked door, a dash), it has to work again. A chest that opens, a cutscene, a reward: once is right, and that nothing comes a second time is no fault.
 - everything in a list of his: each one, not most of them. In a game: can it be played from its beginning to its end by what the players do themselves?
-What he takes for granted may be simple. More than he asked for is fine if it does not get in the way. Do not ask for looks, sounds or feelings: a log can't show them, and they are said to him separately. Why he wants it ("so it feels fair") is not a thing to check. Do not demand a test of every variation; one clear case of each is enough. "People", "players", "you" mean whoever plays: shown for Player1 is enough. Player2 is only a body here, without keys and without a screen, so what he would see or press can't be in the log and is no fault.
+What he takes for granted may be simple. More than he asked for is fine if it does not get in the way. Do not ask for looks, sounds or feelings: a log can't show them, and they are said to him separately. Why he wants it and what people will use it for ("so it feels fair", "so people know when", "for when they meet") is no piece: leave it out. Do not demand a test of every variation; one clear case of each is enough. "People", "players", "you" mean whoever plays: shown for Player1 is enough. Player2 is only a body here, without keys and without a screen, so what he would see or press can't be in the log and is no fault.
 
 Answer in this form:
 PIECE "his words" | the time and the line of the log that shows it, or: not shown, or: something else happens, namely ...
@@ -389,7 +389,7 @@ def played(proof, trees, *, soft=False, seconds=45, life=None):
     return Played(tuple(checks), tuple((x[0], x[1]) for x in log), tuple(map(tuple, rows.get("scene") or ())), tuple(got.get("errors") or ()), broken, got.get("seconds") or 0, tuple(rows.get("fell") or ()))
 
 
-def story(p, most=130, last=0):
+def story(p, most=130):
     """The log as text. Equal things at the same moment are one line."""
     rows, again = [], {}
     for t, text in p.log:
@@ -401,12 +401,14 @@ def story(p, most=130, last=0):
         rows.append(row)
         if key:
             again[key] = (t, row)
+    kind = lambda text: re.sub(r"\d+(?:\.\d+)?|\([^)]*\)", "#", text)
+    last = {kind(text): i for i, (_, text, _) in enumerate(rows)}
     seen, out = {}, []
-    for t, text, n in rows:                     # what comes round again and again is told three times, then only counted
-        key = re.sub(r"\d+(?:\.\d+)?|\([^)]*\)", "#", text)
+    for i, (t, text, n) in enumerate(rows):     # what comes round again and again is told six times, then only the last time
+        key = kind(text)
         seen[key] = seen.get(key, 0) + 1
-        if seen[key] <= 6:
-            out.append(f"{t:5.1f}  {text}" + (f" (and {n - 1} more like it)" if n > 1 else ""))
+        if seen[key] <= 6 or i == last[key] or re.search(r"health [\d.]+ -> 0\b", text):
+            out.append(f"{t:5.1f}  {text}" + (f" (and {n - 1} more like it)" if n > 1 else "") + (" (it went on like that until here)" if seen[key] > 7 and i == last[key] else ""))
         elif seen[key] == 7:
             out.append(f"{t:5.1f}  {text} (this goes on like that)")
     if len(out) > most:
@@ -559,7 +561,7 @@ def read_by_another(ask, proof, p, outline=""):
     """The second reader: his sentence and the log, nothing of what was promised. -> agreed, what is missing"""
     reply = ask(READER.format(wish=proof.text, place="What stood there before: " + outline if outline else "", scene=standing(p), log=story(p, 170))).replace("**", "")
     m = re.findall(r"(?m)^\s*#*\s*VERDICT[:\s]*\b(YES|NO)\b[\s|:.-]*(.*)", reply)
-    open_ = [x.strip()[:300] for x in re.findall(r"(?m)^\s*-?\s*PIECE\s*(.+)", reply) if re.search(r"(?i)\|\s*(?:not shown|something else)", x)]
+    open_ = [x.strip()[:300] for x in re.findall(r"(?m)^\s*-?\s*PIECE\s*(.+)", reply) if re.search(r"(?i)\|\s*(?:not shown|something else)", x) and not re.search(r"(?i)\b(?:no|not a|not by itself a) fault\b", x)]
     if m and m[-1][0] == "YES" and not open_:
         return True, ""
     return False, (m[-1][1].strip() if m and m[-1][0] == "NO" and m[-1][1].strip() else "; ".join(open_) or "the reader gave no clear yes")[:500]

@@ -763,6 +763,9 @@ IM.__newindex = function(x, k, value)
         changed(x, k)
         return
     end
+    if running and ctx.side == 'client' and not ctx.mute and me and D(me).props.Character and under(d, D(me).props.Character) then      -- his body moves for all, but what his LocalScript paints or bends on it stays with him
+        if isA(d, 'JointInstance') or isA(d, 'BasePart') and (k == 'Color' or k == 'Transparency' or k == 'Material' or k == 'Size') or (d.class == 'Trail' or d.class == 'ParticleEmitter' or isA(d, 'Light')) then d.alone = true end
+    end
     if not running then
         d.set[k] = true
         if k == 'Position' or k == 'Orientation' or k == 'Rotation' then d.set.CFrame = true end
@@ -2808,7 +2811,11 @@ local host = {
     compile = function(source, extra) return chunk(source, 'play', extra) end,
     lone = function(x)                          -- a LocalScript made or changed it, so nobody else has it like that
         local d = D(x)
-        return (d.near or d.seen ~= nil and next(d.seen) ~= nil) and not under(d, D(me).gui) or false
+        local body = D(me).props.Character
+        if body and d.parent == body and isA(d, 'BasePart') then       -- an arm that a LocalScript bends
+            for _, limb in D(body).children do for _, j in D(limb).children do if D(j).alone and isA(D(j), 'JointInstance') and table.find(joined(D(j).props.Part1), x) and D(j).props.Part1 ~= x and D(limb).props.Name:sub(1, 4) == d.props.Name:sub(1, 4) then return true end end end
+        end
+        return (d.alone or d.near or d.seen ~= nil and next(d.seen) ~= nil) and not under(d, D(me).gui) or false
     end,
     line = function()                           -- which line of the play is running
         for level = 1, 40 do

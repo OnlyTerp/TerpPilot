@@ -208,6 +208,13 @@ keeper:PivotTo(CFrame.lookAt(at, Vector3.new(to.X, at.Y, to.Z)))
         _, got, _, _ = p.Trial().run(proof, built(code))
         told = p.story(got)
         self.assertRegex(told, r"RightHand on Player1's body wobbles")
+        alone = code.split("=== server Main")[0] + '''=== client Main
+task.wait(3)
+local arm = game:GetService("Players").LocalPlayer.Character.RightUpperArm.RightShoulder
+local rest = arm.C0
+for i = 1, 20 do arm.C0 = rest * CFrame.Angles(0, 0, math.rad(130 + (i % 4) * 15)) task.wait(.1) end
+'''
+        self.assertRegex(p.story(p.Trial().run(proof, built(alone))[1]), r"RightHand on Player1's body \(only on Player1's own screen\) wobbles")
         self.assertRegex(told, r"Keeper turns, and now faces Player1")
 
     def test_the_answers_are_read(self):
