@@ -221,6 +221,16 @@ def folder_jobs():
             system.until(lambda: not native.u.IsWindow(h), 5, .1)
 
 
+def by_name(h):
+    import carry
+    import pythoncom
+    pythoncom.CoInitialize()
+    try:
+        carry.tab(h).Document.SortColumns = "prop:System.ItemNameDisplay;"
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def newest_files():
     """The planner's read-only newest-files step really sorts the visible Explorer view and changes no file."""
     import carry
@@ -257,6 +267,19 @@ def newest_files():
             window = Fake(at=dict(window_id=h), app="explorer.exe")
             again = s.serve(dict(do="sys", act="recent", **{"in": "this"}, n=2), window)
             check("newest files: this folder uses the open window", "zeta.txt" in again and "mango.txt" in again, again)
+            check("newest files: the first one of them is what \"open it\" means", s.found[:1] == [str(root / "zeta.txt")], s.found)
+            system.until(lambda: s.files.ready[str(root)].is_set(), 5, .1)
+            had = windows()
+            told = s.serve(dict(do="sys", act="recent", n=5), window)
+            check("newest files: of all folders, told by their dates, and no window for it", [Path(p).name for p in s.found[:3]] == ["zeta.txt", "mango.txt", "omega.txt"] and "all of them together" in told and windows() == had, told)
+            t = threading.Thread(target=by_name, args=(h,))
+            t.start()
+            t.join(10)
+            host.terppilot = Fake(goal="what did I just save here", halted=False, steps=[])
+            say = "You just saved alpha.txt and beta.txt."
+            check("newest files: names in the order of the alphabet are no answer", system.until(lambda: s.undated("what did I just save here", say, []), 3, .1))
+            carry.sort_newest(h)
+            check("newest files: sorted by date they are", system.until(lambda: not s.undated("what did I just save here", say, []), 3, .1))
         finally:
             if h:
                 native.u.PostMessageW(h, 0x10, 0, 0)

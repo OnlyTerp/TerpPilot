@@ -1,4 +1,5 @@
 """Which files did he change today? What was unpacked, copied or only opened today was not changed today, and the number that is told is the number of the list.
+And the newest file is the one that changed last, whatever order the names on the screen have.
 
     python lab/changed_files_test.py        real files in a folder of its own. No window, no model
 """
@@ -7,6 +8,7 @@ import os, shutil, sys, time, unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 
 sys.path[:0] = [ROOT]
 import system
@@ -80,6 +82,46 @@ class Changed(unittest.TestCase):
         told, s = self.find("which files did I change yesterday", when="yesterday")
         self.assertEqual([Path(p).name for p in s.every], ["letter.txt"])
         self.assertIn("yesterday at 12:00 PM", told)
+
+    ORDER = [f"page {n:02}.txt" for n in range(17)]          # by the day of their last change; they all came here at one moment
+
+    def test_the_newest_is_what_changed_last(self):
+        for step in (dict(), dict(kind="document")):
+            _, s = self.find("List the files I saved most recently, wherever they are", **step)
+            names = [Path(p).name for p in s.every]
+            self.assertEqual(set(names[:2]), {"budget.csv", "notes.txt"} if not step else {"notes.txt", names[1]}, step)
+            self.assertEqual([x for x in names if x.startswith("page")], self.ORDER, step)
+
+    def recent(self, said, **step):
+        s = system.System.__new__(system.System)
+        s.files, s.found, s.every, s.fresh = self.files, [], [], 0
+        s.host = Fake(said=said, terppilot=Fake(goal=said, halted=False, steps=[]))
+        return s.do_recent(dict(do="sys", act="recent", **step), None), s
+
+    def test_recent_without_a_folder_goes_through_all(self):
+        for step in (dict(), {"in": "everywhere"}, dict(kind="file", n=7)):
+            told, s = self.recent("what are my newest files", **step)
+            self.assertIn("all of them together", told)
+            self.assertEqual([Path(p).name for p in s.every if "page" in p], self.ORDER)
+            self.assertEqual(sum(f"{n}. " in told for n in range(1, 20)), step.get("n", 5), told)
+
+    def test_a_name_read_off_the_screen_is_not_the_newest(self):
+        with patch.object(system.carry, "seen", return_value=[(1, str(self.docs / "kit"), [])]):
+            told, s = self.find("Bring up the last thing I saved", words="page 09", open=True)
+            self.assertIn("did not say that name", told)
+            self.assertEqual(s.every, [])
+            for said in ("open the latest page 09", "open page 09"):
+                self.assertIn("page 09.txt", self.find(said, words="page 09")[0], said)
+
+    def test_an_answer_without_dates_is_no_answer(self):
+        s = system.System.__new__(system.System)
+        said, say = "What files were just saved here?", "The latest are page 00.txt and page 01.txt."
+        for sort, steps, wrong in (("prop:System.ItemNameDisplay;", [], True), ("prop:System.DateModified;", [], True), ("prop:-System.DateModified;", [], False),
+                                   ("prop:System.ItemNameDisplay;", [dict(do="click", id=3)], True), ("prop:System.ItemNameDisplay;", [dict(do="sys", act="recent")], False)):
+            with patch.object(system.carry, "seen", return_value=[(1, str(self.docs / "kit"), [])]), patch.object(system.carry, "view", return_value=dict(sort=sort)):
+                self.assertEqual(bool(s.undated(said, say, steps)), wrong, (sort, steps))
+                self.assertEqual(s.undated("is page 00 in here", "Yes, page 00.txt is there.", steps), "")
+                self.assertEqual(s.undated("what is the latest iPhone", "The latest one came out in September.", steps), "")
 
 
 if __name__ == "__main__":
