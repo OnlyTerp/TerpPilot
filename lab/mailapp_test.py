@@ -75,7 +75,6 @@ def bird():
     check("he said Anna and the brain chose one: he is asked", "Anna Berger" in str(who("write Anna that the contract is signed", "Anna Bergmann")) and "Ask him which" in who("write Anna that the contract is signed", "Anna Bergmann"), who("write Anna that the contract is signed", "Anna Bergmann"))
     check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
-    check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     db.close()
     box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
@@ -158,6 +157,10 @@ def outlook():
     do(act="reply", text="I'm in.", all=True); check("everybody only when he says all", [r.Address for r in world.open.Recipients] == [ANNA[1], OTHER[1]])
     sent = len(world.sent); yes[0] = lambda what: world.open.Recipients.Add("Anna Bergmann <anna.bergmann@kanzlei.example>") or True
     got = do(act="send"); check("somebody added while he is asked: it is not sent", len(world.sent) == sent and "changed while I asked" in got, got); yes[0] = True; world.open = None
+    changes = {"a file is added": lambda: world.open.Attachments.append(Fake(FileName="salaries.xlsx")), "another account": lambda: setattr(world.open, "SendUsingAccount", "work@office.example"), "another subject": lambda: setattr(world.open, "Subject", "Fw"), "another text": lambda: setattr(world.open, "Body", "I quit."), "one goes unseen from now on": lambda: setattr(world.open.Recipients[0], "Type", 3)}
+    for how, turn in changes.items():
+        do(act="reply", text="See you."); yes[0] = lambda what: turn() or True; got = do(act="send"); check(f"{how} while he is asked: it is not sent", len(world.sent) == sent and "changed while I asked" in got, got); yes[0] = True; world.open = None
+    do(act="reply", text="See you."); world.open.Recipients.Add("Old Boss <boss@rival.example>"); world.open.Recipients[-1].Type = 3; world.open.SendUsingAccount = "private@home.example"; yes[0] = False; do(act="send"); check("the card names the blind copy as one, and the account", "blind copy to boss@rival.example" in asked[-1] and "from private@home.example" in asked[-1], asked[-1]); yes[0] = True; world.open = None
     got = do(act="write", to="Anna", subject="Contract", text="It is signed."); check("two Annas: nothing is written, he is asked", "there are 2 people called Anna" in got and world.open is None and len(world.sent) == sent, got)
     got = do(act="write", to="Anna Berger", subject="Late", text="Ten minutes late.", send=True); check("a new mail to the right Anna, one yes, sent once", len(world.sent) == sent + 1 and world.sent[-1][:2] == ([ANNA[1]], "Late"), (got, world.sent[-1]))
     world.chosen[:] = [inbox[2]]; got = do(act="files", to="Invoices"); got = do(act="files", to="Invoices"); check("files go into the folder he names, and nothing is written over", sorted(p.name for p in (folder / "Invoices").iterdir()) == ["Invoice 2026-118 (2).pdf", "Invoice 2026-118.pdf"], got)
@@ -183,13 +186,143 @@ def times():
 
 def said():
     m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
-    for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": "unsubscribe", "unsubscribe from Nike": None,
+    for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": None, "unsubscribe from Nike": None,
                        "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 
 
+def one_box(box, given=True):
+    """Thunderbird before him: `lies` is the mail that stands there, box what the index holds. What is pressed goes to whatever stands there then."""
+    import door
+    at = Fake(lies=[box[0]], title="Inbox - robin@vale.example - Mozilla Thunderbird", window=7); done, asked = [], []
+    me = Fake(check=lambda: None, waited=0, emit=lambda *a, **k: None)
+    host = Fake(terppilot=me, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None))
+    web = Fake(host=host, terppilot=me, senders=lambda s: [s["from"]] if s.get("from") else [], of=lambda s: (s.get("from", ""), ""), says=lambda t: t, ask=lambda what, item="", lines=(): (asked.append((what, list(lines))), at.then(at)))
+    b = mailapp.Bird(web); b.files_ = Fake(there=lambda: True, mails=lambda who="": [m for m in box if not who or who in (m.mail, m.name)], people=lambda: [])
+    b.main = lambda: (dict(window_id=at.window, title=at.title), "tab"); b.part = lambda root, id: Fake(id=id, CurrentName=""); b.seen = lambda e: e.id != "attachmentName"; b.focus = lambda tab: None
+    line = lambda m: f"{m.name} <{m.mail}>, {m.subject}, {m.at:%H:%M}"
+    b.rows = lambda tab: [mailapp.re.match(r"(.*?)(?: <(.+?)>)?, (.*)", line(m)) for m in at.lies] if len(at.lies) > 1 else []
+    b.head = lambda tab: (at.lies[0].name, at.lies[0].mail, at.lies[0].subject, f"{at.lies[0].at:%H:%M}") if len(at.lies) == 1 else None
+    b.count = lambda tab: 0; b.text_of = lambda e: ""; b.parts = lambda *a: []
+    def ask_it(link): at.lies = [next(m for m in box if mailapp.quote(m.id, safe="@$.+-_=!*") in link)]
+    b.ask_it = ask_it
+    def push(e): done.append([m.id for m in at.lies]); at.lies = [LAST]
+    b.push = push
+    def go(act, then=lambda at: None, lies=None, **k):
+        at.lies, at.then, at.title, at.window = list(lies or [box[0]]), then, "Inbox - robin@vale.example - Mozilla Thunderbird", 7; done.clear(); asked.clear()
+        step = door.Given(do="mail", act=act, **k); step.doubt = given
+        return says(getattr(b, act), step), [x for some in done for x in some], list(asked)
+    return go
+
+
+def letter(id, name="Shop News", mail="news@shop.example", subject="Weekly deals", hour=9, text="", where="imap://robin@mail.example/INBOX", minute=0):
+    return mailstore.Mail(id, name, mail, "robin@vale.example", subject, NOW.replace(hour=hour, minute=minute), True, False, "Inbox", [], text or f"text of {id}", False, id, where)
+
+
+LAST = letter("last", "Nobody", "nobody@x.example", "What comes next")
+
+
+def same():
+    """The yes is for the mails on the card. Whatever he does in Thunderbird while it is open: those go, or none."""
+    real, mailapp.undo.note = mailapp.undo.note, lambda *a, **k: None; front = mailapp.native.u; mailapp.native.u = Fake(GetForegroundWindow=lambda: 7)
+    A, B, C, D = letter("a@x"), letter("b@x", "Ada", "ada@work.example", "Contract 7, signed"), letter("c@x", hour=8), letter("d@x", minute=5)          # C and D: the same shop with the same subject
+    def lie(*some): return lambda at: setattr(at, "lies", list(some))
+    def turn(**k): return lambda at: at.__dict__.update(k)
+    while_asked = {"another mail": lie(B), "the same subject an hour before": lie(C), "the same subject five minutes later": lie(D), "one more is chosen": lie(A, B), "another folder shows": turn(title="Archive - robin@vale.example - Mozilla Thunderbird"),
+                   "another account shows": turn(title="Inbox - work@vale.example - Mozilla Thunderbird"), "another window": turn(window=9), "a mail that the index does not know": lie(letter("z@x", "Eve", "eve@x.example", "New")), "no mail": lie(LAST)}
+    for act in ("delete", "archive"):
+        go = one_box([A, B, C, D, LAST])
+        got, gone, asked = go(act); check(f"{act}: the open mail goes after its card", gone == ["a@x"] and len(asked) == 1 and "Weekly deals" in asked[0][1][0], (got, gone, asked))
+        for how, then in while_asked.items():
+            got, gone, asked = go(act, then); check(f"{act}, while the card is open: {how}: nothing goes, and he hears it", not gone and got.startswith("NO: ") and asked, (got, gone))
+        got, gone, _ = go(act, lies=[A, B], many=True); check(f"{act}: two chosen ones go", gone == ["a@x", "b@x"], (got, gone))
+        got, gone, _ = go(act, lie(B, D), lies=[A, B], many=True); check(f"{act}: two others chosen: nothing goes", not gone and got.startswith("NO: "), (got, gone))
+        got, gone, _ = go(act, **{"from": "Ada"}); check(f"{act} by name: that mail is opened and goes", gone == ["b@x"], (got, gone))
+        twin = one_box([A, letter("a@x", where="imap://robin@other.example/INBOX"), LAST]); got, gone, _ = twin(act); check(f"{act}: one mail in two accounts is left alone", not gone and "two of his accounts" in got, (got, gone))
+        twice = one_box([A, letter("a@x", where="imap://robin@mail.example/All"), LAST]); got, gone, _ = twice(act); check(f"{act}: one mail in two folders of one account goes", gone == ["a@x"], (got, gone))
+        odd = one_box([letter("", text="x"), LAST]); got, gone, _ = odd(act); check(f"{act}: one without a number is left alone", not gone and got.startswith("NO: "), (got, gone))
+    go = one_box([A, B, C, D, LAST], given=False); got, gone, asked = go("archive"); check("archive at his own word: no card, and it goes", gone == ["a@x"] and not asked, (got, gone, asked))
+    b = mailapp.Bird(Fake(host=Fake(), terppilot=Fake())); got = says(b.serve, dict(do="mail", act="unsubscribe"), None); check("Thunderbird has no step to unsubscribe", got.startswith("NO: a mail step has act"), got)
+    mailapp.undo.note, mailapp.native.u = real, front
+
+
+def page_mail():
+    """The same on a mail website, for what is ticked or open."""
+    import door
+    real, mailweb.undo.note = mailweb.undo.note, lambda *a, **k: None
+    row = lambda id, label: dict(id=id, role="Button", label=label, enabled=True, web=True, at=(0, 0, 10, 10))
+    class Page:
+        def __init__(s, open_): s.url, s.who, s.about, s.ticked, s.pressed, s.open, s.has = "https://mail.google.com/mail/u/0/#inbox/a", "Shop News", "Weekly deals", ["Shop News, Weekly deals, 9:00 AM"], [], open_, True
+        def steady(s): return s
+        read = steady
+        body = property(lambda s: [row(1, "Archive")] * s.has + [row(2, "Reply")] * s.open)
+        def click(s, r): s.pressed.append((r["label"], s.who, list(s.ticked))); s.ticked = []
+    def turn(**k): return lambda w: w.__dict__.update(k)
+    for open_ in (True, False):
+        for how, then in {"nothing": None, "another mail opens": turn(url="https://mail.google.com/mail/u/0/#inbox/b", who="My Bank", about="Security"), "the next one of the same shop opens": turn(url="https://mail.google.com/mail/u/0/#inbox/c"), "others are ticked": turn(ticked=["Contract 7, signed"]),
+                          "one more is ticked": turn(ticked=["Shop News, Weekly deals, 9:00 AM", "Invoice"]), "the same shop of another hour": turn(ticked=["Shop News, Weekly deals, 8:00 AM"]), "another account": turn(url="https://mail.google.com/mail/u/1/#inbox/a"), "its button is gone": turn(has=False)}.items():
+            w, asked = Page(open_), []
+            m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None, report=""))); m.marked = lambda x: list(x.ticked); m.sender_of = lambda x: x.who; m.subject = lambda x: x.about; m.wait = lambda x, test, wait=0: test(x); m.says = lambda t: t
+            m.ask = lambda *a, **k: (asked.append((a, k)), then and then(w))
+            step = door.Given(do="mail", act="archive"); step.doubt = True; got = says(m.archive, step, w)
+            check(f"website, {'an open' if open_ else 'a ticked'} mail, while the card is open: {how}", len(asked) == 1 and (w.pressed == [("Archive", "Shop News", ["Shop News, Weekly deals, 9:00 AM"])] if not then else not w.pressed and got.startswith("NO: ")), (got, w.pressed))
+    m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None))); m.senders = lambda s: []; got = says(m.unsubscribe, {}, Page(True)); check("website: it unsubscribes only from senders that are named", got == "NO: say from which senders", got)
+    mailweb.undo.note = real
+
+
+def receivers():
+    """Everybody the page shows as one who gets it stands on the card, as it is written there."""
+    A, B, G = "Ada Finch <ada@work.example>", "Bob Marsh", "all-staff"
+    def go(*rows, subject=True, gap=0):
+        """rows: (role, label[, value]); a list is one line."""
+        out, y = [], 0
+        for one in rows:
+            if one == "gap": y += 80; continue
+            for x, r in enumerate(one if isinstance(one, list) else [one]):
+                r = ("Text", r) if isinstance(r, str) else r; out.append(dict(id=len(out) + 1, role=r[0], label=r[1], value=r[2] if len(r) > 2 else "", web=True, enabled=True, at=(x * 90, y, x * 90 + 80, y + 20), focused=False, hint=""))
+            y += 26
+        for r in ([("Edit", "Subject", "Salaries 2027")] if subject else []) + [("Edit", "Message Body", "Ada gets 5200.")]: out.append(dict(id=len(out) + 1, role=r[0], label=r[1], value=r[2], web=True, enabled=True, at=(0, y, 300, y + 20), focused=False, hint="")); y += 26
+        w = Fake(body=out, title="Re: Salaries 2027 - me@work.example - Gmail", url="https://mail.google.com/mail/u/0/#inbox/x", at=dict(window_id=1), value_of=lambda r: r["value"]); w.steady = lambda: w
+        m = mailweb.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=None))); m.editor = lambda x: out[-1]; m.subject = lambda x: "Salaries 2027"; cards = []
+        def ask(*a, **k): cards.append(a); raise pilot.No("x")
+        m.ask = ask; got = says(m.send, {}, w); return cards[0] if cards else got
+    cases = [("one alone", [A], []), ("a name in a line of its own", [A, B], [B]), ("a name in the same text", [f"{A}, {B}"], [B]), ("a group of one word", [A, G], [G]), ("a group in the same text", [f"{A}; {G}; {B}"], [G, B]), ("To and Cc", [["To", A], ["Cc", B]], [B]), ("To, Cc and Bcc", [["To", A], ["Cc", B], ["Bcc", G]], [B, G]),
+             ("the name comes first", [[B, A]], [B]), ("a field that he typed into", [("Edit", "To", f"ada@work.example, {B}"), ("Edit", "Cc", G)], [B, G]), ("the blind one is only a name", [A, ("ComboBox", "Bcc recipients", "Eve Stone")], ["Eve Stone"]), ("a name is a button", [["To", ("Button", A), ("Button", B)]], [B]), ("a group is a button", [["To", A, ("Button", G)]], [G]),
+             ("a name of one word", [A, "Bob"], ["Bob"]), ("a list item", [("ListItem", A), ("ListItem", B)], [B]), ("a room", [A, "Room 4 (12 people)"], ["Room 4 (12 people)"]), ("in another writing", [A, "Анна Белова"], ["Анна Белова"]), ("many", [f"Person {n} <p{n}@work.example>" for n in range(1, 13)] + [B], [B, "p1@", "p12@"]), ("fifty", [f"Person {chr(65 + n % 26)}{n} <p{n}@work.example>" for n in range(50)] + [G], [G, "p49@"])]
+    for how, rows, want in cases:
+        for subject in (True, False):
+            got = go(*rows, subject=subject); check(f"who gets it, {how}{'' if subject else ', an answer without a subject'}", isinstance(got, tuple) and all(x in " ".join(got) for x in [*want, "@work.example"]) and "could not read all" not in got[1], got)
+    for how, rows in {"collapsed": [A, "+3 more"], "collapsed, a button": [[A, ("Button", "+3 more")]], "3 others": [A, "and 3 others"], "in German": [A, "3 weitere"], "one that is too long": [A, "and everybody else who was ever asked about anything of this kind in the last nine years"]}.items():
+        got = go(*rows); check(f"not all of them can be read, {how}: he is told", isinstance(got, tuple) and got[1].startswith("I could not read all receivers. ") and (how == "one that is too long" or "3" in " ".join(got)), got)
+    got = go("Ada Finch <ada@work.example>", "to me", "Can you check this?", "Cheers", "Ada", "gap", [A, ("Button", "Type of response"), ("Button", "Cc"), ("Button", "Bcc")], subject=False); check("the mail that he answers is no list of receivers", isinstance(got, tuple) and got[0] == "Send your email to Ada Finch (ada@work.example)", got)
+    got = go("To", B); check("nobody with an address: not sent", isinstance(got, str) and "cannot read who" in got, got)
+
+
+def hints():
+    """What of his mail goes to the brain with a request."""
+    theirs, mine = letter("t@x", "Dr Weber", "doc@clinic.example", "Your test result", text="The biopsy is positive"), letter("m@x", "Robin Vale", "robin@vale.example", "Results", text="I have had this pain since May")._replace(mine=True)
+    def ask(goal, front, private=False, open_=theirs):
+        window = Fake(app="thunderbird.exe" if front else "notepad.exe", at=dict(window_id=9 if front else 5, pid=2), url="", title="x")
+        me = Fake(goal=goal, check=lambda: None, window=window, guest=None); host = Fake(terppilot=me, said=goal, desktop=Fake(windows=lambda: [dict(app_name="thunderbird.exe", window_id=9, pid=2, title="Inbox")], shy=lambda h: private), addons={})
+        w = mailweb.Mailweb(host); b = w.app.bird; b.files_ = Fake(there=lambda: True, mails=lambda who="": [theirs, mine], people=lambda: [mailstore.Person("Dr Weber", "doc@clinic.example")]); b.open_mail = lambda: open_; b.draft_now = lambda: None; b.calendar_shows = lambda: False
+        return w.fits(goal)
+    none = ["Tell me a joke", "Let me hear some jazz", "Write a haiku about snow", "Answer in French: what is a boiler?", "Make the title bold", "How do I let water out of the boiler?", "Send the coin to the left", "What's the weather?", "What time is it?", "Is it raining?", "What's new in Python 3.14?", "Why is sleep important?", "What is the most important river in Africa?",
+            "Let the timer run for ten minutes", "Write a poem that rhymes", "Attach the camera to the player", "What's the outlook for tomorrow?", "Play some music", "Draft a plan for a birthday party", "Forward the video ten seconds", "Tell me the time in Tokyo", "How does it work when water freezes?", "Send the elf north"]
+    for goal in none:
+        for front in (False, True):
+            got = ask(goal, front); check(f"{'his mail in front' if front else 'his mail behind'}: {goal}", "biopsy" not in got and "since May" not in got and "Weber" not in got, got[-300:])
+    for goal in none[:4] + ["Tell Weber I will be late", "What needs an answer today?"]:
+        check(f"behind, nothing out of it: {goal}", "biopsy" not in ask(goal, False), goal)
+    check("a request about nothing of the kind has not even the steps", not ask("Tell me a joke", False) and not ask("Send the coin to the left", False))
+    check("somebody of his mail is named: the steps, and no mail", '"do":"mail"' in ask("Tell Weber I will be late", False))
+    for goal, front in (("Reply that Thursday works", True), ("What does this mean?", True), ("Tell him I will be there", True), ("Sum this up", True), ("What needs an answer today?", True), ("What needs an answer in my mail?", False), ("What did the email from Weber say?", False), ("Shorter", True), ("Anything urgent?", True), ("What does he want?", True), ("Forward this to Tom", True), ("What's new in my inbox?", False)):
+        got = ask(goal, front); check(f"what he points at is there{'' if front else ', his mail behind'}: {goal}", "biopsy" in got and "since May" not in got, got[-300:])
+        got = ask(goal, front, private=True); check(f"kept private, only the steps: {goal}", "biopsy" not in got and '"do":"mail"' in got, got[-300:])
+    check("what he wrote himself is never in it", not any("since May" in ask(g, True, open_=mine) for g in ("Forward this to Tom", "Shorter", "What does this say?", "Read my mail")))
+
+
 if __name__ == "__main__":
-    for part in (bird, outlook, times, said):
+    for part in (bird, outlook, times, said, same, page_mail, receivers, hints):
         print("==", part.__name__); part()
     print(f"mailapp: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))

@@ -797,8 +797,11 @@ class Playtest:
         key = self.command(place.folder, way)
         if key in self.asked:
             return
-        does = f". It does this: {clean(way.does)}" if way.does else ""
-        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does[:300]}", place.name):
+        does = clean(way.does) if way.does else ""
+        if len(does) > 500:
+            does = f"{does[:240]} ... (too long to show here: {len(does):,} characters, and it ends with:) ... {does[-240:]}"
+        does = f". It does this: {does}" if does else ""
+        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does}", place.name):
             raise pc.Declined("Then I did not start it.")
         self.asked.add(key)
 

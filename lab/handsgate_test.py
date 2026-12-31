@@ -89,7 +89,7 @@ REVIEWED = {
     "mailweb.Mailweb.archive": "only what he ticked or has open himself, and it stays in all mail. Those of a sender go through Mailweb.delete, which asks with the list",
     "mailweb.Mailweb.attached": "Download on the open mail, at his word. The folder is found first, and nothing is written over",
     "mailweb.Mailweb.move": "asks in Mailweb.moving, with the entry, both times and who is told. The page is read back before Save, and Send is only pressed when he said to tell them",
-    "mailapp.Bird.push": "Thunderbird's own buttons. Send is pressed only in Bird.dispatch, after Program.send or unsubscribe asked; Archive on what he chose; Delete, others' mails and entries after a card. Reply and Forward only open a draft",
+    "mailapp.Bird.push": "Thunderbird's own buttons. Send is pressed only in Bird.dispatch, after Program.send asked; Archive on what he chose; Delete, others' mails and entries after a card. Reply and Forward only open a draft",
     "mailapp.Bird.key": "keys for a draft or a list he named: cursor, paste, tab, m. Never ctrl+enter, which sends",
     "mailapp.Bird.reply": "asks nobody, as for typing into any draft. It checks that just the one who wrote gets it, unless he said all",
     "mailapp.Bird.forward": "an address and a text into a new draft. The address is read back, and sending is Program.send, which asks",

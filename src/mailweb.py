@@ -82,7 +82,6 @@ OPEN = re.compile(r"(?:find|search for|look for|look up|open|open up|show me|pul
 LETTER = r"(?:e ?mail|mail|message|reply|answer|draft|one)"
 SENDS = re.compile(rf"(?:(?:ok|okay|yes|yeah|yep|now|good|great|perfect|nice|and|please|alright|all right|cool|just|go ahead and|looks good) )*send (?:it|this|that|(?:the|this|that|my) {LETTER})(?: (?:now|off|please|then|to (?:him|her|them)))*")
 TO_ARCHIVE = re.compile(rf"(?:(?:ok|okay|please|now|just) )*archive (?:(?:all )?(?:of )?(?P<all>these|those|them)(?: (?:{LETTER}s?|ones|all))?|(?P<one>(?:this|that|it)(?: {LETTER})?))(?: (?:please|now|too))*")
-QUITS = re.compile(rf"(?:(?:ok|okay|please|now|just) )*unsubscribe (?:me )?(?:from )?(?:this|that|it|these|them)(?: (?:{LETTER}s?|newsletter|list|sender|guys?|people))?(?: (?:please|now))*")
 KEEPS = re.compile(r"(?:(?:ok|okay|please|now|just) )*(?:save|put|store|file|move|download) (?:me )?(?:(?:the|this|that|these|those|all|both|all the|all of the) )?(?:attachments?|attached files?|files? (?:in|from) (?:this|that|the) (?:e ?mail|mail|message))(?: (?:in|into|to|under|on))(?: (?:my|the|our))? (?P<to>.+?)(?: folder)?(?: (?:please|now))*")
 UNREADS = re.compile(rf"(?:(?:ok|okay|please|now|just) )*(?:mark|make|set|keep) (?:this|that|it)(?: {LETTER})?(?: (?:back )?(?:as|to))? unread(?: (?:again|please|now))*")
 THING = r"(?:invoice|bill|contract|offer|quote|receipt|attachment|report|proposal|order|slides|photos|pictures|minutes|notes|agenda|statement|estimate|letter|application|cv|resume)s?"
@@ -393,6 +392,10 @@ def mails(window):
 own = lambda row: row["role"] in ("Button", "Hyperlink", "SplitButton", "MenuItem") and not re.search("[/:]", str(row.get("value") or ""))      # the mail app's own button. A link inside a mail leads somewhere, if only to "mailto:"
 ends = lambda row: own(row) and len(row["label"]) < 40 and (effects.ends(row["label"]) == "unsubscribe" or bool(ENDS.match(row["label"])))
 buttons = lambda rule, window: [r for r in window.body if own(r) and rule.match(r["label"] or "")]
+FIELD = re.compile(r"(?i)(?:to|cc|bcc|cci|cco|ccn|an|à|a|para|aan|naar|do|dw|udw|till|til|kopia|kopie)\W*(?:recipients?|field|empfänger|destinatarios?|destinataires?|destinatari)?\W*")          # what a page calls the boxes for those who get it
+MORE_OF = re.compile(r"(?i)\+ ?\d+\b|\b\d+ (?:more|others?|weitere|andere|más|autres?|altri|mais|meer)\b")
+NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
+CONTROL = re.compile(r"(?i)(?:c?cc?|bcc|to|from|send|remove|show|hide|expand|collapse|type|more|discard|add|details|pop|open|schedule|close|minimi|full|attach|format|insert|delete|undo|edit|change|reply|forward|select|save|help|options|settings|confidential|toggle|print|new|exit)\b\w*")          # the page's own buttons beside those who get it
 ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<>()@]+)[)>]")
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
@@ -497,8 +500,6 @@ class Mailweb:
             return dict(act="archive", **(dict(many=True) if m["all"] else {}))
         if UNREADS.fullmatch(text):
             return dict(act="unread")
-        if QUITS.fullmatch(text):
-            return dict(act="unsubscribe")
         if (m := KEEPS.fullmatch(text)) and len(m["to"].split()) < 5 and not reflex.JOINED.search(text):
             return dict(act="files", to=self.as_said(m["to"]), more=True)
         return None
@@ -767,6 +768,46 @@ class Mailweb:
         return name[1] if name and site(window.url)[0] == "google" else next((r["label"] for r in window.body if r["role"] in ("Header", "Text") and str(r.get("hint") or "").startswith(("hP", "heading"))), "") or \
             next((short(m["label"], 80) for m in mails(window) if m["row"]["selected"]), "")
 
+    def named(self, window, rows, about):
+        """Who gets it besides those with an address: ([what the page shows of them], is that all). rows: what stands over the text, about: the row of the subject.
+        An answer to several shows some by their names alone, a group by one word, and those that find no room as "+3 more". What cannot be read as a person stands there as it is."""
+        rows = [(r, words.shown(str((self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")).strip()) for r in rows]
+        near, typed = [], ("Edit", "ComboBox", "Document")
+        for r, text in reversed(rows):          # the lines right over the text, as long as each follows close on the next, and from there up no more: that is the mail he answers
+            if r["id"] == about or r["role"] in ("Header", "DataItem", "CheckBox"):
+                if r["id"] == about:
+                    near = []                   # what stands between the subject and the text is neither
+                    continue
+                break
+            if not text:
+                continue
+            anchored = any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near)
+            if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
+                break
+            near.insert(0, (r, text))
+        while near and not any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near):
+            near.pop()
+        out, whole = [], True
+        for r, text in near:
+            if MORE_OF.search(text) and len(text) < 40:
+                out, whole = out + [text], False
+            elif own(r):
+                if len(text) < 60 and not CONTROL.match(text) and (re.fullmatch(r"\S*\w-\w\S*", text) or NAMED.fullmatch(text) and all(w[:1].isupper() or w in ("de", "van", "von", "der", "la", "di", "bin", "al") for w in text.split())):
+                    out.append(text)
+            elif r["role"] in typed and text == (r["label"] or "").strip() or FIELD.fullmatch(text):
+                continue                        # an empty field, or only its name
+            else:
+                for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", re.sub(r"(?i)^(?:to|cc|bcc|an) ?: ?", "", text))):
+                    x = x.strip(" <>\"'\t|")
+                    x = x if "(" in x else x.strip(")")
+                    if not re.search(r"\w", x) or FIELD.fullmatch(x):
+                        continue
+                    if len(x) > 80 or len(x.split()) > 8:
+                        whole = False
+                    else:
+                        out.append(x)
+        return out, whole
+
     def draft(self, window):
         """The mail that is being written: everybody it goes to, what it is about, and its text. Read from the page each time, never from memory."""
         box = self.editor(window)
@@ -774,15 +815,17 @@ class Mailweb:
             raise Trouble("no mail is being written here")
         rows = [r for r in window.body if r["web"]]
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who = rows[max(0, at - 40):at], "", []
+        above, about, who, subject = rows[max(0, at - 40):at], "", [], None
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
-                about = text
+                about, subject = text, r["id"]
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
+        others, self.whole = self.named(window, rows[max(0, at - 400):at], subject)
+        who += [(x, "") for x in others] if who else []
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
 
@@ -815,9 +858,11 @@ class Mailweb:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text}')
+        whole = self.whole
+        to, all_ = mailstore.addressed(who)
+        self.ask(f"Send your email to {to}", "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}')
         now = window.steady()
-        if self.draft(now) != draft:
+        if self.draft(now) != draft or self.whole != whole:
             raise Trouble("the mail changed while I asked, so it was not sent")
         box, below = self.editor(now), None
         for r in now.body[next(n for n, r in enumerate(now.body) if r["id"] == box["id"]):]:
@@ -933,7 +978,7 @@ class Mailweb:
             if not to:
                 raise Trouble("I do not find the line for who gets it. The draft is still open")
             window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
-        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0]} == {m.casefold() for _, m in who}, 4)
+        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0] if m} == {m.casefold() for _, m in who}, 4)
         if not got:
             raise Trouble("the address does not stand there as it should. The draft is still open")
         if text:
@@ -1059,7 +1104,9 @@ class Mailweb:
         if any(self.of(step)) or step.get("from"):
             return self.delete(step, window, ARCHIVE)
         window = window.steady()
-        labels = self.marked(window)
+        stands = lambda w: (w.url, self.marked(w), *((self.sender_of(w), self.subject(w)) if buttons(REPLY, w) else ()))          # the page, the ticked lines with sender, subject and time, and whose mail is open
+        this = stands(window)
+        labels = this[1]
         if not labels:
             if self.known and step.get("many") and [m["label"] for m in mails(window)] == self.known[1] and self.known[1]:       # "all of these" after a search: what it found
                 return self.delete(dict(all=True), window, ARCHIVE)
@@ -1072,6 +1119,10 @@ class Mailweb:
         if isinstance(step, door.Given) and (len(labels) > 1 or mandate.doubtful(step, *labels)):
             verb = "Archive"
             self.ask(f"{verb} {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
+            window = window.steady()
+            button = next(iter(buttons(ARCHIVE, window)), None)
+            if not button or stands(window) != this:
+                raise Trouble("another mail is ticked or open now than the one he was asked about, so I archived nothing")
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
@@ -1148,7 +1199,7 @@ class Mailweb:
     def unsubscribe(self, step, window):
         names, plan, left, done = self.senders(step), [], [], []
         if not names:
-            return self.quit(window)
+            raise Trouble("say from which senders")
         for name in names:
             got = self.by(window, name)
             one = next((m["label"] for m in sorted(got, key=lambda m: words.clean(sender(m["label"])) != words.clean(name))), "")        # "Uber" before "Uber Eats", though that is newer
@@ -1172,22 +1223,10 @@ class Mailweb:
             self.says((f"You are unsubscribed from {agenda.listed(done)}." if done else "Nothing was unsubscribed.") + "".join(f" {n}: {why}." for n, why in left))
         return self.outcome
 
-    def quit(self, window):
-        """The list that the open mail came from."""
-        now = window.steady()
-        if not buttons(REPLY, now):
-            raise Trouble("no mail is open. Say from which sender")
-        who = self.sender_of(now) or "the sender of this email"
-        self.ask(f"Unsubscribe from {who}", self.subject(now))
-        if why := self.end(window, who, None):
-            raise Trouble(f"it did not work: {why}")
-        undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
-        return self.says(f"You are unsubscribed from {who}.")
-
     def end(self, window, name, label):
-        """One list. Gives why not, if it did not work. label: None for the mail that is open."""
-        mail = label is not None and next((m for m in self.by(window, name) if m["label"] == label), None)
-        if label is not None and (not mail or not self.enter(window, mail)):
+        """One list. Gives why not, if it did not work."""
+        mail = next((m for m in self.by(window, name) if m["label"] == label), None)
+        if not mail or not self.enter(window, mail):
             return "the mail did not open"
         button = self.wait(window, lambda w: [r for r in w.body if ends(r)], 1.2) or []
         if len(button) != 1:
