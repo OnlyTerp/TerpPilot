@@ -61,7 +61,12 @@ def unlike(names, plan, proof):
     """[(his word, the figure it got)] where the figure is of another thing: a sled that looks like a skateboard."""
     out = {}
     said = ' '.join(names).casefold()
-    for row, _ in figures(plan, proof):
+    # The cover is drawn even when that thing never appears during play.
+    # It counts for a picture mismatch, never as proof of a game mechanic.
+    rows = figures(plan, proof)
+    if cover := plan['options'].get('cover'):
+        rows.append((cover, 'title'))
+    for row, _ in rows:
         name, look = str(row['name']).casefold(), row['look']
         nouns_ = [gamelooks.singular(w) for w in re.findall(r'[a-z]+', name)]
         if not nouns_ or not re.search(rf'\b{re.escape(nouns_[-1])}', said) or UNSEEN.search(name) or nouns_[-1] in gamelooks.VAGUE | LOOSE:
@@ -84,6 +89,14 @@ def nouns(plan, proof):
     for row, use in figures(plan, proof):
         look, tint = row['look'], row.get('tint') or ''
         out.setdefault(look, (row['name'], use, look, tint))
+        words = re.findall(r'[a-z]+', str(row['name']).casefold())
+        if words:
+            noun = gamelooks.stem(words[-1])
+            if noun == look or look in FAMILY and gamelooks.known(noun) == look:
+                out.setdefault(noun, (row['name'], use, look, tint))
+                # Keep a shop item like "new fish" distinct from a fish hero.
+                if len(words) > 1 and all(w in SOFT or w == 'new' for w in words[:-1]):
+                    out.setdefault(' '.join(words), (row['name'], use, look, tint))
         for word, figure in [*SAME.items(), ('ship', 'rocket'), ('ship', 'boat'), ('spaceship', 'rocket'), ('rocket', 'spaceship')]:
             if figure == look and re.search(rf'\b{re.escape(word)}s?\b', str(row['name']).casefold()):
                 out.setdefault(word, (row['name'], use, look, tint))
@@ -249,7 +262,9 @@ def looked(words, plan, proof):
                                  (r'moving|swaying|drifting|sliding|swinging', bool(plan.get('raft')) and plan['raft']['name'] in who and any(w in seen for w in ('slide', 'swing')) or any(c.get('steps', 0) > 2 and max(c.get('wide', 0), c.get('high', 0)) > 40 for key, c in (proof.get('cast') or {}).items() if key.split('|')[1] in who), 'it moves to and fro'),
                                  (r'(?:at|near|to|in) the (?:very )?(?:end|top|finish)(?: of (?:the |each |every )?(?:level|tower|game|climb))?|(?:final|last)', 'goal' in [use for _, use in named], 'it stands at the end of the level'),
                                  (r'falling|fall(?:s|ing)? (?:down|from (?:the )?(?:sky|above|top))|dropping', part_falls(plan, who), 'it falls from above again and again'),
-                                 (r'buy\w*|hir\w*|unlock\w*|upgrades?', hit('buy'), 'it was bought and paid for'), (r'talk\w*(?: to| with)?', hit('talk'), 'the hero talked to it'),
+                                 (r'push\w*', plan['kind'] == 'crates' and 'push' in seen and plan.parts.get('block', {}).get('name') in who, 'the block moved when pushed'),
+                                 (r'unlock\w*', hit('unlock'), 'it was unlocked in the shop'),
+                                 (r'buy\w*|hir\w*|upgrades?', hit('buy'), 'it was bought and paid for'), (r'talk\w*(?: to| with)?', hit('talk'), 'the hero talked to it'),
                                  (r'bakes?|baking|makes?|making|earn\w*|feed\w*|tap\w*|click\w*(?: on)?', plan['kind'] == 'clicker' and 'click' in seen, 'each click earned it')):
         if shows:
             for m in re.finditer(rf'\b(?:{pattern})\b', text):

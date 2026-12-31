@@ -298,6 +298,8 @@ def words(value):
 
 
 def many(word):
+    if word == 'leaf':
+        return 'leaves'
     return word + 'es' if word.endswith(('us', 'ss')) else word if word.endswith('s') else word[:-1] + 'ies' if word.endswith('y') and word[-2:-1] not in 'aeiou' else word + ('es' if word.endswith(('x', 'ch', 'sh')) else 's')
 
 
@@ -597,7 +599,8 @@ def compile(form, order='', seed=0):
     hero['shot'] = dict(name=name(shot.get('name'), 'shoot', 16), look=figure, tint=tint)
     if not hero['shot']['name'] or hero['shot']['name'] in ('none', 'nothing'):
         hero['shot']['name'] = 'shoot'
-    options['cover'] = dict(look=(plan['things'][0] if plan['things'] else goal)['look'], tint=(plan['things'][0] if plan['things'] else goal)['tint'])
+    cover = plan['things'][0] if plan['things'] else goal
+    options['cover'] = {k: cover[k] for k in ('name', 'look', 'tint')}
     asked = [(line(a.get('words'), 90), str(a.get('by') or '')) for a in rows(form.get('asked'))]
     plan.new = [w for w, by in asked if w and re.match(r'\W*(?:new|nothing|none|not )', by.casefold() + ' ')]
     plan.misses, plan.form, plan.kind_name = misses, form, kind
@@ -939,7 +942,7 @@ def walk(plan, frame, form, floor, misses):
     if shape == 'track':
         wind = re.search(r'\b(?:winding|windy|twist\w*|curv\w*|bend\w*|snak\w*|zig.?zag\w*|mountain|canyon|forest|desert|country|road)\b', plan.said)
         soil = next(((m[0], tint) for k, tint in ROADS.items() if (m := re.search(rf'\b(?:{k})\b', plan.said))), None)
-        if wind or soil:
+        if plan['view'] == '2d' or wind or soil:
             plan['road'] = dict(name=(soil or ('road',))[0], tint=(soil or ('', 'grey'))[1])
             plan['walls'].update(look=decor[0], tint=decor[1])
             goal['count'] = goal['count'] if plan.said_laps else 2
@@ -1214,10 +1217,13 @@ def board(plan, frame, form, given, dice, misses, order):
         looks += [s['look'] for s in shop] + out.get('pets', [])
         for said in re.findall(r'\bunlock\w*(?: +(?:an?|the|new|my|some))* +([a-z\' -]+?)(?= +(?:to|that|and|with|when|as)\b|[,.]|$)', order.casefold())[:1]:
             # What gets unlocked is the dearest thing in the shop
-            root = said.split()[-1][:5]
-            if len(shop) < 5 and not re.search(r'upgrade|level|achievement|badge|area|item|thing', said) and not any(root in s['name'].casefold() for s in shop):
+            root = gamelooks.stem(said.split()[-1])
+            match = next((s for s in shop if root == gamelooks.stem(s['name'].casefold().split()[-1])), None)
+            if match:
+                match['locked'] = True
+            elif len(shop) < 5 and not re.search(r'upgrade|level|achievement|badge|area|item|thing', said):
                 figure, tint = gamelooks.look('', said, '', 'star')
-                shop.append(dict(name=' '.join(said.split()[-2:])[:18], look=figure, tint=tint, price=max(90, 2 * max(s['price'] for s in shop)), gives='auto', amount=5))
+                shop.append(dict(name=' '.join(said.split()[-2:])[:18], look=figure, tint=tint, price=max(90, 2 * max(s['price'] for s in shop)), gives='auto', amount=5, locked=True))
                 out['need'] = max(out['need'], round(1.8 * sum(s['price'] for s in shop)))
         if goal.get('look') not in ('flag', 'star', None) and table(form.get('goal')).get('name') and not plan['options'].get('ending'):
             size = 'giant ' if 'giant' in order.casefold() else ''

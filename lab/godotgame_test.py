@@ -623,6 +623,39 @@ class Seen(unittest.TestCase):
         for words in ('a dragon', 'a giant golden slime', 'slimes that explode', 'gets faster every ten points', 'a knight with a shield', 'a treasure chest', 'moving slimes'):
             self.assertEqual(gamesure.proven(words, cave, proof(cave, cast=cast(cave))), '', words)         # one word that is not covered, and somebody has to look
 
+    def test_a_stand_in_on_the_title_is_not_a_complete_match(self):
+        plan = gameplan.compile({'kind': 'platformer', 'things': [{'is': 'enemy', 'name': 'gargoyle'}]}, 'a game with gargoyles')
+        # The first figure is on the title even if it never showed up in play.
+        p = proof(plan, cast={})
+        made = gamebuild.Made(plan, proof=p, wanted=[gameseen.Want('gargoyles', 'gargoyles', gameseen.YES)])
+        answer = gamebuild.message(made)
+        self.assertIn('I had no picture for gargoyle', answer)
+        self.assertIn('bats', answer)
+        self.assertNotIn('I saw all of it', answer)
+        self.assertFalse(gamesure.proven('gargoyles', plan, p))
+
+    def test_a_figure_and_its_deed_are_two_different_questions(self):
+        race = gameplan.compile({'kind': 'racing', 'hero': {'name': 'parrot', 'with': {'name': 'glider', 'how': 'rides'}},
+                                 'things': [{'is': 'enemy', 'name': 'bus', 'does': 'race'}]}, 'a parrot on a glider dodges buses')
+        p = proof(race, cast={'foe|bus|bus|yellow': dict(many=2)})
+        p['seen'].pop('glide')
+        p['seen']['bump'] = {'bus': 1}
+        self.assertTrue(gamesure.proven('a parrot on a glider', race, p))
+        self.assertTrue(gamesure.proven('dodges buses', race, p))
+        self.assertFalse(gamesure.proven('a parrot glides', race, p))
+        shop = gameplan.compile({'kind': 'clicker', 'hero': {'name': 'diver', 'look': 'fish'}, 'upgrades': [{'name': 'new fish'}]}, 'unlock new fish')
+        p = proof(shop)
+        p['seen']['buy'] = {'new fish': 1}
+        self.assertFalse(gamesure.proven('unlock new fish', shop, p))
+        p['seen']['unlock'] = {'new fish': 1}
+        self.assertTrue(gamesure.proven('unlock new fish', shop, p))
+        board = gameplan.compile({'kind': 'push puzzle', 'things': [{'is': 'obstacle', 'name': 'leaf'}]}, 'push leaves')
+        p = proof(board)
+        p['seen']['push'] = {'leaf': 1}
+        self.assertTrue(gamesure.proven('pushes leaves', board, p))
+        self.assertFalse(gamesure.proven('pushes leaves to build a bridge', board, p))
+        self.assertEqual(gamesure.rest('pushes leaves to build a bridge', board, p), 'bridge')
+
     def test_one_doubt_at_most(self):
         plan = gameplan.compile({'kind': 'platformer'}, 'x')
         got = gameseen.look('x', [gameseen.Want(w, w) for w in ('a purple comet', 'an old song', 'a riddle')], plan, proof(plan), lambda *a: 'I do not know.')
@@ -676,7 +709,9 @@ class Parts(unittest.TestCase):
         self.assertNotIn('secret', of('3D maze', 'find the exit door', pick)['goal'])
         self.assertEqual(of('platformer', 'a fox jumps across floating islands', pick)['ground']['look'], 'island')
         self.assertEqual(of('racing', 'a race on a winding dirt track')['road'], {'name': 'dirt', 'tint': 'brown'})
-        self.assertNotIn('road', of('racing', 'toy cars race round a kitchen table'))
+        race = of('racing', 'toy cars race round a kitchen table', theme='kitchen')
+        self.assertIn('road', race)
+        self.assertTrue(race['walls']['look'])
         self.assertIn('jet', of('platformer', 'a robot with a jetpack', pick)['hero']['moves'])
         self.assertEqual(of('match three', 'match tiles with a sleepy owl that cheers')['options']['mascot'], {'name': 'sleepy owl', 'look': 'owl', 'tint': 'brown', 'sleepy': True})
         self.assertEqual(of('clicker', 'a clicker with a golden loaf bonus every minute').parts['bonus']['seconds'], 60)

@@ -448,10 +448,9 @@ def message(made):
     missed = [w.words for w in made.wanted if w.state == gameseen.NO]
     new = ''.join(f' {name.capitalize()} is a new rule: {how}.' for wish, name, how in made.new if not any(gameseen.same(wish, w) for w in missed))
     # The game knows best what it draws. What has the figure of something else is said, whoever thought it looked right
-    near = [] if made.change else gamesure.unlike([w.words for w in made.wanted if w.state == gameseen.YES], plan, made.proof)[:3]
-    new += f' I had no picture for {gameseen.listed([name for name, _ in near])}, so you see {gameseen.listed([gameplan.many(look) for _, look in near])} there.' if near else ''
+    near = [] if made.change else gamesure.unlike([w.words for w in made.wanted], plan, made.proof)
     more = [w for w in made.left if not any(gameseen.same(w, x.words) for x in made.wanted)]
-    return f'{gameseen.told(plan["title"], made.wanted, more, made.change)} {done}{new}'
+    return f'{gameseen.told(plan["title"], made.wanted, more, made.change, near)} {done}{new}'
 
 
 # ---- in Godot --------------------------------------------------------------------------------

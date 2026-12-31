@@ -3,6 +3,9 @@ extends CanvasLayer
 const Art := preload("art.gd")
 var game
 var bar: Node2D
+var meters: Node2D
+var meter_width := 1.0
+var room := 932.0
 var items := []
 var chosen := 0
 var speaker := ""
@@ -15,11 +18,15 @@ var spots := {}             # what can be clicked in the top bar while playing: 
 
 func _ready():
 	game = get_parent()
+	meters = Node2D.new()
+	add_child(meters)
+	meters.draw.connect(_paint_counts)
 	bar = Node2D.new()
 	add_child(bar)
 	bar.draw.connect(_paint)
 
 func refresh():
+	meters.queue_redraw()
 	bar.queue_redraw()
 
 func _process(delta):
@@ -193,51 +200,54 @@ func presses() -> Array:
 	return out
 
 func chip(x: float, width: float) -> float:
-	Art.plate(bar, Rect2(x, 12, width, 40), Color(Art.INK, .86), 12, 0)
+	Art.plate(meters, Rect2(x, 12, width, 40), Color(Art.INK, .86), 12, 0)
 	return x + width + 10
 
 func chip_text(x: float, text: String, width: float) -> float:
 	var next := chip(x, width)
-	Art.words(bar, text, Vector2(x + 13, 39), 18)
+	Art.words(meters, text, Vector2(x + 13, 39), 18)
 	return next
 
-var tight := 1.0
+func fit_meters():
+	# A figure resets the drawing transform. Scale the whole strip instead,
+	# including its icons, as soon as either side has its current width.
+	var tight := minf(1, room / meter_width)
+	meters.scale = Vector2.ONE * tight
+	meters.position = Vector2(0, 32 * (1 - tight))
 
-func _paint():
+func _paint_counts():
 	if game.state == "title":
-		_paint_title()
 		return
 	var x := 14.0
-	bar.draw_set_transform(Vector2(0, 32 * (1 - tight)), 0, Vector2.ONE * tight)          # many counters: all of them smaller
 	if game.lives > 0 and game.options.get("bar") and game.world.get("hearts") != false:
 		var next := chip(x, 168)
-		Art.figure(bar, "heart", "red", Vector2(x + 24, 32), 11)
-		bar.draw_rect(Rect2(x + 44, 23, 112, 18), Color("39415f"))
-		bar.draw_rect(Rect2(x + 46, 25, 108.0 * clampf(float(game.hp) / maxi(game.hp, game.lives), 0, 1), 14), Art.TINT.green if game.hp > 1 else Art.TINT.red)
+		Art.figure(meters, "heart", "red", Vector2(x + 24, 32), 11)
+		meters.draw_rect(Rect2(x + 44, 23, 112, 18), Color("39415f"))
+		meters.draw_rect(Rect2(x + 46, 25, 108.0 * clampf(float(game.hp) / maxi(game.hp, game.lives), 0, 1), 14), Art.TINT.green if game.hp > 1 else Art.TINT.red)
 		x = next
 	elif game.lives > 0 and game.world.get("hearts") != false:
 		var many: int = maxi(game.hp, game.lives)
 		var next := chip(x, 20 + 30 * mini(many, 8))
 		for i in mini(many, 8):
-			Art.figure(bar, "heart", "red" if i < game.hp else "black", Vector2(x + 24 + 30 * i, 32), 11)
+			Art.figure(meters, "heart", "red" if i < game.hp else "black", Vector2(x + 24 + 30 * i, 32), 11)
 		x = next
 	if game.need > 0:
 		var width := 92.0 + 11 * ("%d / %d" % [game.got, game.need]).length()
 		var next := chip(x, width)
 		var sort: Dictionary = game.world.counting() if game.world.has_method("counting") else game.goal
-		Art.figure(bar, sort.get("look", "star"), sort.get("tint", "gold"), Vector2(x + 25, 32), 12)
-		Art.words(bar, "%d / %d" % [game.got, game.need], Vector2(x + 48, 39), 20)
+		Art.figure(meters, sort.get("look", "star"), sort.get("tint", "gold"), Vector2(x + 25, 32), 12)
+		Art.words(meters, "%d / %d" % [game.got, game.need], Vector2(x + 48, 39), 20)
 		x = next
 	for extra in game.world.counters() if game.world.has_method("counters") else []:
-		var next := chip(x, 28.0 + 11 * extra.length())
-		Art.words(bar, extra, Vector2(x + 14, 39), 19)
+		var next := chip(x, 28.0 + ThemeDB.fallback_font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)
+		Art.words(meters, extra, Vector2(x + 14, 39), 19)
 		x = next
 	if game.options.get("combo"):
 		x = chip_text(x, "Combo x%d" % (maxi(1, game.combo) if game.combo_left > 0 else 1), 116)
 	if game.timer:
 		var next := chip(x, 78)
-		Art.figure(bar, "clock", "white", Vector2(x + 23, 32), 12)
-		Art.words(bar, str(ceili(game.left)), Vector2(x + 43, 39), 20, Art.TINT.red if game.left < 6 else Art.PAPER)
+		Art.figure(meters, "clock", "white", Vector2(x + 23, 32), 12)
+		Art.words(meters, str(ceili(game.left)), Vector2(x + 43, 39), 20, Art.TINT.red if game.left < 6 else Art.PAPER)
 		x = next
 	if game.options.get("watch"):
 		x = chip_text(x, "Time %.1f" % game.watch, 104)
@@ -245,34 +255,39 @@ func _paint():
 		x = chip_text(x, "%d km/h" % int(game.world.me.v.length() * .4), 98)
 	if game.options.get("gauge"):
 		var named: String = str(game.options.gauge.name).capitalize()
-		var wide := 34 + 10.0 * named.length() + 92
+		var wide := 126 + ThemeDB.fallback_font.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		var next := chip(x, wide)
-		Art.words(bar, named, Vector2(x + 14, 39), 18)
-		bar.draw_rect(Rect2(x + wide - 100, 25, 86, 14), Color("39415f"))
-		bar.draw_rect(Rect2(x + wide - 98, 27, 82 * game.gauge, 10), Art.TINT.red if game.gauge < .3 else Art.TINT.green)
+		Art.words(meters, named, Vector2(x + 14, 39), 18)
+		meters.draw_rect(Rect2(x + wide - 100, 25, 86, 14), Color("39415f"))
+		meters.draw_rect(Rect2(x + wide - 98, 27, 82 * game.gauge, 10), Art.TINT.red if game.gauge < .3 else Art.TINT.green)
 		x = next
 	if game.options.get("reward"):
 		var gift: Dictionary = game.options.reward
 		var next := chip(x, 74)
-		Art.figure(bar, gift.look, gift.tint, Vector2(x + 24, 32), 12)
-		Art.words(bar, str(game.rewards), Vector2(x + 46, 39), 20)
+		Art.figure(meters, gift.look, gift.tint, Vector2(x + 24, 32), 12)
+		Art.words(meters, str(game.rewards), Vector2(x + 46, 39), 20)
 		x = next
 	if game.options.get("stars"):
 		var next := chip(x, 74)
-		Art.figure(bar, "star", "gold", Vector2(x + 24, 32), 12)
-		Art.words(bar, str(game.stars), Vector2(x + 46, 39), 20)
+		Art.figure(meters, "star", "gold", Vector2(x + 24, 32), 12)
+		Art.words(meters, str(game.stars), Vector2(x + 46, 39), 20)
 		x = next
-	bar.draw_set_transform(Vector2.ZERO)
-	var left_over := x
+	meter_width = x
+	fit_meters()
+
+func _paint():
+	if game.state == "title":
+		_paint_title()
+		return
 	var right := 946.0
 	if game.goal.get("kind") != "clicks":
 		var text := "Score %d" % game.score
 		right -= 30 + 10.5 * text.length()
-		chip(right, 30 + 10.5 * text.length())
+		Art.plate(bar, Rect2(right, 12, 30 + 10.5 * text.length(), 40), Color(Art.INK, .86), 12, 0)
 		Art.words(bar, text, Vector2(right + 15, 39), 19, Art.GOLD)
 	if game.level_count > 1:
 		right -= 116
-		chip(right, 106)
+		Art.plate(bar, Rect2(right, 12, 106, 40), Color(Art.INK, .86), 12, 0)
 		Art.words(bar, "Level %d/%d" % [game.level + 1, game.level_count], Vector2(right + 12, 39), 17)
 	spots.clear()
 	for press in presses():
@@ -282,7 +297,8 @@ func _paint():
 		spots[press[0]] = [spot, press[1]]
 		Art.plate(bar, spot, Color("4a5fa8"), 12, 2, Art.GOLD)
 		Art.words(bar, press[0], Vector2(right, 39), 17, Art.PAPER, wide_)
-	tight = clampf((right - 8) / left_over, .55, 1)
+	room = right - 8
+	fit_meters()
 	if game.options.get("map") and game.state in ["play", "talk"]:
 		_paint_map()
 	if game.options.get("mascot") and game.state == "play":

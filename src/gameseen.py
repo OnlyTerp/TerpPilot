@@ -369,7 +369,7 @@ def verdicts(answer, wanted, many, pictures, lines=(), compared=False):
 DEEDS = {r'(?:heaps?|piles?|hoards?|mountains?) (?:of|that)|(?:golden|growing|treasure) (?:heap|pile)|hoard\w*': ('pile',), r'hatch\w*': ('hatched', 'extra'), r'teleport\w*|warp\w*': ('extra',), r'magnets?|magnetic': ('pulled', 'extra'), r'trampolines?|bounc(?:y|ing) (?:pads?|platforms?|mushrooms?)|springs? ?boards?': ('spring',), r'checkpoints?|save points?': ('post', 'gate'), r'double.?jump\w*': ('double',), r'level.?select\w*|(?:choose|pick|select) (?:a |the |any )?levels?': ('chosen',),
          r'shuffl\w*': ('shuffle',), r'hidden|secret': ('found', 'hidden', 'extra'), r'(?:jump|hop|leap)(?:s|ing)? over': ('leap', 'jump', 'hop'),
          r'hints?': ('hint',), r'undo': ('undo',), r'high.?scores?|best scores?|leaderboard|score ?board': ('kept',), r'ghosts? .*\b(?:best|time|lap|record)\b|\bbest .*\bghost': ('ghost',), r'tides?|(?:water|lava|flood) ris\w+|rising (?:\w+ )?(?:water|lava|flood|tide)\w*': ('tide',), r'random\w*': ('roam', 'extra'),
-         r'follows? (?:me|you|him|her|them|the)|companions?|sidekick': ('pal', 'chase', 'extra'), r'boss(?:es)?': ('angry', 'boss'), r'combos?': ('combo', 'chain'), r'grappl\w+|hookshot': ('extra',), r'rope.?swings?|swings? (?:on|from|across)|swinging': ('swing', 'slide', 'extra'), r'jet.?packs?': ('jet', 'extra'), r'flash.?lights?|torch|head.?lights?': ('beam', 'extra'), r'dash\w*': ('dash', 'extra'), r'glid\w+': ('glide', 'wind', 'extra')}
+         r'follows? (?:me|you|him|her|them|the)|companions?|sidekick': ('pal', 'chase', 'extra'), r'boss(?:es)?': ('angry', 'boss'), r'combos?': ('combo', 'chain'), r'grappl\w+|hookshot': ('extra',), r'rope.?swings?|swings? (?:on|from|across)|swinging': ('swing', 'slide', 'extra'), r'jet.?packs?': ('jet', 'extra'), r'flash.?lights?|torch|head.?lights?': ('beam', 'extra'), r'dash\w*': ('dash', 'extra'), r'glid(?:e[sd]?|ing)': ('glide', 'wind', 'extra')}
 
 
 def impossible(words, proof):
@@ -421,9 +421,11 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
                 pass                        # nobody answers, or nothing that can be read: these stay open
     for w in left:
         if w.state != YES and not change and (gone := gamesure.rest(w.words, plan, proof)):
-            w.name = gone if len(gone.split()) > 2 else short(w.words)                   # the ball is there, only "spinning" is not: "Not in it: ball" would be wrong
+            # A missing action is not a missing object. Keep the verb if the
+            # short name would only name the thing we know is there.
+            w.name = LEAD.sub('', w.words) if ' ' not in gone and w.words.casefold().startswith(gone + ' ') else gone
         elif w.state != YES and gamesure.proven(w.name, plan, proof):
-            w.name = short(w.words)
+            w.name = LEAD.sub('', w.words)
     for w in [w for w in left if w.state == OPEN][1:]:
         w.state, w.proof = NO, 'nobody could find it'          # one doubt is honest, a list of them helps nobody
     return wanted
@@ -446,15 +448,17 @@ def listed(names):
     return ', '.join(names)
 
 
-def told(title, wanted, extra=(), change=False):
+def told(title, wanted, extra=(), change=False, substitutes=()):
     """What he hears. "Ready" only when all he named was seen."""
     has = lambda state: [w.name for w in wanted if w.state == state]
     out = [*dict.fromkeys([*has(NO), *extra])]
     if change:
         return ' '.join(f'{what}: {listed(names)}.' for what, names in ((f'{title}, changed', has(YES)), ('Not done', out), ('Not sure', has(OPEN))) if names) + (' I did not see that in the test.' if has(OPEN) else '')
-    if not out and not has(OPEN):
+    if not out and not has(OPEN) and not substitutes:
         return f'{title} is ready' + (f': {listed(has(YES))}. I saw all of it in the test.' if wanted else '.')
     text = f'You can play {title}' + (f': {listed(has(YES))}.' if has(YES) else '.')
+    for name, look in substitutes:
+        text += f' I had no picture for {name}, so you see {gameplan.many(look)} there.'
     if out:
         text += f' Not in it: {listed(out)}.'
     if has(OPEN):

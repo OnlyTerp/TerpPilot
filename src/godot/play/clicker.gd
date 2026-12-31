@@ -72,7 +72,10 @@ func price(i: int) -> int:
 
 func locked(i: int) -> bool:
 	# The dear ones show themselves once enough was earned
-	return owned[i] == 0 and i > 1 and all < int(shop[i].get("price", 10)) * .4
+	return owned[i] == 0 and unlockable(i) and all < int(shop[i].get("price", 10)) * .4
+
+func unlockable(i: int) -> bool:
+	return i > 1 or shop[i].get("locked", false)
 
 func card(i: int) -> Rect2:
 	var tall := minf(92, (420.0 if not prestige else 362.0) / shop.size() - 8)
@@ -177,7 +180,7 @@ func tick(delta: float):
 			else:
 				game.sound.play("bump")
 	for i in shop.size():
-		if not locked(i) and i > 1 and not open.has(i):
+		if unlockable(i) and not open.has(i) and not locked(i):
 			open[i] = true
 			game.toast("New: %s" % shop[i].name)
 			game.sound.play("open")
