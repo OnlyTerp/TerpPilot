@@ -215,7 +215,7 @@ class Exchange:
         import codewindow
         old = '30'
         self.selected = ''
-        clip = Box(ours=lambda: True, text=lambda: self.clip, put=lambda s: setattr(self, 'clip', s))
+        clip = Box(owed=0, ours=lambda: True, text=lambda: self.clip, put=lambda s: setattr(self, 'clip', s), copied=lambda go, wait=1: go() or self.copied)
         def find(text, *args):
             if text in self.buffer:
                 return Box(GetText=lambda n: text, Select=lambda: setattr(self, 'selected', text))
@@ -229,6 +229,11 @@ class Exchange:
                 self.selected, self.caret = '', 0
             elif key == 'down':
                 self.caret = self.buffer.index('\n', self.caret) + 1
+            elif key == 'shift+down':
+                start, self.caret = self.caret, (self.buffer.find('\n', self.caret) + 1 or len(self.buffer))
+                self.selected += self.buffer[start:self.caret]
+            elif key == 'ctrl+c':
+                self.copied = self.selected
             elif key in ('right', 'shift+right'):
                 if key == 'shift+right':
                     self.selected += self.buffer[self.caret]
@@ -249,7 +254,8 @@ class Exchange:
         def attach(editor, me, window):
             editor.me, editor.window, editor.path, editor.hwnd = me, w, 'game.py', 7
             editor.guard, editor.selection = me.check, lambda: self.selected
-            editor.dirty, editor.show = False, lambda line: None
+            editor.dirty, editor.show = False, lambda line: ''
+            editor.go = lambda line: setattr(self, 'caret', len(''.join(self.buffer.splitlines(True)[:line - 1])))
             editor.uia = Box(CreatePropertyCondition=lambda name, label: label)
             editor.root = Box(FindFirst=position)
         self.editor_type, self.attach = codewindow.Editor, attach

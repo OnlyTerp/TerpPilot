@@ -56,7 +56,7 @@ class EmptyField:
     def __exit__(self, *exc):
         w = self.window
         checked = w.did[self.start:]
-        if all(action in ('key ctrl+c', 'key ctrl+shift+home', 'press_key right') for action in checked):
+        if all(action in ('key ctrl+c', 'key ctrl+shift+home', 'key shift+left', 'press_key right') for action in checked):
             w.probes.extend(checked)
             del w.did[self.start:]
 
