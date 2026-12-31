@@ -1398,7 +1398,10 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard let at else { return }
         try check(); try mine()
         if Words.clean(path.last!).contains("paste") { try neverSecret() }
-        guard AX.get(at, kAXEnabledAttribute) as? Bool ?? true else { throw Trouble("the menu command \(path.last!.json) is greyed out right now") }
+        guard AX.get(at, kAXEnabledAttribute) as? Bool ?? true else {
+            // Nothing was tried, so another way is still open.
+            throw News(description: "the menu command \(path.last!.json) is greyed out right now, so nothing was done." + (bundle == "com.apple.finder" ? #" For files use {"do":"files","act":"copy","item":"...","to":"..."}, or "act":"move""# : ""))
+        }
         try showing()
         let got = AX.perform(at, kAXPressAction)
         lock.withLock { menus = nil }           // "Show Sidebar" may be "Hide Sidebar" now

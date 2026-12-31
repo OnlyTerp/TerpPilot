@@ -27,14 +27,14 @@ public struct FilesKnack: Knack {
     public let guide = """
     {"do":"files","act":"open","which":"download"}   the newest one in Downloads. Or "which":"screenshot" or "recording". With "kind":"pdf|picture|video|sound|zip|spreadsheet|presentation|document" and "when":"today|yesterday|monday" if they say so, "show":true to only select it in the Finder
     {"do":"files","act":"downloading"}  is a download done? {"do":"files","act":"wait"} opens it as soon as it is there
-    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, rename with "name":"Budget", move with "to":"Taxes". "item":"draft.txt": by its name in the front Finder window, not by click or drag
+    {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, rename with "name":"Budget", move or copy with "to":"Taxes". "item":"draft.txt": by its name in the front Finder window, not by click or drag
     {"do":"files","act":"folder","name":"Taxes","where":"desktop|downloads|documents|here"}   a new folder. "with":"selected" puts what is selected into it
     {"do":"files","act":"eject","name":""}  a disk
     """
 
     // MARK: the words
 
-    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|move|put|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
+    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|move|drag|put|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
     private static let folderPlaces = ["desktop", "downloads", "documents"]
     fileprivate static let countPlaces = folderPlaces + ["pictures", "movies", "music", "home"]
     // The polite form and the direct question use the same folder list.
@@ -63,7 +63,7 @@ public struct FilesKnack: Knack {
     private static let trashAll = Rule("(?:move|put|throw|send|drag) \(everyOne) \(inHere) \(intoTrash)|(?:trash|delete|bin) \(everyOne) \(inHere)")
     private static let trashOne = Rule("(?:move|put|throw|send|drag) \(called1)(?: \(inHere))? \(intoTrash)"), deleteOne = Rule("(?:trash|delete|bin) \(called1)(?: \(inHere))?")
     private static let renameOne = Rule("(?:rename|change the name of) \(called1) (?:to|as|into) (.+)")
-    private static let moveOne = Rule("(?:move|put|drag) \(called1) (?:in|into|to|inside) (?:the |my )?(.+?)( folder)?(?: \(inHere))?")
+    private static let moveOne = Rule("(move|put|drag|copy) \(called1) (?:in|into|onto|on|to|inside) (?:the |my )?(.+?)( folder)?(?: \(inHere))?")
     private static let bareHere = Rule("(?:make|create|add)(?: me)? (?:an? |another )?(?:new |empty )*folder \(inHere)"), hereNamed = Rule("(?:(?:make|create|add|set up)(?: me)? (?:an? |another )?(?:new |empty )*|new )folder \(inHere) (?:called|named|with the name|and (?:call|name) it) (.+)")
     private static let countHere = Rule("(?:(?:tell me )?how many \(countItems) (?:are(?: there)?|(?:do )?i have)|count (?:the )?\(countItems)) (?:in (?:this|the current|the open) (?:folder|window)|(?:in )?here)")
     private static let pointer = Rule(#"^(?:this|that|these|those|it|them|everything|all|both|an?|new|another|its|his|her|their)\b"#)
@@ -175,9 +175,9 @@ public struct FilesKnack: Knack {
         if let m = Self.bareFolder.full(said) { return step("folder", ["where": m[1]]) }
         if let m = Self.hereNamed.full(said) { return Self.name(m[1], text).map { step("folder", ["where": "here", "name": $0]) } }
         if Self.bareHere.full(said) != nil { return step("folder", ["where": "here"]) }
-        if let m = Self.moveOne.full(said), let to = Self.item(m[4], text) {
-            let one = m[2].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[2].map { Rule(Self.any).full($0) != nil } ?? false
-            if m[5] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step("move", ["item": one, "to": to]) }
+        if let m = Self.moveOne.full(said), let to = Self.item(m[5], text) {
+            let one = m[3].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[3].map { Rule(Self.any).full($0) != nil } ?? false
+            if m[6] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step(m[1] == "copy" ? "copy" : "move", ["item": one, "to": to]) }
         }
         if let m = Self.hereFolder.full(said), let n = m[1] { return Self.elsewhere.has(n) ? nil : Self.name(n, text).map { step("folder", ["where": "here", "name": $0]) } }
         if let m = Self.ejects.full(said) {
@@ -226,7 +226,7 @@ public struct FilesKnack: Knack {
 
     private static let cues: [String: Rule] = [
         "open": #"\b(?:download\w*|screen ?(?:shots?|grabs?|captures?|recordings?)|recordings?|files?|pdfs?|pictures?|photos?|images?|videos?|movies?|songs?|zips?|spreadsheets?|presentations?|documents?)\b"#, "wait": #"\bdownload"#, "zip": #"\b(?:zip|compress|archive)"#, "duplicate": #"\b(?:duplicate|cop(?:y|ies)|again|twice)"#,
-        "path": #"\bpaths?\b"#, "folder": #"\bfolders?\b"#, "eject": #"\b(?:eject|unmount|safely)|\b(?:remove|unplug|disconnect|pull)\b.*\b(?:disks?|drives?|sticks?|cards?|usb|ssd)\b"#,
+        "copy": #"\bcop(?:y|ies)\b"#, "path": #"\bpaths?\b"#, "folder": #"\bfolders?\b"#, "eject": #"\b(?:eject|unmount|safely)|\b(?:remove|unplug|disconnect|pull)\b.*\b(?:disks?|drives?|sticks?|cards?|usb|ssd)\b"#,
     ].mapValues { Rule($0) }
     private static let inFinder = Rule(#"\b(?:finder|files?|folders?|select\w*)\b"#)
     /// Always review changes to an existing path. Saying "this" doesn't
@@ -255,7 +255,7 @@ public struct FilesKnack: Knack {
         guard !cue.has(said) || foreign || more else { return nil }
         // By name where it can be, and then only these: another thing may be selected by the time of the yes.
         var these = "what is selected in the Finder"
-        if ["zip", "duplicate", "path"].contains(act), let h = hand, let all = try? targets(step, h, stopped: { false }, reviewing: true) {
+        if ["zip", "duplicate", "path", "copy"].contains(act), let h = hand, let all = try? targets(step, h, stopped: { false }, reviewing: true) {
             h.shown.put(all.map(Self.mark))
             these = all.map { Self.quote($0, 160) }.joined(separator: ", ") + Self.origin(all, h.home)
         }
@@ -264,6 +264,7 @@ public struct FilesKnack: Knack {
         case "wait": return step.on("off") ? nil : "Open the download as soon as it is there"
         case "zip": return "Make a zip of \(these)" + (name.isEmpty ? "" : ", called “\(name)”")
         case "duplicate": return "Duplicate \(these)"
+        case "copy": return "Copy \(these) into “\((step.string("to") ?? "").flat.cut(80))”"
         case "path": return "Put the path of \(these) on the clipboard"
         case "folder": return "Make a folder called “\(name.isEmpty ? "untitled folder" : name)”"
         default: return "Eject " + (step.on("all") ? "all disks" : name.isEmpty ? "the disk" : "“\(name)”")
@@ -287,6 +288,7 @@ public struct FilesKnack: Knack {
         case "count": return Self.countReceipt
         case "trash": return "Moved it to the Trash"
         case "rename": return "Renamed it to \(n)"
+        case "copy": return "Copied it into \((step.string("to") ?? "").flat.cut(48))"
         case "move": return "Moved it into \((step.string("to") ?? "").flat.cut(48))"
         case "folder": return "Made a folder" + (n.isEmpty ? "" : " called \(n)")
         case "eject": return "Ejected " + (n.isEmpty ? "the disk" : n)
@@ -353,7 +355,7 @@ public struct FilesKnack: Knack {
             return all.count == 1 ? "The copy is called \(Self.quote(made[0]))." : "I made copies of \(all.count) things."
         case "zip": return try zip(step, h, m)
         case "rename": return try retitle(step, h, m)
-        case "move": return try move(step, h, m)
+        case "move", "copy": return try move(step, h, m)
         default: throw Trouble("I don't know how to do \((step.string("act") ?? "").cut(40).json) with files")
         }
     }
@@ -423,10 +425,18 @@ public struct FilesKnack: Knack {
         let want = item.flat.lowercased(), plain = Words.joined(item)
         func bare(_ e: Entry) -> String { Self.stem(e.name, folder: e.folder && !h.package(e.path)).0 }
         let ways: [(Entry) -> Bool] = [{ $0.name.lowercased() == want }, { bare($0).lowercased() == want }, { Words.joined($0.name) == plain }, { Words.joined(bare($0)) == plain }]
+        // "draft.txt and photo.png", unless one thing is called all of that.
+        let several = Self.between.split(item).map(\.flat).filter { !$0.isEmpty }
+        if several.count > 1, several.count <= 20, !ways.contains(where: { all.contains(where: $0) }) {
+            var out: [String] = []
+            for one in several { for p in try named(one, h, stopped) where !out.contains(p) { out.append(p) } }
+            return out
+        }
         guard !plain.isEmpty, let hit = ways.lazy.map({ all.filter($0) }).first(where: { !$0.isEmpty }) else { throw Trouble("there is no \(item.cut(60).json) in \(Self.quote(folder))") }
         guard hit.count == 1 else { throw Trouble("\(hit.count) things there are called \(item.cut(60).json). Say the whole name, with its ending") }
         return [hit[0].path]
     }
+    private static let between = Rule(#",? and (?:the )?(?:file |folder )?|, ?"#, .caseInsensitive)
     /// The folder that something is moved into.
     private static func goal(_ step: Step, _ h: FilesHand, _ stopped: @escaping () -> Bool) throws -> String {
         let to = (step.string("to") ?? "").flat, plain = Words.joined(to)
@@ -441,6 +451,16 @@ public struct FilesKnack: Knack {
         let all = try targets(step, h, stopped: m.stopped, m.isPrivate), to = try Self.goal(step, h, m.stopped)
         guard !all.contains(where: { $0 == to || to.hasPrefix($0 + "/") }) else { throw Trouble("a folder can't go into itself") }
         for p in all { try Self.free(to + "/" + (p as NSString).lastPathComponent) }
+        if step.string("act") == "copy" {
+            try Self.fits(all, 10_000_000_000, m)
+            for p in all {
+                try m.check()
+                let there = to + "/" + (p as NSString).lastPathComponent
+                try Self.making(there, h, "copy \(Self.quote(p))") { try FileManager.default.copyItem(atPath: p, toPath: there) }
+                m.keep { _ = try h.trash(there) }
+            }
+            return "A copy of " + (all.count == 1 ? Self.quote(all[0]) : "\(all.count) things") + " is in \(Self.quote(to)) now."
+        }
         for (i, p) in all.enumerated() {
             try m.check()
             let there = to + "/" + (p as NSString).lastPathComponent

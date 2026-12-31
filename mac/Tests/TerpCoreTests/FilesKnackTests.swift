@@ -589,6 +589,7 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         ("Rename draft.txt to final.txt", ["act": "rename", "item": "draft.txt", "name": "final.txt"]), ("Move invoice.pdf into the Taxes folder", ["act": "move", "item": "invoice.pdf", "to": "Taxes"]),
         ("Put old-notes.txt in the trash", ["act": "trash", "item": "old-notes.txt"]), ("delete the file budget", ["act": "trash", "item": "budget"]), ("rename the Old folder to Older", ["act": "rename", "item": "Old", "name": "Older"]), ("Put everything in this folder in the trash", ["act": "trash", "item": "*"]),
         ("Make a new folder in here called Receipts 2026", ["act": "folder", "where": "here", "name": "Receipts 2026"]), ("How many files are in this folder?", ["act": "count", "where": "here"]), ("move this into the Taxes folder", ["act": "move", "to": "Taxes"]),
+        ("copy plan.txt onto my desktop", ["act": "copy", "item": "plan.txt", "to": "desktop"]), ("Move draft.txt and photo.png to the Trash", ["act": "trash", "item": "draft.txt and photo.png"]),
     ]) func byName(_ t: String, _ want: [String: String]) { #expect(files(t) == want) }
     @Test(arguments: ["delete Ada", "move the cursor to the end", "rename the layer to background", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
     func noFileIsNamed(_ t: String) { #expect(files(t) == nil) }
@@ -613,6 +614,16 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         #expect(throws: Trouble.self) { try d.say("move plan.txt into the Taxes folder") }
         #expect(d.text("Documents/plan.txt") == "a" && d.text("Documents/plan.pdf") == "b" && d.text("Documents/Old/plan.txt") == "c")
         d.front = "com.apple.Safari"; #expect(throws: Pass.self) { try d.say("put plan.txt in the trash") }; #expect(throws: Pass.self) { try d.say("how many files are in this folder") }
+    }
+    @Test func aCopyAndSeveralAtOnce() throws {
+        let d = try FilesDesk(); try d.file("Documents/plan.txt", "a"); try d.file("Documents/photo.png", "b"); try d.file("Documents/salt and pepper.txt", "c")
+        #expect(try d.say("copy plan.txt onto my desktop") == "A copy of “plan.txt” is in “Desktop” now."); #expect(d.text("Desktop/plan.txt") == "a" && d.text("Documents/plan.txt") == "a")
+        #expect(throws: Trouble.self) { try d.say("copy plan.txt onto my desktop") }              // nothing is written over
+        try d.undo(); #expect(!d.has("Desktop/plan.txt") && d.has("Documents/plan.txt"))
+        let two = Step(["do": "files", "act": "trash", "item": "plan.txt and photo.png"])
+        #expect(d.knack.question(two, spoken: "") == "Move 2 things to the Trash from “Documents”: “plan.txt”, “photo.png”")
+        _ = try d.knack.serve(two, d.moment); #expect(!d.has("Documents/plan.txt") && !d.has("Documents/photo.png") && d.has("Documents/salt and pepper.txt"))
+        #expect(try d.say("put salt and pepper.txt in the trash").contains("Trash")); #expect(throws: Trouble.self) { try d.say("put a.txt and b.txt in the trash") }
     }
     @Test func everythingIsNamedFirst() throws {
         let d = try FilesDesk(); try d.file("Documents/a.txt"); try d.file("Documents/b.txt"); try d.file("Documents/.hidden")

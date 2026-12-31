@@ -15,6 +15,12 @@ struct ApplesKnack: Knack {
 
     func asked(_ said: String, _ text: String) -> [String: String]? { Self.heard(said, text, Date(), Calendar(identifier: .gregorian)) }
 
+    /// "Add a reminder for tomorrow at nine to call the dentist", said with the Reminders app in front, is one for that app. Without an exact day and time Terp keeps it.
+    static func inFront(_ k: [String: String]) -> [String: String] {
+        guard k["do"] == "alarm", k["kind"] == "reminder", k["days"] == nil, k["every"] == nil, k["cancel"] == nil, let at = k["at"], let on = k["on"], let what = k["for"].map({ Rule("^to ").replace($0, "") }), !what.isEmpty else { return k }
+        return ["do": "reminders", "how": "add", "text": what.capital, "due": on + " " + at]
+    }
+
     private static let own = "(?:(?:my|the|our|apple|apple's) )*"
     /// Reminders itself, "my house reminders", or "my house list in Reminders". Two groups: the name of the list.
     private static let place = own + "(?:reminders(?: app| list)?+|reminder list|([\\w']+(?: [\\w']+)?) reminders(?: list)?+|([\\w']+(?: [\\w']+){0,2}) list (?:in|on) " + own + "reminders(?: app)?+)"

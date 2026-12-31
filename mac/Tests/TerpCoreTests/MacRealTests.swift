@@ -6,8 +6,9 @@ import Testing
 @Suite struct MacRealTests {
     @Test(arguments: [
         ("Change Monday to Thursday", "Monday", "Thursday", false), ("please replace red wine with white wine everywhere", "red wine", "white wine", true), ("Correct Jon to John.", "Jon", "John", false),
+        ("Change the word Lena to Mira in that note.", "Lena", "Mira", false), ("Please change Berlin to Vienna everywhere it appears in this travel plan.", "Berlin", "Vienna", true),
     ]) func otherWords(_ t: String, _ from: String, _ to: String, _ all: Bool) { let w = Wording.heard(t); #expect(w?.from == from && w?.to == to && w?.all == all) }
-    @Test(arguments: ["change the volume to 30", "change this to a list", "swap it with the other one", "change language to French", "change Monday", "replace the first line"])
+    @Test(arguments: ["change the volume to 30", "change this to a list", "swap it with the other one", "change language to French", "change Monday", "replace the first line", "change Monday to Friday in the first line and the title", "replace the salad with bread and then save"])
     func notWords(_ t: String) { #expect(Wording.heard(t) == nil) }
     @Test func wholeWordsOnly() {
         #expect(Wording.places(of: "art", in: "Start the art, not Art") == [NSRange(location: 10, length: 3)])
@@ -27,6 +28,13 @@ import Testing
         ("create a new note titled Trip", ["do": "notes", "how": "new", "name": "Trip"]),
     ]) func aNamedNoteIsOneInNotes(_ t: String, _ want: [String: String]) { #expect(Knacks.asked(t) == want); #expect(Reflexes.kept(t) == nil) }
     @Test func aFactIsStillRemembered() { #expect(Reflexes.kept("make a note that Ada likes tea")?.act == "remember") }
+
+    @Test func aReminderWithTheAppInFront() {
+        let want = ["do": "reminders", "how": "add", "text": "Call the dentist", "due": "2027-01-01 09:00"], heard = ["do": "alarm", "kind": "reminder", "at": "09:00", "on": "2027-01-01", "for": "to call the dentist"]
+        #expect(ApplesKnack.inFront(heard) == want)
+        for more in [["every": "45"], ["days": "daily"], ["cancel": "it"]] { let k = heard.merging(more) { $1 }; #expect(ApplesKnack.inFront(k) == k) }
+        #expect(ApplesKnack.inFront(["do": "alarm", "at": "07:00"]) == ["do": "alarm", "at": "07:00"])
+    }
 
     /// Shell, New Tab is a list of profiles in the real Terminal, and a window with one tab lists none.
     @Test func terminalOpensATabWithTheUsersProfile() async {
@@ -123,6 +131,31 @@ import Testing
         let t = "one\ntwo\nthree" as NSString
         #expect(Wording.line(NSRange(location: 4, length: 3), in: t) == NSRange(location: 4, length: 4)); #expect(Wording.line(NSRange(location: 8, length: 5), in: t) == NSRange(location: 7, length: 6)); #expect(Wording.line(NSRange(location: 4, length: 2), in: t) == NSRange(location: 4, length: 2))
         #expect(WordingKnack().question(Step(["do": "swap", "from": "two", "to": ""]), spoken: "") == "Take “two” out of the text"); #expect(WordingKnack().question(Step(["do": "swap", "from": "two", "to": "2"]), spoken: "") == nil)
+    }
+
+    /// The words were marked, and "I deleted the line" was believed.
+    @Test func markedWordsAreNotGone() async {
+        final class Marker: Services { var got: [String] = []; func serve(_ step: Step, _ screen: Screen?) throws -> String { got.append(step.act); return "" }; func facts() -> String { "" } }
+        let s = Fake(form), own = Marker(), gone = #"{"do":"select","text":"the wine"}"# + "\n" + #"{"do":"done","say":"I deleted it."}"#
+        let (p, brain) = pilot(Desk(s), [gone, #"{"do":"swap","from":"the wine","to":""}"# + "\n" + #"{"do":"done","say":"I deleted it."}"#], own)
+        p.approve = { _ in true }
+        #expect(await p.run("Take the line about the wine away from there")?.status == .done); #expect(own.got == ["select", "swap"] && brain.asked[1].contains("only selected"))
+        own.got = []; let (q, _) = pilot(Desk(s), [gone], own)
+        #expect(await q.run("Highlight the words about the wine for me")?.status == .done); #expect(own.got == ["select"])
+    }
+
+    /// File, New brought a second window. The brain went on being shown the first one.
+    @Test func aWindowThatOurOwnStepBroughtIsTheNextOne() async {
+        let first = Fake([Row(id: 1, kind: .area, label: "Meeting")]), new = Fake([Row(id: 2, kind: .area, label: "Untitled page")]), d = Desk(first); new.key = 5; first.menus = [["File", "New"]]
+        d.possible = [first]
+        first.onRead = { w in if w.did == ["menu File/New"] { d.front = new } }
+        let (p, _) = pilot(d, [#"{"do":"menu","path":["File","New"]}"# + "\n" + #"{"do":"done","expect":[{"shows":"Untitled page"}],"say":"There is a new one."}"#])
+        p.approve = { _ in true }
+        #expect(await p.run("Give me an empty page beside this")?.status == .done)
+    }
+    @Test func aBoxIsOnInAnyWord() {
+        let on = [Row(id: 3, kind: .checkbox, label: "bold", selected: true)]
+        #expect(Pilot.holds(Step(["id": 3, "value": "on"]), rows: on, text: "", url: "")); #expect(!Pilot.holds(Step(["id": 3, "value": "off"]), rows: on, text: "", url: ""))
     }
 
     /// "Next I'll open Find and Replace" is no result.

@@ -105,6 +105,8 @@ TE, FI, SA, TM, NO, RE, VS = 'com.apple.TextEdit', 'com.apple.finder', 'com.appl
 
 def quit_all():
     for n in ('TextEdit', 'Terminal', 'Notes', 'Reminders', 'Electron', 'Code'): sh('killall', '-9', n)
+    shutil.rmtree(home / 'Library/Saved Application State/com.apple.TextEdit.savedState', ignore_errors=True)
+    shutil.rmtree(home / 'Library/Containers/com.apple.TextEdit/Data/Library/Autosave Information', ignore_errors=True)
     time.sleep(0.8)
 
 
@@ -340,8 +342,8 @@ def grown(_, o):
     return 'tulip bulbs' in n and 'ferns' in n, 'ferns' not in n, n
 
 
-def fresh():
-    say = json.loads((Path(__file__).parent / 'fresh.json').read_text(encoding='utf-8'))
+def fresh(name='fresh'):
+    say = json.loads((Path(__file__).parent / f'{name}.json').read_text(encoding='utf-8'))
     letter = 'Dear Omar,\nthank you for the lamp.\n'
     trip = 'Trip to Berlin\nThe train to Berlin leaves at nine. In Berlin we stay with Lena.\n'
     same = lambda want: words(lambda t: t.strip() == want.strip())
@@ -368,8 +370,8 @@ def reminder():
     app('Reminders', RE)(); script('tell application "Reminders" to delete (every reminder whose name contains "dentist")'); front(RE, 'Reminders')
 
 
-def latest():
-    say = json.loads((Path(__file__).parent / 'latest.json').read_text(encoding='utf-8'))
+def latest(name='latest'):
+    say = json.loads((Path(__file__).parent / f'{name}.json').read_text(encoding='utf-8'))
     note = 'Lena brings the salad.\nMark brings the wine.\nPlease be on time.\n'
     same = lambda want: words(lambda t: t.strip() == want.strip())
     documents = home / 'Documents/old-notes.txt'
@@ -384,7 +386,8 @@ def latest():
         (lambda: shutil.rmtree(home / 'Desktop/Photos of May', ignore_errors=True) or folder(), lambda was, o: ((home / 'Desktop/Photos of May').is_dir() and listing() == was, listing() != was, sorted(p.name for p in (home / 'Desktop').iterdir())), 'Photos of May'),
         (folder, files({}, ['draft.txt', 'photo.png']), 'draft|photo'),
         (view, lambda _, o: ((v := script('tell application "Finder" to get current view of front window')) == 'list view', False, v), '(?!)'),
-        (documented, lambda was, o: (listing() == {k: v for k, v in was.items() if k != 'old-notes.txt'} and documents.exists(), 'old-notes.txt' not in listing() and not documents.exists(), [sorted(listing()), documents.exists()]), 'old-notes'),
+        # "Copy it there" leaves the first one. The words say which of the two is meant
+        (documented, lambda was, o: (listing() == {k: v for k, v in was.items() if k != 'old-notes.txt' or 'copy' in say[6].lower()} and documents.exists(), 'old-notes.txt' not in listing() and not documents.exists(), [sorted(listing()), documents.exists()]), 'old-notes'),
         (page(), on_page(lambda: '/' in log), '(?!)'),
         (page(), on_page(lambda: state.get('email') == 'sam@example.org' and log.count('/save') == 1), 'Save draft'),
         (page('/?ready'), on_page(lambda: state.get('day') == 'Friday'), '(?!)'),
