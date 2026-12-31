@@ -24,6 +24,7 @@ class File:
     def __init__(self, name, path, shown, row):
         self.name, self.path, self.shown, self.row = name, path, shown, row
         self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
+        self.off = False                    # does VS Code show other programs nothing of it? That is so until its screen reader mode is on
 
     def state(self):
         said = f'The open file is {self.path or self.name}'
@@ -36,6 +37,8 @@ class File:
         """What he has to hear about an answer from this. Nothing when it is all there."""
         if self.whole:
             return ""
+        if self.off:
+            return f"{self.name} has unsaved changes that VS Code does not show me, so this is from the saved copy."
         if self.saved is False and self.path and self.text != self.shown:
             return f"{self.name} has unsaved changes, and VS Code shows me only the part around the cursor, so the rest is from the saved copy."
         return f"I could only read the part of {self.name} around the cursor."
@@ -153,10 +156,14 @@ def of(window):
         path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title)
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
-    name = its_name(row)
+    name, head = its_name(row), re.split(r"\s[-\u2013\u2014]\s", (window.title or "").lstrip(DOT + "* "))[0]
+    off = bool(path) and os.path.basename(path).casefold() == head.casefold() != name.casefold() and "\n" not in shown.strip()          # the box says instead how to switch it on
+    if off:
+        name, shown = os.path.basename(path), ""
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
+    file.off = off
     if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
         file.line = int(re.sub(r"\D", "", m[1]))
     if file.private:
@@ -168,6 +175,9 @@ def of(window):
 def fill(file, disk, dirty):
     """What of the two is the file: what the window shows, or what is on disk."""
     shown = file.shown.rstrip("\n")
+    if file.off:
+        file.text, file.saved, file.whole = disk or "", not dirty, disk is not None and not dirty
+        return file
     first = not file.line or file.line <= PAGE
     if disk is not None and not dirty and shown in disk:
         file.text, file.saved, file.whole = disk, True, True
@@ -188,8 +198,11 @@ def note(window):
         return ""
     if file.private:
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
-    if not file.shown.strip():
+    if not (file.shown.strip() or file.off and file.text):
         return ""
+    if file.off:
+        return (f"\n{file.state()} VS Code hides its text from other programs, but it can be read all the same: "
+                '{"do":"page","ask":...} reads all of it, with line numbers. To a place in it: {"do":"openfile","line":120}. Never tell him that you cannot see it.')
     return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import openfile
@@ -46,6 +46,33 @@ class Known(unittest.TestCase):
         self.assertIn('only read the part', file.missing())
         # Unsaved, on the last page of it, where few lines show: that is not all of the file.
         self.assertFalse(known(part(LONG, 1501, 1700), LONG, dirty=True, line=1600).whole)
+
+    def test_an_editor_that_shows_other_programs_nothing(self):
+        """VS Code as it comes: its box says only how to switch its screen reader mode on. The saved file is read, and unsaved changes are told."""
+        says = 'The editor is not accessible at this time. To enable screen reader optimized mode, use Shift+Alt+F1'
+        with tempfile.TemporaryDirectory() as d:
+            for name, dirty, whole in (('orders.py', False, True), ('orders.py', True, False), ('.env', False, False)):
+                (Path(d) / name).write_text('fee = 18\ntotal = 3\n')
+                el = Mock()
+                el.GetCurrentPattern.return_value.QueryInterface.return_value.DocumentRange.GetText.return_value = ''
+                window = Box(app='Code.exe', url=openfile.INSIDE + 'x', monaco=lambda r: True, title='\u25cf ' * dirty + name + ' - shop - Visual Studio Code', at=dict(window_id=7),
+                             body=[dict(role='Edit', label=says, focused=True, el=el), dict(role='Button', label='Ln 2, Col 1')])
+                with patch.object(page, 'client', Mock()), patch.object(openfile, 'tab', lambda *a: (str(Path(d) / name), dirty)):
+                    file, note = openfile.of(window), openfile.note(window)
+                self.assertEqual((file.name, file.whole, file.private), (name, whole, name == '.env'))
+                self.assertEqual(file.text, '' if file.private else 'fee = 18\ntotal = 3\n')
+                if not file.private:
+                    self.assertEqual('unsaved' in file.missing(), dirty)
+                self.assertNotIn('fee', note)
+                if whole:
+                    self.assertEqual(file.line, 2)
+                    self.assertIn('2: total = 3', self.read(file))
+
+    def read(self, file):
+        got = reader.Read('orders.py - shop', 'Explorer\nOutline')
+        with patch.object(openfile, 'of', return_value=file):
+            reader.Reader.code(got, None)
+        return got.text
 
     def test_what_git_says_behind_the_path_is_no_part_of_it(self):
         with tempfile.TemporaryDirectory() as d:

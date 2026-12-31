@@ -310,11 +310,11 @@ class Reader:
             got.text = "\n".join(x for x in got.text.split("\n") if not any(y in x for y in inside if len(y) > 3))
             got.near = "\n".join(x for x in got.near.split("\n") if not any(y in x for y in inside if len(y) > 3))
             return
-        if not file or not whole or not file.shown.strip():
+        if not file or not whole or not (file.shown.strip() or file.off and file.text):
             return
         rest, line = got.text.replace(tidy(file.shown), ""), file.line or 1
         parts = [file.state()]
-        if not file.whole and file.text != file.shown:
+        if not file.whole and file.text != file.shown and not file.off:
             parts.append(f"What shows around the cursor right now, with changes that are not saved:\n{privacy.sure(file.shown)}\n\nThe saved copy, without them:")
         got.text = "\n".join(parts + [file.numbered() if file.whole or file.text != file.shown else privacy.sure(file.text), "", "The rest of the window:", rest])
         got.near = file.state() + ("\n" + file.numbered(max(1, line - 25), line + 25) if file.whole and file.line else "")
