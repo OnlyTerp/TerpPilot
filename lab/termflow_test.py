@@ -57,6 +57,18 @@ def hailed(folder):
         assert termflow.addressed(said) is None, said
 
 
+def keyboard_yes(folder):
+    """A yes with the keyboard: the bar is in front for a moment. Only that is waited for, never another window."""
+    import frontterm
+    pilot = Fake(check=lambda: None, host=Fake(s=Fake(own={50})))
+    for fronts, owner, want in (([8], 50, True), ([3, 3, 8], 50, True), ([3, 0, 8], 50, True), ([4, 8], 60, False)):
+        left = [*fronts, 8]
+        with patch.object(terminal.native.u, 'GetForegroundWindow', side_effect=lambda: left.pop(0) if len(left) > 1 else left[0]), patch.object(terminal, 'owner', return_value=owner):
+            assert frontterm.in_front(pilot, 8) is want, fronts
+    with patch.object(terminal.native.u, 'GetForegroundWindow', return_value=3), patch.object(terminal, 'owner', return_value=50):
+        assert not frontterm.in_front(pilot, 8), 'the bar that stays is not the terminal'
+
+
 def dictated(folder):
     """New utterances, not just flags. A declined line must still reach the ordinary approval rule."""
     import termflow
@@ -491,7 +503,7 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    checks = (window,) if 'window' in sys.argv else (rules, dictated, hailed, revisions, first_run, guarded_tasks)
+    checks = (window,) if 'window' in sys.argv else (rules, dictated, hailed, keyboard_yes, revisions, first_run, guarded_tasks)
     for check in checks:
         if len(sys.argv) == 1 or check.__name__ in sys.argv:
             with tempfile.TemporaryDirectory() as case:

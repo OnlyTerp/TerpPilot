@@ -146,6 +146,21 @@ def unsaved(name):
 
 
 # ---- the git add-on, borrowed -----------------------------------------------------------
+def paths(args, root, top):
+    """(the line with the files as Git knows them, those that are nowhere). Git says nothing at all about a name it does not find, and that would sound like "no changes"."""
+    if "--" not in args:
+        return args, []
+    at, out, gone = args.index("--") + 1, [], []
+    for x in args[at:]:
+        if not re.search(r"[*?\[]|^:", x) and not Path(top, x).exists():
+            try:
+                x = Path(root, x if Path(root, x).exists() else pick(files(root), x)).relative_to(top).as_posix()
+            except (Trouble, ValueError):
+                gone.append(x)
+        out.append(x)
+    return args[:at] + out, gone
+
+
 class Lender:
     """What the git add-on asks of its host. It remembers no projects here: the one in front is meant."""
     def __init__(self, host):
@@ -291,6 +306,7 @@ class Projectwork:
                 top = next((str(p) for p in (Path(root), *Path(root).parents) if (p / ".git").exists()), "")
                 if not top:
                     raise Trouble(f"{os.path.basename(root)} is no Git project")
+                args, gone = paths(args, root, top)
                 look.guard(top, g.halt)
                 off, _ = g.settings(top)
                 off["core.quotePath"] = "false"
@@ -299,7 +315,7 @@ class Projectwork:
                 raise Trouble(str(e)) from e
         text = shown(text).strip()
         line = "git " + " ".join(args)
-        return Outcome("done", "I looked at the project's history.", outcome.READ, brain=f"{line[:200]} in {os.path.basename(root)} says:\n{text}" if text else f"{line[:200]} in {os.path.basename(root)} says nothing: there is nothing of that kind.")
+        return Outcome("done", "I looked at the project's history.", outcome.READ, brain=f"{line[:200]} in {os.path.basename(root)} says:\n{text}" if text else f"{line[:200]} in {os.path.basename(root)} says nothing" + (f", and {gone[0]} is no file of this project now: it is gone, or he means another one." if gone else ": there is nothing of that kind."))
 
     def find(self, root, step, window):
         names, said = files(root), str(step.get("text") or step.get("words") or "").strip()

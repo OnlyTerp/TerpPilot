@@ -70,6 +70,15 @@ class Project(unittest.TestCase):
             self.assertIn(says, self.ask("look", line=line).brain, line)
         self.assertEqual(([], before), (self.cards, self.state()))
 
+    def test_a_name_without_its_folder(self):
+        """Git is silent about a file it does not find, and "no changes" was wrong."""
+        for line in ("git diff HEAD -- cart.py", "git diff --stat -- cart", "git log -1 -p -- cart.py"):
+            self.assertIn("src/cart.py", self.ask("look", line=line).brain, line)
+        self.assertIn("no file of this project", self.ask("look", line="git diff -- basket.py").brain)
+        with patch.object(self.part, "front", lambda window: str(self.root / "src")):          # his project is a folder inside the repository
+            self.assertIn("+TAX = 7", self.ask("look", line="git diff -- cart.py").brain)
+        self.assertRaises(Trouble, self.ask, "look", line="git diff -- .env")
+
     def test_lines_that_do_more(self):
         before = self.state()
         for line in ("git reset --hard", "git checkout .", "git restore src/cart.py", "git branch new", "git branch -D main", "git branch -m old", "git tag v1", "git tag -d v1", "git stash", "git stash drop", "git stash pop", "git push", "git fetch", "git commit -m x", "git clean -fd",
