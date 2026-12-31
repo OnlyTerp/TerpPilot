@@ -441,7 +441,7 @@ class More:
         if len(out) > len({x for x in less if any(fits(x, *p) for p in there)}):
             raise Trouble("more than one in it has that name. The draft is still open and not sent. Ask him which one")
         if act == "copy" and less and not out and not some:
-            raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {", ".join(mailstore.addressed([p])[0] for p in draft()[0])}")
+            raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {', '.join(mailstore.addressed([p])[0] for p in draft()[0])}")
         for mail in out:
             self.drop(program, window, mail, who)
         want = (had | {p.mail.casefold() for p in some}) - out

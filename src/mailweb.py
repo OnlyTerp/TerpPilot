@@ -931,7 +931,7 @@ class Mailweb:
         fits = lambda n: [p for p in who if mailstore.fits(n, mailstore.Person(*p))]
         missing, more = [n for n in names if not fits(n)], [p for p in who if not any(p in fits(n) for n in names)]
         if missing or len(more) > one:
-            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {", ".join(mailstore.addressed([p])[0] for p in who)}, and he named only some of them") + ". Ask him who is to get it")
+            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {', '.join(mailstore.addressed([p])[0] for p in who)}, and he named only some of them") + ". Ask him who is to get it")
         if step.get("send"):
             return program.send(step) if program else self.send(step, window)
         return self.says(f"Your reply to {mailstore.everybody(who)} is written and not sent.")
