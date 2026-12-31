@@ -172,8 +172,11 @@ internal object Describe {
     /** Every check must hold, and at least one must have become true. */
     fun proved(checks: List<Step>, before: Seen, after: Seen): Boolean {
         if (checks.size !in 1..3 || before.partial || after.partial) return false
+        val sameWindow = before.pack == after.pack && before.key == after.key
         var fresh = false
         for (c in checks) {
+            // Another window can reuse a row number or simply lack the old text.
+            if (!sameWindow && ("id" in c.raw || "changed" in c.raw || "gone" in c.raw)) return false
             if (c.raw.keys == setOf("changed")) {
                 val id = c.int("changed") ?: return false
                 if (id == 0) {
