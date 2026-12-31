@@ -153,6 +153,22 @@ class Rules(unittest.TestCase):
         self.assertFalse(o.left(self.NOTES, None, "Change the deadline back to Friday"))
         self.assertFalse(o.left(dict(self.NOTES, new="Deadline: Sunday"), None, "Now make it Sunday"))
 
+    def test_a_correction_may_do_the_old_thing_once_more(self):
+        """"No, make the timer fifteen minutes": the old one has to go first, and that step was held as a step of the order before."""
+        ten = dict(do="timer", minutes=10, **{"for": "check the van booking"})
+        o = self.orders(("Set a timer for ten minutes to check the van booking.", "done", [ten]))
+        for goal in ("No, make the timer fifteen minutes.", "Actually fifteen", "Make it fifteen minutes instead"):
+            for step in (dict(do="timer", cancel="check the van booking"), dict(ten, minutes=15), dict(ten)):
+                self.assertFalse(o.left(step, None, goal), (goal, step))
+        self.assertTrue(o.left(ten, None, "And the same for the kettle"))
+
+    def test_looking_is_never_held(self):
+        o = self.orders(("Add a line to minutes.txt: next meeting in April, room 2.", "ask", []), ("Put milk on the shopping list", "done", []))
+        for step in (dict(do="sys", act="find", words="minutes"), dict(do="file", act="read", path="Documents/minutes.txt")):
+            self.assertFalse(o.left(step, None, "No, make that the meeting in April is in room 3."), step)
+        change = dict(do="file", act="change", path="Documents/minutes.txt", old="Open: new sign", new="Open: new sign\nMeeting in April, room 3")
+        self.assertFalse(o.left(change, None, "No, make that the meeting in April is in room 3."))
+
     def test_what_he_said_may_still_be_used(self):
         """Words from before are knowledge: his flight goes into the form."""
         o = self.orders(("Remind me to pack for flight BA214 to Lisbon", "done", [dict(do="timer", minutes=60, **{"for": "pack"})]))
@@ -170,6 +186,22 @@ class Rules(unittest.TestCase):
     def test_a_secret_is_not_kept(self):
         o = earlier.Orders(); o.note("the code is 481223", "done", True)
         self.assertNotIn("481223", str(o.rows))
+
+
+class Answers(unittest.TestCase):
+    """A question about a job of several parts is open. A whole order of its own closes it, and only what fits the question answers it."""
+    JOB = "Open the contract for Hartwell in the client folder, change the end date to June, then save it as a PDF"
+    PAIRS = [("Which contract should I use, Hartwell or Brandt?", ("Hartwell", "the second one", "Use the one in downloads", "Open the Hartwell one that came last Tuesday", "The one with the June date"),
+              ("Move the Hartwell contract into the archive folder without changing it", "Play some music", "Open the Brandt contract and tell me the total", "Don't touch the contract, just read me the first line", "Email Priya about the contract")),
+             ("Should I save over the original or make a copy?", ("Make a copy", "Keep the original and save the changed version next to it", "yes", "Put it on the desktop"), ("Set a timer for ten minutes", "Find the photos from my birthday", "Rename the original so that it has the year in it")),
+             ("Where should I save the PDF?", ("on the desktop", "Save it in the client folder", "in my documents"), ("Open my calendar and tell me what is on Thursday", "Turn the volume down"))]
+
+    def test_both_ways(self):
+        for asked, fits, others in self.PAIRS:
+            for said in fits:
+                self.assertTrue(onejob.belongs(said, self.JOB, asked, 20), (asked, said))
+            for said in others:
+                self.assertFalse(onejob.belongs(said, self.JOB, asked, 20), (asked, said))
 
 
 class Closes(unittest.TestCase):
