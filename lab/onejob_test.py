@@ -305,6 +305,13 @@ class Gives(ledger_test.Lab):
             self.assertEqual("make the Size medium" in p.brain.prompts[-1 if not changed else 1], changed)
             self.assertFalse(p.steps)                                           # nothing of the step was done either way
 
+    def test_where_the_job_is_ends_no_job(self):
+        first = "Can you make the build script merge base with the environment file?"
+        self.assertTrue(onejob.opens_for_it("Open Billing SVC in VS Code.", first, 3.5))
+        self.assertTrue(onejob.goes_on("Open Billing SVC in VS Code.", first, 3.5))
+        for said, goal, gap in (("Open Billing SVC in VS Code.", first, 9), ("Open YouTube.", first, 2), ("Open Notepad.", "Open the calculator.", 1), ("Mute my mic.", first, 1)):
+            self.assertFalse(onejob.opens_for_it(said, goal, gap), said)
+
     def test_what_is_a_change_at_a_card(self):
         def heard(text, **card):
             s = app.Session.__new__(app.Session)

@@ -2950,6 +2950,8 @@ class Session:
             if (not change or new == active or line == active
                     or re.match(r"^(?:open|play|start|resume|pause|go to|switch to) (?:it|that|this|the other one|home|the (?:next|previous) (?:page|tab|step))$", new)):
                 return False
+            if self.alone and self.going and onejob.opens_for_it(new, self.going.text, began - self.going.ended):
+                return False
             if addressed.wake_target(addressed.plain(self.active)) or recall.asked(self.active):
                 return False                    # a request on its way to an agent needs neither his hands nor his screen: this one is done behind it, and only his "stop" ends that
             # If an earlier audio request blocked a side command, leave it in order.
@@ -3856,7 +3858,7 @@ class Session:
             on = self.going
             live = getattr(self.terppilot, "live_task", None)
             pace = live.directions(" ".join(words.clean(text))) if live else ()             # "play faster, and without cheating" says how, and is no more of the job; None: both ways at once
-            more = on and not (pace is None or pace or self.pending or self.terppilot.halted or addressed.candidate(self, text) or reflex.shaped(reflex.gist(text))) and onejob.goes_on(text, f"{getattr(on, 'before', '') or self.older(on.text)} {on.text} {on.added}".strip(), self.onset - on.ended)
+            more = on and not (pace is None or pace or self.pending or self.terppilot.halted or addressed.candidate(self, text) or reflex.shaped(reflex.gist(text)) and not onejob.opens_for_it(text, on.text, self.onset - on.ended)) and onejob.goes_on(text, f"{getattr(on, 'before', '') or self.older(on.text)} {on.text} {on.added}".strip(), self.onset - on.ended)
             if not more and self.steer(text, self.onset, confirmed=True):
                 return head and head.over(None)
             on = self.going

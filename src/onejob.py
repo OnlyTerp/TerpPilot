@@ -283,6 +283,11 @@ def goes_on(said, goal, gap):
     return about and several(goal) and (bool(THEN.match(said)) or (words.has_order(said) or parts(said)) and not FRESH.match(said))          # "drop the software slide": he says no "actually", and it is still about these slides
 
 
+def opens_for_it(said, goal, gap):
+    """ "Can you make the build script merge base with the environment file?", a breath, "open billing svc in VS Code": that is where the job is, and no other wish that ends it."""
+    return bool(gap < STILL and len(str(goal).split()) >= 8 and words.has_order(goal) and re.match(r"(?i)\W*(?:(?:okay|ok|so|please|now|and)\W+)*(?:open|launch|go to|bring up|pull up)\b(?! (?:youtube|spotify|discord|twitch|netflix)\b)", said) and several(f"{goal.rstrip(' .')}. {said}"))
+
+
 def only_a_part(said, goal):
     """ "Wait, it is period 1. Change that row instead", "forget the second take, only the first one": said about a job of several parts, that takes back a piece of it and not the job."""
     return several(goal) and same_things(said, goal) and belongs(said, goal, "", 0) and words.called_off(re.sub(r"(?i)\binstead\b", "", said)) is None
