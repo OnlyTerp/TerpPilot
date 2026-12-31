@@ -29,7 +29,7 @@ NONE = re.compile(r"\b(?:nothing|none|no (?!le\u00edd)\w+|alone|not (?:yet|now)|
 # From here on they are the words of somebody else, or words that are to be written
 TOLD = re.compile(r"\b(?:say(?:s|ing)?|said|write(?! (?:\w+ ){0,3}down)|writes|writing|wrote|written|type|dictate|reply|replies|answer|tell(?:s|ing)?|told|ask(?:s|ed|ing)?|draft|text|message|call(?:s|ed)|call (?:it|him|her|them)|titled|named|mean(?:s|t)?|"
                   r"search(?:ing)?(?: for)?|look(?:ing)? for|google|translate|(?<!not )reads?|explain|summari[sz]e|remind me|subject|about|wants|"
-                  r"sag(?:t|te|en)?|schreib(?!\w* (?:\w+ ){0,3}mit\b)\w*|geschrieben|antwort\w*|erz\u00e4hl\w*|frag\w*|hei\u00df(?:t|en)|bedeutet|steht|such\w*|\u00fcbersetz\w*|lies|liest|erkl\u00e4r\w*|erinner\w*|betreff|"
+                  r"sag(?:t|te|en)?|schreib(?!\w* (?:\w+ ){0,3}mit\b)\w*|geschrieben|antwort\w*|erz\u00e4hl\w*|frag\w*|hei(?:\u00df|ss)(?:t|en)|bedeutet|steht|such\w*|\u00fcbersetz\w*|lies|liest|erkl\u00e4r\w*|erinner\w*|betreff|"
                   r"di(?:ce|cen|jo|le|les)?|escrib\w*|escrito|respond\w*|contest\w*|pregunt\w*|llamado|significa|busca\w*|traduc\w*|lee|(?<!sin )leer|explic\w*|recu\u00e9rda\w*|asunto|sobre|quiere)\b")
 # "Reply that it is fine and archive it": his own again, once a new order about the thing in front begins. Not in "tell her to check it and delete it"
 AGAIN = re.compile(r"\b(?:and then|and|then|und dann|und|dann|y luego|y|luego)\s+(?=(?:please |bitte |por favor )?(?:\w+ (?:it|this|that|them|these|those|the (?:mail|email|message|scene|game|project)|es|sie|das|die mail|das spiel|die szene|lo|la|el juego|el correo)\b|\w+(?:l[oa]s?)\b))")
@@ -44,7 +44,7 @@ THINGS = (r"\b(?:files?|folders?|director\w+|tabs?|windows?|notes?|songs?|music|
 GAME = r"\b(?:games?|projects?|scenes?|levels?|godot|script|spiel\w*|projekt\w*|szene\w*|juegos?|proyectos?|escenas?|nivel(?:es)?)\b"
 THEM = r"(?:it|this|that|them|these|those|all|everything|das|die|den|dies\w*|es|sie|alle\w*|alles|esto|eso|est[ae]\w*|es[ae]|todo\w*)"
 KINDS = dict(
-    delete=(rf"(?:delet(?:e|ing)|trash|bin|toss|junk|erase|scrap|ditch|remove|throw (?:out|away)|get rid of|clear(?: out)?|clean (?:out|up)|wipe|l\u00f6sch\w*|entfern\w*|schmei\u00df\w*|wirf|werf\w*|borr\w+|bórr\w+|elimin\w+|elim\u00edn\w+|tira\w*|quita\w*){NAMES}\b",
+    delete=(rf"(?:delet(?:e|ing)|trash|bin|toss|junk|erase|scrap|ditch|remove|throw (?:out|away)|get rid of|clear(?: out)?|clean (?:out|up)|wipe|l\u00f6sch\w*|entfern\w*|schmei(?:\u00df|ss)\w*|wirf|werf\w*|borr\w+|bórr\w+|elimin\w+|elim\u00edn\w+|tira\w*|quita\w*){NAMES}\b",
             r"\b(?:(?:in|to|into) the (?:trash|bin)|l\u00f6schen|wegwerfen|entfernen|in den (?:papierkorb|m\u00fcll)|(?:a|en) la (?:papelera|basura)|(?:can|should) (?:be )?(?:go|deleted|trashed|binned)|k\u00f6nnen? weg|kann weg|weg damit|want (?:it|them|this|these) gone)\b", MAILS),
     archive=(rf"(?:archiv(?:e|ing)|file (?:it|this|that|them) away|archivier\w*|archiv[ae]\w*|arch\u00edv\w+|put {THEM} away){NAMES}\b",
              r"\b(?:(?:in|to|into) (?:the |my )?archive|archivieren|(?:ins|in das) archiv|(?:al|en el) archivo|(?:can|should) be archived)\b", MAILS + r"|\b(?:al|en el) archivo\b"),
@@ -64,7 +64,7 @@ KEYS = (r"(?:\b(?:keys?|keyboard|controls|bindings?|left mouse button|right mous
 KINDS["key"] = (rf"{CHANGE}\b.*{KEYS}", rf"(?:\b(?:should be|to jump with|soll auf|sollte auf|debe estar en)\b.*{KEYS}|^\w+ (?:with|con|mit) .*{KEYS}|^\w+ (?:with|on|mit|auf|con|en) (?:the |die |la )?\w$|{KEYS}.*\b(?:legen|setzen|\u00e4ndern|belegen|hinzuf\u00fcgen)\b)", r"\w")
 KINDS["record"] = (r"(?:take|start|make|keep|write|get|begin)\b(?! (?:the )?(?:minutes|volume|timer|a note\b(?! of)))(?! a note\b(?! of))[^,]*\b(?:notes?|transcri\w+)\b|(?:take|keep|write) minutes\b|write (?:it|this|that|the|what)\b.*\bdown\b|record\w*|transcribe\w*|note down|(?:resume|continue|go on|carry on|start again|weiter|mach\w* weiter|sigue|contin\u00faa|reanuda)\b.*\b(?:not[ae]|noti|record|writing)\w*|(?:mach|nimm|schreib|f\u00fchr|starte?)\w*\b.*\b(?:notizen|protokoll|mit|auf)\b|protokollier\w*|notier\w*|(?:toma|haz|hacer|tomar|empieza)\w*\b.*\b(?:notas?|apuntes)\b|graba\w*|transcrib\w*|anota\w*",
                    r"\b(?:mitschreiben|protokollieren|notizen machen|aufnehmen|want notes)\b", r"\w")
-KINDS["loop"] = (r"(?:stop|cancel|abort|end|kill|halt|call off|undo|(?:take|put|bring|go)\b.*\bback|revert|roll back|drop|restore|stopp\w*|brich|h\u00f6r|beend\w*|mach\w*|nimm|setz\w*|cancel\w*|para|deten\w*|det\u00e9n\w*|deshaz\w*|vuelve|quita\w*|termina)\b",
+KINDS["loop"] = (r"(?:stop|cancel|abort|end|kill|halt|call off|undo|(?:take|put|bring|go)\b.*\bback|revert|roll back|drop|restore|stopp\w*|brich|h\u00f6r|beend\w*|(?:mach|nimm|setz|geh)\w*\b.*\b(?:zur\u00fcck|r\u00fcckg\u00e4ngig)|cancel\w*|para|deten\w*|det\u00e9n\w*|deshaz\w*|vuelve|quita\w*|termina)\b",
                  r"\b(?:zur\u00fcck|abbrechen|r\u00fcckg\u00e4ngig|atr\u00e1s)\b", r"\w")
 KINDS["accept"] = (r"(?:accept|keep|take|approve|apply|use|\u00fcbern\w+|akzeptier\w*|behalt\w*|nimm|acept\w*|ac\u00e9pt\w*|aprueba\w*|aplica\w*|qu\u00e9dat\w*)\b", r"\b(?:\u00fcbernehmen|akzeptieren|annehmen|behalten)\b", r"\w")
 KINDS = {k: (re.compile(begins), re.compile(holds), re.compile(own)) for k, (begins, holds, own) in KINDS.items()}
@@ -126,6 +126,7 @@ DOES = re.compile(r"(?:please |then |bitte |dann |luego )?(?:put|set|add|fix|mak
 BARE = re.compile(rf"\W*(?:(?:{THEM}|please|now|again|up|out|bitte|jetzt|mal|nochmal|wieder|por favor|ahora|de nuevo|aus|ein|ab|for me|here|hier|aqu\u00ed|both|two|one|last|first|ones?|the|der|two|beide|now both)\b\W*)*")
 ABOUT = dict(delete=MAILS, export=r"\b(?:games?|projects?|it|exe|builds?|versions?|web|windows|linux|mac\w*|spiel|juego|proyecto|projekt|versi\u00f3n)\b",
              **{"import": r"\b(?:from my|downloads?|desktop|folders?|zip|models?|assets?|into the (?:game|project)|ordner|modell\w*|ins (?:projekt|spiel)|aus (?:den )?downloads|carpetas?|modelos?|al (?:juego|proyecto)|en el proyecto|descargas)\b"},
+             loop=r"\b(?:work\w*|chang\w*|edits?|agents?|codex|claude|cod(?:e|ing)|build\w*|repair\w*|fix\w*|projects?|job|site|page|app|game|preview|server|version|arbeit\w*|\u00e4nderung\w*|reparatur|projekt\w*|seite|spiel|trabajo|cambios?|proyecto|juego|p\u00e1gina|c\u00f3digo|obra)\b",
              run=GAME + r"|\b(?:main|jump|door|if|whether|ob|si|laufen|suena|error|bug|crash\w*|player|enemy|coin)\b", accept=r"\b(?:changes?|edits?|suggestions?|proposals?|diff|\u00e4nderung\w*|vorschl\w+|cambios?|sugerencias?|propuesta)\b",
              record=r"\b(?:notes?|minutes|call|meeting|conversation|talk|down|mit|notizen|protokoll|gespr\u00e4ch|anruf|was|what|notas?|apuntes|llamada|reuni\u00f3n|lo que)\b", unread=MAILS + r"|\b(?:unread|not read|ungelesen\w*|nicht gelesen|no le\u00edd\w+|sin leer)\b", save=GAME + r"|\b(?:work|everything|all|alles|todo)\b")
 ABOUT = {k: re.compile(v) for k, v in ABOUT.items()}

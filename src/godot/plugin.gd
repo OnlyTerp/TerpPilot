@@ -247,10 +247,10 @@ func do_look(_a: Dictionary) -> Dictionary:
 		if p.name.begins_with("input/") and not p.name.begins_with("input/ui_") and not p.name.begins_with("input/spatial_editor"):
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
-				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
+				actions[p.name.substr(6)] = set_to.get("events", []).map(_event_name)
 	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
-		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
+		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, key_location = ClassDB.class_has_method("InputEventKey", "set_location"), truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
 
 func do_kinds(_a: Dictionary) -> Dictionary:
@@ -1438,19 +1438,34 @@ func _store_input(place: String, value: Variant) -> void:
 	_saved_settings = ProjectSettings.save() == OK
 
 
+func _location(e: InputEvent) -> int:
+	return int(e.get("location")) if e is InputEventKey and "location" in e else 0
+
+
+func _event_name(e: InputEvent) -> String:
+	var side := _location(e)
+	return ("Left " if side == 1 else "Right " if side == 2 else "") + e.as_text()
+
+
 func do_action(a: Dictionary) -> Dictionary:
 	var place: String = "input/" + a.name
 	var was = ProjectSettings.get_setting(place) if ProjectSettings.has_setting(place) else null
+	var events := _events(a.events)
+	var off := _events(a.get("off", []))
+	if events.size() != a.events.size() or off.size() != a.get("off", []).size():
+		return {wrong = "Godot did not recognize that key"}
 	if a.get("back", false):
-		ProjectSettings.set_setting(place, null if a.events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = _events(a.events)})
+		ProjectSettings.set_setting(place, null if events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = events})
 		return {saved = ProjectSettings.save() == OK}
 	var now: Array = was.events.duplicate() if was and not a.get("only", false) else []
-	for e in _events(a.get("off", [])):
-		now = now.filter(func(x): return not x.is_match(e))
-	var events := _events(a.events)
-	if events.size() != a.events.size():
-		return {wrong = "Godot did not recognize that key"}
+	for e in off:
+		var count := now.size()
+		now = now.filter(func(x): return not x.is_match(e) or (_location(e) != 0 and _location(x) != _location(e)))
+		if _location(e) != 0 and now.size() == count:
+			return {wrong = "That side of the keyboard isn't bound separately."}
 	for e in events:
+		if _location(e) != 0 and now.any(func(x): return _location(x) == 0 and x.is_match(e)):
+			return {wrong = "Both sides are already bound. Say whether to replace the existing binding."}
 		if not now.any(func(x): return x.is_match(e)):
 			now.append(e)
 	var u := get_undo_redo()
@@ -1464,14 +1479,14 @@ func do_action(a: Dictionary) -> Dictionary:
 	if not _saved_settings or _plain(actual) != _plain(now):
 		u.get_history_undo_redo(u.get_object_history_id(ProjectSettings)).undo()
 		return {wrong = "Godot could not save that input mapping"}
-	return _with(_after(ProjectSettings), {had = was != null, before = _plain(was.events) if was else [], now = actual.map(func(e): return e.as_text()), saved = true})
+	return _with(_after(ProjectSettings), {had = was != null, before = _plain(was.events) if was else [], now = actual.map(_event_name), saved = true})
 
 
 func _plain(events: Array) -> Array:
 	var out := []
 	for e in events:
 		if e is InputEventKey:
-			out.append({key = OS.get_keycode_string(e.physical_keycode if e.physical_keycode else e.keycode), logical = e.physical_keycode == 0, shift = e.shift_pressed, ctrl = e.ctrl_pressed, alt = e.alt_pressed})
+			out.append({key = OS.get_keycode_string(e.physical_keycode if e.physical_keycode else e.keycode), logical = e.physical_keycode == 0, location = _location(e), shift = e.shift_pressed, ctrl = e.ctrl_pressed, alt = e.alt_pressed})
 		elif e is InputEventMouseButton:
 			out.append({mouse = e.button_index})
 		elif e is InputEventJoypadButton:
@@ -1494,6 +1509,11 @@ func _events(list: Array) -> Array:
 				e.keycode = code
 			else:
 				e.physical_keycode = code
+			if d.get("location", 0) != 0:
+				# JSON numbers are floats; Array.has compares types too.
+				if not "location" in e or (d.location != 1 and d.location != 2):
+					return []
+				e.set("location", int(d.location))
 			e.shift_pressed = d.get("shift", false)
 			e.ctrl_pressed = d.get("ctrl", false)
 			e.alt_pressed = d.get("alt", false)

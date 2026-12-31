@@ -129,6 +129,30 @@ def held(events):
     return [re.sub(r"\s*(?:-|\()?\s*Physical\)?|\s*\(All Devices\)|\s*- All Devices", "", x).strip() or x for x in events]
 
 
+def modifier_side(order, action=None):
+    """Only a side attached to the modifier, not an action name, direction or time."""
+    if not order or not re.search(r"(?i)shift|ctrl|control|alt", order):
+        return None
+    spoken = f" {flat(order)} "
+    target = f" {flat(action)} " if action else ""
+    rest = spoken.replace(target, " ") if target else spoken
+    modifier = r"(?:shift|ctrl|control|alt)"
+    rest = re.sub(rf"\b(left|right|l|r) *(?={modifier}\b)", lambda m: "left " if m[1][0] == "l" else "right ", rest)
+    before = re.search(rf"\b(left|right)(?: hand| side)? {modifier}\b", rest)
+    after = re.search(rf"\b{modifier}(?: key)?(?: the one)?(?: found| located| over)? on (?:the |my )?(left|right)\b", rest)
+    if not (before or after):
+        return None
+    keys = re.findall(rf"\b{modifier}\b", rest)
+    if (len(keys) != 1 or before and after and before[1] != after[1]
+            or re.search(r"\b(?:both|either|or|not|never|don t|arrow|mouse|stick|trigger|bumper|(?:left|right) and (?:left|right))\b", rest)):
+        if not action:
+            return None
+        raise Trouble("Name one left or right modifier key at a time")
+    if target not in spoken:
+        raise pc.Unmatched("The action does not match the one you named")
+    return (before or after)[1].title(), say.KEYS[keys[0]]
+
+
 # ---- which editor, which project -------------------------------------------------
 @functools.lru_cache(32)
 def started(pid, since):
@@ -759,6 +783,13 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
                     nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
+                if look.get("key_location") and modifier_side(order):
+                    out.append("This helper distinguishes left and right Shift, Ctrl and Alt. Give the plain key name. "
+                               "It applies the side from his order and checks the result. Report only the side he asked for.")
+                    mentioned = f" {flat(order)} "
+                    bindings = {a: keys for a, keys in look["actions"].items() if f" {flat(a)} " in mentioned}
+                    if bindings:
+                        out.append("Current bindings (data, [] means unbound): " + json.dumps(bindings))
             except Trouble:
                 return self.FREE
         elif not self.offered(e).exists():
@@ -2410,7 +2441,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         look = self.look(e)
         actions = look["actions"]
         name = str(s.get("name") or "")
-        if not s.get("keys") and not s.get("new"):
+        if not (s.get("keys") or s.get("new") or s.get("off")):
             if not name:
                 return "Your keys: " + "; ".join(f"{flat(a)} on {listed(held(x)) if x else 'nothing'}" for a, x in list(actions.items())[:14]) + "." if actions else "This project has no actions of its own yet. Say add a jump button on space."
             a = self.action(name, actions)
@@ -2427,6 +2458,28 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not a:
             raise Trouble("I need a name for the action")
         events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
+        order = self.direct_order()
+        if s.get("off") and not events:
+            request = say.steps(order) if order else None
+            if (not off or a not in actions or s.get("only") or not request or len(request) != 1
+                    or request[0].get("off") != off or request[0].get("keys")
+                    or self.action(request[0]["name"], actions) != a):
+                raise Trouble("Name an existing action and the key to take off it")
+        sided = modifier_side(order, a)
+        if sided:
+            if len(events) + len(off) != 1:
+                raise Trouble("Name one left or right modifier key at a time")
+            side, key = sided
+            keys = events or off
+            event = keys[0]
+            if not look.get("key_location"):
+                raise Trouble("This Godot helper cannot distinguish the left and right keys")
+            label = flat(event.get("key", "")).removeprefix(side.lower() + " ")
+            if say.KEYS.get(label) != key or any(event.get(k) for k in ("shift", "ctrl", "alt")):
+                raise Trouble(f"The requested key is {side} {key}")
+            keys[0] = dict(event, key=key, location=1 if side == "Left" else 2)
+        elif any(k.get("location") for k in itertools.chain(events, off)):
+            raise Trouble("Say which side of the keyboard to use")
         d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")))
         if not d["saved"]:
             raise Trouble("Godot could not write the project settings")
@@ -2442,6 +2495,19 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         else:
             undo.note(self.host, "other", f"the keys of {flat(a)}", back)
         now = held(d["now"])
+        if sided:
+            expected = set() if s.get("only") else set(held(actions.get(a, [])))
+            if events:
+                expected.add(f"{side} {key}")
+            else:
+                expected.discard(f"{side} {key}")
+            if key in now or set(now) != expected:
+                raise Trouble(f"Godot did not confirm {side} {key} for {flat(a)}")
+        if off and not events:
+            if now == held(actions[a]):
+                raise Trouble("Godot did not remove that binding")
+            if not now:
+                return f"{flat(a).capitalize()} is on no key now."
         taken = [flat(x) for x, y in actions.items() if x != a and set(held(y)) & set(now)]
         return (f"{flat(a).capitalize()} is on {listed(now)}" if now else f"Added the action {a}, without a key yet") + (" now" if d["had"] else "") + "." + ("" if d["had"] else f' It is new, so a script has to ask for it: Input.is_action_just_pressed("{a}").') + (f" {listed(taken).capitalize()} uses the same key." if taken else "")
 
