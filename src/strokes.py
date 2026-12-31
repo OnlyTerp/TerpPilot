@@ -43,7 +43,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
-from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
+from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, read_as, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
 
@@ -1249,7 +1249,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         return window.leaving() if getattr(window, "fox", False) else lambda: False
 
     def find(self, window, v, drawn=False):
-        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one. drawn: words that the program painted will do, as every file in Godot's list."""
+        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one. drawn: a scene in Godot's list will do, which only stands there as painted words."""
         if isinstance(v, (list, tuple)) and len(v) == 2:
             r = w.RECT()
             c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window.at["window_id"]), 9, c.byref(r), 16)        # without its invisible border
@@ -1277,7 +1277,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     raise Trouble("the window changed while I was looking at it")
                 spot = window.point(row)
             return spot, row
-        if drawn and row.get("seen") and row["role"] != "Icon":
+        if drawn and row.get("seen") and window.app.casefold().startswith("godot") and re.fullmatch(r"(?i)[^\\/:]+\.t?scn", (row.get("label") or "").strip()):        # what any other painted name opens, nobody knows
             x0, y0, x1, y1 = row["at"]
             return ((x0 + x1) / 2, (y0 + y1) / 2), row
         f = row.get("frame")
@@ -2384,7 +2384,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """A double click in a list of files opens one, and a program then runs: that is asked about, as when it is opened by its name. A folder window can hide the ending, so the file itself counts there."""
         if hasattr(window, "tap"):
             return None                         # a page cannot start one
-        names = [r["label"] for r in rows if r["role"] in ("ListItem", "DataItem", "Text") and r.get("label")]
+        names = [x for r in rows if (r["role"] in ("ListItem", "DataItem", "Text") or r.get("seen")) and r.get("label") for x in dict.fromkeys((r["label"], read_as(r) if r.get("seen") else r["label"]))]          # what is painted can pass for a button
         if kind(window.at["window_id"]) not in ("CabinetWClass", "Progman", "WorkerW"):
             return next((f"Run {x}" for x in names if os.path.splitext(x)[1] and system.starts(x)), None)
         for name in names[-1:]:                 # the whole entry, not one of its columns
