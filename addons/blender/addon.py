@@ -137,10 +137,14 @@ class Addon:
         slot = folder / str(int(at['pid']))
         if not slot.is_dir():
             raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
+        hwnd = int(at['window_id'])
+        until, desktop = time.monotonic() + 1, getattr(self.host, 'desktop', None)
+        while desktop and desktop.front != hwnd and time.monotonic() < until and not self.halt.wait(.02):
+            pass                                # after a yes by key the bar is still on its way out of the front
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
-        request = dict(id=tag, hwnd=int(at['window_id']), until=expiry, command=command)
+        request = dict(id=tag, hwnd=hwnd, until=expiry, command=command)
         try:
             # Atomic handoff on Windows. Blender claims by renaming the whole file, never by reading a partial write.
             out.write_text(json.dumps(request), encoding='utf-8')

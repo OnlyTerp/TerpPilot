@@ -1,6 +1,6 @@
 """The owner's round (lab/realround.py) from start to end on a disposable Windows guest: refusals, a whole round, wrong results, stops, crashes, pictures.
 
-    python lab/aside.py lab/realround_guest.py [refuse] [round] [wrong] [stops 20 SEED] [idle] [shots FOLDER]
+    python lab/aside.py lab/realround_guest.py [refuse] [round] [wrong] [stops 20 SEED] [idle] [shots FOLDER] [slides] [slidestops 10 SEED]
 
 It uses the guest as a PC that somebody works at, with files of his in the usual folders, so it cannot run in the profile that testfence gives a test, and check.py does not
 start it. The programs are stand-ins (realround_stand.py), but OBS is the real one, and what TerpPilot does in Excel, Word and OBS is done by TerpPilot's own office.py and obs.py.
@@ -69,7 +69,7 @@ class Pc:
         shutil.rmtree(self.home, ignore_errors=True); (self.home / "data").mkdir(parents=True)
         (self.home / "VERSION").write_text("0.5.5\n"); (self.home / "data/setup.toml").write_text('[servers.roblox]\ncommand = "cmd.exe"\n')
         (self.home / "data/obs.key").write_text(json.dumps(dict(port=4466, password="only-a-test"))); (self.home / "data/games.txt").write_text("mygame.exe\n")
-        (self.home / "luau.exe").write_text("x")
+        (self.home / "luau.exe").write_text("x"); (self.home / "src").mkdir(); (self.home / "src/drafting.py").write_text("")
         self.mail = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gmail); threading.Thread(target=self.mail.serve_forever, daemon=True).start()
         self.env = dict(os.environ, REALROUND_MAIL=f"http://127.0.0.1:{self.mail.server_port}/", REALROUND_KEY=self.key, TERPPILOT_LUAU=str(self.home / "luau.exe"), TERPPILOT_PORT="47999", PYTHONIOENCODING="utf-8")
         self.env.pop("TERPPILOT_DATA", None)
@@ -83,6 +83,8 @@ class Pc:
         self.window(self.notes.pid); rr.u.ShowWindow(rr.w.HWND(self.window(self.away.pid)), 6)
         rr.front(self.window(self.notes.pid)); time.sleep(.5)
         self.obs_tree = self.tree(MARKED)
+        rr.DRAFTS.mkdir(exist_ok=True); self.his[rr.DRAFTS / "Slides 2026-12-01 101010.pptx"] = "his"; (rr.DRAFTS / "Slides 2026-12-01 101010.pptx").write_text("his")
+        os.utime(rr.DRAFTS / "Slides 2026-12-01 101010.pptx", (1, 1)); time.sleep(3)          # older than anything the round makes
 
     def window(self, pid, most=10):
         end = time.monotonic() + most
@@ -179,10 +181,11 @@ class Card:
         if rr.JOURNAL.exists(): bad.append("the list is still there")
         bad += [f"left: {x}" for x in TEMP.glob(rr.NAME + "*")] + [f"left: {x}" for d in (pc.docs / "ROBLOX/AutoSaves", Path(os.environ["APPDATA"], "Microsoft/Windows/Recent")) for x in d.glob(f"*{rr.NAME}*")]
         run = rr.procs()
-        bad += [f"runs: {x}" for x in ("obs64.exe", "robloxstudiobeta.exe", "excel.exe", "winword.exe", "electron.exe") if run.get(x)]
+        bad += [f"runs: {x}" for x in ("obs64.exe", "robloxstudiobeta.exe", "excel.exe", "winword.exe", "powerpnt.exe", "electron.exe") if run.get(x)]
         bad += [f"window: {t}" for _, _, t in rr.native.titles() if rr.NAME in t or "Compose Mail" in t]
         bad += [f"changed: {f}" for f, text in pc.his.items() if not f.is_file() or f.read_text() != text]
         if pc.tree(MARKED) != pc.obs_tree: bad.append("his OBS settings changed")
+        bad += [f"left: {x}" for x in rr.DRAFTS.glob("*") if x not in pc.his]
         now = {h: (pid, place) for h, pid, place in rr.windows()["all"]}
         bad += [f"moved: {rr.native.title(h)}" for h, pid, place in self.places["all"] if h in now and pid in (pc.notes.pid, pc.away.pid) and now[h] != (pid, place)]
         bad += ["his window is gone"] * any(p.poll() is not None for p in (pc.notes, pc.away))
@@ -229,7 +232,7 @@ def refuse(pc):
     for name, start, says in (("OBS", lambda: subprocess.Popen([str(exe("obs64.exe"))]), "OBS is open."), ("another streaming program", lambda: subprocess.Popen([str(exe("Streamlabs OBS.exe"))]), "A streaming program is open."),
                               ("his live place", lambda: subprocess.Popen([str(studio)]), "Roblox Studio is open."), ("Roblox", lambda: subprocess.Popen([str(exe("RobloxPlayerBeta.exe"))]), "A game is open."),
                               ("a game", lambda: subprocess.Popen([str(pc.home / "mygame.exe")]), "A game is open."), ("sharing his screen", lambda: subprocess.Popen([str(stand.renamed("Zoom.exe")), "-B", str(STAND), "share"]), "Others can see your screen."),
-                              ("Excel", lambda: book("Excel.Application"), "Excel is open."), ("Word", lambda: book("Word.Application"), "Word is open.")):
+                              ("Excel", lambda: book("Excel.Application"), "Excel is open."), ("Word", lambda: book("Word.Application"), "Word is open."), ("PowerPoint", lambda: subprocess.Popen([str(exe("POWERPNT.EXE"))]), "PowerPoint is open.")):
         his = start(); time.sleep(1.5)
         card = Card(pc)
         s = card.until("refuse", "ready", most=20); bad = [] if s["screen"] == "refuse" and s["say"] == says else [s]
@@ -329,6 +332,58 @@ def stops(pc, many, seed):
         check(f"{i + 1:2} {way} after {wait:4.1f} s, at {at}", bad, f"clean after {time.monotonic() - began:.1f} s")
 
 
+def drafted(wrong=""):
+    """What TerpPilot does for that sentence: a file in its folder, looked at out of sight, then opened in PowerPoint."""
+    import pythoncom, win32com.client.dynamic as late
+    file = rr.DRAFTS / f"Slides {time.strftime('%Y-%m-%d %H%M%S')}.pptx"
+    shutil.copyfile(Path(LAB, "realround_slides.pptx"), file)
+    if wrong == "number":
+        import zipfile
+        with zipfile.ZipFile(Path(LAB, "realround_slides.pptx")) as a, zipfile.ZipFile(file, "w") as b:
+            for n in a.namelist(): b.writestr(n, a.read(n).replace(b"9,300", b"9,900"))
+    if wrong == "broken": file.write_bytes(b"no presentation")
+    prog = late.Dispatch(pythoncom.GetActiveObject("PowerPoint.Application").QueryInterface(pythoncom.IID_IDispatch))
+    if wrong != "broken":
+        hidden = prog.Presentations.Open(str(file), True, False, False); time.sleep(1); hidden.Close()
+        prog.Presentations.Open(str(file)); return prog
+    def ask():
+        pythoncom.CoInitialize()
+        with contextlib.suppress(Exception): late.Dispatch(pythoncom.GetActiveObject("PowerPoint.Application").QueryInterface(pythoncom.IID_IDispatch)).Presentations.Open(str(file))
+    threading.Thread(target=ask, daemon=True).start()
+
+
+def slides(pc):
+    """The short round: good slides, slides with a wrong number, a file that PowerPoint wants to repair, a TerpPilot without drafts, and something of his in the same PowerPoint."""
+    for how, says, why in (("", "1 of 1 worked", None), ("number", "0 of 1 worked", "a number is missing"), ("broken", "0 of 1 worked", "PowerPoint asked something, as about a repair")):
+        card = Card(pc, "--slides"); s = card.until("ready", most=20); bad = [] if s["say"] == "One short thing to say." and "Seven" in s["note"] else [s]
+        card.press("go"); began = time.monotonic(); card.until("step", n=1); drafted(how)
+        if not how: card.until("ask", most=20); card.press("yes")
+        s = card.until("done", most=40); out = card.result(); bad += [] if s["say"] == says and out["steps"][0].get("why") == why else [s, out]
+        card.press("close"); card.out(); check(f"slides {how or 'good'}", bad + card.settled(), f"{time.monotonic() - began:.0f} s, {out['steps']}")
+    hangs = pc.stand.HOME / "hangs"; hangs.write_text(""); card = Card(pc, "--slides"); card.until("ready", most=20); card.press("go"); card.until("prep", most=20); time.sleep(3); began = time.monotonic(); card.press("stop"); seen = card.state()["screen"]
+    card.p.wait(60); card.terp.close(); hangs.unlink(); check("slides: PowerPoint never starts, and he stops", ([] if seen == "clean" else [seen]) + card.settled(), f"clean after {time.monotonic() - began:.0f} s")
+    (pc.home / "src/drafting.py").unlink()
+    card = Card(pc, "--slides"); s = card.until("ready", "refuse", most=20); check("slides: a TerpPilot without drafts", [] if s["say"] == "There is nothing to try yet." else [s]); card.press("stop"); card.out(); (pc.home / "src/drafting.py").write_text("")
+    card = Card(pc, "--slides"); card.until("ready", most=20); card.press("go"); card.until("step", n=1); prog = drafted(); mine = pc.home / "his talk.pptx"; shutil.copyfile(Path(LAB, "realround_slides.pptx"), mine); prog.Presentations.Open(str(mine))
+    card.press("stop"); card.until("done", most=40); card.press("close"); card.out(); time.sleep(2)
+    left = [str(prog.Presentations.Item(i).FullName) for i in range(1, prog.Presentations.Count + 1)]; prog = None
+    bad = [] if left == [str(mine)] else [left]; [rr.psutil.Process(p).kill() for p in rr.procs().get("powerpnt.exe", ())]; check("slides: his own talk in the same PowerPoint stays open", bad + card.settled())
+
+
+def slidestops(pc, many, seed):
+    dice = random.Random(seed)
+    for i in range(many):
+        way, wait, card = ("stop", "kill the check", "kill the card")[i % 3], dice.uniform(0, 6), Card(pc, "--slides"); card.until("ready", most=20); card.press("go"); end, done = time.monotonic() + wait, False
+        while time.monotonic() < end:
+            if not done and card.state()["screen"] == "step": done = True; drafted()
+            time.sleep(.05)
+        at, began = card.state()["screen"], time.monotonic()
+        if way == "stop": card.press("stop"); card.until("done", most=40); card.press("close")
+        elif way == "kill the check": card.p.kill()
+        else: [x.kill() for x in rr.psutil.Process(card.p.pid).children() if x.name() == "electron.exe"]
+        card.out(90); check(f"slides {i + 1:2} {way} after {wait:4.1f} s, at {at}", card.settled(), f"clean after {time.monotonic() - began:.1f} s")
+
+
 def shots(pc, folder):
     """The card as it is, light and dark."""
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
@@ -357,12 +412,12 @@ if __name__ == "__main__":
     rest = sys.argv[1:] or ["refuse", "round", "wrong", "stops", "20", "1"]
     pc = Pc()
     try:
-        for part in (refuse, whole, wrong, stops, idle, shots):
+        for part in (refuse, whole, wrong, slides, slidestops, stops, idle, shots):
             name = "round" if part is whole else part.__name__
             if name in rest:
                 more = rest[rest.index(name) + 1:]
                 try:
-                    part(pc, *([int(more[0]), int(more[1])] if part is stops else more[:1] if part is shots else []))
+                    part(pc, *([int(more[0]), int(more[1])] if part in (stops, slidestops) else more[:1] if part is shots else []))
                 except Exception as e:          # also a red run leaves nothing open
                     Card.last.p.kill(); check(name, [repr(e)[:900], *Card.last.lines, *Card.last.settled()])
     finally:

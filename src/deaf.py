@@ -8,6 +8,7 @@ Two ways reach them, and which one is chosen before the first press, from the ki
 A key that may have worked is never sent a second time from here. Whether anything came of it is looked up in the window, and data/deaf.json keeps which way was seen to work for
 that program and which one was not, so that the next request goes the right way at once.
 """
+import contextlib
 import ctypes as c
 import json
 import mmap
@@ -715,7 +716,8 @@ def front(me, window, tool, args, verify=None):
         else:
             raise ValueError("that action has no confirmed foreground delivery")
         if own and tool != "fill":
-            looks.append(popup.settle(hwnd, looks[0], .5, hand.pause))
+            with contextlib.suppress(Trouble):  # Enter closed it, as Godot's Command Palette does: the press went out, and there is no more to see here
+                looks.append(popup.settle(hwnd, looks[0], .5, hand.pause))
     before = set(knobs.tops(owner(hwnd))) if itself(hwnd) else None
     result = lend(me, window, "mouse" if press or tool == "scroll" else "keys", act, keys=not press)
     if progress is not None:
