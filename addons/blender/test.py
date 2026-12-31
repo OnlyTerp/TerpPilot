@@ -95,6 +95,34 @@ with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA
         assert e.untouched, e
     else:
         raise AssertionError("it has no helper to do that with")
+
+
+def after_typing():
+    """The desktop remembers Blender even while the bar still owns the keyboard."""
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+        slot = Path(tmp) / "TerpPilot" / "Blender" / str(window.at["pid"])
+        slot.mkdir(parents=True)
+        pending = slot / "request"
+        desktop = SimpleNamespace(front=window.at["window_id"], actual=None)
+        desktop.look = lambda: desktop.actual
+        sent = []
+
+        def respond(seconds):
+            if pending.exists():
+                request = json.loads(pending.read_text("utf-8"))
+                pending.unlink()
+                sent.append((desktop.actual, request["command"]))
+                (slot / (request["id"] + ".reply")).write_text('{"say":"done"}', "utf-8")
+            desktop.actual = desktop.front
+            return False
+
+        command = dict(action="add", shape="cone")
+        with patch.object(host, "desktop", desktop, create=True), patch.object(addon.real.halt, "wait", respond):
+            addon.real.exchange(window.at, command)
+        assert sent == [(window.at["window_id"], command)], "sent the edit while the bar still had focus"
+
+
+after_typing()
 addon.real.exchange = exchange
 
 
