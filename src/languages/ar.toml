@@ -815,6 +815,7 @@ blank = "فراغ"
 "I could not see whether the step before that worked" = "لم أستطع أن أرى هل نجحت الخطوة السابقة"
 
 [ar.cards]
+"Play {} on W in {}" = "تشغيل {} بمفتاح W في {}"
 "Discard unsaved changes and restore the version on disk" = "تجاهل التغييرات غير المحفوظة واستعادة النسخة الموجودة على القرص"
 "Create {} beside {}" = "إنشاء {} بجانب {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "مقارنة التشغيل في المحرر وبعد التصدير في نسخة مؤقتة: {} لـ {}"
@@ -1187,6 +1188,8 @@ blank = "فراغ"
 "Take a step out of {}" = "إزالة خطوة من {}"
 
 [ar.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط:\n{}"
+"Save this input script in the project and attach it only to the new model" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط"
 "Copy the saved scene, sharing its external resources, and open the copy" = "نسخ المشهد المحفوظ مع مشاركة موارده الخارجية وفتح النسخة"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "هذا يشغّل كود لعبتك بصلاحياتك، مع ملف لعب منفصل. تابع فقط إذا كنت تثق بهذا المشروع"
 "For repairs, read the named script and Workspace child names locally" = "للإصلاح، قراءة السكربت المذكور وأسماء عناصر Workspace محليًا"

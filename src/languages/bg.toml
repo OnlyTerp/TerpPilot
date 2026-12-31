@@ -901,6 +901,7 @@ blank = "празно място"
 "I could not see whether the step before that worked" = "Не се вижда дали предишната стъпка е успяла"
 
 [bg.cards]
+"Play {} on W in {}" = "Пускане на {} с W в {}"
 "Discard unsaved changes and restore the version on disk" = "Отхвърляне на незаписаните промени и връщане на версията от диска"
 "Create {} beside {}" = "Създаване на {} до {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Сравняване на стартирането в редактора и след експорт във временно копие: {} за {}"
@@ -1273,6 +1274,8 @@ blank = "празно място"
 "Take a step out of {}" = "Махане на стъпка от {}"
 
 [bg.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Запазване на този входен скрипт в проекта и свързване само с новия модел:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Запазване на този входен скрипт в проекта и свързване само с новия модел"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Копиране на записаната сцена със същите външни ресурси и отваряне на копието"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Това изпълнява кода на играта ти от твое име, с отделен игрови профил. Продължи само ако имаш доверие на този проект"
 "For repairs, read the named script and Workspace child names locally" = "За поправки: локално четене на посочения скрипт и имената на елементите в Workspace"
