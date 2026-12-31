@@ -1746,7 +1746,7 @@ def redrawn(window, row, before):
     return now[0] if same and max(abs(a - b) for a, b in zip(new["at"], row["at"])) < 12 else None
 
 
-def numbered_card(order, card, label, chosen, mark, target=None):
+def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
     """A position is not the name of the thing he is about to buy, send or delete."""
     if not order:
         return
@@ -1754,8 +1754,11 @@ def numbered_card(order, card, label, chosen, mark, target=None):
     if effects.effect(label) not in protected and not any(((card or {}).get("does") or "").startswith(effects.DOES[k]) for k in protected):
         return
     import menuing
-    if not re.search(rf"\b(?:{menuing.NTH}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b", reflex.plain(order)):
+    # "I'll look first" and "for the last time" are no places in a list
+    if not re.search(rf"\b(?:the|this|that|my) {menuing.NTH}\b(?! times?\b)|\b(?:{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b|^\w+ {menuing.NTH}$", reflex.plain(order)):
         return
+    if alone and words.plain(label) and re.fullmatch(rf"(?:\w+ ){{0,2}}(?:press|click|tap|hit|push)(?: on)? (?:the )?(?:{menuing.NTH}(?: (?:one|button|link|option|choice))?|(?:button|{menuing.NUMBERED}) {menuing.COUNT})(?: please)?", reflex.plain(order)):
+        return                                  # he counted the buttons themselves, no other says the same, and the card names this one
     name = target or mark.get("line") or (chosen[0] if len(chosen) == 1 and not mark.get("among") else "")
     if not name or not words.plain(name) or words.plain(name) == words.plain(label) or not card or card.get("broken"):
         raise small.Which("Which item? Say its title so I can show it before you decide.")
@@ -3746,7 +3749,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title)
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
             self.emit("hold", what=what, selected=chosen)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
@@ -8342,7 +8345,7 @@ class TerpPilot:
                         return final
             except Halt:
                 return finish("stopped", "")
-            except Stop as e:
+            except (Stop, pc.Trouble) as e:
                 if not desktop:
                     raise
                 view = look() if close() else f"The window cannot be read ({e})."       # it closed while it was read
@@ -8767,7 +8770,7 @@ class TerpPilot:
                 return None
             if back and self.more_to_come(back):
                 return None
-            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
+            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.within(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
                 pressed = True
                 self.serve(back, page)
                 self.first = self.first or spent()

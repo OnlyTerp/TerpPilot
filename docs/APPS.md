@@ -44,17 +44,17 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 
 | | |
 |---|---|
-| Nature | trees (oak, pine, birch, palm, willow, cypress, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
+| Nature | trees (oak, pine, birch, palm, willow, cypress, redwood, cactus, bare), bushes, grass, flowers, rocks, ponds, mushrooms |
 | To hold | swords, daggers, katanas, rapiers, axes, spears, hammers, shields, scythes, maces, crossbows, staffs, bows, torches |
-| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books |
+| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books, scrolls |
 | Places | cottages, town houses, chapels, towers, windmills, clock towers, wells, fountains, market stalls, gazebos, tents, bridges, arches, statues, rune stones |
-| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses |
+| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, notice boards, carts, troughs, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses, traffic cones, ice and stone blocks |
 
 Swords and hammers can carry runes, stone chests moss and gems. Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself. Ask for a forest, a desert, snow or night, and all colors go that way.
 
 What the library does not have, your AI puts together from simple solids. That is marked "new, look at it". One yes from you lets your AI look at pictures of it, and it is only added when that look is good. This needs a model that sees pictures. The library does not.
 
-If something you named is still missing, the answer says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
+Sizes, counts, distances and angles that you say are measured on the finished models. If one does not fit, the answer says "Not as you said". If something you named is still missing, it says "Not in it". Your AI can get words wrong, so look at the picture before you use it.
 
 Each request ends with a picture from four sides, with the size in it, in **TerpPilot Exports**, or with a sentence on why there is none. It is one step: "undo that" takes all of it back. Say FBX, GLB (or glTF) or OBJ to get a file at once. Godot gets a GLB otherwise, Roblox and Unity an FBX. Every file is opened again and compared before you hear that it is saved. Lids turn at their hinge and weapons at their grip. OBJ files carry no motion, and Roblox does not import these motions either: there you turn the part yourself. A single mesh stays under 20,000 triangles for Roblox, 40,000 for Godot and 60,000 for Unity. GLB, FBX and OBJ files were opened in Godot 4.5; look at scale and motion in Unity and Roblox yourself.
 
@@ -92,7 +92,7 @@ Open your notes in Word or Writer, messy ones too, and mark a part or nothing fo
 | “Write a letter from these notes.” “Turn this into minutes.” “Make a report from these notes.” “Make a checklist out of this.” | a finished page; the boxes of a checklist can be ticked |
 | “Make slides from these notes with speaker notes.” | the same, with what to say under each slide |
 
-- **Only what your notes say.** Numbers, dates, names and currencies are compared with your notes. What your notes leave open stands once at the end under “Still open”, and you hear it. A line of your notes with a number that found no place is asked for once more, and if it still stays out you hear that too: “Not in it: ...”. A model can still word something in a way you would not, so read it before it goes out.
+- **Only what your notes say.** Numbers, dates, names and currencies are compared with your notes. What your notes leave open stands once at the end under “Still open”, and you hear it. What is missing from your notes, a number, a date, an address or a whole line, is asked for once more, and if it still stays out you hear that too: “Not in it: ...”. A model can still word something in a way you would not, so read it before it goes out.
 - **Fewer slides if there is less to say.** Five asked for and three worth it gives three, and it tells you.
 - **It looks at the pages.** Your own program renders every page out of sight. It is measured for lost, tiny or overlapping text, and a model that sees pictures judges it without knowing the plan. What is weak is written again, three rounds at most, so a deck can take a few minutes. The notes and small pictures of the pages go to the model you set up.
 - **In your look.** Put your template (`.potx`, `.dotx`, or a file with “template” in its name; in LibreOffice also `.otp` and `.ott`), a picture called “logo” or an earlier presentation beside your notes. A template is used exactly as it is. You can also say a colour such as #1f5fbf.
