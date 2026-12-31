@@ -26,13 +26,12 @@ HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait t
 CONTENT = re.compile(r"""(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads|betreff|mit dem text|in dem steht|objet|avec le texte|qui dit)\b""")
 INTO = r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on|with) (?:this|that|the|my|his|her) (?:e-?mail|mail|message|draft|reply)\b"         # "add the plan to this email"
 ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
-# Where he goes on with something else: "send this mail and move report.pdf to my desktop"
-VERBS = (r"(?:move|copy|rename|open|close|delete|remove|trash|print|play|start|stop|set|turn|remind|show|read|find|search|download|upload|save|make|create|write|book|call|clean|sort|zip|unzip|install"
-         r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b(?![\w.-]*\.\w)"
-         r"|put (?!(?:[^.;!?]|\.(?=\w)){1,80}?\b(?:e-?mail|mail|message|draft|reply)\b)")
-DEED = re.compile(r"(?i)(?:,|;|\.(?=\s)|\b(?:and|then|und|dann|et|puis)\b)[\s,]*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?=" + VERBS + ")")
-FIRST = re.compile(r"(?i)\W*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?:" + VERBS + r").*?(?:,|;|\b(?:and|then|und|dann|et|puis)\b)")          # a part that begins with something else, up to where the mail comes: "move plan.pdf to my desktop and"
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
+# Where he goes on with something else, whatever that is: only the next file, "the ..." or a name with its file still belongs to what was before. "attach a.pdf, b.pdf and the plan, archive c.pdf"
+ON = (r"(?!(?:(?:also|too|auch|aussi|both|all|each|the|an?|my|his|her|their|our|this|that|these|those|one|two|three|from|in|to|for|with|as|d(?:ie|er|as|en|em)|ein\w*|mein\w*|sein\w*|ihr\w*|beide|für|von|aus|mit|im|les?|la|une?|mon|ma|mes|son|sa|ses|leurs?|à|de|pour|avec)\b|l['’])"
+      r"|" + FILE.pattern[4:] + r"|(?-i:[A-Z][\w'-]+) (?:the |den |die |das |le |la )?" + FILE.pattern[4:] + ")")
+CLAUSE = re.compile(r"(?i)(?:[,;]\s*+(?:(?:and|und|et|plus)\s++)?+|\s(?:and|und|et|plus|&)\s++)" + ON + r"|\s+(?=(?:then|before|after|once|while|because|until|unless|but|dann|bevor|nachdem|sobald|während|weil|aber|puis|avant|après|pendant|mais)\b)|(?<=[.!?])\s+")
+NOUN = re.compile(r"(?i)\b(?:the|this|that|my|his|her|your|an?|each|every|new|by|per|via|die|der|den|diese[rnm]?|meine[rnm]?|eine[rnm]?|le|la|ce|cet|mon|par)\s+$")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
 MADE = re.compile(r"(?i)\b(?:save[ds]?|make|made|create[ds]?|export(?:ed)?|just (?:wrote|finished)|copy of|speicher\w*|erstell\w*|mach\w*|schreib\w*|exportier\w*|enregistr\w*|sauvegard\w*|cr[eé]e\w*|fai[st]\w*|export\w*)\b")
@@ -132,17 +131,26 @@ def own_words(order):
     return ' '.join(part for part in PARTS.split(order) if not HEARSAY.search(ALOUD.sub('', part)))
 
 
-def of_mail(words_):
-    """Of that the parts about the mail: "send this mail with terms.pdf and move report.pdf to my desktop" has one of them."""
-    first, *rest = DEED.split(words_)
-    return ' , '.join([first, *(x for x in rest if SEND.search(x) or ATTACH.search(x))])
+def of_mail(text):
+    """His words for what goes along: of each clause with "attach" or "send" what stands behind it, or all of it for "I want the plan attached". A file that stands anywhere else is not on the mail."""
+    out, before = [], []
+    for clause in CLAUSE.split(text):
+        some = [m.start() if re.match(r"(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|joins|joign\w*)\b", m[0]) else 0 for m in [ATTACH.search(clause)] if m]
+        some += [m.start() for m in SEND.finditer(clause) if not NOUN.search(clause[:m.start()])][:1]
+        if some:
+            said = clause[min(some):]
+            if before and not FILE.search(said) and (it := re.match(r"(?i)(?:attach|enclose|add|include|put) (?:(it|that|this file)|them|both|these)\b", said)) and (len(before) == 1 or not it[1]):
+                said += " " + " and ".join(before)          # "open offer.pdf and attach it"
+            out.append(said)
+        before = FILE.findall(clause) or before
+    return out
 
 
 def requested(order):
     own = instructions(own_words(order.split(' user: ')[0]))
     if ATTACH.search(own):
         return True
-    hows = [DEED.split(own[action.end():], 1)[0] for action in SEND.finditer(own)]
+    hows = of_mail(own)
     return any(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) for how in hows) or bool(hows and MADE.search(own) and OUTPUT.search(own))
 
 
@@ -352,17 +360,15 @@ class Batch:
         for part in PARTS.split(self.order.split(' user: ')[0]):
             if HEARSAY.search(ALOUD.sub('', part)):
                 continue
-            for part in (x for cut in CUT.split(UNLESS.sub(' ', part)) for x in DEED.split(cut)):
-                if (NEGATIVE.search(part) or OUT.search(part)) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
-                    yield '', part
-                    continue
-                part = instructions(part)
-                skip = other.end() if (other := FIRST.match(part)) else 0
-                if some := [m.start() if re.match(r'(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|joins|joign\w*)\b', m[0]) or SEND.fullmatch(m[0]) else skip for m in (SEND.search(part, skip), ATTACH.search(part, skip)) if m]:          # "I want the plan attached": all of it
-                    said, before = part[min(some):], FILE.findall(part[:min(some)])
-                    if len(before) == 1 and not FILE.search(said) and re.match(r'(?i)(?:attach|enclose|add|include|put) (?:it|that|this file)\b', said):
-                        said += ' ' + before[0]         # "open offer.pdf and attach it"
-                    yield said, ''
+            for part in CUT.split(UNLESS.sub(' ', part)):
+                yes = []
+                for x in CLAUSE.split(part):
+                    if (NEGATIVE.search(x) or OUT.search(x)) and (ATTACH.search(x) or SEND.search(x) or FILES_WORD.search(x) or FILE.search(x)):
+                        yield '', x
+                    else:
+                        yes.append(x)
+                for x in of_mail(' ; '.join(yes) if len(yes) > 1 else instructions(''.join(yes))):
+                    yield instructions(x), ''
 
     def of_job(self, specs, no):
         """The files of a whole job. It made them itself because he ordered it, so "mail each one to its company" is about them and needs no name; or his words describe one that lies there, as "the certificates PDF". Anything else is his to say."""
@@ -510,9 +516,10 @@ class Batch:
         change = list(CHANGE.finditer(order))
         now = order[change[-1].end():] if change else order
         now = re.sub(r"(?i)\b(?:don['’]?t|do not) (?:attach anything else|send(?: it| this| that| the draft)?)\b", '', now)
-        now = of_mail(instructions(own_words(now)))
+        now = instructions(own_words(now))
         if NEGATIVE.search(now) or re.search(r'(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to)\b.{0,60}\battach\b', now):
             raise Trouble('Please say exactly which files you want attached.')
+        now = ' , '.join([CLAUSE.split(now, 1)[0]] * bool(change) + of_mail(now))
         if not isinstance(specs, list):
             specs = [specs] if specs else []
         if not specs or len(specs) > 20:

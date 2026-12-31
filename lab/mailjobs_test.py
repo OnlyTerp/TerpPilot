@@ -258,8 +258,10 @@ class Jobs(unittest.TestCase):
         """A planner that takes both files, or one that only a sign names."""
         self.put("terms.pdf", b"t"), self.put("report.pdf", b"r"), self.put("copy.pdf", b"c")
         ana = "Ana", "ana@x.example"
-        for deed in ("move report.pdf to my desktop", "read report.pdf to me", "open report.pdf", "delete report.pdf"):
-            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf"):
+        for deed in ("move report.pdf to my desktop", "read report.pdf to me", "open report.pdf", "delete report.pdf", "put report.pdf on my desktop", "archive report.pdf", "summarize report.pdf", "keep report.pdf", "do not attach report.pdf",
+                     "sign report.pdf", "compare report.pdf with last week", "forget report.pdf", "compress report.pdf", "translate the report.pdf"):
+            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf to this mail and send it",
+                          f"Attach terms.pdf, {deed} and send this mail", f"Attach terms.pdf and send it before you {deed}", f"Attach terms.pdf and send it. Then {deed}", f"Attach terms.pdf and send this mail then {deed}"):
                 with self.subTest(order=order):
                     self.say(order)
                     with self.assertRaises(Trouble):
@@ -271,8 +273,14 @@ class Jobs(unittest.TestCase):
                 self.assertFalse(mailfiles.requested(order))
                 with self.assertRaises(Trouble):
                     self.batch(["report.pdf"], ana)
-        self.say("Open terms.pdf and attach it to this mail")
-        self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
+        for order in ("Open terms.pdf and attach it to this mail", "Open terms.pdf and attach it to this mail and send it", "Read report.pdf to me, open terms.pdf and attach it", "Send this mail with terms.pdf attached", "I want terms.pdf attached to this mail, and archive report.pdf"):
+            with self.subTest(order=order):
+                self.say(order)
+                self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
+        for order in ("Attach terms.pdf, copy.pdf and report.pdf", "Send this mail with terms.pdf, the copy.pdf and also report.pdf", "Open terms.pdf, copy.pdf and report.pdf and attach them"):
+            with self.subTest(order=order):
+                self.say(order)
+                self.assertEqual(len(self.batch(["terms.pdf", "copy.pdf", "report.pdf"], ana)), 3)
         self.assertFalse(mailfiles.requested("Send this mail and put report.pdf on my desktop"))
         self.say("Send this mail with terms.pdf and copy.pdf")
         self.assertEqual([p.name for p in self.batch(["terms.pdf", "copy.pdf"], ana)], ["terms.pdf", "copy.pdf"])
