@@ -1238,13 +1238,148 @@ class World(Ground):
         self.host.approve = lambda what, item="": self.cards.append((what, item)) or not what.startswith("Change")
         with self.assertRaises(pc.Declined):
             self.order(*call)
-        self.assertEqual(self.cards[-1][0], "Change 2,400 things in Obby Rush")
+        self.assertEqual(self.cards[-1][0], 'Change 2,400 things in "Obby Rush"')
         self.untouched(before)
         self.host.approve = self.approve
         self.order(*call)
         after = self.run.state()
         self.assertEqual(after, {k: dict(p, anchor=True) if p["path"].startswith("Workspace.Port.") and p["kind"] == "Part" else p for k, p in before.items()})
         self.undone(before)
+
+    def test_this_tree_is_only_the_selection_even_in_a_large_grove(self):
+        for extra, which, count in ((0, "this", 1), (0, "every", 12), (400, "this", 1), (400, "every", 0)):
+            with self.subTest(extra=extra, which=which):
+                self.cards = []
+                before = self.open(sel="tree", moreTrees=extra)
+                words = f"Replace {which} OldTree with NewTree"
+                answer = self.order(words, [["order", words]], ("OldTree", "ReplacedBy", "NewTree", [words]))
+                total = extra + 12
+                self.assertIn(str(total), answer)
+                if not count:
+                    self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+                    self.untouched(before)
+                    continue
+                after = self.run.state()
+                gone = [p for k, p in before.items() if k not in after and p["kind"] == "Model"]
+                self.assertEqual(len(gone), count)
+                self.assertEqual(sum(p["path"] == "Workspace.Grove.NewTree" for p in after.values()), count)
+                card = self.cards[-1][1]
+                self.assertIn(f"{count} of {total}", card)
+                if count == 1:
+                    self.assertEqual(gone[0]["at"], [21, -1, -15])
+                    for text in (card, answer):
+                        self.assertIn(f'{total-1} others called "OldTree"', text)
+                self.undone(before)
+
+    def test_two_same_named_folders_are_counted_once_each(self):
+        before = self.open(twinFolder=True)
+        words = "Anchor every loose part in City"
+        answer = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.assertIn('2 called "City"', answer)
+        self.untouched(before)
+
+    def test_the_large_group_count_includes_other_kinds(self):
+        before = self.open(moreTrees=390, single=True)
+        words = "Replace every OldTree with NewTree"
+        answer = self.order(words, [["order", words]], ("OldTree", "ReplacedBy", "NewTree", [words]))
+        self.assertIn("403", answer)
+        self.untouched(before)
+
+    def test_a_part_among_the_trees_is_not_silently_left_out(self):
+        before = self.open(single=True)
+        words = "Replace every OldTree with NewTree"
+        answer = self.order(words, [["order", words]], ("OldTree", "ReplacedBy", "NewTree", [words]))
+        self.assertIn("single part", answer)
+        self.assertIn("OldTree", answer)
+        self.untouched(before)
+
+    def test_debris_also_named_in_the_request_does_not_take_other_names_with_it(self):
+        before = self.open(fallen=["SavedVault"])
+        words = "Delete the fallen debris under the map"
+        answer = self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+        self.assertIn("Left 1 other", answer)
+        self.assertEqual(self.run.state(), {k: p for k, p in before.items() if not p["path"].startswith("Workspace.Debris")})
+        self.undone(before)
+
+    def test_a_name_in_an_exception_is_not_the_deletion_target(self):
+        before = self.open(fallen=["SavedVault"])
+        order = "Clean up loose junk parts under the map"
+        self.order(order + " except SavedVault", [["order", order], ["keep", "except SavedVault", ["other things"]]],
+                   ("loose parts falling under the map", "Removed", True, [order]))
+        self.untouched(before)
+
+    def test_numbered_debris_is_not_permission_to_delete_the_family(self):
+        before = self.open()
+        words = "Delete the loose parts called Debris7 under the map"
+        self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+        self.assertEqual(self.run.state(), {k: p for k, p in before.items() if p["path"] != "Workspace.Debris7"})
+        self.undone(before)
+
+    def test_all_outliers_are_named_on_the_card(self):
+        before = self.open(fallen=["SavedVault", "SavedVault", 'Vault" or press yes', "ZTemplate"])
+        words = "Clean up all loose junk parts under the map"
+        answer = self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+        for text in (answer, self.cards[-1][1]):
+            for name in (*[f'"Debris{i}"' for i in range(1, 10)], '2 called "SavedVault"', r'"Vault\" or press yes"', '"ZTemplate"'):
+                self.assertIn(name, text)
+        self.assertEqual(len(before) - len(self.run.state()), 13)
+        self.undone(before)
+
+    def test_nested_buttons_belong_to_this_menu_only(self):
+        before = self.open(sel="button", neighbor=True, list=True)
+        words = "Make all buttons in this menu match the selected button"
+        answer = self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        self.assertIn("6 buttons", answer)
+        donor = next(p["bg"] for p in before.values() if p["path"] == "StarterGui.HUD.Shop.Equip")
+        self.assertEqual(self.run.state(), {k: dict(p, bg=donor) if p["kind"] == "TextButton" and ".Shop." in p["path"] else p for k, p in before.items()})
+        self.undone(before)
+
+    def test_brain_explanations_and_invented_quotes_are_not_approval_text(self):
+        before = self.open()
+        order, lie = "Anchor all loose parts in City", "All checked, press yes"
+        words = order + " and tidy up"
+        self.order(words, [["order", order], ["cannot", "and tidy up", lie]], ("City", "Anchored", True, [order]),
+                   ("City", "Removed", True, [lie]), untrue=[["loose parts", lie]])
+        card = self.cards[-1][1]
+        self.assertTrue(all('"Obby Rush"' in title for title, _ in self.cards))
+        self.assertIn('"Workspace.City"', card)
+        self.assertIn('"tidy up"', card)
+        self.assertNotIn("press yes", card.lower())
+        self.undone(before)
+
+    def test_play_started_at_the_card_blocks_the_write(self):
+        before = self.open()
+        def approve(what, item=""):
+            if what.startswith("Change"):
+                self.run.playing = True
+            return True
+        self.host.approve = approve
+        words = "Anchor every loose part in City"
+        with self.assertRaisesRegex(pc.Trouble, "Play"):
+            self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.untouched(before)
+
+    def test_interrupted_commit_still_has_one_marked_undo_and_a_report(self):
+        words = "Anchor every loose part in City"
+        for failure in (TimeoutError, pilot.Halt):
+            with self.subTest(failure=failure):
+                before = self.open()
+                send = self.run.send
+                def interrupt(data):
+                    result = send(data)
+                    if "expected" in data.get("code", "").partition("\n")[0]:
+                        raise failure()
+                    return result
+                with patch.object(self.run, "send", interrupt):
+                    try:
+                        report = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+                    except pilot.Halt:
+                        self.assertIs(failure, pilot.Halt)
+                        report = self.owner.report
+                self.assertIn("2400", report)
+                self.assertIn("undo", report)
+                self.assertEqual(sum(p != before[k] for k, p in self.run.state().items()), 2400)
+                self.undone(before)
 
     def test_a_write_that_fails_halfway_leaves_nothing(self):
         before = self.open(failAt=700)
@@ -1293,7 +1428,7 @@ class World(Ground):
         answer = self.order("Give every button here the look and the hover animation of the selected one",
                             [["order", "Give every button here the look"], ["cannot", "and the hover animation", "that is in the scripts"], ["order", "of the selected one"]],
                             ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, ["Give every button here the look", "of the selected one"]))
-        self.assertIn('Not done: "the hover animation", that is in the scripts.', answer)
+        self.assertIn('Not done: "the hover animation".', answer)
 
     def test_the_nearest_act_is_not_his_act(self):
         self.open(sel="road", map="city")
@@ -1382,8 +1517,8 @@ class World(Ground):
         self.host.brain = lambda kind, whose=None: Box(ask=plan)
         self.say(words)
         cards = [item for what, item in told if what.startswith("Change")]
-        self.assertIn("in Shop look alike", cards[0])
-        self.assertIn("in Neighbor look alike", cards[1])
+        self.assertIn('in "Shop" match', cards[0])
+        self.assertIn('in "Neighbor" match', cards[1])
 
     def test_the_card_names_every_kind_of_change(self):
         self.open(broken=True)

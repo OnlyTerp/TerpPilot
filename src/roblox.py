@@ -508,8 +508,15 @@ class Connection:
         state = decoded(self.call("get_studio_state"))
         return isinstance(state, dict) and {"Server", "Client"}.issubset(state.get("availableDataModels", []))
 
-    def luau(self, code, model):
-        text = self.call("execute_luau", wait=20, code=code, datamodel_type=model)
+    def map_recorded(self, mark):
+        """Read only the last recording in this Studio, without another long wait or a second write."""
+        code = 'local mark = ' + studiobuild.literal(mark) + '''
+local can, last = game:GetService("ChangeHistoryService"):GetCanUndo()
+return if can and last == mark then "TP:last" else "TP:unknown"'''
+        return self.luau(code, "Edit", wait=1) == "last"
+
+    def luau(self, code, model, wait=20):
+        text = self.call("execute_luau", wait=wait, code=code, datamodel_type=model)
         if text.startswith('"'):
             text = decoded(text)
         if not isinstance(text, str) or not text.startswith("TP:"):
@@ -631,7 +638,9 @@ class Roblox:
             raise pc.Trouble("The Studio place changed or isn't open.")
         return place
 
-    def connect(self, server, window, title):
+    def connect(self, server, window, title, *, map_edit=False):
+        if map_edit and (not title.isprintable() or privacy.secret(title)):
+            raise pc.Trouble("Review the private place name in Studio instead.")
         conf = server.conf
         batch = r"%LOCALAPPDATA%\Roblox\mcp.bat"
         if conf["command"] != "cmd.exe" or conf.get("args") not in (["/c", batch], ["/d", "/c", batch]) or conf.get("keys"):
@@ -644,7 +653,8 @@ class Roblox:
         # As with other connected servers, consent to look expires after an hour.
         # It is not permission to change anything or send a message.
         if not self.access or self.access[:2] != (run, title) or self.access[2] <= time.monotonic():
-            if self.host.approve(f"Let TerpPilot look in {title} through Roblox Studio for an hour",
+            name = json.dumps(title, ensure_ascii=False) if map_edit else title
+            if self.host.approve(f"Let TerpPilot look in {name} through Roblox Studio for an hour",
                                  "Read Studio's place list, test state, selection and Output. For repairs, read the named script and Workspace child names locally") is not True:
                 raise pc.Declined("I left Studio alone.")
             self.front(window, title)
@@ -825,7 +835,7 @@ class Roblox:
         if act == "panel":
             return self.panel(data, window, title)
         server = getattr(h.addons.get("servers"), "all", {}).get("roblox")
-        conn = self.connect(server, window, title) if server and act != "publish" else None
+        conn = self.connect(server, window, title, map_edit=data.get("kind") == "sense") if server and act != "publish" else None
         if not conn:
             if act in KEYS and data.get("name", "Model") == "Model":
                 return self.shortcut(window, title, act)
@@ -987,7 +997,7 @@ class Roblox:
         server = getattr(self.host.addons.get("servers"), "all", {}).get("roblox")
         title = receipt["title"]
         self.front(window, title)
-        if not server or not (conn := self.connect(server, window, title)):
+        if not server or not (conn := self.connect(server, window, title, map_edit=receipt["mark"].startswith("TerpPilot map "))):
             raise undo.Held(f"Reconnect Studio to undo the edit in {title}.")
         self.reverse(conn, window, receipt["mark"], receipt["count"])
 
@@ -997,7 +1007,8 @@ class Roblox:
             raise pc.Trouble("Undo this in Studio.")
         self.front(window, conn.title)
         direct = request(reflex.smooth(h.order)) == {"act": "undo"}
-        question = "" if direct and mark and count <= 50 else f"Undo the last edit in {conn.title} in Studio"
+        title = json.dumps(conn.title, ensure_ascii=False) if mark.startswith("TerpPilot map ") else conn.title
+        question = "" if direct and mark and count <= 50 else f"Undo the last edit in {title} in Studio"
         self.confirm_target(window, conn, question)
         if conn.playing():
             raise pc.Trouble("Stop the test before undoing an edit.")

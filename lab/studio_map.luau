@@ -220,6 +220,7 @@ local sign=part(ws,(q.sign or 'Lobby')..'Sign',if shop then -3 else -12,if shop 
 local face=add(sign,'SurfaceGui');face.Face=r.Enum.NormalId.Back
 local label=add(face,'TextLabel');label.Text=q.sign or 'Lobby';label.TextScaled=false;label.TextSize=9;label.Size=u(1,0,1,0);label.Position=u(0,0,0,0);label.TextColor3=col(80,80,80);label.BackgroundColor3=col(35,42,51);label.BackgroundTransparency=0
 local district=add(ws,'Folder',q.district or 'City')
+if q.twinFolder then add(ws,'Folder',district.Name) end
 local buildings=add(district,'Folder','Buildings')
 if q.map then
     for i=1,12 do
@@ -266,6 +267,7 @@ else
 end
 local basement=add(ws,'Folder','Basement');part(basement,'Floor',10,-36,27,20,1,20)
 for i=1,9 do part(ws,'Debris'..i,-i,-50,12,1,1,1).Anchored=false end
+for i,name in q.fallen or {} do part(ws,name,3*i,-62,21,1,1,1).Anchored=false end
 local grove=add(ws,'Folder','Grove')
 for i=1,12 do
     local x=if hills then 52 elseif city then 22 else 21
@@ -292,7 +294,10 @@ for i=1,12 do
     tree:PivotTo(tree.WorldPivot+v(0,y,0))
     if i%2==0 then tree:PivotTo(tree.WorldPivot*r.CFrame.Angles(0,math.pi,0)) end
     if q.map then tree.WorldPivot*=cf(i%3+1,2,-.5) end
+    if q.sel=='tree' and i==8 then selected={tree} end
 end
+for i=1,q.moreTrees or 0 do model(grove,'OldTree',-120+i%20*4,-120+math.floor(i/20)*4,5) end
+if q.single then selected={part(grove,'OldTree',-65,2,-75,3,6,3)} end
 local donor=model(storage,'New'..(q.tree or 'Tree'),0,0,9)
 local lamp=model(storage,'StreetLamp',0,0,6)
 if q.map then donor.WorldPivot*=cf(-2,3,1);lamp.WorldPivot*=cf(1,2,-.5) end
@@ -315,6 +320,13 @@ if q.neighbor then
     neighbor.Name='Neighbor'
     neighbor.Visible=false
     neighbor.Parent=screen
+end
+if q.list then
+    local list=add(frame,'Frame','List')
+    for _,name in {'Sell','Buy'} do
+        local b=frame:FindFirstChild('Browse'):Clone()
+        b.Name=name;b.Text=name;b.Parent=list
+    end
 end
 local choice=({road=road,lamp=lamp,sign=sign,grove=grove,district=district,frame=frame,debris=ws:FindFirstChild('Debris1')})[q.sel]
 if choice then selected={choice} end
