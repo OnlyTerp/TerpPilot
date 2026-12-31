@@ -164,7 +164,8 @@ def endings():
     check("a warning about a key keeps its line", "Press Delete while" in out.said[-1], out.said)
     for goal, say, want in (("how do I get rid of the duplicates", "Go to Data, More Filters, Standard Filter, or press the button there.", True), ("where is the thing to add up numbers", "The add-up tool is the Select Function button beside the formula bar.", True),
                             ("so I have this table open and it is long, um, is there a way, how do I jump to row 90", "Click the Name Box, type A90 and press Enter.", True), ("okay the bar down there is gone, wheres the thing that brings it back", "Press Ctrl+J or click the button at the bottom.", True),
-                            ("what are those letters on top called", "Those are the column letters. They name each cell.", False), ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False)):
+                            ("what are those letters on top called", "Those are the column letters. They name each cell.", False), ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False),
+                            ("how do I change the size of the game window", "In Godot, open Project, then Project Settings, go to Display and then Window.", True), ("how do I open up a conversation", "Ask them about their day, then listen.", False)):
         check(f"told in words where to press: {goal}", guide.in_words(goal, say) == want)
 
 
@@ -297,7 +298,47 @@ def slowly():
     check("through the lead's own hands, and what can lose something is asked", g.press(window) and steps and steps[0]["do"] == "click" and steps[0].get("careful"), steps)
 
 
+def over_it():
+    """Godot opens each menu and each dialog as a window of its own. Menus never come to the front and belong to no window; a hint looks the same, but lets clicks through."""
+    import popup
+    base, over, tops = 11, 22, [22]
+    def rect(h, p): p._obj.left, p._obj.top, p._obj.right, p._obj.bottom = 140, 140, 340, 290
+    was, popup.family, before = (guide.u, popup.family), lambda hwnd: tops, native.send
+    guide.u = Bag(GetWindowRect=rect, GetWindowLongW=lambda h, n: 0x08000000, IsWindow=lambda h: True, GetWindow=lambda h, n: 0, GetAsyncKeyState=lambda k: 0)
+    native.send = lambda h, m, a=0, b=0: 1
+    check("a menu that is a window of its own is seen", guide.lies_over(base, base) == over, (base, over, guide.lies_over(base, base)))
+    native.send = lambda h, m, a=0, b=0: -1
+    check("a hint under the mouse is not", guide.lies_over(base, base) == base)
+    native.send = lambda h, m, a=0, b=0: 1
+    g, out = lesson(); eye = g.sight; g.base = base; eye.at["window_id"] = base; g.host.desktop.front = base; g.host.terppilot = None
+    entered = []
+    def enter(hwnd, app="", base=None):
+        entered.append(hwnd); g.base = base or hwnd
+        g.sight = Bag(**{**vars(eye), "at": dict(window_id=hwnd), "app": app}); g.sight.steady = g.sight.paint = lambda: g.sight
+    g.enter = enter; eye.app = "godot.exe"
+    says(g, {"on": 1, "act": "click", "say": "Open the round menu."}); says(g, {"then": {"on": "Object", "act": "click", "say": "Pick Object."}})
+    g.step.pressed, g.step.hit = time.perf_counter(), "hit"
+    g.watch()
+    check("it goes on in the menu that he has opened", entered == [over] and len(g.past) == 1, (entered, g.past))
+    check("and what was foreseen in there is shown at once", g.step and g.step.say == "Pick Object.", (g.step, out.asked))
+    tops.clear(); g.step.pressed, g.step.hit = time.perf_counter(), "hit"; g.watch()
+    check("once he picked from it, it goes on in the window behind", entered[1:] == [base] and len(g.past) == 2, (entered, g.past))
+    (guide.u, popup.family), native.send = was, before
+
+
+def not_the_end():
+    g, out = lesson()
+    says(g, {"end": "You're on the Modifiers tab now. Click Add Modifier to continue."})
+    check("a last line with something still to press is not the end", g.open and out.asked and "still something to press" in out.asked[-1], out.asked)
+    says(g, {"end": "You're on the Modifiers tab now. Click Add Modifier to continue."}); check("it is asked once", not g.open)
+    g, out = lesson(); says(g, {"end": "Done. Check that it opens."}); check("what he can check is no step", not g.open, out.asked)
+    g, out = lesson(); g.asked = (g.turn, g.n, 1, "deep", "image", None); g.hear(g.asked, {"at": [580, .19, .64, .1], "act": "click", "say": "Click Text size."})
+    check("a place in mixed measures is asked for again", g.step is None and out.asked and "is none" in out.asked[-1], (g.step, out.asked))
+    g.asked = (g.turn, g.n, 2, "deep", "image", None); g.hear(g.asked, {"at": [580, .19, .64, .1], "act": "click", "say": "Click Text size."})
+    check("and after that it is only said", g.step and not g.step.at and out.drawn[-1:] in ([], [None]), (g.step and g.step.at, out.drawn))
+
+
 if __name__ == "__main__":
-    for part in (routes, places, asked_about, pictures, names, endings, seen_first, second_look, circles, same_number, menus, hands, slowly):
+    for part in (over_it, not_the_end, routes, places, asked_about, pictures, names, endings, seen_first, second_look, circles, same_number, menus, hands, slowly):
         part()
     print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

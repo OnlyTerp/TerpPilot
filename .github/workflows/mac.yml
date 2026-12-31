@@ -26,7 +26,7 @@ jobs:
       - run: sw_vers; xcodebuild -version; swift --version
       - run: swift build --build-tests
       - name: Focused Mac regressions
-        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|ACommandThatFailed'
+        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|MacFresh|NamedSpaceTests|ACommandThatFailed'
       - name: Replay the frozen Mac comparison
         if: github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/tip-next2')
         run: python3 Support/replay_test.py

@@ -91,7 +91,7 @@ def package(path, names, clips, limit, rig_name):
         triangles = sum(doc['accessors'][p['indices']]['count'] // 3 for p in mesh['primitives'])
         if not 0 < triangles <= limit:
             raise ValueError(f"{n['name']} has {triangles:,} triangles. Each mesh needs 1 to {limit:,}.")
-    if len(doc.get('materials', [])) > 1 or len(doc.get('images', [])) > 1:
+    if len(doc.get('materials', [])) > 1 or not doc.get('materials') and doc.get('images'):          # its colour, its surface and its glow are one sheet
         raise ValueError('This model needs one shared material sheet. Combine the base colors first.')
     if clips:
         anims = doc.get('animations', [])
