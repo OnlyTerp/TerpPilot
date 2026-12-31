@@ -848,6 +848,7 @@ blank = "חסר"
 "I could not see whether the step before that worked" = "לא היה אפשר לראות אם הצעד הקודם הצליח"
 
 [he.cards]
+"Play {} on W in {}" = "לנגן את {} במקש W בתוך {}"
 "Discard unsaved changes and restore the version on disk" = "לבטל שינויים שלא נשמרו ולשחזר את הגרסה שבדיסק"
 "Create {} beside {}" = "ליצור את {} ליד {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "להשוות בין הפעלה בעורך לבין הפעלה אחרי ייצוא בעותק זמני: {} עבור {}"
@@ -1220,6 +1221,8 @@ blank = "חסר"
 "Take a step out of {}" = "להוציא שלב מתוך {}"
 
 [he.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש:\n{}"
+"Save this input script in the project and attach it only to the new model" = "לשמור את סקריפט הקלט הזה בפרויקט ולצרף אותו רק למודל החדש"
 "Copy the saved scene, sharing its external resources, and open the copy" = "להעתיק את הסצנה השמורה עם אותם משאבים חיצוניים ולפתוח את ההעתק"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "זה מריץ את קוד המשחק שלך בשמך, עם פרופיל משחק נפרד. להמשיך רק אם יש לך אמון בפרויקט הזה"
 "For repairs, read the named script and Workspace child names locally" = "לתיקונים, לקרוא מקומית את הסקריפט שצוין ואת השמות ב-Workspace"

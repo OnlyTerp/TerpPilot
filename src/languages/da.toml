@@ -695,6 +695,7 @@ blank = "tomt felt"
 "I could not see whether the step before that worked" = "Jeg kunne ikke se, om trinnet før lykkedes"
 
 [da.cards]
+"Play {} on W in {}" = "Afspille {} med W i {}"
 "Discard unsaved changes and restore the version on disk" = "Kassér ændringer, der ikke er gemt, og hent versionen fra disken"
 "Create {} beside {}" = "Opret {} ved siden af {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Sammenlign start i editoren og efter eksport i en midlertidig kopi: {} til {}"
@@ -1067,6 +1068,8 @@ blank = "tomt felt"
 "Take a step out of {}" = "Tage et trin ud af {}"
 
 [da.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Gemme dette inputscript i projektet og kun knytte det til den nye model:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Gemme dette inputscript i projektet og kun knytte det til den nye model"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopiér den gemte scene med de samme eksterne ressourcer, og åbn kopien"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Det kører dit spils kode på dine vegne med en separat spilprofil. Fortsæt kun, hvis du stoler på projektet"
 "For repairs, read the named script and Workspace child names locally" = "Til reparationer: læs det nævnte script og navnene i Workspace lokalt"

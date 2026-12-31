@@ -766,6 +766,7 @@ blank = "praznina"
 "I could not see whether the step before that worked" = "Ne vidi se je li prethodni korak uspio"
 
 [hr.cards]
+"Play {} on W in {}" = "Reproducirati {} tipkom W u {}"
 "Discard unsaved changes and restore the version on disk" = "Odbaciti nespremljene promjene i vratiti verziju s diska"
 "Create {} beside {}" = "Stvoriti {} pokraj {}"
 "Compare editor and exported startup in a temporary copy: {} for {}" = "Usporediti pokretanje u uređivaču i nakon izvoza u privremenoj kopiji: {} za {}"
@@ -1138,6 +1139,8 @@ blank = "praznina"
 "Take a step out of {}" = "Izbaciti korak iz {}"
 
 [hr.about]
+"Save this input script in the project and attach it only to the new model:\n{}" = "Spremiti ovu ulaznu skriptu u projekt i priložiti je samo novom modelu:\n{}"
+"Save this input script in the project and attach it only to the new model" = "Spremiti ovu ulaznu skriptu u projekt i priložiti je samo novom modelu"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopirati spremljenu scenu s istim vanjskim resursima i otvoriti kopiju"
 "This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Ovo pokreće kod tvoje igre u tvoje ime, s odvojenim profilom igre. Nastavi samo ako vjeruješ ovom projektu"
 "For repairs, read the named script and Workspace child names locally" = "Za popravke lokalno pročitati navedenu skriptu i nazive u Workspaceu"
