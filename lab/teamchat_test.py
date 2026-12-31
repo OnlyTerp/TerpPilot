@@ -129,15 +129,20 @@ def words(_=None):
         cards.clear(); host.order = said; m.small(act, "x"); check(f"{act}: he did not say so, so he is asked", len(cards) == 1)
         cards.clear(); host.order = dict(react="thumbs up on that", status="set my status to lunch", mute="mute this chat", unread="mark it unread")[act]; m.small(act, "x"); check(f"{act}: his own order needs no question", not cards)
 
-    sure = lambda text, front="slack": m.sure(reflex.plain(reflex.smooth(text)), front)
-    r = sure("find the message from Leo Martin about the server migration")
+    from unittest.mock import patch
+    def sure(text, front="slack"):
+        with patch.object(tc.page, "address", return_value=w.url):
+            return m.quick(reflex.plain(reflex.smooth(text)), w if front else None)
+    find = "find the message from Leo Martin about the server migration"
+    r = sure(find)
     check("the words and the sender have separate jobs", r and r["act"] == "find" and r["from"] == "leo martin" and r["words"] == "server migration", r)
+    check("a sender and topic alone do not make it a chat search", not sure(find, ""))
     says = {"anything important in Slack?": dict(act="missed"), "what did I miss in design": dict(act="missed", channel="design"), "who's waiting for me?": dict(act="waiting"), "what does Sofia want": {"act": "read", "from": "sofia"}, "mute this until tomorrow": dict(act="mute", until="tomorrow"),
             "unmute this chat": dict(act="mute", off=True), "mark it unread, I'll do that later": dict(act="unread"), "react with a thumbs up": dict(act="react", emoji="thumbs up"), "drop a heart on Juno's sketch": {"act": "react", "emoji": "heart", "from": "juno"}, "set my status to lunch till one": dict(act="status", text="Lunch", until="one"), "clear my status": dict(act="status", clear=True)}
     for text, want in says.items(): got = sure(text); check(f"understood at once: {text}", got and all(got.get(k) == v for k, v in want.items()), got)
     left = ["mute this", "mute me", "unmute my microphone", "tell Ana I'm late", "what does it say", "what does this want", "open my status page", "what's waiting in my cart", "set my status to lunch and tell Ana", "I like this chat", "mark this as done"]
     check("what is not clear, or about something else, is left to the others", not [x for x in left if sure(x)], [(x, sure(x)) for x in left if sure(x)])
-    check("without a chat in front only the name of one makes it about that", not sure("what did I miss", "") and not sure("who's waiting for me", "") and sure("anything urgent in Discord", "") == dict(act="missed", more=True) | {"in": "discord"}, sure("anything urgent in Discord", ""))
+    check("without a chat in front only the name of one makes it about that", not sure("what did I miss", "") and not sure("who's waiting for me", "") and sure("anything urgent in Discord", "") == dict(act="missed", more=True, do="chat", sure=True) | {"in": "discord"}, sure("anything urgent in Discord", ""))
     where = {("slack", "* design (Channel) - Harbor - Slack - Google Chrome"): ("design", "channel", "Harbor"), ("slack", "Ana Ruiz (DM) - Harbor - Slack"): ("Ana Ruiz", "person", "Harbor"), ("discord", "(3) Discord | #bugs | Moth Games"): ("bugs", "channel", "Moth Games"), ("discord", "@mika - Discord"): ("mika", "person", ""),
              ("discord", "#bugs | Moth Games - Discord"): ("bugs", "channel", "Moth Games"), ("teams", "Chat | Tom Reed | Microsoft Teams"): ("Tom Reed", "", ""), ("teams", "Teams and Channels | Harbor project | Microsoft Teams - Work - Microsoft\u200b Edge"): ("Harbor project", "channel", ""), ("teams", "Activity | Microsoft Teams"): None, ("slack", "Unreads - Harbor - Slack"): None}
     for (app, title), want in where.items(): got = tc.title_of(app, title); check(f"where it is, by the title: {title}", (got and tuple(got)) == want, got)

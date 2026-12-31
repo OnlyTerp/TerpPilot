@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **What did I say yes to?** History keeps your latest confirmation cards for 90 days, even when ordinary call logs fill up. You can still tell it to forget them. Try this: "What did I say yes to today?"
+
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. Before it changes a text file it shows you the lines, before it runs something the whole command, and "undo that" puts a file back. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
 - **Fix a small project by name.** Ask for a test, a repair and a local commit together, even without a coding agent. You see the change before saving and decide separately about running code and committing. Nothing is pushed. Try this: "Fix the failing test in hours.py in the clock tool, run the tests and commit with message 'Correct the hours'."
@@ -122,6 +124,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Undo, hours later. After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - Unsubscribe in Thunderbird sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
 - A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
+- **Leaving it on all day.** The bar does less work when it is hidden over a game or the pointer rests far away. The history of what the brain saw lets go of old pictures even after an error. Call logs stop at 256 MiB and tell you when they're full instead of deleting older calls to make room.
 
 ### Known gaps
 

@@ -13,7 +13,7 @@ module.exports = ({ ORDER, DO, say, setCursor, stop, win, state, changed }) => {
   ORDER['test'] = async m => {
     let out = null
     try {
-      if (m.cursor) setCursor(() => m.cursor)
+      if (m.cursor) { setCursor(() => m.cursor); ORDER.look({ resting: false }) }  // a synthetic move has no Windows input timestamp
       if (m.fault) { let n = m.fault; setCursor(() => { if (n-- > 0) throw new Error('made for a test'); return m.then }) }
       if (m.stop) stop()
       if (m.screens) pretend(m.screens)

@@ -5,6 +5,7 @@ change its answer. Order can vary; *every* other word must still be accounted
 for. Two possible meanings, a different number or a new qualifier: pass.
 No user text is stored, learned, or used to build an executable step here.
 """
+import functools
 import json
 import re
 
@@ -25,6 +26,7 @@ LITERAL = re.compile(r"[^\w ',.!?:;…–—\-]|(?<!\w)'|'(?!\w)|\b(?:can|could|
 HESITATES = frozenset(("uh", "um", "uhm", "er", "erm", "hmm"))
 
 
+@functools.lru_cache(1)          # each part that compares by meaning asks for the same words of the same order. Only that one, until the next comes
 def phrase(goal):
     if not goal or len(goal) > 280:
         return ''
@@ -48,6 +50,9 @@ class Meaning:
         self.examples = frozenset(self.signature(phrase(s)) for s in examples)
         if not self.examples or not all(self.examples):
             raise ValueError(f'No distinguishing words in example for {key}')
+        # What stands in every example has to be in his words as well. One look for the rarest of it spares most orders the rest.
+        always = [name for name in equivalents if all('$' + name in s for s in self.examples)]
+        self.need = re.compile(rf"(?<![\w'])(?:{min((equivalents[n] for n in always), key=len)})(?![\w'])") if always else None
 
     def signature(self, text):
         if not text or self.reject and self.reject.search(text):
@@ -69,6 +74,8 @@ def match(text, parts, *, initial=None):
         return initial
     found = initial
     for part in parts:
+        if part.need and not part.need.search(text):
+            continue
         if part.signature(text) in part.examples:
             if found is not None and found != part.key:
                 return None

@@ -142,6 +142,10 @@ Three limits. A page is known by its title or its address, and the address is on
 
 Plain files in the `data` folder, for you to open, change or delete.
 
+The call logs share a 256 MiB limit. When another entry won't fit, TerpPilot tells you and skips the entry instead of erasing older ones. It can write again when logs expire or you clear some history. This doesn't change how long you asked it to keep your logs. Pictures on the page showing what the brain saw are held only in memory; if one won't fit, the page still says that a picture went.
+
+Confirmation cards have their own daily history in `calls/*.answers`. Even when the call logs fill up, it keeps the question, your answer and the outcome, with the same privacy checks. Each day the oldest files go first, after 90 days or after your longer log setting. Turning off automatic cleanup keeps both the logs and these answers until you clear them. **Forget the last ten minutes** and **Delete everything** also clear the matching confirmations. This history needs free space on the disk.
+
 | File | What it is | "Delete everything" |
 |---|---|---|
 | `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, how long it took, and the address and title of the web page you were on, so that "the coin from yesterday" finds it. No page of a private window or of a site on your list. An address with a key in it, as in links to reset a password, to join or to a shared file, is kept without the part behind the `?`, or not at all when the key stands before it. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |

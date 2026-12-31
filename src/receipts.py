@@ -1,6 +1,6 @@
 """What he was asked, what he said to that, and what came of it. The page History shows it beside each request, and "what did I say yes to today?" is answered from here without a model.
 
-Nothing is written for this. It is read each time from the call logs (app.py: log), where each question already stands, so what was never written down is missing here too:
+Questions and answers have their own daily files. Call logs (including those from older versions) are read too. Both get the same scrubbed lines:
 of a private window and of what others wrote to him there is only that something was asked. "Forget the last ten minutes" and "delete everything" take it with the logs.
 An app or a site that he made private since is left out while it is read, as on the page "Last request".
 """
@@ -8,6 +8,7 @@ import functools
 import json
 import math
 import re
+import secrets
 import time
 from types import SimpleNamespace as Plain
 
@@ -25,14 +26,62 @@ ASK = re.compile(r"(?:tell me |show me |list )?what (?:all |else )?(?:(?:did|hav
                  r"|(?P<yes>approve|approved|allow|allowed)(?= )|(?P<no>refuse|refused|decline|declined|turn down|turned down)(?= ))" + SPAN)
 
 
+class Journal:
+    """Under Session.PEN. One file per day and per start of the program, independent of the space left for talk.
+    Two programs at once, or one that crashed after a yes, never share a file: an answer or an outcome would go to the wrong question.
+    The question, answer and outcome stay together across midnight and dropped calls. No text waits in memory.
+    """
+    path, day, torn, opened, waiting, result = None, "", False, False, False, False
+
+    def __init__(self, logs):
+        self.logs = logs
+
+    def write(self, kind, row, line):
+        if kind == "hold":
+            if not self.result:
+                day = time.strftime("%Y-%m-%d")
+                if day != self.day:
+                    self.day, self.path = day, self.logs / f"{day}_{secrets.token_hex(4)}.answers"
+            self.logs.mkdir(parents=True, exist_ok=True)        # he may have deleted the folder since
+            self.opened = True
+            self.asked = row.get("asked")
+            self.own = row.get("job", not row.get("who"))
+            self.result |= bool(self.own)
+        elif kind == "answer" and self.opened and row.get("asked") == self.asked:
+            self.opened = False
+            self.waiting |= bool(self.own and row.get("yes"))
+        elif kind == "step" and self.waiting:
+            self.waiting = False
+        elif kind == "result" and self.result:
+            # Keep the outcome, not the planner's explanation or other details of the call.
+            outcome = {k: row[k] for k in ("at", "kind", "ms", "status", "say") if k in row}
+            line = json.dumps(outcome, ensure_ascii=False, default=str) + "\n"
+            self.result = self.waiting = False
+            if self.own:
+                self.opened = False
+        else:
+            return
+        if self.torn:                           # a full disk can take half a line, and the next one must not hang on to it
+            line = "\n" + line
+        self.torn = True
+        with self.path.open("a", encoding="utf-8", errors="replace") as out:
+            out.write(line)
+        self.torn = False
+
+
 # ---- reading the logs ----
 def entries(path):
     """Both views of History must ignore the same damaged lines, even when the JSON parses."""
+    with path.open("r", encoding="utf-8", errors="replace", buffering=8192) as lines:
+        yield from records(lines)
+
+
+def records(lines):
     def number(x):
         return type(x) in (int, float) and math.isfinite(x)
 
     # Split at actual log boundaries only. U+2028 and U+0085 can be part of a request.
-    for line in path.read_text("utf-8", "replace").split("\n"):
+    for line in lines:
         try:
             e = json.loads(line)
             if not isinstance(e, dict) or not number(e.get("at")):
@@ -73,10 +122,12 @@ class Ledger:
             who = "" if e.get("who") in (sent.SHUT, privacy.GONE) else str(e.get("who") or "")
             own = bool(e.get("job", not who))         # asked for the request that he gave it. What another program does after a yes, no log of ours says
             self.open = dict(at=e["at"] if isinstance(e.get("at"), (int, float)) else 0.0, what=str(e.get("what") or ""), item=str(e.get("item") or ""), who=who, n=e.get("asked"), yes=None, how="", own=own, came="", ok=None)
+            if isinstance(e.get("receipt"), str):
+                self.open["receipt"] = e["receipt"]
             self.all.append(self.open)
             if own:
                 self.mine.append(self.open)
-        elif kind == "answer" and self.open and e.get("asked") in (None, self.open["n"]):         # an answer to a question of another log, or a forgotten one, is not taken for this one
+        elif kind == "answer" and self.open and e.get("asked") in (None, self.open["n"]) and e.get("receipt") in (None, self.open.get("receipt")):         # an answer to a question of another log, or a forgotten one, is not taken for this one
             x, self.open = self.open, None
             x["yes"], x["how"] = bool(e.get("yes")), str(e.get("how") or "")
             if x["yes"] and x["own"]:
@@ -113,8 +164,8 @@ class Ledger:
 
 def read(logs, since=0.0, most=MOST):
     """Every question since then, the newest first."""
-    out = []
-    for path in sorted(logs.glob("*.jsonl"), key=lambda p: p.name, reverse=True):
+    out, seen = [], {}
+    for path in (*sorted(logs.glob("*.answers"), reverse=True), *sorted(logs.glob("*.jsonl"), reverse=True)):
         try:
             if path.stat().st_mtime < since:
                 continue
@@ -123,7 +174,18 @@ def read(logs, since=0.0, most=MOST):
                 book.line(e)
         except OSError:                         # it went away just now: he had it forgotten
             continue
-        out += [x for x in book.all if x["at"] >= since]
+        for x in book.all:
+            if x["at"] < since:
+                continue
+            if tag := x.get("receipt"):
+                if old := seen.get(tag):
+                    # The copy in the log of a day stands between lines of other starts and programs. His answer there has
+                    # the mark of its question, so it counts when the first copy was cut short. What came next has none.
+                    if old["yes"] is None and x["yes"] is not None:
+                        old.update(yes=x["yes"], how=x["how"])
+                    continue
+                seen[tag] = x
+            out.append(x)
     return sorted(out[::-1], key=lambda x: x["at"], reverse=True)[:most]
 
 
@@ -189,7 +251,7 @@ def step(x, hide):
     return dict(text=answer(x), ask=question(x, hide), at=x["at"], ok=True)
 
 
-def page(logs, days=7):
+def page(logs, days=privacy.ANSWER_DAYS):
     hide = cover()
     return [shown(x, hide) for x in read(logs, time.time() - days * 86400)]
 

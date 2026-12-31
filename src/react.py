@@ -269,7 +269,7 @@ def one(text):
 
 
 # ---- 2048 -----------------------------------------------------------------------
-@functools.lru_cache(None)
+@functools.lru_cache(8192)
 def slid(row):
     """One row pushed to its beginning."""
     out, last = [], 0
@@ -282,7 +282,7 @@ def slid(row):
     return tuple(out) + (0,) * (len(row) - len(out))
 
 
-@functools.lru_cache(None)
+@functools.lru_cache(8192)
 def worth(row):
     """How good one row or column is: room, neighbours that can still join, and numbers that only go one way."""
     n = [x.bit_length() - 1 if x else 0 for x in row]

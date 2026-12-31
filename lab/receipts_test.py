@@ -69,7 +69,7 @@ def kept():
 
 
 def private():
-    s = Asker(); before = lambda: "".join(p.read_text("utf-8") for p in LOGS.glob("*.jsonl"))
+    s = Asker(); before = lambda: "".join(p.read_text("utf-8") for p in LOGS.iterdir())
     s.ask('Send "hello" to Edelweiss', "line one\nfrom Enzian Bank"); s.log("step", text="Clicked Send at Edelweiss", ok=True, ms=5); s.request("say hello")
     names, privacy.names = privacy.names, privacy.Names(OUT / "private.txt")
     try:
@@ -84,9 +84,9 @@ def private():
     s.ask("Type", "my password is hunter2hunter"); s.request("type it"); check("nor a password", "hunter2" not in before() + flat(page()), page()[0])
     size = before(); receipts.told(LOGS); page(); history(); check("reading writes nothing", before() == size and {p.name for p in OUT.iterdir()} <= {"calls", "private.txt"}, list(OUT.iterdir()))
     a = time.time(); time.sleep(.05); s.ask("Press Vergissmeinnicht"); s.request("forget me not"); check("control: the newest one is there", "Vergissmeinnicht" in flat(page()))
-    for p in LOGS.glob("*.jsonl"): privacy.cut(p, lambda x: privacy.when(x) < a - .02)
+    for p in LOGS.iterdir(): privacy.cut(p, lambda x: privacy.when(x) < a - .02)
     check("forgotten: gone here as well, and the ones before stay", "Vergissmeinnicht" not in flat([page(), history()]) + receipts.told(LOGS) and page(), page()[:1])
-    for p in LOGS.glob("*.jsonl"): p.unlink()
+    for p in LOGS.iterdir(): p.unlink()
     check("everything deleted: nothing left", page() == [] and receipts.told(LOGS) == "Today, no yes of yours is in my log.", receipts.told(LOGS))
 
 
@@ -116,7 +116,7 @@ def mixed_up():
     """Lines that stand beside each other in a log and do not belong together, and names that hide in other ways."""
     s, T = Asker(), time.time(); hold = lambda at, what, item="", job=True, **k: dict(at=at, kind="hold", what=what, item=item, who="" if job else "Codex", job=job, **k); yes = lambda at, **k: dict(at=at, kind="answer", yes=True, how="click", ms=1, **k)
     def put(*lines, name="a.jsonl"): (LOGS / name).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
-    def clear(): [p.unlink() for p in LOGS.glob("*.jsonl")]
+    def clear(): [p.unlink() for p in LOGS.iterdir()]
     clear(); after = [dict(at=T - 100, kind="step", text="Opened Spotify", ok=True, ms=1), dict(at=T - 99, kind="result", status="done", say="Done.", ms=1500), dict(at=T - 99, kind="trace", goal="open Spotify", way="brain")]
     put(hold(T - 900, "Press Pay"), yes(T - 899), *after); x = page()[0]; check("it broke off after the yes: what the next request did is not what came of it", "Spotify" not in x["came"] and "not in the log" in x["came"], x)
     check("nor does the question stand under that request", [x.get("ask") for x in history()[0]["steps"]] == [None], history()[0])
@@ -175,7 +175,7 @@ def guest_task():
     s.worker = threading.current_thread()
     s.outside.now = Fake(verb="task", who="Practice")
     s.terppilot.guest = s.outside
-    before = lambda: "".join(p.read_text("utf-8") for p in LOGS.glob("*.jsonl"))
+    before = lambda: "".join(p.read_text("utf-8") for p in LOGS.iterdir())
     for answer, how, mark in ((False, "click", "Juniper"), (False, "stop", "Maple"), (True, "click", "Orchid")):
         def respond(question, p):
             check("the guest card is complete", mark in p["card"]["what"] and mark in p["card"]["item"])

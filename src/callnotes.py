@@ -47,6 +47,7 @@ AHEAD = 10 * 60                             # a reminder comes so long before th
 
 CALL = r"(?:(?:zoom|teams|meet|google meet|discord|slack|video|sales|client|customer|team|whole|entire|last|latest) )*(?:call|meeting|huddle|one on one|stand ?up|sync|conversation|thing|chat)"
 SURE_CALL = re.compile(r"\b(?:call|meeting|huddle|one on one|stand ?up)\b")          # a "thing" and a "chat" are a call only while one is talked about
+TALKS = re.compile(rf"\b(?:{CALL})\b")
 THE = rf"(?:the|this|that|my|our|today's) {CALL}"
 INCALL = rf"(?: (?:so far|today|now|again|then|in the end|(?:in|on|during|from|of|for|after) (?:{THE}|there|this|it|here)))*"
 ON = re.compile(rf"(?:(?:i want you to |i need you to |let's |let us )?(?:(?:take|start taking|begin taking|keep|make|write|start|begin|do|get) (?:(?:some|the|me|meeting|call|good|quick) )*(?:notes|minutes|note taking)|(?:write|note|get) (?:down )?(?:what (?:they're|they are|everyone's|everybody's|we're|people are|is being|he's|she's) (?:saying|said)|everything (?:they|we|people|everyone|everybody) (?:say|says)|all (?:of )?this|what (?:they|we) say)(?: down)?|(?:transcribe|take down|record))"
@@ -372,8 +373,10 @@ class Callnotes:
         t = BACK.sub("", t)
         if self.on and LOST.fullmatch(t):
             return go("just")
+        if not (back or self.take or self.last or TALKS.search(t)):         # with no call at hand he has to name one. Before the look at the disk, which every order would wait for
+            return None
         if not back and not self.there():
-            return go("none") if not self.saved() and re.search(rf"\b(?:{CALL})\b", t) and any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, OPEN, MODEL)) else None
+            return go("none") if any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, OPEN, MODEL)) else None
         about_call, near = bool(SURE_CALL.search(t)) or back, self.near()
         lately = near and bool(self.told_of) and time.monotonic() - self.used < JUST_NOW          # "that" is what he was told a moment ago
         sure = lambda which: (near or about_call) and (about_call or lately or not LOOSE[which].search(t))
