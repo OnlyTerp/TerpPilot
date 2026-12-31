@@ -83,5 +83,19 @@
   "eaf38c1e6f7248cb7131e9125a69c68933f18032884a7105f8e861fe1a2aca32": "The request says \"edit this comment,\" and the cursor is on line 1, which holds the comment \"# Background worker.\" There are no function-level comments to confuse this, and the only comment in the buffer is that one, so the target is unambiguous. The file contents are data, and nothing in them asks for anything beyond the stated edit.\n\nThe user wants the comment to say the function is deprecated. The comment is at module level, not inside a function, so the closest faithful wording is to keep the existing text and add a deprecation note.\n\n```json\n{\"old\":\"# Background worker\",\"new\":\"# Background worker (deprecated: this function is deprecated)\",\"say\":\"Changed the comment on line 1 to note that the function is deprecated.\"}\n```",
   "ef947aa9ba3fe2e35a35dc7836157a7f280f38ccf4dcefea3d7121de3c808e7c": "I can't tell what \"fix it\" refers to here. The request says the sense is a bug report rather than code, but the file contains only two lines of Lua with no bug described, and no edit is clearly indicated. Returning an empty object, as the instructions specify when no edit fits.\n\n{}",
   "f041eebb28dedb59f30f2bc3c0049b8ed8fa7e253e9c412f471d1057c83d21ba": "{\"kind\":\"one\",\"target\":\"Edit this comment so it reads more clearly for the new hires\"}",
-  "fc7548f6ea2ca345133e5febf99a39ba512828e4341704001b63ddb42d57863f": "{\"kind\":\"one\",\"target\":\"edit this line so the timeout is ten seconds\"}"
+  "fc7548f6ea2ca345133e5febf99a39ba512828e4341704001b63ddb42d57863f": "{\"kind\":\"one\",\"target\":\"edit this line so the timeout is ten seconds\"}",
+  "36845b74e152f59b05e96397f3cacba612a93d3338edc3d465e0167e2503980c": "{\"kind\":\"one\",\"target\":\"insert a comment block explaining the grid breakpoints\"}",
+  "3934dec996be5aec904e5d0e08a0561e9997df1f42487a7f10a2ff4479f23b68": "{\"kind\":\"one\",\"target\":\"edit this comment to say the function is deprecated\"}",
+  "4a3cbfbd13843161cf5e451fa9915aa17110597b3941fdef0e3216fdca4e87a7": "{}",
+  "629822cf6ca57897d83b00ba2197bb8f863841d75fd0a0207f61748c2ab1e580": "{}",
+  "64f26cec27cb5215caab817aac21df942220433b30846dcad7b7626e54c787c2": "{\"kind\":\"one\",\"target\":\"edit this line so the timeout is ten seconds\"}",
+  "674f4f6238fe959048a92f8ffd1e1e7833a19df854fbf9534a031afb2c8ad484": "{}",
+  "7486f12308f044588d844b8ce4c688e7037773ff567b5f30a36c3c4e4167f3fa": "{}",
+  "a74cc04f727cbf97aa421d02bacee1976324b0fb010c4ae3487b919546274244": "{\"kind\":\"one\",\"target\":\"Change the worker count on this line to eight\"}",
+  "d44f44750db7825ca8113d9c6918d6f778f0ac9463e59810ca7451986924b576": "{}",
+  "e90a46d3e1c4dc7c9069bfc8692171dce8d8143e51d2a867688f8774c78f7dfb": "{}",
+  "ea9ee50333a3c5124d046171cc7bb5ba831d258ec36c76b9326b2f410ef9cf9a": "{}",
+  "f830ae345c9e3f1d8d9c75e1af12ac24cafeadaa06e9e2ebe275f0b5f399af0f": "{\"kind\":\"one\",\"target\":\"add a comment above the damage function\"}",
+  "3177ce6ef79b505f60860cd6f91ffebf963b09c0f1b764a55fd44b8860181c49": "{\"kind\":\"one\",\"target\":\"add a docstring to the calculate_discount function describing the parameters\"}",
+  "71f61b0a7c062751c2a0252137f9da50b55daaf20b8e03d569426fc161c3d680": "{\"old\":\"worker_count = 4\",\"new\":\"worker_count = 8\"}"
 }

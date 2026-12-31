@@ -102,7 +102,16 @@ def vscode(host, doc):
     editor.window = Box(app='code.exe', title=doc['file'] + ' - Garden - Visual Studio Code', rows={1: row}, body=[row],
                         cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
                         marked=lambda r: ('', text), holds_cursor=lambda r: r is row)
-    editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
+    editor.me = Box(host=host, goal=host.goal, check=lambda: None, past=Box(job=1), more_to_come=lambda _: False, risk=lambda *a: None)
+
+    def write_buffer(before, after, *, restore=False):
+        """How it gets into the editor is what codesafe_test.py is for."""
+        if before != doc['text']:
+            raise AssertionError('planned for another text')
+        doc['text'], editor.more = after, ''
+        return True
+    if hasattr(codewindow.Editor, 'write_buffer'):
+        editor.write_buffer, editor.read_buffer = write_buffer, lambda: doc['text']
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
     editor.navigate, editor.show = navigate, lambda line: None
