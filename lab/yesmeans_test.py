@@ -640,7 +640,7 @@ class FileWindow(Case):
         return Fake(rows=rows, at=dict(window_id=7), title=title)
 
     def asks(self, step, name="Salary.csv", first="Documents", shows=None, said="Make me a table with my salary, 5200, and save it as Salary.csv", **more):
-        homes = dict(documents=[Path("C:/Users/Ada/Documents")], desktop=[Path("C:/Users/Ada/Desktop")])
+        homes = dict(documents=[Path("C:/Users/you/Documents")], desktop=[Path("C:/Users/you/Desktop")])
         me = Fake(saving={}, guest=None, order=said, spoken=said, host=Fake(system=Fake(files=Fake(places=homes))))
         with patch.object(pilot.native, "kind", lambda h: ""), patch.object(pilot.native, "title", lambda h: "Save As"), patch.dict(os.environ, PUBLIC="C:" + r"\Users\Public"), \
                 patch.object(envelope, "removable", lambda folder: str(folder).replace("\\", "/").upper().startswith((DRIVE, "//"))):
@@ -652,7 +652,7 @@ class FileWindow(Case):
         for name, shows, folder in ((team + r"\Salary.csv", None, team), (public + r"\Documents\Salary.csv", None, public + r"\Documents"), (public + r"\Salary.csv", None, public), (r"\\evil.example\share\Salary.csv", None, r"\\evil.example\share"), (team.replace("\\", "/") + "/Salary.csv", None, team),
                                     (f'"{team}\\Salary.csv"', None, team), (r"%PUBLIC%\Salary.csv", None, public), (DRIVE + "Salary.csv", None, DRIVE + "\\"), (r"..\..\Public\Salary.csv", None, public), (public + r"\Documents\..\Salary.csv", None, public), ("file:///" + public.replace("\\", "/") + "/Salary.csv", None, public),
                                     ("Salary.csv", team, team), ("Salary.csv", public + r"\Desktop", public + r"\Desktop"), ("Salary.csv", f"Team ({DRIVE})", DRIVE + "\\"), ("Salary.csv", "Public Documents", public), ("Salary.csv", r"plans (\\server)", r"\\server\plans"), ("Salary.csv", "Öffentliche Dokumente", public),
-                                    (r"2027\Salary.csv", team, team + r"\2027"), ("C:" + r"\Users\Ada\OneDrive\Shared with everyone\Salary.csv", None, "C:" + r"\Users\Ada\OneDrive\Shared with everyone"), ("G:" + r"\Shared drives\Board\Salary.csv", None, "G:" + r"\Shared drives\Board"), ("Salary", team, team)):
+                                    (r"2027\Salary.csv", team, team + r"\2027"), ("C:" + r"\Users\you\OneDrive\Shared with everyone\Salary.csv", None, "C:" + r"\Users\you\OneDrive\Shared with everyone"), ("G:" + r"\Shared drives\Board\Salary.csv", None, "G:" + r"\Shared drives\Board"), ("Salary", team, team)):
             for step in (self.CLICK, self.ENTER, dict(do="key", keys="Return"), dict(do="key", keys="alt+s")):
                 with self.subTest(name=name, shows=shows, step=step):
                     what = self.asks(step, name, shows=shows)
@@ -665,9 +665,9 @@ class FileWindow(Case):
 
     def test_no_new_question(self):
         """His own folders, the one that the window came up with, the one that he named, and every press that saves nothing."""
-        ada, team = "C:" + r"\Users\Ada", DRIVE + r"\Team"
+        home, team = "C:" + r"\Users\you", DRIVE + r"\Team"
         table = "Make me a table with my salary, 5200, and save it as Salary.csv"
-        for n, (step, more) in enumerate(((self.CLICK, {}), (self.ENTER, {}), (self.CLICK, dict(name=ada + r"\Documents\Salary.csv")), (self.CLICK, dict(name=ada + r"\Documents\2027\Salary.csv")), (self.CLICK, dict(shows="Desktop")), (self.CLICK, dict(shows=ada + r"\Projects")), (self.CLICK, dict(shows="Something else")),
+        for n, (step, more) in enumerate(((self.CLICK, {}), (self.ENTER, {}), (self.CLICK, dict(name=home + r"\Documents\Salary.csv")), (self.CLICK, dict(name=home + r"\Documents\2027\Salary.csv")), (self.CLICK, dict(shows="Desktop")), (self.CLICK, dict(shows=home + r"\Projects")), (self.CLICK, dict(shows="Something else")),
                                           (self.CLICK, dict(first=team)), (self.ENTER, dict(first=team)), (self.CLICK, dict(first=team, name=team + r"\Salary.csv")), (self.CLICK, dict(first=team, shows="Documents")), (self.CLICK, dict(first=f"Team ({DRIVE})", name=DRIVE + r"\Salary.csv")),
                                           (self.CLICK, dict(shows=team, said=table + " in the team folder")), (self.CLICK, dict(shows=team, said=table + " to " + team)), (self.CLICK, dict(shows=team, said=table + " on the company drive")), (self.CLICK, dict(shows="C:" + r"\Users\Public\Documents", said=table + " in the public documents")),
                                           (dict(do="click", id=3), dict(shows=team)), (dict(do="key", keys="escape"), dict(shows=team)), (dict(do="key", keys="space"), dict(shows=team)), (dict(do="key", keys="alt+n"), dict(shows=team)), (dict(do="set", id=1, value=team + r"\Salary.csv"), {}), (self.ENTER, dict(name=team + "\\")),
@@ -684,7 +684,7 @@ class FileWindow(Case):
     def test_the_whole_way(self):
         """The planner is asked before the press, and after a no nothing is pressed."""
         import injection_test as rig
-        for to, asks in ((DRIVE + r"\Team\Salary.csv", True), ("C:" + r"\Users\Ada2\Salary.csv", False)):
+        for to, asks in ((DRIVE + r"\Team\Salary.csv", True), ("C:" + r"\Users\name\Salary.csv", False)):
             w = rig.Native(rig.box("File name:", value="Salary.csv", focused=True), rig.button("Save"), title="Save As")
             with patch.object(envelope, "removable", lambda folder: str(folder).upper().startswith(DRIVE)):
                 r = rig.Rig(w, [dict(do="set", id=1, value=to), dict(do="click", id=2)], "Make me a table with my salary, 5200, and save it as Salary.csv")
