@@ -164,29 +164,8 @@ def tab(root, el=None):
     if len(tabs) != 1:
         return "", None
     label = tabs[0].FindFirst(4, a.CreatePropertyCondition(page.KIND, 50026))
-    path = there(label and label.CurrentName)
-    if not path:
-        for attr in ("CurrentHelpText",):
-            if got := there(getattr(tabs[0], attr, "") or ""):
-                path = got
-                break
-    if not path:
-        try:
-            path = there(tabs[0].GetCurrentPropertyValue(30159) or "")
-        except (page.comtypes.COMError, AttributeError, ValueError):
-            pass
+    path = there(label and label.CurrentName) or there(tabs[0].CurrentHelpText) or there(tabs[0].GetCurrentPropertyValue(30159))        # the last is its full description
     return path, "dirty" in (tabs[0].CurrentClassName or "").split()
-
-
-def unique_path(window, name):
-    """When a preview tab omits the full path, accept a single unambiguous local file path shown in the Explorer."""
-    if not name:
-        return ""
-    low, hits = name.casefold(), set()
-    for r in getattr(window, "body", ()) or ():
-        if r.get("role") == "Group" and (p := there(r.get("label") or "")) and os.path.basename(p).casefold() == low and os.path.isfile(p):
-            hits.add(p)
-    return next(iter(hits)) if len(hits) == 1 else ""
 
 
 def path_of(window):
@@ -223,8 +202,6 @@ def of(window):
     name = its_name(row)
     if row.get("unseen"):                       # what stands there is not its text and not its name
         name, shown = os.path.basename(path) or (window.title or "").split(" - ")[0].strip(f" {DOT}"), ""
-    if not path:
-        path = unique_path(window, name)
     if path and os.path.basename(path).casefold() != name.casefold():
         path = ""                               # a comparison, or a tab that has just changed
     file = File(name, path, shown, row)
@@ -241,8 +218,8 @@ def fill(file, disk, dirty):
     """What of the two is the file: what the window shows, or what is on disk."""
     shown = file.shown.rstrip("\n")
     file.blind = bool(file.row.get("unseen")) or (not shown.strip() and bool(dirty or (disk or "").strip()))
-    if file.blind and dirty:                    # what is typed and not saved nobody sees then
-        file.text, file.saved = disk or "", False
+    if file.blind and (dirty or disk is None and not re.fullmatch(r"Untitled-\d+", file.name)):         # what is typed and not saved nobody sees then, nor what stands in a file that nobody can name. That is not an empty one
+        file.text, file.saved = disk or "", False if dirty else None
         return file
     first = not file.line or file.line <= PAGE
     if disk is not None and not dirty and shown in disk:
