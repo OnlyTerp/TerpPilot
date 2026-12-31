@@ -2045,9 +2045,14 @@ def new_order_ends_the_old_one():
     said = (("Cancel that and go to home.", "go to home"), ("Never mind, go back.", "go back"), ("Actually, open the calculator instead.", "open the calculator"), ("No, forget the form. Go to home.", "Go to home."), ("Scratch that, add an order for a lamp.", "add an order for a lamp"))
     return together([(*x, True, lag) for x in said for lag in (.4, .9, 1.4)] + [(*x, False, .5) for x in said], one)
 def cancel_and_the_new_order_in_two_breaths():
-    def one(gap, closes, new):
-        s, did = working("i", takes=3.0); spoken(s, (0, FORM), (1.5, "Cancel that."), (gap, new), closes=closes); time.sleep(1.2); ran = [words.clean(g) for g, _ in did]; return ran == [words.clean(FORM), ["stopped"], words.clean(new)] or ran
-    return together([(gap, closes, new) for gap in (.5, 1.2) for closes in (True, False) for new in ("Go to the first tab.", "Print the list.")], one)
+    def one(gap, closes, new, lag=.9):
+        s, did = working("i", takes=5.0)
+        spoken(s, (0, FORM), (1.5, "Cancel that."), (gap, new), closes=closes, lag=lag)
+        time.sleep(1.2)
+        ran = [words.clean(g) for g, _ in did]
+        return ran == [words.clean(FORM), ["stopped"], words.clean(new)] or ran
+    cases = [(gap, closes, new) for gap in (.5, 1.2) for closes in (True, False) for new in ("Go to the first tab.", "Print the list.")]
+    return together(cases + [(.3, True, new, lag) for new in ("Go back.", "Print the list.") for lag in (1.4, 4)], one)
 def order_without_a_cancel_waits_its_turn():
     def one(text, ears=True):
         s, did = working(takes=4.0); spoken(s, (0, FORM), (1.0, text), ears=ears); early_ = [g for g, _ in did]; settle(3.2); return early_ == [FORM] and [g for g, _ in did][:1] == [FORM] and "stopped" not in [g for g, _ in did] and len(did) == 2 or [g for g, _ in did]
@@ -2463,6 +2468,29 @@ def renames_only_the_files_he_heard_of():       # else he sees the names first
         return len(put), [len(x) for x in did]
     import pc
     return rename("rename them to bill") == (0, [3]) and rename("rename them to bill", late=True) == (1, []) and rename("rename them to bill", late=True, yes=True) == (1, [3]) and rename("rename it to bill", late=True) == (0, [1]) and rename("rename it to bill") == (0, [])
+def typed_no_to_an_addons_send_card():
+    for text in ("Don't send it", "Hold off on sending the message", "Prevent this email from going out"):
+        if not words.forbids(text)[2]: return False
+    for text in ("Stop it", "Don't send the message to Pat", 'Type "don’t send it"'):
+        if words.forbids(text)[2]: return False
+    s = fresh()
+    s.active = "Send the email and set a timer."
+    bars = s.terppilot.bars
+    out = bars.let_out({"send"}, "mail", 0)
+    answer = []
+    s.worker = threading.Thread(target=lambda: answer.append(s.approve("Send your email to Ana")), daemon=True)
+    s.worker.start()
+    until = time.perf_counter() + 2
+    while not s.pending and time.perf_counter() < until: time.sleep(.01)
+    if not s.pending: return False
+    s.written("Don't delete it.")
+    if not s.pending: return False
+    s.written("Don't send it.")
+    s.worker.join(.5)
+    if s.pending: s.answer(False, "later", s.pending); return False
+    bars.is_out(out, None, False, 0)
+    return answer == [False] and s.jobs.empty() and not s.terppilot.halted
+
 def cancel_typed_in_the_bar():
     s, did = working(); threading.Thread(target=s.written, args=(FORM,), daemon=True).start(); time.sleep(.6); s.written("Never mind, print the list"); s.written("Never mind, print the page")
     return [g for g, _ in did] == [FORM, "stopped", "print the list", "Never mind, print the page"]       # nothing ran any more at the last one, so it is left as he wrote it
@@ -2969,7 +2997,7 @@ def power_and_money_need_a_physical_answer():
 
 bad = 0
 came = {}
-CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
+CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn, typed_no_to_an_addons_send_card)
 TIMED = new_order_ends_the_old_one, order_without_a_cancel_waits_its_turn          # how soon the next order begins, by a real clock
 HALF = sys.argv[1] if __name__ == "__main__" and sys.argv[1:] else ""         # paint: only those in the stand-in for Paint. corrections: only TIMED, which need a PC that is not full. talk: all the others. They take a minute each, so lab/check.py runs the halves side by side
 def a_side_question_is_no_answer_and_a_named_stop_is_no_verdict():

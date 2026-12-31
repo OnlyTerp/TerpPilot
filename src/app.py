@@ -100,6 +100,7 @@ import offer
 import once
 import onejob
 import fault
+import fileproof
 import outside
 import parts
 import spare_voice
@@ -2711,7 +2712,7 @@ class Session:
                     if self.head.text and text.startswith(self.head.text):
                         self.head.more(text)
                 return
-            if self.place(text)[1] is None or self.host.doing(text):
+            if self.claim and self.put_off or self.place(text)[1] is None or self.host.doing(text):
                 return
             agent_turn = addressed.candidate(self, text)
             if agent_turn or not reflex.shaped(reflex.gist(text)):
@@ -4139,11 +4140,16 @@ class Session:
             return
         late = self.terppilot.bars.forbid(kinds, wants, text, began)
         if late:
-            self.terppilot.told.append(f"He said {json.dumps(text, ensure_ascii=False)}, but that was done already. He is told so, and how to take it back. Do not take it back yourself, and do not do it again.")
+            self.terppilot.told.append(f"I heard {json.dumps(text, ensure_ascii=False)} after the step had started.")
         for deed in late:
             self.too_late(deed)
-        if (p := self.pending) and p.get("job") and self.terppilot.bars.asking(kinds):
-            self.answer(False, "voice", p)      # the question was about just that
+        if (p := self.pending) and p.get("job"):
+            # A part may ask inside its own step, outside the planner's consent().
+            card = p.get("card") or {}
+            send = began >= p["at"] and "send" in kinds and not p.get("who") and (card.get("does") in (effects.DOES["send"], effects.DOES["post"])
+                    or "does" not in card and re.match(r"(?i)send\b", p["what"]))
+            if send or self.terppilot.bars.asking(kinds):
+                self.answer(False, "voice", p)      # the question was about just that
 
     def too_late(self, deed):
         """Says once that something he does not want is done already. deed: see bars.py. One that is only just leaving is waited for."""
@@ -4426,6 +4432,22 @@ class Session:
             talk.entered = int(ended * 1_000_000_000)
             self.goes(text, talk, "whole")
 
+    def spent_stop(self, turn):
+        """The PC already stopped. Spend just those words, not the order spoken afterwards.
+        A service turn can end between the two, even after we have acted on both."""
+        if not turn or time.perf_counter() - self.off[0] > CLAIM_SECONDS:
+            return
+        c = self.claim
+        if self.put_off and self.put_off is not self.soft and turn[self.taken:] == self.put_off:
+            self.put_off = []
+        elif c and c["off"] and turn == c["said"][:self.got_for[1]] and c["got"] == turn[:self.taken]:
+            c.update(said=c["said"][len(turn):], got=[], off=False, base=0)
+            self.got, self.got_for = [], (self.got_for[0], 0)
+        else:
+            return
+        self.taken = self.phrase = len(turn)
+        self.began = None
+
     def settle_claim(self, final=False):
         """The voice service's words for something already done here are spent as they come in, even if it heard them a little differently."""
         c = self.claim
@@ -4706,6 +4728,7 @@ class Session:
                 return
             self.turn = turn
         with self.lane:
+            self.spent_stop(turn)
             self.settle_claim()
             # A handoff advances phrase past all its words. A final changing
             # only "…" to "." therefore has no new words for settled(). Recheck
@@ -6151,11 +6174,11 @@ class Session:
         """Is he typing a request right now? A draft that he left there does not count."""
         return self.drafting and time.perf_counter() - self.drafted < 2 and self.mode != "hold" and not self.active
 
-    def left_out(self, text):
+    def left_out(self, text, entered):
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
         if self.mode or not words.forbids(text)[2]:
             return False
-        self.forbid(text, time.perf_counter())
+        self.forbid(text, entered / 1e9)
         with self.lane:
             if not self.active or self.terppilot.halted:
                 return False
@@ -6224,7 +6247,7 @@ class Session:
                 return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
             return
-        if submitted != self.epoch or self.left_out(text):
+        if submitted != self.epoch or self.left_out(text, entered):
             return
         if (p := self.pending) and p.get("switch") and turnon.later(text) and entered > p["at"] * 1e9:
             return self.answer(False, "later", p)
@@ -6267,7 +6290,8 @@ class Session:
 
     def changes_one(self, on, text):
         """Is this about one part of the job that runs, and no end of it and no new order?"""
-        return bool(on and self.active and not self.pending and onejob.several(on.text) and onejob.changes(text, on.text))
+        return bool(on and self.active and not self.pending and onejob.several(on.text)
+                    and (onejob.changes(text, on.text) or any(fileproof.other_source(piece, text) for piece in fileproof.pieces(on.text))))
 
     def changes_it(self, text):
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""

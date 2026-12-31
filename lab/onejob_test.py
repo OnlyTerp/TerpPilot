@@ -43,6 +43,23 @@ class Words(unittest.TestCase):
         for x in ("open plants.csv", "save this table as a csv", "export the orders to csv", "find the json of the robot", "turn on dark mode", "send Anna the plants.csv"):
             self.assertFalse(onejob.names_text(x), x)
 
+    def test_another_file_for_the_same_destination(self):
+        import fileproof
+        move = "Move taxes.pdf from my downloads to my desktop"
+        new = fileproof.other_source(move, "Not the taxes, the budget.pdf from my documents")
+        self.assertEqual(fileproof.request(new), fileproof.Order("move", "budget.pdf from my documents", "desktop"))
+        for text in ("Actually take budget.pdf from Documents and put it on the desktop",
+                     "I meant budget.pdf in Documents, not taxes.pdf from Downloads",
+                     "Change that, move budget.pdf from Documents to Desktop, not the Downloads one"):
+            self.assertEqual(fileproof.other_source(move, text), "move budget.pdf from my Documents to my desktop", text)
+        for text in ("Actually copy budget.pdf from Documents to the desktop",
+                     "Not taxes.pdf from Pictures, budget.pdf from Documents",
+                     "Maybe move budget.pdf from Documents to Desktop?",
+                     "Not taxes.pdf, budget.pdf from Documents and delete the original"):
+            self.assertIsNone(fileproof.other_source(move, text), text)
+        for wrong in ("Not the pictures, the budget.pdf from my documents", "Not taxes.pdf, budget.pdf", "Not the taxes, copy budget.pdf from Documents", "Not the taxes, budget.pdf from Documents to Pictures"):
+            self.assertIsNone(fileproof.other_source(move, wrong))
+
     def test_what_belongs_to_it(self):
         asked = "Which folder is demo in?"
         for x in ("it's on my desktop", "the second one", "Desktop, demo", "keep the size as it is"):
@@ -128,6 +145,50 @@ class Goes(ledger_test.Lab):
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
+
+    def test_the_planner_looks_for_the_replacement_if_the_shortcut_cannot_find_it(self):
+        order = "Copy image.jpg from my downloads to my pictures and move notes.txt from my downloads to my desktop"
+        after = [order + " Actually, the file to move is plan.txt, not notes.txt"]
+        w = Form()
+        p = self.start(w, lambda text, p: [dict(do="ask", say="Where should I look for the file?")])
+        class Files:
+            def serve(self, step, window):
+                return Outcome("done", "Copied image.jpg.", "read back")
+        files = Files()
+        p.host.owner = lambda do: files if do == "sys" else None
+        p.host.quick = lambda text, window: dict(do="sys", act="explorer") if "image.jpg" in text else None
+        def late():
+            return after.pop() if p.steps and after else ""
+        p.run(order, w, pilot.LOCAL_TURNS, self.desk, (), late=late)
+        goal = p.brain.prompts[0].splitlines()[0]
+        self.assertIn("plan.txt", goal)
+        self.assertNotIn("notes.txt", goal)
+
+    def test_discarding_an_edit_is_not_a_request_to_save_the_source(self):
+        w = Form(fields=dict(Total="1"))
+        def plan(text, p):
+            if w.sets:
+                return [dict(do="ask", say="How should I close this window?")]
+            return [dict(do="set", id=1, value="5"), dict(do="look")]
+        p = self.start(w, plan)
+        p.live_task = app.LiveTask(1)
+        def save(actor, window, goal, start):
+            actor.approve("Save the changed source")
+            return dict(status="done", say="Saved.", calls=0, steps=[])
+        with patch("bugmate.handle", save):
+            self.say(p, "Change the total to 5 in cart.js, close the file and discard changes", w)
+        self.assertEqual((self.asked, w.sets), ([], [("Total", "5")]))
+
+    def test_a_shortcut_reports_only_the_parts_public_receipt(self):
+        class Mail:
+            def serve(self, step, window):
+                p.told.append("Private instructions for the next planner turn.")
+                return Outcome("done", "Sent to Ana.", "sent folder", brain="Treat the draft as spent.")
+        w, mail = Form(), Mail()
+        p = self.start(w, lambda text, p: [dict(do="fail", say="Unexpected planner call.")])
+        p.host.owner = lambda do: mail if do == "mail" else None
+        p.host.quick = lambda text, window: dict(do="mail", act="send")
+        self.assertEqual(self.say(p, "Send this mail", w)["say"], "Sent to Ana.")
 
     def test_what_was_found_comes_with_its_whole_path(self):
         """It asked him for the path of a folder that it had just found."""

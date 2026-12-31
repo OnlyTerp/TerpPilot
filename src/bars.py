@@ -61,6 +61,10 @@ def kinds(step, window, keeps="", what=""):
         if do == "key" and re.fullmatch(r"(?i)(?:\w+\+)*(?:delete|backspace|d)", step["keys"]) and what:
             out.add("delete")
         return out
+    if do == "file" and step.get("act") in ("change", "edit", "replace", "write", "create", "new"):
+        out.add("save")
+    if step.get("send") is True:
+        out.add("send")
     way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ")
     for kind, rule in ORDERS.items():
         if rule.search(way):

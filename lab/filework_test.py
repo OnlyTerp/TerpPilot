@@ -115,6 +115,16 @@ class Files(unittest.TestCase):
         back()
         self.assertEqual((kind, (self.shop / "cart.js").read_bytes()), ("files", CART.encode()))
 
+    def test_unsaved_editor_change_cannot_be_written_straight_to_disk(self):
+        self.pilot.goal = "Change the total in cart.js to 5, then close without saving and set a timer"
+        self.refused("without saving", "change", "Documents/shop-page/cart.js", old="// The basket", new="// Basket")
+        self.do("read", "Documents/shop-page/cart.js")
+        self.refused("without saving", "write", "Documents/shop-page/cart.js", text="let total = 5")
+        self.pilot.goal = "In cart.js, set total to 5, then close and discard"
+        self.refused("without saving", "change", "Documents/shop-page/cart.js", old="// The basket", new="// Basket")
+        self.assertEqual((self.shop / "cart.js").read_bytes(), CART.encode())
+        self.assertEqual(self.cards, [])
+
     def test_undo_leaves_what_he_changed_since(self):
         self.do("change", "Documents/shop-page/cart.js", old="// The basket", new="// Basket")
         (self.shop / "cart.js").write_text("his own", "utf-8")

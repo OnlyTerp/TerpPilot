@@ -67,6 +67,17 @@ def names(label):
     return label if len(label) < 60 and NAME.search(label) and not OTHER.search(label) and not proof.bad(label) else ""
 
 
+NEGATIVE = r"(?:don['’]?t|do not|never|not)"
+KEEP = re.compile(rf"(?i)\b{NEGATIVE} (?:forget to save|(?:close|quit|exit)(?: \w+){{0,3}} without saving|discard(?: the)? changes)\b")
+NO_SAVE = re.compile(rf"(?i)\b(?:{NEGATIVE}|without)\s+(?:\w+\s+){{0,2}}(?:sav(?:e|ing)|(?:ctrl|control)\s*(?:\+|plus)?\s*s)\b"
+                     r"|\b(?:discard(?:ing)?|throw(?:ing)? away) (?:the |my |these |all )?(?:changes|edits)\b|\bclose (?:it |the file )?and discard\b")
+
+
+def unsaved(order):
+    """A change for the open editor only, not a change to its file on disk."""
+    return bool(order and NO_SAVE.search(KEEP.sub(" ", NAMED.sub(" ", tongue.en(order)))))
+
+
 def requested(order):
     """An instruction to save the document, not a word to write in it."""
     said = NAMED.sub(" ", tongue.en(order))
