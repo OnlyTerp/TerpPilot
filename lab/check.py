@@ -730,6 +730,7 @@ TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
 TESTS += ["points_test.py", "remarks_test.py", "kinds_test.py words"]; ELSEWHERE["kinds"] = "Chrome, Edge or Firefox and a hidden desktop; with \"real\" also the net, for ProseMirror, Quill and Lexical"
+TESTS.append("listwhole_test.py plain"); ELSEWHERE["listwhole_real"] = "Notepad, Chrome and a hidden desktop; Writer too where LibreOffice is. It breaks the writing off after each step"
 ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
