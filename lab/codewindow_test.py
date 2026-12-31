@@ -546,6 +546,18 @@ class Fallback(unittest.TestCase):
         self.assertIn('4501: var fee = 2', prompts[0])
         self.assertLess(len(prompts[0]), 60000)
 
+    def test_every_occurrence_in_a_script_is_one_reviewed_span(self):
+        text = 'var a = "Waiting"\nvar b = 1\n# Waiting\n'
+        reply = '{"old":"Waiting","new":"Paused","all":true,"say":"Replaced Waiting with Paused."}'
+        host = Box(brain=lambda *a, **kw: Box(ask=lambda q, before: before() or dict(final=reply)), forget=lambda *a, **kw: None)
+        got = codepatch.plan(host, 'Replace every occurrence of Waiting in this script with Paused, would you?', 'res://a.gd', text, lambda: None)
+        self.assertEqual(text.count(got[0]), 1)
+        self.assertEqual(text.replace(*got[:2]), text.replace('Waiting', 'Paused'))
+        self.assertIsNone(codepatch.plan(host, 'Change Waiting to Paused in this script.', 'res://a.gd', text, lambda: None))
+        for goal in ('Could you change just the upload limit variable in this script to 61? Nothing else, please.', 'Replace every occurrence of Waiting in this script with Paused, would you?'):
+            self.assertTrue(codepatch.script(goal), goal)
+        self.assertFalse(codepatch.script('Could you change this script? What would it do?'))
+
     def test_script_card_shows_the_actual_hunk_and_stale_text_is_not_overwritten(self):
         doc = dict(file='bill.gd', document=1, text='var fee = 2\n', line=1, selection='')
         cards = []
