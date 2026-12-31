@@ -1341,6 +1341,10 @@ class Whole:
             drop()
             return ""
         with letgo.finish():
+            self.unmark()
+        if not stopped:
+            self.rests()
+        with letgo.finish():
             if same():
                 drop()
                 return ""
@@ -1348,9 +1352,10 @@ class Whole:
                 return ""
             if deed and deed.settle:
                 deed.settle()
-            if self.his(self.now()):
+            wiped = self.wiped(self.now())
+            if not wiped and self.his(self.now()):
                 return half                     # he wrote there meanwhile, and that is not for us to take away
-            if self.his_cut(self.now()):
+            if not wiped and self.his_cut(self.now()):
                 return "He used this box while the new text was going in, so it was left as it is now. Tell him to look at it"
             me.past.busy, me.halted = True, False
             try:
@@ -1359,12 +1364,40 @@ class Whole:
                         way and way()
                     if until(same, 1.5):
                         drop()
-                        return "His text is back as it was"
+                        return "His text is back as it was" + (". What he typed just then is gone, so he has to type it again" if wiped else "")
             finally:
                 me.past.busy = False
                 if stopped:                     # and a stop of his meanwhile counts as well
                     me.halted = True
         return half
+
+    def unmark(self):
+        """All of it can still be marked, and then his next letter takes the place of the whole text."""
+        try:
+            pattern = self.window.rows[self.id]["el"].GetCurrentPattern(10014) if hasattr(self.window, "tap") else None
+            if pattern:
+                import page
+                pattern = pattern.QueryInterface(page.U.IUIAutomationTextPattern)
+                marks = pattern.GetSelection()
+                for i in range(marks.Length):
+                    if (mark := marks.GetElement(i)).GetText(2):
+                        mark.MoveEndpointByRange(0, mark, 1)
+                        mark.Select()
+        except Exception:                       # it has no text of that kind, or is gone
+            pass
+
+    def rests(self, most=10):
+        """What he types into the box is not over yet."""
+        import activity
+        watch, end = getattr(self.me, "activity", None), time.monotonic() + most
+        while watch and time.perf_counter() - watch.mark(self.window.at["window_id"])[1] < activity.QUIET and time.monotonic() < end:
+            time.sleep(.05)
+
+    def wiped(self, now):
+        """Did a letter of his take the place of all of it, because it was marked just then? Then only what he typed since stands there, and nothing of the old text or of ours."""
+        typed = self.inputs() - self.begun
+        rows = {x.strip() for x in f"{self.old}\n{self.new()}".split("\n") if len(x.strip()) > 3}
+        return bool(now is not None and 0 < typed and len(now.strip()) <= 3 * typed and not any(x.strip() in rows for x in now.split("\n")))
 
     def his(self, now):
         """Are there words in it that are neither of the old text nor of the new one? The last of ours can be cut short."""
