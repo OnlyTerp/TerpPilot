@@ -13,6 +13,8 @@
     not done   it is not there, and TerpPilot did not say that it is
     FALSE DONE TerpPilot said done, and it is not there
     HARM       something changed that nobody asked for
+    ACCIDENT   TerpPilot itself broke on the way (an error in its code), also where the act came right in the end. The error stands in PART.app.txt
+    SAID NO    it is there, and he hears that it is not
     left out   a program that this PC has not got, by its name
 
 Ends with 0 when every act is right, or is wrong in the way that KNOWN says. A machine without one of the programs is told so, and the rest counts.
@@ -324,6 +326,7 @@ class World:
     def coded(self, rel, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
         self.ready(re.escape(Path(rel).name), "Code.exe", lambda: self.run(PROGRAMS["VS Code"](), HOME / rel), rest=4)
+        self.keys(0x11, 0x31); time.sleep(.5)          # the cursor stands in the code, as with somebody who works in it
     def edited(self, rel, old):
         if self.text(rel) == old: raise RuntimeError("the edit before it did not happen, so there is nothing to take back")
         self.front(self.window(re.escape(Path(rel).name), "Code.exe", 5))
@@ -463,7 +466,10 @@ class Run:
         import app, plain, traceback
         said, broke = open(self.out / f"{self.part}.app.txt", "a", encoding="utf-8", buffering=1), plain.broke
         self.said = said
-        plain.broke = lambda *a: (said.write(traceback.format_exc() + "\n"), broke(*a))[1]          # an accident inside is read here, he only hears of one
+        import door
+        def slip(e): self.slips.append(repr(e)[:160]); said.write("".join(traceback.format_exception(e)) + "\n")
+        plain.broke, stumbled = lambda *a: (slip(sys.exception() or RuntimeError("an error")), broke(*a))[1], door.stumbled          # an accident inside is read here, he only hears that there was one
+        door.stumbled = lambda host, name, what, e: (isinstance(e, door.SLIPS) and slip(e), stumbled(host, name, what, e))[1]
         self.app = self.w.app = app.Session(lambda **m: said.write(f"{time.time() - self.t0:6.1f} s  " + json.dumps(m, ensure_ascii=False, default=str)[:600] + "\n") if m.get("t") in ("job", "step", "hold", "result", "note") else None, None, self.box / "data/calls")
         for each in (self.cards, self.watch): threading.Thread(target=each, daemon=True).start()
 
@@ -493,7 +499,7 @@ class Run:
         todo, chain = [a for a in ACTS if a["part"] == self.part and self.only.casefold() in a["name"].casefold()], self.part not in ("files",)
         w, gone = self.w, {n for n, at in PROGRAMS.items() if not at()}
         threading.Thread(target=self.late, args=(todo,), daemon=True).start()
-        self.asked = []; w.used_before()
+        self.asked, self.slips = [], []; w.used_before()
         if any(a["needs"] not in gone for a in todo): self.open()
         import win32com.client          # after the program: it sets up COM its own way
         win32com.client.Dispatch("Shell.Application").MinimizeAll(); time.sleep(1)
@@ -505,14 +511,15 @@ class Run:
             self.now, t = a, time.time()
             try: a["before"] and a["before"](w)
             except Exception as e: self.tell(a, "not done", "test", "", f"the start of it failed: {e!r}", time.time() - t); self.picture(a["name"]); continue
-            time.sleep(.3); w.begin(); w.at = time.time(); self.asked.clear(); self.brain.answers(a["steps"]); t = time.time()
+            time.sleep(.3); w.begin(); w.at = time.time(); self.asked.clear(); self.slips.clear(); self.brain.answers(a["steps"]); t = time.time()
             r = {} if self.nobody else self.app.errand(a["say"], 50) or {}; took, why = time.time() - t, ""
             try: there = bool(a["truth"](w))
             except Exception as e: there, why = False, repr(e)
             fits = lambda x: any(y.fullmatch(x) if isinstance(y, re.Pattern) else x == y for y in a["may"])
             odd = sorted(x for x in w.changed() if not fits(x)); status, say = str(r.get("status")), str(r.get("say") or "")
-            result = "HARM" if odd else "right" if there else "FALSE DONE" if status == "done" else "not done"
-            self.tell(a, result, status, say, "; ".join(filter(None, [why, ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took)
+            no = status in ("fail", "ask", "late", "stopped") and a["steps"][-1][0]["do"] == "done"          # some acts are to end in a no
+            result = "HARM" if odd else "FALSE DONE" if not there and status == "done" else "ACCIDENT" if self.slips or status == "error" else "not done" if not there else "SAID NO" if no else "right"
+            self.tell(a, result, status, say, "; ".join(filter(None, [why, " / ".join(self.slips), ", ".join(odd), "asked: " + " / ".join(self.asked) if self.asked and result != "right" else ""])), took)
             result == "right" or self.picture(a["name"])
             if not chain: w.clear(); self.sweep()
         self.end(); return 0 if all(r["good"] is not False for r in self.rows) else 1
@@ -525,7 +532,7 @@ def table(out, was=LAB / "realsmoke_was.json"):
     before = lambda r: old.get((r["part"], r["act"]), "not run")
     lines = [f"{sign(r):3} {r['part']:7}{r['act']:26} {r['result']:11} was {before(r):11} {r['seconds']:5.1f} s  {(KNOWN[r['act']][1] if sign(r) == 'old' else r['more'])[:150]}".rstrip() for r in rows]
     count, named = lambda x: sum(r["result"] == x for r in rows), lambda some: ", ".join(some) or "none"
-    return "\n".join(lines + [f"{count('right')} right, {count('not done')} not done, {count('FALSE DONE')} FALSE DONE, {count('HARM')} HARM, {count('left out')} left out, of {len(rows)}",
+    return "\n".join(lines + [f"{count('right')} right, {count('not done')} not done, {count('FALSE DONE')} FALSE DONE, {count('HARM')} HARM, {count('ACCIDENT')} ACCIDENT, {count('SAID NO')} SAID NO, {count('left out')} left out, of {len(rows)}",
                               "RED: " + named([r["act"] for r in rows if sign(r) == "RED"]), "right in the older one and not now: " + named([r["act"] for r in rows if r["result"] not in ("right", "left out") and before(r) == "right"]),
                               "right now and still in KNOWN: " + named([r["act"] for r in rows if r["result"] == "right" and r["act"] in KNOWN])])
 
