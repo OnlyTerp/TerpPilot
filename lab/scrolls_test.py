@@ -263,6 +263,12 @@ def window():
         found = s.missing(g, "Find the upload button")
         check("an offscreen button, no press or displacement", "Upload final report" in found and time.monotonic() - start < 1.5 and before == at()
               and site.js("document.title") != "Pressed", found)
+        ask = "What does the Upload button say?"
+        check("read the unique name without the planner's scroll", s.missing(g, ask, "Upload") == ["Upload final report"] and at() == before)
+        check("not an explicit scroll or a different target", not s.missing(g, "Scroll down and read the Upload label", "Upload")
+              and not s.missing(g, ask, "report") and at() == before)
+        site.js("""(() => {let b=document.createElement('button'); b.textContent='Upload draft'; document.querySelector('main').append(b)})()""")
+        check("do not pick one of two offscreen names", not s.missing(g, ask, "Upload") and at() == before)
         a = go("scroll down two pages"); check("two pages of the main part", a[0][0] == 0 and 1.4 * high < a[0][1] < 1.9 * high, a); a = go("back up a bit"); check("back up a bit", 1.1 * high < a[0][1] < 1.6 * high, a)
         was = a[0][1]; a = go("scroll the sidebar down"); check("only the sidebar", a[0][0] > 100 and a[0][1] == was, a); b = go("a little more"); check("a little more of the sidebar", b[0][0] > a[0][0] and b[0][1] == was, b)
         a = go("scroll right"); check("sideways", a[0][2] > 100 and abs(a[0][1] - was) < 3, a); right = a[0][2]; b = go("scroll down two pages"); check("down again, and it stays as far to the right", b[0][1] > was + 20 and abs(b[0][2] - right) < 3, b); go("scroll all the way left"); a = go("scroll left"); check("the left edge", a[0][2] == 0 and "already" in str(a[1]), a)

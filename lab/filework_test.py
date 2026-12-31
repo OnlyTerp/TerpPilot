@@ -111,6 +111,13 @@ class Files(unittest.TestCase):
                 self.assertNotIn("violet", result.brain)
                 self.assertFalse(self.f.seen)
         self.assertTrue(self.host.private.called)
+        for name in ("appsettings.json", "custom.json"):
+            self.pilot.goal = f"Read the port from {name}"
+            (self.shop / name).write_text('{"port":8123,"pwd":"NeverTwice"}', "utf-8")
+            result = self.f.serve(dict(do="file", act="read", path=f"Documents/shop-page/{name}"), None)
+            self.assertIn("8123", result)
+            self.assertNotIn(secret, result + result.brain)
+            self.assertNotIn("8123", result.brain)
         self.pilot.goal = "Read Documents/elsewhere/settings.json"
         self.refused("private|alone", "read", "Documents/shop-page/settings.json")
         for name, data in (("config.yaml", "theme: [NeverTwice"), ("config.ini", "not valid NeverTwice"), ("settings.json", '{"password": "NeverTwice"')):

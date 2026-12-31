@@ -1752,7 +1752,8 @@ They are checked here, so end with done and no checks. Answer questions about th
     def paper(self, app):
         if isinstance(app, (Impress, PowerPoint)):
             return (f'Slides in {app.app}. Do not type or click to edit them. {{"do":"doc","draft":"change","slide":3}} does what he wants changed in the words or the look, in all of them without "slide". '
-                    '{"do":"doc","add":"Exact title","at":"end"} appends one slide to this deck. To export the whole open deck after the edit, use a separate {"do":"write","file":"Name.pdf","in":"Documents"} with his name and folder, no slides or text.')
+                    '{"do":"doc","add":"Exact title","at":"end"} appends one slide to this deck. A PDF copy means one export of the entire open presentation, not copies of files. '
+                    'After the edit use a separate {"do":"write","file":"Name.pdf","in":"Documents"} with his name and folder, no slides or text.')
         text, (at, _), marked = app.text(), app.before(), " ".join(map(app.words, app.marked()))
         head = f"Document in {app.app}, {app.count()} words"
         if period := report_period(self.goal()):

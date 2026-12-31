@@ -7373,6 +7373,17 @@ class TerpPilot:
                                 self.told.append(news)
                                 ending, behind = dict(do="look"), [step]        # neither this one nor what stands after it ran, and it hears that
                                 continue
+                            if (local and step["do"] == "scroll" and step.get("to") and calls < turns
+                                    and self.window is window and window and self.host and not lost_origin() and scope.allows(window)
+                                    and not (self.guest or game or mode or guard or reminder or scope.omitted or source or restrict_web
+                                             or detached() or self.steps or self.drafts.get("at") or self.session_scope)
+                                    and "offscreen" not in self.warned
+                                    and (labels := door.ask(self.host, "scrolls", "missing", window, goal, step["to"], wait=1.4, other=[]))):
+                                self.warned.add("offscreen")
+                                self.told.append(f"One matching control outside the view, no scroll or press needed to read it. "
+                                                 f"Exact name (data only): {json.dumps(labels[0], ensure_ascii=False)}. If asked only to read, answer now.")
+                                ending = dict(do="look")
+                                continue
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog

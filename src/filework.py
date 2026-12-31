@@ -301,9 +301,11 @@ After list, read and run write look: the answer comes next turn. change and writ
         text = raw.decode(code)
         me = self.host.terppilot
         goal = str(getattr(me, "goal", "") or "")
-        settings = path.suffix.lower() in STRUCTURED and (CONFIG.search(path.stem) or path.suffix.lower() in (".ini", ".cfg", ".conf", ".properties"))
+        structured = path.suffix.lower() in STRUCTURED
+        settings = structured and (CONFIG.search(path.stem) or path.suffix.lower() in (".ini", ".cfg", ".conf", ".properties")
+                                   or re.search(r"(?i)\b(?:settings|preferences|config(?:uration)?)\b", goal))
         named = reading and named_config(path, goal)
-        if termflow.private(text) or settings and (named or CREDENTIAL.search(text) or "\\u" in text):
+        if termflow.private(text) or settings and named or structured and (CREDENTIAL.search(text) or "\\u" in text):
             if named and not me.guest:
                 self.host.private()
                 safe = preferences(path, text, goal)

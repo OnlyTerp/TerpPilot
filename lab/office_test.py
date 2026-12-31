@@ -575,6 +575,18 @@ def impress():
         return d.undo() and titles() == ["Beginning", "Middle"] and deck.read_bytes() == before
     for i in range(12):
         check(f"append in an open deck, PDF and undo {i}", lambda: add(i))
+    def with_notes():
+        d.host.terppilot.goal = "Add a slide titled Details"
+        d.doc(add="Details", at="end", yes=True)
+        def note(a, write=False):
+            notes = a.doc.getDrawPages().getByIndex(2).getNotesPage()
+            box = next(s for s in map(notes.getByIndex, range(notes.getCount())) if s.getShapeType().endswith(".NotesShape"))
+            if write:
+                box.setString("My session notes")
+            return box.getString()
+        d.app(lambda a: note(a, True))
+        return refuses(d.undo, says="cannot take that back") is True and titles() == ["Beginning", "Middle", "Details"] and d.app(note) == "My session notes"
+    check("undo keeps a slide he added notes to", with_notes)
     d.o.close()
 
 

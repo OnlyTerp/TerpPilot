@@ -451,6 +451,27 @@ def transfer(app, act, n, title):
     return question, go
 
 
+def blank_notes(slide, native):
+    """Do not remove a slide with speaker notes, extra objects or comments."""
+    if native:
+        if slide.createAnnotationEnumeration().hasMoreElements():
+            return False
+        notes = slide.getNotesPage()
+        if notes.getCount() != 2:
+            return False
+        shapes = {s.getShapeType(): s for s in map(notes.getByIndex, (0, 1))}
+        return ("com.sun.star.presentation.PageShape" in shapes and "com.sun.star.presentation.NotesShape" in shapes
+                and not shapes["com.sun.star.presentation.NotesShape"].getString())
+    if slide.Comments.Count:
+        return False
+    shapes = slide.NotesPage.Shapes
+    for i in range(1, shapes.Count + 1):
+        s = shapes.Item(i)
+        if s.Type != 14 or s.HasTextFrame and s.TextFrame.HasText:        # msoPlaceholder
+            return False
+    return True
+
+
 def append_slide(app, heading, title):
     """One title slide, in the presentation that was approved. No Save As of the source."""
     if not isinstance(heading, str) or not heading.strip() or len(heading) > 160 or re.search(r"[\x00-\x1f]", heading):
@@ -466,6 +487,17 @@ def append_slide(app, heading, title):
     def go():
         if identity(app) != target or count() != before:
             raise Trouble("the presentation changed before I could add the slide")
+        def unchanged():
+            if count() != before + 1 or identity(app) != target:
+                return False
+            last = deck.getByIndex(before) if native else deck.Item(before + 1)
+            if native:
+                return (slide.Number == before + 1 and last.getCount() == 1
+                        and last.getByIndex(0).getShapeType().endswith(".TitleTextShape")
+                        and last.getByIndex(0).getString() == heading)
+            return last.SlideID == slide.SlideID and last.Shapes.Count == 1 and last.Shapes.Title.TextFrame.TextRange.Text == heading
+
+        problem = None
         with change(app, title):
             slide = deck.insertNewByIndex(before) if native else deck.Add(before + 1, 11)    # ppLayoutTitleOnly
             try:
@@ -478,21 +510,20 @@ def append_slide(app, heading, title):
                     app.ctl.setCurrentPage(slide)
                 else:
                     slide.Shapes.Title.TextFrame.TextRange.Text = heading
-                def unchanged():
-                    if count() != before + 1 or identity(app) != target:
-                        return False
-                    last = deck.getByIndex(before) if native else deck.Item(before + 1)
-                    if native:
-                        return slide.Number == before + 1 and last.getCount() == 1 and last.getByIndex(0).getString() == heading
-                    return last.SlideID == slide.SlideID and last.Shapes.Count == 1 and last.Shapes.Title.TextFrame.TextRange.Text == heading
                 if not unchanged():
                     raise Trouble("the presentation did not keep that title on a new last slide")
-            except Exception:
-                deck.remove(slide) if native else slide.Delete()
-                raise
+            except (Trouble, AttributeError, office.pythoncom.com_error) as e:
+                # Raising inside turn() would undo any concurrent edits in the same
+                # Impress undo context. Once inserted, an unverified page stays.
+                problem = e
+        if problem:
+            raise Trouble("I added a slide but could not verify its title. I left it in place for you to check.") from problem
 
         def back():
-            if not unchanged():
+            try:
+                if not unchanged() or not blank_notes(slide, native):
+                    return False
+            except (AttributeError, office.pythoncom.com_error):
                 return False
             if native:
                 # Impress records the layout and title but not insertNewByIndex.
