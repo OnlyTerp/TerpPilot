@@ -3897,6 +3897,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
         since = time.time()
         opening = Opening(path, app, before)
+
+        def wanted(exe):
+            """Whether a window that already showed it is one of the app he named: open in WordPad is not open in Word."""
+            own = simple(exe)
+            return not app or opening.folder or opening.document or opening.app in (*own.split(), own, simple(NICE.get(own, ""))) or own in opening.app.split()
         pilot = getattr(self.host, "terppilot", None)
 
         def take(already=False):
@@ -3904,14 +3909,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if getattr(pilot, "halted", False):
                 raise Trouble("Stopped waiting for the window.")
             rows = [x for x in self.windows() if already or before.get(x[0]) != x[3]]
-            hit = next((x for x in rows if opening.fits(*x)), None)
+            hit = next((x for x in rows if (before.get(x[0]) != x[3] or wanted(x[2])) and opening.fits(*x)), None)
             if isinstance(start, SceneLaunch) and not start.ready(hit):
                 return False
             if hit and self.front(hit[0], hit[1]) and u.GetForegroundWindow() == hit[0]:
                 if any(x[:2] == hit[:2] and opening.fits(*x) for x in self.windows()):
                     opening.target = hit[0], hit[1]
             return bool(opening.target)
-        was_open = any(opening.fits(*x) for x in was)
+        was_open = any(wanted(x[2]) and opening.fits(*x) for x in was)
         coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
         until(take, 2.5, .08)
         if not opening.target and not was_open:

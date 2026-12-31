@@ -1429,6 +1429,7 @@ check("  a document too, with or without its ending", lambda: all(again(t, "repo
 check("  its app is slow, and another window only has that word in its title: that one is not taken for it", lambda: all("no window" in (again(t, "report.docx", p)[0] or "") for t, p in
       (("Weekly report - Slack", "slack.exe"), ("Report - Google Docs - Google Chrome", "chrome.exe"), ("Report - Q3 numbers - Word", "WINWORD.EXE"), ("report", "explorer.exe"), ("My report.docx.bak", "x.exe"))[:4]))
 check("  nor the window of the app he did not want", lambda: "no window" in (again("report.docx - WordPad", "report.docx", "wordpad.exe", "Word")[0] or ""))
+check("  but the one of the app he named does", lambda: again("report.docx - Word", "report.docx", "WINWORD.EXE", "Word") == (None, [7]))
 
 # ---- names ---------------------------------------------------------------------------------------
 def renamed(busy, times):
