@@ -25,7 +25,7 @@ LAB = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("USERPROFILE") or Path.home())
 PLACES, LIMIT, HIDE = ("Documents", "Desktop", "Downloads", "Pictures"), 165, 0x08000000
 PARTS, ACTS = ("files", "office", "code", "game", "web"), []
-LITTER = re.compile(r"(?i)(?:^|/)(?:\.~lock\.|~\$|desktop\.ini$|thumbs\.db$|\.godot/|\.vscode/|__pycache__/|[^/]+\.(?:lnk|uid|import|blend1|tmp)$|lu\w+\.tmp)")
+LITTER = re.compile(r"(?i)(?:^|/)(?:\.~lock\.|~\$|desktop\.ini$|thumbs\.db$|project\.godot$|\.godot/|\.vscode/|__pycache__/|[^/]+\.(?:lnk|uid|import|blend1|tmp)$|lu\w+\.tmp)")
 
 
 # ---- the programs, where a person has them ---------------------------------------------------------------
@@ -133,7 +133,7 @@ act("code", "a new file in it", "Make a file called notes.md in my shop folder i
 
 
 # ---- Godot and Blender
-POND = {"Documents/pond_world/project.godot": 'config_version=5\n\n[application]\n\nconfig/name="Pond World"\nrun/main_scene="res://levels/pond_01.tscn"\n\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
+POND = {"Documents/pond_world/project.godot": 'config_version=5\n\n[application]\n\nconfig/name="Pond World"\nrun/main_scene="res://levels/pond_01.tscn"\nconfig/features=PackedStringArray("4.5", "GL Compatibility")\n\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
         "Documents/pond_world/levels/pond_01.tscn": '[gd_scene format=3]\n\n[node name="Pond01" type="Node2D"]\n\n[node name="Frog" type="Sprite2D" parent="."]\nposition = Vector2(40, 60)\n',
         "Documents/pond_world/levels/pond_04.tscn": '[gd_scene format=3]\n\n[node name="Pond04" type="Node2D"]\n\n[node name="Heron" type="Sprite2D" parent="."]\nposition = Vector2(10, 20)\n',
         "Documents/pond_world/frog.gd": "extends Sprite2D\n\nvar speed = 120\n"}
@@ -306,7 +306,7 @@ class World:
             item = lambda path, name, x: f'<item oor:path="/org.openoffice.{path}"><prop oor:name="{name}" oor:op="fuse"><value>{x}</value></prop></item>'
             new("LibreOffice/4/user/registrymodifications.xcu", '<?xml version="1.0" encoding="UTF-8"?>\n<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + "".join([
                 item("Office.Common/Misc", "FirstRun", "false"), item("Office.Common/Misc", "ShowTipOfTheDay", "false"), item("Setup/Office", "ooSetupInstCompleted", "true"), item("Setup/Product", "ooSetupLastVersion", version), item("Setup/Product", "LastTimeGetInvolvedShown", "4000000000"),
-                item("Setup/Product", "LastTimeDonateShown", "4000000000"), item("Setup/Product", "WhatsNew", "false"), item("Setup/Product", "WhatsNewDialog", "false"), item("Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments", "AutoCheckEnabled", "false")]) + "</oor:items>")
+                item("Setup/Product", "LastTimeDonateShown", "4000000000"), item("Setup/Product", "WhatsNew", "false"), item("Setup/Product", "WhatsNewDialog", "false"), item("Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments", "AutoCheckEnabled", "false"), item("Office.Update/Update", "Enabled", "false")]) + "</oor:items>")
     def shown(self, rel, what):
         (HOME / rel).exists() or self.doc(rel, what)
         self.ready(re.escape(Path(rel).stem), "soffice.bin", lambda: self.run(PROGRAMS["LibreOffice"](), "--norestore", HOME / rel))
@@ -387,7 +387,7 @@ bpy.app.timers.register(tick, first_interval=1, persistent=True)
             self.undo.append(lambda: [(roaming / f).write_bytes(b) if b is not None else (roaming / f).unlink(missing_ok=True) for f, b in was.items()])
             install = re.search(r"\[(Install\w+)\]", (was["profiles.ini"] or b"").decode("utf-8", "replace"))
             (roaming / "installs.ini").unlink(missing_ok=True)
-            (roaming / "profiles.ini").write_text(f"[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=default\nIsRelative=0\nPath={own}\nDefault=1\n" + (f"\n[{install[1]}]\nDefault={own}\nLocked=1\n" if install else ""), "utf-8")
+            (roaming / "profiles.ini").write_text(f"[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=default\nIsRelative=0\nPath={own}\nDefault=1\n" + f"\n[{install[1] if install else 'InstallD78BF5DD33499EC2'}]\nDefault={own}\nLocked=1\n", "utf-8")          # that number stands for the usual folder of the program. Without it the first start makes a profile of its own
         self.ready(r"Thunderbird", "thunderbird.exe", lambda: self.run(exe), 60, rest=8)
     def drafted(self, line):
         """Saved with the keys of a person, and then read out of the folder of drafts on the disk."""
@@ -425,7 +425,6 @@ class Run:
         for back in self.w.undo:
             with contextlib.suppress(OSError): back()
         with contextlib.suppress(Exception): self.sweep()
-        shutil.copytree(self.box / "data/calls", self.out / "calls" / self.part, dirs_exist_ok=True) if (self.box / "data/calls").exists() else None
 
     def sweep(self):
         for rel in {*self.w.made, *(x[1:] for x in self.w.changed() if x[0] == "+")}:
@@ -438,11 +437,13 @@ class Run:
         """The real session: its queue, its add-ons, its hands. Without its window, a voice and ears."""
         self.brain = Script_(self.out / f"{self.part}.brain.txt")
         setup = self.box / "setup.toml"
-        setup.write_text(f'[brain]\nuse = "local"\naddress = "http://127.0.0.1:{self.brain.port}/v1"\nmodel = "script"\n[voice]\nuse = "none"\n[ears]\nuse = "off"\n', "utf-8")
+        setup.write_text(f'[brain]\nuse = "local"\naddress = "http://127.0.0.1:{self.brain.port}/v1"\nmodel = "script"\n[voice]\nuse = "none"\n[ears]\nuse = "off"\n[addons]\nextra = ["blender"]\n', "utf-8")
         os.environ.update(TERPPILOT_SETUP=str(setup), TERPPILOT_DATA=str(self.box / "data")); (self.box / "data").mkdir()
         sys.path.insert(0, str(self.w.tree / "src")); sys.argv[0] = str(self.w.tree / "src/app.py"); os.chdir(self.w.tree)
-        import app
-        self.app = self.w.app = app.Session(lambda **m: None, None, self.box / "data/calls")
+        import app, plain, traceback
+        said, broke = open(self.out / f"{self.part}.app.txt", "a", encoding="utf-8", buffering=1), plain.broke
+        plain.broke = lambda *a: (said.write(traceback.format_exc() + "\n"), broke(*a))[1]          # an accident inside is read here, he only hears of one
+        self.app = self.w.app = app.Session(lambda **m: said.write(json.dumps(m, ensure_ascii=False, default=str)[:600] + "\n") if m.get("t") in ("job", "step", "hold", "result", "note") else None, None, self.box / "data/calls")
         threading.Thread(target=self.cards, daemon=True).start()
 
     def cards(self):
