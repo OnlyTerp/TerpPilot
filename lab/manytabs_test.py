@@ -5,6 +5,7 @@
 import sys
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import manytabs, page, pilot, privacy, sent, surf, tongue, undo
 bad = []
@@ -50,14 +51,21 @@ page.client = lambda: Fake(kinds=0, wanted=0); page.rows_of = lambda rows, *_: r
 undo.there = lambda h: True; privacy.names.shut = lambda h, url=None: None; sent.BOOK.shut = lambda h: False
 
 
+class Clock:
+    now = 0
+    def perf_counter(self): return self.now
+    def sleep(self, seconds): self.now += seconds
+
+
 def run(b, of, yes=True, card=None):
     """Gives what it said, what was asked, and the whole of it for looking further."""
     asked, me = [], Fake(check=lambda: None, waited=0, report="", past=undo.Past()); page.address = lambda h: b.on.url
     def approve(what, item="", many=()): asked.append((what, list(many))); card and card(b); return yes
-    host = Fake(terppilot=me, approve=approve, desktop=Fake(went=[])); host.desktop.go = lambda url, stay: (host.desktop.went.append(url), b.open.append(T("again", url)), setattr(b, "on", b.open[-1])); s = surf.Surf(host); s.there = lambda _: None
-    try: said = s.serve(dict(do="web", act="close tabs", of=of), b)
-    except pilot.No: said = "NO"
-    except Exception as e: said = f"{type(e).__name__}: {e}"
+    host = Fake(terppilot=me, approve=approve, desktop=Fake(went=[])); host.desktop.go = lambda url, stay: (host.desktop.went.append(url), b.open.append(T("again", url)), setattr(b, "on", b.open[-1])); s = surf.Surf(host)
+    with patch.object(surf, "time", Clock()):
+        try: said = s.serve(dict(do="web", act="close tabs", of=of), b)
+        except pilot.No: said = "NO"
+        except Exception as e: said = f"{type(e).__name__}: {e}"
     return Fake(said=said, asked=asked, me=me, host=host, left=[t.name for t in b.open], lines=[x for x in asked[0][1] if x[:1].isdigit()] if asked else [], notes=" ".join(x for x in asked[0][1] if not x[:1].isdigit()) if asked else "")
 
 
@@ -87,6 +95,34 @@ b = Browser(T("Lamp", A), T("Lamp", A + "0")); r = run(b, "duplicates"); check("
 b = Browser(T("New Tab", "chrome://newtab/"), T("News", B), T("New Tab", "chrome://newtab/"), on=1); r = run(b, "duplicates"); check("what could not be opened again stays", len(b.open) == 3 and not r.asked, (r.said, r.left))
 
 # a site
+def loading(change):
+    b = Browser(T("News", B), T("Cats - YouTube", V + "1"))
+    target, doc, click, read = b.open[1], b.doc, b.click, b.read
+    looks, ready = [], []
+    def show(tab):
+        click(tab)
+        b.doc = None if b.on is target else doc
+    def steady():
+        looks.append(b.on.id)
+        if change == "switch":
+            b.on = b.open[0]
+        b.doc = doc if len(looks) > 1 else None
+        target.rows[0]["label"] = "Loading..." if change == "timeout" or len(looks) < 4 else "Invoice"
+        return b
+    def inspect():
+        ready.append(len(looks))
+        return read()
+    b.click, b.steady, b.read = show, steady, inspect
+    r = run(b, "youtube")
+    if change == "loaded":
+        check("a tab is checked only after its document and words arrive", ready == [5] and target not in b.open and r.said.startswith("Closed 1 tab."), (ready, r.said))
+    else:
+        check("a tab stays open after a " + change, not ready and not b.gone and target in b.open and r.said.startswith("I closed no tab.")
+              and (len(looks) == 1 if change == "switch" else len(looks) > 2), (ready, r.said, looks))
+
+
+for change in ("loaded", "timeout", "switch"): loading(change)
+
 tube = lambda **k: Browser(T("News", B), T("Cats - YouTube", V + "1"), T("Dogs - YouTube", V + "2", **k), T("How I left YouTube", "https://blog.test/"), T("Fake - YouTube", "https://bad.test/"))
 b = tube(); r = run(b, "youtube", card=lambda b: check("no tab of the site is shown before the yes, so no video starts", b.shown == [], b.shown))
 check("all that have the site's name are on the card, and it says that others stay", len(r.lines) == 4 and not any("News" in x for x in r.lines) and "another site" in r.notes, r.lines)
