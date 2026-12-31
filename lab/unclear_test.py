@@ -83,6 +83,7 @@ for wrote, want in (("Hey Hermes, draft a test plan. Stop. //", "Hey Hermes, dra
 
 w = wake.Wake.__new__(wake.Wake)
 w.__dict__.update(told="Hey Hermes", judge=Fake(address="hermes"), quiet=3, spare=-.5, s=Fake(brief=lambda: None, push=lambda **k: None))
+w.kept, w.rest, w.at = [], (), 0.0        # the start phrase itself, as woke() finds it
 w.woke()
 check(w.spare > 0, "he has just called: the next time it looks again, and is not deaf for half a minute", w.spare)
 
