@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macnext, omp/next-macfresh, omp/next-macreal, omp/next-macopen]
+    branches: [try-mac, main, omp/next-macnext, omp/next-macfresh, omp/next-macreal, omp/next-macopen, omp/next-macreader]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -26,7 +26,7 @@ jobs:
       - run: sw_vers; xcodebuild -version; swift --version
       - run: swift build --build-tests
       - name: Focused Mac regressions
-        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|MacFresh|NamedSpaceTests|ACommandThatFailed|OpenTargetTests'
+        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|MacFresh|NamedSpaceTests|ACommandThatFailed|OpenTargetTests|MacReaderAuditTests'
       - name: Replay the frozen Mac comparison
         if: github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/next-macfresh')
         run: python3 Support/replay_test.py
