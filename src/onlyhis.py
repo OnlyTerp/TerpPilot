@@ -29,6 +29,7 @@ HOLDS = 30                                      # a job is held on the word of a
 AGAIN = 20                                      # for so long he can hold it anew by saying such words once more
 NAGS = 60                                       # he is asked aloud once in so many seconds. In between a line in the bar says it
 PAUSE = 20                                      # frames of quiet, .64 s, between two things that were said
+GLUE = set("and then also please um uh so okay ok well hey the a an my to of for in on at it is this that und dann bitte der die das y luego por favor el la et puis le les e poi il en i".split())          # words that decide nothing
 PATIENCE = 1.0                                  # seconds that words of the voice service wait for this PC's ears
 LATELY = 15                                     # seconds in which the voice service still sends the words of a phrase
 ASKS = "Do what was just said"                  # the card about such an order
@@ -143,7 +144,7 @@ class OnlyHis:
 
     def together(self, parts):
         """Whose are these words, each stretch of them with its phrase? What somebody else could have added has to be proven by itself: his voice in front of it proves nothing."""
-        open_ = [m for text, m in parts if m.who != "his" and acts(text)]
+        open_ = [m for text, m in parts if m.who != "his" and not GLUE.issuperset(words.clean(text) or ["?"])]        # a name alone can be what matters
         if not open_ and any(m.who == "his" for _, m in parts):
             return "his"
         some = open_ or [m for _, m in parts]
@@ -439,33 +440,44 @@ class OnlyHis:
         now = time.perf_counter()
         return [(part, m or Moment(now - 1, now, "", None, "unsure")) for part, m in parts]
 
+    @staticmethod
+    def labels(said, moments):
+        """For each of these words the phrase that had it. A single word can be what matters, a name or a folder: what nobody was heard to say belongs to nobody."""
+        ones = [(m, words.clean(m.text)) for m in moments]
+        inside = lambda one: next((n for n in range(len(said) - len(one) + 1) if said[n:n + len(one)] == one), None) if one else None
+        whole = [m for m, one in ones if said and any(one[n:n + len(said)] == said for n in range(len(one) - len(said) + 1))]
+        if whole:
+            return [max(whole, key=lambda m: m.ended)] * len(said)
+        label, close = [None] * len(said), []
+        for m, one in sorted(ones, key=lambda x: (x[0].who == "his", -len(x[1]))):            # what somebody else said is looked for first
+            at = inside(one)
+            if at is not None and not GLUE.issuperset(one):
+                label[at:at + len(one)] = [x or m for x in label[at:at + len(one)]]
+                continue
+            steps = difflib.SequenceMatcher(None, said, one, autojunk=False).get_opcodes()
+            same = sum(b - a for kind, a, b, _, _ in steps if kind == "equal")
+            if same > 1 and same >= .6 * min(len(one), len(said)):
+                close.append((m, steps))
+                for kind, a, b, _, _ in steps:
+                    if kind == "equal":
+                        label[a:b] = [x or m for x in label[a:b]]
+        if all(m.who == "his" for m in moments):         # heard a little differently here and there, and nobody else has said a word
+            for m, steps in close:
+                for kind, a, b, c, d in steps:
+                    if kind == "replace" and b - a <= d - c + 1:
+                        label[a:b] = [x or m for x in label[a:b]]
+        return label
+
     def parts(self, text):
         """The same as it is known at this moment, with nothing for words that no phrase had."""
         now, said = time.perf_counter(), words.clean(text)
         lately, sound = [m for m in list(self.moments) if now - m.ended < LATELY], self.just_said()
         busy = getattr(self.s.ears, "talking", False) is True
-        label, front, back = [None] * len(said), {}, {}
-        for old in (False, True):               # the same words said again are the new ones
-            found = []
-            for m in lately:
-                one = words.clean(m.text)
-                if not one or m.spent != old or old and (busy or self.sounded > m.ended + .5):         # somebody has talked since: they need not be those
-                    continue
-                blocks = [b for b in difflib.SequenceMatcher(None, said, one, autojunk=False).get_matching_blocks() if b.size]
-                same = sum(b.size for b in blocks)
-                if same >= .6 * min(len(one), len(said)) and same > (len(said) > 2):         # one word alone is found in anything
-                    found.append((same / len(one), m.ended, m, one, blocks))
-            for _, _, m, one, blocks in sorted(found, key=lambda f: f[:2], reverse=True):
-                free = [b for b in blocks if all(x is None for x in label[b.a:b.a + b.size])]
-                if sum(b.size for b in free) < .6 * min(len(one), label.count(None)):
-                    continue
-                first, last = free[0], free[-1]
-                for n in range(first.a, last.a + last.size):       # words in between were only heard differently
-                    label[n] = label[n] or m
-                for n in range(first.a - 1, max(-1, first.a - 1 - first.b), -1):
-                    label[n] = label[n] or m
-                for n in range(last.a + last.size, min(len(said), last.a + last.size + len(one) - last.b - last.size)):
-                    label[n] = label[n] or m
+        new = [m for m in lately if m.text and not m.spent]
+        old = [m for m in lately if m.text and m.spent and not busy and self.sounded <= m.ended + .5]        # somebody has talked since: then they need not be those
+        label = self.labels(said, new)
+        if not any(label):                      # the same words once more: a call to the hands and the words written down are one and the same
+            label = self.labels(said, old)
         runs = []
         for n, m in enumerate(label):
             if runs and runs[-1][2] is m:
@@ -476,11 +488,11 @@ class OnlyHis:
         cut = lambda a, b: rest[a][:len(rest[a]) - len(rest[b])]
         out = []
         for a, b, m in runs:
-            if m is None and len(runs) > 1 and not acts(cut(a, b)) and not lifts(cut(a, b)):
-                if out:                         # "and", "please"
+            if m is None and len(runs) > 1 and GLUE.issuperset(said[a:b]):
+                if out:
                     out[-1][1] = b
                     continue
-            elif out and out[-1][2] is None and not acts(cut(*out[-1][:2])) and not lifts(cut(*out[-1][:2])):
+            elif out and out[-1][2] is None and GLUE.issuperset(said[slice(*out[-1][:2])]):
                 out[-1][1:] = b, m
                 continue
             out.append([a, b, m])

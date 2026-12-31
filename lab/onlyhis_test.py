@@ -157,6 +157,13 @@ if "unheard" in sys.argv:
         got = turn_of(("his", A), (who, B)); check(f"his words and then {who}: nothing of the turn, and he is asked", got[0] == [] and got[1], got)
         got = turn_of(("his", A), (who, B), text="Set a timer for ten minutes and delete the last paragraph."); check("  also run together", got[0] == [] and got[1], got)
         got = turn_of((who, B), ("his", A), text=B + " " + A); check("  and the other way round", got[0] == [] and got[1], got)
+    for one, two in (("Send the draft to", "Ben."), ("Delete the", "folder."), ("Open the notes and delete", "everything.")):
+        for who in ("other", "unsure", "unheard"): got = turn_of(("his", one), (who, two), text=one + " " + two); check(f"one word of it is {who}: {one} | {two}", got[0] == [] and got[1], got)
+        got = turn_of(("his", one), text=one + " " + two); check("  nobody was heard to say it", got[0] == [] and got[1], got)
+        got = turn_of(("his", one), ("his", two), text=one + " " + two); check("  both his: done", got[0] and not got[1], got)
+    got = turn_of(("his", A), ("his", A), text=A); check("he says the same twice", got[0] and not got[1], got)
+    got = turn_of(("his", "Delete last paragraph."), text=B); check("a small word more is no matter", got[0] and not got[1], got)
+    got = turn_of(("other", "Dinner is at seven."), ("his", A), ("other", "Are you coming?"), text=A); check("others talk before and behind his order, and none of it is in the turn: done", got[0] and not got[1], got)
     got = turn_of(("his", A)); check("the service has an order more than was heard here", got[0] == [] and got[1], got)
     got = turn_of(("his", "Set the timer for 10 minutes, please.")  , text=A); check("  written down a little differently it is his", got[0] and not got[1], got)
     print("all good" if not bad else f"{bad} BAD"); sys.exit(bool(bad))
