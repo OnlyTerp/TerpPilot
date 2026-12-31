@@ -128,7 +128,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A yes counts only for what the question showed. If another mail is chosen, a file is added to the draft or a script changes while you are asked, nothing is done and you hear why. A script that TerpPilot wrote for a job stands in the question whole, or it does not run.
 - Undo, hours later. After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - Unsubscribe in Thunderbird sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
-- A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
 - **Leaving it on all day.** The bar does less work when it is hidden over a game or the pointer rests far away. The history of what the brain saw lets go of old pictures even after an error. Call logs stop at 256 MiB and tell you when they're full instead of deleting older calls to make room.
 - A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
 - The shopping list is no longer mistaken for a folder. Try this: "In the City box put Rome, then move report.pdf to my desktop and add milk to my shopping list."
