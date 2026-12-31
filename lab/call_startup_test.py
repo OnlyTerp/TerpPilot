@@ -116,6 +116,7 @@ app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=coll
            begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
+Session.asked = (0.0, 0.0)
 Session.under, Session.usual, Session.wake_result = beside.Beside(), collections.deque(), None
 
 class Channel:

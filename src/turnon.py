@@ -376,6 +376,8 @@ def idle(s):
     hwnd = s.desktop.front
     if not hwnd or s.pending or s.active or s.gone or s.asking.locked():
         return
+    if (last := getattr(s, 'asked', (0, 0))[1]) and time.perf_counter() - last < 900:       # right behind a job of his an offer would look like a part of it
+        return
     pid = owner(hwnd)
     name = program(privacy.program(pid)) if pid else ''
     if name not in FIRST or name in s.host.addons or not history(s, name, first=True):

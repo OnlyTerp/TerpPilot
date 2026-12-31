@@ -32,7 +32,7 @@ class World:
         space = Fake(GetDefaultFolder=lambda n: Fake(Items={6: s.inbox, 5: s.mine, 9: Many()}[n]), GetItemFromID=lambda i: next(x for x in [*s.inbox, *s.mine] if x.EntryID == i))
         app = Fake(GetNamespace=lambda n: space, ActiveWindow=lambda: None, ActiveExplorer=lambda: Fake(Selection=s.chosen, ActiveInlineResponse=None), ActiveInspector=lambda: Fake(CurrentItem=s.open) if s.open else None, CreateItem=lambda n: Item(s))
         s.window = Fake(app="OUTLOOK.EXE", at=dict(window_id=1)); s.job = Fake(check=lambda: None, waited=0, report="", window=s.window, goal="", spoken="")
-        s.web = mailweb.Mailweb(Fake(terppilot=s.job, approve=s.approve, system=None, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}, asked=""))
+        s.web = mailweb.Mailweb(Fake(terppilot=s.job, approve=s.approve, system=None, desktop=Fake(shy=lambda hwnd: False, windows=lambda: [dict(app_name="outlook.exe", window_id=1)]), addons={}, asked=""))
         s.web.app.outlook.app, s.web.app.bird.there = (lambda: app), (lambda: False); s.chosen.append(s.inbox[0])
     def approve(s, what, item="", many=()): s.asked.append(f"{what} | {item}"); return s.yes
     def say(s, goal, **step): s.job.goal = s.job.spoken = goal; return says(s.web.serve, dict(step, do="mail"), s.window)

@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -434,6 +435,10 @@ class Request(unittest.TestCase):
         day.today.return_value = datetime.datetime(2026, 1, 1).date()
         turnon.idle(s)
         s.at_work.return_value = False
+        s.asked = (time.perf_counter(),) * 2      # right behind a job of his
+        turnon.idle(s)
+        s.wanted.assert_not_called()
+        s.asked = (0, 0)
         with patch.dict(s.host.addons, {'gaming': Fake(on_air=True)}):
             turnon.idle(s)
         game.return_value = True

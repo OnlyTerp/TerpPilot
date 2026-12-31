@@ -41,7 +41,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
-TESTS.append("realproof_test.py"); STRICT.add("realproof")
+TESTS.append("realround_test.py"); STRICT.add("realround")          # the owner's twelve minutes. With its windows: realround_guest.py, on a guest
 TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
@@ -136,7 +136,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
-TESTS += ["onejob_test.py", "filework_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
+TESTS += ["onejob_test.py", "filework_test.py", "wrappers_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -271,6 +271,7 @@ TESTS.append("ordinarytalk_test.py")
 TESTS.append("keys_test.py"); STRICT.add("keys")
 TESTS.append("formfill_test.py")
 TESTS.append("handsfree_guide_test.py")
+TESTS.append("pointing_test.py")
 TESTS.append("readalong_test.py")
 TESTS.append("glimpse_test.py")
 TESTS.append("openline_test.py")
@@ -291,7 +292,7 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
-TESTS.append("office_odd_test.py")
+TESTS.append("office_odd_test.py"); TESTS.append("drafting_test.py")
 TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wrong, and never a word of what it was about
 TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
@@ -822,7 +823,7 @@ def compiled():
     """Python's own copies of the program, the tests and what comes with Python, as install.ps1 makes them. The tests write none, so without these each of them would compile all it loads."""
     subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(SRC), str(LAB), str(TOP / "kit"), sysconfig.get_path("stdlib")], capture_output=True, creationflags=HIDE)
     # Tests cannot write bytecode. Make tongue's content-checked TOML cache and the COM bindings once, before any race.
-    subprocess.run([sys.executable, "-c", "import tongue; import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], cwd=SRC, capture_output=True, creationflags=HIDE)
+    subprocess.run([sys.executable, "-c", "import tongue, wrappers; wrappers.ready()"], cwd=SRC, capture_output=True, creationflags=HIDE)
 
 
 def run(test, tmp, limit=170, cost=None):
