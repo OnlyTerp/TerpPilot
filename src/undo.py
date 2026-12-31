@@ -1254,6 +1254,88 @@ def wrote(me, window, row, id, was, ours, way="set"):
     return deed
 
 
+class Whole:
+    """A text of several lines is changed as a whole or not at all. If its writing breaks off, what stood there is put back at once and looked at, so that half of a list in the new order and half in the old one never stays."""
+
+    def __init__(self, me, step, window):
+        row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
+        self.old = None
+        if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
+            return
+        from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
+        if SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(row.get("label") or ""):
+            return                              # what stands in a terminal is no text of his
+        old = full(window, row)
+        if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
+            self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
+
+    def now(self):
+        try:
+            row = find(self.window, self.row, self.id, self.url)[1]
+            return row and full(self.window, row)
+        except Exception:                       # the window went away
+            return None
+
+    def back(self):
+        """What he hears about it, or nothing when nothing was written."""
+        if self.old is None:
+            return ""
+        deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
+        same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
+        drop = lambda: deed and self.me.past.drop(deed)
+        me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
+        with letgo.finish():
+            if same():
+                drop()
+                return ""
+            if self.now() is None:              # the window or the box is gone, and with it what stood there
+                return ""
+            if deed and deed.settle:
+                deed.settle()
+            if self.his(self.now()):
+                return half                     # he wrote there meanwhile, and that is not for us to take away
+            me.past.busy, me.halted = True, False
+            try:
+                for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
+                    with contextlib.suppress(Exception):
+                        way and way()
+                    if until(same, 1.5):
+                        drop()
+                        return "His text is back as it was"
+            finally:
+                me.past.busy = False
+                if stopped:                     # and a stop of his meanwhile counts as well
+                    me.halted = True
+        return half
+
+    def his(self, now):
+        """Are there words in it that are neither of the old text nor of the new one? The last of ours can be cut short."""
+        ours = {w.casefold() for w in re.findall(r"\w+", f"{self.old} {self.new()}")}
+        return [w for w in re.findall(r"\w+", now or "") if w.casefold() not in ours and not any(x.startswith(w.casefold()) for x in ours)]
+
+    def new(self):
+        value = self.step.get("value")
+        return str(getattr(value, "text", value) or "")
+
+    def quietly(self):
+        """All of it at once and without a key. Not in an editor, which would lose its looks."""
+        at, row = find(self.window, self.row, self.id, self.url)
+        if not hasattr(self.window, "tap"):
+            self.me.put(dict(do="set", id=at), self.window, self.old)
+        elif not row.get("plain"):
+            self.window.put(row, self.old)
+
+    def typed(self):
+        if not hasattr(self.window, "tap"):
+            return
+        row = find(self.window, self.row, self.id, self.url)[1]
+        swap(self.window, row, None, self.old, self.old, False, "")
+
+
+def lines_of(text):
+    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
 def swap(window, row, part, instead, want, gap, left):
     """In a box of a page: mark my part of the text, or all of it, and type over it what was there before. The rest keeps its looks."""
     import page

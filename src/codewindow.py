@@ -162,7 +162,7 @@ class Editor:
         self.path = self.file()
 
     def file(self):
-        path, dirty = openfile.tab(self.root, self.root.FindFirst(4, self.focus))
+        path, dirty = openfile.tab(self.root, self.root.FindFirst(4, self.focus), self.uia, self.window.title)
         self.dirty = dirty is not False or bool(re.match(r'^[●•*]', self.window.title))
         return path
 

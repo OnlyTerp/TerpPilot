@@ -118,6 +118,10 @@ def words(_=None):
         right.append(ok); ok or print("     wrong:", said, e)
     check(f"{len(SAID)} sentences give the right day, time and length, also in the calendar file", all(right), right)
     check("sentences that are not clear, or about something else, are left to the brain", not [x for x in LEFT if mailweb.heard(reflex.plain(x), NOW)], [x for x in LEFT if mailweb.heard(reflex.plain(x), NOW)])
+    m.app = Fake(of=lambda w: None, running=lambda: None, hints=lambda goal: "")
+    files = ("move the sprint training to three in the calendar files", "change the room of the review in mia.ics to Room 4", "check the ics file for clashes on the ninth", "add a dentist visit on Friday to family.ics")
+    his = ("put lunch with Maya in my calendar on Friday", "move the dentist in my calendar to 3 pm", "save the team meeting on Friday as a calendar file", "make a calendar file for the review on Monday")
+    check("calendar files are files, and his calendar is his calendar", all("is a file (.ics)" in m.fits(x) for x in files) and not any("is a file (.ics)" in m.fits(x) or '"do":"event"' not in m.fits(x) for x in his), [x for x in files + his if ("is a file" in m.fits(x)) != (x in files)])
     check("which mail he means", all(mailweb.wanted(reflex.plain(k)) == v for k, v in FINDS.items()), {k: mailweb.wanted(reflex.plain(k)) for k, v in FINDS.items()})
     for text, start, end in (("Tuesday, January 5, 2027 at 10:30", "2027-01-05 10:30", "2027-01-05 11:30"), ("January 5, 2027, 10:30 AM - 11:15 AM", "2027-01-05 10:30", "2027-01-05 11:15"), ("2027-01-05T10:30", "2027-01-05 10:30", "2027-01-05 11:30"), ("Thu, Jan 7 at 9:00 pm", "2027-01-07 21:00", "2027-01-07 22:00"),
                              ("11:30 pm to 1 am tomorrow", "2026-12-24 23:30", "2026-12-25 01:00")):

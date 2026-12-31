@@ -80,7 +80,7 @@ For an older helper, ask to take it out, then approve installation of the new on
 
 - **A sprite sheet:** it reads the columns and rows off the picture if the frames have gaps between them, else it asks. Say which frames, how fast, and "back and forth" if you want that.
 - **A sound when something happens:** a button, a jump, touching something, a key of the input map, a timer, a signal of your own script, or the start of the scene. Name several files and it takes one at random each time. For a jump, a touch or a key it puts one small script, `plays_when.gd`, on the sound player.
-- **A model from Blender** needs the [Blender add-on](APPS.md#game-props-in-blender). It exports a copy and leaves your Blender file as it is. A size or a colour has to come from you; without one the model keeps its own.
+- **A model from Blender** needs the [Blender add-on](APPS.md#game-props-in-blender). It exports a copy and leaves your Blender file as it is. With the level open and Blender in front, try “Put the taxi next to the house.” A name takes priority over the selection. It uses the player’s height to size familiar models, or takes the size you give. Unrecognised objects keep their size. Cars, furniture and trees are solid unless you ask otherwise. Say “Smaller”, “Bigger” or “Solid” within two minutes while the one model is still selected in the unchanged scene. For a character, preview its walk in Blender, then try “The mage should walk when I press W.” Review the proposed key script first.
 - Files are copied into the project, next to others of their kind. The originals stay. In such a job it changes only nodes that you named or that it made itself, and it saves only this scene.
 
 ## Good to know
