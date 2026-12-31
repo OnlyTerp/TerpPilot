@@ -1,5 +1,4 @@
 """One change in the open file of VS Code: what the brain may answer, and what is done when the editor does not take the marking. A made-up editor, no window and no network."""
-import contextlib
 import json
 import sys
 import unittest
@@ -12,7 +11,6 @@ import borrow
 import codepatch
 import codewindow
 import openfile
-import pc
 
 TEXT = "import math\n\nFEE = 6\n\n\ndef total(items):\n    amount = sum(items)\n    return amount + FEE\n\n\ndef subtotal(items):\n    amount = 0\n    return amount\n"
 
