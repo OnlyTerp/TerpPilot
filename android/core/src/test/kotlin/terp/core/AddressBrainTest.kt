@@ -27,6 +27,8 @@ internal class BrainServer(@Volatile var answer: HttpExchange.() -> Unit) : Auto
             exchange.use {
                 requests += Request(it.requestURI.path, it.requestMethod, it.requestHeaders,
                     it.requestBody.bufferedReader().readText())
+                // use {} hangs up after every reply. Say so, or the client can send its next POST into the socket that is just closing.
+                it.responseHeaders.set("Connection", "close")
                 it.answer()
             }
         }

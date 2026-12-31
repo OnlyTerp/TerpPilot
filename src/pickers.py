@@ -646,9 +646,10 @@ More: a folder, several or found files, move a download.'''
         if self.halt:
             raise Trouble("stopped waiting; the download goes on")
         s.found, s.fresh = [path], time.time()
-        if then == "open":
-            self.did = f"Opened {name}"
-            return s.open(path)
+        if then == "open" or then == "show" and s.view_picture(path):
+            result = s.open(path)
+            self.did = result or f"Opened {name}"
+            return result
         if then == "show":
             self.did = f"Showed {name} in its folder"
             return s.show(path)

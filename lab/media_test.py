@@ -7,7 +7,7 @@
 The clips: Windows' own voice reading known sentences with known pauses, over a made-up screen, with the NASA portrait that comes with scikit-image as the face.
 """
 from here import LAB, ROOT, SCRATCH
-import json, os, re, shutil, subprocess, sys, threading, time, types, zipfile
+import json, os, re, shutil, subprocess, sys, threading, time, types, wave, zipfile
 from pathlib import Path
 from unittest import mock
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -51,7 +51,9 @@ def clips():
     face = Image.fromarray(data.astronaut())        # 512 x 512, her face at about 225, 110
     room = Image.new("RGB", (1500, 512), "#46505c"); room.paste(face, (500, 0)); room.crop((500 - 199, 0, 500 - 199 + 910, 512)).save(CLIPS / "cam.png")
     big = Image.new("RGB", (3200, 1080), "#46505c"); big.paste(face.resize((1080, 1080), Image.LANCZOS), (1060, 0)); big.save(CLIPS / "room.png")
-    enc = ["-c:v", "h264_nvenc", "-preset", "p4", "-b:v", "20M", "-g", "250", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+    card = not subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "color=s=640x360:d=0.1", "-c:v", "h264_nvenc", "-f", "null", "-"], stdin=subprocess.DEVNULL).returncode      # a PC without an NVIDIA card makes the clips with its processor
+    with wave.open(str(CLIPS / "talk.wav")) as f: long_ = f"{f.getnframes() / f.getframerate():.3f}"
+    enc = ["-c:v", *(["h264_nvenc", "-preset", "p4"] if card else ["libx264", "-preset", "veryfast"]), "-b:v", "20M", "-g", "250", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-t", long_]                    # not "-shortest": how much too long that is depends on the encoder
     shot = [x for k in range(3) for x in ("-loop", "1", "-framerate", "60", "-t", "3", "-i", CLIPS / f"screen{k}.png")]
     screen = "[0:v][1:v][2:v]concat=n=3:v=1:a=0,loop=loop=20:size=540:start=0,setpts=N/60/TB"
     ff(*shot, "-loop", "1", "-framerate", "60", "-i", CLIPS / "cam.png", "-i", CLIPS / "talk.wav", "-filter_complex",
@@ -184,11 +186,12 @@ if group("small things"):
         got, line = [], types.SimpleNamespace(stdout=[b'{"out": {}}\n'], wait=lambda: 0); tongue.pick = "de"
         try: media.Job.helper(types.SimpleNamespace(start=lambda x, **k: got.append(json.loads(x[3])) or line, note=lambda *a: None, check=lambda: None), "hear", dict(src="x"), "")
         finally: tongue.pick = "en"
-        return got == [dict(src="x", tongue="de")]
+        import parts
+        return got == [dict(src="x", tongue="de", device=parts.now()["ears"]["device"])]
     check("the process that writes down his words knows which language he has chosen", knows)
     def ears_for(**more):
         import numpy, words                 # before the stand-ins, which take away again what is loaded beside them
-        ears = types.SimpleNamespace(many=lambda: "there", load=lambda other: "many" if other else "english", NOTHING=re.compile("-")); used = []
+        ears = types.SimpleNamespace(many=lambda **k: "there", load=lambda other, **k: "many" if other else "english", NOTHING=re.compile("-")); used = []
         light = types.SimpleNamespace(whisper=lambda *a: types.SimpleNamespace(BatchedInferencePipeline=lambda model: types.SimpleNamespace(transcribe=lambda cut, language, **k: used.append((model, language)) or ([], None))))
         with mock.patch.dict(sys.modules, ears=ears, light=light), mock.patch.object(media.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=bytes(32000))), mock.patch.object(media, "tell", lambda part: None): media.hear(dict(dict(src="x", keep=[(0, 1)], words=True), **more))
         return used[0]
@@ -288,7 +291,7 @@ if group("others"):
     check("no sound in it, so no subtitles: said at once", lambda: refuses(lambda: m.serve(dict(act="edit", subtitles=True, file="other kind")), "no sound"))
     made(m, dict(do="media", act="frame", file="face cam")); see(m.jobs[-1].files[0], 0, "frame"); check("a frame for the thumbnail, full size", lambda: __import__("PIL.Image").Image.open(m.jobs[-1].files[0]).size == (1920, 1080) and m.jobs[-1].files[0].name == "face cam - frame.png")
     made(m, dict(do="media", act="frame", file="face cam", at="0:12")); check("or the one he names", lambda: "12 seconds in" in host.told[-1])
-    check("how long", lambda: m.serve(dict(act="info", file="face cam")) == "face cam is 34 seconds long, 1920 by 1080 at 60 frames, 86 MB")
+    check("how long", lambda: m.serve(dict(act="info", file="face cam")) == f"face cam is 34 seconds long, 1920 by 1080 at 60 frames, {cam.stat().st_size / 1e6:.0f} MB")
     def room(free, size, **e):          # nothing is made: what it says to recordings of two hours and that size, with that much room on the drive
         fake = lambda p: dict(path=str(p), seconds=7200, size=size, video=True, sound="aac", w=1920, h=1080, fps="60/1", rate=60, even=True, same=[])
         with mock.patch.object(media, "probe", fake), mock.patch.object(media.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=free)), mock.patch.object(m, "job", lambda *a: None):
@@ -330,6 +333,8 @@ if group("files"):
     check("a marked file is renamed without a question, and only that one", lambda: m.serve(dict(act="rename", to="opening")) and not host.asked and sorted(p.name for p in d.iterdir()) == ["notes.txt", "opening.mp4", "take 2.mp4", "take 3.mp4"] and m.serve(dict(act="undo")))
     m.marked = lambda w: ([], d); host.yes = False; check("a folder window with nothing marked: he is asked", lambda: refuses(lambda: m.serve(dict(act="rename", to="opening")), "said no") and len(host.asked) == 1); host.yes = True
     m.marked = lambda w: ([d / "take 1.mp4"], d); host.said = "zip this folder up"; made(m, dict(act="zip")); check("\"this folder\" is the folder, whatever is marked in it", lambda: len(zipfile.ZipFile(m.jobs[-1].files[0]).namelist()) == 4); m.jobs[-1].files[0].unlink(); m.marked = lambda w: ([], None)
+    made(m, dict(act="zip", file=["take 1.mp4", "notes.txt"], **{"in": str(d)})); check("files named with their folder: only those go in", lambda: sorted(zipfile.ZipFile(m.jobs[-1].files[0]).namelist()) == ["notes.txt", "take 1.mp4"]); m.jobs[-1].files[0].unlink()
+    made(m, dict(act="zip", file=str(d / "notes.txt"), **{"in": str(d)})); check("one file by its whole path, with the folder", lambda: zipfile.ZipFile(m.jobs[-1].files[0]).namelist() == ["notes.txt"]); m.jobs[-1].files[0].unlink()
     (d / "sub").mkdir(); (d / "sub/a.txt").write_text("y"); made(m, dict(act="zip", **{"in": str(d)})); z = zipfile.ZipFile(RUN / "takes.zip"); check("a folder zipped, beside it", lambda: sorted(z.namelist()) == ["takes/notes.txt", "takes/sub/a.txt", "takes/take 1.mp4", "takes/take 2.mp4", "takes/take 3.mp4"] and z.read("takes/sub/a.txt") == b"y")
     # "them", "it" and "the second one": what he heard of last
     d = RUN / "lists"; d.mkdir(); old = [d / f"invoice {k}.pdf" for k in "abc"]; best = [d / f"best {k}.mp4" for k in "xyz"]; a, b, late = (d / f"{n}.mp4" for n in ("first", "next", "late")); [p.write_bytes(b"1") for p in (*old, *best, a, b, late)]; s, m.planned = host.system, None

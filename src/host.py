@@ -48,6 +48,7 @@ ADDONS = dict(roblox="Roblox", **ADDONS)       # in Studio, play is a test, not 
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
 KEEPS = {"workers", "agents", "programs", "captions", "meetings", "callnotes"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
+LIVES = {"mailweb": "mailapp"}           # where a part is that does not live in the file of its name. The pages are mailweb.py, and mailapp.py puts the mail programs of this PC before it
 ADDONS["playit"] = "Playit"                     # before the music: what he sees comes first
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
 ADDONS["react"] = "React"
@@ -260,7 +261,7 @@ class Host:
     lately = ()                                 # the parts of LATELY he used, the last one first: [(name, when)]
 
     def __init__(self, session):
-        self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
+        self.s, self.push, self.log = session, session.push, session.log
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft()), help=Mind("helper", swift=True)), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
         self.turn = threading.Lock()            # see when_up
@@ -277,6 +278,9 @@ class Host:
     timers = property(lambda self: self.s.timers)
     wanted = property(lambda self: self.s.wanted)
     engaged = property(lambda self: bool(self.s.active or self.s.pending or self.s.dictation.on or self.live and (self.s.ears.talking or self.s.speaking or self.s.playing)))      # nothing that can wait comes in between
+
+    def approve(self, *what, **more):
+        return door.answered(self.s.approve(*what, **more))
 
     def when_up(self, warm, over):
         """Runs warm, which gets something ready that nobody has asked for yet: only once the planner is up, because he waits for that one, and one after the other.
@@ -453,7 +457,7 @@ class Host:
             self.failed.pop(name, None)
             door.put_by(self, "told", set).discard(name)
             try:
-                part = door.build(name, lambda: getattr(importlib.import_module(name), ADDONS[name])(self))
+                part = door.build(name, lambda: getattr(importlib.import_module(LIVES.get(name, name)), ADDONS[name])(self))
                 bad = door.misfits(part, False)
                 if must := [x for x in bad if x[0] in door.MUST]:
                     raise TypeError(" ".join(must[0]))

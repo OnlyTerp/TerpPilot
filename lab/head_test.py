@@ -43,6 +43,8 @@ def run(script, first="five mats", slow=.03):
             time.sleep(wait); what(l, head)
     threading.Thread(target=talk, daemon=True).start()
     r = l.run(first, window, 8, desk, [], head=lambda known: head.wait(known, lambda: l.halted))
+    end = time.time() + 5
+    while l.brain.asking and time.time() < end: time.sleep(.005)          # an answer that was given up is noticed at its next line, and that may be behind the end of the request
     return r, [x[0] for x in log], done, log
 def check(name, ok, seen):
     good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else seen)
@@ -98,7 +100,7 @@ for name, script, first, want, *slow in [        # slow: seconds a line takes, w
   ("he goes on after it thought", [(.8, more(both)), (.3, over(both))], "five mats", (["ask", "ask"], [7, 8])),
   ("all of it comes with the end", [(.8, over(both))], "five mats", (["ask", "ask"], [7, 8])),
   ("forget it", [(.2, over(None))], "five mats", (["ask"], [])),
-  ("stop", [(.05, lambda l, h: setattr(l, "halted", True))], "five mats", (["ask"], [])),
+  ("stop", [(.05, lambda l, h: setattr(l, "halted", True))], "five mats", (["ask", "cut"], []), .15),
   ("the window is read while he talks", [(.8, more("five mats")), (.2, over("five mats"))], "", (["ask", "ask"], [1, 2, 3])),
   ("and he goes on after that", [(.8, more("five mats")), (.05, more(both)), (.6, over(both))], "", (["ask", "ask", "cut", "ask"], [7, 8]), .15),
   ("it was only a cough", [(.2, over(None))], "", (["ask"], [])),
@@ -230,9 +232,9 @@ s = session(("", 0.0)); check("silence: the question is asked", not s.answered_a
 def called(*, worker=True, **more):
     s = session(("", 0.0), voice=Fake(kind="chatgpt", know=lambda *_: None, go_on=lambda: None), playing=0.0, covered=0.0, caught=0.0, closed=0.0, mode="", wrote=0.0, heard_from=0.0, tried="", outcome=None, turned=0.0, answered=0.0, ear=None, host=Fake(doing=lambda t: False, addons={}),
                 terppilot=recording(roll=Fake(on=False)), trying="", saying="", began=None, asked=(0, 0), fired=0.0, promised=0.0, turns=0, agreed=(-9.0, -1), head=None, dictation=Fake(on=False, drop=lambda why="": None), active=None, speaking=False, last=None, going=None, latest=None, near=0.0, **more)
-    s.moded, s.took = lambda *_: False, []
+    s.moded, s.fetched = lambda *_: False, []
     if worker:
-        threading.Thread(target=lambda: [s.took.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
+        threading.Thread(target=lambda: [s.fetched.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
     return s
 def settle(s):                                      # until the one that does the work has taken what there is
     end = time.time() + 2; time.sleep(.02)
@@ -242,7 +244,7 @@ def said(s, text, gap=.01):
     t = time.perf_counter() - gap; s.here(text, t - 1, t); settle(s)
     s.turn += pilot.words.clean(text); s.raw = (s.raw + " " + text).strip()           # the voice service writes it down a little later
 def handed(s, text): s.passed_on(dict(text=text, talk=[("user", text)])); settle(s)
-def waits(s): return [j[3] for j in s.took]
+def waits(s): return [j[3] for j in s.fetched]
 s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head
 check("it reads an order before the voice has passed it on", head and waits(s) == [head] and head.waits, waits(s))
 time.sleep(.6); check("a moment later it is certain, and that is the same job", not head.waits and head.text == "Send Priya the invoice for the mats" and waits(s) == [head] and not s.head and not head.known, (head.waits, waits(s)))
@@ -380,7 +382,7 @@ s.better("Priya actually wants five of those mats, and it is urgent.")
 check("the brain gets the better words", head.waits and head.text.startswith("Priya") and s.piece[0] == head.text and waits(s) == [head], head.text)
 s.better("Priya actually wants five of those mats and it is urgent"); check("the same words again change nothing", head.text.startswith("Priya actually wants five of those mats, and"), head.text)
 s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head; s.better("Send Priya the invoice for the mats."); check("no better words, no new thinking", head.text == "Send Priya the invoice for the mats", head.text)
-s = called(); s.better("Priya actually wants five of those mats"); check("nothing was being thought about: nothing starts here", not s.took and not s.head, s.took)
+s = called(); s.better("Priya actually wants five of those mats"); check("nothing was being thought about: nothing starts here", not s.fetched and not s.head, s.fetched)
 
 # the ears of this PC are still loading, or off: then the voice service's own words have to do
 def written(s, text):
@@ -404,7 +406,7 @@ said(s, FIVE); head = s.head; written(s, FIVE); check("the ears had it: nothing 
 s = called(); s.closed = s.caught = 0.0; s.since, s.quiet, s.complaint = [], None, lambda *a: None; s.ear = time.perf_counter()
 written(s, FIVE); head = s.head; t = time.perf_counter(); s.here(FIVE, t - 3, t - .5); time.sleep(.02); check("the ears are only late: their words change nothing", s.head is head and head and head.text == FIVE and waits(s) == [head], (head and head.text, waits(s)))
 s, head = loading("I like to play guitar.", None); s.terppilot.coming = lambda: CLICK; s.spoke = time.perf_counter(); written(s, FIVE); time.sleep(.15)
-check("no ears, a request right behind small talk: it is done", s.took and s.took[-1][3].text == FIVE and not s.took[-1][3].waits, [(j[1], j[3].text) for j in s.took])
+check("no ears, a request right behind small talk: it is done", s.fetched and s.fetched[-1][3].text == FIVE and not s.fetched[-1][3].waits, [(j[1], j[3].text) for j in s.fetched])
 # the ears had it, and it was written down before the brain took it over
 s, head, before = chats(FIVE, None); s.closed = s.caught = 0.0; s.since, s.quiet, s.complaint = [], None, lambda *a: None
 written(s, FIVE); s.terppilot.coming = lambda: CLICK; time.sleep(.15); took = not head.waits and head.text == FIVE
@@ -417,7 +419,7 @@ def pause(read, slow=True, mode="", talking=False):
     if head: threading.Thread(target=lambda: head.wait("", lambda: False, lambda: s.rested(head)), daemon=True).start()
     return s, head
 read = [False]; s, head = pause(read)
-check("a pause: it reads the window", head and head.idle and head.text == "" and waits(s) == [head] and s.took[0][1] == "", waits(s))
+check("a pause: it reads the window", head and head.idle and head.text == "" and waits(s) == [head] and s.fetched[0][1] == "", waits(s))
 time.sleep(.15); before = head.waits; read[0] = True; time.sleep(.15); check("it has read, and nobody talks: over", before and not head.waits and head.text is None and s.head is None, (before, head.waits, head.text))
 read = [False]; s, head = pause(read); s.begins(); read[0] = True; time.sleep(.15)
 check("he begins to talk meanwhile: it waits for his words, and reads only once", head.waits and s.head is head and waits(s) == [head], (head.waits, waits(s)))
@@ -494,10 +496,10 @@ def ended(words, over, read=lambda: None, preview=False):
         if line: return line.pop()
         raise Over
     s = Fake(jobs=Fake(get=get, put=lambda j: None), epoch=1, speech_cut=0, spoken_at=0.0, voice_app=None, state="live", active=None, alone=True, goes_on=False, pending=None, pondering=False, asked=(0, 0), wrote=0, goals=0, going=None, hush=False, last=None, recent=[], trying="", lane=threading.RLock(), only_shown=False, terppilot=l, desktop=Fake(describe=lambda w: "", current=lambda: window),
-             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, halfway=lambda n: "Stopped.")
+             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, took_for=lambda goal: False, halfway=lambda n: "Stopped.")
     s.chess_revision, s.chess_report, s.from_phone, s.latest = 0, "", lambda: False, None
     s.status_visible = lambda scope, **kw: app.Session.status_visible(s, scope, **kw)
-    s.planner_talk = lambda talk: app.Session.planner_talk(s, talk)
+    s.planner_talk, s.doubt = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: ""
     s.think_ahead = lambda: True
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.speech_cut += 1; s.epoch = 2; l.halted = True

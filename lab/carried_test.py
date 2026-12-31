@@ -1,6 +1,6 @@
 """A long text arrives whole and once: line breaks where they belong, and the rest of it when he goes to another window meanwhile.
     python lab/carried_test.py           Windows' own box is played, and a browser that gives letters to no box once he has left it"""
-import contextlib, sys, types
+import time, contextlib, sys, types
 from pathlib import Path
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -158,7 +158,7 @@ def chrome():
         ("The page changed, so I stopped typing. 37 letters are in the box.", "The page changed, so I stopped typing. 1 letter is in the box.", "The page changed, so I stopped typing. I had not typed anything yet.",
          "The page changed, so I stopped typing. About 2,200 letters had been typed, and the box is gone.", "The page changed, so I stopped typing. 37 letters had been typed, and the box is gone."))
     def write(text, many): raise page.Left("You went to another tab", "x" * 3104, "x" * 3104)
-    L = types.SimpleNamespace(check=lambda: None); W = types.SimpleNamespace(value_of=lambda r: "", lines=lambda r: True, write=write)
+    L = types.SimpleNamespace(check=lambda: None, listy=lambda *a: False); W = types.SimpleNamespace(value_of=lambda r: "", lines=lambda r: True, write=write)
     try: got = pilot.TerpPilot.on_page(L, dict(do="type", text="x"), W, dict(role="Edit", is_password=False))
     except pilot.small.Left as e: got = str(e)
     check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")
@@ -180,6 +180,32 @@ def fetched():
     check("with letters in the old one it does not wait", typing("squid", 1), "The page took that box away, so I stopped typing. 5 letters had been typed, and the box is gone.")
 
 
+def clock():
+    """Chrome's own box for a time has a field for the hours, one for the minutes and one for AM or PM, and goes to the next by itself after two digits."""
+    import knobs
+    def fields(leaves=99):
+        """leaves: after so many digits he goes to another box. Gives what each one got, and what he hears."""
+        order = ("h", "mi", "pm"); got, spot, n = dict(h="", mi="", pm=""), ["h"], [0]; w = object.__new__(page.Page)
+        w.__dict__.update(at=dict(window_id=5), doc=True, in_bar=False, proves=True, tabs=[]); rows = {k: dict(id=k, el=k, label=k) for k in got}
+        def one(x): w.prove(True); got[spot[0]] = got.get(spot[0], "") + x; w.fed_in += x; n[0] += 1
+        def chars(text, sure=False):
+            for x in text:
+                one(x)
+                if n[0] == leaves: spot[0] = "elsewhere"
+                elif spot[0] in ("h", "mi") and len(got[spot[0]]) == 2: spot[0] = order[order.index(spot[0]) + 1]
+        at = types.SimpleNamespace(GetFocusedElement=lambda: spot[0], CompareElements=lambda a, b: a == b)
+        shows = lambda p, x: ("P" in got["pm"]) + 1 if x["id"] == "pm" else int(got[x["id"]] or 0)
+        with patch.multiple(page.Page, foremost=lambda s: True, behind_tab=lambda s: False, up_there=lambda s: False, lost=staticmethod(lambda r: False), kin=lambda s, a, b: a == b,
+                            has_in_it=staticmethod(lambda r: got[r["id"]]), fox=False, create=True), patch.object(page, "client", lambda: at), patch.object(page.letgo, "pause", lambda s: time.sleep(.01)), patch.object(knobs, "field", shows):
+            w.chars, w.key, w.point, w.tap = chars, lambda name: one("P"), lambda r: (r["id"], 0), lambda x, y: spot.__setitem__(0, x)
+            w.into, w.fed_in, w.seat, w.proven_at = rows["h"], "", None, 0
+            try: knobs.fill(w, rows["h"], [(k, rows[k]) for k in order], "14:30")
+            except (page.Left, ValueError) as e: return got, str(e)
+        return got, ""
+    check("a time: the cursor goes on to the minutes and to PM by itself, and that is not he who left", fields(), (dict(h="02", mi="30", pm="P"), ""))
+    got, why = fields(3); check("he goes to another box in the middle of the minutes: it stops, and nothing lands there", ("so I stopped typing" in why, got), (True, dict(h="02", mi="3", pm="")))
+
+
 def escape():
     """Windows tells only the first who asks that a key was pressed and let go. He presses Escape twice to stop everything, and typing must not be the one that hears it."""
     once = {}; asks = types.SimpleNamespace(GetAsyncKeyState=lambda k: once.pop(k, 0))
@@ -188,5 +214,5 @@ def escape():
         check("an Escape that is seen while a text is typed still counts as a stop", (page.held_keys(), page.native.since(0x1B, "escape") & 1), (True, 1))
 
 
-notepad(); editor(); chrome(); escape(); fetched()
+notepad(); editor(); chrome(); clock(); escape(); fetched()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

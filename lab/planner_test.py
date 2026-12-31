@@ -577,8 +577,8 @@ def model_redirects():
     def offline(lib, **options):
         return keep(lib, transport=httpx.MockTransport(send), **options)
 
-    # The SDK checks its profile path even when every request is intercepted.
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, dict(USERPROFILE=home, HOME=home), clear=True), \
+    # The SDK checks its profile path even when every request is intercepted. It asks for the name of the system as well, and Python 3.13 gets that through COM, which without SystemRoot is broken until the program ends.
+    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"USERPROFILE": home, "HOME": home, **{k: v for k, v in os.environ.items() if k == "SYSTEMROOT"}}, clear=True), \
             patch.object(brain.parts, "key", return_value="test-only-token"), \
             patch.object(brain.parts, "trusted", return_value=True), patch.object(brain, "ways", return_value=""), \
             patch.object(brain, "kept_open", offline):

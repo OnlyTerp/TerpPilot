@@ -340,12 +340,12 @@ for key, value in {"extensions.partialClone": "origin", "remote.origin.promisor"
 
 def touch():
     """As if the file was saved: git has to read it again to know."""
-    os.utime(bad / "b.txt", (time.time() - 1000, time.time() - 1000 - touch.n))
-    os.utime(bad / "c.txt", (time.time() - 1000, time.time() - 1000 - touch.n))
+    os.utime(bad / "b.txt", (touch.at, touch.at - touch.n))
+    os.utime(bad / "c.txt", (touch.at, touch.at - touch.n))
     touch.n += 5
 
 
-touch.n = 0
+touch.n, touch.at = 0, time.time() - 1000            # one fixed moment: counted from now, five seconds later it was the same time again, and git saw no change
 
 
 def picture(at):

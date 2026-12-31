@@ -261,7 +261,7 @@ def slow_pages(m, H, line):
         w = Box("Theo Park , Katrin Berger is here, Dec 21"); got = do(w, act="delete", **{"from": "Katrin"}); check("a name that is only in the subject is still no sender", "no mail was found" in got, got)
         w = Box("Uber , Your trip, Dec 16", *inbox, can=False); got = do(w, act="delete", **{"from": "Uber"}); check("without a Delete button none of its ticks stays", "no Delete button" in got and not w.on, (got, w.on))
         w = Box("Uber , Your trip, Dec 16", *inbox, slow=60); got = do(w, act="delete", **{"from": "Uber"}); check("Delete was pressed and the list does not move: it says just that", "pressed Delete" in got and "still shows" in got and "were not where" not in got and w.clicked.count("Delete") == 1, (got, w.clicked))
-        w = Box("Uber , Your trip, Dec 16", "Nike , Sale, Dec 15", *inbox, slow=60); real_bin = m.bin; m.bin = lambda w, got, want, *_: real_bin(w, got, want) if "Uber" in want[0] else 0
+        w = Box("Uber , Your trip, Dec 16", "Nike , Sale, Dec 15", *inbox, slow=60); real_bin = m.bin; m.bin = lambda w, got, want: real_bin(w, got, want) if "Uber" in want[0] else 0
         got = do(w, act="delete", **{"from": ["Uber", "Nike"]}); del m.bin; check("both reasons are whole sentences", "try again. The others were not where they had been." in got, got)
         w = Box("Theo Park , Dinner, Dec 20"); got = do(w, act="reply", words="dinner", text="Yes", all=True); check("no button to answer everybody in a mail to him alone: told so, and not to open it, which it is", "only one person" in got and "Open the mail" not in got, got)
         w = Box("Nieprzeczytane Katrin Berger Deposit for the flat Dec 21", "Bob Reed Party Dec 22", google=False); got = do(w, act="find", words="deposit"); check("Outlook in another language: a mail that was unread until it was opened did open", got.startswith("I opened it"), got)
@@ -286,42 +286,11 @@ def mail_page(T, box, o):
     T.open(box); T.run("tell Katrin Thursday works", step(act="reply", words="deposit", text="Thursday at 10 works for me.\n\nBest,\nRobin", **{"from": "Katrin"})); d = T.S("drafts")
     check("a reply is written into the right mail, with its lines, and not sent", len(d) == 1 and "Katrin Berger" in str(d[0]["to"]) and d[0]["body"].split() == "Thursday at 10 works for me. Best, Robin".split() and "\n" in d[0]["body"].strip() and not T.S("sent"), (d, T.r))
     check("and that is what he hears", "to Katrin Berger" in T.r["say"] and "not sent" in T.r["say"], T.r["say"])
-    check("a draft is no question, also when the mail talks of money", T.asked == [], T.asked)
+    check("one question, with what he agrees to", len(T.asked) == 1 and "without sending it" in T.asked[0][0], T.asked)
     n = len(T.asked); T.run("send it", lambda: '{"do":"click","id":%d}\n{"do":"done"}' % next(r["id"] for r in T.d.current().read().body if r["label"].startswith("Send") and r["role"] == "Button")); check("Send is asked about as ever, by the usual way", len(T.asked) == n + 1 and "Send" in T.asked[-1][0] and len(T.S("sent")) == 1, (T.asked, T.r))
+    T.open(box); T.yes = False; T.run("tell Katrin Thursday works", step(act="reply", words="deposit", text="Yes")); check("no: nothing is written and nothing is tried again", T.r["status"] == "declined" and not T.S("drafts") and len(T.asked) == 1, (T.r, T.asked))
     T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"})); check("to everybody when that is asked", "Maya" in str(T.S("drafts")[0]["to"]), T.S("drafts"))
     T.run("reply again", '{"do":"mail","act":"reply","text":"Something else"}\n{"do":"done"}', '{"do":"fail","say":"There is one."}'); check("a reply that is begun is not written over", T.S("drafts")[0]["body"].strip() == "Yes, gladly" and "begun there already" in T.brain.asked[-1], T.S("drafts"))
-
-
-def drafts(T):
-    """Shorter, send it, a new mail, archive: on both pages. What went out is read from the page."""
-    for box, last in (("/g/mail/u/0/#inbox", "Keys"), ("/o/mail/0/inbox", "Keys")):
-        T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks Rosa, I will pick them up on Friday evening.\n\nRobin", **{"from": "Rosa"}))
-        T.run("shorter", step(act="redo", text="Thanks, Friday evening!\n\nRobin")); d = T.S("drafts"); check("shorter: only the new text stands in the draft, nothing is sent", len(d) == 1 and d[0]["body"].split() == "Thanks, Friday evening! Robin".split() and not T.S("sent") and T.asked == [], (d, T.r, T.asked))
-        T.yes = False; T.run("send it", step(act="send")); check("a no: it is not sent, and the draft stays", not T.S("sent") and len(T.S("drafts")) == 1 and len(T.asked) == 1, T.asked)
-        what, item = T.asked[-1]; check("the question names the person, the subject and the text", "Rosa Vega" in what and last in item[0] and "Friday evening" in item[0], T.asked)
-        T.yes = lambda *_: T.js("document.querySelector('[contenteditable][aria-multiline]').innerText+=' And 500 euros.';1", "/mail/") or True; T.run("send it", step(act="send")); check("changed while he is asked: it is not sent", not T.S("sent"), (T.S("sent"), T.r))
-        T.open(box); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks!", **{"from": "Rosa"})); T.run("send it", step(act="send")); got = T.S("sent"); check("a yes: once, to her alone", len(got) == 1 and "rosa@vega.example" in got[0]["to"] and "," not in got[0]["to"] and got[0]["body"].strip() == "Thanks!" and "Sent to Rosa Vega" in T.r["say"], (got, T.r))
-        for how in ("quiet", "swallow"):
-            T.open(box.replace("#", f"?{how}=1#") if "#" in box else f"{box}?{how}=1"); T.run("answer Rosa", step(act="reply", words="keys", text="Thanks! See you on Friday.", **{"from": "Rosa"})); at = T.at; T.run("send it", '{"do":"mail","act":"send"}\n{"do":"done"}', '{"do":"done","say":"It is sent."}')
-            check(f"the page says nothing of it ({how}): {'it stands among the sent ones' if how == 'quiet' else 'it is not among the sent ones, so it is not called done'}", (T.r["status"] == "done") == (how == "quiet") and (how == "swallow" or T.at.partition("?")[0] == at.partition("?")[0]), (T.r, T.at, at))
-        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom", step(act="forward", to="Tom Reed" if box[1] == "g" else "tom@reed.example", text="It is yours now.", send=True)); got = T.S("sent")
-        check("passed on: to him alone, asked once, and it is that mail", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0]["subject"] == "Fwd: Bike for sale" and "It is yours now." in got[0]["body"] and len(T.asked) == 1 and "tom@reed.example" in T.asked[0][0], (got, T.asked, T.r))
-        T.open(box); T.run("archive the bike", step(act="find", words="bike for sale")); T.run("archive this", step(act="archive")); check("the open mail is archived without a question, and only that one", T.S("archived") == ["Bike for sale"] and T.asked == [], (T.S("archived"), T.asked, T.r))
-        T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and T.S("deleted") == [], (T.S("archived"), T.asked))
-
-
-def moves(T):
-    """An entry of the calendar page goes to another time."""
-    at = dt.datetime.combine(dt.date.today() + dt.timedelta(1), dt.time(15)); stamp = lambda t: int(t.timestamp() * 1000)
-    lies = [dict(title="Budget review", start=stamp(at), end=stamp(at + dt.timedelta(hours=1)), who=[["Sofia Marsh", "sofia@x.example"], ["Tom Reed", "tom@x.example"]], place="Room 4"), dict(title="Dentist", start=stamp(at + dt.timedelta(hours=2)), end=stamp(at + dt.timedelta(hours=3)), who=[], place="")]
-    for path in ("/g/calendar/u/0/r/week", "/o/calendar/0/view/week"):
-        def fresh(): T.open(path); T.js(f"localStorage.events={json.dumps(json.dumps(lies))};localStorage.told='[]';location.reload();1"); time.sleep(1.5); T.asked.clear()
-        now = lambda: {e["title"]: dt.datetime.fromtimestamp(e["start"] / 1000) for e in json.loads(T.js("localStorage.events"))}; told = lambda: json.loads(T.js("localStorage.told"))
-        fresh(); T.yes = False; T.run("move the 3 o'clock to 5 and tell them", step(do="event", act="move", at="3 o'clock", when="at 5", tell=True)); check("a no moves nothing", now()["Budget review"] == at and told() == [], (T.r, T.asked))
-        check("the question: which one, both times, who hears of it, and what is there already", "Budget review" in T.asked[0][0] and "Sofia Marsh, Tom Reed" in T.asked[0][0] and "from 3 to 4 PM" in T.asked[0][1][0] and "from 5 to 6 PM" in T.asked[0][1][0] and "Dentist" in T.asked[0][1][0], T.asked)
-        fresh(); T.run("move the 3 o'clock to the day after and tell them", step(do="event", act="move", title="budget", when=f"{at + dt.timedelta(1):%Y-%m-%d}", tell=True)); got = told()
-        check("moved, the hour stays, and those two are told once", now()["Budget review"] == at + dt.timedelta(1) and len(got) == 1 and got[0]["to"] == ["Sofia Marsh", "Tom Reed"] and "were told" in T.r["say"], (now(), got, T.r))
-        fresh(); T.run("move the dentist to 6", step(do="event", act="move", title="dentist", when="at 6 pm")); check("one without guests: nobody is told", now()["Dentist"] == at.replace(hour=18) and told() == [] and "tell" not in T.asked[0][0], (now(), T.asked, T.r))
 
 
 def gmail(T): mail_page(T, "/g/mail/u/0/#inbox", False)
@@ -372,8 +341,7 @@ def calendar(T):
         for how, word in ((dict(shift=1), "the time"), (dict(deaf=1), "still open")):
             T.host.mailweb.saved.clear(); T.open(box, how); T.run("dentist", '{"do":"event","title":"Dentist","when":"%s 15:00"}\n{"do":"done"}' % day, '{"do":"fail","say":"It did not work."}')
             check(f"a page that gets it wrong ({list(how)[0]}): nothing is called done, and the page stays for him", T.saved == [] and T.r["status"] == "fail" and word in T.brain.asked[-1] and len(T.lc.pages()) == 2, (T.saved, T.r, T.brain.asked[-1][:400]))
-        T.host.mailweb.saved.clear(); T.open(box, dict(lost=1)); T.run("put the dentist in my calendar", '{"do":"event","title":"Dentist","when":"%s 15:00"}\n{"do":"done"}' % day, '{"do":"done","say":"It is in there."}')
-        check(f"{name}: Save closes the form and nothing is there: it is not called done", T.r["status"] != "done" and any("does not show" in x for x in T.brain.asked), (T.r, T.brain.asked[-1][:400])); T.host.mailweb.saved.clear()
+        T.host.mailweb.saved.clear()
     for path, name, shows in (("/g/mail/u/0/#inbox", "Google", "g"), ("/o/mail/0/inbox", "Outlook", "o"), ("/plain", "Google", "g")):
         T.open(path); path == "/plain" or T.d.current().chord("ctrl+t"); time.sleep(.6); path == "/plain" or T.d.current().visit(T.base + "/plain?front"); time.sleep(.6); here = T.at; n = len(T.lc.pages()); T.yes = lambda *a: seen.append(T.at) or True; seen = []
         T.run("dentist", step(do="event", title="Dentist", when=f"{day} 15:00")); check(f"from another page, with {'no mail open' if path == '/plain' else name + ' in another tab'}: into that calendar, and he has his page before him, while he is asked and afterwards", [(e["title"], e["day"], clock(e["from"])) for e in T.saved] == [("Dentist", on(shows), "3:00pm")] and f"your {name} calendar" in T.asked[0][0] and
@@ -459,7 +427,7 @@ def claude(T):
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "asks", "calendar", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()

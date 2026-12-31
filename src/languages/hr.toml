@@ -140,6 +140,10 @@ lead = ["molim te", "molim vas", "molim", "hej", "ej", "ajde", "hajde", "daj", "
 mine = ["moram", "mora", "moramo", "morate", "moraju", "moraš", "trebam", "treba", "trebamo", "trebaju", "trebao bih", "trebala bih", "trebao sam", "trebala sam", "mogu", "ne može", "možemo", "želim zapamtiti", "želim zapisati", "hoću zapamtiti", "pokušavam", "ću", "ćemo", "uvijek", "nikad", "uspijevam", "znam", "lako", "teško"]
 
 [hr.presses]
+refunds = ["vrati novac", "vrati sredstva", "vrati uplatu", "vrati kupcu", "vrati novac kupcu", "izvrši povrat", "izdaj povrat", "izdaj povrat novca", "odobri povrat", "potvrdi povrat", "pošalji povrat", "obradi povrat", "refundiraj", "refundiraj kupca", "povrat kupcu", "izvrši povrat novca", "povrat novca kupcu", "refundiraj kupcu", "vrati iznos", "izdaj odobrenje", "isplati", "pošalji isplatu", "izvrši isplatu", "odobri isplatu", "isplati sada", "pokreni isplatu", "povrat [novca|sredstava]"]
+pays = ["(podnesi|pokreni|zatraži|prijavi) (chargeback|povrat terećenja|povrat naplate|osporavanje|spor|reklamaciju)", "ospori plaćanje", "ospori naplatu", "ospori transakciju", "ospori terećenje", "podigni", "podigni novac", "podigni sredstva", "isplati novac", "povuci", "povuci novac", "povuci sredstva", "potvrdi isplatu", "potvrdi podizanje", "zatraži isplatu", "podigni gotovinu", "isplati sve", "prenesi", "prenesi novac", "prenesi sredstva", "prebaci", "prebaci novac", "prebaci sredstva", "pošalji novac", "pošalji prijenos", "potvrdi prijenos", "izvrši prijenos", "uplati", "doznači", "pošalji bankovni prijenos", "izvrši bankovni prijenos", "doznači novac", "pošalji doznaku", "unovči", "unovči sada", "isplati gotovinu", "isplati u gotovini", "uloži", "stake", "stakeaj", "unstake", "pokreni staking", "zaustavi staking", "prekini staking", "povuci ulog", "zaključaj tokene", "otključaj tokene", "povuci iz stakinga", "poništi staking", "stavi u staking", "ukloni staking", "ukloni ulog", "poništi ulog", "zamijeni", "zamijeni sada", "razmijeni", "potvrdi zamjenu", "potvrdi razmjenu", "potvrdi swap", "swap", "licitiraj", "daj ponudu", "pošalji ponudu", "postavi ponudu", "potvrdi ponudu", "ponudi", "stavi ponudu", "predaj ponudu", "naruči", "naruči sada", "pošalji narudžbu", "potvrdi narudžbu", "dovrši narudžbu", "predaj narudžbu", "izvrši narudžbu", "postavi narudžbu", "obnovi", "obnovi sada", "obnovi pretplatu", "produži", "produži pretplatu", "produlji", "produlji pretplatu", "obnovi članstvo", "(nadogradi|smanji|unaprijedi|promijeni|snizi|poboljšaj|degradiraj|vrati na niži) (plan|paket|pretplatu)", "nadogradi", "prijeđi na viši plan", "prijeđi na niži plan", "prijeđi na niži paket", "prijeđi na viši paket", "(oslobodi|otpusti|deblokiraj|pusti) (sredstva|novac|polog|depozit|uplatu|escrow|založena sredstva|jamstvo|sredstva iz pologa|jamčevinu)", "ostavi napojnicu", "daj napojnicu", "pošalji napojnicu", "dodaj napojnicu", "doniraj", "doniraj sada", "daruj", "podrži", "daj donaciju", "pošalji donaciju", "pošalji poklon", "pokloni", "daj poklon", "pošalji kao poklon", "kupi kao poklon", "daruj poklon", "pošalji dar", "iskoristi", "iskoristi kod", "iskoristi bodove", "iskoristi kupon", "iskoristi bon", "unovči kod", "unovči bodove", "unovči kupon", "iskoristi sada", "pokreni povrat", "prijenos novca", "stakiraj", "ukini stakiranje", "(downgrade|upgrade) paketa", "otpusti eskrow"]
+cancels = ["(otkaži|prekini|raskini|poništi) (pretplatu|članstvo|ugovor|plan)", "(storniraj|poništi|otkaži) račun", "(zatvori|izbriši|ugasi|obriši) (račun|korisnički račun)", "opozovi", "opozovi pristup", "ukini pristup", "ukloni pristup", "oduzmi pristup", "povuci pristup", "opozovi dozvolu", "opozovi dozvole", "poništi pristup", "ukini", "(resetiraj|poništi|izbriši|obriši|vrati) [sve ]podatke", "resetiraj sve"]
+signs = ["(prihvati|potvrdi) (ponudu|prijedlog|ugovor)", "potpiši (ugovor|sporazum|transakciju)", "potpiši", "(odobri|autoriziraj|potvrdi) (transakciju|plaćanje|prijenos|uplatu)"]
 backs = ["odustani", "otkaži", "poništi", "natrag", "zadrži"]
 pushes = ["pritisnut", "pritisnuti", "pritišćem", "kliknuti"]
 on = ["(nastavi|nastavite|dalje|sljedeće|sljedeći|u redu)", "(gotovo|završi|primijeni|pokreni|započni|spremi|razumijem|siguran sam|sigurna sam)"]         # buttons that only go on, or say yes without saying to what
@@ -351,6 +355,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanje je prekinuto i tekst više nije kao prije. Ctrl+Z možda će ga vratiti. Ponekad treba pritisnuti tipke nekoliko puta. Provjeri tekst, molim te."
 "Should I save it under another name?" = "Da to spremim pod drugim imenom?"
 "Which name should I use?" = "Koje ime da upotrijebim?"
 "Where should I save it instead?" = "Gdje da to umjesto toga spremim?"
@@ -401,6 +406,8 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "Should I type \"{}\" in {}?" = "Upisat ću „{}“, i to ovdje: {}. Smijem li?"
 "It says: {} Should I press {}?" = "Piše: {} Pritisnut ću {}. Smijem li?"
 "Should I press {}?" = "Pritisnut ću {}. Smijem li?"
+"The amount is on the page: look at it first." = "Iznos je na stranici: prvo ga pogledaj."
+"Look at the sums on the card." = "Pogledaj iznose na kartici."
 "Should I open {}?" = "Otvorit ću {}. Smijem li?"
 "This is not in your request: {}." = "Ovoga nema u tvom zahtjevu: {}."
 "{}. Should I?" = "{}. Smijem li?"
@@ -738,6 +745,8 @@ blank = "praznina"
 "Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
 
 [hr.cards]
+"Do something that you did not ask for" = "Učiniti nešto što nisi tražio"
+"Mark as unread: {}" = "Označi kao nepročitano: {}"
 "Add \"{}\" to your calendar in {}" = "Dodati \"{}\" u tvoj kalendar u {}"
 "Move the event \"{}\"" = "Premjestiti događaj \"{}\""
 "Move the event \"{}\" and tell {}" = "Premjestiti događaj \"{}\" i to javiti, prima: {}"

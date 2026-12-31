@@ -113,11 +113,11 @@ class Timed:
                 return False
             self.out.clear()
             self.first = None
-        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not (tries.brain.dead or tries.brain.dropped):
+        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not busy.unmet(e) and not (tries.brain.dead or tries.brain.dropped):
             # The outer reconnect loop can start an entirely new question. It must not reset this budget.
             b = tries.brain
             who = getattr(b, "called", "Anthropic")
-            raise line.NoReplay(parts.unsealed(e, who, own=b.slow) or str(broke(e, who, b.name, b.kept, getattr(b, "near", False), begun=b.stream is not None))) from e       # what helps is the reason: a wrong clock, a server that does not run
+            raise line.NoReplay(parts.unsealed(e, who, own=b.slow) or str(broke(e, who, b.name, b.kept, getattr(b, "near", False), begun=b.stream is not None))) from e       # what helps is the reason: a wrong clock, a server that hangs up
         if isinstance(e, tries.brain.lib.APIConnectionError):
             tries.brain.moved(e)               # refresh the route, but still count this attempt
         return tries.again(e)
@@ -261,11 +261,13 @@ class Warm:
 class Numbered(Warm):
     """A brain that can be told to stop writing. Its questions have numbers, so that giving one up, however late that comes, never touches the one after it."""
     number = asking = unwanted = 0              # of the last question, of the one that is being answered, and of the last one nobody waits for any more
+    here = threading.local()                    # number: of the question that this thread asks. The next one can have begun before this one is read to its end
     dropped = property(lambda self: 0 < self.number == self.unwanted)
 
     def begin(self):
         self.number += 1
-        self.asking = self.number
+        self.asking = self.here.number = self.number
+        return self.number
 
     def drop(self):
         n = self.asking
@@ -693,7 +695,7 @@ class CodexBrain(Numbered):
                 pass
 
     def ask(self, text, on_text=None, picture=None):
-        self.begin()
+        mine = self.begin()
         try:
             return self.answer(text, on_text, picture)
         except (OSError, ValueError, RuntimeError):
@@ -701,10 +703,13 @@ class CodexBrain(Numbered):
                 raise line.NoReplay(self.BLOCKED) from None
             raise
         finally:
-            self.asking = 0
+            if self.asking == mine:             # else the next question has begun already, and that one can be given up too
+                self.asking = 0
 
     def answer(self, text, on_text, picture):
-        t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and self.dropped        # begun: the piece of its answer that is still being written
+        mine = self.here.number
+        dropped = lambda: self.unwanted >= mine         # and not self.dropped: that is about the newest question, and when that one has begun, this one was given up all the same
+        t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and dropped()        # begun: the piece of its answer that is still being written
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
@@ -716,7 +721,7 @@ class CodexBrain(Numbered):
             except line.NoReplay:
                 self.kill()
                 raise
-            if self.dropped:
+            if dropped():
                 return t.done()
         else:
             while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
@@ -733,10 +738,10 @@ class CodexBrain(Numbered):
             except RuntimeError:
                 side.busy = False
                 raise
-            self.turn = self.number, side.id, turn.get("id")
+            self.turn = mine, side.id, turn.get("id")
             turn_id = turn.get("id") if isinstance(turn.get("id"), str) and turn["id"].strip() else None
-            if self.dropped:                    # before it had a name
-                self.cut_off(self.number)
+            if dropped():                       # before it had a name
+                self.cut_off(mine)
             while True:
                 self.until(lambda: given_up() or side.news)
                 if given_up():
@@ -748,7 +753,7 @@ class CodexBrain(Numbered):
                 if search and method.startswith("item/") and (not turn_id or params.get("turnId") != turn_id):
                     if method != "item/started" or params["item"].get("type") in self.fine:
                         continue               # an old turn must not supply this answer or its search
-                if begun is not None and not self.dropped and (method == "error" and params.get("willRetry") or method == "item/agentMessage/delta" and params.get("itemId", "") != begun):
+                if begun is not None and not dropped() and (method == "error" and params.get("willRetry") or method == "item/agentMessage/delta" and params.get("itemId", "") != begun):
                     self.kill()                 # the line broke in the middle, and Codex asks anew by itself: its first steps would run a second time. A new planner is told which ones ran
                     raise Cut()
                 if search and method == "error":
@@ -780,7 +785,7 @@ class CodexBrain(Numbered):
                     break
             if self.several:
                 self.tell(asked, item("assistant", last if search else last or "".join(t.out), phase="final_answer"), but=side)
-            return t.done(last, search=search.receipt(not self.dropped) if search else None)
+            return t.done(last, search=search.receipt(not dropped()) if search else None)
         finally:
             side.news, side.read = None, not given_up()
             if self.plan_rules:

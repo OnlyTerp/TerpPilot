@@ -23,6 +23,11 @@ BUSY = dict(MERGE_HEAD="a merge", CHERRY_PICK_HEAD="a cherry-pick", REVERT_HEAD=
 STALE = "It changed while I asked, so I did nothing. Say it again and I look anew"
 
 
+class NotMine(RuntimeError):
+    """Refused before anything was touched. No failed command, so what he wants in his own terminal is not held back by it."""
+    untouched = True
+
+
 @dataclass
 class File:
     path: str
@@ -91,6 +96,11 @@ def why(err, hook=""):
     if hook and not said:
         return f"the project's own {hook} hook stopped it" + (f". It said: {lines[-1]}" if lines else "")
     return said.rstrip(".") or (lines[-1].rstrip(".") if lines else "Git did not say why")
+
+
+class Incomplete(str):
+    """The change is there, but the command or its hook did not finish successfully."""
+    verdict = "git", "failed", 0
 
 
 class Addon:
@@ -192,7 +202,9 @@ class Addon:
         """The answer to a question that Git must be able to answer."""
         r = self.git.run(repo, *args, **more)
         if r.code:
-            raise RuntimeError(why(r.err))
+            error = RuntimeError(why(r.err))
+            error.returncode = r.code
+            raise error
         return r
 
     def state(self, repo):
@@ -471,7 +483,7 @@ class Addon:
             return "Nothing was committed."
         self.still(repo, s)
         said = self.commit_now(repo, s, message, goes, drop, left, staged)
-        if step.get("push") is not True:
+        if step.get("push") is not True or isinstance(said, Incomplete):
             return said
         try:                                    # that is another thing with a question of its own
             return f"{said.removesuffix(' It is not pushed.')} {self.push(repo, {}, window)}"
@@ -531,7 +543,8 @@ class Addon:
         if before != s.head:
             raise RuntimeError("there is a new commit, but it does not stand where I expected it. Look at the last commits")
         other = [x for x in went if x not in allowed]
-        return f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo) else "")
+        said = f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo) else "")
+        return Incomplete(said) if isinstance(err, Exception) or r.code else said
 
     def named_branch(self, repo, step, what):
         said = str(step.get("branch") or step.get("name") or "").strip()
@@ -571,7 +584,8 @@ class Addon:
         r = self.git.run(repo, *args, look=False, wait=CHANGE)
         if self.git.run(repo, "symbolic-ref", "--quiet", "HEAD").text != "refs/heads/" + name:
             raise RuntimeError(f"still on {s.branch or 'the same commit'}: {why(r.err)}")
-        return f"{repo.name} is on {name} now." + (f" But its post-checkout hook had a complaint: {why(r.err, 'post-checkout')}." if r.code else "")
+        said = f"{repo.name} is on {name} now."
+        return Incomplete(f"{said} But its post-checkout hook had a complaint: {why(r.err, 'post-checkout')}.") if r.code else said
 
     def stash(self, repo, step, window):
         s, too = self.ready(repo), step.get("new") is True
@@ -659,7 +673,10 @@ class Addon:
             err = "look at it before you go on"
         if any(x.path == path for x in self.state(repo).files):
             raise RuntimeError(f"{some([path])} still differs from the last commit: {err}")
-        return f"{some([path])} is back." if gone else f"{some([path])} is as in the last commit. Your version is in the stash: say bring back {some([path])} to get it again."
+        if gone:
+            said = f"{some([path])} is back."
+            return Incomplete(said) if r.code else said
+        return f"{some([path])} is as in the last commit. Your version is in the stash: say bring back {some([path])} to get it again."
 
     def back(self, repo, s, all_, n, path):
         """One file out of a copy that discard has made."""
@@ -758,7 +775,8 @@ class Addon:
         if self.look(repo, "rev-parse", "HEAD").text != sha:
             raise RuntimeError(f"the new commits are fetched, but your files are as they were: {why(r.err)}")
         files = self.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", s.head, sha).parts() if s.head else self.files(repo)
-        return f"Pulled {count(n, 'commit')} into {on}: {count(len(files), 'file')} changed. {some(files)}."
+        said = f"Pulled {count(n, 'commit')} into {on}: {count(len(files), 'file')} changed. {some(files)}."
+        return Incomplete(said) if r.code else said
 
     def push(self, repo, step, window):
         if step.get("force"):
@@ -842,7 +860,8 @@ class Addon:
             raise RuntimeError("nothing was merged, all is as before: " + (f"there are conflicts in {count(len(clash), 'file')}, {some(clash)}" if clash else str(err) if isinstance(err, Exception) else why(err, next(iter(sorted(repo.hooks & {'pre-merge-commit', 'commit-msg'})), ""))))
         if end.doing or self.git.run(repo, "merge-base", "--is-ancestor", sha, "HEAD", after=True).code:
             raise RuntimeError("something else happened than a merge. Look at the last commits")
-        return f"Merged {name} into {on}, {count(n, 'commit')}." + (" It is not pushed." if s.upstream else "")
+        said = f"Merged {name} into {on}, {count(n, 'commit')}." + (" It is not pushed." if s.upstream else "")
+        return Incomplete(said) if isinstance(err, Exception) or r.code else said
 
     def end(self, repo):
         """How it stands afterwards, also when he said stop in the middle."""
@@ -859,7 +878,7 @@ class Addon:
 
     def never(self, what):
         what = str(what or "").casefold()
-        raise RuntimeError(next((says for key, says in NEVER.items() if key and key in what), NEVER[""]))
+        raise NotMine(next((says for key, says in NEVER.items() if key and key in what), NEVER[""]))
 
     # ---- what TerpPilot calls ---------------------------------------------------------
     def serve(self, step, window):
@@ -871,7 +890,7 @@ class Addon:
         if act in ("projects", "add"):
             return getattr(self, act)(step)
         if act not in LOOKS | {"commit", "new", "switch", "stash", "pop", "undo", "discard", "fetch", "pull", "push", "merge"}:
-            raise RuntimeError(f"I cannot do {tidy(act, 30)} with Git")
+            raise NotMine(f"I cannot do {tidy(act, 30)} with Git")
         repo = self.repo(step, window, act in LOOKS)
         return getattr(self, act)(repo, step, window)
 
@@ -932,5 +951,6 @@ SAID = [(re.compile(rule), need, act) for rule, need, act in (          # need: 
     (r"stash (?:my|the|these|all my|all) changes", False, "stash"), (r"stash (?:this|it|everything)", True, "stash"),
     (r"pop (?:the|my) stash|(?:bring|get|put) back (?:the|my) stash(?:ed changes)?|(?:bring|get|put) (?:the|my) stash(?:ed changes)? back", False, "pop"),
     (r"undo (?:my|the) last commit", False, "undo"),
-    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"), (r"(?:(?:switch|change)(?: over| back)? to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch", True, "switch"),
+    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"),
+    (r"(?:(?:switch(?: me)?|change)(?: over| back)? to|go back to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch(?: in (?:git|this repo(?:sitory)?))?", True, "switch"),
     (r"(?:switch|go|check ?out)(?: over| back)?(?: to)? (?P<branch>main|master|develop)", True, "switch"))]

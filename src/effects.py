@@ -266,20 +266,103 @@ DEEDS = dict(
                  rf"(?:collega|connetti|associa) (?:(?:il|un|la|una|il tuo) )?(?:portafoglio|wallet|conto(?: bancario| corrente)?|banca|carta)|(?:continua|accedi|iscriviti|registrati|entra|prosegui|collegati|login) (?:con|tramite) (?:(?:il tuo account|account) )?{LOGIN}|(?:continua|accedi|prosegui) come (?!ospite)\S+|(?:fai|lascia|fallo|falli|fateli) (?:entrare|passare)|ammetti(?!\w)|(?:attiva|condividi) (?:la |la mia )?posizione"))
 # "Continuar como" is Spanish and Portuguese, and a guest gives nothing away in either.
 DEEDS["sign"]["es"] += r"|continuar como (?!(?:um |un )?(?:invitad|convidad|visitant))\S+"
+# Money that goes back to somebody, or out to him: a shop's own buttons. A page about it ("Refund policy", "Refunds", "Refund status") is none, and asking for a refund is another matter.
+ABOUT_IT = r"(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"
+REFUNDS = dict(en=rf"(?:(?:full|partial|instant|manual) )?refund(?!\w){ABOUT_IT}|refund(?:{END}| (?:now|(?:the |this |a )?(?:customer|buyer|guest|client|order|payment|item|charge)))|(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w){ABOUT_IT}|(?:reimburse|pay (?:back|out)|disburse|release (?:the )?(?:funds|payment|payout|deposit|escrow))(?!\w)|(?:request|start|trigger|send) (?:an? |the |my )?payout(?!\w)",
+    de=rf"(?:\S+ ){{0,3}}?(?:(?:ruck)?erstatten|zuruckzahlen|zuruckerstatten|auszahlen){END}|(?:(?:die |eine |volle |teil)?-?(?:ruck)?erstattung|auszahlung|ruckzahlung) (?:veranlassen|ausfuhren|durchfuhren|bestatigen|freigeben|genehmigen|senden|auslosen){END}",
+    es=r"(?:reembolsar|reembolse|devolver (?:el )?(?:dinero|importe|pago))(?!\w)|(?:emitir|procesar|aprobar|confirmar|realizar|hacer) (?:el |un )?reembolso(?!\w)",
+    fr=r"(?:rembourser|remboursez)(?!\w)|(?:emettre|effectuer|valider|approuver|confirmer|proceder au) (?:le |un )?(?:remboursement|versement)(?!\w)",
+    pt=r"(?:reembolsar|reembolse|estornar|devolver (?:o )?(?:dinheiro|valor|pagamento))(?!\w)|(?:emitir|processar|aprovar|confirmar|fazer) (?:o |um )?(?:reembolso|estorno)(?!\w)",
+    it=r"(?:rimborsa|rimborsare)(?!\w)|(?:emetti|effettua|approva|conferma|esegui) (?:il |un )?(?:rimborso|accredito)(?!\w)")
+for k, v in REFUNDS.items(): DEEDS["pay"][k] += "|" + v
 bare = lambda x: "".join(c for c in unicodedata.normalize("NFD", x) if not unicodedata.combining(c))
 LEAD = r"\W*+(?:(?:yes|ok|okay|ja|si|oui|sim|hier|here|now|jetzt|ahora|maintenant|agora|ora|(?:click|tap|swipe|slide|press)(?: here)? to|please|bitte)\W++)*?"
 DEEDS = {k: re.compile(rf"{LEAD}(?:{'|'.join(map(bare, v.values()))})(?!\w)", re.I) for k, v in DEEDS.items()}
+REFUNDS = re.compile(rf"{LEAD}(?:{'|'.join(map(bare, REFUNDS.values()))})(?!\w)", re.I)
 # The other way round: words of a deed at the beginning of what is only the name of a page. A second thing after it ("How it works. Buy now") takes that away again, see titled().
 TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|why (?:do|does|is|are|did)|where (?:is|are|can i|do i)|when (?:is|are|does|will)|wie (?:kann|kaufe|losche|kundige|storniere|bestelle|bezahle|funktioniert|lasst|viel|lange)|was (?:ist|sind|kostet|bedeutet)|warum|wo (?:kann|finde)|como|comment (?:\w+er|\w+ir|\w+re|puis-je|ca|fonctionne)(?= \w+ \w)|pourquoi|"
                     r"(?:share|stock) prices?(?= (?:today|history|chart|index)|$)|send-offs?|check-?out faqs?|post-(?:war|cold war|punk|rock)|pay gaps?|sell-by dates?|vote results|rent (?:vs\.?|or) buy(?= (?:calculator|guide|comparison)$)|reviews? of|fragen (?:und|&) antworten|post office(?= (?:opening|hours|near|box|finder|locator|branch)|s?$)|(?:bid|purchase) history|transfer (?:news|rumou?rs|market|deadline)|trade (?:fairs?|shows?|unions?|wars?)|post in der nahe|guias? de compras?|buying guides?)(?!\w)", re.I)
+# The other buttons that move money, end something or bind him: "Withdraw", "Unstake", "Void invoice", "Accept offer". Only as all that stands there, but for a sum or a number, so that "Payout history"
+# and "Contract templates" stay free. The other languages bring theirs along in [xx.presses], as plain words, and those for money that goes back as well.
+SETTLES = dict(refunds="pay", pays="pay", cancels="sure", signs="sign")
+BINDS = dict(
+    refunds=["(issue|send|start|trigger|approve|release) [a |the ]payout", "refund (all|selected|buyer|customer|now)"],
+    pays=["(file|start|submit|issue|open|initiate|confirm|accept) [a |the ](chargeback|charge back)", "chargeback", "dispute [this |the |a ](charge|payment|transaction)",
+        "withdraw [now|all|funds|money|cash|to bank|to wallet]", "(confirm|submit|request) withdrawal", "transfer [now|money|funds|all]", "(confirm|make|send|submit|start) [a |the ]transfer",
+        "wire [now|money|funds|transfer]", "(send|confirm|submit) [a |the ]wire [transfer]", "cash out [now|all]", "(stake|unstake) [now|all|tokens|coins|more|max]",
+        "(confirm|start) (staking|unstaking|stake|unstake)", "restake", "claim [staking ]rewards", "(swap|exchange) [now|tokens]", "(confirm|review and confirm) (swap|exchange|conversion|trade)",
+        "(place|confirm|submit|raise) [your |my |a ]bid", "bid [now]", "place [your |my |the ]order", "submit order", "(renew|upgrade|downgrade) [now|plan|subscription|membership|my plan|your plan|account]",
+        "(confirm|switch) (upgrade|downgrade|renewal|plan)", "change plan now", "(release|send|unlock) [the ](funds|escrow|deposit|payment|money)", "(leave|add|send|give) [a ]tip", "tip [now]", "donate [now]",
+        "(make|confirm) [a ]donation", "gift [now|it|this|sub|subscription]", "(send|give|buy) [a |as a |as ]gift", "redeem [now|code|points|voucher|gift card|rewards]", "(buy|sell|short) (now|market|limit)",
+        "(open|close) position", "(execute|confirm|submit) (trade|order|payment)", "(bridge|mint|burn) [now|tokens]", "repay [now|loan]", "borrow [now]", "pay out"],
+    cancels=["(cancel|end|terminate) [my |the |your ](subscription|plan|membership|contract)", "(void|cancel|write off) [the |this ]invoice", "void [payment|transaction|check|order]",
+        "(close|delete|deactivate|terminate) [my |the |this |your ]account", "revoke [access|all|token|key|permission|permissions|license|invite|certificate]", "(reset|erase|wipe|clear) [all |my |the ]data",
+        "(reset|erase) everything", "reset (account|database|app|device)", "forfeit"],
+    signs=["(accept|confirm) [the |this ](offer|quote|proposal|contract|bid|estimate)", "(sign|execute) [the |this ](contract|agreement|transaction|message)",
+        "(approve|authorize|authorise|confirm) [the |this ](transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)", "sign and send"])
+BARE = re.compile(rf"(?i)(?<!\w){PRICE}|[\W\d_]+")
+pared = lambda x: " ".join(BARE.sub(" ", bare(str(x or "").casefold())).split())
+BINDS = {pared(p): k for k in reversed(SETTLES) for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for x in some.get(k, ()) for p in tongue.spread(x)}
+# A name comes here after words.plain() too, which writes the Greek and Cyrillic letters that look Latin as Latin ones, large ones other than small ones
+ALIKE = str.maketrans({chr(a).casefold(): chr(b).casefold() for a, b in sorted(words.ALIKE.items(), reverse=True)} | {"\u03bd": "n", "v": "n"})
+alike = lambda x: pared(unicodedata.normalize("NFKC", x)).translate(ALIKE)
+BINDS_ALIKE = {alike(x): k for x, k in BINDS.items() if not x.isascii()}
+
+
+# A box for a sum in a form of his own payment, and what is said when several sums stand there: the fee is not to be taken for the amount, so none is called the total
+SUM_BOX = re.compile(r"\b(?:amount|sum|total|value|price|fees?|charges?|tip|gross|net|pay|receive|send|betrag|summe|gebuhr|preis|importe|cantidad|monto|comision|montant|somme|frais|valor|quantia|taxa|importo|somma|commissione)\b", re.I)
+SUMS = "Look at the sums on the card."
+
+
+def sums(near, around):
+    """The filled boxes of a button's form and the sums that stand there as text, each as "label: value", when there are two sums or more, one of them in a box. Else nothing."""
+    filled = [r for r in near if r["role"] in ("Edit", "ComboBox", "Spinner") and r.get("value") and not r.get("is_password") and not searchy(r.get("label"))]
+    his = [r for r in filled if SUM_BOX.search(bare(r.get("label") or "")) and re.search(r"\d", str(r["value"]))]
+    some, before = [], ""
+    for line in (" ".join(words.shown(x).split()) for x in str(around).split("\n")):
+        if MONEY.search(line):                  # "Fee: EUR 1.50", or the sum alone under its name
+            some.append(line if re.search(r"[^\W\d_]{2,}", MONEY.sub("", line)) or not before else f"{before.rstrip(':')}: {line}")
+        before = line or before
+    if not his or len(his) + len(some) < 2:
+        return []
+    return list(dict.fromkeys([f"{(r.get('label') or 'Text')[:40]}: {' '.join(str(r['value']).split())[:4000]}" for r in filled] + [x if len(x) <= 200 else x[:80] + " ... " + x[-110:] for x in some]))
+
+
+# What is said of the sum before money goes back to a customer
+LOOK = "The amount is on the page: look at it first."
+
+
+def binds(label):
+    """Does this button move money, end something of his or sign for him, and nothing else stands on it? What kind of button of BINDS."""
+    name = pared(label) if label and len(str(label)) <= 80 else ""
+    kind = BINDS.get(name) or name and BINDS_ALIKE.get(alike(str(label))) or None
+    return None if kind == "cancels" and ends(label) else kind          # "Unsubscribe" asks by itself, unless he said so
+
+
+def unsaid(what, card):
+    """The question as it may be shown and said: without a total that is none, and before a refund without what was typed last."""
+    if card.get("back") or card.get("broken"):
+        what = re.sub(r'(?s): ".*"$', "", what)
+    return re.sub(r'(?s)^(Press (?:"[^"]*"|[^"]+?)): the total is .*', r"\1", what) if card.get("back") or card.get("broken") or card.get("sums") else what
+
+
+def refunds(label):
+    """Does this button give money back, or pay it out?"""
+    label = bare(" ".join(str(label or "").split()))
+    return "pay" if len(label) <= 80 and REFUNDS.match(label) or binds(label) == "refunds" else None
+
+
+def settles(label):
+    """Unlike the rest of DEEDS these also count in a normal window and in one that is only a picture: a till, a wallet or a shop's own program has them as well."""
+    return refunds(label) or SETTLES.get(binds(label))
 
 
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
-    label = bare(" ".join(str(label or "").split()))
-    if len(label) > 80:
+    said, label = label, bare(" ".join(str(label or "").split()))
+    if len(label) > 80 or tongue.plain(label) in tongue.WHOLE:
         return None
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or SETTLES.get(binds(said)) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
 
 
 # A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
@@ -529,7 +612,7 @@ def repository_change(label, said, window):
     if not hasattr(window, "tap"):
         return False
     name = " ".join(words.shown(label).casefold().split())
-    if not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
+    if name == "cancel" or not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
         return False
     order = re.sub(r"^(?:please )?(?:press |click )?", "", " ".join(said.casefold().split()).rstrip(".!"))
     order = re.sub(r"^(close|reopen|merge|resolve) (?:this|the) ", r"\1 ", order)
@@ -829,6 +912,9 @@ PHYSICAL = {DOES[k] for k in ("buy", "pay", "out", "security")}
 POWER = re.compile(r"\b(?:shut(?:ting)?(?: the (?:pc|computer|system))? down|shutdown|restart|reboot|power off|turn off the (?:pc|computer|system))\b", re.I)
 
 
+MOVES = re.compile(r"(?i)\b(?:transactions?|payments?|spending|tokens?|allowance|transfers?|withdrawals?|payouts?|invoices?|expenses?|send)\b")
+
+
 def physical(what, card):
     """Power, money and access always need a hand, independently of voice language or settings.
     Read the action and its classified consequence, never quoted message contents."""
@@ -839,6 +925,7 @@ def physical(what, card):
             or action.endswith((": " + SENSITIVE_WHY["wallet"], ": " + SENSITIVE_WHY["swap"]))   # "Continue" in the dialog
             or effect(action) in ("buy", "out", "security")
             or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
+            or settles(action.removeprefix("Press ").strip('"')) == "pay" or binds(action.removeprefix("Press ").strip('"')) == "signs" and bool(MOVES.search(action))          # "Request withdrawal" says to the other rules that something is sent
             or bool(POWER.search(action) or SWITCH.search(action)))
 
 
@@ -993,10 +1080,14 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         nameless = bool(code)
     else:
         nameless = False
+    if not (about or sends) and refunds(label):          # money for a customer: with several orders on the page nobody can tell for sure which sum is his, so none is named
+        short_, place = label if len(label) <= 40 else label[:39] + "\u2026", words.site(re.sub(r"^\(\d+\+?\) ", "", title or ""))[:60]
+        return dict(what=what, says="", does=DOES["pay"], to="", place=place, cost="", lines=[], head=f"{short_}?", yes=label if len(label) <= 26 else "", no="", body=tongue.say(LOOK), about="", picked="", sub=[place] * bool(place), back=True)
     leads = row.get("role") == "Hyperlink" and not kind and re.search(r"(?:log|sign)[-_]?(?:out|off)", str(row.get("value") or ""), re.I) and str(row["value"])
     kind = "delete" if (picked or count) and what == "Press ctrl+d" else "out" if leads else kind
     lines, goes = [], kind in ("send", "post", "buy", "personal")
     near = form(rows, row)
+    amounts = [] if sends or do == "type" or kind != "buy" and settles(label) != "pay" else sums(near, around)      # two or more: the card stays as it is, names each, and calls none of them the total
     several = sum(bool(r.get("value")) and r["role"] in ("Edit", "ComboBox") and bool(TO.fullmatch(r.get("label") or "")) for r in rows) > 1        # two mails open: only the one this button belongs to
     to = receiver(near if several or kind != "send" else rows, label, box) if goes else ""
     copies = [str(r["value"]) for r in (near or rows if several else rows) if kind == "send" and r["role"] in ("Edit", "ComboBox") and r.get("value") and re.fullmatch(r"(?i)\W*b?cc\W*(?:recipients?)?\W*", r.get("label") or "")]
@@ -1008,13 +1099,16 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
                 lines.append(f"{(r.get('label') or 'Text')[:40]}: {value if len(value) <= 4000 else value[:4000] + f' ... and {len(value) - 4000} more characters'}")
             else:
                 left += 1
+    lines, left = (list(dict.fromkeys(lines + amounts)), 0) if amounts else (lines, left)
     lines += [f"... and {left} more box{'es' * (left > 1)} with something in {'them' if left > 1 else 'it'}"] * bool(left)
     says = "" if about or not dialog or around == title or kind in ("send", "post") and re.fullmatch(r"\w+(?: \w+){0,2}", around.strip()) else " ".join(around.split())
     place = words.site(re.sub(r"^\(\d+\+?\) ", "", title or ""))
     place = place if len(place) <= 60 else place[:59].rstrip() + "\u2026"
-    cost = totals(around + "\n" + about, label) if kind == "buy" else []
+    cost = totals(around + "\n" + about, label) if kind == "buy" and not amounts else []
     cost += [x for x in dict.fromkeys(" ".join(x.split()) for x in follows(around)) if not any(x.startswith(y) or y.startswith(x) for y in cost)] if cost else []
     out = dict(what=what, says=says if len(says) <= 300 else says[:300] + " ...", does=DOES.get(kind or not about and deed(label), ""), to="" if to and to in name else to if len(to) <= 80 else to[:80] + " ...", place=place, cost=" or ".join(cost[:4]) + (f" or one of {len(cost) - 4} more" if len(cost) > 4 else ""), lines=lines)
+    if amounts:
+        out["sums"] = True
     if do == "point" and not label:             # all there is comes from the model, and that writes no headline
         return dict(out, head="Press this?", yes="Press it", no="Don't press", lines=[f"It looks like: {name}"] + lines, body=quoted(inner), sub=[x for x in (out["does"], place) if x])
     if do == "type":
@@ -1043,7 +1137,7 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         about = about if about not in whole else whole if len(whole) <= 600 else whole[:600] + " ..."
     how = (f"Presses a button without a name{f', next to {short(near)}' if near else ''}" if nameless else f"Presses Enter in {short(box)}" if sends and to not in box else "For good, not to the Recycle Bin" if keys and "shift" in what.casefold() else f"Presses {keys[1].capitalize()}" if keys else f"Opens {leads[:80]}" if leads else
            "" if sends or flat(label) in (flat(said[0]), flat(said[1])) else f"{dict(menu='Menu', set='Chooses').get(do, 'Presses')} \u201c{name if do == 'menu' else label}\u201d")
-    money = "" if kind != "buy" or len(cost) == 1 else f"The window names {' and '.join(cost[:4])}{f' and {len(cost) - 4} more' if len(cost) > 4 else ''}" if cost else "I see no amount here" if said[1] in ("Sell", "Withdraw", "Trade", "Swap", "Redeem") else "This can cost money, and I see no total"
+    money = "" if kind != "buy" or len(cost) == 1 or amounts else f"The window names {' and '.join(cost[:4])}{f' and {len(cost) - 4} more' if len(cost) > 4 else ''}" if cost else "I see no amount here" if said[1] in ("Sell", "Withdraw", "Trade", "Swap", "Redeem") else "This can cost money, and I see no total"
     return dict(out, head=said[0], yes=said[1], no=said[2], body=body, about=about, picked=", ".join(picked) + ", and more that I cannot see from here" * (bool(picked and count) and count != f"{len(picked)} items"), sub=[x for x in (how, money, place) if x])
 
 

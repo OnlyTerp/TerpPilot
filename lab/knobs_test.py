@@ -81,15 +81,20 @@ for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in 
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)
 
 
-def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1, redrawn=0):
+def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1, redrawn=0, slips=0, blank=()):
     """An autocomplete that accepts typing at once, but confirms only a click on a late option."""
     clock, picked = Fake(now=0), []
     box = dict(id=1, role="ComboBox", label="City", el=Fake(CurrentName="City", CurrentAriaProperties=aria, GetCurrentPattern=lambda _: True))
     view = Fake(body=[box], rows={1: box}, value_of=lambda r: "Oslo", set=lambda r, text: None, fox=False,
-                point=lambda r: (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
+                point=lambda r: slip() or (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
+    def slip():
+        """The entry is taken away just as its place is asked for."""
+        view.slips = getattr(view, "slips", 0) + 1
+        if view.slips <= slips:
+            view.drawn += 1; raise page.Stop("'Oslo' is no longer there")
     def steady():
         view.drawn = getattr(view, "drawn", 0) + (clock.now >= delay)
-        options = [dict(id=i + 10 * min(view.drawn, redrawn), label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay else []
+        options = [dict(id=i + 10 * min(view.drawn, redrawn), label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay and view.drawn not in blank else []
         view.body = [box, *options]
         view.rows = {r["id"]: r for r in view.body}
         if replace and options:
@@ -119,6 +124,9 @@ for names, replaced in ((["Oslo", "Oslo"], False), (["Oslo"], True)):
 picked, problem, _ = late_options(["Oslo"], redrawn=4)
 check("a list that is drawn anew meanwhile: the same name, where it stands now", picked == [42] and not problem, (picked, problem))
 picked, problem, _ = late_options(["Oslo"], redrawn=99)
+gone, why_not, _ = late_options(["Oslo"], redrawn=99, slips=99); check("  nor is one pressed whose entry is always gone", not gone and why_not, (gone, why_not))
+gone, why_not, _ = late_options(["Oslo"], redrawn=1, slips=1); check("  it is drawn anew just as the place of the entry is asked for: looked up once more", len(gone) == 1 and not why_not, (gone, why_not))
+gone, why_not, _ = late_options(["Oslo"], blank=(3, 4)); check("  and it is empty for a moment on the way", len(gone) == 1 and not why_not, (gone, why_not))
 check("  one that never rests is left alone", not picked and problem, (picked, problem))
 
 # ---- dates
@@ -170,6 +178,7 @@ class Page:
     fox = False
     def point(s, x): return x["id"], 0
     def tap(s, x, y): s.at = x
+    def on_to(s, x): pass
     def digits(s, text): typed[s.at] = int(text)
 was = knobs.field; knobs.field = lambda p, x: typed.get(x["id"]); r = why(lambda: knobs.fill(Page(), dict(id=9, role="Edit"), fields, "14:30"))
 check("page: a time box with seconds is not left half empty, which counts as empty", not r and typed == {1: 14, 2: 30, 3: 0}, (r, typed)); typed.clear()

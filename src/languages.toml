@@ -917,6 +917,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Should I type \"{}\" in {}?" = "Voy a escribir \"{}\" en {}. ¿Lo hago?"
 "It says: {} Should I press {}?" = "Dice: {} Voy a pulsar {}. ¿Lo hago?"
 "Should I press {}?" = "Voy a pulsar {}. ¿Lo hago?"
+"The amount is on the page: look at it first." = "El importe está en la página: míralo primero."
+"Look at the sums on the card." = "Mira los importes en la tarjeta."
 "Should I open {}?" = "Voy a abrir {}. ¿Lo hago?"
 "This is not in your request: {}." = "Esto no está en tu petición: {}."
 "{}. Should I?" = "{}. ¿Lo hago?"
@@ -944,6 +946,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "What I had done before that stays, and so does what I filled in: {}." = "Lo que hice antes se queda, y también lo que rellené: {}."
 "a password" = "una contraseña"
 "I hit an error and stopped." = "Algo ha fallado por mi parte y he parado."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "He parado mientras escribía y el texto ya no está como antes. Puede que Ctrl+Z lo recupere. A veces hay que pulsar varias veces. Compruébalo, por favor."
 "I hit an error after {} step and stopped." = "Algo ha fallado por mi parte después de {} paso y he parado."
 "I hit an error after {} steps and stopped." = "Algo ha fallado por mi parte después de {} pasos y he parado."
 "Okay, I left it as it was." = "Vale, lo he dejado como estaba."
@@ -1165,6 +1168,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "¿Dejar que la IA lea también las peticiones cortas mientras hablas, incluidas las palabras que retiras?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Do something that you did not ask for" = "Hacer algo que no has pedido"
+"Mark as unread: {}" = "Marcar como no leído: {}"
 "Add \"{}\" to your calendar in {}" = "Añadir \"{}\" a tu calendario en {}"
 "Move the event \"{}\"" = "Cambiar de hora el evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Cambiar de hora el evento \"{}\" y avisar a {}"
@@ -1970,6 +1975,8 @@ every = ["jeden {d}", "{d}s"]
 "Should I type \"{}\" in {}?" = "Ich würde \"{}\" in {} schreiben. Soll ich das tun?"
 "It says: {} Should I press {}?" = "Da steht: {} Ich würde {} drücken. Soll ich das tun?"
 "Should I press {}?" = "Ich würde {} drücken. Soll ich das tun?"
+"The amount is on the page: look at it first." = "Der Betrag steht auf der Seite: Schau ihn dir vorher an."
+"Look at the sums on the card." = "Schau dir die Beträge auf der Karte an."
 "Should I open {}?" = "Ich würde {} öffnen. Soll ich das tun?"
 "This is not in your request: {}." = "Das steht nicht in deinem Auftrag: {}."
 "{}. Should I?" = "{}. Soll ich das tun?"
@@ -1997,6 +2004,7 @@ every = ["jeden {d}", "{d}s"]
 "What I had done before that stays, and so does what I filled in: {}." = "Was ich davor gemacht habe, bleibt. Auch meine Eingaben stehen noch da: {}."
 "a password" = "ein Passwort"
 "I hit an error and stopped." = "Bei mir ist etwas schiefgegangen, deshalb habe ich aufgehört."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Ich habe beim Schreiben aufgehört und der Text ist nicht mehr wie vorher. Mit Strg+Z kannst du ihn vielleicht wiederherstellen. Manchmal musst du die Tasten mehrmals drücken. Bitte prüfe den Text."
 "I hit an error after {} step and stopped." = "Bei mir ist nach {} Schritt etwas schiefgegangen, deshalb habe ich aufgehört."
 "I hit an error after {} steps and stopped." = "Bei mir ist nach {} Schritten etwas schiefgegangen, deshalb habe ich aufgehört."
 "Okay, I left it as it was." = "Okay, ich habe es so gelassen, wie es war."
@@ -2218,6 +2226,8 @@ every = ["jeden {d}", "{d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Soll die KI auch kurze Bitten lesen, während du sprichst, mit den Worten, die du zurücknimmst?"
 
 [de.cards]
+"Do something that you did not ask for" = "Etwas tun, worum du nicht gebeten hast"
+"Mark as unread: {}" = "Als ungelesen markieren: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" in deinen Kalender in {} eintragen"
 "Move the event \"{}\"" = "Den Termin \"{}\" verschieben"
 "Move the event \"{}\" and tell {}" = "Den Termin \"{}\" verschieben und {} Bescheid geben"
@@ -3023,6 +3033,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Should I type \"{}\" in {}?" = "Je vais écrire \"{}\" dans {}. Je le fais ?"
 "It says: {} Should I press {}?" = "Ça dit : {} Je vais appuyer sur {}. Je le fais ?"
 "Should I press {}?" = "Je vais appuyer sur {}. Je le fais ?"
+"The amount is on the page: look at it first." = "Le montant est sur la page : regarde-le d'abord."
+"Look at the sums on the card." = "Regarde les montants sur la carte."
 "Should I open {}?" = "Je vais ouvrir {}. Je le fais ?"
 "This is not in your request: {}." = "Ce n'est pas dans ta demande : {}."
 "{}. Should I?" = "{}. Je le fais ?"
@@ -3050,6 +3062,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "What I had done before that stays, and so does what I filled in: {}." = "Ce que j'ai fait avant reste, tout comme ce que j'ai saisi : {}."
 "a password" = "un mot de passe"
 "I hit an error and stopped." = "Quelque chose a cassé de mon côté, alors j'ai arrêté."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Je me suis arrêté en écrivant et le texte n'est plus comme avant. Ctrl+Z peut parfois le rétablir. Il faut quelquefois appuyer plusieurs fois. Vérifie le texte, s'il te plaît."
 "I hit an error after {} step and stopped." = "Quelque chose a cassé de mon côté après {} étape, alors j'ai arrêté."
 "I hit an error after {} steps and stopped." = "Quelque chose a cassé de mon côté après {} étapes, alors j'ai arrêté."
 "Okay, I left it as it was." = "D'accord, je l'ai laissé tel quel."
@@ -3271,6 +3284,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Laisser l'IA lire même les demandes courtes pendant que tu parles, y compris les mots que tu retires ?"
 
 [fr.cards]
+"Do something that you did not ask for" = "Faire quelque chose que tu n'as pas demandé"
+"Mark as unread: {}" = "Marquer comme non lu : {}"
 "Add \"{}\" to your calendar in {}" = "Ajouter \"{}\" à ton calendrier dans {}"
 "Move the event \"{}\"" = "Déplacer l'événement \"{}\""
 "Move the event \"{}\" and tell {}" = "Déplacer l'événement \"{}\" et prévenir {}"
@@ -4077,6 +4092,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Should I type \"{}\" in {}?" = "Vou escrever \"{}\" em {}. Posso fazer?"
 "It says: {} Should I press {}?" = "Diz: {} Vou apertar {}. Posso fazer?"
 "Should I press {}?" = "Vou apertar {}. Posso fazer?"
+"The amount is on the page: look at it first." = "O valor está na página: olhe primeiro."
+"Look at the sums on the card." = "Veja os valores no cartão."
 "Should I open {}?" = "Vou abrir {}. Posso fazer?"
 "This is not in your request: {}." = "Isto não está no teu pedido: {}."
 "{}. Should I?" = "{}. Posso fazer?"
@@ -4104,6 +4121,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "What I had done before that stays, and so does what I filled in: {}." = "O que fiz antes fica, assim como o que preenchi: {}."
 "a password" = "uma senha"
 "I hit an error and stopped." = "Algo deu errado do meu lado, então parei."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Parei de escrever e o texto não está mais como antes. Talvez Ctrl+Z o recupere. Às vezes é preciso pressionar as teclas várias vezes. Confira o texto, por favor."
 "I hit an error after {} step and stopped." = "Algo deu errado do meu lado depois de {} passo, então parei."
 "I hit an error after {} steps and stopped." = "Algo deu errado do meu lado depois de {} passos, então parei."
 "Okay, I left it as it was." = "Certo, deixei como estava."
@@ -4325,6 +4343,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Deixar a IA ler até os pedidos curtos enquanto você fala, incluindo as palavras que retira?"
 
 [pt.cards]
+"Do something that you did not ask for" = "Fazer algo que você não pediu"
+"Mark as unread: {}" = "Marcar como não lido: {}"
 "Add \"{}\" to your calendar in {}" = "Adicionar \"{}\" à sua agenda no {}"
 "Move the event \"{}\"" = "Mudar o horário do evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Mudar o horário do evento \"{}\" e avisar {}"
@@ -5128,6 +5148,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Should I type \"{}\" in {}?" = "Sto per scrivere \"{}\" in {}. Lo faccio?"
 "It says: {} Should I press {}?" = "Dice: {} Sto per premere {}. Lo faccio?"
 "Should I press {}?" = "Sto per premere {}. Lo faccio?"
+"The amount is on the page: look at it first." = "L'importo è sulla pagina: guardalo prima."
+"Look at the sums on the card." = "Guarda gli importi sulla scheda."
 "Should I open {}?" = "Sto per aprire {}. Lo faccio?"
 "This is not in your request: {}." = "Questo non è nella tua richiesta: {}."
 "{}. Should I?" = "{}. Lo faccio?"
@@ -5155,6 +5177,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "What I had done before that stays, and so does what I filled in: {}." = "Quello che ho fatto prima resta, così come quello che ho inserito: {}."
 "a password" = "una password"
 "I hit an error and stopped." = "Qualcosa è andato storto da parte mia, quindi mi sono fermato."
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Mi sono fermato mentre scrivevo e il testo non è più come prima. Ctrl+Z potrebbe ripristinarlo. A volte bisogna premere i tasti più volte. Per favore, controlla il testo."
 "I hit an error after {} step and stopped." = "Qualcosa è andato storto da parte mia dopo {} passo, quindi mi sono fermato."
 "I hit an error after {} steps and stopped." = "Qualcosa è andato storto da parte mia dopo {} passi, quindi mi sono fermato."
 "Okay, I left it as it was." = "Va bene, l'ho lasciato com'era."
@@ -5376,6 +5399,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Lasciare che l'IA legga anche le richieste brevi mentre parli, comprese le parole che ritiri?"
 
 [it.cards]
+"Do something that you did not ask for" = "Fare qualcosa che non hai chiesto"
+"Mark as unread: {}" = "Segnare come non letto: {}"
 "Add \"{}\" to your calendar in {}" = "Aggiungere \"{}\" al tuo calendario in {}"
 "Move the event \"{}\"" = "Spostare l'evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Spostare l'evento \"{}\" e avvisare {}"
@@ -6680,3 +6705,34 @@ stop = ["(ferma|blocca|annulla|interrompi) {x}"]
 show = ["(mostrami|fammi vedere|mostra) {x}", "dov'è {x}"]
 pause = ["(metti|mettete) tutti in pausa", "tutti in pausa", "pausa per tutti"]
 go = ["(continuate|riprendete|proseguite) tutti", "tutti avanti"]
+
+[de.presses]          # buttons that move money, end something or bind him, see languages/README.md
+spares = ["=erhaltene spenden"]
+refunds = ["(kunde|kunden|bestellung|zahlung|käufer|geld|kaufpreis) (erstatten|rückerstatten|zurückerstatten)", "(erstattung|rückerstattung|auszahlung|teilerstattung) (ausstellen|vornehmen|senden|starten|anweisen|auslösen|erstellen)", "erstatten", "auszahlen", "gutschrift (erstellen|ausstellen)", "geld zurückgeben", "rückerstattung (veranlassen|ausführen|durchführen|bestätigen|freigeben|genehmigen)"]
+pays = ["(rückbuchung|rücklastschrift|chargeback) (einleiten|beantragen|einreichen|starten|veranlassen|bestätigen)", "(zahlung|abbuchung|belastung) (anfechten|reklamieren)", "abheben", "geld abheben", "guthaben abheben", "alles abheben", "auszahlen lassen", "auszahlung (anfordern|beantragen)", "überweisen", "jetzt überweisen", "geld überweisen", "geld senden", "transferieren", "geld transferieren", "(überweisung|banküberweisung|transfer) (senden|starten|bestätigen|ausführen|tätigen)", "staken", "unstaken", "jetzt staken", "alles staken", "staking (starten|beenden|bestätigen)", "stake auflösen", "tauschen", "jetzt tauschen", "umtauschen", "swappen", "swap bestätigen", "tausch bestätigen", "umtausch bestätigen", "swap ausführen", "bieten", "gebot abgeben", "gebot bestätigen", "jetzt bieten", "mitbieten", "verlängern", "jetzt verlängern", "erneuern", "jetzt erneuern", "abo verlängern", "abo erneuern", "abonnement verlängern", "abonnement erneuern", "(tarif|plan|abo|paket) (upgraden|downgraden|wechseln|hochstufen|herabstufen|herunterstufen|ändern und bezahlen)", "(upgrade|downgrade) (bestätigen|durchführen)", "upgraden", "downgraden", "herabstufen", "hochstufen", "(gelder|geld|mittel|treuhand|treuhandbetrag|zahlung|kaution|escrow|guthaben) (freigeben|auszahlen)", "treuhandkonto freigeben", "trinkgeld geben", "trinkgeld senden", "trinkgeld hinterlassen", "trinkgeld", "spenden", "jetzt spenden", "spende senden", "verschenken", "jetzt verschenken", "geschenk senden", "geschenk (kaufen|verschicken)", "als geschenk (senden|kaufen)", "einlösen", "jetzt einlösen", "punkte einlösen", "code einlösen", "bestellung (aufgeben|absenden)", "einsatz hinterlegen", "entstaken", "einsatz zurückziehen"]
+cancels = ["(abo|abonnement|mitgliedschaft|vertrag) (kündigen|beenden|stornieren)", "rechnung (stornieren|annullieren|für ungültig erklären)", "(konto|account|benutzerkonto) (schließen|löschen|auflösen)", "(zugriff|zugang|berechtigung|berechtigungen|token|schlüssel|zertifikat) (widerrufen|entziehen|sperren)", "widerrufen", "entziehen", "(daten|alle daten|alles|datenbank|app|app-daten) zurücksetzen"]
+signs = ["(angebot|vorschlag|vertrag|kostenvoranschlag) (annehmen|akzeptieren|bestätigen)", "(vertrag|vereinbarung|transaktion) (unterschreiben|unterzeichnen|signieren)", "(transaktion|zahlung|überweisung|auszahlung|rechnung) (genehmigen|freigeben|autorisieren|bestätigen|signieren)"]
+
+[es.presses]          # buttons that move money, end something or bind him, see languages/README.md
+refunds = ["reembolsar", "devolver dinero", "devolver pago", "devolver el dinero", "reembolsar (al cliente|cliente|pedido|pago)", "(emitir|enviar|procesar|realizar|hacer|aprobar|tramitar) [el |un ](reembolso|desembolso|abono)", "devolver al cliente"]
+pays = ["(solicitar|iniciar|presentar|tramitar|realizar|emitir|registrar) [el |un |una ](contracargo|devolución de cargo|retrocesión|disputa)", "contracargo", "disputar [el |un ](cargo|pago)", "retirar", "retirar dinero", "retirar fondos", "retirar ahora", "retirar efectivo", "retirar todo", "sacar dinero", "confirmar retiro", "confirmar retirada", "solicitar retiro", "transferir", "transferir dinero", "transferir ahora", "transferir fondos", "enviar dinero", "enviar transferencia", "enviar giro", "girar dinero", "confirmar transferencia", "hacer transferencia bancaria", "cobrar", "cobrar ahora", "convertir en efectivo", "hacer staking", "stakear", "apostar", "bloquear tokens", "retirar staking", "retirar stake", "deshacer staking", "desbloquear tokens", "unstake", "dejar de hacer staking", "poner en staking", "intercambiar", "intercambiar ahora", "canjear", "canjear ahora", "confirmar intercambio", "confirmar swap", "confirmar canje", "swap", "ofertar", "pujar", "pujar ahora", "hacer puja", "realizar puja", "colocar oferta", "realizar oferta", "enviar puja", "confirmar puja", "renovar", "renovar ahora", "renovar suscripción", "(mejorar|actualizar|subir|bajar|reducir|degradar|ampliar|cambiar) [el |de |mi ]plan", "(bajar|cambiar) a un plan inferior", "liberar [los |el ](fondos|depósito|depósito en garantía|pago|garantía|escrow|dinero)", "(dejar|dar|enviar|añadir|agregar) [una ]propina", "donar", "donar ahora", "hacer donación", "hacer una donación", "regalar", "regalar ahora", "enviar regalo", "enviar un regalo", "enviar como regalo", "canjear código", "canjear puntos", "canjear cupón", "redimir", "cambiar a [un ]plan (superior|inferior)", "liberar fondos en (custodia|garantía)", "(hacer|enviar|presentar) oferta"]
+cancels = ["(cancelar|anular) [la |mi |el ](suscripción|plan|membresía|contrato)", "(anular|cancelar|invalidar) [la ]factura", "(cerrar|eliminar) [la |mi ]cuenta", "revocar", "revocar acceso", "revocar el acceso", "quitar acceso", "revocar permiso", "revocar permisos", "(restablecer|reiniciar|resetear|borrar) [los |todos los ]datos", "restablecer todo"]
+signs = ["aceptar [la |el ](oferta|propuesta|presupuesto|contrato)", "firmar [el |la ](contrato|acuerdo|transacción)", "(aprobar|autorizar|confirmar) [la |el ](transacción|pago|transferencia|operación|retiro)", "firmar operación"]
+
+[fr.presses]          # buttons that move money, end something or bind him, see languages/README.md
+refunds = ["rembourser", "rembourser le client", "rembourser client", "rembourser la commande", "(émettre|effectuer|traiter|envoyer|valider|approuver|lancer|procéder au|accorder) [un |le ](remboursement|versement)", "verser", "verser le paiement"]
+pays = ["contester", "contester le paiement", "contester la transaction", "contester le débit", "contester un paiement", "demander une rétrofacturation", "initier une rétrofacturation", "déposer une rétrofacturation", "rétrofacturation", "rejet de débit", "retirer", "retirer de l'argent", "retirer des fonds", "retirer les fonds", "retirer l'argent", "retirer maintenant", "confirmer le retrait", "effectuer un retrait", "demander un retrait", "transférer", "transférer de l'argent", "transférer des fonds", "transférer maintenant", "envoyer de l'argent", "virer", "virer de l'argent", "virer des fonds", "envoyer un virement", "faire un virement", "confirmer le virement", "confirmer le transfert", "encaisser", "encaisser maintenant", "staker", "unstaker", "déstaker", "dé-staker", "miser", "jalonner", "mettre en staking", "retirer du staking", "arrêter le staking", "retirer la mise", "déjalonner", "échanger", "échanger maintenant", "confirmer l'échange", "swapper", "confirmer le swap", "swap", "enchérir", "placer une enchère", "faire une enchère", "placer une offre", "soumettre une enchère", "confirmer l'enchère", "passer commande", "passer la commande", "commander", "renouveler", "renouveler maintenant", "renouveler l'abonnement", "renouveler mon abonnement", "mettre à niveau", "mettre à niveau le forfait", "améliorer le forfait", "améliorer le plan", "passer au forfait supérieur", "passer à un forfait supérieur", "passer au forfait inférieur", "passer à un forfait inférieur", "rétrograder", "rétrograder le forfait", "réduire le forfait", "changer de forfait", "surclasser", "mettre à niveau le plan", "rétrograder le plan", "(libérer|débloquer) (les fonds|des fonds|le séquestre|l'entiercement|le paiement|le dépôt|la caution)", "laisser un pourboire", "donner un pourboire", "envoyer un pourboire", "ajouter un pourboire", "faire un don", "donner", "faire un don maintenant", "donner maintenant", "confirmer le don", "offrir", "offrir maintenant", "envoyer un cadeau", "envoyer le cadeau", "offrir un cadeau", "envoyer en cadeau", "(échanger|racheter|encaisser) (le code|mes points|un code|les points|le bon)", "déposer une contestation", "passer à une offre (supérieure|inférieure)"]
+cancels = ["(résilier|annuler) [l'|mon |le ](abonnement|contrat|forfait|adhésion)", "(annuler|annuler la|invalider la|invalider) facture", "(fermer|clôturer|supprimer) [le |mon |un ]compte", "révoquer", "révoquer l'accès", "retirer l'accès", "révoquer les autorisations", "supprimer l'accès", "(réinitialiser|effacer) [les |toutes les |mes |des ]données", "tout réinitialiser"]
+signs = ["accepter [l'|la |le |cette ](offre|proposition|devis|contrat)", "signer [le |la |l'|un ](contrat|accord|transaction)", "(approuver|autoriser|valider|confirmer) [la |le |une ](transaction|paiement|virement|retrait|opération)"]
+
+[pt.presses]          # buttons that move money, end something or bind him, see languages/README.md
+refunds = ["(reembolsar|estornar) [cliente|o cliente|ao cliente|pedido|o pedido|pagamento]", "(emitir|processar|enviar|efetuar|realizar|fazer|aprovar) [o |um ](reembolso|estorno|repasse|desembolso)", "devolver [o ](dinheiro|valor)"]
+pays = ["(solicitar|abrir|iniciar|registrar|apresentar|contestar|fazer) [o |um |uma ](chargeback|estorno|contestação|disputa|cobrança|compra|transação)", "sacar", "sacar dinheiro", "sacar agora", "sacar fundos", "levantar", "levantar dinheiro", "levantar fundos", "retirar", "retirar dinheiro", "retirar fundos", "confirmar saque", "confirmar levantamento", "solicitar saque", "fazer saque", "transferir", "transferir dinheiro", "transferir agora", "transferir fundos", "enviar dinheiro", "enviar transferência", "fazer transferência", "fazer transferência bancária", "enviar ted", "confirmar transferência", "fazer ted", "enviar pix", "resgatar", "resgatar agora", "resgatar dinheiro", "encerrar aposta", "fazer staking", "fazer stake", "stake", "stakear", "apostar", "remover stake", "retirar stake", "desfazer stake", "desfazer staking", "remover staking", "retirar do staking", "unstake", "colocar em staking", "bloquear tokens", "desbloquear tokens", "trocar", "trocar agora", "confirmar troca", "permutar", "confirmar swap", "swap", "licitar", "dar lance", "fazer lance", "enviar lance", "confirmar lance", "fazer uma oferta", "fazer licitação", "fazer pedido", "finalizar pedido", "enviar pedido", "realizar pedido", "colocar pedido", "renovar", "renovar agora", "renovar assinatura", "renovar subscrição", "fazer upgrade", "fazer downgrade", "fazer upgrade do plano", "fazer downgrade do plano", "melhorar plano", "atualizar plano", "rebaixar plano", "reduzir plano", "mudar para plano inferior", "mudar para plano superior", "baixar plano", "diminuir plano", "subir de plano", "(liberar|libertar) [os |o ](fundos|depósito|pagamento|garantia|escrow|valor|dinheiro|caução|depósito em garantia|valor em garantia)", "dar gorjeta", "deixar gorjeta", "enviar gorjeta", "adicionar gorjeta", "deixar uma gorjeta", "dar uma gorjeta", "doar", "doar agora", "fazer doação", "fazer uma doação", "presentear", "enviar presente", "enviar um presente", "dar presente", "oferecer", "enviar como presente", "dar de presente", "enviar prenda", "resgatar (código|pontos|cupom|prêmio|vale)", "liberar (valores|depósito em custódia)", "contribuir", "trocar pontos"]
+cancels = ["cancelar [a |minha |o ](assinatura|subscrição|plano|contrato)", "(anular|cancelar|invalidar) [a ]fatura", "(encerrar|fechar|excluir|eliminar) [a |minha ]conta", "revogar", "revogar acesso", "revogar o acesso", "remover acesso", "revogar permissão", "revogar permissões", "(redefinir|resetar|repor|limpar|apagar|reiniciar) [os |todos os ]dados", "redefinir tudo", "cancelar nota fiscal", "restaurar dados"]
+signs = ["aceitar [a |o |esta ](oferta|proposta|orçamento|contrato)", "assinar [o |a ](contrato|acordo|transação)", "(aprovar|autorizar|confirmar) [a |o ](transação|pagamento|transferência|saque|operação)"]
+
+[it.presses]          # buttons that move money, end something or bind him, see languages/README.md
+refunds = ["rimborsa", "rimborsa cliente", "rimborsa il cliente", "rimborsa ordine", "rimborsa pagamento", "(emetti|effettua|esegui|elabora|invia|approva|conferma) [il |un ](rimborso|accredito)"]
+pays = ["(avvia|richiedi|presenta|apri|effettua|invia) [il |uno |un |una ](chargeback|storno|contestazione|riaddebito)", "(contesta|storna) [l'|il |un ](addebito|pagamento|transazione)", "storna", "preleva", "preleva denaro", "preleva ora", "preleva fondi", "preleva contanti", "ritira", "ritira denaro", "ritira fondi", "conferma prelievo", "richiedi prelievo", "effettua prelievo", "trasferisci", "trasferisci denaro", "trasferisci ora", "trasferisci fondi", "invia denaro", "invia bonifico", "fai un bonifico", "esegui bonifico", "conferma bonifico", "conferma trasferimento", "bonifica", "effettua bonifico", "incassa", "incassa ora", "riscuoti", "riscuoti ora", "metti in staking", "fai staking", "stake", "staking", "rimuovi dallo staking", "ritira dallo staking", "unstake", "annulla staking", "rimuovi staking", "blocca token", "sblocca token", "togli dallo staking", "avvia staking", "scambia", "scambia ora", "conferma scambio", "conferma swap", "swap", "fai un'offerta", "invia offerta", "conferma offerta", "piazza offerta", "fai offerta", "rilancia", "presenta offerta", "effettua ordine", "invia ordine", "conferma ordine", "ordina", "effettua l'ordine", "rinnova", "rinnova ora", "rinnova abbonamento", "rinnova l'abbonamento", "(aggiorna|migliora|riduci|declassa|cambia|potenzia|passa a un) [il |di |l'](piano|abbonamento)", "passa a un piano inferiore", "passa a un piano superiore", "passa al piano superiore", "passa al piano inferiore", "effettua il downgrade", "effettua l'upgrade", "downgrade piano", "upgrade piano", "(sblocca|rilascia|svincola|libera) [i |il |la |l'](fondi|deposito|pagamento|cauzione|garanzia|escrow|denaro|deposito a garanzia|deposito in garanzia)", "lascia una mancia", "dai una mancia", "invia mancia", "aggiungi mancia", "lascia mancia", "dai mancia", "dona", "dona ora", "fai una donazione", "effettua donazione", "fai donazione", "regala", "regala ora", "invia regalo", "invia un regalo", "invia come regalo", "manda regalo", "riscatta", "riscatta ora", "riscatta codice", "riscatta punti", "prelievo di denaro"]
+cancels = ["(annulla|disdici|cancella) [l'|il ](abbonamento|contratto|piano)", "(annulla|storna|invalida) [la ]fattura", "(chiudi|elimina) [l'|il |il mio ](account|conto)", "revoca", "revoca accesso", "revoca l'accesso", "rimuovi accesso", "revoca autorizzazione", "revoca permessi", "(reimposta|ripristina|azzera|resetta|cancella) [i |tutti i ]dati", "reimposta tutto", "azzera tutto"]
+signs = ["accetta [l'|la |il ](offerta|proposta|preventivo|contratto)", "firma [il |la |l'](contratto|accordo|transazione)", "(approva|autorizza|conferma) [la |il ](transazione|pagamento|bonifico|prelievo|operazione)"]

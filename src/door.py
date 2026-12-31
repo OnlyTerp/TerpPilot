@@ -296,6 +296,44 @@ def build(name, make):
     return part
 
 
+class Run(str):
+    """A part's sentence and a separate result. No command, log text or proposed step becomes a result."""
+
+
+def verdict(result):
+    return (type(result) is tuple and len(result) == 3 and type(result[0]) is str and type(result[1]) is str
+            and type(result[2]) is int)
+
+
+class Left(str):
+    """What a part still says after his no: it left the thing alone, so nothing may be built on that step."""
+
+
+def answered(yes):
+    """He was asked by the part that this thread works for."""
+    ASKING.yes = bool(yes)
+    return yes
+
+
+def serve(part, step, window):
+    """The step itself, and whether the last thing he said to it was no. Kept with this call: another request can be running on another hand."""
+    was, ASKING.yes = getattr(ASKING, "yes", None), None
+    try:
+        back = part.serve(step, window)
+        if ASKING.yes is False and (back is None or isinstance(back, str)):
+            return Left(back or "")
+        if isinstance(back, str) and type(back) is not str and verdict(result := getattr(back, "verdict", None)):
+            note = Run(str.__str__(back))
+            note.verdict, note.pending = result, back if result[1] == "running" else None
+            return note
+        return back
+    except Exception as e:
+        e.refused = ASKING.yes is False
+        raise
+    finally:
+        ASKING.yes = was
+
+
 class Lost(Exception):
     """A step that did not end right after Stop. Nobody waits for it any more."""
 
@@ -305,6 +343,11 @@ class Lacks(KeyError):
 
     def __str__(self):
         return f'the step needs "{self.args[0]}", and that was left out'
+
+
+# Kinds of step that no text for a brain names: quick() makes them from his own words. Text on a page can talk a brain into writing one, and "before" starts a request in his name, so none is taken from it.
+OURS = frozenset(("appbook", "before", "dwell", "gamefeed", "gaming", "headings", "hello", "his turn", "java", "keyboard", "lift", "listed", "menuing", "meter", "narrate", "notice",
+                  "numbers", "page state", "patience", "playit", "pointed", "pointer", "recall", "renew", "retouch", "scrolls", "spell", "sums", "windowing"))
 
 
 class Given(dict):
@@ -320,7 +363,7 @@ def step(host, part, step, window, halted):
     out, key, end = put_by(host, "out", dict), (id(part), "serve"), 0
     while key in out and time.perf_counter() + out[key] < LOST and not halted():          # the one before, that he stopped, is still putting things back
         time.sleep(TICK)
-    r = Round([(name, "serve", lambda: part.serve(step, window), key)], out)
+    r = Round([(name, "serve", lambda: serve(part, step, window), key)], out)
     r.late = lambda said: hasattr(host, "afterwards") and threading.Thread(target=host.afterwards, args=(said, end + LOST), daemon=True).start()
     while not r.done.wait(TICK):
         end = (end or time.perf_counter() + LEAVE) if halted() else 0

@@ -96,9 +96,10 @@ $status = [Windows.Forms.Label]::new(); $status.Name = 'Status'; $status.Text = 
 
 function Save-State { if (!$script:up) { return }
     $cells = [ordered]@{}; foreach ($r in $grid.Rows) { if ($r.Index -lt 8 -or $r.Cells[1].Value -ne "$(10 + $r.Index)" -or $r.Cells[2].Value) { $cells["$($r.Index + 1)"] = @("$($r.Cells[0].Value)", "$($r.Cells[1].Value)", [bool]$r.Cells[2].Value, "$($r.Cells[3].Value)") } }
-    [ordered]@{did = @($script:did); file = "$($files.SelectedItem)"; country = "$($country.SelectedItem)"; city = $city.Text; due = $due.Value.ToString('yyyy-MM-dd'); start = $start.Value.ToString('HH:mm'); copies = [int]$copies.Value; volume = $volume.Value; balance = $balance.Value; grade = $grade.Text
+    $all = [ordered]@{did = @($script:did); file = "$($files.SelectedItem)"; country = "$($country.SelectedItem)"; city = $city.Text; due = $due.Value.ToString('yyyy-MM-dd'); start = $start.Value.ToString('HH:mm'); copies = [int]$copies.Value; volume = $volume.Value; balance = $balance.Value; grade = $grade.Text
         extras = @($extras.CheckedItems); folder = $(if ($tree.SelectedNode) { $tree.SelectedNode.FullPath } else { '' }); open = @(foreach ($n in $tree.Nodes) { if ($n.IsExpanded) { $n.Text } }); page = $pages.SelectedTab.Text
-        cells = $cells; person = $(if ($people.SelectedIndices.Count) { $people.SelectedIndices[0] + 1 } else { 0 })} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $State -Encoding utf8 }
+        cells = $cells; person = $(if ($people.SelectedIndices.Count) { $people.SelectedIndices[0] + 1 } else { 0 })} | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText($State, $all) }          # Set-Content lost what was done last in up to 3 of 100, and the file stayed one step behind
 $files.add_SelectedIndexChanged({ Save-State }); $country.add_SelectedIndexChanged({ Save-State }); $city.add_TextChanged({ Save-State }); $due.add_ValueChanged({ Save-State }); $start.add_ValueChanged({ Save-State })
 $copies.add_ValueChanged({ Save-State }); $volume.add_ValueChanged({ Save-State }); $balance.add_ValueChanged({ Save-State }); $grade.add_TextChanged({ Save-State }); $tree.add_AfterSelect({ Save-State }); $tree.add_AfterExpand({ Save-State }); $tree.add_AfterCollapse({ Save-State }); $pages.add_SelectedIndexChanged({ Save-State })
 $grid.add_CellValueChanged({ Save-State }); $grid.add_CurrentCellDirtyStateChanged({ if ($grid.IsCurrentCellDirty -and $grid.CurrentCell.ColumnIndex -ge 2) { [void]$grid.CommitEdit('Commit') } }); $people.add_SelectedIndexChanged({ Save-State })

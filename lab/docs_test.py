@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "release" / "public"        # before the export the guides lie in two places, afterwards in one
 PLACES = [PUBLIC, ROOT] if PUBLIC.is_dir() else [ROOT]
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
-import hello, parts as setup, reflex, words
+import bench_sums, hello, parts as setup, reflex, words
 
 MADE = {"requirements.txt", "lab/requirements.txt", "src"}                 # the export writes these
 # Written for people who build TerpPilot itself. They do not go out
@@ -160,7 +160,8 @@ for planted in (row.replace("47 of 48", "48 of 48"), row.split("[")[0], row.repl
 
 # ---- the Linux guides have their scores with real models: every number in those tables is counted from the record, too ----
 def counted(record):
-    rows = json.loads(find(record).read_text("utf-8"))["results"]
+    rows = json.loads(find(record).read_text("utf-8"))
+    rows = bench_sums.unpack(rows["packed"]) if "packed" in rows else rows["results"]           # the jobs kept out of tuning are packed
     n = lambda *verdicts: str(sum(r["verdict"] in verdicts for r in rows))
     alone = [r for r in rows if r["ok"] and r["one_go"]]
     middle = lambda key: f"{statistics.median(r[key] for r in alone if r[key] is not None) / 1000:.1f} s"

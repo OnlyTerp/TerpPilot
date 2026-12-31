@@ -982,6 +982,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     HIDDEN = {"sdk-cli"}                        # Claude sessions run by programs: our own brains and workers
     T3S = {"t3-code", "T3 Code"}                # Claude Code and Codex at work for T3 Code: its own list has them already, under the names he knows
     unsure, teller = [], None                   # see _claim()
+    doubted = False
     turn = 0                                    # goes up when he lets go of everything
     eyes = []                                   # pull requests he wants to hear about
     pull_turn, retry_eyes = 0, False            # a cancelled lookup cannot create another watch
@@ -3631,7 +3632,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     def serve(self, step, window=None):
         if getattr(step, "scope", None) is not None:
             return self.project_sessions(step)
-        act = step.get("act")
+        act, self.doubted = step.get("act"), getattr(step, "doubt", False)          # doubted: his words hand nothing on, see mandate.py
         if act == "team":
             return self.team_request(step, window)
         if act == "project":
@@ -4580,7 +4581,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         there |= {w for w in foreign(text) - foreign(said) & foreign(seen) if not there & set(words(w))} if page else set()
         veiled = page and hasattr(pilot, "hidden") and pilot.hidden(text, getattr(page, "text", ""), talk=True)        # a code from the screen, spelt out or spread over several messages
         veiled = veiled or hasattr(pilot, "lifts") and pilot.lifts(dict(text=text))           # one word of a private window is enough
-        if named and not remote and not quoted and len(there) < 2 and not veiled and not added(text, said, not new, title, *others, now=now) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
+        if named and not self.doubted and not remote and not quoted and len(there) < 2 and not veiled and not added(text, said, not new, title, *others, now=now) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
             return False
         turn = self.turn
         expiry = threading.Event() if getattr(pilot, "tracking_sessions", False) else None
@@ -7174,6 +7175,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return step
         if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
             action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None), window)
+            if action == "build" and not any(self.projects.starter(raw)):
+                action = None                   # neither named nor there: the brain writes it itself, as before there was this
             if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
                 return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):

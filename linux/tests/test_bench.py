@@ -68,6 +68,36 @@ def test_script_keeps_up_with_what_changed():
     assert s.ask("(exactly as before)") == "click 3"
 
 
+def test_the_second_set_stays_packed(tmp_path, capsys):
+    s = bench.sums()
+    jobs, stamped = s.jobs_in(bench.SECOND)
+    made = set(re.findall(r"^    def ([a-z]+)\(self\):", (LAB / "bench_windows.py").read_text("utf-8"), re.M))
+    # No names or goals in a message here: whoever sees them can tune for them.
+    assert len(jobs) == 12 and stamped == "caed533c"
+    assert all(w.partition(":")[0] in made or w.startswith("web ") for t in jobs for w in t["windows"])
+    f = tmp_path / "r.json"
+    bench.keep(f, dict(name="N", model="m"), [dict(task="secret job", group="g", ok=True, verdict="right", one_go=True, first_ms=900, last_ms=2000)], True)
+    text = f.read_text("utf-8")
+    record = json.loads(text)
+    assert "secret" not in text and record["sha256"] == s.checksum(record)
+    bench.show([f])
+    assert "**1 of 1**" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("more, loud", [({"only": "form"}, False), ({}, True)])
+def test_the_second_set_is_not_looked_at_in_parts(monkeypatch, more, loud):
+    monkeypatch.setattr(bench, "LOUD", loud)
+    with pytest.raises(SystemExit, match="all together"):
+        bench.inside({"set": "second", **more}, ["nobody"])
+
+
+def test_answers_for_windows_dialogs_fit_gtk():
+    plan = ['click <Trip (>\npress Rename...\nlook', 'window <"Rename album">', 'set <New name> "Lisbon"\nclick <OK>\nlook', 'done "Done."']
+    assert bench.by_hand(plan) == ['click <Trip (>\npress Rename...\nlook', 'type "Lisbon"\nlook', 'click <OK>\nlook', 'done "Done."']
+    plain = ['window <"Contacts">', 'set <Phone> "1"\nclick <Save contact>']
+    assert bench.by_hand(plain) == plain
+
+
 def test_shows_records(tmp_path, capsys):
     f = tmp_path / "r.json"
     f.write_text(json.dumps(dict(about=dict(name="N", model="m"), results=[dict(group="form", ok=True, verdict="right", one_go=True, first_ms=900, last_ms=2000), dict(group="form", ok=False, verdict="error")])))

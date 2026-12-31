@@ -22,6 +22,10 @@ mine = ["he de", "has de", "ha de", "hem de", "heu de", "han de", "haig de", "ha
 beside = ["m'ho", "ho", "t'ho", "te'n", "me'n", "això", "bé", "si us plau", "sisplau", "en compte", "present"]
 
 [ca.presses]
+refunds = ["reemborsa", "reemborsar", "reemborsa (el client|client|la comanda|el pagament|al client)", "reemborsar (client|el client|al client)", "retorna els diners", "retornar els diners", "emet el reemborsament", "emet reemborsament", "emetre reemborsament", "processa el reemborsament", "aprova el reemborsament", "envia el reemborsament", "fes el reemborsament", "confirma el reemborsament", "torna els diners", "emet un reemborsament", "fer reemborsament", "retorna l'import", "envia el pagament", "envia pagament", "enviar pagament", "fes el pagament", "aprova el pagament", "efectua el pagament"]
+pays = ["(sol·licita|inicia|presenta|obre|sol·licitar|presentar|iniciar|tramita) [la |el |una |un ](retrocessió|devolució de càrrec|contracàrrec|disputa|reclamació de càrrec|devolució del càrrec|chargeback|retrocés)", "disputa el càrrec", "disputa el pagament", "impugna el càrrec", "impugna el pagament", "disputar càrrec", "impugnar càrrec", "contracàrrec", "retira", "retira diners", "retira fons", "retira ara", "retirar", "retirar diners", "retirar fons", "treu diners", "treure diners", "confirma la retirada", "retira els diners", "retira-ho tot", "confirmar retirada", "transfereix", "transfereix diners", "transfereix ara", "transfereix fons", "transferir", "transferir diners", "envia diners", "enviar diners", "envia la transferència", "fes la transferència", "confirma la transferència", "fer transferència", "envia transferència", "enviar transferència", "enviar transferència bancària", "envia una transferència", "fer transferència bancària", "cobra", "cobra ara", "cobrar", "fes efectiu", "converteix en efectiu", "fer efectiu", "retirar efectiu", "aposta", "apostar", "fes staking", "fer staking", "posa en staking", "retira de l'staking", "desfés l'staking", "atura l'staking", "stake", "unstake", "bloqueja tokens", "desbloqueja tokens", "retirar staking", "desfer staking", "retira l'staking", "retirar stake", "desapostar", "desbloquejar", "posar en staking", "retirar de staking", "intercanvia", "intercanvia ara", "intercanviar", "bescanvia ara", "confirma l'intercanvi", "confirma el bescanvi", "confirmar intercanvi", "confirma el swap", "confirmar swap", "swap", "permuta", "confirma la permuta", "licita", "licitar", "puja ara", "fes una oferta", "fer una oferta", "fes una licitació", "envia l'oferta", "confirma l'oferta", "fes una puja", "fer puja", "fer oferta", "presentar oferta", "fer licitació", "col·loca una oferta", "fes una licitació ara", "fes la comanda", "fer comanda", "fer la comanda", "envia la comanda", "confirma la comanda", "demana ara", "comanda ara", "realitza la comanda", "finalitza la comanda", "realitzar comanda", "fes comanda", "encarrega", "fer una comanda", "realitza comanda", "renova", "renova ara", "renovar", "renova la subscripció", "renovar subscripció", "renovar la subscripció", "renova subscripció", "(millora|actualitza|redueix|canvia|baixa|puja|millorar|actualitzar|reduir|canviar|rebaixa|rebaixar|baixar) [el |de |del ](pla|plan)", "passa a un pla superior", "passa a un pla inferior", "baixa de pla", "puja de pla", "(allibera|alliberar|desbloqueja) [els |el |la ](fons|dipòsit|pagament|garantia|diners|escrow|dipòsit en garantia)", "deixa propina", "deixa una propina", "dona propina", "dona una propina", "deixar propina", "envia una propina", "afegeix propina", "donar propina", "dona", "dona ara", "donar", "fes un donatiu", "fes una donació", "fer un donatiu", "fer una donació", "fer donació", "donar ara", "fer donatiu", "regala", "regalar", "envia un regal", "envia el regal", "envia regal", "enviar regal", "enviar un regal", "envia com a regal", "regala ara", "fer un regal", "bescanvia", "bescanviar", "bescanvia el codi", "bescanvia punts", "bescanvia els punts", "bescanviar codi", "bescanviar punts", "canjear", "desfés [el |l']staking"]
+cancels = ["(cancel·la|cancel·lar|anul·la|dona de baixa|anul·lar) [la |el ](subscripció|pla|contracte)", "(anul·la|anul·lar|cancel·la|invalida|cancel·lar) [la ]factura", "(tanca|tancar|elimina|eliminar|suprimeix) [el |el meu ]compte", "revoca", "revocar", "revoca l'accés", "revocar accés", "revocar l'accés", "retira l'accés", "treu l'accés", "revoca els permisos", "revoca accés", "retirar accés", "suprimeix l'accés", "(restableix|restablir|reinicia|reiniciar|esborra|esborrar) [les |totes les ]dades", "restableix-ho tot"]
+signs = ["(accepta|acceptar) [la |l'|el ](oferta|proposta|pressupost|contracte)", "(signa|signar|firma|firmar) [el |la |l'](contracte|acord|transacció)", "signa", "signar", "(aprova|aprovar|autoritza|autoritzar|confirma|confirmar) [la |el ](transacció|pagament|transferència|operació)"]
 backs = ["cancel·la", "cancel·lar", "cancel·lo", "anul·la", "anul·lar", "enrere", "torna", "conserva", "mantén"]
 pushes = ["premeré", "premo", "prémer", "pitjo", "clico"]
 on = ["(continua|continuar|següent|endavant|d'acord)", "(fet|finalitza|acaba|aplica|comença|inicia|desa|guarda|ho entenc|entesos|n'estic segur|n'estic segura)"]         # buttons that only go on, or say yes without saying to what
@@ -281,6 +285,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "leave the call" = ["(surt|surt-te) de la (trucada|reunió)", "penja la trucada", "abandona la (trucada|reunió)"]
 
 [ca.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "He parat mentre escrivia i el text ja no és com abans. Pot ser que Ctrl+Z el recuperi. De vegades cal prémer les tecles més d’una vegada. Comprova el text, si us plau."
 "Should I save it under another name?" = "El deso amb un altre nom?"
 "Which name should I use?" = "Quin nom faig servir?"
 "Where should I save it instead?" = "On el deso en lloc d'això?"
@@ -331,6 +336,8 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "Should I type \"{}\" in {}?" = "Escriuré \"{}\" a {}. Ho faig?"
 "It says: {} Should I press {}?" = "Diu: {} Premeré {}. Ho faig?"
 "Should I press {}?" = "Premeré {}. Ho faig?"
+"The amount is on the page: look at it first." = "L'import és a la pàgina: mira'l primer."
+"Look at the sums on the card." = "Mira els imports a la targeta."
 "Should I open {}?" = "Obriré {}. Ho faig?"
 "This is not in your request: {}." = "Això no és a la teva petició: {}."
 "{}. Should I?" = "{}. Ho faig?"
@@ -668,6 +675,8 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Do something that you did not ask for" = "Fer una cosa que no has demanat"
+"Mark as unread: {}" = "Marcar com a no llegit: {}"
 "Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
 "Move the event \"{}\"" = "Canviar d'hora l'esdeveniment \"{}\""
 "Move the event \"{}\" and tell {}" = "Canviar d'hora l'esdeveniment \"{}\" i avisar {}"

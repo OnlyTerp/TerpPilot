@@ -75,12 +75,8 @@ class AddressProviderTest {
     @Test fun `key credit model and overload errors give different advice without quoting the server`() = runBlocking {
         BrainServer { send("") }.use { server ->
             val brain = AddressBrain(server.base, "chat", "")
-            // The client can finish on the status alone (401, 402). Never reuse that socket for the next case.
             fun answer(body: String, status: Int = 200) {
-                server.answer = {
-                    responseHeaders.set("Connection", "close")
-                    send(body, status)
-                }
+                server.answer = { send(body, status) }
             }
             for ((code, detail, advice) in listOf(
                 Triple(400, "API_KEY_INVALID", "key"), Triple(401, "invalid_api_key", "key"),

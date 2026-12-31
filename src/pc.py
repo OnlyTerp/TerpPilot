@@ -42,6 +42,14 @@ class Unmatched(Trouble):
     """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
 
 
+class PutBack(Unmatched):
+    """A quick path got nowhere, and only opened something to look and closed it again. The keys it pressed for that do not count, so the brain may still go its own way."""
+
+
+class WithoutHelper(Unmatched):
+    """Only installing Godot's optional helper was declined, not the original request."""
+
+
 class ReplyExpired(Declined):
     """This particular reply timed out before dispatch. Its approval cannot be reused."""
 

@@ -57,6 +57,11 @@ def named(line):
     return " ".join(out) or "the line"
 
 
+class NotRun(str):
+    """Nothing ran, even when no approval was needed."""
+    verdict = "terminal", "stopped", 0
+
+
 class Addon:
     DO = {"terminal"}
     WHOLE = True                                        # "-b" and "feature/login" would be gone from the cleaned words
@@ -147,9 +152,9 @@ class Addon:
             raise RuntimeError("something stands on that line already. Clear it first, or say run it")
         v = rules().judge(line, shell)
         if v.level >= rules().NEVER:
-            return self.leaves(v)
+            return NotRun(self.leaves(v)) if runs else self.leaves(v)
         if v.level >= rules().DANGEROUS and not (self.ask(line, v, runs) and self.same(term, window)):
-            return "Left it. Nothing was written."
+            return NotRun("Left it. Nothing was written.") if runs else "Left it. Nothing was written."
         before = term.before
         self.host.step(dict(do="type", text=line + "\n" * runs), window)            # here TerpPilot shows the whole line and asks
         self.wrote = "", ""
@@ -190,9 +195,9 @@ class Addon:
             ways.append(rest + full[len(term.before):])
         v = max((rules().judge(x, shell) for x in ways), key=lambda x: x.level)
         if v.level >= rules().NEVER:
-            return self.leaves(v)
+            return NotRun(self.leaves(v))
         if v.level >= rules().DANGEROUS and not (self.ask(ways[-1], v, True) and self.same(term, window)):
-            return "Left it. Nothing ran."
+            return NotRun("Left it. Nothing ran.")
         before = term.before
         self.host.step(dict(do="key", keys="enter"), window)
         self.wrote = "", ""
@@ -208,7 +213,7 @@ class Addon:
                 return f"Ran {name}. The terminal is ready again." if stands(now) else f"{name[:1].upper()}{name[1:]} is running, and it asks something in the terminal."
             time.sleep(.08)
         if self.over.is_set():
-            return f"{name[:1].upper()}{name[1:]} was started."
+            return NotRun(f"{name[:1].upper()}{name[1:]} was started.")
         if moved:
             return f"{name[:1].upper()}{name[1:]} is running."
         raise RuntimeError("I pressed Enter, but nothing changed in the terminal. Look before you say it again")

@@ -60,12 +60,23 @@ def check():
     assert tuple(ctx.object.location) == (7, 0, 2) and ctx.object.scale.x == 1 and not ctx.object.modifiers
     assert ctx.object.active_material.name == old_material
     assert 'safely' in refused('undo')
+    assert 'unchanged' in refused('scale', value=1, axis='X')
+    assert 'supported' in refused('add', shape='python')
+    ctx.scene.cursor.location = (2, 3, 4)
+    for count, shape in enumerate(('plane', 'cone', 'cube', 'uv sphere', 'ico sphere', 'torus', 'cylinder'), 4):
+        request('add', shape=shape)
+        assert len(ctx.scene.objects) == count and tuple(ctx.object.location) == (2, 3, 4)
+    request('undo')
+    assert len(ctx.scene.objects) == 3 and ctx.object.name == 'Cube'
+    for side in ('front', 'back', 'top', 'bottom', 'right', 'left'):
+        request('view', side=side)
+        assert 'Already' in refused('view', side=side)
 
 
 def run():
     try:
         check()
-        print('PASS: ambiguous mesh, stale undo, manual edit, grouped transform/material/bevel undo', flush=True)
+        print('PASS: mesh selection, stale and grouped undo, transforms, material, bevel, shapes, views', flush=True)
     except Exception:
         traceback.print_exc()
         sys.exit(1)

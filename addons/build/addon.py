@@ -75,6 +75,21 @@ def unkeyed(x):
     return results.SETS.sub(lambda m: m[1] + "(hidden)" if plain(m) else m[0], results.KEYS.sub(lambda m: "(hidden)" if plain(m) else m[0], x))
 
 
+class Report(str):
+    """The same words for him, with the result of this particular run for a later step."""
+
+    def finish(self, seconds):
+        if self.work.over.wait(seconds):
+            return self.work.verdict
+        return self.verdict
+
+
+def report(text, verdict, work=None):
+    note = Report(text)
+    note.verdict, note.work = verdict, work
+    return note
+
+
 class Done:
     """One run that is over: what it was, and what it said."""
 
@@ -95,12 +110,22 @@ class Done:
     def nothing(self):
         return bool(self.found and self.found.test and self.found.ran == 0 and not self.found.failed)
 
+    def verdict(self):
+        if self.how != "ended":
+            return self.cmd.kind, self.how if self.how in ("late", "stopped") else "unknown", 0
+        if self.code is None:
+            return self.cmd.kind, "unknown", 0
+        if self.code == 0 and (self.nothing() or self.idle):
+            return self.cmd.kind, "empty", 0
+        n = self.found.failed if self.found and self.found.test else 0
+        return self.cmd.kind, "good" if self.good else "failed", n or 0
+
 
 class Addon:
     DO = {"build"}
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
-    {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
+    {"do":"build","act":"run","what":"test","for":"parser"}   tests of that name. Use "folder" to identify the project, or "for" alone can name a whole project. "failed":true: only those that failed last time
     {"do":"build","act":"run","what":"test","script":"e2e"}   a named script of package.json, make or just. "with":"pytest" names a tool, "minutes":60 a longer limit
     {"do":"build","act":"status"}   did it pass, is it still running. "failed" names what failed, "error" with "n":1 reads that error, "wait" when they want to be told, "stop" ends it
     {"do":"build","act":"use","folder":"shop"}   which project, once; a name or a path. "folder" also fits run
@@ -191,6 +216,12 @@ class Addon:
             raise RuntimeError("I can run tests, a build, a lint check or a type check")
         self.free()
         halts = self.halts                      # looking at a project can take seconds, and "stop" counts from the first one
+        # "Tests for X" may name the project itself. Resolve the whole
+        # name before falling back to a filter in the current/last project.
+        if (kind == "test" and step.get("for") and not (step.get("folder") or step.get("failed") or step.get("script"))
+                and (named := self.among([step["for"]]))):
+            step = dict(step, folder=named)
+            del step["for"]
         root, failed, only = self.root(step, window), None, 0
         if step.get("failed") and kind == "test":
             was = self.done.get((os.path.normcase(root), "test"))
@@ -203,11 +234,11 @@ class Addon:
                 failed = []                     # some have no name here, so a list would leave them out without a word
         cmd = self.find(root, step, kind, failed)
         if self.halts != halts:
-            return "Stopped before it started."
+            return report("Stopped before it started.", (kind, "stopped", 0))
         if not self.host.approve(self.question(cmd, only), os.path.basename(root)):
             return "Then I did not start it."
         if self.closed or self.halts != halts:
-            return "Stopped before it started."
+            return report("Stopped before it started.", (kind, "stopped", 0))
         if self.find(root, step, kind, failed) != cmd:
             raise RuntimeError("something in the project changed while I was asking, so I did not start it. Ask me again")
         with self.lock:
@@ -221,13 +252,13 @@ class Addon:
             work.known.set()
         if self.halts != halts:                 # "stop" came while it started, when there was nothing yet to stop
             work.stop()
-            return "Stopped right after it started."
+            return report("Stopped right after it started.", (kind, "stopped", 0))
         try:
             self.keep(root)
         except OSError:
             pass                                # it runs. Only next time he may have to say the folder again
         what = "the tests that failed" if failed is not None else f"the tests for {self.part}" if self.part else f"the {SAID[kind]}"
-        return f"Running {what} in {self.called(cmd)}. I will tell you when {'they are' if kind == 'test' else 'it is'} done."
+        return report(f"Running {what} in {self.called(cmd)}. I will tell you when {'they are' if kind == 'test' else 'it is'} done.", (kind, "running", 0), work)
 
     def free(self):
         if self.work:
@@ -239,6 +270,7 @@ class Addon:
         with self.lock:
             cmd, part, by = self.cmd, self.part, self.by
         done = Done(cmd, work, part, by)
+        work.verdict = done.verdict()
         with self.lock:
             self.done[os.path.normcase(cmd.root), cmd.kind] = self.latest = done
             self.work = None
@@ -344,33 +376,30 @@ class Addon:
                 raise RuntimeError("nothing of mine is running")
             if not work.stop(8):
                 raise RuntimeError(f"I could not end the {SAID[cmd.kind]}. Something of it is still there")
-            return f"Stopped the {SAID[cmd.kind]}." if work.how == "stopped" else f"The {SAID[cmd.kind]} {IS[cmd.kind]} over already."
-        if act == "wait":
-            if going := self.going():
-                return going + " I will tell you when it is over."
-            return self.told_of(self.past(step, window))
-        if act == "status":
+            return report(f"Stopped the {SAID[cmd.kind]}." if work.how == "stopped" else f"The {SAID[cmd.kind]} {IS[cmd.kind]} over already.", work.verdict)
+        if act in ("wait", "status"):
             with self.lock:
-                running = self.going() if self.work and (not step.get("what") or self.cmd.kind == step["what"]) else ""
-            d = None if running else self.past(step, window)
-            return running or self.told_of(d) + self.ago(d)
+                if self.work and (act == "wait" or not step.get("what") or self.cmd.kind == step["what"]):
+                    return report(self.going() + (" I will tell you when it is over." if act == "wait" else ""), (self.cmd.kind, "running", 0), self.work)
+            d = self.past(step, window)
+            return report(self.told_of(d) + (self.ago(d) if act == "status" else ""), d.verdict())
         if act in ("failed", "error"):
             d = self.past(step, window, True)
             if d.good:
                 return "Nothing failed. " + self.told_of(d)
             if d.how != "ended" or not d.slips:
-                return self.told_of(d)
+                return report(self.told_of(d), d.verdict())
             if act == "failed":
                 said = results.names(d.slips, 8)
                 if said:
-                    return f"{results.many(d.found.failed, 'test')} failed: {said}."
+                    return report(f"{results.many(d.found.failed, 'test')} failed: {said}.", d.verdict())
                 files = list(dict.fromkeys(re.split(r"[\\/]", s.file)[-1] for s in d.slips if s.file))
-                return f"{results.many(d.found.failed, 'error')}" + (f" in {', '.join(files[:5])}{f' and {len(files) - 5} more files' if len(files) > 5 else ''}" if files else "") + f". First, {results.one(d.slips[0])}."
+                return report(f"{results.many(d.found.failed, 'error')}" + (f" in {', '.join(files[:5])}{f' and {len(files) - 5} more files' if len(files) > 5 else ''}" if files else "") + f". First, {results.one(d.slips[0])}.", d.verdict())
             n = d.told + 1 if step.get("n") == "next" else int(number(step.get("n"), 1, 999, 1))
             if n > len(d.slips):
-                return f"There {'is only one error' if len(d.slips) == 1 else f'are only {len(d.slips)} errors'} that I can read."
+                return report(f"There {'is only one error' if len(d.slips) == 1 else f'are only {len(d.slips)} errors'} that I can read.", d.verdict())
             d.told = n
-            return f"Error {n} of {len(d.slips)}, {results.one(d.slips[n - 1], 400)}."
+            return report(f"Error {n} of {len(d.slips)}, {results.one(d.slips[n - 1], 400)}.", d.verdict())
         raise RuntimeError(f"a build cannot {act[:30]}")
 
     def quick(self, text, window):

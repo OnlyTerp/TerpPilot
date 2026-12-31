@@ -537,9 +537,14 @@ class Save:
 
     def shown(self, checks):
         """Do these checks of the brain, which hold now, show something that only came with the press? What was typed or stood there before does not."""
+        if self.file and stamp(self.file) == self.was:
+            return False                        # the file knows better than anything in the window
+        waits = self.state == "asks" and self.box and native.u.IsWindow(self.box[0])
         for x in checks or ():
             x = dict(shows=x) if isinstance(x, str) else x
             text = isinstance(x, dict) and str(x.get("shows") or x.get("address") or "")
+            if waits and flat(text) not in flat(self.box[1]):
+                continue                        # its question still stands there unanswered, so what is behind it says nothing
             if text and not self.speaks(x) and not self.press.held(x) and not any(flat(text) in flat(t) for _, t in self.filled):
                 return True
         return False

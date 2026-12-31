@@ -309,6 +309,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Írás közben leálltam, és a szöveg már nem olyan, mint korábban. A Ctrl+Z talán visszaállítja. Néha többször is meg kell nyomni. Kérlek, ellenőrizd a szöveget."
 "Should I save it under another name?" = "Elmentsem más néven?"
 "Which name should I use?" = "Milyen nevet használjak?"
 "Where should I save it instead?" = "Hova mentsem helyette?"
@@ -359,6 +360,8 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "Should I type \"{}\" in {}?" = "Ezt írnám be: \"{}\", ide: {}. Megtegyem?"
 "It says: {} Should I press {}?" = "Ez áll ott: {} Ezt nyomnám meg: {}. Megtegyem?"
 "Should I press {}?" = "Ezt nyomnám meg: {}. Megtegyem?"
+"The amount is on the page: look at it first." = "Az összeg az oldalon van: előbb nézd meg."
+"Look at the sums on the card." = "Nézd meg az összegeket a kártyán."
 "Should I open {}?" = "Ezt nyitnám meg: {}. Megtegyem?"
 "This is not in your request: {}." = "Ez nem szerepel a kérésedben: {}."
 "{}. Should I?" = "{}. Megtegyem?"
@@ -714,6 +717,10 @@ beside = ["nekem", "kérlek", "légy szíves", "légyszi", "ezt", "azt", "ezt is
 never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem szabad) (töröld|törölje|elfelejteni|vedd le)"]
 
 [hu.presses]
+refunds = ["összeg visszautalása", "visszatérítés kiutalása", "visszatérítés (indítása|kiadása|küldése|végrehajtása|jóváhagyása|feldolgozása|megerősítése|kiállítása|teljesítése)", "visszatérít", "visszatérítem", "pénz visszatérítése", "pénz visszaadása", "összeg visszatérítése", "vásárló visszatérítése", "vevő visszatérítése", "ügyfél visszatérítése", "visszafizetés", "visszafizet", "visszafizetés az ügyfélnek", "jóváírás kiállítása", "visszatérítés", "visszatérítés az ügyfélnek", "visszatérítés a vásárlónak", "visszatérítés ügyfélnek", "visszatérítés vevőnek", "kifizetés", "kifizetés (küldése|indítása|jóváhagyása)", "kifizet"]
+pays = ["visszaterhelés kezdeményezése", "készpénz felvétele", "tét (visszavonása|behelyezése)", "előfizetés hosszabbítása", "letéti összeg kiutalása", "visszaterhelés", "visszaterhelés (indítása|kérése|kérelmezése|benyújtása)", "chargeback (indítása|kérése|benyújtása)", "terhelés vitatása", "fizetés vitatása", "tranzakció vitatása", "kivétel", "pénzkivétel", "pénz kivétele", "pénzfelvétel", "pénz felvétele", "kivét", "felvétel megerősítése", "kivétel megerősítése", "kifizetés kérése", "összeg kivétele", "készpénzfelvétel", "utalás", "átutalás", "pénz átutalása", "pénz utalása", "pénz küldése", "pénzküldés", "átutal", "utalás (indítása|küldése|megerősítése)", "átutalás (indítása|küldése|megerősítése)", "banki átutalás", "átutalom", "utalás most", "átvezetés", "banki átutalás küldése", "pénzátutalás", "beváltás készpénzre", "készpénzre váltás", "nyeremény kifizetése", "készpénz kivétele", "stake", "unstake", "staking (indítása|leállítása|megszüntetése|befejezése|visszavonása|megkezdése)", "stake-elés", "letétbe helyezés", "lekötés", "lekötés feloldása", "stakelés", "tokenek lekötése", "tokenek feloldása", "stakelés megszüntetése", "stake feloldása", "stake visszavonása", "stake megszüntetése", "stake-elés megszüntetése", "stake-elés visszavonása", "csere", "átváltás", "cserélés", "csere (megerősítése|jóváhagyása|végrehajtása)", "átváltás megerősítése", "swap megerősítése", "swap", "beváltom", "licitálás", "licitálok", "licit", "licit (leadása|megerősítése|elküldése)", "ajánlat leadása", "licitál", "ajánlattétel", "ajánlatot teszek", "licitálj", "megrendelés", "megrendelem", "rendelés (leadása|elküldése|megerősítése|véglegesítése)", "megrendelés (leadása|elküldése|véglegesítése)", "megrendel", "rendelés most", "megújítás", "megújítom", "megújítás most", "előfizetés (megújítása|meghosszabbítása)", "meghosszabbítás", "megújít", "(csomag|előfizetés|terv) (frissítése|bővítése|csökkentése|visszaminősítése|visszalépése|váltása|magasabbra váltása|alacsonyabbra váltása)", "váltás magasabb csomagra", "váltás alacsonyabb csomagra", "váltás kisebb csomagra", "váltás nagyobb csomagra", "magasabb csomagra váltás", "alacsonyabb csomagra váltás", "magasabb csomag", "alacsonyabb csomag", "visszalépés alacsonyabb csomagra", "(pénz|összeg|letét|kaució|fizetés|escrow|pénzeszközök|letéti összeg|fedezet) (felszabadítása|feloldása|kiadása|elengedése)", "borravaló (adása|küldése|hozzáadása|hagyása)", "borravalót adok", "borravaló", "borravalót hagyok", "adományozás", "adományozok", "adomány küldése", "támogatom", "adakozás", "adományoz", "adományozás most", "adományozz", "támogatás", "ajándék küldése", "ajándékozás", "ajándékozom", "ajándékba küldés", "ajándékoz", "küldés ajándékként", "ajándékküldés", "ajándék vásárlása", "beváltás", "kód beváltása", "kupon beváltása", "pontok beváltása", "utalvány beváltása", "bevált", "ajándékkártya beváltása", "letét visszavonása", "csomag váltása (magasabbra|alacsonyabbra)"]
+cancels = ["(előfizetés|tagság|szerződés) (lemondása|megszüntetése|felmondása|törlése|visszavonása)", "számla (sztornózása|érvénytelenítése|törlése|sztornója|stornózása)", "(fiók|számla|fiókom|bankszámla) (lezárása|megszüntetése|bezárása|törlése)", "hozzáférés (visszavonása|megvonása|megszüntetése|törlése)", "engedély visszavonása", "jogosultság visszavonása", "jogosultság megvonása", "engedélyek visszavonása", "[összes ]adatok (visszaállítása|törlése|alaphelyzetbe állítása|nullázása|resetelése)", "összes adat (törlése|visszaállítása)", "minden (visszaállítása|törlése)"]
+signs = ["művelet aláírása", "szerződés aláírása elektronikusan", "(ajánlat|szerződés|árajánlat|javaslat) (elfogadása|megerősítése)", "ajánlatot elfogadom", "(szerződés|megállapodás|tranzakció) aláírása", "aláírás", "aláírom", "aláírás most", "szerződést aláírom", "(tranzakció|fizetés|utalás|átutalás|művelet) (jóváhagyása|engedélyezése|megerősítése)"]
 backs = ["mégse", "mégsem", "elvetés", "vissza", "megtartás", "megtart"]
 pushes = ["nyomnám", "nyomom", "megnyomjam", "kattintok"]
 on = ["rendben", "(folytatás|tovább|következő)", "(kész|befejezés|alkalmaz|alkalmazás|indítás|kezdés|mentés|értem|megértettem|biztos vagyok benne)"]         # buttons that only go on, or say yes without saying to what
@@ -739,6 +746,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Do something that you did not ask for" = "Olyasmit tenni, amit nem kértél"
+"Mark as unread: {}" = "Megjelölés olvasatlanként: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" felvétele a naptáradba itt: {}"
 "Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
 "Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"

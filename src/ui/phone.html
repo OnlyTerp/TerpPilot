@@ -264,7 +264,8 @@ async function hear(r,rate){busy='hearing';tell('Writing down what you said');bu
  if(!a)return say('Your PC does not answer, so what you said is lost. Try again.');if(a.code===401)return lost();if(!a.ok)return say(why(a,'Your PC could not make out what you said.'));
  const text=String(a.data.text||'').trim().slice(0,2000);if(!text)return say('I heard nothing.');heard=text;ask(text)}
 let heard='';
-$('cancel').onclick=()=>{if(rec)drop();if(busyStop){busyStop.abort();busyStop=null;busy=''}say('Nothing was sent.',true)};
+$('cancel').onclick=()=>{if(rec){drop();return say('Nothing was sent.',true)}
+ if(busyStop){busyStop.abort();busyStop=null;busy='';say('Cancelled. Your PC may have received the audio. No command was sent.',true)}};
 {/* Hold and let go, or tap to begin and tap to send. Pulled away: let go there and nothing is sent. A press without a finger (keyboard, screen reader) is a tap. */
  const b=$('talk');let id=null,up=0;
  b.oncontextmenu=e=>e.preventDefault();

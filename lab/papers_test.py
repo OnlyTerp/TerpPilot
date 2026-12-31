@@ -369,7 +369,11 @@ def plain():
     def left(*words_): until(lambda: H.papers.reading is None); raw = (ROOT / "data/papers.db").read_bytes(); return [x for x in words_ if x in raw]
     check("     and what it said before is not left in the copy, not even in the index", lambda: left(b"after 3 pm", b"zebulon", b"walrus") == [b"walrus"] and "after 3 pm" not in gets("check-in"))
     (D / "Documents/plan.md").unlink(); check("a file that is gone is gone here too", lambda: until(lambda: "comes at noon" not in gets("walrus")) and not any("plan.md" in p for p in H.papers.shelf.files()))
-    import win32file; p = put("Documents/open.txt", "The giraffe is tall."); h = win32file.CreateFile(str(p), 0xC0000000, 0, None, 3, 0, None)
+    import win32file; p = put("Documents/open.txt", "The giraffe is tall."); 
+    def alone():
+        try: return win32file.CreateFile(str(p), 0xC0000000, 0, None, 3, 0, None)
+        except win32file.error as e: raise PermissionError(*e.args) if e.winerror == 32 else e
+    h = pc.patient(alone)          # a virus scanner can still have a file open that was written just now
     check("a file another program holds is not lost, and does not stop the rest", lambda: "is tall" not in gets("giraffe") and "One cat" in gets("cat")); h.close(); check("and read as soon as it is free", lambda: "is tall" in gets("giraffe"))
     put("Documents/scan of passport letter.pdf", pdf([[], []])); put("Documents/broken.docx", b"PK rubbish"); put("Documents/Passwords.txt", "The parrot says hunter2"); put("Documents/code/package.json", "{}"); put("Documents/code/README.md", "The badger runs the build"); put("Documents/code/docs/more.md", "The badger again"); put("Documents/empty.txt", " "); put("Documents/Passwords/mail.txt", "The parrot says letmein")
     check("a scan and a broken file are named", lambda: (lambda t: "scan of passport letter I could not read, because it is a scan" in t or print(t))(H.ask("What does the scan of the passport letter say?", papers.NOTHING, papers.NOTHING)) and refuses(lambda: H.papers.serve(dict(do="papers", file="broken", ask="what is it"), None), "damaged"))

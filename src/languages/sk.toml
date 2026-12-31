@@ -113,6 +113,10 @@ more = { "jedna" = 1, "jednu" = 1, "jedno" = 1, "dve" = 2, "dvoch" = 2, "jednej"
 "poštu" = "Pošta"
 
 [sk.presses]
+refunds = ["vrátiť peniaze", "vrátiť platbu", "vrátiť zákazníkovi", "vrátiť peniaze zákazníkovi", "vrátiť sumu", "refundovať", "refundovať zákazníkovi", "refundovať zákazníka", "vykonať refundáciu", "vystaviť refundáciu", "odoslať refundáciu", "schváliť refundáciu", "vystaviť vrátenie peňazí", "vydať refundáciu", "vrátiť prostriedky", "vyplatiť", "odoslať výplatu", "vykonať výplatu", "poslať výplatu", "schváliť výplatu", "vyplatiť peniaze", "vystaviť dobropis", "vystaviť vrátenie platby"]
+pays = ["(podať|začať|požiadať o|vyžiadať) (chargeback|spätné zúčtovanie|reklamáciu platby)", "rozporovať platbu", "reklamovať platbu", "napadnúť platbu", "spochybniť platbu", "spätné zúčtovanie", "vybrať peniaze", "vybrať prostriedky", "vybrať hotovosť", "potvrdiť výber", "vykonať výber", "previesť", "previesť peniaze", "previesť prostriedky", "poslať peniaze", "odoslať peniaze", "odoslať prevod", "potvrdiť prevod", "vykonať prevod", "poslať prevod", "odoslať platbu", "odoslať bankový prevod", "previesť teraz", "vyplatiť hotovosť", "preplatiť", "vyplatiť výhru", "vyplatiť v hotovosti", "stakovať", "vsadiť", "začať staking", "unstakovať", "odstakovať", "ukončiť staking", "zrušiť staking", "zrušiť stake", "uzamknúť tokeny", "odomknúť tokeny", "vybrať zo stakingu", "vymeniť", "zameniť", "prehodiť", "potvrdiť výmenu", "potvrdiť zámenu", "potvrdiť swap", "vymeniť teraz", "swapovať", "prihodiť", "podať ponuku", "dražiť", "potvrdiť ponuku", "zadať ponuku", "urobiť ponuku", "prihadzovať", "objednať", "odoslať objednávku", "zadať objednávku", "potvrdiť objednávku", "dokončiť objednávku", "vytvoriť objednávku", "objednať teraz", "obnoviť predplatné", "predĺžiť", "predĺžiť predplatné", "predĺžiť teraz", "obnoviť členstvo", "obnoviť teraz", "(upgradovať|downgradovať|inovovať|povýšiť|znížiť|vylepšiť|zvýšiť|aktualizovať) (plán|tarif|predplatné|program)", "prejsť na vyšší plán", "prejsť na nižší plán", "upgradovať", "downgradovať", "uvoľniť (prostriedky|peniaze|úschovu|zálohu|platbu|kauciu|depozit|escrow|financie|prostriedky z úschovy)", "dať prepitné", "nechať prepitné", "pridať prepitné", "poslať prepitné", "zanechať prepitné", "dať sprepitné", "nechať sprepitné", "zanechať sprepitné", "darovať", "prispieť", "darovať teraz", "prispieť teraz", "poslať dar", "venovať", "poslať darček", "odoslať darček", "darovať darček", "kúpiť ako darček", "dať darček", "poslať ako darček", "uplatniť", "uplatniť kód", "uplatniť kupón", "uplatniť body", "uplatniť poukaz", "vymeniť body", "výber", "bankový prevod", "vybrať z peňaženky", "uzamknúť do stakingu", "zmeniť na (vyšší|nižší) tarif"]
+cancels = ["(zrušiť|ukončiť|vypovedať) (predplatné|členstvo|zmluvu|tarif)", "(stornovať|zrušiť|anulovať|zneplatniť) faktúru", "(zavrieť|zrušiť|uzavrieť|zatvoriť|odstrániť|vymazať) účet", "odvolať", "zrušiť prístup", "odobrať prístup", "odvolať prístup", "zneplatniť", "odobrať oprávnenie", "odobrať oprávnenia", "odňať prístup", "odobrať", "(resetovať|obnoviť|vymazať|vynulovať) [všetky ](údaje|dáta)", "resetovať všetko"]
+signs = ["prijať", "(prijať|akceptovať) (ponuku|návrh|zmluvu)", "podpísať (zmluvu|dohodu|transakciu|kontrakt)", "podpísať", "(schváliť|autorizovať|potvrdiť) (transakciu|platbu|prevod)"]
 backs = ["zrušiť", "storno", "späť", "ponechať", "nechať", "zachovať"]
 pushes = ["stlačiť", "stlačím", "kliknúť"]
 on = ["(pokračovať|ďalej|ďalší|ďalšie)", "(hotovo|dokončiť|použiť|spustiť|začať|uložiť|rozumiem|som si istý|som si istá)"]         # buttons that only go on, or say yes without saying to what
@@ -315,6 +319,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Písanie sa prerušilo a text už nie je ako predtým. Ctrl+Z ho možno obnoví. Niekedy treba klávesy stlačiť viackrát. Skontroluj, prosím, text."
 "Should I save it under another name?" = "Mám to uložiť pod iným menom?"
 "Which name should I use?" = "Aké meno mám použiť?"
 "Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"
@@ -365,6 +370,8 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "Should I type \"{}\" in {}?" = "Chystám sa napísať \"{}\" v okne {}. Mám to urobiť?"
 "It says: {} Should I press {}?" = "Píše sa tam: {} Chystám sa stlačiť {}. Mám to urobiť?"
 "Should I press {}?" = "Chystám sa stlačiť {}. Mám to urobiť?"
+"The amount is on the page: look at it first." = "Suma je na stránke: najprv sa na ňu pozri."
+"Look at the sums on the card." = "Pozri sa na sumy na karte."
 "Should I open {}?" = "Chystám sa otvoriť {}. Mám to urobiť?"
 "This is not in your request: {}." = "Toto v tvojej požiadavke nie je: {}."
 "{}. Should I?" = "{}. Mám to urobiť?"
@@ -702,6 +709,8 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
+"Do something that you did not ask for" = "Urobiť niečo, o čo si nežiadal"
+"Mark as unread: {}" = "Označiť ako neprečítané: {}"
 "Add \"{}\" to your calendar in {}" = "Pridať \"{}\" do tvojho kalendára v {}"
 "Move the event \"{}\"" = "Presunúť udalosť \"{}\""
 "Move the event \"{}\" and tell {}" = "Presunúť udalosť \"{}\" a dať vedieť, komu: {}"

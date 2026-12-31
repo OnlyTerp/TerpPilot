@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc, page
 from fresh import Changes, changes
+from undo import until
 from hands import Hands; from desktop import Desktop; from pilot import TerpPilot, Stop
 
 good = []
@@ -53,8 +54,12 @@ def covered(h, at):
     try: pid, hwnd = lc.reuse(h, at + "?kind=list&n=30")
     finally: subprocess.Popen = real
     tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
-    native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 900, 600, 0x14); time.sleep(.5)          # Windows makes no window larger than the screen, and on a small one the cover has to be
-    P = page.Page(None, pid, hwnd).read(); row = next(r for r in P.body if r["label"] == "Go")
+    native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 900, 600, 0x14)          # Windows makes no window larger than the screen, and on a small one the cover has to be
+    P = page.Page(None, pid, hwnd)
+    row = until(lambda: next((r for r in P.read().body if r["role"] == "Button" and r["label"] == "Go"), None), 6)
+    if not row:
+        tab.close()
+        raise AssertionError(f"Chrome did not show Go on the practice page: {P.title!r}, {len(P.body)} rows")
     # Cover the actual Chrome window with a normal window, including its edges.
     r = native.w.RECT()
     if not native.u.GetWindowRect(hwnd, native.c.byref(r)): raise native.c.WinError(native.c.get_last_error())
@@ -140,8 +145,17 @@ def main():
             (old, was), (new, now) = timed(a.visible), timed(a.showing)
             check(f"{kind} {n}: the same {len(new)} rows, {was:.0f} ms before, {now:.0f} ms now", old == new and len(new) > 40, (len(old), len(new)))
             check("   the far link that floats over the page is in it", any("Floats over" in r["label"] for r in new))
-            time.sleep(1.3); P.read(); t = time.perf_counter(); first = says(P); P.recent(); ms = 1000 * (time.perf_counter() - t)
-            check(f"   and again without reading: {ms:.1f} ms", says(P) == first and (ms < 25 or "deaf" in sys.argv), ms)
+            # A late announcement, even about the browser's title, requires a new reading.
+            # Measure only on a quiet page. Never retry a slow answer on a quiet page.
+            end = time.monotonic() + 6
+            while True:
+                P.read(); begun = P.begun
+                t = time.perf_counter(); first = says(P); P.recent(); ms = 1000 * (time.perf_counter() - t)
+                quiet_page = begun[1] is not None and changes.mark(hwnd) == begun[1]
+                if quiet_page or time.monotonic() >= end:
+                    break
+            check(f"   and again without reading: {ms:.1f} ms", quiet_page and P.begun is begun and says(P) == first and (ms < 25 or "deaf" in sys.argv),
+                  (ms, "quiet" if quiet_page else "still changing", "read again" if P.begun is not begun else "kept"))
 
         lc.reuse(h, at + "?kind=list&n=800"); time.sleep(1.5); P.read(); tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
         for name, js in CHANGES.items():

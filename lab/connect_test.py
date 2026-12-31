@@ -337,7 +337,7 @@ def codex_receipts():
     ad._server = lambda: Fake(call=call)
     check("a conflicting receipt cannot stand in for a queued prompt",
           ad.landed(conv, receipt) == "queued" and ad.answer(conv, receipt) == dict(seen=False, done=False, text=""))
-    user["startedAtMs"] = time.time() * 1000
+    user["startedAtMs"] = time.time() * 1000 + 1            # Windows can give the same time twice, and one thousandfold and back can round to a hair before it
     check("even a recent timestamp cannot override another client ID", not ad.answer(conv, receipt)["seen"])
     del user["clientId"]
     check("a newly timestamped message can still match an older server without client IDs", ad.answer(conv, receipt)["seen"])

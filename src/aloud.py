@@ -304,7 +304,7 @@ def spoken(text, whole=False):
     sub(r"(?i)(?<![\w.])(\d+(?:\.\d+)?)[x×](?!\w)", lambda m: m[1] + (" time" if m[1] == "1" else " times"))
     sub(r"(?i)(?<!\w)[x×](?=\d+\b)", "times ")
     sub(r"\bv(?=\d)", "version ")
-    sub(r"(?<![\w.])\d+(?:\.\d+){2,}(?![\w])", lambda m: m[0].replace(".", " point " if m[0].count(".") < 3 else " dot "))
+    sub(r"(?<![\w.])\d+(?:\.\d+){2,}(?![\w])", lambda m: m[0].replace(".", " point " if m[0].count(".") < 3 or m[0].startswith("0.") else " dot "))          # 0.5.3.1 is a version, 10.0.0.1 an address
     sub(r"°\s?([CF])\b", lambda m: " degrees " + dict(C="Celsius", F="Fahrenheit")[m[1]])
     sub(r"(\d)\s?%", r"\1 percent")
     sub(r"(?<![\w)])[-−](?=\d)", "minus ")

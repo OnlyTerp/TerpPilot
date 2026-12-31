@@ -90,6 +90,10 @@ mine = ["saya harus", "aku harus", "gue harus", "saya mau", "aku mau", "dia haru
 beside = ["ya", "ini", "tolong", "dong", "deh", "saja", "aja", "baik baik", "buat saya", "buat aku", "untuk saya", "untuk aku"]
 
 [id.presses]
+refunds = ["refund", "refund pelanggan", "refund sekarang", "kembalikan dana", "kembalikan uang", "kembalikan dana pelanggan", "kembalikan uang pelanggan", "proses refund", "proses pengembalian dana", "terbitkan refund", "terbitkan pengembalian dana", "setujui refund", "setujui pengembalian dana", "kirim refund", "kirim pengembalian dana", "konfirmasi pengembalian dana", "konfirmasi refund", "buat pengembalian dana", "keluarkan refund", "keluarkan pengembalian dana", "lakukan pengembalian dana", "berikan refund", "kirim pembayaran", "kirim pencairan", "cairkan", "bayarkan", "kirim payout", "proses pencairan", "setujui pencairan", "cairkan pembayaran", "lakukan pembayaran", "kirim pencairan dana", "pengembalian dana"]
+pays = ["(ajukan|mulai|minta|buka|proses) (chargeback|tolak bayar|tagihan balik|penolakan pembayaran|sengketa|tolakan pembayaran|tagih balik)", "sengketakan pembayaran", "sengketakan tagihan", "sanggah transaksi", "chargeback", "sengketakan transaksi", "tarik", "tarik dana", "tarik uang", "tarik tunai", "tarik saldo", "tarik sekarang", "tarik semua", "konfirmasi penarikan", "ajukan penarikan", "transfer", "transfer uang", "transfer dana", "transfer sekarang", "kirim uang", "kirim dana", "kirim transfer", "konfirmasi transfer", "transfer bank", "kirim transfer bank", "transfer uang via bank", "kirim via bank", "kirim uang via transfer", "transfer via bank", "kirim transfer kawat", "transfer kawat", "cairkan dana", "cairkan saldo", "uangkan", "cairkan sekarang", "cash out", "tarik uang tunai", "cairkan uang", "stake", "unstake", "stake sekarang", "mulai staking", "hentikan staking", "batalkan staking", "batal stake", "kunci token", "buka kunci token", "lepas stake", "pertaruhkan", "taruhkan", "batalkan stake", "lepas staking", "berhenti staking", "lepaskan stake", "tarik stake", "staking", "tukar", "tukar sekarang", "tukarkan", "konfirmasi penukaran", "konfirmasi tukar", "konfirmasi swap", "swap", "konfirmasi pertukaran", "tawar", "ajukan tawaran", "pasang tawaran", "kirim tawaran", "konfirmasi tawaran", "tawar sekarang", "pasang bid", "ajukan bid", "buat tawaran", "ajukan penawaran", "berikan penawaran", "berikan tawaran", "pasang penawaran", "pesan sekarang", "buat pesanan", "kirim pesanan", "konfirmasi pesanan", "lakukan pemesanan", "selesaikan pesanan", "tempatkan pesanan", "order sekarang", "perpanjang", "perpanjang sekarang", "perpanjang langganan", "perbarui langganan", "(upgrade|downgrade|tingkatkan|turunkan|naikkan|ubah) (paket|langganan|plan)", "upgrade", "downgrade", "upgrade sekarang", "tingkatkan sekarang", "(cairkan|lepaskan|rilis|lepas|bebaskan) (dana|escrow|deposit|pembayaran|jaminan|dana escrow|uang jaminan|rekening bersama)", "beri tip", "kirim tip", "tambah tip", "berikan tip", "tinggalkan tip", "beri uang tip", "tambahkan tip", "donasi", "donasi sekarang", "donasikan", "beri donasi", "kirim donasi", "sumbang", "berdonasi", "berikan donasi", "beri sumbangan", "kirim hadiah", "beri hadiah", "hadiahkan", "kirim sebagai hadiah", "berikan hadiah", "beli sebagai hadiah", "kirim kado", "tukarkan kode", "tukarkan poin", "tukar kode", "tukar poin", "tukarkan voucher", "klaim", "klaim hadiah", "redeem", "klaim sekarang", "tukarkan sekarang", "tebus [sekarang|kode|poin]"]
+cancels = ["(batalkan|hentikan|akhiri|berhenti) (langganan|berlangganan|keanggotaan|kontrak|paket)", "(batalkan|void|anulir) (faktur|tagihan|invoice)", "(tutup|hapus|nonaktifkan) (akun|rekening|akun saya)", "cabut", "cabut akses", "cabut izin", "cabut hak akses", "batalkan akses", "hapus akses", "tarik akses", "tarik kembali akses", "cabut token", "(reset|atur ulang|hapus|setel ulang) [semua ]data", "reset semua"]
+signs = ["(terima|setujui) (penawaran|tawaran|kontrak|proposal)", "(tanda tangani|tandatangani) (kontrak|perjanjian|transaksi)", "tandatangani", "tanda tangani", "teken kontrak", "tanda tangan kontrak", "(setujui|otorisasi|konfirmasi|sahkan) (transaksi|pembayaran|transfer)"]
 backs = ["batal", "batalkan", "kembali", "simpan", "pertahankan"]
 pushes = ["menekan", "tekan", "klik", "mengeklik"]
 on = ["(lanjut|lanjutkan|berikutnya|selanjutnya|oke|baik)", "(selesai|terapkan|mulai|simpan|saya mengerti|mengerti|saya yakin)"]         # buttons that only go on, or say yes without saying to what
@@ -112,7 +116,7 @@ say_leave = ["(keluar|keluarlah|tinggalkan|tinggalin|cabut) [dari ](grupnya|grou
 say_unfriend = ["(hapus|hapusin|batalkan|batalin|akhiri) pertemanan", "(hapus|hapusin) dari [daftar ]teman", "unfriend"]
 writes = ["(tulis|tulisin|tuliskan|ketik|ketikin|ketikkan|bilang|bilangin|katakan|sampaikan|cari|cariin|carikan|googling|baca|bacain|bacakan|jelaskan|jelasin|balas pakai)"]
 never = ["ngga", "kagak", "kaga", "nda", "ogah", "jgn", "janganlah", "gausah", "belom", "ngapain", "(buka|bukain|bukakan|lepas|lepasin|cabut|batalkan|batalin|batal) (blokir|blokirnya|blokiran)", "(buka|lepas|cabut|batalkan|batalin) (pemblokiran|blokirannya|block)", "berhenti blokir", "(jangan|tidak|nggak|enggak|engga|gak|ga|ndak|tak|bukan|belum|tanpa|cara|caranya|bagaimana|gimana|kenapa|mengapa|apakah|apa|siapa|kalau|kalo|jika|sudah|udah|layar penuh|fullscreen|komentar|ulasan|pesan)", "(dilarang|larang|hindari|tidak boleh|nggak boleh|tidak perlu)"]
-spares = ["(buka|lepas|batalkan) (blokir|pemblokiran)", "blokir (iklan|semua iklan|cookie|semua cookie|cookie pihak ketiga|pop up|pop-up|jendela pop-up|pelacak|pelacakan|gambar)", "daftar blokir", "keluar dari (layar penuh|mode layar penuh|mode penyamaran|mode baca)", "tinggalkan (komentar|ulasan|balasan|halaman|halaman ini|situs|situs ini)", "(ongkos|biaya|tanggal|alamat|estimasi|waktu|opsi|metode) kirim", "(belum|cara|metode|total|opsi|riwayat|batas) bayar", "(cara|riwayat|harga|daftar) beli", "(harga|cara) jual", "jual beli", "hapus centang", "pesan (terkirim|terhapus)", "daftar belanja", "daftar sewa", "riwayat sewa", "riwayat top up"]
+spares = ["=riwayat tarik dana", "(buka|lepas|batalkan) (blokir|pemblokiran)", "blokir (iklan|semua iklan|cookie|semua cookie|cookie pihak ketiga|pop up|pop-up|jendela pop-up|pelacak|pelacakan|gambar)", "daftar blokir", "keluar dari (layar penuh|mode layar penuh|mode penyamaran|mode baca)", "tinggalkan (komentar|ulasan|balasan|halaman|halaman ini|situs|situs ini)", "(ongkos|biaya|tanggal|alamat|estimasi|waktu|opsi|metode) kirim", "(belum|cara|metode|total|opsi|riwayat|batas) bayar", "(cara|riwayat|harga|daftar) beli", "(harga|cara) jual", "jual beli", "hapus centang", "pesan (terkirim|terhapus)", "daftar belanja", "daftar sewa", "riwayat sewa", "riwayat top up"]
 
 [id.do]
 "change {x} to {words} in this text" = ["(ubah|ubahlah|ganti|gantilah) {x} (jadi|menjadi|ke) {words} di teks ini"]
@@ -292,6 +296,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Saya berhenti saat menulis dan teksnya tidak lagi seperti semula. Ctrl+Z mungkin bisa mengembalikannya. Terkadang tombolnya perlu ditekan beberapa kali. Tolong periksa teksnya."
 "Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
 "Which name should I use?" = "Nama apa yang harus saya pakai?"
 "Where should I save it instead?" = "Di mana saya harus menyimpannya?"
@@ -342,6 +347,8 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "Should I type \"{}\" in {}?" = "Saya akan mengetik \"{}\" di {}. Saya lakukan sekarang?"
 "It says: {} Should I press {}?" = "Di situ tertulis: {} Saya akan menekan {}. Saya lakukan sekarang?"
 "Should I press {}?" = "Saya akan menekan {}. Saya lakukan sekarang?"
+"The amount is on the page: look at it first." = "Jumlahnya ada di halaman: lihat dulu."
+"Look at the sums on the card." = "Lihat jumlahnya di kartu."
 "Should I open {}?" = "Saya akan membuka {}. Saya lakukan sekarang?"
 "This is not in your request: {}." = "Ini tidak ada dalam permintaanmu: {}."
 "{}. Should I?" = "{}. Saya lakukan sekarang?"
@@ -679,6 +686,8 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
+"Do something that you did not ask for" = "Melakukan sesuatu yang tidak kamu minta"
+"Mark as unread: {}" = "Tandai belum dibaca: {}"
 "Add \"{}\" to your calendar in {}" = "Tambahkan \"{}\" ke kalendermu di {}"
 "Move the event \"{}\"" = "Pindahkan acara \"{}\""
 "Move the event \"{}\" and tell {}" = "Pindahkan acara \"{}\" dan beri tahu {}"

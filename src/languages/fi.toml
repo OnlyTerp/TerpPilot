@@ -253,6 +253,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Lopetin kirjoittamisen kesken, eikä teksti ole enää ennallaan. Ctrl+Z saattaa palauttaa sen. Joskus näppäimiä pitää painaa useita kertoja. Tarkista teksti."
 "Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
 "Which name should I use?" = "Mitä nimeä käytän?"
 "Where should I save it instead?" = "Minne tallennan sen sen sijaan?"
@@ -303,6 +304,8 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "Should I type \"{}\" in {}?" = "Kirjoittaisin \"{}\", ohjelmana {}. Teenkö sen?"
 "It says: {} Should I press {}?" = "Siinä lukee: {} Painaisin painiketta {}. Teenkö sen?"
 "Should I press {}?" = "Painaisin painiketta {}. Teenkö sen?"
+"The amount is on the page: look at it first." = "Summa on sivulla: katso se ensin."
+"Look at the sums on the card." = "Katso summat kortilta."
 "Should I open {}?" = "Avaisin tämän: {}. Teenkö sen?"
 "This is not in your request: {}." = "Tätä ei ole pyynnössäsi: {}."
 "{}. Should I?" = "{}. Teenkö sen?"
@@ -659,6 +662,10 @@ schedule = ["{n} (tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäk
 not = ["(en|et|ei|emme|ette|eivät) [mä |minä |sä |enää |edes ](muista|muistanut)", "hyvää huomenta", "(vaihda|muuta) tila*", "ei ole tilaa"]
 
 [fi.presses]
+refunds = ["hyvitä", "hyvitä (asiakas|asiakkaalle|asiakasta|tilaus|maksu|rahat)", "palauta (rahat|maksu|rahat asiakkaalle|maksu asiakkaalle)", "tee hyvitys", "tee palautus", "myönnä hyvitys", "anna hyvitys", "suorita hyvitys", "suorita palautus", "hyväksy hyvitys", "vahvista hyvitys", "lähetä hyvitys", "luo hyvityslasku", "käsittele hyvitys", "myönnä palautus", "palauta maksu", "maksa ulos", "lähetä maksu", "suorita maksu", "hyväksy maksu", "tee maksu", "lähetä voitonmaksu", "maksa"]
+pays = ["nosto", "tee pikasiirto", "nosta käteinen", "lopeta panostus", "(tee|käynnistä|lähetä|aloita|pyydä) (takaisinveloitus|maksukiista|reklamaatio|takaisinperintä|takaisinveloitusta|maksun riitautus)", "riitauta maksu", "riitauta veloitus", "kiistä maksu", "kiistä veloitus", "takaisinveloita", "riitauta tapahtuma", "nosta", "nosta rahaa", "nosta rahat", "nosta nyt", "nosta varat", "nosta kaikki", "nosta varoja", "vahvista nosto", "tee nosto", "nosta käteistä", "siirrä rahaa", "siirrä rahat", "siirrä varat", "siirrä varoja", "lähetä rahaa", "lähetä rahat", "tee tilisiirto", "lähetä tilisiirto", "vahvista siirto", "tee siirto", "lähetä pankkisiirto", "tee pankkisiirto", "kotiuta", "kotiuta voitot", "kotiuta varat", "lunasta rahana", "lunasta rahaksi", "muunna rahaksi", "steikkaa", "panosta", "aloita steikkaus", "aloita staking", "lopeta steikkaus", "lopeta staking", "pura steikkaus", "poista steikkaus", "peru steikkaus", "unstake", "stake", "lukitse tokenit", "vapauta tokenit", "vapauta panos", "staketa", "pura panostus", "peru panostus", "vaihda valuutta", "vahvista vaihto", "vahvista swap", "swap", "tee vaihto", "huuda", "tarjoa", "tee tarjous", "jätä tarjous", "vahvista tarjous", "lähetä tarjous", "aseta tarjous", "tee huuto", "anna tarjous", "korota tarjousta", "tilaa", "tilaa nyt", "tee tilaus", "lähetä tilaus", "vahvista tilaus", "viimeistele tilaus", "jätä tilaus", "jatka tilausta", "uudista", "uudista tilaus", "uusi jäsenyys", "(päivitä|korota|laske|alenna|vaihda|paranna) (tilaus|tilausta|paketti|paketin|suunnitelma|pakettia|tilaustasoa)", "siirry suurempaan pakettiin", "siirry pienempään pakettiin", "siirry alempaan pakettiin", "siirry ylempään pakettiin", "vaihda alempaan pakettiin", "vaihda ylempään pakettiin", "vapauta (varat|rahat|talletus|maksu|vakuus|escrow|vakuustalletus|sulkutili|panttivarat|sulkutilin varat)", "anna juomaraha", "jätä juomaraha", "anna tippiä", "lisää juomaraha", "lähetä juomaraha", "anna juomarahaa", "jätä juomarahaa", "anna tippi", "jätä tippi", "jätä tippiä", "lahjoita", "lahjoita nyt", "tee lahjoitus", "tue", "lähetä lahja", "anna lahja", "anna lahjaksi", "osta lahjaksi", "lähetä lahjaksi", "lähetä lahjana", "lunasta", "lunasta (koodi|pisteet|lahjakortti|nyt|kuponki)", "(tee|vaadi) takaisinveto", "aseta panokseen", "nosta panos", "vaihda (suurempaan|pienempään) pakettiin"]
+cancels = ["(peruuta|peru|irtisano|lopeta|päätä) (tilaus|jäsenyys|sopimus)", "(mitätöi|peruuta|hyvitä|peru) lasku", "(sulje|poista|lopeta) (tili|tilini|käyttäjätili)", "peru käyttöoikeus", "poista käyttöoikeus", "peruuta käyttöoikeus", "poista pääsy", "peruuta pääsy", "kumoa käyttöoikeus", "kumoa oikeudet", "estä pääsy", "peru pääsy", "mitätöi", "peruuta oikeudet", "poista oikeudet", "kumoa pääsy", "peru oikeudet", "(nollaa|palauta|tyhjennä|poista) [kaikki ](tiedot|data)", "nollaa kaikki"]
+signs = ["(hyväksy|ota vastaan) (tarjous|sopimus|ehdotus)", "allekirjoita", "allekirjoita (sopimus|tapahtuma|transaktio|siirto)", "(hyväksy|vahvista|valtuuta) (tapahtuma|maksu|siirto|transaktio|maksutapahtuma)"]
 backs = ["peruuta", "peru", "kumoa", "takaisin", "säilytä", "pidä"]
 pushes = ["painaisin", "painan", "painanko", "klikkaan", "painiketta"]
 on = ["ok", "(jatka|seuraava|eteenpäin)", "(valmis|käytä|ota käyttöön|aloita|käynnistä|tallenna|ymmärrän|selvä|olen varma)"]         # buttons that only go on, or say yes without saying to what
@@ -684,6 +691,8 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Do something that you did not ask for" = "Tehdä jotain, mitä et pyytänyt"
+"Mark as unread: {}" = "Merkitse lukemattomaksi: {}"
 "Add \"{}\" to your calendar in {}" = "Lisäisin tämän: \"{}\", kalenteriisi ohjelmassa {}"
 "Move the event \"{}\"" = "Siirtäisin tapahtuman \"{}\""
 "Move the event \"{}\" and tell {}" = "Siirtäisin tapahtuman \"{}\" ja ilmoittaisin siitä, saajana {}"

@@ -70,10 +70,14 @@ schedule = ["{n} (ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|e
 not = ["(ince|düşünce|boyunca)"]
 
 [tr.presses]
+refunds = ["iade et", "para iadesi yap", "parayı iade et", "müşteriye iade et", "müşteriye para iadesi yap", "ücreti iade et", "iadeyi onayla", "iade yap", "iade gönder", "iadeyi gönder", "iade başlat", "iadeyi başlat", "geri öde", "iade işle", "iadeyi işle", "para iade et", "müşteriye geri öde", "tutarı iade et", "iade düzenle", "iade oluştur", "müşteriye iade yap", "müşteri iadesi yap", "müşteriyi iade et", "iade işlemi yap", "ödeme gönder", "ödemeyi gönder", "ödeme yap", "ödemeyi serbest bırak", "ödemeyi yap", "hak edişi öde"]
+pays = ["emanetteki tutarı serbest bırak", "(ters ibraz|harcama itirazı|chargeback|ödeme itirazı) (başlat|talep et|gönder|aç|bildir|yap|oluştur|başvurusu yap|talebi oluştur)", "ödemeye itiraz et", "harcamaya itiraz et", "işleme itiraz et", "ters ibraz et", "ücrete itiraz et", "para çek", "çek", "çekim yap", "hemen çek", "tümünü çek", "para çekmeyi onayla", "çekimi onayla", "bakiyeyi çek", "nakit çek", "parayı çek", "para transferi yap", "para gönder", "transfer et", "transfer yap", "havale yap", "havale et", "eft yap", "havale gönder", "transferi onayla", "havaleyi onayla", "para aktar", "para transfer et", "banka havalesi yap", "transferi gönder", "havale/eft yap", "para havale et", "banka transferi yap", "nakde çevir", "nakde dönüştür", "bozdur", "paraya çevir", "nakite çevir", "nakit al", "stake et", "stake yap", "unstake et", "stake'i kaldır", "staking başlat", "staking durdur", "staking'i durdur", "stake'ten çık", "token kilitle", "token kilidini aç", "stake'i boz", "stake'i geri çek", "stake", "unstake", "stake'i çöz", "stake'ten çıkar", "stake et ve kazan", "stake çöz", "stake kaldır", "stake iptal et", "stake'i iptal et", "takas et", "takas yap", "takası onayla", "değiştir ve onayla", "swap yap", "swap'ı onayla", "swap onayla", "değişimi onayla", "swap", "takasla", "hemen takas et", "takas onayla", "teklif ver", "teklif yap", "teklifi gönder", "teklifi onayla", "hemen teklif ver", "pey sür", "teklif sun", "sipariş ver", "siparişi ver", "siparişi onayla", "siparişi tamamla", "siparişi gönder", "hemen sipariş ver", "yenile ve öde", "aboneliği yenile", "üyeliği yenile", "hemen yenile", "süreyi uzat", "aboneliği uzat", "abonelik yenile", "şimdi yenile", "(planı|paketi|aboneliği|plan) (yükselt|düşür|değiştir|küçült)", "yükselt", "hemen yükselt", "alt plana geç", "üst plana geç", "düşük plana geç", "(fonları|parayı|emaneti|ödemeyi|depozitoyu|teminatı|bakiyeyi|emanet parayı|tutarı|emanet tutarını|emanet hesabını|blokeyi|emaneti|escrow'u) (serbest bırak|çöz|kaldır)", "bahşiş ver", "bahşiş gönder", "bahşiş bırak", "bahşiş ekle", "bağış yap", "bağışla", "hemen bağış yap", "bağış gönder", "bağışta bulun", "destek ol", "hediye gönder", "hediye et", "hediye ver", "hediye olarak gönder", "hediye olarak al", "hediye olarak satın al", "kullan ve öde", "ödülü al", "bozdur ve al", "çeki kullan", "kodu bozdur", "puanları bozdur", "puan harca"]
+cancels = ["hesabı sonlandır", "(aboneliği|üyeliği|sözleşmeyi|planı|abonelik) (iptal et|sonlandır|feshet|bitir)", "(faturayı|fatura) (iptal et|geçersiz kıl|geçersiz say|hükümsüz kıl)", "(hesabı|hesabımı|hesap) (kapat|sil)", "(erişimi|izni|yetkiyi|izinleri|erişim) (iptal et|kaldır|geri al|sonlandır)", "yetkiyi iptal et", "geri çek", "iptal et ve geri al", "[tüm ](verileri|veriyi|verilerimi) (sıfırla|sil|temizle)", "her şeyi sıfırla"]
+signs = ["(teklifi|sözleşmeyi|öneriyi|teklif) (kabul et|onayla)", "(sözleşmeyi|anlaşmayı|işlemi|sözleşme|işlem) (imzala)", "imzala", "(işlemi|ödemeyi|transferi|işlem) (onayla|yetkilendir)"]
 backs = ["iptal", "iptal et", "vazgeç", "geri", "geri dön", "sakla"]
 pushes = ["düğmesine", "düğme", "basacağım", "basayım", "tıkla"]
 on = ["(devam|devam et|sonraki|ileri|tamam)", "(bitti|bitir|son|uygula|başla|başlat|kaydet|anladım|eminim)"]         # buttons that only go on, or say yes without saying to what
-spares = ["(engeli|engelini|engellemeyi) kaldır", "(reklamları|çerezleri|üçüncü taraf çerezlerini|açılır pencereleri|izleyicileri) engelle", "(sayfadan|bu sayfadan|siteden) ayrıl", "tam ekrandan çık", "(sabitlemeyi|sabitlemesini) kaldır", "(yıldızı|filtreyi|filtreleri|vurguyu|seçimi|işareti|altını çizmeyi|biçimlendirmeyi) kaldır", "sessize almayı kaldır", "gönderilmiş öğeler", "silinmiş öğeler", "ödeme yöntemleri", "sipariş geçmişi", "yorum yaz", "alışveriş listesi"]
+spares = ["=transfer geçmişi", "(engeli|engelini|engellemeyi) kaldır", "(reklamları|çerezleri|üçüncü taraf çerezlerini|açılır pencereleri|izleyicileri) engelle", "(sayfadan|bu sayfadan|siteden) ayrıl", "tam ekrandan çık", "(sabitlemeyi|sabitlemesini) kaldır", "(yıldızı|filtreyi|filtreleri|vurguyu|seçimi|işareti|altını çizmeyi|biçimlendirmeyi) kaldır", "sessize almayı kaldır", "gönderilmiş öğeler", "silinmiş öğeler", "ödeme yöntemleri", "sipariş geçmişi", "yorum yaz", "alışveriş listesi"]
 # "iptal", "terk" and "bloke" without their "et": effects.py cuts a sentence there, because it is the French "and"
 nouns = ["grup", "grubu", "gruptan", "grubundan", "sunucu", "sunucuyu", "sunucudan", "sunucusundan", "kanal", "kanalı", "kanaldan", "kanalından", "sohbet", "sohbeti", "sohbetten", "topluluk", "topluluğu", "topluluktan", "toplantı", "toplantıyı", "toplantıdan", "arama", "aramadan", "görüşme", "görüşmeden", "oda", "odadan", "ekip", "ekipten", "takım", "takımdan", "kuruluş", "kuruluştan", "çalışma alanı", "çalışma alanından", "sınıf", "sınıftan", "kulüp", "kulüpten", "liste", "listeyi", "listeden", "listesinden", "etkinlik", "etkinlikten", "aile", "kullanıcı", "kullanıcıyı", "hesap", "hesabı", "kişi", "kişiyi", "kişileri", "gönderen", "göndereni", "numara", "numarayı", "bülten", "bülteni", "bültenden", "bültenin", "e-posta", "e-postalar", "mail", "maili", "mailleri", "arkadaş", "arkadaşı", "herkes", "herkesi", "tümünü", "hepsini"]
 lets = ["izin ver", "her zaman izin ver", "onayla", "onaylıyorum", "kabul et", "kabul ediyorum", "her zaman", "evet", "güven", "etkinleştir", "devre dışı bırak", "aç ve devam et", "kilidi aç", "giriş yap", "oturum aç", "kaydol", "üye ol", "ile devam et", "bağlan"]
@@ -338,6 +342,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Yazarken durdum ve metin artık eskisi gibi değil. Ctrl+Z metni eski hâline getirebilir. Bazen birkaç kez basmak gerekebilir. Lütfen metni kontrol et."
 "Should I save it under another name?" = "Başka bir adla kaydedeyim mi?"
 "Which name should I use?" = "Hangi adı kullanayım?"
 "Where should I save it instead?" = "Bunun yerine nereye kaydedeyim?"
@@ -388,6 +393,8 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "Should I type \"{}\" in {}?" = "\"{}\" metnini {} içine yazacağım. Yapayım mı?"
 "It says: {} Should I press {}?" = "Şöyle yazıyor: {} Basacağım düğme: {}. Yapayım mı?"
 "Should I press {}?" = "{} düğmesine basacağım. Yapayım mı?"
+"The amount is on the page: look at it first." = "Tutar sayfada: önce ona bak."
+"Look at the sums on the card." = "Karttaki tutarlara bak."
 "Should I open {}?" = "Şunu açacağım: {}. Yapayım mı?"
 "This is not in your request: {}." = "Bu, istediklerin arasında yok: {}."
 "{}. Should I?" = "{}. Yapayım mı?"
@@ -725,6 +732,8 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
+"Do something that you did not ask for" = "İstemediğin bir şeyi yapmak"
+"Mark as unread: {}" = "Okunmadı olarak işaretle: {}"
 "Add \"{}\" to your calendar in {}" = "Takvimine eklemek: \"{}\", uygulama: {}"
 "Move the event \"{}\"" = "\"{}\" etkinliğinin saatini değiştirmek"
 "Move the event \"{}\" and tell {}" = "\"{}\" etkinliğinin saatini değiştirmek ve haber vermek, alıcı: {}"

@@ -7,7 +7,7 @@ The stand-in (lab/office_stand.py) answers like Excel and Word do, through the s
 what office.py asks for, as Microsoft documents it.
 """
 from here import LAB, ROOT, SCRATCH
-import json, os, subprocess, sys, time, types
+import json, os, re, subprocess, sys, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import office, native, pc, undo, reflex
@@ -69,15 +69,11 @@ class Desk:
 
 
 def window(kind, title="", wait=40, pid=None):
-    end, u = time.time() + wait, native.u
-    while time.time() < end:
-        hit = []
-        def one(h, _):
-            t = native.c.create_unicode_buffer(300); u.GetWindowTextW(native.w.HWND(h), t, 300)
-            if native.kind(h) == kind and title in t.value and u.IsWindowVisible(native.w.HWND(h)): hit.append(h)
-            return True
-        u.EnumWindows(native.PROC(one), 0)
-        if hit: return hit[0]
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        for h, owner, text in native.titles():
+            if (pid is None or owner == pid) and title in text and native.kind(h) == kind:
+                return h
         time.sleep(.1)
     raise RuntimeError(f"no {kind} window came up")
 
@@ -299,11 +295,66 @@ def text(d):
     check("deleting words is asked", lambda: refuses(lambda: d.doc(yes=False, change="Call the van", to="")) is True and d.host.asked[0] == ("Delete these words", "Call the van"))
     check('"make this a heading": the paragraph with the cursor', lambda: d.say("make this a heading") == dict(do="doc", look={"as": "heading 1"}, quiet=True) and d.styles()[3] == "Heading 1" or d.styles(), 400)
     check('"make this bold" with nothing marked is for the model', lambda: d.o.quick("make this bold", d.window) is None)
+    if d.app(lambda a: hasattr(a, "stretches")):          # the stand-in has no pieces of a paragraph
+        sizes = lambda: d.app(lambda a: [x.CharHeight for x in a.stretches(a.doc.getText())]); had = sizes()
+        check("bigger without a number is one step, each stretch from its own size", lambda: d.doc(look=dict(size="bigger"), on="all") and len(had) > 0 and sizes() == [office.stepped(x, "bigger") for x in had] and sizes() != had)
+        check("smaller goes back again", lambda: d.doc(look=dict(size="smaller"), on="all") and sizes() == had)
     check("bold on certain words, and the next paragraph is not bold", lambda: d.doc(look=dict(bold=True), on="Call the van") and d.bold() is True and d.doc(add="Pay the van.") and d.bold() is False)
     check("he types something: undo refuses instead of taking his words", lambda: d.typed(" MINE") or refuses(d.undo, says="cannot take that back"))
     check("text goes to the start and the end", lambda: d.doc(add="A note\nand another", at="start") and d.doc(add="The end", at="end") and [d.app(lambda a: a.text())[i] for i in (0, 1, -1)] == ["A note", "and another", "The end"] or d.app(lambda a: a.text()))
     long = "\n".join(f"Paragraph {i} " + "word " * 60 for i in range(100))
     check("a long text is told in parts", lambda: d.doc(add=long, at="end") and "of 6" in d.around() and len(d.around()) < 9000 and "Paragraph 20 " in d.doc(read=2) or d.around()[:300], 3000)
+
+
+def points_(d):
+    """A new point is a paragraph of its own in the list, and not a second line in the point before it."""
+    past = d.host.terppilot
+    d.app(lambda a: setattr(a.doc.Range(0, a.doc.Content.End - 1), "Text", "") if a.app == "Word" else a.change(a.everything(), "")); d.app(lambda a: a.style(a.whole(a.spread()[0]), "text"))
+    for t, s in (("Offer", "heading 1"), ("Dear Mrs. Novak,", "text"), ("Cut the hedge", "bullet"), ("Mow the lawn", "bullet"), ("Plant six roses", "bullet"), ("Kind regards", "text")): d.doc(add=t, at="end", **{"as": s})
+    def now(a): return [(a.words(a.whole(x)).strip("\r\x07"), (a.point(x) or (None,))[0], (a.point(x) or (0, 0, ""))[2]) for x in (a.spread()[i] for i in range(len(a.spread())))]
+    words = lambda: [x[0] for x in d.app(now)]; lists = lambda: [x[1] for x in d.app(now)]
+    first = ["Offer", "Dear Mrs. Novak,", "Cut the hedge", "Mow the lawn", "Plant six roses", "Kind regards"]
+    check("  the practice text", lambda: words() == first and len(set(lists()[2:5])) == 1 and lists()[2] and not lists()[5] or d.app(now))
+    past.goal = "add a point to the end of the list: trim the trees"; new = [*first[:5], "Trim the trees", first[5]]
+    own = lambda: words() == new and lists()[5] == lists()[4] and not lists()[6] or d.app(now)
+    check("the last point changed to itself, a line break and new words: a point of its own", lambda: d.doc(change="Plant six roses", to="Plant six roses\nTrim the trees") and own())
+    check("  and one undo takes it back", lambda: d.undo() and words() == first or d.app(now))
+    check("behind the last point: the next one, with its mark", lambda: d.doc(add="Trim the trees", after="Plant six roses") == "Added it as the next point of the list." and own()); d.undo()
+    check("a dash in the new words is no second mark", lambda: d.doc(add="- Trim the trees", after="Plant six roses") and own()); d.undo()
+    check("behind another point, but he said the end: it goes to the end", lambda: d.doc(add="Trim the trees", after="Cut the hedge") and own()); d.undo()
+    check("at the end of the text, but he said the list: it goes to the end of the list", lambda: d.doc(add="Trim the trees", at="end", **{"as": "bullet"}) and own()); d.undo()
+    check("the last point made longer is no new point", lambda: refuses(lambda: d.doc(change="Plant six roses", to="Plant six roses, trim the trees"), says="only make the point longer") is True and words() == first or d.app(now))
+    for goal, step, ends in (("add a title to the list", dict(change="Cut the hedge", to="Our work\nCut the hedge"), ["Our work", "Cut the hedge"]), ("add prices to the list", dict(change="Plant six roses", to="Plant six roses, 90 euros"), ["Plant six roses, 90 euros"]),
+                              ("add a thank you under the list", dict(add="Thank you", after="Plant six roses"), ["Plant six roses", "Thank you"]), ("add a due date to the task mow the lawn", dict(change="Mow the lawn", to="Mow the lawn by May"), ["Mow the lawn by May"])):
+        past.goal = goal; check(f"{goal!r}: is done", lambda: d.doc(**step) and all(x in words() for x in ends) or (d.o.last, d.app(now)))
+        if "under" in goal: check("  and it is no point of the list", lambda: not d.app(now)[5][1] and words()[5] == "Thank you" or d.app(now))
+        if "title" in goal: check("  and the title is no point of the list", lambda: not d.app(now)[2][1] and bool(lists()[3]) or d.app(now))
+        d.undo()
+    past.goal = "add a point under cut the hedge"
+    check("behind the first point, when he said so", lambda: d.doc(add="Sweep", after="Cut the hedge") and words()[2:5] == ["Cut the hedge", "Sweep", "Mow the lawn"] and len(set(lists()[2:6])) == 1 or d.app(now)); d.undo()
+    past.goal = "write that we come on Monday, after the list"
+    check("behind a paragraph that is in no list: a paragraph", lambda: "in no list" in d.doc(add="We come on Monday.", after="Dear Mrs. Novak,") and words()[2] == "We come on Monday." and not lists()[2] or d.app(now)); d.undo()
+    for t in ("Call", "Pay"): d.doc(add=t, at="end", **{"as": "number"})
+    past.goal = "add a point to the end of the list"
+    check("two lists: it is not guessed, and both ends are named", lambda: refuses(lambda: d.doc(add="Trim", at="start"), says="The lists end with") is True and refuses(lambda: d.doc(add="Trim", after="Kind regards"), says='"Plant six roses"; "Pay"'))
+    check("a numbered list goes on with its next number", lambda: d.doc(add="Sign", after="Pay") and d.app(now)[-1][0] == "Sign" and re.sub(r"\W", "", d.app(now)[-1][2]) == "3" or d.app(now)); d.undo()
+    def second_line(a, r, lines, deep=None): w = a.whole(r); w = a.doc.Range(w.Start, w.End - 1) if a.app == "Word" else w; w.InsertAfter("\v" + lines[0]) if a.app == "Word" else w.getText().insertString(w.getEnd(), "\n" + lines[0], False); return [r]
+    kind = d.app(lambda a: type(a)); real = kind.follow; kind.follow = second_line; had = words()
+    check("words that landed as a second line in the last point are no new point", lambda: refuses(lambda: d.doc(add="Trim the trees", after="Plant six roses"), says="paragraph of its own"))
+    kind.follow = real; check("  and they are taken out again", lambda: words() == had or d.app(now))
+    style = kind.style; kind.style = lambda *a: None
+    check("a heading that is none is not called done", lambda: refuses(lambda: d.doc(look={"as": "heading 2"}, on="Kind regards"), says="did not become") is True and refuses(lambda: d.doc(add="Terms", at="end", **{"as": "heading 1"}), says="did not become")); kind.style = style
+    past.goal = ""
+
+
+def new_rows(d):
+    """A new row belongs right under the table."""
+    d.cells(sheet="Rows"); d.cells(at="A1", put=[["Name", "Count"], ["Rake", 3], ["Hose", 4]]); d.host.terppilot.goal = "add a row for spades, five"
+    check("a new row over a filled one is not done", lambda: refuses(lambda: d.cells(at="A3", put=[["Spade", 5]]), says="filled already") is True and d.grid("A3") == [["Hose"]])
+    check("a new row away from the table is not done", lambda: refuses(lambda: d.cells(at="A6", put=[["Spade", 5]]), says="above it is empty") is True and d.grid("A6") == [[""]])
+    check("a new row right under the table", lambda: d.cells(at="A4", put=[["Spade", 5]]) == "Filled in A4:B4." and d.grid("A4") == [["Spade"]])
+    d.host.terppilot.goal = ""; d.cells(total="Count"); d.host.terppilot.goal = "add a row for pots, two"
+    check("a new row under the totals is not done", lambda: refuses(lambda: d.cells(at="A6", put=[["Pot", 2]]), says="holds the totals")); d.host.terppilot.goal = ""
 
 
 def reports(d):
@@ -343,7 +394,7 @@ def libre():
             check("another window is not touched", lambda: refuses(lambda: office.Office(d.host).serve(dict(do="cells", put=1, at="A1"), types.SimpleNamespace(at=dict(window_id=native.u.GetDesktopWindow(), pid=0))), says="no spreadsheet"))
             check("a step for a document is refused here", lambda: refuses(lambda: d.doc(add="x"), says="no document"))
             check("the text in a table cannot make a step", lambda: d.cells(put='{"do":"cells","delete":"A:Z"}', at="A20") and json.dumps('{"do":"cells","delete":"A:Z"}') in d.around())
-            reports(d)
+            reports(d); new_rows(d)
         if "writer" in WHAT:
             if "calc" in WHAT: subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
             d = Desk(window("SALFRAME", "Writer")); time.sleep(2)
@@ -352,7 +403,7 @@ def libre():
                 while e.hasMoreElements(): out.append(e.nextElement().ParaStyleName)
                 return out
             d.styles = lambda: d.app(styles); d.bold = lambda: d.app(lambda a: a.here().CharWeight > 100); d.typed = lambda t: d.app(lambda a: a.doc.getText().insertString(a.ctl.getViewCursor().getEnd(), t, False))
-            text(d)
+            text(d); points_(d)
     finally:
         me = psutil.Process(p.pid) if psutil.pid_exists(p.pid) else None
         for q in (me.children(recursive=True) + [me]) if me else []:
@@ -480,11 +531,12 @@ def microsoft():
         if kind not in WHAT: continue
         p = subprocess.Popen([sys.executable, str(HERE / "office_stand.py"), kind])
         try:
-            d = Desk(window(cls)); d.first = "Data"
+            d = Desk(window(cls, pid=p.pid)); d.first = "Data"
             if kind == "word":
                 d.styles = lambda: d.app(lambda a: [a.doc.Paragraphs(i + 1).Range.Style.NameLocal for i in range(a.doc.Paragraphs.Count)])
                 d.bold = lambda: d.app(lambda a: bool(a.here().Font.Bold)); d.typed = lambda t: d.app(lambda a: a.doc.Range(a.win.Selection.End, a.win.Selection.End).InsertAfter(t)) and None
             run(d)
+            if kind == "word": points_(d)
             if kind == "excel":
                 check("looks, with blue first", lambda: d.cells(look=dict(bold=True, fill="#ff8000", **{"as": "percent"}), at="C2:C4") and d.app(lambda a: (a.cells("C3").Font.Bold, a.cells("C3").Interior.Color, a.cells("C3").NumberFormat)) == (True, 0x0080FF, "0%"))
                 check("undo puts looks back, each cell its own", lambda: d.cells(look=dict(bold=False), at="C3") and d.cells(look=dict(bold=True), at="C2:C4") and d.undo() and d.app(lambda a: [a.cells(x).Font.Bold for x in ("C2", "C3", "C4")]) == [True, False, True] or d.app(lambda a: [a.cells(x).Font.Bold for x in ("C2", "C3", "C4")]))

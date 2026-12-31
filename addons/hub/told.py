@@ -43,6 +43,17 @@ def names(xs, most=3):
     return ", ".join(xs[:most]) + (f" and {len(xs) - most} more" if len(xs) > most else "")
 
 
+class Checks(str):
+    """The log and names are for him. Only the structured check states decide whether it passed."""
+
+
+def checked(text, found, note=""):
+    good, bad, going = found
+    answer = Checks(text)
+    answer.verdict = "checks", "failed" if bad else "unknown" if note or going or not good else "good", 0
+    return answer
+
+
 def state_of(good, bad, going):
     if bad:
         return f"{some(len(bad), 'check')} failed: {names(bad)}" + (f". {len(going)} still running" if going else "")

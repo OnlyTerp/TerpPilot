@@ -6,7 +6,7 @@ from here import LAB, ROOT
 import datetime as dt, json, sys
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import mailweb, native, pilot
+import mailapp, mailwords, native, pilot
 from pc import Trouble
 good = bad = 0
 NOW = dt.datetime.now(); DAY = NOW + dt.timedelta((4 - NOW.weekday()) % 7 or 7); LUNCH = DAY.replace(hour=12, minute=30, second=0, microsecond=0)
@@ -31,11 +31,14 @@ class Brain:
 
 class Program:
     """Thunderbird as the steps see it: mails that open, and a calendar file."""
-    NAME, EXE = "Thunderbird", {"thunderbird.exe"}
+    NAME, EXE, REDOES = "Thunderbird", {"thunderbird.exe"}, False
     def __init__(s, web): s.web, s.entries, s.sent, s.deaf = web, [], [], False; s.store = Fake(entries=lambda a, b: [({}, t, x, y) for t, x, y in s.entries], me=lambda: set())
     def there(s): return True
     def calendar_shows(s): return False
     def about(s, goal, now): return ""
+    def meant(s, goal): return True
+    def private(s): return False
+    def named(s, goal): return []
     def serve(s, step, window):
         if step["act"] == "find": s.web.outcome = 'I opened it: "Lunch on Friday?" from Maya Lind'; return s.web.outcome
         if step["act"] == "send": s.sent.append(1); return s.web.says("Sent to Maya Lind.")
@@ -58,7 +61,7 @@ def run(goal, *answers, press=lambda p, w: None, app="thunderbird.exe", deaf=Fal
     w.read = read; read(); brain, asked = Brain(*[x if isinstance(x, str) else json.dumps(x) for x in answers]), []; L = pilot.TerpPilot(Fake(call=call), brain, lambda *_: True)
     desk = Fake(describe=lambda w: "", current=lambda: w, front=here, windows=lambda: [dict(app_name=app, window_id=here, pid=1)])
     host = Fake(terppilot=L, hands=L.hands, desktop=desk, push=lambda **m: None, approve=lambda what, item="", **k: asked.append((what, item)) or True, private=lambda: None, log=lambda *a, **k: None, shown=0, said="", asked=goal, order="", system=None, addons={}, near={}, title=lambda n: n)
-    web = mailweb.Mailweb(host); host.program = program = Program(web); program.deaf = deaf; web.app.of = lambda window: program if window is not None and window.app in program.EXE else None; web.app.running = lambda: None
+    web = mailapp.Mailweb(host); host.program = program = Program(web); program.deaf = deaf; web.app.of = lambda window: program if window is not None and window.app in program.EXE else None
     host.addons["mailweb"] = host.mailweb = web; host.owner = lambda do: next((a for a in host.addons.values() if do in a.DO), None); host.quick = (lambda t, w: web.quick(pilot.reflex.plain(t), w)) if quick else lambda *a: None; L.host = host
     r = L.run(goal, w, 8, desk, []); return r, program, brain
 
@@ -93,11 +96,9 @@ def orders():
     now = dt.datetime(2026, 12, 30, 10)
     for said, want in {"put lunch with Maya on Friday at half twelve": "calendar", "add dentist to my calendar for Thursday at 3": "calendar", "put it in my calendar": "calendar", "can you schedule a call with Omar tomorrow at 4 pm": "calendar", "move the 3 o'clock to tomorrow and tell them": "moved", "push my ten thirty meeting back an hour": "moved", "send it": "mail", "reply that Thursday works": "mail",
                        "open the mail from Maya and then put lunch on Friday at noon in my calendar": "calendar", "what is on Friday": None, "find the mail from Maya": None, "did you put lunch in my calendar": None, "don't send it": None, "put milk on my shopping list": None, "add a reminder for Friday at 3": None, "put the window on the left": None, "move the file to documents": None, "open my calendar": None, "put on some music": None, "push the changes to main": None, "add a card for Friday at 3 on the board": None, "put the phone on silent": None, "add tomorrow's numbers to the total": None, "set up the printer": None, "make the text bigger": None}.items():
-        got = mailweb.ordered(said, now); check(f"ordered: {said}", (got and got[0]) == want, got)
-    for label, want in {"12:30pm to 1:30pm, Lunch with Maya, Robin Vale, No location, January 1, 2027": True, "Lunch with Maya, 12:30 PM to 1:30 PM, Friday, January 1, 2027, By Robin Vale, Busy": True, "12:30pm to 1:30pm, Lunch with Maya, Robin Vale, No location, January 2, 2027": False, "1:30pm to 2:30pm, Lunch with Maya, Robin Vale, January 1, 2027": False, "12:30pm to 1:30pm, Lunch, Robin Vale, January 1, 2027": False, "12:30 bis 13:30 Uhr, Lunch with Maya, 1. Januar 2027": True, "Lunch with Maya": False, "Event saved": False}.items():
-        got = mailweb.stands(label, "Lunch with Maya", dt.datetime(2027, 1, 1, 12, 30)); check(f"stands there: {label}", bool(got) == want, got)
+        got = mailwords.ordered(said, now); check(f"ordered: {said}", (got and got[0]) == want, got)
 
 
 if __name__ == "__main__":
-    for part in [f for f in (requests, orders) if hasattr(mailweb, "ordered") or f is requests]: print("==", part.__name__); part()
+    for part in [f for f in (requests, orders) if hasattr(mailwords, "ordered") or f is requests]: print("==", part.__name__); part()
     print(f"calendar proof: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))

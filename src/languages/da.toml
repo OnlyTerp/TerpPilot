@@ -78,6 +78,10 @@ more = { "en" = 1, "én" = 1, "ét" = 1, "enogtyve" = 21, "toogtyve" = 22, "treo
 
 # Words on buttons that end something, see README.md.
 [da.presses]
+refunds = ["refunder", "refunder (kunde|kunden|ordre|betaling|nu|beløb)", "refundér", "tilbagebetal", "tilbagebetal kunde", "giv pengene tilbage", "returner penge", "udsted refusion", "udsted refundering", "udfør refusion", "godkend refusion", "send refusion", "foretag refusion", "udsted tilbagebetaling", "foretag tilbagebetaling", "opret kreditnota", "tilbagebetal kunden", "gennemfør refusion", "behandl refusion", "udbetal", "send udbetaling", "godkend udbetaling", "foretag udbetaling", "udfør udbetaling", "udbetal nu", "tilbagebetal til [kunde|kunden]"]
+pays = ["(indsend|anmod om|start|opret) (chargeback|tilbageførsel|indsigelse)", "gør indsigelse", "bestrid betaling", "bestrid opkrævning", "tilbagefør", "tilbagefør betaling", "bestrid transaktion", "hæv", "hæv penge", "hæv nu", "hæv alt", "bekræft hævning", "udbetal penge", "hæv midler", "træk penge ud", "hæv kontanter", "overfør", "overfør penge", "overfør nu", "overfør midler", "send penge", "send overførsel", "bekræft overførsel", "send bankoverførsel", "gennemfør overførsel", "lav bankoverførsel", "indløs", "indløs nu", "cash out", "få udbetalt", "stake", "stake nu", "unstake", "start staking", "stop staking", "fjern stake", "afslut staking", "indsæt stake", "ophæv stake", "ophæv staking", "lås tokens", "lås tokens op", "bekræft bytte", "bekræft swap", "ombyt", "veksl", "veksl nu", "swap", "bekræft ombytning", "bekræft veksling", "byd", "byd nu", "afgiv bud", "giv bud", "placer bud", "bekræft bud", "læg bud", "afgiv ordre", "bestil", "bestil nu", "placer ordre", "gennemfør ordre", "afgiv bestilling", "bekræft ordre", "send ordre", "forny", "forny nu", "forny abonnement", "forlæng", "forlæng abonnement", "(opgrader|nedgrader|opgradér|nedgradér) [plan|abonnement|nu|planen]", "skift til lavere abonnement", "skift abonnement", "(frigiv|frigør) (midler|penge|depositum|betaling|deponering|escrow|deponerede midler|depot|midlerne|spærret beløb)", "giv drikkepenge", "send drikkepenge", "tilføj drikkepenge", "læg drikkepenge", "efterlad drikkepenge", "doner", "donér", "doner nu", "giv et bidrag", "støt nu", "giv donation", "donér nu", "støt", "send gave", "giv gave", "giv i gave", "giv som gave", "send en gave", "send som gave", "køb som gave", "forær", "indløs (kode|point|gavekort|kupon)", "(anmeld|indgiv) (chargeback|tilbageførsel)", "hæv beløb", "(indsæt|hæv) stake", "opgrader pakke", "nedgrader pakke", "skift til (mindre|større) pakke", "frigiv (beløb|sikkerhedsstillelse)", "giv tip"]
+cancels = ["(opsig|annuller|afslut|annullér) (abonnement|medlemskab|kontrakt|aftale|abonnementet)", "(annuller|ugyldiggør|krediter|annullér) (faktura|fakturaen)", "(luk|slet|nedlæg) (konto|kontoen|min konto)", "tilbagekald", "tilbagekald adgang", "fjern adgang", "ophæv adgang", "tilbagekald tilladelse", "inddrag adgang", "fratag adgang", "(nulstil|slet|ryd) [alle ]data", "nulstil alt"]
+signs = ["(accepter|acceptér|godkend) (tilbud|tilbuddet|kontrakt|aftale)", "(underskriv|signer|signér|underskriv en) (kontrakt|aftale|transaktion|kontrakten|aftalen)", "underskriv", "(godkend|autoriser|bekræft) (transaktion|betaling|overførsel|transaktionen|betalingen)"]
 backs = ["annuller", "annullere", "afbryd", "fortryd", "tilbage", "behold"]
 pushes = ["trykke", "trykker", "klikke", "klikker"]
 on = ["okay", "(fortsæt|næste|videre|gå videre)", "(færdig|udfør|anvend|start|gem|forstået|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
@@ -280,6 +284,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "leave the call" = ["forlad (opkaldet|mødet|samtalen)"]
 
 [da.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppede midt i skrivningen, og teksten er ikke som før. Ctrl+Z kan måske gendanne den. Nogle gange skal du trykke flere gange. Tjek venligst teksten."
 "Should I save it under another name?" = "Skal jeg gemme det under et andet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruge?"
 "Where should I save it instead?" = "Hvor skal jeg gemme det i stedet?"
@@ -330,6 +335,8 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "Should I type \"{}\" in {}?" = "Jeg er klar til at skrive \"{}\" i {}. Skal jeg gøre det?"
 "It says: {} Should I press {}?" = "Der står: {} Jeg er klar til at trykke på {}. Skal jeg gøre det?"
 "Should I press {}?" = "Jeg er klar til at trykke på {}. Skal jeg gøre det?"
+"The amount is on the page: look at it first." = "Beløbet står på siden: Se på det først."
+"Look at the sums on the card." = "Se på beløbene på kortet."
 "Should I open {}?" = "Jeg er klar til at åbne {}. Skal jeg gøre det?"
 "This is not in your request: {}." = "Det her har du ikke bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gøre det?"
@@ -667,6 +674,8 @@ blank = "tomt felt"
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
+"Do something that you did not ask for" = "Gøre noget, du ikke har bedt om"
+"Mark as unread: {}" = "Markér som ulæst: {}"
 "Add \"{}\" to your calendar in {}" = "Tilføje \"{}\" til din kalender i {}"
 "Move the event \"{}\"" = "Flytte begivenheden \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte begivenheden \"{}\" og give besked til {}"

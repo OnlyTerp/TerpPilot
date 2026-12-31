@@ -235,6 +235,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Jeg stoppet midt i skrivingen, og teksten er ikke som før. Ctrl+Z kan kanskje gjenopprette den. Noen ganger må du trykke flere ganger. Sjekk teksten."
 "Should I save it under another name?" = "Skal jeg lagre det under et annet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruke?"
 "Where should I save it instead?" = "Hvor skal jeg lagre det i stedet?"
@@ -285,6 +286,8 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "Should I type \"{}\" in {}?" = "Jeg vil skrive \"{}\" i {}. Skal jeg gjøre det?"
 "It says: {} Should I press {}?" = "Der står det: {} Jeg vil trykke på {}. Skal jeg gjøre det?"
 "Should I press {}?" = "Jeg vil trykke på {}. Skal jeg gjøre det?"
+"The amount is on the page: look at it first." = "Beløpet står på siden: Se på det først."
+"Look at the sums on the card." = "Se på beløpene på kortet."
 "Should I open {}?" = "Jeg vil åpne {}. Skal jeg gjøre det?"
 "This is not in your request: {}." = "Dette er ikke noe du har bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gjøre det?"
@@ -642,6 +645,10 @@ mine = ["jeg må", "må jeg", "vi må", "må vi", "han må", "må han", "hun må
 never = ["(ikke|aldri) [må ]glem", "(ikke|aldri) (glemme|slett|slette)", "(glem|slett|fjern) (ikke|aldri)", "må du ikke glemme"]
 
 [no.presses]
+refunds = ["refunder", "refunder (kunde|kunden|ordre|betaling|nu|beløp|nå)", "tilbakebetal", "betal tilbake", "gi refusjon", "utsted refusjon", "utfør refusjon", "godkjenn refusjon", "send refusjon", "foreta refusjon", "utsted tilbakebetaling", "opprett kreditnota", "tilbakebetal kunde", "tilbakebetal kunden", "behandle refusjon", "utbetal", "send utbetaling", "godkjenn utbetaling", "foreta utbetaling", "utfør utbetaling", "betal ut", "refusjon"]
+pays = ["(send inn|be om|start|opprett|send) (chargeback|tilbakeføring|innsigelse|tilbakebelastning)", "bestrid betaling", "bestrid belastning", "tilbakefør", "tilbakefør betaling", "bestrid transaksjon", "krev tilbakeføring", "ta ut", "ta ut penger", "ta ut nå", "ta ut alt", "bekreft uttak", "ta ut midler", "gjør uttak", "ta ut kontanter", "overfør", "overfør penger", "overfør nå", "overfør midler", "send penger", "send overføring", "bekreft overføring", "send bankoverføring", "gjennomfør overføring", "utfør bankoverføring", "løs inn", "innløs", "innløs nå", "cash out", "få utbetalt", "løs inn nå", "stake", "stake nå", "unstake", "start staking", "stopp staking", "fjern stake", "avslutt staking", "opphev stake", "opphev staking", "lås tokens", "lås opp tokens", "sats", "bekreft bytte", "bekreft swap", "veksle", "veksle nå", "swap", "bekreft veksling", "by", "by nå", "legg inn bud", "gi bud", "plasser bud", "bekreft bud", "legg inn bestilling", "bestill", "bestill nå", "legg inn ordre", "plasser ordre", "send bestilling", "bekreft bestilling", "send ordre", "legg inn bestillingen", "plasser bestilling", "forny", "forny nå", "forny abonnement", "forleng", "forleng abonnement", "forny abonnementet", "(oppgrader|nedgrader) [plan|abonnement|nå|planen|abonnementet]", "(frigi|frigjør) (midler|penger|depositum|betaling|escrow|deponering|midlene|depot|deponerte midler|sperrede midler)", "gi tips", "gi driks", "legg igjen tips", "send tips", "legg til tips", "gi et tips", "doner", "doner nå", "gi donasjon", "støtt nå", "gi en gave", "gi et bidrag", "støtt", "gi nå", "send gave", "gi gave", "gi i gave", "gi bort", "gi som gave", "send en gave", "send som gave", "kjøp som gave", "løs inn (kode|poeng|gavekort|kupong)", "innløs (kode|poeng|kupong|gavekort)", "registrer tilbakeføring", "uttak", "ta ut (beløp|innskudd)", "fornye", "gi drikkepenger", "legg igjen et tips"]
+cancels = ["(avslutt|si opp|kanseller|avbestill|avbryt) (abonnement|medlemskap|kontrakt|avtale|abonnementet)", "(annuller|ugyldiggjør|krediter|kanseller) (faktura|fakturaen)", "(lukk|slett|avslutt|steng) (konto|kontoen|min konto)", "tilbakekall", "tilbakekall tilgang", "fjern tilgang", "trekk tilbake tilgang", "opphev tilgang", "trekk tilbake", "inndra tilgang", "opphev tillatelse", "(tilbakestill|nullstill|slett|tøm) [alle ]data", "nullstill alt", "tilbakestill alt", "makuler faktura", "oppheve tilgang"]
+signs = ["(godta|aksepter|godkjenn) (tilbud|tilbudet|kontrakt|avtale)", "(signer|undertegn|underskriv) (kontrakt|avtale|transaksjon|kontrakten|avtalen)", "signer", "undertegn", "(godkjenn|autoriser|bekreft) (transaksjon|betaling|overføring|transaksjonen|betalingen)"]
 backs = ["avbryt", "avbryte", "angre", "tilbake", "behold"]
 pushes = ["trykke", "trykker", "klikke", "klikker"]
 on = ["greit", "(fortsett|neste|videre|gå videre)", "(ferdig|fullfør|utfør|bruk|start|lagre|forstått|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
@@ -667,6 +674,8 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Do something that you did not ask for" = "Gjøre noe du ikke har bedt om"
+"Mark as unread: {}" = "Merk som ulest: {}"
 "Add \"{}\" to your calendar in {}" = "Legge til \"{}\" i kalenderen din i {}"
 "Move the event \"{}\"" = "Flytte hendelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte hendelsen \"{}\" og gi beskjed til {}"

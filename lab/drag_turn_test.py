@@ -8,12 +8,17 @@ from physical_input_test import Fake
 from horizon_script import Script
 import physical
 import strokes
+import sums          # noqa: F401  the host has loaded it long before a call. The one here is a stand-in, and loading it in the middle of the correction kept the hand from letting go
 
 
 class DragTurn(unittest.TestCase):
     def test_leave_beta(self):
         first, correction = 'Move Beta and Alpha to the right.', 'No, leave Beta.'
         with patch.object(app.Session, 'work', lambda s: None), patch.object(app.Session, 'watch_orders', lambda s: None):
+            earlier = Call((first, correction), 'local')          # his request came through the same ears before anything is dragged for it: what they need to look at words is ready by then
+            now = time.perf_counter()
+            earlier.s.turn_here(first, now - 1, now)
+            earlier.s.state = 'over'
             call = Call((first, correction), 'local', think=.02, pace=.05)
         s, p = call.s, call.terppilot
         window = s.desktop.current()
@@ -21,7 +26,7 @@ class DragTurn(unittest.TestCase):
         s.host.s, s.host.terppilot = s, p
         hand = strokes.Strokes.__new__(strokes.Strokes)
         hand.host = s.host
-        s.host.owner = lambda op: hand if op == 'drag' else None
+        s.host.owner, s.host.quick = lambda op: hand if op == 'drag' else None, lambda *a: None
         def plan(prompt):
             if cards[2] == target:
                 return [dict(do='done', say='Moved Alpha.')]
@@ -35,15 +40,18 @@ class DragTurn(unittest.TestCase):
         window.read = lambda: reads.append((len(drops), dict(cards)))
         window.describe = lambda: f'Beta and Alpha: {cards}. Target: {target}.'
 
+        def hears():
+            ends[0] = end = time.perf_counter() - EAR          # a timer that Windows wakes late is not the program's time
+            s.turn_here(correction, end - .45, end)
+
         class Board(Fake):
             def send(self, event):
                 super().send(event)
                 if event[4] == 2:
                     self.card = next(n for n, xy in cards.items() if xy == self.at)
                     if not ends:
-                        end = time.perf_counter() + .06
-                        ends.append(end)
-                        threading.Timer(.06 + EAR, s.turn_here, args=(correction, end - .45, end)).start()
+                        ends.append(0)
+                        threading.Timer(.06 + EAR, hears).start()
                 elif event[4] == 4:
                     cards[self.card] = self.at
                     drops.append((self.card, self.at, time.perf_counter() - ends[0]))

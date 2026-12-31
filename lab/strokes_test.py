@@ -144,6 +144,9 @@ def desktop():
         r, ms, _ = run(S, {"do": "drag", "from": "Alpha", "to": "Charlie", "edge": "after"}, g); check("a list put in another order", order() == ["Bravo", "Charlie", "Alpha", "Delta"], f"{order()}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "from": "Delta", "to": "Bravo", "edge": "before"}, g); check("and upwards", order() == ["Delta", "Bravo", "Charlie", "Alpha"], f"{order()}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "select": "brown fox jumps"}, g); check("text marked", js("getSelection().toString()") == "brown fox jumps", f"{js('getSelection().toString()')!r}, {ms} ms | {r}")
+        js("(document.body.insertAdjacentHTML('beforeend','<p id=deep style=\"position:absolute;left:20px;top:4000px\">A lighthouse stands far below everything else.</p>'),getSelection().removeAllRanges(),1)")
+        r, ms, _ = run(S, {"do": "drag", "select": "lighthouse stands far"}, g); check("text marked far below what shows", r is None and js("getSelection().toString()") == "lighthouse stands far", f"{js('getSelection().toString()')!r}, {ms} ms | {r}")
+        js("(deep.remove(),getSelection().removeAllRanges(),scrollTo(0,0),1)"); time.sleep(.4); g.read()
         b = js("(()=>{const r=pad.getBoundingClientRect();return [r.left,r.top,r.width,r.height,devicePixelRatio]})()"); d = g.doc.CurrentBoundingRectangle; R = w.RECT(); c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(g.at["window_id"]), 9, c.byref(R), 16)
         at = lambda x, y: [1000 * (d.left + (b[0] + x) * b[4] - R.left) / (R.right - R.left), 1000 * (d.top + (b[1] + y) * b[4] - R.top) / (R.bottom - R.top)]
         ring = [at(320 + 120 * math.cos(a / 9), 210 + 120 * math.sin(a / 9)) for a in range(58)]
@@ -525,6 +528,30 @@ def hover_checks():
             check("must not press after a takeover", False)
 
 
+def painted():
+    """A name that a program only paints is not double-clicked, for nobody knows what that opens. A scene in Godot's own list is."""
+    from types import SimpleNamespace as Fake
+    from unittest.mock import patch
+    import native, pc, sent, strokes
+    real = [(m, n, getattr(m, n)) for m, n in ((native, "kind"), (sent, "veiled"), (strokes, "picture"))]
+    import injection_test as rig                # puts made-up answers in their place, and the desktop part after this one looks at real windows
+    for m, n, was in real: setattr(m, n, was)
+    for app in ("Godot_v4.8-stable_win64.exe", "example.exe"):
+        for role in ("Text", "Button"):
+            for text in ("main.tscn", "old level.scn", "x.exe", "Installer.msi", "task.py", "tool.lnk", "tscn", "Run x.tscn.exe", "Delete", "Delete x.tscn", "Buy", "project.godot"):
+                row = dict(seen=True, web=True, el=None, role=role, label=text, plain=False, look=0, box=(0, 40, 200, 70), read=1, guess="")
+                window = rig.Native(row, app=app, title="Project", url=""); window.look = window.read
+                planner = rig.TerpPilot(None, None, None); planner.order = planner.goal = planner.spoken = "Open the main scene"; planner.window = window
+                hand, cards = object.__new__(strokes.Strokes), []
+                hand.host, hand.careful = Fake(terppilot=planner, approve=lambda what, *a: cards.append(what) or False), None
+                hand.pen, hand.unchanged = lambda window: Fake(press=lambda *a, **k: window.did.append(text)), lambda *a: lambda: False
+                with patch.object(strokes, "kind", lambda hwnd: "Engine"), patch.object(strokes, "popups", lambda hwnd: []), patch.object(strokes.knobs, "under", lambda hwnd, *p: hwnd):
+                    try: hand.poke(window, "double", 1, {}); why = ""
+                    except pc.Trouble as e: why = str(e)
+                want = 2 if app.startswith("Godot") and text in ("main.tscn", "old level.scn") else 0
+                check(f"{app[:7]}, painted as {role}: {text!r} gets {want} presses", len(window.did) == want, (window.did, cards, why))
+
+
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
     import numpy as np
@@ -877,6 +904,23 @@ def rules():
         finally: strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
         return seen
     check("only a control whose place can be read is dragged quickly: something painted half way could be let go there", (comes_along(True), comes_along(False)) == ([True], [False]), (comes_along(True), comes_along(False)))
+    def marks(*places):
+        """Text to mark whose place the browser tells like this, one answer after the other. Where the drag began, or what he hears."""
+        places, words, pulled = list(places), "brown fox", []
+        class Range:
+            def GetBoundingRectangles(self): return places.pop(0) if len(places) > 1 else places[0]
+            def ScrollIntoView(self, top): pass
+            def GetText(self, most): return words if pulled else ""
+            def FindText(self, *a): return self
+            def Select(self): pass
+        one = Range(); text = N(DocumentRange=one, GetSelection=lambda: N(Length=1, GetElement=lambda n: one)); text.QueryInterface = lambda kind: text
+        s = object.__new__(strokes.Strokes); s.halt, s.background, s.pen = False, lambda w: None, lambda w: N(stroke=lambda points, *a, **k: pulled.append(points[0]))
+        try: return s.select(N(steady=lambda: None, doc=N(GetCurrentPattern=lambda n: text)), words) or pulled
+        except Trouble as e: return str(e)
+    here, moving = (100., 200., 80., 20.), (100., 900., 80., 20.)
+    check("text whose place the browser tells a moment later is marked", marks((), (), (), here) == [(101., 210.)], marks((), (), (), here))
+    check("  and only once the page has stopped moving", marks((), (), moving, here) == [(101., 210.)], marks((), (), moving, here))
+    check("  text that never shows is told, not dragged at", marks(()) == "that text is not on the screen", marks(()))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
     def looks(new, words="a"):
@@ -929,7 +973,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules(), sliders(), longlist(), farhands(), escapes()
+    if "rules" in part: rules(), painted(), sliders(), longlist(), farhands(), escapes()
     if "desktop" in part: desktop()
     if "drawings" in part and os.environ.get("TERPPILOT_BROWSER") == "firefox": print("SKIP the drawings and the clipboard: on a station of its own Firefox shows no window. Chrome does that part")
     elif "drawings" in part and apart(): bad.append("drawings")

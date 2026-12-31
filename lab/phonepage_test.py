@@ -150,6 +150,8 @@ def faults(text, sent):
     question = re.search(r'(?s)<div id="question".*?</div>', text); inside = Page(question[0]) if question else None
     out["below a question there is one button, and it is the no"] = [] if inside and [" ".join(b["says"]).strip() for b in inside.buttons] == ["No, leave it"] and not [t for t, _ in inside.all if t in ("a", "input", "form", "select", "textarea")] else [question and question[0]]
     asks = [x for x in re.split(r"\n(?=\S)", script) if "'/no'" in x]; out["only that button answers, and only with which question it was"] = [] if len(asks) == 1 and asks[0].startswith("$('leave-it').onclick=") and ways.get(("POST", "/no")) == {"of"} else asks
+    recording, _, hearing = piece("$('cancel').onclick=").partition("if(busyStop)")
+    out["Cancel distinguishes a recording from audio already on its way"] = [] if "Nothing was sent." in recording and "busyStop.abort()" in hearing and "Your PC may have received the audio. No command was sent." in hearing and "Nothing was sent." not in hearing else [recording, hearing]
     named = re.search(r"const ends=.*", script); named = set(re.findall(r"(\w+):\[", named[0])) if named else set(); out["each way a request can end has words of its own"] = sorted(ENDS - named)
     code = piece("function fromAddress("); begins = script.find("\ncode=fromAddress()"); out["the code is taken out of the address before anything is sent"] = [] if "history.replaceState(null,'',location.pathname)" in code and script.count("location.hash") == code.count("location.hash") and 0 < begins < script.rfind("listenToPc()") else [code]
     out["the code is written down nowhere"] = [x for x in re.findall(r"\bkeep\([^()]*\)|(?:session|local)Storage[^;}]*", script) if re.search(r"\bcode\b|\bc\b", x)]
@@ -157,6 +159,7 @@ def faults(text, sent):
 
 
 BROKEN = [        # what somebody could do to the page, and the check that has to see it
+    ("Cancel distinguishes a recording from audio already on its way", "Cancelled. Your PC may have received the audio. No command was sent.", "Nothing was sent."),
     ("what the PC sends goes in as text only", "li.textContent=t;li", "li.innerHTML=t;li"), ("the script makes no elements but plain ones, and no attributes but for screen readers", "createElement('li')", "createElement('iframe')"),
     ("no address of anywhere else is in it", "system-ui,-apple-system,sans-serif;font-weight", "x;background:url(//fonts.example/a.png);font-weight"), ("nothing is loaded beside the page itself", '<link rel="icon" href="data:,">', '<link rel="stylesheet" href="look.css">'),
     ("there is one way out to the PC, and all requests take it", "hush();stopping=true", "hush();navigator.sendBeacon('/stop');stopping=true"), ("no style or handler attributes: a strict policy must be enough", '<div id="pane">', '<div id="pane" onclick="place()">'),

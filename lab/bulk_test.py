@@ -169,6 +169,75 @@ def lists(T):
     check("a list that uses its rows again: 25 different ones, in order", T.js("S.done") == list(range(1, 26)), T.js("S.done"))
 
 
+def batch(T):
+    """A single button for all the boxes. The marks themselves never prove the action."""
+    T.open("batch")
+    names = ["Station plan", "July rota", "Taxi bill"]
+    def do(mode, action="Delete"):
+        T.js(f"S.draw('{action}','{mode}')")
+        time.sleep(.2)
+        T.asked.clear()
+        T.run(f"{action} the first three messages", dict(do="each", id=[T.id(x) for x in names], then=[action]))
+    do("")
+    check("the one button gets exactly the three on the card", T.log == [names] and len(T.asked) == 1 and len(T.asked[0][1]) == 3 and T.r["status"] == "done" and "all 3" in T.r["say"], (T.log, T.asked, T.r))
+    for mode in ("early", "revealed"):
+        do(mode, "Archive")
+        check(f"{mode}: Archive once, for exactly the three named on one card", T.log == [names] and len(T.asked) == 1 and "Archive" in T.asked[0][0] and "3" in T.asked[0][0] and T.asked[0][1] == [f"{i}. {x}" for i, x in enumerate(names, 1)] and T.r["status"] == "done", (T.asked, T.log, T.r))
+    T.js("S.draw('Archive','early')")
+    time.sleep(.2)
+    T.asked.clear()
+    T.run("Archive the first three", dict(do="each", id=T.id(names[0]), most=3, then=[T.id("Archive")]))
+    check("one example box, a count and a button number", T.log == [names] and T.r["status"] == "done" and len(T.asked) == 1 and "Archive" in T.asked[0][0], (T.log, T.asked, T.r))
+    T.js("S.draw('Archive','early')"); time.sleep(.2); T.asked.clear()
+    T.run("Archive the first ten", dict(do="each", id=T.id(names[0]), most=10, then=["Archive"]))
+    check("fewer on the page than he said: one by one, as far as they go, and no refusal", sorted(sum(T.log, [])) == sorted([*names, "Keep this one"]) and all(len(x) == 1 for x in T.log) and T.r["status"] == "done", (T.log, T.asked, T.r))
+    do("empty", "Archive")
+    check("the last three rows and the button vanish from the list", T.log == [names] and T.r["status"] == "done" and "all 3" in T.r["say"], (T.log, T.r))
+    for mode in ("denied", "cleared"):
+        do(mode, "Flag")
+        check(f"{mode}: neither Not flagged nor clearing the marks proves Flag", T.log == [names] and T.r["status"] == "unproven" and not T.r.get("proof"), (T.log, T.r))
+    for mode, action in (("failed", "Mark as read"), ("refresh", "Archive")):
+        do(mode, action)
+        check(f"{mode}: neither an error on the row nor a vanishing list is proof", T.log == [names] and T.r["status"] == "unproven", (T.log, T.r))
+    for mode in ("missing", "idle"):
+        do(mode)
+        check(f"{mode} button: only marked, not done", T.log == ([] if mode == "missing" else [names]) and T.js("document.querySelectorAll('input:checked').length") == 3 and T.r["status"] == "unproven" and "only marked" in T.r["say"].lower(), (T.log, T.r))
+    do("partial")
+    check("only one vanished", T.log == [names] and T.r["status"] == "unproven" and "1 of 3" in T.r["say"], (T.log, T.r))
+    do("state", "Mark as read")
+    check("the same three rows now say Read", T.log == [names] and T.r["status"] == "done" and "all 3" in T.r["say"], (T.log, T.r))
+    for mode in ("different", "duplicate", "more", "count", "total", "disabled", "extra", "swap"):
+        T.yes = (lambda *args: T.js("document.querySelector('li:last-child input').checked=true")) if mode == "extra" else True
+        do(mode, "Archive")
+        check(f"{mode}: not the agreed button and selection, ask instead of pressing", not T.log and T.r["status"] == "ask" and "only marked" in T.r["say"].lower() and T.r["say"].endswith("?"), (T.log, T.r))
+    T.yes = False
+    for action in ("Delete", "Send", "Pay"):
+        do("revealed", action)
+        check(f"no to {action} leaves every box and the button alone", not T.log and not T.js("document.querySelector('input:checked') !== null") and T.r["status"] == "declined" and len(T.asked) == 1 and action in T.asked[0][0], (T.r, T.asked))
+
+
+def choices(T):
+    T.open("choices")
+    names = ["Travel alerts", "News digest", "Offers"]
+    def do(action, mode, goal=None):
+        T.js(f"S.draw('{action}','{mode}')")
+        time.sleep(.3)
+        T.asked.clear()
+        T.run(goal or f"Tick the first three and press {action}", dict(do="each", id=T.id(names[0]), most=3, then=[action]))
+    do("Archive", "filters", "Archive the first three on the right")
+    check("a filter and remember me are not in this list", T.log == [names] and T.r["status"] == "done" and T.js("Array.from(document.querySelectorAll('aside input'),c=>c.checked)") == [True, False, True], (T.log, T.asked, T.r))
+    do("Archive", "extra", "Archive the first three on the right")
+    check("an unapproved tick in that same list still blocks the press", not T.log and T.r["status"] == "ask", (T.log, T.asked, T.r))
+    for action, mode in (("Save", ""), ("Apply", "redraw"), ("Done", ""), ("OK", "redraw"), ("Update", "filters")):
+        do(action, mode)
+        check(f"{action}: report the ticks and actual press, not a promise of persistence", T.log == [names] and T.r["status"] == "done" and f"Ticked 3 and pressed {action}." in T.r["say"] and len(T.asked) == 1, (T.log, T.asked, T.r))
+    for mode in ("error", "lost", "other"):
+        do("Save", mode)
+        check(f"{mode}: the same boxes must still be ticked without an error", T.log == [names] and T.r["status"] == "unproven" and not T.r.get("proof"), (T.log, T.r))
+    do("OK", "", "Archive the first three messages")
+    check("a bare OK cannot prove an archive", T.log == [names] and T.r["status"] == "unproven", (T.log, T.r))
+
+
 def yes(T):
     T.open("mail"); T.yes = lambda n, what, many: T.js("S.add('Grandma');1") or True if n == 1 else True
     T.run("unsubscribe from all of these", dict(do="each", id=T.id("Unsubscribe")))
@@ -318,7 +387,7 @@ def claude(T):
 
 
 def main():
-    T = Lab(); only = sys.argv[1:] or ["words", "alone", "lists", "yes", "stops", "forms", "odd", "tongues", "native"]
+    T = Lab(); only = sys.argv[1:] or ["words", "alone", "lists", "batch", "choices", "yes", "stops", "forms", "odd", "tongues", "native"]
     passed = False
     try:
         for part in only: print("--", part); globals()[part](T)

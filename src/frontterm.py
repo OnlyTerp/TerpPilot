@@ -16,7 +16,7 @@ import native
 import privacy
 import terminal
 from terminal import EDITORS
-from termflow import AGENT, DANGER, contents, lent, local, plan, private, proposed
+from termflow import DANGER, addressed, contents, lent, local, plan, private, proposed
 
 
 SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
@@ -25,7 +25,7 @@ CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 def addressed_here(goal, origin, desktop):
     """A named CLI in front takes precedence over its namesake desktop app."""
-    if not (m := AGENT.fullmatch(goal)):
+    if not (target := addressed(goal)):
         return False
     hwnd = native.u.GetForegroundWindow()
     if not hwnd or origin and origin[0] != hwnd or gaming.closed(hwnd):
@@ -44,7 +44,7 @@ def addressed_here(goal, origin, desktop):
         except (OSError, ValueError, psutil.Error, Stop):
             return False
     seen = term and lent('pair', 'screens').look(term.lines, native.title(hwnd), term.at, term.before)
-    return bool(seen and seen.who == m[1].lower().split()[0])
+    return bool(seen and seen.who == target[0])
 
 
 def editor(window):
@@ -297,14 +297,14 @@ def run_task(pilot, key, folder, action, check):
         while not work.over.wait(.1):
             pilot.check()
             if time.monotonic() >= end:
-                return f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.'
+                return 'done' if kind == 'dev' else 'unproven', f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.'
     except BaseException:
         work.stop()
         raise
-    if work.how != 'ended' or work.code:
+    if work.how != 'ended' or work.code != 0:
         raise RuntimeError(f'The {kind} did not finish successfully. ' + report(work.text()[-500:] or 'No output.'))
     output = work.text().strip()
-    return f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
+    return 'done', f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
 
 
 def agent(pilot, window, bound, args, check):
@@ -441,7 +441,7 @@ def playback(pilot, window, goal, start, desktop):
 def handle(pilot, window, text, start, desktop, *, suggestion=None):
     if suggestion is not None:
         if (not re.match(r"(?ai)^(?:what|where|which|how|show|list|check|read|tell me)\b", text)
-                or private(text) or DANGER.search(text) or AGENT.fullmatch(text)):
+                or private(text) or DANGER.search(text) or addressed(text)):
             return None
         resolve = proposed
     else:
@@ -479,7 +479,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             if terminal.WINDOW.match(native.kind(hwnd)):
                 window.read()
             return result('done', interrupt(pilot, window, key, bound, check))
-        folder = None if AGENT.fullmatch(text) else directory(window, bound)
+        folder = None if addressed(text) else directory(window, bound)
         line = text if suggestion is None else suggestion
         action = resolve(line, folder)
         if not action:
@@ -500,7 +500,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             pilot.check()
         if action.kind == 'project':
             outcome = run_task(pilot, key, folder, action, same)
-            return result('done', outcome) if outcome else result('declined', 'I did not run the project.')
+            return result(*outcome) if outcome else result('declined', 'I did not run the project.')
         same()
         answer = report(inspect(folder, action.args))
         pilot.check()

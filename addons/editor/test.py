@@ -357,6 +357,8 @@ w = use(Code())
 check("command: always asked", do(w, "command", what="Join Lines") == "! no" and host.asked == ["click Join Lines"] and not w.box)
 host.yes = True
 check("command: run", do(w, "command", what="join lines") == "Chose join lines from the list of commands in VS Code." and "Join Lines" in w.did)
+picked = do(w, "command", what="Tasks: Run Task")
+check("opening the task picker does not prove that the task passed", "Tasks: Run Task" in w.did and getattr(picked, "verdict", None) == ("editor", "unknown", 0), picked)
 w = use(Code())
 host.yes = True
 check("command: only one of that very name", "no command called run" in (x := do(w, "command", what="run")) and "Run Task" in x and not host.asked, x)

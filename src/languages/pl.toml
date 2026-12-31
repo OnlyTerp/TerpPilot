@@ -286,6 +286,10 @@ mine = ["muszę", "musi", "musimy", "powinienem", "powinnam", "powinien", "powin
 never = ["nie zapomnij", "nie zapominaj", "nie zapomnieć", "żebyś nie zapomniał", "żebyś nie zapomniała", "nie usuwaj", "nie kasuj"]
 
 [pl.presses]
+refunds = ["zwrot dla klienta", "zwróć", "zwróć (pieniądze|środki|płatność|klientowi|kwotę|klientowi pieniądze|pieniądze klientowi)", "dokonaj zwrotu", "wystaw zwrot", "wykonaj zwrot", "zrealizuj zwrot", "zleć zwrot", "zatwierdź zwrot", "potwierdź zwrot", "wyślij zwrot", "przetwórz zwrot", "refunduj", "wypłać", "wypłać środki", "wyślij wypłatę", "zleć wypłatę", "zatwierdź wypłatę", "zrealizuj wypłatę", "wykonaj wypłatę", "wystaw korektę"]
+pays = ["przelew bankowy", "zmień na (wyższy|niższy) pakiet", "(zgłoś|złóż|rozpocznij|wykonaj|zainicjuj) (chargeback|obciążenie zwrotne|reklamację płatności)", "obciążenie zwrotne", "zakwestionuj płatność", "zakwestionuj obciążenie", "zakwestionuj transakcję", "cofnij obciążenie", "reklamuj płatność", "wypłać", "wypłać teraz", "wypłać pieniądze", "wypłać gotówkę", "potwierdź wypłatę", "wypłać wszystko", "przelej", "przelej teraz", "przelej pieniądze", "przelej środki", "wyślij pieniądze", "wyślij przelew", "wykonaj przelew", "zleć przelew", "potwierdź przelew", "zrób przelew", "przekaż środki", "transferuj", "stakuj", "stake'uj", "zacznij staking", "rozpocznij staking", "odstakuj", "unstake", "zakończ staking", "wycofaj ze stakingu", "wycofaj stake", "postaw", "zablokuj tokeny", "odblokuj tokeny", "cofnij staking", "anuluj staking", "wymień", "wymień teraz", "zamień", "zamień teraz", "potwierdź wymianę", "potwierdź zamianę", "potwierdź swap", "swap", "licytuj", "licytuj teraz", "złóż ofertę", "podbij", "zalicytuj", "potwierdź ofertę", "postaw ofertę", "złóż zamówienie", "zamów", "zamów teraz", "potwierdź zamówienie", "odnów", "odnów teraz", "odnów subskrypcję", "przedłuż", "przedłuż subskrypcję", "przedłuż abonament", "odnów abonament", "(ulepsz|zmień|obniż|podnieś|zaktualizuj|rozszerz|podwyższ) (plan|pakiet|abonament|taryfę)", "ulepsz", "przejdź na wyższy plan", "przejdź na niższy plan", "(zwolnij|uwolnij|odblokuj) (środki|depozyt|płatność|kaucję|escrow|pieniądze|środki z depozytu|zabezpieczenie)", "daj napiwek", "zostaw napiwek", "wyślij napiwek", "dodaj napiwek", "wpłać", "przekaż darowiznę", "wesprzyj", "wesprzyj teraz", "wpłać darowiznę", "przekaż datek", "podaruj", "darowizna", "wyślij darowiznę", "podaruj teraz", "wyślij prezent", "podaruj prezent", "kup prezent", "wyślij jako prezent", "daj prezent", "daj w prezencie", "(wykorzystaj|zrealizuj|wymień) (kod|punkty|kupon|bon|voucher|nagrodę)", "zrealizuj", "odbierz nagrodę", "wykorzystaj"]
+cancels = ["(anuluj|zakończ|wypowiedz|zrezygnuj z) (subskrypcję|abonament|umowę|subskrypcji|plan)", "(anuluj|unieważnij|stornuj|wycofaj) fakturę", "(zamknij|usuń|zlikwiduj) konto", "(cofnij|odbierz|unieważnij|odwołaj|wycofaj) (dostęp|uprawnienia|zgodę|token|klucz|uprawnienie)", "odwołaj", "cofnij uprawnienia", "unieważnij", "(zresetuj|resetuj|wyczyść|wymaż|skasuj) [wszystkie ]dane", "resetuj wszystko"]
+signs = ["zawrzyj umowę", "(przyjmij|zaakceptuj|akceptuj) (ofertę|propozycję|umowę|wycenę)", "podpisz (umowę|kontrakt|transakcję|porozumienie)", "(zatwierdź|autoryzuj|potwierdź|zaakceptuj|akceptuj) (transakcję|płatność|przelew)", "podpisz"]
 backs = ["anuluj", "anulować", "wstecz", "wróć", "powrót", "zachowaj"]
 pushes = ["nacisnąć", "naciskam", "kliknąć", "klikam"]
 on = ["(dalej|kontynuuj|kontynuuję|następny|następna|następne)", "(gotowe|zakończ|zastosuj|start|uruchom|zapisz|rozumiem|jestem pewien|jestem pewna)"]         # buttons that only go on, or say yes without saying to what
@@ -508,6 +512,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"I stopped while writing, and the text is not as it was. Ctrl+Z may bring it back, sometimes only after several presses. Please check it." = "Pisanie zostało przerwane i tekst nie jest już taki jak wcześniej. Ctrl+Z może go przywrócić. Czasem trzeba nacisnąć te klawisze kilka razy. Sprawdź proszę tekst."
 "Should I save it under another name?" = "Zapisać to pod inną nazwą?"
 "Which name should I use?" = "Jakiej nazwy użyć?"
 "Where should I save it instead?" = "Gdzie zapisać to zamiast tego?"
@@ -558,6 +563,8 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "Should I type \"{}\" in {}?" = "Chcę wpisać \"{}\", miejsce: {}. Czy mam to zrobić?"
 "It says: {} Should I press {}?" = "Jest tam napisane: {} Chcę nacisnąć: {}. Czy mam to zrobić?"
 "Should I press {}?" = "Chcę nacisnąć: {}. Czy mam to zrobić?"
+"The amount is on the page: look at it first." = "Kwota jest na stronie: najpierw na nią spójrz."
+"Look at the sums on the card." = "Spójrz na kwoty na karcie."
 "Should I open {}?" = "Chcę otworzyć: {}. Czy mam to zrobić?"
 "This is not in your request: {}." = "Tego nie ma w twoim poleceniu: {}."
 "{}. Should I?" = "{}. Czy mam to zrobić?"
@@ -895,6 +902,8 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"Do something that you did not ask for" = "Zrobić coś, o co nie prosiłeś"
+"Mark as unread: {}" = "Oznacz jako nieprzeczytane: {}"
 "Add \"{}\" to your calendar in {}" = "Dodać \"{}\" do twojego kalendarza w {}"
 "Move the event \"{}\"" = "Przenieść wydarzenie \"{}\""
 "Move the event \"{}\" and tell {}" = "Przenieść wydarzenie \"{}\" i powiadomić, kogo: {}"

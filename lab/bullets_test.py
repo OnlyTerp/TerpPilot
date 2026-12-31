@@ -191,7 +191,9 @@ def more(P, tab, box, shows, flow, said):
                 now = tab.js("readme.value"); check(f"Readme, {how}: he clicks at letter {spot} of the same box {'before' if moment != 'chord' else 'after'} the sign is marked: not a letter is taken away, and he is told", not left and now.startswith("Dear Ada, my own words") and "\n1. milk\n2. eggs\n" in now and "another line" in why, (left, now, why))
     # or into another box, right after the sign was marked: there the last letter of his would go
     for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
-        tab.js("readme.value='Dear Ada';plain.value='DRAFT'"); real, left = P.chord, [1]
+        tab.js("readme.value='Dear Ada';plain.value='DRAFT'"); end = time.time() + 5
+        while P.value_of(box("Readme")) != "Dear Ada" and time.time() < end: time.sleep(.02)          # until Chrome tells it, the text of the one before stands there, and that ends in a sign that waits
+        real, left = P.chord, [1]
         def goes(keys):
             real(keys)
             if left and keys == "shift+home": left.pop(); tab.js("plain.focus();plain.setSelectionRange(5,5)"); time.sleep(.08)
@@ -230,8 +232,13 @@ def more(P, tab, box, shows, flow, said):
         for how, put in (("at once", lambda r, t: P.set(r, t)), ("behind what is there", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
             tab.js("inner.innerText='Hi';lines=['Hi'];show();plain.value='Hi';stray.length=0"); time.sleep(.2); moment = "mark" if how == "at once" else "chord"; real, left = getattr(P, moment), [1]
             def leaves(*a):
+                first = left and moment == "chord" and a[0] == "ctrl+end"
+                if first: tab.js("window.ends=0;document.addEventListener('keydown',e=>{ends+=e.key=='End'},{capture:true,once:true})")
                 real(*a)
-                if left and (moment == "mark" or a[0] == "ctrl+end"): left.pop(); tab.js(inside + ".blur()"); time.sleep(.1)
+                if first:                       # Chrome takes the key before the page has it. That one was still meant for the box: the cursor goes only behind it
+                    end = time.time() + 2
+                    while not tab.js("ends") and time.time() < end: time.sleep(.01)
+                if left and (moment == "mark" or first): left.pop(); tab.js(inside + ".blur()"); time.sleep(.1)
             setattr(P, moment, leaves)
             try: why = said(lambda: put(box(name), "line 1\nline 2"))
             finally: delattr(P, moment)

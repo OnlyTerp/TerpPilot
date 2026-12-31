@@ -39,7 +39,7 @@ def refuses(f, says=""):
     print("   it did not refuse")
 class Host:                         # says what he said, and answers for him only here
     def __init__(s, data, hands=None):
-        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none); s.desktop.allowed = lambda p: p in s.desktop.only
+        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none, starting=lambda since: False); s.desktop.allowed = lambda p: p in s.desktop.only
     def none(s, name): raise RuntimeError("not installed")
     def approve(s, what, item="", many=()): s.asked.append((what, "\n".join(many) or item)); return s.yes
 class Quiet:                        # no clipboard, no sound, no power
@@ -257,7 +257,14 @@ s = S.display; step = dict(do="sys", act="display", to="1080p"); check("a size, 
 H.yes, s.kept = False, s.now; step = dict(do="sys", act="display", to="1080p"); check("without a yes the screen goes back by itself", lambda: refuses(lambda: S.serve(step, None), "as it was") and s.now == s.kept == (3840, 2160, 60) and refuses(lambda: do("display", to="second only")) and s.how == "extend"); H.yes = True
 check("a speed", lambda: do("display", to="120 Hz") is None and s.now == (3840, 2160, 120)); check("what it cannot do", lambda: refuses(lambda: do("display", to="144 hz"), "60 and 120") and refuses(lambda: do("display", to="1234x777"), "1920 by 1080") and refuses(lambda: do("display", to="purple")))
 step = dict(do="sys", act="display", to="duplicate"); check("duplicate, and back", lambda: S.serve(step, None) is None and s.how == "duplicate" and back(step) is None and s.how == "extend" and "already" in do("display", to="extend"))
-R = system.Display(); main = next(x for x in pc.screens() if x[3])[0]; check("the real screen, only read", lambda: (lambda n, every: n in every and len(every) > 3)(*R.modes(main)) and R.joined() in R.HOW, 500)
+R = system.Display(); main = next(x for x in pc.screens() if x[3])[0]
+def card():                         # a machine without a graphics card has Windows' own driver, and that one offers a single size
+    import win32api
+    for n in range(20):
+        try: x = win32api.EnumDisplayDevices(None, n)
+        except win32api.error: return ""
+        if x.DeviceName == R.name(main): return x.DeviceString
+check("the real screen, only read", lambda: (lambda n, every: n in every and (len(every) > 3 or card() == "Microsoft Basic Display Adapter"))(*R.modes(main)) and R.joined() in R.HOW, 500)
 S.sound = types.SimpleNamespace(now="a", all=lambda flow=0: [(i, n, i == S.sound.now) for i, n in ((("a", "Microphone (Blue Yeti)"), ("b", "Headset (Arctis)")) if flow else (("x", "Speakers"),))], use=lambda i: setattr(S.sound, "now", i)); check("which microphone", lambda: do("mic", to="Arctis mic") is None and S.sound.now == "b" and refuses(lambda: do("mic", to="toaster"), "Blue Yeti"))
 
 # ---- layouts, with real windows --------------------------------------------------

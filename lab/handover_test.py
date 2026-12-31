@@ -207,7 +207,7 @@ def resumed():
     s.speech_cut, s.voice_app = 0, None
     s.chess_revision, s.chess_report = 0, ""
     s.resumed_scope, s.status_visible = None, lambda scope, **k: app.Session.status_visible(s, scope, **k)
-    s.planner_talk = lambda talk: app.Session.planner_talk(s, talk)
+    s.planner_talk, s.doubt, s.took_for = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: "", lambda goal: False
     s.go_on = lambda turn, back: app.Session.go_on(s, turn, back)
     a = h.Handover(Fake(s=s, push=noop))
     a.watch = noop

@@ -278,9 +278,11 @@ class Likely(Sounds):
 class Around:
     """Read the screen while he speaks. Only names checked again by hints() may go to a speech service."""
 
-    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: [], *, sharing=lambda: True):
+    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: [], *, sharing=lambda: True, twin=lambda text, judge: text):
         """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for.
-        taught: "Your words" from the settings, the only ones of his a speech server is told too. His notes and data/words.txt stay here."""
+        taught: "Your words" from the settings, the only ones of his a speech server is told too. His notes and data/words.txt stay here.
+        twin: tells short commands apart that sound alike, see twins.py."""
+        self.twin = twin
         self.desktop, self.own, self.closed, self.taught, self.sharing = desktop, own, closed, taught, sharing
         self.far, self.open, self.shown = False, False, []      # do the ears send names out of this PC, may those of this window go, and which are they?
         self.at, self.when, self.took, self.likely, self.busy = None, 0.0, 0.0, None, threading.Lock()
@@ -347,6 +349,8 @@ class Around:
         return ", ".join(names) if not thread.is_alive() and len(names) > len(scribe.OWN) and self.sharing() and not self.closed() and self.at == self.desktop.front else ""
 
     def mend(self, text, judge, spare):
+        if not self.closed():
+            text = self.twin(text, judge)
         likely = self.likely
         if not likely or self.closed() or self.desktop.front != self.at:
             return text
