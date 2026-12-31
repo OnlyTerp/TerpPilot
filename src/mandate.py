@@ -145,6 +145,8 @@ def can(step, part=None):
         if act == "record":
             return OWN if to in ("", "start") else "record" if to == "resume" else "stop"          # to stop one nobody asks
         return LOOK if not to and act != "power" else OWN if act != "power" or to not in ("lock", "cancel") else act
+    if do == "agent" and act == "compare" and (step.get("text") or step.get("ask")):          # it writes to each of them
+        return OWN
     if do == "mail" and act in ("reply", "write", "forward", "redo") and step.get("send"):
         return OWN
     if do == "chore" and act == "paperwork" and step.get("job") in ("spend", "unpaid"):
@@ -416,6 +418,10 @@ def doubtful(step, *about):
     return not his & set(words.clean(" ".join(map(str, about))))
 
 
+# What cannot be had back is asked for each time, also when it is the very same step
+ONCE = {"send", "delete", "run", "game", "export", "install", "call", "stream", "press", "attach"}
+
+
 class Card(str):
     """The question, and in lines all that the step would do."""
     lines = ()
@@ -532,7 +538,7 @@ def asks(me, step, part=None, window=None):
     if not doubts:
         return None
     out = card(doubts[0][0], [one for *_, one in doubts])
-    out.keys = {key for _, key, _ in doubts}
+    out.keys = {key for what, key, _ in doubts if what not in ONCE}
     return out
 
 
@@ -673,13 +679,17 @@ def within(path):
     return [x for x in sorted(Path(path).rglob("*")) if x.is_file()]
 
 
+def same_drive(a, b):
+    return a.drive == b.drive
+
+
 def arrives(host, path, target):
     """The same for a file or a folder that gets such a name, or comes into such a folder. A folder that came from outside is looked into, whatever it is called."""
     path, target = Path(path), Path(target)
     root = None
-    if path.parent != target.parent and path.drive == target.drive:
+    if path.parent != target.parent and same_drive(path, target):
         root = os.path.commonpath([path.parent, target.parent])          # only what is new for this file on the way to it counts
-    elif not STEERS.fullmatch(target.name.rstrip(". ")) and not any(AGENTS_OWN.fullmatch(x) for x in (*target.parts,)):
+    elif not path.is_dir() and not STEERS.fullmatch(target.name.rstrip(". ")) and not any(AGENTS_OWN.fullmatch(x) for x in (*target.parts,)):
         return False                            # only its name is new, and that one says nothing
     if path.is_dir():
         def files():
@@ -687,7 +697,7 @@ def arrives(host, path, target):
         if steers(target, root):
             return brings(host, target, files()) or steered(host, target, "", root)
         downloads = (getattr(getattr(getattr(host, "system", None), "files", None), "places", None) or {}).get("downloads", ())
-        if any(path.is_relative_to(d) for d in downloads) or any(os.path.exists(f"{x}:Zone.Identifier") for x in within(path)[:2000] if steers(x, path)):
+        if path.parent != target.parent and any(path.is_relative_to(d) for d in downloads) or any(os.path.exists(f"{x}:Zone.Identifier") for x in within(path)[:2000] if steers(x, path)):
             return brings(host, target, files(), target)
         return False
     return steers(target, root) and steered(host, target, words_of(path), root)

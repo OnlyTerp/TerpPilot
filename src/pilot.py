@@ -5001,7 +5001,8 @@ class TerpPilot:
         self.emit("hold", what=what, selected=[])
         self.bars.weighed = doing
         try:
-            yes = self.approve(what, "\n".join(what.lines) if isinstance(what, mandate.Card) else [])
+            text = "\n".join(what.lines) if isinstance(what, mandate.Card) else []
+            yes = self.approve(what, text) if len(text) < 5800 else self.approve(what, text, many=text.split("\n"))          # a card for one thing ends after 6000 letters, a list goes on
         finally:
             self.bars.weighed = set()
         self.waited += time.perf_counter() - t

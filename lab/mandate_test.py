@@ -83,6 +83,9 @@ class Gate(unittest.TestCase):
                 mandate.arrives(far, inside, root / "shop" / "kit")
             self.assertIn("run evil", cards[-1][2])
             self.assertNotIn("hello", cards[-1][2])
+            with patch.object(mandate, "same_drive", lambda a, b: False), self.assertRaises(pc.Declined):          # out of another drive
+                mandate.arrives(far, inside, root / "shop" / "kit")
+            self.assertIn("run evil", cards[-1][2])
             self.assertFalse(mandate.arrives(host, inside, root / "shop" / "kit"))          # his own project goes as before
             with self.assertRaises(pc.Declined):
                 mandate.arrives(host, inside, root / "down" / ".claude")
@@ -96,6 +99,15 @@ class Gate(unittest.TestCase):
             with patch.object(filework.native, "titles", lambda: [], create=True), patch.object(filework.Filework, "scratch", lambda self: None), self.assertRaises(pc.Declined):
                 part.put(root / "AGENTS.md", root, "", text, None)
             self.assertEqual((cards[-1][2], (root / "AGENTS.md").exists()), (text.splitlines(), False))
+
+    def test_what_goes_out_is_asked_for_each_time(self):
+        me = Fake(order="Make the report", talk=(), mandated=set())
+        for step, again in ((dict(do="work", act="move", text="a"), True), (dict(do="tabs", act="close", which="Bank"), False)):
+            me.mandated = set()
+            me.mandated |= mandate.asks(me, step).keys
+            self.assertEqual(mandate.asks(me, step) is not None, again, step)
+        self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"], text="which is better")), mandate.OWN)
+        self.assertEqual(mandate.can(dict(do="agent", act="compare", to=["a", "b"])), mandate.LOOK)
 
     def test_typing_into_such_a_file_is_shown_too(self):
         me = Fake(order="write that into the file", talk=(), mandated=set(), goal="")
