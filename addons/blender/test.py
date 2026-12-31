@@ -622,7 +622,21 @@ tip = design["new"][0]["parts"][0]
 assert tip[0] == "cone" and tip[3:] == [-.25, 0, .25, .2, .2, .5, 0, 90, 180], tip
 said, _ = wish("Build a robot for Godot", ROBOT, "UNSEEN")
 assert "check" in said and said.status == "unsure" and seen[-1]["action"] == "install"
-for request in ("I want a teapot with a curved spout", "Give me a rubber ball with a seam", "I need a glass bottle with a cork"):
+said, _ = wish("Model an anvil", ANVIL, horn, dict(verdict="FIX", fault="the horn is still wrong"))
+assert "points up" in said and seen[-2].get("best"), "a worse trial must not win by default when the comparison is missing"
+special = dict(new=[dict(name="rocking_chair", parts=["seat:box 854022 0 0 .35 .5 .4 .12"])])
+state["catalog"] = dict(CATALOG, chair=dict(kinds=dict(wood=[.5, .4, 1]), colors=["wood"], options=[], opens=False, held=False))
+said, design = wish("Make a rocking chair with curved runners", special, "OK")
+assert "rocking chair" in said and design["new"][0]["name"] == "rocking chair"
+state["catalog"] = CATALOG
+brush = dict(new=[dict(name="paint brush", parts=["shaft:beam 866134 0 0 .1 0 0 .6 .04 .02", "collar:ring 555555 0 0 .1 .08 .08 .02 rx=90", "bristles:box aabbcc 0 0 .05 .06 .03 .14 30 0 0 0"])])
+said, design = wish("Make a pair of paint brushes", brush, "OK")
+shaft, collar, bristles = design["new"][0]["parts"]
+assert shaft[6:9] == [.04, .02, .5] and collar[9:] == [90, 0, 0] and bristles[9:] == [30, 0, 0]
+assert design["new"][0]["count"] == 2
+said, design = wish("Make a paint brush", dict(new=[dict(name="paint brush", parts=["shaft:box 855100 0 0 .1 .02 .02 .2", "bristles:box brown 0 0 .01 .04 .03 .08"])]), "OK")
+assert len(design["new"][0]["parts"]) == 1 and "bristles" in said and said.status == "unsure"
+for request in ("I want a teapot with a curved spout", "Give me a rubber ball with a seam", "I need a glass bottle with a cork", "I want a toolbox lying flat with brass hinges"):
     assert addon.quick(request, window), request
 
 # Every other end is a plain sentence

@@ -322,6 +322,10 @@ def subject(order, design, catalog, again):
     phrase = re.search(r"\b(?:make|create|build|model|sculpt|design|craft|generate|need|needs|want|like|love|produce|have|get|give me|forge)\b (?:me |us )?(.*?)(?:,| with\b| that\b| which\b| in\b| for\b| on\b| whose\b| having\b| and\b| made\b|;|$)", text)
     if phrase and (heads := [(end, model, word) for end, model, word in every if phrase.start(1) < end <= phrase.end(1)]):
         _, model, word = max(heads)
+        # A compound name can describe a different object, not a stock model plus an accessory.
+        if any(' ' in (name := n['name'].lower()) and name.endswith(' ' + word) and phrase[1].endswith(name)
+               and name[:-len(word)].strip() not in catalog.get(model, {}).get('kinds', {}) for n in design.get('new', [])):
+            return
         if model in catalog and model not in models | excused(text, models) and (not again or word.rstrip('s') not in names) and not (model == 'house' and 'clocktower' in models):
             raise ValueError(f"He asked for {word}: that is the model {model} in items, with the kinds {', '.join(catalog[model]['kinds'])}. Do not build it under new.")
 

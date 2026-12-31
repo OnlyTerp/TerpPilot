@@ -30,8 +30,19 @@ Library (usual width x depth x height in metres):
 LIBRARY
 
 A tree without a species is an oak, bare is only for dead ones. If the library has a model for it, use it, also when the name differs (treasure box: chest, saber or scimitar: sword curved, church: house chapel, street lamp: lantern post, crystal: gem shard, flower garden: planter bed).
-Never substitute something similar. For ANY object not in the library, design a recognizable silhouette from solids under new. Example:
-{"new":[{"name":"pushpin","core":3,"parts":["cap:cylinder d13636 0 0 .72 .42 .42 .1","stem:stump c52222 0 0 .56 .23 .23 .26","pin:tip aabbcc 0 0 .46 0 0 0 .055","rim:cylinder ee4433 0 0 .45 .42 .42 .08"]}]}
+Never substitute something similar. For ANY object not in the library, design its recognizable silhouette from solids under new. Start by picturing the real object: state its overall width, depth, height and where the identifying features attach in "outline". Then build to those proportions. Example, a tabletop fan:
+{"outline":"0.36 wide, 0.20 deep, 0.48 tall; a vertical hoop centered above a flat base with a Y of blades visible from the front","new":[{"name":"tabletop fan","core":7,"parts":[
+"base:box 205461 0 0 .02 .26 .20 .04",
+"post:rod 2b7080 0 .03 .035 0 .03 .30 .045",
+"motor:cylinder 2b7080 0 .03 .30 .11 .11 .14 90 0 0",
+"rim:ring 194553 0 0 .30 .36 .36 .045 90 0 0",
+"upper:ball e9ce84 0 -.04 .37 .065 .024 .152",
+"left:ball e9ce84 -.061 -.04 .265 .065 .024 .152 0 60 0",
+"right:ball e9ce84 .061 -.04 .265 .065 .024 .152 0 -60 0",
+"hub:cylinder d49749 0 -.054 .30 .065 .065 .032 90 0 0",
+"button:box e3ad41 .075 -.04 .044 .03 .035 .012",
+"footL:box 183138 -.09 0 .005 .06 .16 .01",
+"footR:box 183138 .09 0 .005 .06 .16 .01"]}]}
 Each part: unique_id:shape RRGGBB centerX centerY centerZ width depth height then optional turns rx ry rz degrees about its center. Metres. Front -Y, right +X, UP +Z. Shapes: box, ball, cylinder, cup (open top), cone (points UP), stump (narrows above), gem, ring (flat XY; rx=90 stands in XZ), roof, arch (filled).
 For angled or sideways parts use endpoints instead: id:rod RRGGBB startX startY startZ endX endY endZ diameter. rod=cylinder, beam=square bar, tip=cone pointing FROM start TO end. Bend with successive short rods. Use distinctive proportions, connected overlapping parts, thickness at least .002 m. Put the main connected silhouette first; core is how many parts it takes before details. Add the requested details in contrasting colors. Aim for 8-24 parts. Use count for identical copies, not stacked parts. For motion put + before a moving shape and give "motion":["open" or "spin", axis, degrees, pivot x, y, z].
 If the user does not ask for a new 3D thing, answer {"decline": true}.
@@ -100,7 +111,7 @@ def wish(text):
     if not re.match(rf"(?:{VERB}|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
         return None
     if not target and not re.search(rf'\b(?:blender|game|mesh|3d|low[ -]poly|asset|props?|scene|village|plaza|square|{THING})\b', t):
-        making = VERB if re.search(r'\b(?:with (?:an?|two|three|four|thick|thin)|shaped|in the shape of|made of)\b', t) else MAKING
+        making = VERB if re.search(r'\b(?:with (?:an?|two|three|four|thick|thin)|shaped|in the shape of|made of|lying flat|standing upright|on its side)\b', t) else MAKING
         new = re.match(rf"{making} (?:me |us )?(?:an?|some|another|\d+) (?!(?:bit|little|lot|touch) (?:\w+er|more|less|to)\b)([\w' -]+?)(?= (?:with|that|which|for|in|on|at|and|whose|out of|made)\b|[,.;]|$)", numbers(t))
         if not new or re.search(rf'\b{WORKSHOP}$', new[1]):
             return None
@@ -198,9 +209,13 @@ def understood(text, order, catalog, again=False, labels=None):
         tidy(item, ITEM, catalog.get(item.get('model')))
         if item.get('kind') not in catalog[item['model']]['kinds']:
             item.pop('kind', None)
+    skipped = []
     for new in things[1]:
+        new['name'] = new['name'].replace('_', ' ').strip()
+        if len(things[1]) == 1 and re.search(rf"\bpair of (?:[\w-]+ )*{re.escape(new['name'])}(?:es|s)\b", order, re.I):
+            new.setdefault('count', 2)
         turned = re.search(r'"motion": ?(\[[^\]]*\])', ' '.join(map(str, new.get('parts') or [])))
-        new['parts'] = solids(new, labels if labels is not None else {})
+        new['parts'] = solids(new, labels if labels is not None else {}, skipped)
         tidy(new, NEW)
         if turned:
             new.setdefault('motion', json.loads(turned[1]))
@@ -212,6 +227,8 @@ def understood(text, order, catalog, again=False, labels=None):
                 continue
             if str(said[1]).upper() in ('X', 'Y', 'Z') and 0 < abs(numbers_[0]) <= 360:
                 new['motion'] = [said[0], str(said[1]).upper(), *numbers_]
+    if skipped:
+        design['missing'] = (design['missing'] if isinstance(design.get('missing'), list) else []) + skipped
     for item in things[0]:                    # his words decide what is dead and what is a crescent
         if item.get('kind') == 'bare' and not re.search(r'(?i)\b(?:bare|dead|leafless|withered|burnt|burned|charred|spooky|haunted|winter)\b', order):
             item['kind'] = 'oak'

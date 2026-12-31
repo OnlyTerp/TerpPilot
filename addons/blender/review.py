@@ -8,39 +8,55 @@ import time
 
 DIRECTIONS = dict(left=(0, -90, 0), right=(0, 90, 0), front=(90, 0, 0), back=(-90, 0, 0), up=(0, 0, 0), down=(180, 0, 0))
 LINKS = dict(rod='cylinder', beam='box', tip='cone')
+SHAPES = ('box', 'cylinder', 'cup', 'ring', 'cone', 'stump', 'ball', 'arch', 'roof', 'gem')
 
 
 def solid(row):
     """Named solids use centers; Blender takes the bottom before rotation. A link joins two given endpoints."""
-    if not isinstance(row, str) or not (match := re.fullmatch(r'\s*(?:([\w-]+):\s*)?(\+?\w+)\s+#?([\da-fA-F]{6}[meg]?)\s+([.\d\s-]+)', row)):
+    if not isinstance(row, str) or not (match := re.fullmatch(r'\s*(?:([\w-]+):\s*)?(\+?\w+)\s+#?([\da-fA-F]{6}[meg]?)\s+([.\d\s-]+?)((?:\s+r[xyz]=[-.\d]+)*)\s*', row)):
         raise ValueError('Name the part, shape, six hex digits and measurements: ' + str(row)[:100])
-    label, shape, color, values = match.groups()
+    label, shape, color, values, angles = match.groups()
     moving, shape = shape.startswith('+'), shape.lstrip('+').lower()
     numbers = [float(v) for v in values.split()]
-    if shape in LINKS and len(numbers) == 7:
-        a, b, diameter = numbers[:3], numbers[3:6], numbers[6]
+    if angles:
+        turns = dict(angle.split('=') for angle in angles.split())
+        numbers.extend(float(turns.get(key, 0)) for key in ('rx', 'ry', 'rz'))
+    if shape in LINKS and (len(numbers) == 7 or shape == 'beam' and len(numbers) == 8):
+        a, b, width, depth = numbers[:3], numbers[3:6], numbers[6], numbers[-1]
         x, y, z = (end - start for start, end in zip(a, b))
         middle = [(start + end) / 2 for start, end in zip(a, b)]
-        numbers = [*middle, diameter, diameter, math.hypot(x, y, z), 0, math.degrees(math.atan2(math.hypot(x, y), z)), math.degrees(math.atan2(y, x))]
+        numbers = [*middle, width, depth, math.hypot(x, y, z), 0, math.degrees(math.atan2(math.hypot(x, y), z)), math.degrees(math.atan2(y, x))]
         shape = LINKS[shape]
         numbers[2] -= numbers[5] / 2
-    elif len(numbers) not in (6, 9):
-        raise ValueError('A solid needs 6 or 9 numbers, a link needs 7: ' + row[:100])
-    elif label:                               # original unnamed rows already give the bottom
-        numbers[2] -= numbers[5] / 2
+    else:
+        if len(numbers) == 10 and not numbers[-1]:
+            numbers.pop()
+        if shape not in SHAPES or len(numbers) not in (6, 9):
+            raise ValueError('A solid needs 6 or 9 numbers, a link needs 7: ' + row[:100])
+        if label:                             # original unnamed rows already give the bottom
+            numbers[2] -= numbers[5] / 2
     return label, [shape, color.lower(), moving, *numbers]
 
 
-def solids(thing, labels):
+def solids(thing, labels, skipped):
     rows = thing.get('parts')
     if not isinstance(rows, list) or not rows:
         raise ValueError('Give each new model a list of parts.')
     names, parts = [], []
-    for row in rows:
-        label, part = solid(row)
+    core = thing.pop('core', None)
+    for i, row in enumerate(rows):
+        try:
+            label, part = solid(row)
+        except ValueError:
+            if not parts and i == len(rows) - 1:
+                raise
+            match = re.match(r'\s*([\w-]{1,40}):', str(row))
+            skipped.append(match[1] if match else 'a detail')
+            if type(core) is int and len(parts) < core:
+                core -= 1
+            continue
         names.append(label or 'part' + str(len(parts) + 1))
         parts.append(part)
-    core = thing.pop('core', None)
     if type(core) is not int or not 1 <= core < len(parts):
         core = max(1, len(parts) * 2 // 3)
     if thing['name'] in labels:
@@ -99,7 +115,7 @@ def revise(design, labels, edits):
             at[axis] = sign * (abs(at[axis]) or size[axis] / 2)
         if at != center(row) or size != row[6:9]:
             row[3:9] = [*at[:2], at[2] - size[2] / 2, *size]
-        if edit.get('shape') in ('box', 'cylinder', 'cup', 'ring', 'cone', 'stump', 'ball', 'arch', 'roof', 'gem'):
+        if edit.get('shape') in SHAPES:
             row[0] = edit['shape']
         if any(turn) or row[9:]:
             row[9:] = turn
@@ -129,11 +145,13 @@ Each fix changes one exact part id. Optional absolute fields: point (aim local Z
 def question(order, design, labels, previous):
     lines = [LOOK]
     if previous:
-        lines.append('LEFT = before. RIGHT = after. Include "best":"before" or "best":"after". Judge the right against the left, especially: ' + previous)
+        lines.append('LEFT = before. RIGHT = after. Choose the better silhouette and check whether the right fixed this: ' + previous)
     lines.append('Wish: ' + order + '\nCurrent parts: id shape color centerXYZ sizeXYZ turnsXYZ')
     for name, (i, j) in index(design, labels).items():
         row = design['new'][i]['parts'][j]
         lines.append(' '.join([name, *row[:2], *(f'{v:.4g}' for v in [*center(row), *row[6:]])]))
+    if previous:
+        lines.append('First field MUST be "best": "before" if the left wins or ties, "after" if the right wins. Example: {"best":"after","verdict":"OK"}. Give fixes only for the winner on the right.')
     return '\n'.join(lines)
 
 
@@ -146,7 +164,8 @@ def verdict(text):
         answer = {'fault': text.split(':', 1)[1]} if text.upper().startswith('FIX:') else {}
     status = str(answer.get('verdict', '')).upper()
     fault = ' '.join(str(answer.get('fault') or '').split()).split('. ')[0][:130].rstrip(' .!?')
-    return status, fault, answer.get('fix'), answer.get('best') == 'before'
+    earlier = answer.get('best') == 'before' or status == 'FIX' and answer.get('best') != 'after'
+    return status, fault, answer.get('fix'), earlier
 
 
 def review(brain, order, design, labels, drafted, draft, deadline):
