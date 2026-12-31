@@ -259,7 +259,7 @@ class Jobs(unittest.TestCase):
         self.put("terms.pdf", b"t"), self.put("report.pdf", b"r"), self.put("copy.pdf", b"c")
         ana = "Ana", "ana@x.example"
         for deed in ("move report.pdf to my desktop", "read report.pdf to me", "open report.pdf", "delete report.pdf"):
-            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf"):
+            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf"):
                 with self.subTest(order=order):
                     self.say(order)
                     with self.assertRaises(Trouble):
@@ -271,6 +271,9 @@ class Jobs(unittest.TestCase):
                 self.assertFalse(mailfiles.requested(order))
                 with self.assertRaises(Trouble):
                     self.batch(["report.pdf"], ana)
+        self.say("Open terms.pdf and attach it to this mail")
+        self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
+        self.assertFalse(mailfiles.requested("Send this mail and put report.pdf on my desktop"))
         self.say("Send this mail with terms.pdf and copy.pdf")
         self.assertEqual([p.name for p in self.batch(["terms.pdf", "copy.pdf"], ana)], ["terms.pdf", "copy.pdf"])
         with self.assertRaises(Trouble):

@@ -27,8 +27,11 @@ CONTENT = re.compile(r"""(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with
 INTO = r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on|with) (?:this|that|the|my|his|her) (?:e-?mail|mail|message|draft|reply)\b"         # "add the plan to this email"
 ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
 # Where he goes on with something else: "send this mail and move report.pdf to my desktop"
-DEED = re.compile(r"(?i)(?:,|;|\.(?=\s)|\b(?:and|then|und|dann|et|puis)\b)[\s,]*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?=(?:move|copy|rename|open|close|delete|remove|trash|print|play|start|stop|set|turn|remind|show|read|find|search|download|upload|save|make|create|write|book|call|clean|sort|zip|unzip|install"
-                  r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b(?![\w.-]*\.\w))")
+VERBS = (r"(?:move|copy|rename|open|close|delete|remove|trash|print|play|start|stop|set|turn|remind|show|read|find|search|download|upload|save|make|create|write|book|call|clean|sort|zip|unzip|install"
+         r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b(?![\w.-]*\.\w)"
+         r"|put (?!(?:[^.;!?]|\.(?=\w)){1,80}?\b(?:e-?mail|mail|message|draft|reply)\b)")
+DEED = re.compile(r"(?i)(?:,|;|\.(?=\s)|\b(?:and|then|und|dann|et|puis)\b)[\s,]*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?=" + VERBS + ")")
+FIRST = re.compile(r"(?i)\W*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?:" + VERBS + r").*?(?:,|;|\b(?:and|then|und|dann|et|puis)\b)")          # a part that begins with something else, up to where the mail comes: "move plan.pdf to my desktop and"
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
@@ -354,8 +357,12 @@ class Batch:
                     yield '', part
                     continue
                 part = instructions(part)
-                if some := [0 if re.match(r'(?i)attached|enclosed|angeh|beigef|joint', m[0]) else m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:          # "I want the plan attached"
-                    yield part[min(some):] if SEND.search(part) else part, ''
+                skip = other.end() if (other := FIRST.match(part)) else 0
+                if some := [m.start() if re.match(r'(?i)(?:attach(?:ing)?|enclose|zip|add|put|include|insert|häng\w*|joins|joign\w*)\b', m[0]) or SEND.fullmatch(m[0]) else skip for m in (SEND.search(part, skip), ATTACH.search(part, skip)) if m]:          # "I want the plan attached": all of it
+                    said, before = part[min(some):], FILE.findall(part[:min(some)])
+                    if len(before) == 1 and not FILE.search(said) and re.match(r'(?i)(?:attach|enclose|add|include|put) (?:it|that|this file)\b', said):
+                        said += ' ' + before[0]         # "open offer.pdf and attach it"
+                    yield said, ''
 
     def of_job(self, specs, no):
         """The files of a whole job. It made them itself because he ordered it, so "mail each one to its company" is about them and needs no name; or his words describe one that lies there, as "the certificates PDF". Anything else is his to say."""
