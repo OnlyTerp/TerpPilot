@@ -300,6 +300,29 @@ if "count" not in sys.argv:
         got, c = top(**args); check("the headline", how, got[0] == want, got)
     got, c = top("Press OK: Delete 3 files?", "OK", around="Files\nDelete 3 files?\nThe whole library goes as well.", dialog=True); check("the headline", "what else the dialog says is on the card", "whole library" in c["about"], c)
     a, b = (effects.card('Send: "Noon?"', dict(role="Button", label="Send"), mail(to), label="Send") for to in ("ada@practice.test", "eve@practice.test")); check("the headline", "a yes for Ada is none for Eve", effects.asked(a) != effects.asked(b) and effects.asked(a) == effects.asked(dict(a)), (a, b))
+    for batch, field in [(False, "names"), (True, "lines")]:
+        card = dict(a, **{field: ["Ada"]})
+        frozen = effects.approval_key(card, batch=batch)
+        check("approval", f"equal cards with separate {field}", frozen == effects.approval_key(dict(a, **{field: ["Ada"]}), batch=batch))
+        check("approval", f"absent and empty {field} differ", effects.approval_key({}, batch=batch) != effects.approval_key({field: []}, batch=batch))
+        check("approval", f"Draft saved leaves the same {field}", frozen == effects.approval_key(dict(card, says="Draft saved"), batch=batch))
+        for k, value in [("to", b["to"]), ("cost", "$49.00"), ("head", "Send to everyone?"), ("says", "Delete 3 files?")]:
+            check("approval", f"changed {k} with the same {field}", frozen != effects.approval_key(dict(card, **{k: value}), batch=batch))
+        card[field][0] = "Eve"
+        check("approval", f"editing {field} in place leaves the original key intact", frozen != effects.approval_key(card, batch=batch))
+    for k, value in [("does", "Others will see it"), ("new", "Eve")]:
+        check("approval", f"changed batch {k}", effects.approval_key(a, batch=True) != effects.approval_key(dict(a, **{k: value}), batch=True))
+    card = dict(lines=[dict(items=["A"])])
+    frozen = effects.approval_key(card, batch=True)
+    card["lines"][0]["items"].append("B")
+    check("approval", "an edit inside a batch line leaves the original key intact", frozen != effects.approval_key(card, batch=True))
+    names = ["Ada"]
+    r = act(Web(B("Send")), press(), during=lambda: names.append("Eve"), beside=lambda *args: dict(names=names))
+    check("approval", "the live names changed during approval", len(r[1]) == 1 and r[0] != "did" and not r[2], r)
+    names, agreed = ["Ada"], set()
+    cards = iter([dict(names=names), dict(names=["Ada"])])
+    r = act(Web(B("Send")), press(), during=lambda: names.append("Eve"), beside=lambda *args: next(cards), agreed=agreed)
+    check("approval", "only the verified name is remembered", r[0] == "did" and [x for _, x in agreed] == ["Ada"], (r, agreed))
     rows = {n: dict(role="ListItem", label=f"{n}.txt", selected=True) for n in range(40)}; L = TerpPilot.__new__(TerpPilot); L.typed, L.guest, L.memory, L.filled, L.looked, L.spoken = None, None, None, {}, {}, "delete these"
     for says, want in [("500 items\n500 items selected\n2 MB", "Delete 500 items?"), ("", "Delete 40 items or more?")]:
         c = L.beside(dict(do="key", keys="shift+delete"), Fake(rows=rows, app="explorer.exe", title="Files", text=says, at=dict(window_id=1)), "Press shift+delete"); check("the headline", f"Explorer with more selected than can be seen: {want}", c.get("head") == want, c)

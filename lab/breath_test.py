@@ -26,6 +26,12 @@ KEPT_WAITING = "Close the tab I'm on.|Open the project we talked about.|Show me 
 soonest = lambda t: .05 if reflex.shaped(reflex.gist(t)) and turns_test.app.shortcut_ended(t) else words.patience(t)
 bad = [(t, soonest(t)) for t in CUT_OFF.split("|") if soonest(t) < 1.1]; check("he is not cut off", not bad, bad)
 bad = [(t, soonest(t)) for t in KEPT_WAITING.split("|") if soonest(t) > .5]; check("he is not kept waiting", not bad, bad)
+for sound in ("ummm.", "UHH!", "erm", "ermmm."):
+    text = "Open Notepad, " + sound
+    check(text + " gets the same pause as um", not turns_test.app.shortcut_ended(text) and soonest(text) == words.patience(text, .99) == turns_test.app.rest_of(text) == 3.0)
+    check(text + " cannot hide a following Stop", not words.trails(text, sure=True))
+for text in ("Stop.", "No.", "What is this for?", "Open Forum.", "Open notes.erm", "Open, ummm, Notepad.", 'Type "um".', 'Type "the erm".', "Say uhh."):
+    check(text + " has no extra pause", not words.trails(text) and not words.breaks_off(text) and not words.promises(text))
 bad = [(t[:12], round(s, 2)) for t in ("you know ", "the my ", "what i ", "the file i ", "fill it ", "until you ", "why do i ") for a in [time.perf_counter()] for _ in [words.patience(t * (3000 // len(t)))] for s in [time.perf_counter() - a] if s > .5]; check("a very long text costs little", not bad, bad)
 tongue.use("de"); check("another language as ever", words.patience("Schick Karen die Rechnung") == words.settles("Schick Karen die Rechnung"), ""); tongue.use("en")
 check("a model for the sound", (words.patience("The mats arrived", .9), words.patience("Send it to Karen.", .1), words.patience("Set the arm to", .99)) == (.1, 1.4, 3.0))
@@ -53,6 +59,31 @@ def listener():
     s.waits = []
     s.later = s.waits.append
     return s
+
+
+for last in ("and type hello.", "Stop.", ""):
+    s, now = listener(), time.perf_counter()
+    s.think_ahead = lambda: False
+    ended = now - (2.5 if last else 3.1)
+    s.turn_here("Open Notepad, ummm.", ended - 1, ended)
+    first = (*s.piece, s.epoch)
+    check("the shortcut waits for the next breath", s.waits == [3.0 + words.extra()] and s.jobs.empty(), s.waits)
+    if last:
+        s.turn_here(last, now - .4, now)
+    s.ears.talking = False
+    s.turn_over(*first)
+    if s.piece[0]:
+        s.turn_over(*s.piece, s.epoch)
+    want = [] if last == "Stop." else [("Open Notepad, ummm. " + last).strip()]
+    got = [s.jobs.get_nowait()[1] for _ in range(s.jobs.qsize())]
+    check("after ummm and " + (last or "silence"), got == want, got)
+
+for reply, answer in (("Ummm.", None), ("No.", False), ("Yes, do it.", True)):
+    s, now = listener(), time.perf_counter()
+    s.ears.talking = False
+    s.pending = p = dict(at=now - 2, put=now - 2, shown=now - 2, yes=None, done=threading.Event())
+    s.turn_here(reply, now - 1, now)
+    check(reply + " goes only to the pending question", p["yes"] is answer and p["done"].is_set() == (answer is not None) and not s.waits and s.jobs.empty(), p)
 
 
 for text, score in (("Send the invoice", .9), ("Move this file", .5), ("Post it with the caption,", .9), ("The total looks wrong,", None),
@@ -92,8 +123,9 @@ check("the first timer cannot split the question", s.piece[0] == "Who is the per
 
 s, now, lines = listener(), time.perf_counter(), []
 s.mode, s.dictation = "dictate", Fake(on=True, model=None, add=lines.append)
-s.turn_here("Play a song by", now - 1, now)
-check("dictation goes straight to the writer", lines == ["Play a song by"] and not s.waits and s.jobs.empty(), lines)
+s.turn_here("Play a song by", now - 2, now - 1)
+s.turn_here("Open Notepad, ummm.", now - .8, now)
+check("dictation goes straight to the writer", lines == ["Play a song by", "Open Notepad, ummm."] and not s.waits and s.jobs.empty(), lines)
 
 
 desk = Fake(has=lambda name: name == "notes", seen={}, elsewhere=lambda *a: None)
@@ -208,6 +240,20 @@ def service_stop():
         s.alone, s.voice.kind, s.ears.talking = False, "chatgpt", False
         s.speakers = Fake(theirs=lambda *a: False, surely=lambda *a: False)
         return s
+
+    s, now, text = call(), time.perf_counter(), "Open Notepad, uhh."
+    s.ahead = lambda *a: None
+    with patch.object(threading, "Timer") as timer:
+        s.here(text, now - 1, now)
+    check("the PC waits before trying a service shortcut", s.jobs.empty() and timer.called and timer.call_args.args[:2] == (3.0, s.whole), timer.call_args)
+    s = call()
+    s.kept, s.ear, s.wrote, s.closed = text, now, now, now
+    with patch.object(turns_test.app, "time", wraps=time) as clock:
+        clock.perf_counter.return_value = now + 1.5
+        s.early()
+        check("the service transcript alone waits too", s.jobs.empty() and not s.overdue())
+        clock.perf_counter.return_value = now + 3.1
+        check("the service fallback still expires", s.overdue() == text)
 
     for gap in (.1, 1.):
         for source in ("typed", "service", "PC", "no Stop"):

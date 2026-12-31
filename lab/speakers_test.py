@@ -67,6 +67,39 @@ def follow(loud, mic, guard=None, start=100.0, late=lambda i: .04, still=(0, 0))
     return s, np.concatenate(out)
 
 
+def partials():
+    """A partial asks once for the audio that has arrived. A finished phrase still waits for the rest."""
+    from unittest.mock import patch
+    g, now, waits = Speakers(), [6.], []
+    def sleep(dt):
+        waits.append(dt)
+        now[0] += dt
+    began, ended = (i * HOP / RATE for i in (270, 330))
+    g.on, g.sounding = True, ended
+    g.mic.at = g.loud.at = 340
+    rng = np.random.default_rng(42)
+    g.loud.power[:] = rng.random(g.loud.power.shape) ** 4
+    g.mic.power[:] = speakers.ringing(g.loud.power)
+    with patch.object(speakers, "time", Fake(perf_counter=lambda: now[0], sleep=sleep)):
+        check("complete playback proves an echo even for Stop", g.partial(began, ended, sure=True) is True)
+        g.mic.power[:] += 20 * rng.random(g.mic.power.shape) ** 4
+        check("a nearby voice over playback is heard", g.partial(began, ended) is False and g.partial(began, ended, sure=True) is False)
+        for track in (g.mic, g.loud):
+            track.lost[290] = True
+            check("a gap in either track is unknown", g.partial(began, ended) is None)
+            track.lost[290] = False
+            track.at = 328
+            check("even one missing window defers comparison", g.partial(began, ended) is None)
+            track.at = 340
+        with patch.object(g, "lock") as busy:
+            busy.acquire.return_value = False
+            check("the listener cannot wait for a track lock", g.partial(began, ended) is None and busy.acquire.call_args.kwargs == dict(blocking=False))
+        g.loud.at = 300
+        check("a partial never waits for late playback", g.partial(began, ended) is None and g.partial(began, ended, sure=True) is None and not waits)
+        g.surely(began, ended)
+        check("the final Stop check still waits for playback", bool(waits))
+
+
 def sound():
     # A voice at the very end must count even between two steps of the sliding window.
     from unittest.mock import patch
@@ -324,6 +357,6 @@ def scenes():
 
 
 if __name__ == "__main__":
-    sound(); rules(); mixer(); tapping()
+    partials(); sound(); rules(); mixer(); tapping()
     if sys.argv[1:] != ["plain"]: scenes()
     print("all good" if not bad else f"{bad} wrong"); sys.stdout.flush(); os._exit(bool(bad))
