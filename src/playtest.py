@@ -126,7 +126,7 @@ USE = re.compile(rf"{LEAD}(?:use|take|always use|switch to|stick with|go with) (
 # installs its own restricted loader for the entire directory. Keep that
 # loader and its permissions intact; it owns addon_*, never the built-in copy.
 HELPERS = {"build": ("project", "runner"), "codefind": ("match", "scan"), "pair": ("screens", "addon"),
-           "trace": ("kinds", "read", "voice", "place"), "repo": ("look",), "git": ("tool",)}
+           "trace": ("kinds", "read", "voice", "place"), "repo": ("look",), "git": ("names", "tool", "where", "release", "addon")}
 LOANS, LOAN_LOCK = {}, threading.Lock()
 
 
@@ -1735,7 +1735,7 @@ class Playtest:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
             how = ("No coding agent is on this PC, so never use loop fix for more than a failing test or one named file. Do the rest yourself in this window." if self.agentless() else
                    "Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
-            out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
+            out.append(f"The window in front {what}: {place.name}. {how}" + " A command is typed in the terminal, and a Git job is the step project where that has it. Neither is handed to an agent." * (place.kind == "term"))
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)

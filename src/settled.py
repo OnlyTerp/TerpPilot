@@ -25,10 +25,10 @@ OUT = {k: re.compile(rf"\b(?:{v})\b") for k, v in OUT.items()}
 LABELS = dict(buy="pay", pay="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
 LEFT = dict(pay="pay for anything", publish="publish anything", push="push anything", merge="merge anything", send="send anything", delete="delete anything", overwrite="replace anything")
 # Steps that change his work: what is done with it afterwards depends on them.
-WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
+WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file", "project"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
-         "file": {"list", "read"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
+         "file": {"list", "read"}, "project": {"look", "find", "read", "open", "site", "git", "log", "status", "search", "grep", "files", "list", "show", "goto", "restart"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
 
 

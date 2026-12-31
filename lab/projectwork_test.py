@@ -1,0 +1,185 @@
+"""The step "project" (src/projectwork.py) on a real Git project in a temp folder: what only reads, what asks, and that nothing else is touched. No window, no model."""
+import os, subprocess, sys, tempfile, unittest
+from pathlib import Path
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]
+import bugmate, mandate, native, playtest, projectwork, undo
+from pc import Declined, Trouble
+
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | dict(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+CART = "def total(prices):\n    return sum(prices)\n\n\n# TODO: taxes\ndef add(items, name):\n    return items + [name]\n"
+
+
+class Project(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(t.cleanup)
+        self.home, self.root = Path(t.name).resolve(), Path(t.name).resolve() / "shop"
+        self.root.mkdir()
+        for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+            self.enterContext(patch.dict(os.environ, {k: ENV[k]}))
+        self.git("init", "-q", "-b", "main")
+        for k, v in (("user.name", "Mina"), ("user.email", "mina@example.org"), ("core.autocrlf", "false")):
+            self.git("config", k, v)
+        self.put("src/cart.py", CART); self.put("src/look.css", "body { color: red }\n"); self.commit("Start the shop")
+        self.put("README.md", "# Shop\n"); self.commit("Say what it is")
+        self.put("src/cart.py", CART + "\nTAX = 7\n"); self.put("src/look.css", "body { color: blue }\n"); self.put("ideas.txt", "stickers\n"); self.put(".env", "API_KEY=abc\n")
+        self.cards, self.yes, self.deeds = [], True, []
+        pilot = Fake(check=lambda: None, guest=None)
+        self.host = Fake(terppilot=pilot, data=self.home / "data", approve=self.approve, by_phone=False, brain=None, addons={}, desktop=Fake(windows=lambda *a: []))
+        self.part = projectwork.Projectwork(self.host)
+        self.enterContext(patch.object(self.part, "front", lambda window: str(self.root)))
+        self.enterContext(patch.object(bugmate, "local_folder", lambda p: True))
+        self.enterContext(patch.object(playtest, "linked", os.path.islink))
+        self.titles = []
+        self.enterContext(patch.object(native, "titles", lambda: self.titles))
+        self.enterContext(patch.object(undo, "note", lambda host, kind, said, back=None, **more: self.deeds.append((kind, said, back))))
+
+    def git(self, *a):
+        r = subprocess.run(["git", *a], cwd=self.root, env=ENV, capture_output=True, text=True)
+        self.assertEqual(0, r.returncode, (a, r.stderr))
+        return r.stdout
+
+    def put(self, name, text):
+        f = self.root / name
+        f.parent.mkdir(exist_ok=True)
+        f.write_text(text, "utf-8", newline="\n")
+
+    def commit(self, message):
+        self.git("add", "-A"); self.git("commit", "-q", "-m", message)
+
+    def approve(self, what, item=""):
+        self.cards.append(what)
+        return self.yes
+
+    def ask(self, act, **more):
+        return self.part.serve(dict(do="project", act=act, **more), None)
+
+    def state(self):
+        return self.git("status", "--porcelain"), self.git("rev-parse", "HEAD"), self.git("stash", "list"), {p.name: p.read_bytes() for p in self.root.rglob("*") if p.is_file() and ".git" not in p.parts}
+
+    def test_only_reading(self):
+        before = self.state()
+        for line, says in (("git log -3 --oneline", "Say what it is"), ("git log -1 --format='%an, %ad: %s' --date=short -- src/cart.py", "Mina"), ("git diff -- src/cart.py", "+TAX = 7"), ("git status --short", "src/look.css"),
+                           ("git log --all --oneline --grep=shop", "Start the shop"), ("git log -S TODO --oneline", None), ("git blame -L 1,2 src/cart.py", "Mina"), ("git show HEAD --stat", "README.md"), ("git branch --contains HEAD", "main"), ("git stash list", "nothing"), ("status", "ideas.txt")):
+            if says is None:
+                self.assertRaises(Trouble, self.ask, "look", line=line)         # -S and its word apart: the word would be taken for a branch
+                continue
+            self.assertIn(says, self.ask("look", line=line).brain, line)
+        self.assertEqual(([], before), (self.cards, self.state()))
+
+    def test_lines_that_do_more(self):
+        before = self.state()
+        for line in ("git reset --hard", "git checkout .", "git restore src/cart.py", "git branch new", "git branch -D main", "git branch -m old", "git tag v1", "git tag -d v1", "git stash", "git stash drop", "git stash pop", "git push", "git fetch", "git commit -m x", "git clean -fd",
+                     "git log --output=x.txt", "git diff --ext-diff", "git diff --output x", "git log --format=%GK", "git remote add x y", "git remote set-url origin x", "git reflog expire --all", "git config user.name x", "git grep -O TODO", "git grep --open-files-in-pager=calc TODO", "git -c alias.x=!calc x",
+                     "git show HEAD:.env", "git diff -- .env", "git log --textconv", "git worktree add x", "rm -rf src", "git log --exec=x", 'git log "', "", "git diff --no-index a b", "git archive HEAD", "git gc"):
+            self.assertRaises(Trouble, self.ask, "look", line=line)
+        self.assertEqual(before, self.state())
+
+    def test_private_files(self):
+        self.git("add", "-f", ".env"); self.git("commit", "-q", "-m", "Oops")
+        text = self.ask("look", line="git show HEAD").brain
+        self.assertNotIn("abc", text); self.assertIn("left out", text)
+        self.assertNotIn("abc", self.ask("look", line="git grep -n API").brain)
+        self.assertNotIn("abc", self.ask("find", text="API").brain)
+        self.assertRaises(Trouble, self.ask, "read", file=".env")
+
+    def test_files(self):
+        self.assertIn("src/cart.py:5: # TODO: taxes", self.ask("find", text="todo|fixme").brain)
+        self.assertIn("src/cart.py", self.ask("find", text="nowhere").brain)         # what there is instead
+        self.assertIn("6: def add(items, name):", self.ask("read", file="cart").brain)
+        with self.assertRaisesRegex(Trouble, "It has: .*src/cart.py"):
+            self.ask("read", file="basket.py")
+        for name in ("../outside.txt", "C:/Windows/win.ini", "/etc/passwd"):
+            self.assertRaises(Trouble, self.ask, "read", file=name)
+
+    def test_a_file_is_no_program(self):
+        """"Open notes" over his project is notes.md there, and not the sticky notes of Windows. A program of exactly that name stays one."""
+        self.put("notes.md", "- call Mina\n"); self.put("calculator.py", "")
+        self.host.addons = dict(projectwork=self.part)
+        desk = Fake(installed=lambda: {"sticky notes": dict(launch_path="x.exe"), "calculator": dict(launch_path="calc.exe")}, windows=lambda *a: [dict(app_name="Spotify.exe")])
+        ours = lambda name: projectwork.ours(self.host, object(), name, desk)
+        self.assertEqual(["notes.md", "src/cart.py", "src", "", "", "", ""], [ours(x) for x in ("the notes", "cart.py", "src folder", "calculator", "spotify", "paint", "")])
+        self.part.front = lambda window: ""
+        self.assertEqual("", ours("notes"))
+
+    def test_one_file_back(self):
+        got = self.ask("discard", files=["look.css"])
+        self.assertEqual(("done", 1), (got.status, len(self.cards)))
+        self.assertIn("look.css", self.cards[0])
+        self.assertEqual("body { color: red }\n", (self.root / "src/look.css").read_text())
+        self.assertIn("TAX", (self.root / "src/cart.py").read_text())
+        self.deeds[-1][2]()                     # "undo that"
+        self.assertEqual("body { color: blue }\n", (self.root / "src/look.css").read_text())
+
+    def test_all_back(self):
+        got = self.ask("discard", files="all")
+        self.assertEqual(("done", 1), (got.status, len(self.cards)))
+        self.assertTrue(all(x in self.cards[0] for x in ("cart.py", "look.css", "stash", "2 new files stay")), self.cards)
+        self.assertEqual("?? .env\n?? ideas.txt\n", self.git("status", "--porcelain"))
+        self.deeds[-1][2]()
+        self.assertIn("TAX", (self.root / "src/cart.py").read_text()); self.assertIn("blue", (self.root / "src/look.css").read_text())
+        self.assertEqual("", self.git("stash", "list"))
+
+    def test_no_means_no(self):
+        self.git("add", "src/look.css")
+        self.yes, before = False, self.state()
+        for step in (dict(act="discard", files="all"), dict(act="discard", files=["cart.py"]), dict(act="unstage", files="all"), dict(act="undo"), dict(act="stash"), dict(act="new", branch="x"), dict(act="commit", message="x")):
+            n = len(self.cards)
+            self.assertRaises(Declined, self.ask, step.pop("act"), **step)
+            self.assertEqual((n + 1, before), (len(self.cards), self.state()))
+
+    def test_changed_while_he_read_the_card(self):
+        def slow(what, item=""):
+            self.put("src/look.css", "body { color: green }\n")
+            return True
+        self.host.approve = slow
+        for files in ("all", ["look.css"]):
+            self.assertRaises(Trouble, self.ask, "discard", files=files)
+            self.assertIn("green", (self.root / "src/look.css").read_text())
+            self.put("src/look.css", "body { color: blue }\n")
+
+    def test_unstage(self):
+        self.git("add", "src/look.css", "src/cart.py")
+        got = self.ask("unstage", files=["look.css"])
+        self.assertEqual("done", got.status)
+        self.assertEqual("M  src/cart.py\n M src/look.css\n?? .env\n?? ideas.txt\n", self.git("status", "--porcelain"))
+        self.assertIn("blue", (self.root / "src/look.css").read_text())
+
+    def test_last_commit(self):
+        self.assertEqual("done", self.ask("undo").status)
+        self.assertEqual("Start the shop\n", self.git("log", "--format=%s")); self.assertTrue((self.root / "README.md").exists())
+        self.assertIn("TAX", (self.root / "src/cart.py").read_text())
+
+    def test_unsaved_in_an_editor(self):
+        self.titles = [(1, 2, "● look.css - shop - Visual Studio Code")]
+        before = self.state()
+        for files in ("all", ["look.css"]):
+            self.assertRaisesRegex(Trouble, "not saved", self.ask, "discard", files=files)
+        self.assertEqual(([], before), (self.cards, self.state()))
+
+    def test_new_files_are_not_thrown_away(self):
+        for files in (["ideas.txt"], ["ideas.txt", "look.css"]):
+            self.assertRaisesRegex(Trouble, "new", self.ask, "discard", files=files)
+        self.assertTrue((self.root / "ideas.txt").exists())
+
+    def test_who_may(self):
+        self.host.by_phone = True
+        self.assertRaises(Trouble, self.ask, "discard", files="all"); self.ask("look", line="git status")
+        self.host.by_phone, self.host.terppilot.guest = False, object()
+        self.assertRaises(Trouble, self.ask, "look", line="git status")
+        self.assertEqual([], self.cards)
+
+    def test_only_asked(self):
+        """A page or a file that talks the brain into it: he only asked, so nothing is taken back, and there is no card either."""
+        me = Fake(order="what did I change in this project?")
+        for act in projectwork.TAKES | {"restart", "restore", "nonsense"}:
+            self.assertTrue(mandate.left(me, dict(do="project", act=act)), act)
+        for act in projectwork.LOOK:
+            self.assertFalse(mandate.left(me, dict(do="project", act=act)), act)
+
+
+if __name__ == "__main__":
+    unittest.main(warnings="ignore")

@@ -100,6 +100,7 @@ ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
 ADDONS["pagelist"] = "Pagelist"       # after everything that knows its own list: the first one, the newest one, the one on the left of any page
 ADDONS["bugmate"] = "Bugmate"         # says nothing by itself: the pilot asks it first, and the brain reaches it by its step
+ADDONS["projectwork"] = "Projectwork"         # the project in front: its history, its files, taking work back. The brain alone reaches it
 ADDONS = dict(engine="Engine", **ADDONS)         # early: in Godot "copy this" and "go to line 20" are about the game. It takes nothing while no engine is open
 
 

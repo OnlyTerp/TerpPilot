@@ -7974,6 +7974,9 @@ class TerpPilot:
                             return finish("ask", "Which edition should I open? Please say the full app name.")
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
+                        import projectwork
+                        if not self.guest and self.window is not None and (file := projectwork.ours(self.host, self.window, name, desktop)):
+                            raise Stop(f'{file} in his project is called that, and no program. Show it with {{"do":"project","act":"open"}}')
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
                         bind_reply = local_only == "app" or private_reply and name_reply == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
@@ -8882,6 +8885,10 @@ class TerpPilot:
             if desktop and not (hit or self.guest or self.shy or self.open) and (one := manyeyes.that_one(goal, self.replied, desktop)):
                 hit = reflex.Reflex("window", *one)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
+            if hit and hit.kind == "app" and page is not None and not game:
+                import projectwork
+                if projectwork.ours(self.host, page, hit.value, desktop):
+                    return None                 # a file of the project in front, and no program: the brain shows it
             if web and not (hit or game or independent or self.guest or self.shy or self.open) and (view := onhand.view_order(goal)) and reflex.plain(goal) == reflex.plain(self.goal):
                 hit = onhand.view(view, page, look())
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):

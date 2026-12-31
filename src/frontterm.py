@@ -419,6 +419,78 @@ def interrupt(pilot, window, key, bound, check):
     raise RuntimeError('I sent Ctrl+C, but I could not verify that it stopped.')
 
 
+COMMAND = re.compile(r'(?:\([\w.-]+\) )?(?:PS )?[A-Za-z]:\\[^<>|*?"\r\n]*> *(\S.*)')
+
+
+def running(window):
+    """The line he typed that is still at work in this terminal: the last one behind a prompt."""
+    term = shown(window)
+    if term and not any(COMMAND.fullmatch(x.rstrip()) for x in term.lines) and terminal.WINDOW.match(native.kind(window.at['window_id'])):
+        term = terminal.read(window.at['window_id'], lines_above=600)         # it has written more than fits in the window
+    rows = [m[1].strip() for x in (term.lines if term else ()) if (m := COMMAND.fullmatch(x.rstrip()))]
+    return rows[-1] if rows else ''
+
+
+def restart(pilot, window):
+    """Ends the server in the terminal in front and types the same line again. One question for both."""
+    hwnd = window.at['window_id']
+    if not (terminal.WINDOW.match(native.kind(hwnd)) or window.app.casefold() in EDITORS):
+        raise RuntimeError('No server runs in the terminal in front. Bring its terminal to the front first.')
+    window.read()
+    bound = session(window)
+    shells = [name for _, _, name in bound if name in SHELLS]
+    if len(shells) != 1 or not any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in bound):
+        raise RuntimeError('Nothing runs in this terminal that I could start again.')
+    term, line = shown(window), running(window)
+    if term and lent('pair', 'screens').look(term.lines, window.title, term.at, term.before):
+        raise RuntimeError('A coding agent runs in this terminal, and no server.')
+    if not re.fullmatch(r'[a-zA-Z0-9_./:=@ \\-]{2,200}', line) or DANGER.search(line) or private(line):
+        raise RuntimeError('I cannot tell which command was started in this terminal.')
+
+    def check(want=bound):
+        pilot.check()
+        if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd) or pilot.said_more():
+            raise RuntimeError(CHANGED)
+        pilot.person_working(window)
+        if session(window) != want:
+            raise RuntimeError(CHANGED)
+    if pilot.approve(f'Stop "{line}" in this terminal and run it again', []) is not True:
+        import pc
+        raise pc.Declined('It keeps running.')
+    check()
+    if running(window) != line:
+        raise RuntimeError(CHANGED)
+    interrupt(pilot, window, (hwnd, bound), bound, check)
+    window.read()
+    now = session(window)
+    before = prompt(shown(window))
+    if not before:
+        raise RuntimeError(f'I stopped it, but the prompt did not come back, so "{line}" is not running again.')
+    expected = before
+
+    def ready():
+        check(now)
+        term = shown(window)
+        at = prompt(term)
+        if at != expected and not (at and term.at and term.lines[term.at - 1] + at == expected):
+            raise RuntimeError(CHANGED)
+    pilot.act(dict(do='type', text=line), window, terminal_check=ready)
+    expected += line
+    pilot.act(dict(do='key', keys='enter'), window, terminal_check=ready)
+    end = time.monotonic() + 8
+    began = 0
+    while time.monotonic() < end:
+        pilot.check()
+        up = any(name not in SHELLS | {'conhost', 'openconsole'} for _, _, name in session(window))
+        began = began or up and time.monotonic()
+        if began and not up:
+            break                               # it broke at once
+        if began and time.monotonic() - began > 1.5:
+            return f'Restarted. "{line}" is running again.'
+        time.sleep(.1)
+    raise RuntimeError(f'I stopped it and typed "{line}" again, but it ended at once. Look at what it says.')
+
+
 def playback(pilot, window, goal, start, desktop):
     import deck
     import pc
@@ -450,7 +522,7 @@ def playback(pilot, window, goal, start, desktop):
 
 def handle(pilot, window, text, start, desktop, *, suggestion=None):
     if suggestion is not None:
-        if (not re.match(r"(?ai)^(?:what|where|which|how|show|list|check|read|tell me)\b", text)
+        if (not re.match(r"(?ai)^(?:(?:hey|hi|ok(?:ay)?|so|well|uh+|um+|hm+|er|ugh|oh|like|yeah|yo|wait|please|pls|quick(?:ly)?|just|and|now|can you|could you|would you)[ ,]+)*(?:what|where|which|who|whose|when|how|is|are|am|do|did|has|have|show|list|check|read|see|tell me|give me)\b", text)
                 or private(text) or DANGER.search(text) or addressed(text)):
             return None
         resolve = proposed

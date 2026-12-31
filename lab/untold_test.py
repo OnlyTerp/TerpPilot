@@ -28,7 +28,7 @@ def kinds():
                 for name, value in pairs:
                     if getattr(name, "id", "") == "DO":
                         taken |= set(ast.literal_eval(value))
-    shown |= {"peek", "fault"}                # told as data and not as a line of text: the other window in across.py, and the Brief of bugmate.py
+    shown |= {"peek", "fault", "project"}                # told as data and not as a line of text: the other window in across.py, and the Briefs of bugmate.py and projectwork.py
     return taken, shown
 
 
