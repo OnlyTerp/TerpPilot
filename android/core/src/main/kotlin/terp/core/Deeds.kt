@@ -27,6 +27,8 @@ internal object Deeds {
         PAY to """(?:pay|donate|transfer)(?: now| securely)?|(?:pay|donate|transfer|send) (?:us|au|nz|ca|hk)?[$€£¥₹₩₽] ?\d.*|pay (?:with|by|using|from) .+|(?:confirm|complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|transfer)|""" +
             """confirm and pay|send (?:money|payment)|(?:pay|donate|transfer) \d.*|""" +
             """(?:withdraw|cash out|stake|unstake|restake|swap|repay|borrow|tip)(?: (?:now|all|funds|money|cash|tokens|coins|max))?|""" +
+            """(?:wire|bridge|mint|burn)(?: (?:now|money|funds|transfer|tokens|coins|max))?|(?:execute|confirm|submit) (?:trade|order|payment)|""" +
+            """(?:make|confirm) (?:a )?donation|(?:send|give|buy) (?:a |as a |as )?gift|redeem(?: (?:now|code|points|voucher|gift card|rewards))?|""" +
             """(?:claim|collect) (?:staking )?rewards|(?:file|start|submit|issue|open|initiate|confirm|accept) (?:a |the )?(?:chargeback|charge back)|chargeback|""" +
             """dispute (?:this |the |a )?(?:charge|payment|transaction)|(?:confirm|submit|request) withdrawal|(?:send|confirm|submit) (?:a |the )?wire(?: transfer)?|""" +
             """(?:(?:full|partial|instant|manual) )?refund(?!\w)$ABOUT_REFUND|(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w)$ABOUT_REFUND|""" +
