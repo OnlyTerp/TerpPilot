@@ -391,7 +391,7 @@ class Engine(gameparts.Parts):
 {"do":"engine","act":"open","name":"player script","line":20}  files only, NOT nodes. Opening a scene switches away from the current one. "act":"read" reads a named .gd or .tscn without switching. "act":"find" locates a file; "act":"uses" lists references
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
-{"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
+{"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. upon:"Table" instead of ground: on top of that node. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
 Files for animate, when, set stream or a model may still lie in his folders or be marked in File Explorer: give the exact file name, a copy goes into the project by itself. No import step before.
 {"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  (fps as he said it, else leave it out and tell him the speed) cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
 {"do":"engine","act":"when","on":"Oil","event":"pressed","play":"sizzle.ogg","volume_db":-6,"loop":false}  a sound each time something happens, all in this one step: event is pressed (a button), jump or land (a character), touched (an area; "by":"Player"), or a signal of that node such as timeout or one of its script; event start without on: when the scene starts. "action":"dash" instead of on and event for a key of the input map. play: a file, or a list for a random one each time. "of":"Pan" uses a sound player that is there, else one is made. "peak":-3 instead of volume_db sets the loudest point. An animation of a sprite on a signal: "of":"Door","animation":"open"
@@ -1196,7 +1196,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             else:
                 shown = (lambda v: figure(round(math.degrees(v), 1)) + " degrees") if prop == "rotation" and isinstance(result["now"], (int, float)) else figure
                 told.append(f"{name}: {what} is {shown(result['now'])}, it was {shown(result['was'])}.")
-        return " ".join(told) + self.taken_in()
+        return " ".join(told) + self.feet(e, {path for path, prop in details if prop in ("position", "scale", "size")}) + self.taken_in()
 
     def do_set(self, e, s):
         return self.saved(e, s) if s.get("file") else self.change(e, [s])
@@ -1343,7 +1343,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         self.it = d["made"]
         self.keep(e, d, "the animated sprite")
         self.changed(e, look)
-        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation)
+        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation, own=not into or before.get(into["path"], {}).get("own", False))
+        note += self.elsewhere(e, path, before) if alone else ""
         self.job().used(path)
         which = f", frames {', '.join(map(str, order_))}" if order_ else f", from frame {first}" if first > 1 else ""
         return f"{'Put' if into else 'Added'} {self.it[0]} with {count} frames of {animation}{which}{', forward and back' if reverse else ''} at {fps:g} fps, {'looping' if loop else 'once'}, {'set to autoplay' if not into or alone or into.get('frames') == 0 else 'beside the one that plays there'}." + ("" if s.get("fps") and s["fps"] in gameparts.said_numbers(self.words_()) else f" He named no speed: tell him that it is {fps:g} frames a second.") + note + self.taken_in()
@@ -1357,6 +1358,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not look["nodes"]:
             raise Trouble("no scene is open to put it in")
         plans = [self.plan_add(e, s, look, initial) for s in steps]
+        for s, (request, _, _) in zip(steps, plans, strict=True):
+            self.spot(s, look, request["scene"] or "")
         if len(plans) == 1:
             d = e.ask("add", **plans[0][0])
             groups = [d]
@@ -1376,11 +1379,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 self.job().used(request["scene"])
                 if request["count"] == 1 and len(plans) == 1:
                     note += self.instead_of(e, request["scene"], group["made"][0])
-            if len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
+            if len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("upon") or s.get("size")):
                 try:
                     b = self.settle(e, group["made"][0], {**s, "ground": True} if self.stands(s, request["scene"], group["made"][0], look) else s)
                 except Trouble as why:
-                    if any(s.get(k) for k in ("ground", "beside", "size", "position")):
+                    if any(s.get(k) for k in ("ground", "beside", "upon", "size", "position")):
                         raise Trouble(f"{group['made'][0]} is in the scene now, but its place is not done: {why}")
                     b = {}                      # an older helper cannot measure, and nothing about its place was asked
                 self.keep(e, b, "its place")
@@ -1390,6 +1393,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     self.job().note("node", group["made"][0], size=f"{figure(round(y, 3))} m tall, {figure(round(x, 3))} wide, {figure(round(z, 3))} deep")
                     if b.get("near"):
                         note += f" It stands beside {b['near']}."
+                    if b.get("upon"):
+                        note += f" It stands on top of {b['upon']}."
             names = listed(p.rsplit("/", 1)[-1] for p in group["made"])
             settings = ", ".join(f"{flat(k)}: {figure(v)}" for k, v in group.get("values", {}).items())
             told.append(f"Added {names}{place}" + (f" ({settings})" if settings else "") + f".{note}")

@@ -743,6 +743,11 @@ func do_settle(a: Dictionary) -> Dictionary:
 				n.global_position.y += there.position.y - _box(n).position.y
 	elif near and n is Node2D and near is Node2D:
 		n.global_position = near.global_position + Vector2(48, 0)
+	var under := _node(a.upon) if a.get("upon", "") else null
+	if under is Node3D and n is Node3D and _box(under) != null and _box(n) != null:
+		var top: AABB = _box(under)
+		var mine: AABB = _box(n)
+		n.global_position += Vector3(top.get_center().x - mine.get_center().x, top.end.y - mine.position.y, top.get_center().z - mine.get_center().z)
 	if a.ground and n is Node3D and _box(n) != null:
 		var level := 0.0
 		if near is Node3D and _box(near) != null:
@@ -759,10 +764,28 @@ func do_settle(a: Dictionary) -> Dictionary:
 	var out := {at = _told(n.global_position)}
 	if near:
 		out.near = str(near.name)
+	if under:
+		out.upon = str(under.name)
 	if n is Node3D and _box(n) != null:
 		var b: AABB = _box(n)
 		out.box = [b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z]
 	return _with(_after(root), out)
+
+
+## A sprite gives back the frames that it got by mistake.
+func do_unframe(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node)
+	if not n is AnimatedSprite2D:
+		return {wrong = "it is not there any more"}
+	var u := get_undo_redo()
+	u.create_action("Clear %s (TerpPilot)" % n.name, UndoRedo.MERGE_DISABLE, root)
+	for pair in [["autoplay", ""], ["animation", &"default"], ["sprite_frames", null]]:
+		u.add_do_property(n, pair[0], pair[1])
+	for pair in [["sprite_frames", n.sprite_frames], ["animation", n.animation], ["autoplay", n.autoplay]]:
+		u.add_undo_property(n, pair[0], pair[1])
+	u.commit_action()
+	return _after(root)
 
 
 func do_rename(a: Dictionary) -> Dictionary:

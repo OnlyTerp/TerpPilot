@@ -468,28 +468,60 @@ class Parts:
         """Does this new model belong on the floor, though nobody said so? Its middle would lie at floor height otherwise, half of it under it. Not what hangs or flies, and not what a figure carries."""
         above = {n["path"]: n.get("kind", "") for n in look["nodes"]}
         carried = any(above.get("/".join(path.split("/")[:n]), "") in CARRIES for n in range(1, path.count("/") + 1))
-        return scene.casefold().endswith((".glb", ".gltf")) and not s.get("position") and s.get("ground") is None and not carried and not ALOFT.search(self.words_())
+        return scene.casefold().endswith((".glb", ".gltf")) and not s.get("position") and not s.get("upon") and s.get("ground") is None and not carried and not ALOFT.search(self.words_())
+
+    def elsewhere(self, e, sheet, before):
+        """"Actually, put it on the coin instead of the lamp": the same sheet that this job had put on another node goes from there."""
+        now = {n["path"] for n in self.look(e)["nodes"]}
+        said = ""
+        for path, row in before.items():
+            if row["sheet"] != sheet or path == self.it[0] or path not in now:
+                continue
+            self.keep(e, e.ask("remove", nodes=[path]) if row.get("own") else e.ask("unframe", node=path), "the first animation")
+            self.job().remove(row)
+            said += f" {path} does not have it any more."
+        return said
+
+    def feet(self, e, paths):
+        """A model of this job was moved or sized by hand: where it stands now is measured, not guessed."""
+        said = ""
+        for row in self.job():
+            if row["kind"] == "node" and row["name"] in paths and str(row.get("of") or "").casefold().endswith((".glb", ".gltf")):
+                b = e.ask("settle", node=row["name"], size={}, ground=False, beside="", position=None)
+                if b.get("box"):
+                    x, y, z, wide, tall, deep = b["box"]
+                    said += f" Measured: {round(tall, 3):g} m tall, its foot at height {round(y, 3):g}."
+        return said
 
     # ---- a model in its place -----------------------------------------------------------
     def settle(self, e, path, s):
         """Size, ground, neighbour. Gives what it measures afterwards."""
+        want, at, on, spot = self.spot(s, self.look(e))
+        return e.ask("settle", node=path, size=want, ground=s.get("ground") is True and not on, beside=at, position=spot, **(dict(upon=on) if on else {}))
+
+    def spot(self, s, look, scene=""):
+        """Where it goes and how big, checked before anything is added: a model that is in already, but in the wrong place, only leads to guessing."""
         size = s.get("size") if isinstance(s.get("size"), dict) else {}
         want = {k: v for k, v in size.items() if k in ("height", "width", "depth", "longest")}
         if size and len(want) != 1 or any(type(v) not in (int, float) or not 0 < v <= 10_000 for v in want.values()):
             raise Trouble('size takes one of height, width, depth or longest in metres: "size":{"height":1.5}')
-        if want and not any(abs(v - x) < 1e-6 for v in want.values() for x in self.sizes_said()):
-            raise Trouble("he gave no such size. Leave size out, or ask him")
-        beside = s.get("beside")
-        look = self.look(e)
-        at = self.which(beside, look)["path"] if beside else ""
+        if want and not any(abs(v - x) <= .02 * x for v in want.values() for x in self.sizes_said()):
+            leaf = scene.rsplit("/", 1)[-1].casefold()
+            own = " ".join(str(x.get("size") or "") for x in self.job() if x["kind"] == "file" and x["name"].rsplit("/", 1)[-1].casefold() == leaf)
+            if not any(abs(v - float(x)) <= .02 * float(x) for v in want.values() for x in re.findall(r"\d+(?:\.\d+)?", own)):
+                raise Trouble("he gave no such size, and nothing was added. Leave size out: it keeps the size it has. Or ask him")
+            s.pop("size")                       # that is how big it is anyway
+            want = {}
+        at, on = (self.which(s[k], look)["path"] if s.get(k) else "" for k in ("beside", "upon"))
         spot = s.get("position")
         if spot is not None and (not isinstance(spot, list) or len(spot) not in (2, 3) or any(type(v) not in (int, float) for v in spot)):
             raise Trouble("position takes two or three numbers")
-        return e.ask("settle", node=path, size=want, ground=s.get("ground") is True, beside=at, position=spot)
+        return want, at, on, spot
 
     def sizes_said(self):
         text = self.words_().casefold()
         text = re.sub(r"\b(" + "|".join(ONES) + r")\b", lambda m: str(ONES[m[0]]), text)
+        text = re.sub(r"\b(a|1|2) thirds? of (?:a|1) (?=met)", lambda m: "0.667 " if m[1] == "2" else "0.333 ", re.sub(r"\b(?:a )?quarter of (?:a|1) (?=met)", "0.25 ", text))
         text = re.sub(r"\ban? (?:metre|meter)", "1 meter", re.sub(r"\bhalf an? ", "0.5 ", re.sub(r"(\d+) and a half", lambda m: m[1] + ".5", re.sub(r"(\d+) point (\d+)", r"\1.\2", text))))
         return [float(m[1]) / (100 if m[2].startswith("c") else 1) for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?) ?-?(cm|centimet(?:er|re)s?|m|met(?:er|re)s?|units?)\b", text)]
 

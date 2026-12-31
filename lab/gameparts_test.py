@@ -108,6 +108,18 @@ class Names(Case):
         part.words_ = lambda: "Hang the lantern from the ceiling in the level"
         self.assertFalse(on("Lantern"))
 
+    def test_the_place_is_checked_before_anything_is_added(self):
+        job = made.Made()
+        job.note("file", "Skep-1.glb", size="0.9 metres tall, 0.7 wide, 0.7 deep")
+        part = Fake(job=lambda: job, sizes_said=lambda: [1.5], which=lambda name, look: dict(path=name))
+        spot = lambda s, scene="res://models/Skep-1.glb": gameparts.Parts.spot(part, s, {}, scene)
+        self.assertEqual(spot(dict(size=dict(height=1.5), upon="Table")), (dict(height=1.5), "", "Table", None))
+        step = dict(size=dict(height=.9))
+        self.assertEqual(spot(step)[0], {})          # that is how big it is anyway
+        self.assertNotIn("size", step)
+        with self.assertRaisesRegex(Trouble, "nothing was added"):
+            spot(dict(size=dict(height=2)))
+
     def test_only_terppilot_says_that_a_copy_is_for_the_game(self):
         self.addCleanup(made.opened, [])
         pilot = Fake(guest=None, goal="The big saguaro in my Blender file, I want that standing in the arena as my cactus")
@@ -179,6 +191,7 @@ class Copies(unittest.TestCase):
             spoken.check_copy(third, spoken.parse("export a copy of Bird 0.4 times its size as glb"))
         r, g, b = spoken.shade("pale sandy")
         self.assertTrue(.95 > r > g > b > .3, (r, g, b))         # and not white
+        spoken.check_copy("the teapot into the scene, about a third of a metre tall", spoken.parse("export a copy of Teapot a third of a metre tall as glb"))
         late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
         self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
 

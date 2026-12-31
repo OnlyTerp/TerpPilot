@@ -22,6 +22,7 @@ def numbers(t):
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
     t = re.sub(r'\b(\d+) and (?:a |one )?(half|quarter)\b', lambda m: m[1] + ('.5' if m[2] == 'half' else '.25'), t)
+    t = re.sub(r'\b(a|one|two|1|2) thirds?(?: of an?| of 1)? (?=(?:centi)?met(?:er|re)s?\b)', lambda m: '0.667 ' if m[1] in ('two', '2') else '0.333 ', t)          # "a third of a metre"
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
     t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
@@ -134,9 +135,9 @@ def check_copy(order, command):
         raise RuntimeError('He did not ask for a file for a game. Do the edit he asked for.')
     if command.get('value'):
         sizes = [distance(m[1], m[2])['value'] for m in re.finditer(rf'(?<![\w.-])({N}) ?-?({UNIT})\b', text)]
-        if not any(abs(command['value'] - x) < 1e-9 for x in sizes):
+        if not any(abs(command['value'] - x) <= .02 * x for x in sizes):
             raise RuntimeError('He gave no such size. Use the size he said, leave it out to keep the size it has, or ask him how big it should be.')
-        if command.get('axis', 'height') == 'height' and command['value'] != sizes[-1] and len(set(sizes)) > 1 and MIND.search(text):
+        if command.get('axis', 'height') == 'height' and abs(command['value'] - sizes[-1]) > .02 * sizes[-1] and len(set(sizes)) > 1 and MIND.search(text):
             raise RuntimeError('He changed the size. Use the last one he said.')
     said = [v for k, v in FACTORS.items() if re.search(rf'\b(?:{k})\b', order.lower())] + [float(m[1]) / (100 if m[2] else 1) for m in re.finditer(rf'(?<![\w.-])({N}) ?(%|percent\b)?', text)]
     if command.get('times') and not any(abs(command['times'] - x) < .01 * x for x in said):
@@ -154,7 +155,7 @@ def game_copy(raw):
     raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
     m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
                      rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
-                     r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) else raw)
+                     r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) or re.search(r'(?i)\b(?:half|thirds?|quarter)\b', raw) else raw)
     if not m or (m['u'] or '').lower().startswith('unit'):
         return None
     color = (m['color'] or '').strip().lower()
