@@ -1269,6 +1269,7 @@ class Pilot(
                 lastLook = null
                 val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
                 val actions = performed.size
+                val priorProgress = progressSteps
                 problem = ""
                 see = false
                 try {
@@ -1335,14 +1336,14 @@ class Pilot(
                             delay(120)
                         }
                     }
-                    if (performed.size > actions) repairs = 0
+                    if (progressSteps > priorProgress) repairs = 0
                 } catch (_: SheetOpened) {
-                    if (performed.size > actions) repairs = 0
+                    if (progressSteps > priorProgress) repairs = 0
                     delay(120)
                 } catch (e: Trouble) {
                     // A lock ends this request, even if the phone unlocks before another model turn.
                     if (e is Blocked || approved || e.line?.key == Line.Key.UNLOCK_FIRST) throw e
-                    if (performed.size > actions && e.line?.key != Line.Key.FINISH_ONE_ENDING) repairs = 0
+                    if (progressSteps > priorProgress && e.line?.key != Line.Key.FINISH_ONE_ENDING) repairs = 0
                     if (repairs++ >= 2 || totalRepairs++ >= 6) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()

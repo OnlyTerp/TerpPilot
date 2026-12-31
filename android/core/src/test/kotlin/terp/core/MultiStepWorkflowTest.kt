@@ -286,6 +286,33 @@ class MultiStepWorkflowTest {
         assertNotNull(Gate.riskPrompt(Step("do" to "click", "id" to 1), ytShareSheet))
     }
 
+    @Test fun waitingMarkingAndScrollingDoNotResetRepairs() = runBlocking {
+        val missing = """{"do":"click","id":99}{"do":"look"}"""
+        val idleSteps = listOf(
+            """{"do":"wait","seconds":0}""",
+            """{"do":"mark","id":1}""",
+            """{"do":"scroll","way":"down"}"""
+        )
+        for (step in idleSteps) {
+            val phone = FakePhone(listOf(Row(1, Kind.FIELD, "Message")))
+            val brain = ScriptedBrain(*Array(4) { step + missing })
+            val events = mutableListOf<Event>()
+            val pilot = Pilot(phone, phone, { brain }, { null }, { true }, { events += it })
+            assertEquals(step, Status.UNPROVEN, pilot.run("Do something").status)
+            assertEquals(step, 3, events.count { it is Event.Did && it.ok })
+            assertEquals(step, 2, events.count { it is Event.Repair })
+        }
+
+        // Completing a separate waiting turn between mistakes also leaves the count alone.
+        val wait = """{"do":"wait","seconds":0}{"do":"look"}"""
+        val phone = FakePhone()
+        val brain = ScriptedBrain(missing, wait, missing, wait, missing)
+        val events = mutableListOf<Event>()
+        val pilot = Pilot(phone, phone, { brain }, { null }, { true }, { events += it })
+        assertEquals(Status.UNPROVEN, pilot.run("Do something").status)
+        assertEquals(2, events.count { it is Event.Repair })
+    }
+
     @Test fun consecutiveRepairsResetAfterProgressButZeroProgressStopsAtTwo() = runBlocking {
         // 0 progress: stops after 2 repairs
         val zeroPhone = FakePhone(listOf(Row(1, Kind.FIELD, "Message")))
