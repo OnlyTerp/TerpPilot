@@ -1,0 +1,214 @@
+{
+ "rows": [
+  {
+   "part": "files",
+   "act": "open a text",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "open a page",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "open a folder",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "move",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "move, no how",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "files",
+   "act": "copy, no how",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "files",
+   "act": "move, no folder",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "files",
+   "act": "move, folder not there",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "copy",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "copy into a folder",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "rename",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "rename onto another",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "delete to the bin",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "delete, he says no",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "unzip",
+   "result": "right"
+  },
+  {
+   "part": "files",
+   "act": "write a text",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "open a letter",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "office",
+   "act": "change a word and save",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "add a line and save",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "change what is not there",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "open a sheet",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "office",
+   "act": "a cell and save",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "a sum and save",
+   "result": "not done"
+  },
+  {
+   "part": "office",
+   "act": "a new document",
+   "result": "not done"
+  },
+  {
+   "part": "code",
+   "act": "open a project",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "code",
+   "act": "open a file in it",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "code",
+   "act": "edit the open file",
+   "result": "not done"
+  },
+  {
+   "part": "code",
+   "act": "edit another file",
+   "result": "not done"
+  },
+  {
+   "part": "code",
+   "act": "a new file in it",
+   "result": "not done"
+  },
+  {
+   "part": "game",
+   "act": "open a scene",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "game",
+   "act": "open another scene",
+   "result": "not done"
+  },
+  {
+   "part": "game",
+   "act": "a number in a script",
+   "result": "not done"
+  },
+  {
+   "part": "game",
+   "act": "Blender: add",
+   "result": "not done"
+  },
+  {
+   "part": "game",
+   "act": "Blender: move",
+   "result": "not done"
+  },
+  {
+   "part": "game",
+   "act": "Blender: export",
+   "result": "not done"
+  },
+  {
+   "part": "web",
+   "act": "fill in a page",
+   "result": "right"
+  },
+  {
+   "part": "web",
+   "act": "fill in and send",
+   "result": "right"
+  },
+  {
+   "part": "web",
+   "act": "a box that is not there",
+   "result": "right"
+  },
+  {
+   "part": "web",
+   "act": "set a timer",
+   "result": "right"
+  },
+  {
+   "part": "web",
+   "act": "change the timer",
+   "result": "FALSE DONE"
+  },
+  {
+   "part": "web",
+   "act": "stop the timer",
+   "result": "right"
+  },
+  {
+   "part": "web",
+   "act": "a mail draft",
+   "result": "not done"
+  }
+ ]
+}

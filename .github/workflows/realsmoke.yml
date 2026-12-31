@@ -1,6 +1,6 @@
 name: real acts in real programs
 # About 40 real acts with recorded answers in the place of the model: lab/realsmoke.py. By hand, for any commit that is on GitHub:
-#   gh workflow run realsmoke.yml --ref BRANCH -f sha=COMMIT
+#   gh workflow run realsmoke.yml --ref BRANCH -f sha=COMMIT      (all 40 letters of it)
 # realsmoke.py comes from BRANCH, the program from COMMIT, so an old version can be tried as well.
 on:
   push:
@@ -84,6 +84,7 @@ jobs:
           path: all
           merge-multiple: true
       - name: The table
+        shell: bash {0}
         run: |
-          python lab/realsmoke.py table --out all | tee table.txt
-          (echo '```'; cat table.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"
+          python lab/realsmoke.py table --out all > table.txt; code=$?
+          cat table.txt; (echo '```'; cat table.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"; exit $code

@@ -4,6 +4,7 @@
     python lab/realsmoke.py files | office | code | game | web      one part, each in its own process and over in 170 seconds
     python lab/realsmoke.py all                        the five, one after the other
       --out FOLDER      a NAME.json for each part, and a picture of what went wrong
+      --keep FILE       only with table: writes the results down in one file, for lab/realsmoke_was.json
       --tree FOLDER     tests the TerpPilot that lies there, an old one too
       --only WORD       only the acts with this word in their names
       --nobody          the same acts with nobody doing anything. All have to be red but those where nothing may happen
@@ -14,7 +15,8 @@
     HARM       something changed that nobody asked for
     left out   a program that this PC has not got, by its name
 
-Ends with 0 when every act is right. A machine without one of the programs is told so, and the rest counts.
+Ends with 0 when every act is right, or is wrong in the way that KNOWN says. A machine without one of the programs is told so, and the rest counts.
+The table has beside each act what v0.5.3 made of it (lab/realsmoke_was.json).
 Some answers are incomplete on purpose, as a small model gives them: a step without its "how", or without its folder. Doing nothing and saying so is good enough there.
 Only on a Windows that is thrown away: it opens windows for all to see, and works in the real Documents, Desktop, Downloads and Pictures.
 """
@@ -25,6 +27,8 @@ LAB = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("USERPROFILE") or Path.home())
 PLACES, LIMIT, HIDE = ("Documents", "Desktop", "Downloads", "Pictures"), 165, 0x08000000
 PARTS, ACTS = ("files", "office", "code", "game", "web"), []
+# Faults that are written down and not mended yet: the act, how it ends, and why. Any other end of it is news. Whoever mends one takes its line out.
+KNOWN = {}
 LITTER = re.compile(r"(?i)(?:^|/)(?:\.~lock\.|~\$|desktop\.ini$|thumbs\.db$|project\.godot$|\.godot/|\.vscode/|__pycache__/|[^/]+\.(?:lnk|uid|import|blend1|tmp)$|lu\w+\.tmp)")
 
 
@@ -275,6 +279,8 @@ class World:
             u.IsIconic(h) and u.ShowWindow(h, 9); u.keybd_event(0xE8, 0, 0, 0); u.SetForegroundWindow(h); u.keybd_event(0xE8, 0, 2, 0); time.sleep(.2)          # a key that means nothing: without one Windows leaves the other window in front
             if u.GetForegroundWindow() == hwnd: return
         raise RuntimeError("the window did not come to the front")
+    def keys(self, *codes):
+        for k, up in [(k, 0) for k in codes] + [(k, 2) for k in reversed(codes)]: ctypes.windll.user32.keybd_event(k, 0, up, 0)
     def run(self, *line, env=None): self.procs.append(subprocess.Popen([str(x) for x in line], env=dict(os.environ, **(env or {})), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); return self.procs[-1]
     def ready(self, title, exe, start, wait=45, rest=2.0):
         """That window in front, opened by this test if it is not there yet."""
@@ -315,8 +321,10 @@ class World:
         self.ready(re.escape(Path(rel).name), "Code.exe", lambda: self.run(PROGRAMS["VS Code"](), HOME / rel), rest=4)
     def godot(self, files):
         for k, v in files.items(): (HOME / k).exists() or self.put(k, v)
-        root = HOME / "Documents/pond_world"
+        root, new = HOME / "Documents/pond_world", not getattr(self, "searched", False)
         self.ready(r"Godot Engine", None, lambda: self.run(PROGRAMS["Godot"](), "--path", root, "-e", root / "levels/pond_04.tscn"), rest=4)
+        if new:          # its search was open once before: the very first time takes a machine without a graphics card several seconds
+            self.keys(0x11, 0x10, 0x4F); self.searched = self.window("Select Scene", None, 15); time.sleep(1); self.keys(0x1B); time.sleep(1); self.ready(r"Godot Engine", None, lambda: None)
     def scene(self):
         try: return json.loads(self.probe.read_text("utf-8"))
         except (OSError, ValueError): return []
@@ -325,6 +333,7 @@ class World:
         exe, own = PROGRAMS["Blender"](), self.out / "blender"
         if not own.exists():
             import tomllib
+            if not (self.tree / "addons/blender/bundle.toml").is_file(): raise RuntimeError("this version has no helper for Blender")
             bundle, pack = tomllib.loads((self.tree / "addons/blender/bundle.toml").read_text("utf-8")), self.out / "helper.zip"
             with zipfile.ZipFile(pack, "w") as z:
                 z.writestr("blender_manifest.toml", bundle["manifest"])
@@ -391,8 +400,7 @@ bpy.app.timers.register(tick, first_interval=1, persistent=True)
         self.ready(r"Thunderbird", "thunderbird.exe", lambda: self.run(exe), 60, rest=8)
     def drafted(self, line):
         """Saved with the keys of a person, and then read out of the folder of drafts on the disk."""
-        self.front(self.window(r"Crane", "thunderbird.exe", 1)); u = ctypes.windll.user32; own = self.out / "bird"
-        for k, up in ((0x11, 0), (0x53, 0), (0x53, 2), (0x11, 2)): u.keybd_event(k, 0, up, 0)
+        self.front(self.window(r"Crane", "thunderbird.exe", 1)); own = self.out / "bird"; self.keys(0x11, 0x53)
         def there():
             for f in own.glob("Mail/**/Drafts*"):
                 if f.is_file() and f.suffix != ".msf":
@@ -410,7 +418,7 @@ class Run:
         self.now, self.name = None, out / f"{part}.json"
 
     def tell(self, a, result, status="", say="", more="", took=0.0):
-        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] if result != "left out" else None))
+        self.rows.append(dict(part=self.part, act=a["name"], result=result, status=status, say=str(say)[:300], more=str(more)[:400], seconds=round(took, 1), good=result == "right" or result == "not done" and a["honest"] or KNOWN.get(a["name"], ("",))[0] == result if result != "left out" else None))
         print(f"{'ok  ' if self.rows[-1]['good'] else '--  ' if self.rows[-1]['good'] is None else 'FAIL'} {a['name']:26} {result:11} {took:5.1f} s  {status or '-':9} {str(say)[:110]}{'  | ' + str(more)[:300] if more else ''}", flush=True)
         self.name.write_text(json.dumps(dict(part=self.part, seconds=round(time.time() - self.t0), rows=self.rows), indent=1, ensure_ascii=False), "utf-8")
 
@@ -486,24 +494,33 @@ class Run:
         self.end(); return 0 if all(r["good"] is not False for r in self.rows) else 1
 
 
-def table(out, was=None):
-    """Every act in a line, beside an older run if there is one."""
-    rows = [r for p in PARTS if (out / f"{p}.json").exists() for r in json.loads((out / f"{p}.json").read_text("utf-8"))["rows"]]
-    old = {(r["part"], r["act"]): r["result"] for p in PARTS if was and (was / f"{p}.json").exists() for r in json.loads((was / f"{p}.json").read_text("utf-8"))["rows"]}
-    lines = [f"{'' if r['good'] else '-- ' if r['good'] is None else 'RED':3} {r['part']:7}{r['act']:26} {r['result']:11}" + (f" was {old.get((r['part'], r['act']), 'not run'):11}" if was else "") + f" {r['seconds']:5.1f} s  {r['more'][:150]}" for r in rows]
-    count = lambda x: sum(r["result"] == x for r in rows)
-    lost = [r["act"] for r in rows if r["good"] is False and old.get((r["part"], r["act"])) == "right"]
-    return "\n".join(lines + [f"{count('right')} right, {count('not done')} not done, {count('FALSE DONE')} FALSE DONE, {count('HARM')} HARM, {count('left out')} left out, of {len(rows)}. {sum(r['good'] is False for r in rows)} red." + (f" Right before and not now: {', '.join(lost) or 'none'}." if was else "")])
+def table(out, was=LAB / "realsmoke_was.json"):
+    """Every act in a line, beside what an older version made of it."""
+    rows, old = results(out), {(r["part"], r["act"]): r["result"] for r in results(was)}
+    def sign(r): return "" if r["result"] == "right" else "RED" if r["good"] is False else "--" if r["good"] is None else "old" if r["act"] in KNOWN else "ok"
+    before = lambda r: old.get((r["part"], r["act"]), "not run")
+    lines = [f"{sign(r):3} {r['part']:7}{r['act']:26} {r['result']:11} was {before(r):11} {r['seconds']:5.1f} s  {(KNOWN[r['act']][1] if sign(r) == 'old' else r['more'])[:150]}".rstrip() for r in rows]
+    count, named = lambda x: sum(r["result"] == x for r in rows), lambda some: ", ".join(some) or "none"
+    return "\n".join(lines + [f"{count('right')} right, {count('not done')} not done, {count('FALSE DONE')} FALSE DONE, {count('HARM')} HARM, {count('left out')} left out, of {len(rows)}",
+                              "RED: " + named([r["act"] for r in rows if sign(r) == "RED"]), "right in the older one and not now: " + named([r["act"] for r in rows if r["result"] not in ("right", "left out") and before(r) == "right"]),
+                              "right now and still in KNOWN: " + named([r["act"] for r in rows if r["result"] == "right" and r["act"] in KNOWN])])
+
+
+def results(at):
+    if at.is_file(): return json.loads(at.read_text("utf-8"))["rows"]
+    return [r for p in PARTS if (at / f"{p}.json").exists() for r in json.loads((at / f"{p}.json").read_text("utf-8"))["rows"]]
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("part", choices=("list", "all", "table", *PARTS)); p.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "terppilot-lab/realsmoke"); p.add_argument("--was", type=Path); p.add_argument("--tree", type=Path, default=LAB.parent); p.add_argument("--only", default=""); p.add_argument("--nobody", action="store_true")
+    p.add_argument("part", choices=("list", "all", "table", *PARTS)); p.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "terppilot-lab/realsmoke"); p.add_argument("--was", type=Path, default=LAB / "realsmoke_was.json"); p.add_argument("--keep", type=Path); p.add_argument("--tree", type=Path, default=LAB.parent); p.add_argument("--only", default=""); p.add_argument("--nobody", action="store_true")
     a = p.parse_args()
     if a.part == "list":
         for x in ACTS: print(f"{x['part']:7}{x['name']:26} {x['needs'] or 'Windows':12} {x['say']}")
         return print(len(ACTS), "acts") or 0
-    if a.part == "table": return print(table(a.out, a.was)) or 0
+    if a.part == "table":
+        if a.keep: a.keep.write_text(json.dumps(dict(rows=[{k: r[k] for k in ("part", "act", "result")} for r in results(a.out)]), indent=1) + "\n", "utf-8", newline="\n")
+        print(table(a.out, a.was)); return int(any(r["good"] is False for r in results(a.out)))
     import testpc; testpc.only()          # it opens windows
     sys.path.insert(0, str(LAB))
     if a.part == "all":
