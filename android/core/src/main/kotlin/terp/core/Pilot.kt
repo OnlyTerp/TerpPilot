@@ -42,6 +42,9 @@ class Pilot(
     private var unanswered: Unanswered? = null
     private var edits = mutableListOf<Edit>()
     private var serviceUndo = false
+    private data class Remembered(val note: String, val epoch: Long, val at: Long)
+    private var lastRemembered: Remembered? = null
+    private var lastWasTimer = false
     internal var silenceMs = 90_000L
     internal var idleMs = 10_000L
     internal var pauseMs = 180_000L
@@ -108,6 +111,7 @@ class Pilot(
         constructor(lines: List<Line>) : super(lines)
     }
     private class NeedField(val line: Line) : Exception()
+    private class SheetOpened : Exception()
     /** Stop the stream without returning private words to the planner, even for a repair. */
     private class LocalReply(val status: Status, val shown: String, val english: String = shown) : Exception()
     private data class Window(val screen: Screen?, val seen: Seen?)
@@ -133,6 +137,7 @@ class Pilot(
         val known = linkedSetOf<String>().apply { addAll(recent) }
         /** What the phone was asked to do, for the brain. The lines say what came of it. */
         val performed = mutableListOf<String>()
+        val toldFindings = mutableListOf<String>()
         val englishLines = mutableListOf<String>()
         val shownLines = mutableListOf<String>()
         val englishResults = mutableListOf<String>()
@@ -158,6 +163,12 @@ class Pilot(
         /** All a brain may do if the user only asks. Null for any other request. */
         val allowed get() = Asks.steps(later.all)
         var repairs = 0
+        var totalRepairs = 0
+        var appSwitches = 0
+        var progressSteps = 0
+        var startPack = ""
+        var startApp = ""
+        var startTitle = ""
         /** A step of the plan that did not run, until one of its kind does. */
         var undone: String? = null
         /** What replies without an ending did, and how often. */
@@ -180,12 +191,17 @@ class Pilot(
         var declinedForm: Line? = null
         var held = ""
         var turns = 0
+        private val priorWasTimer = lastWasTimer
+        private var sawTimer = false
+        private var failedStepAct: String? = null
+        private var activeStepAct: String? = null
         /** The question behind the yes that was given last, until the next step. */
         var agreed: Question? = null
         private val epoch = stops.get()
 
         fun finish(status: Status, say: String, aloud: String = say, english: String = say): Outcome {
             if (status == Status.STOPPED) stops.incrementAndGet()
+            else lastWasTimer = sawTimer
             if (status == Status.ASK && later.all.any { Gate.numberName(it) != null }) numberQuestionEpoch = epoch
             englishSay = english
             return Outcome(status, say, aloud, shownLines.toList(), reversible, now() - began, usedModel, english = english)
@@ -274,11 +290,18 @@ class Pilot(
             return true
         }
 
+        private fun fresh(epoch: Long, at: Long) = now() - at in 0L..180_000L && epoch == stops.get()
+
         /** What a short answer means. It goes through the gate like a request in full. */
         suspend fun answered(last: Unanswered): Move? {
-            if (now() - last.at !in 0L..180_000L || last.epoch != stops.get()) return null
+            if (!fresh(last.epoch, last.at)) return null
             fun phone(act: String, vararg more: Pair<String, Any?>) = Move.Do(listOf(Step("do" to "phone", "act" to act, *more)))
             return when (last.key) {
+                Line.Key.MEANT_UNDO -> when (goal.flat.lowercase().trimEnd('.', '!')) {
+                    "yes", "yes please" -> Move.Undo
+                    "no", "no thanks" -> Move.Tell(Line(Line.Key.DECLINED_ALONE))
+                    else -> null
+                }
                 Line.Key.CLARIFY_VOLUME -> if (!Answers.phoneVolume(goal)) null
                     else Gate.numberAmount(last.goal)?.takeIf { it in 0..100 }?.let { phone("volume", "to" to it) }
                 Line.Key.TORCH_WHICH -> Answers.switched(goal)?.let { phone(if (it) "flashlight on" else "flashlight off") }
@@ -293,6 +316,8 @@ class Pilot(
         }
 
         suspend fun local(): Outcome? {
+            val remembered = lastRemembered
+            lastRemembered = null
             val asking = unanswered
             unanswered = null
             val offered = choice?.takeIf { it.epoch == stops.get() }
@@ -323,6 +348,13 @@ class Pilot(
                 }
             }
             if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
+            if (allowed == null && forgetThat.matches(goal.flat) && remembered != null && fresh(remembered.epoch, remembered.at)) {
+                act(Step("do" to "forget", "note" to remembered.note))
+                return localResult()
+            }
+            if (allowed == null && andDoThat.matches(goal.flat) && (edits.isNotEmpty() || serviceUndo)) {
+                return finish(Status.ASK, Line(Line.Key.MEANT_UNDO))
+            }
             MemoryRequests.read(goal)?.let {
                 act(it)
                 return localResult()
@@ -693,6 +725,7 @@ class Pilot(
         fun actionOf(prompt: Gate.Prompt, asked: Asked?): Event.Hold.Action {
             if (asked?.yes == false) return Event.Hold.Action.NONE
             if (asked?.navigationMenu == true) return Event.Hold.Action.OPEN
+            if (asked?.shareSheet == true) return Event.Hold.Action.OPEN
             // A transfer can use a button labelled Send. Show what the user is approving.
             if (prompt.action == Event.Hold.Action.SEND && asked?.deed == Asked.Deed.PAY) return Event.Hold.Action.PAY
             if (prompt.action != Event.Hold.Action.PRESS || asked == null) return prompt.action
@@ -761,29 +794,51 @@ class Pilot(
 
         /** The highlight took a moment, and a clock or a video on the page never stands still. What is touched still has to be what was checked:
          * after a yes the whole page, but for a clock that went on, and without a question the same control where the gate still asks nothing. */
-        suspend fun still(step: Step, old: Seen?, w: Window, row: Row?, ms: Long): Boolean {
-            val new = w.seen ?: return false
-            if (old == null || row == null || step.act in gestures) return false
-            agreed?.let { return it.asked?.deed !in priced && Countdown.goesOn(old, new, ms) && question(step, w) == it }
-            return old.samePage(new) && !new.partial && old.focus == new.focus && old.selection == new.selection && old.hidden == new.hidden &&
-                new.row(row.id)?.let { Countdown.same(row, it, ms) } == true && besideTheSame(old, new, row, ms) && question(step, w) == null
+        suspend fun still(step: Step, old: Seen?, w: Window, row: Row?, ms: Long): Row? {
+            val new = w.seen ?: return null
+            if (old == null || row == null || step.act in gestures) return null
+            agreed?.let {
+                return if (it.asked?.deed !in priced && Countdown.goesOn(old, new, ms) && question(step, w) == it)
+                    new.row(row.id) else null
+            }
+            if (!old.samePage(new) || new.partial || old.focus != new.focus || old.selection != new.selection || old.hidden != new.hidden) return null
+            if (new.rows.any { it.secret } && new.rows.filter { it.secret } != old.rows.filter { it.secret }) return null
+            val direct = new.row(row.id)?.takeIf { Countdown.same(row, it, ms) }
+            val matched = direct ?: run {
+                if (new.rows.any { it.secret } || row.box.area <= 0L || row.label.isBlank() && row.code.isBlank()) return null
+                if (old.rows.singleOrNull { it.copy(id = row.id) == row } != row) return null
+                new.rows.singleOrNull { it.copy(id = row.id) == row }
+            } ?: return null
+            if (!besideTheSame(old, new, row, matched, ms)) return null
+            return if (question(step.atRow(matched), w) == null) matched else null
         }
 
         /** A list uses its rows again: the same "Select" can stand beside another file a moment later. Where several are called alike, all that stands between
          * it and the next one on both sides counts too. And what the user named has to stand there still. */
-        fun besideTheSame(old: Seen, new: Seen, row: Row, ms: Long): Boolean {
+        fun besideTheSame(old: Seen, new: Seen, row: Row, ms: Long): Boolean = besideTheSame(old, new, row, row, ms)
+
+        fun besideTheSame(old: Seen, new: Seen, beforeRow: Row, afterRow: Row, ms: Long): Boolean {
             val said = Gate.plain(goal)
-            if (old.rows.any { r -> r.id != row.id && (r.kind == Kind.TEXT || r.kind == Kind.ROW) && r.label.length > 2 && Gate.plain(r.label) in said && new.row(r.id)?.let { Countdown.same(r, it, ms) } != true }) return false
-            fun Row.alike() = kind == row.kind && label == row.label && code == row.code
+            val shifted = beforeRow.id != afterRow.id
+            if (old.rows.any { r ->
+                    r.id != beforeRow.id && (r.kind == Kind.TEXT || r.kind == Kind.ROW) &&
+                        r.label.length > 2 && Gate.plain(r.label) in said &&
+                        (if (!shifted) new.row(r.id)?.let { Countdown.same(r, it, ms) } != true
+                        else new.rows.none { it.kind == r.kind && it.box == r.box && Countdown.same(r.copy(id = it.id), it, ms) })
+                }) return false
+            fun Row.alike() = kind == beforeRow.kind && label == beforeRow.label && code == beforeRow.code
             if (old.rows.count { it.alike() } < 2 && new.rows.count { it.alike() } < 2) return true
-            fun Seen.around(): List<Row> {
-                val at = rows.indexOfFirst { it.id == row.id }
+            fun Seen.around(target: Row): List<Row> {
+                val at = rows.indexOfFirst { it.id == target.id }
+                if (at < 0) return emptyList()
                 val from = (at - 1 downTo maxOf(0, at - 12)).firstOrNull { rows[it].alike() } ?: maxOf(-1, at - 13)
                 val to = (at + 1..minOf(rows.size - 1, at + 12)).firstOrNull { rows[it].alike() } ?: minOf(rows.size, at + 13)
                 return rows.subList(from + 1, to)
             }
-            val (before, after) = old.around() to new.around()
-            return before.size == after.size && before.zip(after).all { (a, b) -> Countdown.same(a, b, ms) }
+            val (before, after) = old.around(beforeRow) to new.around(afterRow)
+            return before.size == after.size && before.zip(after).all { (a, b) ->
+                (!shifted || a.box == b.box) && Countdown.same(if (shifted) a.copy(id = b.id) else a, b, ms)
+            }
         }
 
         suspend fun permit(step: Step, w: Window, q: Question, box: Box?, again: Boolean) {
@@ -813,13 +868,31 @@ class Pilot(
         suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
+            activeStepAct = step.act
             if (!restoring) {
-                held = step.told(shown?.row(step.id)?.label)
+                if (step.act != "tell") held = step.told(shown?.row(step.id)?.label)
                 heed()
             }
+            if (usedModel && step.act == "timer" && "cancel" in step.raw && isEnglishGoal(goal) &&
+                !timerCancelRequested(goal, step.string("cancel").orEmpty(), priorWasTimer))
+                throw Trouble("You did not ask to cancel a timer, so it stays as it is. Leave it alone.")
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()
+                return
+            }
+            if (step.act == "tell") {
+                val raw = step.need("say")
+                if (toldFindings.size >= 8 || !Shade.canNarrate(raw)) return
+                val text = raw.flat.cut(280)
+                if (text.isBlank() || toldFindings.any { it.equals(text, ignoreCase = true) }) return
+                val expected = shown ?: return
+                val page = look().seen ?: return
+                if (!Shade.canNarrate(expected) || !Shade.canNarrate(page)) return
+                heed()
+                if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+                toldFindings.add(text)
+                emit(Event.Told(text))
                 return
             }
             val screenAction = step.act in actions
@@ -840,29 +913,38 @@ class Pilot(
                     if (page.rows.any { it.secret }) throw Trouble(Line(Line.Key.CANNOT_TAKE_PICTURE))
                 }
             }
-            val byId = step.act in byNumber || step.act == "scroll" && "id" in step.raw
+            val byId = step.act in byNumber || step.act in setOf("scroll", "paste") && "id" in step.raw
             val expected = shown?.row(step.id)
             if (byId && usedModel && !restoring && step.id !in ids) throw Trouble(Line(Line.Key.CONTROL_NOT_LISTED))
             if (byId && shown != null && expected == null) throw Trouble(changedLine)
 
             // Android's tree excludes the part under the keyboard. CLOSE_KEYBOARD is a no-op when hidden.
+            var closedKeyboard = false
             if (step.act in presses && expected != null &&
                 (typed != null || w.seen?.row(w.seen.focus)?.kind?.holdsText == true) &&
                 (w.seen?.row(expected.id) == null || expected.box.bottom >= w.seen.height / 2)) {
                 val close = Step("do" to "key", "keys" to "close keyboard")
                 val keyboard = authorized(close, w, null).screen ?: throw Trouble(changedLine)
                 runInterruptible { keyboard.key(PhoneKey.CLOSE_KEYBOARD) }
+                closedKeyboard = true
                 w = look()
                 if (w.seen?.samePage(shown) != true || w.seen.partial) throw Trouble(changedLine)
             }
             var page = w.seen
-            val atCursor = step.act == "type" || step.act == "key" && PhoneKey.of(step.need("keys")) == PhoneKey.ENTER
+            val atCursor = step.act == "type" || step.act == "paste" && !byId || step.act == "key" && PhoneKey.of(step.need("keys")) == PhoneKey.ENTER
             var row = when {
                 byId -> page?.row(step.id) ?: throw Trouble(changedLine)
                 atCursor -> page?.row(page.focus)
                 else -> null
             }
-            if (byId && expected != null && row != expected) throw Trouble(changedLine)
+            if (byId && expected != null && row != expected) {
+                val shifted = closedKeyboard && row != null && shown != null && page != null &&
+                    row.copy(box = expected.box) == expected &&
+                    shown!!.rows.count { it.kind == row.kind && it.label == row.label && it.code == row.code } ==
+                    page.rows.count { it.kind == row.kind && it.label == row.label && it.code == row.code } &&
+                    besideTheSame(shown!!, page, row, 0L)
+                if (!shifted) throw Trouble(changedLine)
+            }
             if (atCursor && shown != null && (shown?.row(shown?.focus) != row || page?.selection != shown?.selection))
                 throw Trouble(changedLine)
             if (row?.secret == true) throw Trouble(Line(Line.Key.PASSWORD_FIELD))
@@ -870,7 +952,7 @@ class Pilot(
             if (row != null && step.act in presses && row.label.length in 2..60)
                 Words.vaultIconLine(row.label, runInterruptible { phone.apps() })?.let { throw Blocked(it) }
             if (row?.enabled == false && step.act != "mark") throw Trouble(Line(Line.Key.CONTROL_DISABLED))
-            if (step.act == "type" && row?.kind?.holdsText != true) throw Trouble(Line(Line.Key.TAP_TEXT_BOX))
+            if ((step.act == "type" || step.act == "paste") && row?.kind?.holdsText != true) throw Trouble(Line(Line.Key.TAP_TEXT_BOX))
             if (step.act == "swipe") place(step, page ?: throw Trouble(changedLine), "to")
             val spot = if (gesture) place(step, page ?: throw Trouble(changedLine)) else null
             if (gesture && (page != shown || picture == null)) throw Trouble(Line(Line.Key.NEED_NEW_PICTURE))
@@ -881,6 +963,9 @@ class Pilot(
                         old.samePage(page) && (failedProof || old == page)
                 } == true) throw Trouble(Line(Line.Key.ALREADY_TRIED_PRESS))
 
+            if (usedModel && !restoring && failedStepAct != null && step.act != failedStepAct &&
+                !eitherWay.containsMatchIn(goal) && isOutward(step, page, known.joinToString("\n")))
+                throw Blocked(Line(Line.Key.LEFT_AFTER_FAILURE))
             w = authorized(step, w, box)
             var captured: ByteArray? = null
             if (gesture || screenshot) {
@@ -901,9 +986,18 @@ class Pilot(
                 emit(Event.Touch(box))
                 w = look()
                 if (page != w.seen) {
-                    if (!still(step, page, w, row, now() - since)) throw Blocked(changedLine)
+                    val kept = still(step, page, w, row, now() - since)
+                    if (kept == null) {
+                        if (usedModel && !restoring && !approved && agreed == null && latePress == null &&
+                            step.act !in gestures && w.seen != null && !phone.locked && w.seen.rows.none { it.secret }) {
+                            emit(Event.Released)
+                            heed()
+                            throw Trouble(changedLine)
+                        }
+                        throw Blocked(changedLine)
+                    }
                     page = w.seen
-                    row = page?.row(if (atCursor) page.focus else row?.id)
+                    row = if (atCursor) page?.row(page.focus) else kept
                 }
             }
             // The phone can change foreground while the last accessibility read
@@ -942,17 +1036,21 @@ class Pilot(
             // Replan or resume through authorization before committing this step.
             if (!restoring && heed()) return act(step, false, latePress)
             currentCoroutineContext().ensureActive()
-            val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set") ||
+            val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
             if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
             try {
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
-                    "open" -> if (phone.open(step.need("app")).pack in files) usedFiles = true
+                    "open" -> {
+                        if (phone.open(step.need("app")).pack in files) usedFiles = true
+                        if (usedModel) appSwitches++
+                    }
                     "go" -> {
                         val url = step.need("url")
                         if (!usedModel && !step.bool("address") && ReflexApps.searchApp(url) != null) addReply(services.reply(step, s))
                         else phone.go(url)
+                        if (usedModel) appSwitches++
                     }
                     "mark" -> emit(Event.Mark(row!!.box, row.name.cut(60)))
                     "click" -> try {
@@ -968,7 +1066,9 @@ class Pilot(
                             "hold" -> screen.hold(target!!)
                             "set" -> screen.set(target!!, step.need("value", empty = true), step.bool("add"))
                             "type" -> screen.type(step.need("text"))
+                            "paste" -> screen.paste(if (byId) target else null)
                             "scroll" -> screen.scroll(Way.of(step.need("way"))!!, target)
+                            "dismiss" -> screen.dismiss(target!!)
                             "key" -> screen.key(PhoneKey.of(step.need("keys"))!!)
                             "point" -> screen.tap(spot!!.first, spot.second, step.string("how") == "hold")
                             "swipe" -> {
@@ -1012,12 +1112,18 @@ class Pilot(
                 else -> null
             }
             performed.add(stepLine.toString())
+            if (step.act !in setOf("scroll", "wait", "mark")) progressSteps++
             englishLines.add(came.english)
             if (step.act in leading) touched = true
             confirmed = replied
             shownLines.add(came.shown(says))
             held = ""
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
+            if (step.act == failedStepAct || step.act in textEntryActs && failedStepAct in textEntryActs) failedStepAct = null
+            activeStepAct = null
+            lastRemembered = if (step.act == "remember")
+                step.string("note")?.let { Remembered(it, epoch, now()) } else null
+            if (step.act == "timer" || step.act == "alarm") sawTimer = true
             if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
@@ -1029,7 +1135,10 @@ class Pilot(
                 before = page
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
-                if (step.act in presses || gesture || atCursor && step.act == "key") lastPress = step to page
+                if (step.act in presses || step.act == "dismiss" || gesture || atCursor && step.act == "key") {
+                    val pressed = if ((step.act in presses || step.act == "dismiss") && target != null) step.atRow(target) else step
+                    lastPress = pressed to page
+                }
                 val first = landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
@@ -1048,6 +1157,11 @@ class Pilot(
                         return
                     }
                     if (!usedModel) throw Unsure(Line(Line.Key.SCREEN_SAYS, complaintArg(it, 250)))
+                    if (after != null && openedDialog(page, after)) {
+                        complaint = null
+                        ids = emptySet()
+                        throw SheetOpened()
+                    }
                     throw Trouble(Line(Line.Key.SCREEN_SAYS_CHECK, complaintArg(it, 300)))
                 }
                 if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
@@ -1161,7 +1275,16 @@ class Pilot(
             known.add(facts)
             if (facts.isNotBlank()) append("\nFacts ").append(facts.json)
             if (performed.isNotEmpty()) append("\nAlready performed, do not repeat ").append(performed.joinToString { it.json })
+            if (toldFindings.isNotEmpty()) append("\nFindings already emitted, playback unconfirmed ").append(toldFindings.joinToString { it.json })
             if (englishResults.isNotEmpty()) append("\nResults ").append(englishResults.joinToString { it.json })
+            val current = shown
+            if (startPack.isNotEmpty() && startApp.isNotBlank() && current != null &&
+                (current.pack != startPack || !current.app.equals(startApp, true))) {
+                append("\nStarted in ").append(startApp.cut(90).json)
+                if (startTitle.isNotBlank() && !startTitle.equals(startApp, true)) {
+                    append(" (").append(startTitle.cut(120).json).append(")")
+                }
+            }
         }
 
         suspend fun view(model: Brain, wantPhoto: Boolean): String {
@@ -1170,12 +1293,21 @@ class Pilot(
             picture = null
             ids = emptySet()
             val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
+            if (startPack.isEmpty() && page.pack.isNotBlank() && page.rows.none { it.secret } && !Gate.own(page.pack)) {
+                startPack = page.pack
+                startApp = Describe.hideCodes(page.app)
+                startTitle = Describe.hideCodes(page.title)
+            }
             known.add(page.known())
             val listing = Describe.list(page, later.request, model.room)
             ids = listing.ids
             if (wantPhoto && model.sees && !listing.masked && page.rows.none { it.secret } && !page.partial && page.hidden == 0) {
                 picture = w.screen?.picture()?.copyOf()
                 if (picture != null && page != look().seen) throw Trouble(changedLine)
+                if (picture == null && w.screen?.keyboardOpen == true && page == look().seen) {
+                    return listing.text + "\nA picture is unavailable while the keyboard is open. " +
+                        """Use {"do":"key","keys":"close keyboard"} then {"do":"see"}."""
+                }
             }
             return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
         }
@@ -1205,9 +1337,12 @@ class Pilot(
             var gone: Pair<Map<String, JsonElement>, Int>? = null
             var lastLook: Seen? = null
             var repeatedLook = false
-            repeat(12) { turn ->
-                if (turns++ >= later.turns) return unproven()
-                if (turn > 0) emit(Event.Thinking)
+            fun progressBonus() = if (progressSteps == 0 && appSwitches == 0) 0 else minOf(12, appSwitches * 4 + progressSteps / 2)
+            var turn = 0
+            while (turn < 12 + progressBonus()) {
+                val currentTurn = turn++
+                if (turns++ >= minOf(36, later.turns + progressBonus())) return unproven()
+                if (currentTurn > 0) emit(Event.Thinking)
                 var text = view(planner, see)
                 // Honour the second look too. A result may have arrived while the model replied.
                 if (repeatedLook && lastLook != null && shown == lastLook &&
@@ -1217,7 +1352,7 @@ class Pilot(
                     text = view(planner, see)
                 }
                 repeatedLook = false
-                val update = if (planner.near && turn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
+                val update = if (planner.near && currentTurn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
@@ -1225,6 +1360,7 @@ class Pilot(
                 lastLook = null
                 val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
                 val actions = performed.size
+                val priorProgress = progressSteps
                 problem = ""
                 see = false
                 try {
@@ -1274,7 +1410,7 @@ class Pilot(
                                     problem = "\nThis phone needs a number for a direct draft. Open Messages and look. " +
                                         "Find the named conversation, ask if ambiguous, then verify the recipient before typing. " +
                                         "Do not substitute a number or use the message action again."
-                                    return@repeat
+                                    continue
                                 }
                             }
                             val place = end.raw - "say"
@@ -1291,10 +1427,17 @@ class Pilot(
                             delay(120)
                         }
                     }
+                    if (progressSteps > priorProgress) repairs = 0
+                } catch (_: SheetOpened) {
+                    if (progressSteps > priorProgress) repairs = 0
+                    delay(120)
                 } catch (e: Trouble) {
                     // A lock ends this request, even if the phone unlocks before another model turn.
                     if (e is Blocked || approved || e.line?.key == Line.Key.UNLOCK_FIRST) throw e
-                    if (repairs++ >= 2) return unproven()
+                    if (failedStepAct == null && activeStepAct in stateChangingActs) failedStepAct = activeStepAct
+                    activeStepAct = null
+                    if (progressSteps > priorProgress && e.line?.key != Line.Key.FINISH_ONE_ENDING) repairs = 0
+                    if (repairs++ >= 2 || totalRepairs++ >= 6) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()
                     known.add(why)
@@ -1321,7 +1464,12 @@ class Pilot(
         suspend fun tried(step: Step) {
             val left = undone
             undone = step.act
-            act(step)
+            try {
+                act(step)
+            } catch (e: SheetOpened) {
+                undone = left.takeIf { it != step.act }
+                throw e
+            }
             undone = left.takeIf { it != step.act }
         }
 
@@ -1330,17 +1478,22 @@ class Pilot(
             val reader = Steps { queue.addLast(it) }
             var ending: Step? = null
             val ran = mutableListOf<Step>()
+            val initialFindings = toldFindings.size
             suspend fun drain() {
                 while (queue.isNotEmpty() && ending == null) {
                     currentCoroutineContext().ensureActive()
                     val step = queue.removeFirst()
-                    if (step.act in endings || step.act in going) ending = step
-                        else {
+                    when (step.act) {
+                        in endings, in going -> ending = step
+                        // Findings have their own deduplication. A repeat must not discard the rest of the reply.
+                        "tell" -> act(step)
+                        else -> {
                             // Two teas are the same press twice. A second timer or the same words once more are a slip.
                             if (step.act !in again && step.raw in open) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
                             tried(step)
                             ran.add(step)
                         }
+                    }
                     if (englishLines.size >= 60) throw Unsure(Line(Line.Key.TOO_MANY_STEPS))
                 }
             }
@@ -1358,7 +1511,7 @@ class Pilot(
             // A press only goes through again if the page changed after the last one, and even then not for ever.
             val most = ran.filter { it.act != "scroll" }.maxOfOrNull { open.merge(it.raw, 1, Int::plus)!! } ?: 0
             if (most > 4) repairs = 2
-            if (ran.isEmpty() || most > 4) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
+            if ((ran.isEmpty() && toldFindings.size == initialFindings) || most > 4) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
             return unended
         }
 
@@ -1439,6 +1592,10 @@ class Pilot(
             }
         }
 
+    // The gate and repeat check must use the same row number as the phone after a refresh.
+    private fun Step.atRow(row: Row): Step = if ("id" !in raw || id == row.id) this
+        else Step(JsonObject(raw + ("id" to JsonPrimitive(row.id))))
+
     private fun Step.need(key: String, empty: Boolean = false): String {
         val field = raw[key] as? JsonPrimitive
         if (field == null || !field.isString || !empty && field.content.isBlank()) throw Trouble(Line(Line.Key.NEED_VALID_FIELD, key))
@@ -1468,7 +1625,10 @@ class Pilot(
                 if ("how" in raw && need("how") !in travelModes) invalid()
             }
             "dial" -> need("number")
-            "settings" -> need("page", true)
+            "settings" -> {
+                need("page", true)
+                if ("app" in raw) need("app")
+            }
             "private" -> if (!bool("list")) need("name") else if (bool("off")) invalid()
             "remember", "forget" -> need("note")
             "routine" -> {
@@ -1492,13 +1652,15 @@ class Pilot(
             "key" -> PhoneKey.of(need("keys")) ?: invalid()
             "set" -> need("value", true)
             "type" -> need("text")
+            "paste" -> if ("id" in raw && (int("id") ?: invalid()) < 0) invalid()
             "scroll" -> Way.of(need("way")) ?: invalid()
             "wait" -> if ((double("seconds") ?: invalid()) < 0) invalid()
+            "tell" -> need("say")
             "point", "swipe" -> {
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()
             }
-            "click", "hold", "mark", "undo" -> Unit
+            "click", "hold", "mark", "dismiss", "undo" -> Unit
             else -> invalid()
         }
         Unit
@@ -1521,6 +1683,41 @@ class Pilot(
         val travelModes = setOf("drive", "walk", "bike", "transit")
         val timerFields = setOf("do", "seconds", "minutes", "for", "say")
         val cancelFields = setOf("do", "cancel", "say")
+        val forgetThat = Regex("""(?i)^(?:please )?forget that[.!]?$""")
+        val andDoThat = Regex("""(?i)^and do that[.!]?$""")
+        val eitherWay = Regex("""(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b""")
+        val textEntryActs = setOf("set", "type", "paste")
+        val stateChangingActs = setOf("set", "type", "paste", "remember", "routine", "alarm", "timer", "message", "dial", "contact", "app")
+        val outwardDeeds = setOf(Asked.Deed.SEND, Asked.Deed.POST, Asked.Deed.SHARE, Asked.Deed.PAY, Asked.Deed.BUY, Asked.Deed.DELETE, Asked.Deed.CALL)
+        private val timerKind = Regex("""(?i)\b(?:timers?|alarms?|reminders?|countdowns?)\b""")
+        private val timerEnd = Regex("""(?i)\b(?:cancel\w*|stop\w*|end|drop|delet\w*|remov\w*|clear|kill|scrap|forget|dismiss|silence|disable|deactivate|erase|wipe|abort|quit|undo|unset|off|change|move|push|make|replace|rename|update|adjust|extend|shorten|shift|postpone|delay|restart|reset|pause|snooze|swap|never ?mind|instead)\b""")
+        private val timerCorrection = Regex("""(?i)\W*(?:(?:oh|no|nope|nah|ok|okay|actually|sorry|wait|better|rather|mean|meant|said|wanted|make|it|that|the|a|an|for|at|to|in|and|be|is|was|please|never ?mind|forget (?:it|that)|scratch that|don['’]t|instead(?: of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|half|quarter|hour|minute|minutes|second|seconds|hours|longer|shorter|noon|midnight|am|pm|tomorrow|today|tonight|\d+(?::\d\d)?)\W*)+""")
+        private val timerFix = Regex("""(?i)\b(?:no|nope|nah|wait|actually|rather|mean|meant|instead|never ?mind|forget|scratch|don['’]t|change|make)\b""")
+
+        fun isEnglishGoal(goal: String): Boolean {
+            val letters = goal.filter(Char::isLetter)
+            return letters.isNotEmpty() && letters.all { it < '\u0080' }
+        }
+
+        fun timerCancelRequested(goal: String, name: String, priorWasTimer: Boolean): Boolean {
+            val plain = goal.flat
+            if (timerEnd.containsMatchIn(plain) && (timerKind.containsMatchIn(plain) ||
+                    name.isNotBlank() && plain.contains(name, true) ||
+                    priorWasTimer && Regex("""(?i)\b(?:it|that|this)\b""").containsMatchIn(plain))) return true
+            if (priorWasTimer && '?' !in plain && timerFix.containsMatchIn(plain) && timerCorrection.matches(plain)) return true
+            return false
+        }
+
+        fun isOutward(step: Step, page: Seen?, known: String): Boolean {
+            if (step.act in setOf("message", "dial")) return true
+            if (step.act == "app" && step.string("kind") in setOf("email", "share")) return true
+            if (page != null && step.act in setOf("click", "hold", "key")) {
+                val target = page.row(if (step.act == "key") page.focus else step.id)
+                val deed = Facts.read(step, page, target, known)?.deed
+                if (deed in outwardDeeds) return true
+            }
+            return false
+        }
         val number = Regex("""\+?[0-9](?:[0-9 .()-]{0,28}[0-9])?""")
         val folders = mapOf(
             "Recent" to listOf("Recent", "Zuletzt verwendet", "Zuletzt", "Recientes", "Récents", "Recentes", "Recenti"),
@@ -1585,8 +1782,8 @@ class Pilot(
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
         val presses = setOf("click", "hold")
         val gestures = setOf("point", "swipe")
-        val byNumber = presses + setOf("set", "mark")
-        val actions = byNumber + gestures + setOf("scroll", "type", "key")
+        val byNumber = presses + setOf("set", "mark", "dismiss")
+        val actions = byNumber + gestures + setOf("scroll", "type", "paste", "key")
         /** Where another time on the page can mean another table or another train. */
         val priced = setOf(Asked.Deed.BOOK, Asked.Deed.BUY, Asked.Deed.PAY)
         /** What may be asked for twice. */

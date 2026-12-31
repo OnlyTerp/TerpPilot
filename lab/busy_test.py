@@ -1,6 +1,6 @@
 """A model server that is busy, restarts, loads its model or is set up a little wrong: a pretend one on this PC says what the real ones say. Costs nothing, opens nothing.
 
-    python lab/busy_test.py [part ...]        parts: busy pictures tools drop loading wrong room odd claude goes_on awake
+    python lab/busy_test.py [part ...]        parts: busy pictures tools drop deadline loading wrong room odd claude goes_on awake
 """
 import email.utils, json, re, sys, threading, time
 from datetime import datetime, timedelta, timezone
@@ -207,6 +207,107 @@ def drop():
     r = ask(b, dict(say=["click 3\n"], fails=dict(message="the model runner has unexpectedly stopped"))); check("a server that says in the middle that it cannot go on", r.n == 1 and "broke off in the middle" in r.say, r)
 
 
+def deadline():
+    """A reachable server can send heartbeats forever without putting a word in the mailbox."""
+    import queue
+    from unittest.mock import patch
+
+    step = '{"do":"click","id":0}\n'
+
+    def attempt(case, own=True):
+        now, asked, heard = 10., [], []
+        waiting, woken = threading.Event(), threading.Event()
+        retry = case in ("retry", "spent")
+
+        def rest(tries, seconds):
+            nonlocal now
+            tries.waited += seconds
+            now += seconds
+            return True
+
+        def silent(**kwargs):
+            wire = Fake(shutdown=lambda how: woken.set())
+            brain.reading.reply.using(Fake(get_extra_info=lambda name: wire))
+            waiting.set()
+            woken.wait(2)                       # cancellation must wake the reader and return its only slot
+
+        def stream():
+            if case in ("silent", "drop", "kill"):
+                silent()
+            text = step + "<think>thinking</think>late" if case == "step" else "Hello."
+            yield Fake(choices=[Fake(delta=Fake(content=text), finish_reason="stop")])
+
+        def create(**request):
+            nonlocal now
+            asked.append(brain.reading.reply)
+            if retry and len(asked) == 1:
+                now += 2                        # time spent asking counts, the four seconds waiting do not
+                response = Fake(status_code=429, headers={"retry-after": "4"}, request=None)
+                raise b.lib.APIStatusError("busy", response=response, body=None)
+            return stream()
+
+        def hear(piece):
+            nonlocal now
+            heard.append(piece)
+            if case == "step":
+                now = end                       # no second callback, even from the very same chunk
+
+        class Mailbox(queue.Queue):
+            def get(self, timeout):
+                nonlocal now
+                if case == "models" or case in ("silent", "drop", "kill") and b.stream is not None:
+                    if now >= end or not waiting.wait(1):
+                        raise AssertionError("reader still polling or never started")
+                    now = end
+                    if case == "drop": b.drop()
+                    if case == "kill": b.kill()
+                    raise queue.Empty
+                kind, value = super().get(timeout=timeout)
+                if kind == "data" and case != "step":
+                    now = end + (4 if retry else 0) + (.01 if case in ("late", "spent") else -.01)
+                return kind, value
+
+        api = Fake(chat=Fake(completions=Fake(create=create)), models=Fake(list=silent))
+        b = brain.OpenBrain("fixture", "Rules.", client=api, own=own)
+        b.routed, b.readers = case == "models", threading.BoundedSemaphore(1)
+        if case == "before": b.most = 0
+        end = now + b.most
+        line.guard(b, (AT, "127.0.0.1", server.server_port))
+        clock = Fake(perf_counter=lambda: now, monotonic=lambda: now)
+        mailbox = Fake(Queue=Mailbox, Empty=queue.Empty, Full=queue.Full)
+        with patch.object(brain, "time", clock), patch.object(brain, "queue", mailbox), \
+                patch.object(line, "reaches", return_value=True), patch.object(busy.Tries, "rest", rest):
+            try: result = b.ask("Hi", hear, "AAAA" if b.routed else None)["text"]
+            except Exception as e: result = e
+            free = b.readers.acquire(timeout=1)
+            if free: b.readers.release()
+        return Fake(result=result, elapsed=now - 10, heard=heard, n=len(asked), went=b.went,
+                    released=free and woken.is_set(), cancelled=all(p.stop.is_set() for p in asked))
+
+    def expired(r): return isinstance(r.result, line.Down) and "too long to answer" in str(r.result)
+    for seconds in (300, 1200):
+        r = attempt("silent", own=seconds == 300)
+        check(f"silent after opening: cancelled at {seconds} seconds, reader slot returned",
+              expired(r) and r.elapsed == seconds and r.released and r.cancelled and r.n == 1 and not r.heard, r)
+    r = attempt("models")
+    check("a silent capability lookup cannot send the picture", isinstance(r.result, brain.Unchecked) and r.released and not r.went and not r.n, r)
+    r = attempt("before")
+    check("no dispatch after the budget is spent", expired(r) and not r.went and not r.n, r)
+    r = attempt("late")
+    check("a late piece never reaches the callback", expired(r) and not r.heard and r.n == 1, r)
+    r = attempt("drop")
+    check("Stop wins on the poll that reaches the deadline", r.result == "" and not r.heard and r.released, r)
+    r = attempt("kill")
+    check("ending the conversation wins too", str(r.result) == "stopped" and not r.heard and r.released, r)
+    r = attempt("step")
+    check("no late callback or reconnect after a delivered step", isinstance(r.result, line.NoReplay) and r.heard == [step] and r.n == 1, r)
+    for case, count in (("inside", 1), ("retry", 2)):
+        r = attempt(case)
+        check(f"{case}: an answer just inside the active limit counts", r.result == "Hello." and r.heard == ["Hello."] and r.n == count, r)
+    r = attempt("spent")
+    check("a retry cannot reset the original budget", expired(r) and r.n == 2 and not r.heard, r)
+
+
 def gone():
     """Real sockets: a port that nobody listens at, and a service that goes away while it is asked."""
     class Leaves(Server):
@@ -347,7 +448,7 @@ def awake():
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
-PARTS = dict(busy=lambda: (busy_(), quota()), pictures=pictures, tools=tools, drop=drop, gone=gone, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
+PARTS = dict(busy=lambda: (busy_(), quota()), pictures=pictures, tools=tools, drop=drop, deadline=deadline, gone=gone, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
 for name in sys.argv[1:] or PARTS:
     print("==", name)
     try: PARTS[name]()

@@ -281,6 +281,47 @@ def ways():
     x = memory.Memory(r.host); x.show(); check("one bad entry costs only itself", list(x.ways) == ["x.com\topen a"] and x.meant == [dict(said="x", then="y")], (x.ways, x.meant))
 
 
+def complete_lists():
+    """One visible control can still have a twin outside the driver's list."""
+    incomplete = [dict(read_out=False), dict(partial=True), dict(cut=(1, 0, False)), dict(cut=(0, 1, False)), dict(cut=(0, 0, True))]
+    for goal, role, label, step in (("open more", "Button", "More", dict(do="click", id=1)),
+                                    ("open zoom", "MenuItem", "View", dict(do="menu", path=["View", "Zoom"]))):
+        r = Room("list-" + role)
+        m, l, pressed = r.m, r.l, []
+        l.goal, l.first, l.began = goal, None, time.perf_counter()
+        l.act = lambda step, window, **k: pressed.append(step)
+
+        def view(**flags):
+            w = screen(label, at="", app="notes.exe", role=role)
+            w.at, w.title, w.labels, w.text = dict(pid=1, window_id=1), "Notes", [], label
+            w.read, w.describe, w.holds = lambda: w, lambda: str(pressed), lambda x: bool(pressed)
+            vars(w).update(flags)
+            return w
+
+        def learn(w):
+            l.trail = []
+            l.learn(w.rows.get(step.get("id")), w, step=step)
+            m.noted(goal, dict(status="done", calls=1, steps=[step], proof=[dict(shows="Ready")]))
+            return l.trail[0]["alone"]
+
+        for flags in incomplete:
+            check(f"{role} {flags}: no uniqueness or learned way", not learn(view(**flags)) and not m.ways, m.ways)
+        w = view(old=True, read_out=True, cut=(0, 0, False))
+        alone = learn(w)
+        way = m.way(goal, w)
+        check(f"{role}: a press marks a complete reading old but it can still teach", alone and way, m.ways)
+        if way:
+            replay = lambda window: l.retrace(goal, window, lambda status, say, **k: status)
+            for flags in incomplete:
+                out = replay(view(**flags))
+                check(f"{role} {flags}: no shortcut or penalty", out is None and not pressed and not way["failed"] and way["worked"] == 1, (out, pressed, way))
+            w.rows[2] = dict(w.rows[1])
+            check(f"{role}: a full reread with twins still leaves both alone", replay(w) is None and not pressed and not way["failed"], pressed)
+            del w.rows[2]
+            check(f"{role}: one press on a full unique reading", replay(w) == "done" and pressed == [step] and way["worked"] == 2, (pressed, way))
+        m.close()
+
+
 def corrections():
     r = Room("fixes"); m = r.m; D = dict(at="discord.com", role="ListItem")
     r.did("open the Discord server", "Terp's server", **D); r.did("No, the other Discord server", "Trading Den", **D)
@@ -355,6 +396,66 @@ def whole():
     try: end = time.time() + 3; [time.sleep(.05) for _ in range(60) if not rang and time.time() < end]; held_up = not rang
     finally: go.set(); slow.join(); pc.os.fsync = real; x.close()
     check("a timer rings on time while another file waits for a slow drive", not held_up and rang[0] - at < 1.5, [round(y - at, 2) for y in rang])
+
+
+def delivery():
+    """A lost driver receipt must end the request, even halfway along the way."""
+    goal = "open the looks"
+    for case in ("first timeout", "last timeout", "before", "done", "denied", "stop", "partial", "twins"):
+        r = Room("delivery-" + case)
+        m, l, pressed, repairs = r.m, r.l, [], []
+        w = screen("More", "Looks", at="", app="notes.exe")
+        w.title, w.labels, w.text, w.blind, w.options = "Notes", [], "More Looks", False, {}
+        w.at, w.snapshot, w.old = dict(pid=1, window_id=1), 1, True
+        w.describe, w.holds = lambda: str(pressed), lambda x: False
+        desk = Fake(current=lambda: w, describe=lambda w: "", seen={}, has=lambda name: False, running=lambda name: None, elsewhere=lambda *a: None)
+        m.learn(goal, w.app, [dict(role="Button", name=n, on=False) for n in ("More", "Looks")])
+        way = m.way(goal, w)
+        reads = []
+
+        def read():
+            reads.append(1)
+            if len(reads) == 2:                  # act refreshes the target before the driver sees it
+                if case == "partial": w.partial = True
+                if case == "twins": w.rows[3] = dict(w.rows[1])
+            if len(reads) == 3 and pressed:     # fail the next step once, before dispatch
+                if case == "before": raise RuntimeError("private driver detail")
+                if case == "denied": raise PermissionError("Press Looks")
+                if case == "stop": raise pilot.Halt()
+            return w
+
+        def driver(command, **args):
+            pressed.append((command, args.get("element_token")))
+            if case == "first timeout" or case == "last timeout" and len(pressed) == 2:
+                raise TimeoutError("private driver detail")
+            return dict(ok=True, ms=1, text="")
+
+        w.read, l.hands, l.brain = read, Fake(call=driver), Writer()
+        l.emit = lambda kind, **f: repairs.append(f["why"]) if kind == "repair" else None
+        l.brain.plans[goal] = [("", 'fail "I could not finish."')]
+        if case in ("partial", "twins"):
+            l.first, l.began = None, time.perf_counter()
+            out = l.retrace(goal, w, lambda *a, **k: a)
+            check(f"{case} on the last read: no dispatch or penalty", out is None and len(reads) >= 2 and not pressed and not way["failed"], (out, pressed, way))
+        else:
+            out = l.run(goal, w, desktop=desk)
+            first = [("click", "1:1")]
+            both = first + [("click", "1:2")]
+            clean = "private driver detail" not in str((out, l.ahead, repairs, l.brain.seen))
+            seen = out, pressed, l.ahead, repairs, way
+            if case.endswith("timeout"):
+                prefix = [] if case == "first timeout" else ["More"]
+                check(f"{case}: uncertain, no retry or planner call, only completed steps kept",
+                      out["status"] == "unproven" and not out["calls"] and not l.brain.seen and clean and pressed == (both if prefix else first)
+                      and l.ahead == prefix and len(out["steps"]) == len(prefix) and way["failed"] == 1 and not way["worked"], seen)
+            elif case == "before":
+                check("second step failed before dispatch: planner gets just the completed prefix",
+                      pressed == first and l.ahead == ["More"] and clean and l.brain.seen and '["More"]' in l.brain.seen[0] and way["failed"] == 1, seen)
+            elif case == "done":
+                check("both presses succeeded without the planner", out["status"] == "done" and not l.brain.seen and pressed == both and way["worked"] == 2, seen)
+            else:
+                check(f"{case} on the second step still ends the request", out["status"] == ("declined" if case == "denied" else "stopped") and pressed == first and not l.brain.seen and not way["failed"], seen)
+        m.close()
 
 
 def broken_off():
@@ -436,5 +537,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, selection, one_goes, birthdays, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, selection, one_goes, birthdays, as_he_talks, every_way, only_his, small, ways, complete_lists, corrections, whole, broken_off, delivery)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

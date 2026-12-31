@@ -126,6 +126,7 @@ More: specific ids, per-item buttons, columns, skip.'''
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
         self.stood = None                   # what the form said before the first row was saved: its own words, whatever they are
         self.grows = False                  # he wants more than have been found so far, so how many it comes to is not known yet
+        self.filling = False
         self.usual = {}                     # what a list to choose from shows when nobody has chosen, by its field
         self.begun, self.kept, self.beyond = 0, [], 0           # what the lists before this one in the same request came to, and what there is to say about them; beyond: not even looked at
 
@@ -177,9 +178,9 @@ More: specific ids, per-item buttons, columns, skip.'''
         self.ticked = ""
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
-        rows = step.get("rows") is not None
+        self.filling = step.get("rows") is not None
         try:
-            (self.fill if rows else self.press)(step)
+            (self.fill if self.filling else self.press)(step)
         except settled.Unsettled as e:
             self.settle()
             raise settled.Unsettled('unproven', self.report() + " I won't try again.") from e
@@ -293,13 +294,15 @@ More: specific ids, per-item buttons, columns, skip.'''
         if missed is not None:
             self.missed.append((missed, self.left[-1], None))
         self.wrong += why != GONE
-        if self.wrong == most:
-            if not self.done:
+        changed = self.filling and not self.web and why == GONE  # another row could save part of this one
+        if changed or self.wrong == most:
+            if not self.done and not changed:
                 raise Trouble(f"it did not work for the first {most}: {why}")
-            self.notes.append(note := f"I stopped there, because the last {most} did not work.")
+            self.notes.append(note := "I stopped there because the form changed." if changed else f"I stopped there, because the last {most} did not work.")
             rest = self.tried[len(self.done) + len(self.left) - self.ends:]         # not begun: they are in the total, and another try finds them again
             self.missed = [(parts, entry, note) for parts, entry, _ in self.missed] + [(parts, None, note) for parts in rest]
-        return self.wrong == most
+            return True
+        return False
 
     # ---- the list ---------------------------------------------------------
     def whole(self):
@@ -618,6 +621,7 @@ More: specific ids, per-item buttons, columns, skip.'''
         address = self.window.url if self.web else None
         what = f'Press "{label}" once for these {len(items)} items'
         card = self.batch_card(before, what, label)
+        approval = effects.approval_key(card, batch=True)
         previous, L.card = L.card, card
         try:
             for at in range(0, len(lines), CARD):
@@ -639,7 +643,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                     self.pressed.append((x["parts"], row["label"]))
                     self.half = ""
                 marked += 1
-            self.apply(items, label, before, card, address)
+            self.apply(items, label, before, what, approval, address)
             ticks = flat(label) in ("save", "apply", "update", "done", "ok") and bool(re.search(r"\b(?:tick|check|select|enable|choose|turn on)\b", flat(L.wish())))
             proved = self.results(items, label, before, address, ticks)
             if ticks and len(proved) == len(items) == self.total:
@@ -673,7 +677,7 @@ More: specific ids, per-item buttons, columns, skip.'''
             return self.terppilot.beside(dict(do="click", id=row["id"]), self.window, what)
         return effects.card(what, {}, rows, label=label)
 
-    def apply(self, items, label, before, card, address):
+    def apply(self, items, label, before, what, approval, address):
         """Check the entire selection again at the point of the one shared press."""
         question = f'I did not find just one available "{label}". Which button should I use?'
         end = time.perf_counter() + 1.5
@@ -710,8 +714,8 @@ More: specific ids, per-item buttons, columns, skip.'''
                 count = re.search(r"\b(\d[\d,.]*)(?: \w+){0,2} selected\b|\bselected[: (]+(\d[\d,.]*)", text)
                 if re.search(r"\bselect all[: (]+\d", text) or count and (count[1] or count[2]) != str(len(items)):
                     raise pilot.Stop("The page offers a different selection. Which items should I use?")
-            live = self.batch_card(rows, card["what"], label)
-            if effects.asked(live) != effects.asked(card) or any(live.get(k) != card.get(k) for k in ("does", "lines", "new")):
+            live = self.batch_card(rows, what, label)
+            if effects.approval_key(live, batch=True) != approval:
                 raise pilot.Stop("The action changed. Which button should I use?")
             self.terppilot.check()
 
@@ -1383,7 +1387,7 @@ More: specific ids, per-item buttons, columns, skip.'''
 
         while True:                         # some forms are built anew after every save, or empty themselves only a moment later
             rows = self.whole()
-            here = [(self.now(row, rows), value) for row, value in cells]
+            here = [(self.field_now(row, rows), value) for row, value in cells]
             check_page(rows)
             if self.moved(self.where):
                 raise Trouble("another page is showing now, so I stopped")
@@ -1431,7 +1435,9 @@ More: specific ids, per-item buttons, columns, skip.'''
                         raise pilot.Stop("the save button changed before I pressed it")
                 check_page(rows)
                 for field, value in cells:
-                    current = self.now(field, rows)
+                    current = self.field_now(field, rows)
+                    if not self.web and current is None:
+                        raise pilot.Stop(GONE)
                     if not current or current["role"] != field["role"] or current["label"] != field["label"] or formdata.personal(current) or not self.holds(current, value):
                         raise pilot.Stop("the form changed before I could save it")
                 L.check()
@@ -1468,6 +1474,15 @@ More: specific ids, per-item buttons, columns, skip.'''
         else:
             hits = self.web and [r for r in rows if r["id"] == row["id"]] or [r for r in rows if mark(r) == mark(row)]
         return hits[0] if len(hits) == 1 else None
+
+    def field_now(self, row, rows=None):
+        """Keep the field the user agreed to, even when the program renumbers its controls."""
+        here = self.now(row, rows)
+        if not self.web and row["role"] in FIELDS and here is not None:
+            if (here["role"] != row["role"] or here["label"] != row["label"] or here.get("is_password")
+                    or row.get("automation_id") and here.get("automation_id") != row["automation_id"]):
+                raise pilot.Stop(GONE)
+        return here
 
     def text_in(self, row):
         return str((self.window.value_of(row) if self.web else row.get("value")) or "")
@@ -1543,19 +1558,39 @@ More: specific ids, per-item buttons, columns, skip.'''
     def put(self, row, value, item=None):
         """One field, and a look whether it took."""
         w = self.window
-        w.rows[row["id"]] = row
-        step = dict(do="set", id=row["id"], value=value)
         if row["role"] == "CheckBox":
+            w.rows[row["id"]] = row
             return self.put_box(row, value)
-        what = self.terppilot.risk(step, w)
-        if what and id(item) in self.yes[0] and value in self.line(item):
-            what = self.terppilot.risk(step, w, value)         # his address stood on the card, so it had its yes
-        if what:
-            raise pilot.Stop("it has the address of your Claude account in it, and the card had no room for that" if what.endswith("Claude account in it") else f"I do not put {value[:40]!r} in from a list")
-        old = self.text_in(row)
+
+        def check(target):
+            w.rows[target["id"]] = target
+            step = dict(do="set", id=target["id"], value=value)
+            what = self.terppilot.risk(step, w)
+            if what and id(item) in self.yes[0] and value in self.line(item):
+                what = self.terppilot.risk(step, w, value)         # his address stood on the card, so it had its yes
+            if what:
+                raise pilot.Stop("it has the address of your Claude account in it, and the card had no room for that" if what.endswith("Claude account in it") else f"I do not put {value[:40]!r} in from a list")
+
+        def current():
+            if self.web:
+                return row
+            here = self.field_now(row)
+            # A new form after Save can have new runtime IDs. During one write it must be the same control.
+            if here and row.get("runtime_id") and here.get("runtime_id") != row["runtime_id"]:
+                raise pilot.Stop(GONE)
+            return here
+
+        check(row)
+        here = current()
+        if here is None or not self.web and here.get("enabled") is False:
+            raise pilot.Stop(GONE)
+        old = self.text_in(here)
         if not self.web:
-            row = self.now(row) or row
-            r = self.host.hands.call("set_value", **w.at, element_token=f"{w.snapshot}:{row['id']}", value=value)
+            snapshot = w.snapshot
+            check(here)   # the number and the surrounding fields can both have changed
+            if w.snapshot != snapshot:
+                raise pilot.Stop(GONE)
+            r = self.host.hands.call("set_value", **w.at, element_token=f"{snapshot}:{here['id']}", value=value)
             if not r["ok"]:
                 raise pilot.Stop(r["text"][:100])
         else:
@@ -1565,8 +1600,10 @@ More: specific ids, per-item buttons, columns, skip.'''
                 if not self.shows(row, value, old):
                     raise
         end = time.perf_counter() + 1
-        while not self.shows(here := row if self.web else self.now(row) or row, value, old):
+        while (here := current()) is None or not self.shows(here, value, old):
             if time.perf_counter() > end:
+                if here is None:
+                    raise pilot.Stop(GONE)
                 raise pilot.Stop(f"{row['label'] or 'a field'} did not take {value[:40]!r}" + (f" and shows {got[:40]!r}" if (got := self.text_in(here)) else ""))
             time.sleep(.03)
         self.took[self.key_of(here)] = value, self.text_in(here)

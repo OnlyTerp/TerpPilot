@@ -269,7 +269,13 @@ def cell(b, k):
     return b[0] + x * wide, b[1] + y * high, b[0] + (x + 1) * wide, b[1] + (y + 1) * high
 
 
-def lay(marks, texts, box, k, big=1):
+def intersection(a, b):
+    l, t, r, bottom = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    if l < r and t < bottom:
+        return l, t, r, bottom
+
+
+def lay(marks, texts, box, k, big=1, screen=None):
     """Where each number stands: in front of its control if that is free, else over it, else under a row of small icons, else on its corner. [(number, x, baseline)]"""
     step, taken, out, high, put = 4 * k, {}, [], 12 * k * big, {}
 
@@ -285,7 +291,10 @@ def lay(marks, texts, box, k, big=1):
             taken[j] = taken.get(j, 0) | bits
 
     def within(x, y, wide):
-        return min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+        x, y = min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+        if screen:                              # Only a sliver of the window may be on this monitor. Keep the whole number on it.
+            return max(x, screen[0] + k), max(y, screen[1] + k)
+        return x, y
 
     def held(x, y, wide):                       # put: the numbers that stand already, by where. How much of them it would cover: the digits are 9 high
         i, j = int(x // (40 * k)), int(y // high)
@@ -293,8 +302,8 @@ def lay(marks, texts, box, k, big=1):
 
     def free(x, y, wide):
         return box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high))
-    for b in texts + [m["at"] for m in marks.values()]:
-        if b[3] - b[1] < 70 * k:
+    for obstacle in texts + [m["at"] for m in marks.values()]:
+        if obstacle[3] - obstacle[1] < 70 * k and (b := intersection(obstacle, box)):
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
     under = below(marks, free, box[3], high, k)
     for n, m in marks.items():
@@ -903,13 +912,21 @@ class Digits:
             if (m := self.mark) and m["hwnd"] == s.hwnd and m["frame"] == s.frame and (z := at(*m["at"])):         # where the drag begins
                 marks.setdefault(z["id"], []).append(("+", m["at"][0] - .3 * size * z["scale"], m["at"][1] + .36 * size * z["scale"]))
         else:
-            by = {n: m["at"] for n, m in s.marks.items()}, [r["at"] for r in sight.body if r["role"] == "Text"], s.frame
+            displays = [(z["id"], (z["x"], z["y"], z["x"] + z["w"], z["y"] + z["h"]), z["scale"]) for z in screens]
+            texts = [r["at"] for r in sight.body if r["role"] == "Text"]
+            by = {n: (m["at"], m.get("tight")) for n, m in s.marks.items()}, texts, s.frame, displays, size
             if by == s.laid and self.sent and not wait:
                 return True                     # nothing has moved
             s.laid = by
-            for n, x, y in lay(s.marks, by[1], s.frame, self.scale(s), big):
-                if z := at(x, y):
-                    marks.setdefault(z["id"], []).append((n, x, y))
+            groups = {}
+            for n, m in s.marks.items():         # The control decides the monitor before we look for room beside it.
+                if z := at(*middle(m["at"])):
+                    groups.setdefault(z["id"], {})[n] = m
+            for id, bounds, k in displays:
+                if (group := groups.get(id)) and (box := intersection(s.frame, bounds)):
+                    # A control centred on the next monitor can still cover part of this one.
+                    others = [m["at"] for n, m in s.marks.items() if n not in group]
+                    marks[id] = lay(group, texts + others, box, k, big, bounds)
         return self.push(marks, lines, screens, wait, size)
 
     def push(self, marks, lines, screens=(), wait=False, size=12):

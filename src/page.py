@@ -760,11 +760,19 @@ def scrolling(el, page=None):
     return slide if slide and slide.CurrentVerticallyScrollable else None
 
 
+def scroll_percent(pattern):
+    """A position on this particular list. Windows gives -1 when it cannot scroll."""
+    try:
+        at = pattern.CurrentVerticalScrollPercent
+        return at if type(at) in (int, float) and 0 <= at <= 100 else None
+    except (comtypes.COMError, ValueError, AttributeError, OSError):
+        return None
+
+
 def depth(doc):
     """How far down a page is, 0 to 100, or nothing when it does not say."""
     try:
-        at = scrolling(doc).CurrentVerticalScrollPercent
-        return at if at >= 0 else None
+        return scroll_percent(scrolling(doc))
     except (comtypes.COMError, ValueError, AttributeError):
         return None
 
@@ -1549,6 +1557,10 @@ class Slid(Stop):
 
 class Moved(Stop):
     """He went to another tab or box while something was typed. It ends there: tried once more, or in another way, it would land where he is now."""
+
+
+class UnverifiedScroll(Stop):
+    """The turn may have gone through. Sending another could skip a screenful."""
 
 
 class NoBar(Stop):
@@ -5011,39 +5023,100 @@ class Page(Window):
         """Does the page itself say that this is its top or its bottom?"""
         try:
             p = self.doc and scrolling(self.doc)
-            return bool(p and p.CurrentVerticallyScrollable) and (p.CurrentVerticalScrollPercent < .01 if where in ("up", "top") else p.CurrentVerticalScrollPercent > 99.9)
+            at = scroll_percent(p) if p and p.CurrentVerticallyScrollable else None
+            return at is not None and (at < .01 if where in ("up", "top") else at > 99.9)
         except (comtypes.COMError, AttributeError, ValueError):
             return False
 
     def scroll(self, where, row=None):
         """Scroll, and make sure something moved. With a row: the list that row is in."""
         gone = self.leaving()                   # for the tab he said it in, before it is read once more
-        still = self.read().canvas and self.glimpse() == self.glimpse()        # on a page that paints itself the picture tells, unless it moves anyway
-        mark = lambda: ([(r["id"], r["at"][1]) for r in self.read().body], still and self.glimpse())
-        before = mark()
-        bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
+        tab = self.open_tab() if getattr(self, "tabs", None) else None
+        up = where in ("up", "top")
+
+        def check_tab():
+            if gone() or tab is not None and self.open_tab() not in (None, tab):
+                raise Moved(ELSEWHERE)
+
+        def mark():
+            return [(r["id"], r["at"][1]) for r in self.read().body]
+
+        def sample():
+            if self.canvas == canvas:
+                image = self.glimpse()
+                if isinstance(image, bytes):     # on capture failure glimpse gives the time
+                    return image
+
         for last in (False, True):
-            self.wheel(where, row, gone)
+            before = mark()
+            if tab is None and getattr(self, "tabs", None):
+                tab = self.open_tab()           # the first read of this window may have found its tabs
+            check_tab()
+            canvas = self.canvas
+            first, second = (sample(), sample()) if canvas else (None, None)
+            lost = bool(canvas and (first is None or second is None))
+            picture = first if first == second else None      # ignore a picture that moves by itself
+            bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
+            sent = self.wheel(where, row, gone)
+            if sent:
+                pattern, start = sent
+                bottom = where == "bottom"
             end = time.perf_counter() + .6
-            while time.perf_counter() < end:
+            while True:
                 time.sleep(.06)
-                if mark() != before:
+                try:
+                    current = mark()
+                except comtypes.COMError:
+                    current = None
+                except Stop as e:
+                    if type(e) is not Stop or not isinstance(e.__context__, comtypes.COMError):
+                        raise                   # only a failed UIA read wrapped by once()
+                    current = None
+                moved = current is not None and current != before
+                if sent:
+                    at = scroll_percent(pattern)      # a list may reuse every row in place
+                    if at is None or start is None:
+                        lost = True
+                    elif at != start:
+                        forward = (at < start) == up
+                        moved = moved or forward
+                        lost = lost or not forward
+                if current is not None and not moved and picture is not None:
+                    now = sample()
+                    lost = lost or now is None
+                    moved = now is not None and now != picture
+                check_tab()
+                if current is None:
+                    lost = True
+                elif moved:
                     if bottom:
                         # A feed can append another screenful when its last row
                         # comes into view. Movement alone does not prove the end.
                         letgo.pause(.8)
-                        if gone():
-                            raise Moved(ELSEWHERE)
-                        at = depth(self.doc)
-                        if at is not None and at < 99.9:
+                        try:
+                            if tab is not None:
+                                self.glance()
+                            at = scroll_percent(pattern) if sent else depth(self.doc)
+                        except comtypes.COMError:
+                            at = None
+                        check_tab()
+                        if at is None:
+                            raise UnverifiedScroll("I scrolled down, but I couldn't verify that I reached the bottom.")
+                        if at < 99.9:
                             raise Stop("I scrolled down, but there is more below. This may be a feed that keeps loading")
                     return
-            if not last and row is None and self.at_end(where):
+                if time.perf_counter() >= end:
+                    break
+            if lost:
+                raise UnverifiedScroll("I tried to scroll, but I couldn't verify whether it moved.")
+            if sent:
+                there = row is None and (at < .01 if up else at > 99.9)
+            else:
+                there = row is None and self.at_end(where)
+            if there:
                 break
             if not last:                        # a page that is still loading misses the first turn
                 self.settle(3)
-                before = mark()
-        there = row is None and self.at_end(where)              # with a row it is about that list, and the page says nothing about it
         if there and where in ("top", "bottom"):
             return                              # it is there already, and that is what he wants
         raise Stop(f"this is already the {'top' if where == 'up' else 'bottom'}" if there else "it does not scroll any further that way")
@@ -5206,7 +5279,7 @@ class Page(Window):
         return None
 
     def wheel(self, where, row=None, gone=None):
-        """Ask the page itself, or the biggest part of it that scrolls. It works the same behind other windows. gone: from leaving(), asked for earlier."""
+        """Ask the page or one of its lists. Give back the pattern asked and where it started, or nothing for a wheel turn."""
         gone = gone or self.leaving()
         if where not in ("down", "up", "top", "bottom"):
             raise Stop("scroll up, down, top or bottom")
@@ -5223,11 +5296,17 @@ class Page(Window):
                 spots = [s for s in spots for b in [s.CurrentBoundingRectangle] if b.left <= mid[0] <= b.right and b.top <= mid[1] <= b.bottom][::-1]
             for spot in spots[:1]:
                 p = scrolling(spot, self.doc)
-                now, seen = p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize
+                now, seen = scroll_percent(p), p.CurrentVerticalViewSize
+                if now is None:
+                    break
                 page = 85 * seen / max(.5, 100 - seen)          # most of one screen, as a share of the whole way
                 if gone():
                     raise Moved(ELSEWHERE)
-                return p.SetScrollPercent(-1, dict(top=0, bottom=100, down=min(100, now + page), up=max(0, now - page))[where])
+                try:
+                    p.SetScrollPercent(-1, dict(top=0, bottom=100, down=min(100, now + page), up=max(0, now - page))[where])
+                except (comtypes.COMError, OSError):
+                    return p, None              # it may have arrived. Look for movement without sending the wheel as well
+                return p, now
         except (comtypes.COMError, ValueError, AttributeError):
             pass
         box = self.doc.CurrentBoundingRectangle if self.doc else None

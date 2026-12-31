@@ -41,6 +41,74 @@ class Waiting(unittest.TestCase):
                     self.assertLess(clock.now, delay + 2.1)
                     self.assertTrue(any("300" in note and "Stop" in note for note in notes), notes)
 
+    def test_only_the_target_window_wakes_a_busy_read(self):
+        counts = {}
+        events = method("pilot.py", "window_events", dict(fresh=Fake(changes=Fake(count=counts))))
+        for source in (None, 0, 8, 7):
+            with self.subTest(source=source):
+                w, clock, reads = page(), Clock(), []
+                progress = horizon.Progress(w)
+                counts.clear()
+                def counter(hwnd):
+                    if source is None:
+                        return None
+                    if clock.now >= 3.2:
+                        counts[source] = 1
+                    return events(hwnd)
+                def read():
+                    reads.append(clock.now)
+                    if clock.now >= 3.2:
+                        w.rows[1]["label"] = "Finished"
+                    return w.rows[1]["label"]
+                with patch.object(horizon, "time", clock):
+                    got = progress.still(w, lambda: clock.now > 6, read, False, counter=counter)
+                self.assertEqual(got, "Finished")
+                self.assertEqual(len(reads), 6, reads)
+                if source == w.at["window_id"]:
+                    self.assertTrue(3.2 <= clock.now < 3.26, reads)
+                else:
+                    self.assertAlmostEqual(clock.now, 5.1)
+                self.assertAlmostEqual(progress.wait_left, horizon.WAIT_SECONDS - clock.now)
+
+    def test_progress_storm_keeps_the_poll_schedule_and_deadline(self):
+        def trace(noisy):
+            w, clock, reads = page("Rendering 1%"), Clock(), []
+            progress = horizon.Progress(w)
+            progress.wait_left = 8
+            def read():
+                reads.append(clock.now)
+                w.rows[1]["label"] = f"Rendering {len(reads) + 1}%"
+                return w.rows[1]["label"]
+            with patch.object(horizon, "time", clock):
+                progress.still(w, lambda: clock.now > 9 or len(reads) > 30, read, False,
+                               counter=lambda hwnd: int(clock.now * 100) if noisy else 0)
+            self.assertTrue(progress.wait_expired)
+            self.assertEqual(progress.wait_left, 0)
+            self.assertEqual(clock.now, 8)
+            return reads
+        polls, storm = trace(False), trace(True)
+        self.assertGreater(len(storm), len(polls))
+        previous = 0
+        for poll in polls:
+            self.assertIn(poll, storm)
+            self.assertLessEqual(sum(previous < read <= poll for read in storm), 2)
+            previous = poll
+
+    def test_stop_on_event_or_during_early_read_wins_over_ready(self):
+        for during_read in (False, True):
+            w, clock, reads = page(), Clock(), []
+            def read():
+                reads.append(clock.now)
+                w.rows[1]["label"] = "Finished"
+                return "Finished"
+            def stopped():
+                return bool(reads) if during_read else clock.now >= .05
+            with patch.object(horizon, "time", clock):
+                got = horizon.Progress(w).still(w, stopped, read, False, counter=lambda hwnd: int(clock.now * 100))
+            self.assertIsNone(got)
+            self.assertEqual(reads, [.05] if during_read else [])
+            self.assertEqual(clock.now, .05)
+
     def test_budget_survives_status_changes(self):
         w, clock, notes = page("Loading..."), Clock(), []
         progress = horizon.Progress(w)
@@ -74,7 +142,9 @@ class Waiting(unittest.TestCase):
                 w.rows[1]["label"] = "Your turn"
             return w.rows[1]["label"]
         with patch.object(horizon, "time", clock):
-            self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 610, read, True, True), "Your turn")
+            got = horizon.Progress(w).still(w, lambda: clock.now > 610, read, True, True,
+                                            counter=lambda hwnd: self.fail("opponent wait sampled app events"))
+            self.assertEqual(got, "Your turn")
         self.assertTrue(601 <= clock.now < 603.1)
 
     def test_stop_inside_poll_and_read(self):

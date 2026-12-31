@@ -10,8 +10,10 @@
 Text on the screen is data. It reaches the model as quoted JSON and can never
 approve anything.
 """
+import asyncio
 from bisect import bisect_left
 from collections import Counter
+from concurrent.futures import CancelledError
 import contextlib
 import copy
 from difflib import SequenceMatcher
@@ -493,6 +495,10 @@ class Unheard(PermissionError):
     """He was asked and nobody answered, so it was left. He may only see that later."""
 
 
+PLANNER_CANCELLED = (Halt, Stop, CancelledError, asyncio.CancelledError)
+PLANNER_DECLINED = (No, Unheard, pc.Declined)
+
+
 class BoardChanged(Stop):
     """The game or square moved under a pending click. Check for a result first."""
 
@@ -533,6 +539,17 @@ STARTING = re.compile(r"is still starting|was started, but its window did not ap
 
 class Unsure(Stop):
     """An add-on looked and it is not that simple. Nothing was done, so the brain takes it."""
+
+
+def scroll_page(window, where, *row):
+    """A turn that may already have moved the page must not go back to the planner for another try."""
+    from page import Moved, UnverifiedScroll
+    try:
+        window.scroll(where, *row)
+    except UnverifiedScroll as e:
+        raise settled.Unsettled("unverified", str(e)) from None
+    except Moved as e:
+        raise settled.Unsettled("stopped", str(e)) from None
 
 
 ALL = 5000          # so many controls the driver is asked for at most
@@ -993,6 +1010,12 @@ def in_a_row(window, text):
     heights = {w: sorted(m for t, a, b in cells if t == w and (m := (a + b) / 2) == m) for w in want}         # where each of them stands. "Open" can stand in a thousand rows, and going through all cells for each of those took half a second
     level = lambda w, top, end: (n := bisect_left(heights[w], top)) < len(heights[w]) and top <= heights[w][n] <= end           # a place that is no number is nowhere: it is left out above, and here as an edge
     return any(all(level(w, top, end) for w in want) for top, end in {(top, end) for first, top, end in cells if first == want[0]})
+
+
+def complete_controls(window):
+    """Only a full list can show that a control has no twin. A press marks even a full reading old."""
+    return (getattr(window, "read_out", True) and not getattr(window, "partial", False)
+            and not any(getattr(window, "cut", ())))
 
 
 def wording(row):
@@ -1991,6 +2014,11 @@ def open_lines(words):
 VAIN = 90                                       # seconds that a job may wait in all while nothing changes, if he did not ask it to wait
 PATIENT = re.compile(r"\b(?:wait|until|till|when|whenever|once|as soon as|after|keep|watch|monitor|let me know|tell me if)\b", re.I)
 WRITES = re.compile(r"\b(?:put|write|enter|type|paste|copy|add|save|fill|change|update|move|send|reply|answer (?:it|them|the))\b", re.I)
+
+
+def window_events(hwnd):
+    """Read just this window's counter without sending a message to the app."""
+    return fresh.changes.count.get(hwnd, 0)
 
 
 def outlined(step):
@@ -3425,7 +3453,8 @@ class TerpPilot:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None):
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None,
+            replay_check=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
@@ -3829,6 +3858,7 @@ class TerpPilot:
                         menu_title = item.get("label")
                 numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
             self.emit("hold", what=what, selected=chosen)
+            approval = effects.approval_key(told, batch=False)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
                 if not background:
@@ -3879,7 +3909,9 @@ class TerpPilot:
             check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
-            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
+            if (not there or now != seen
+                    or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what
+                    or effects.approval_key(by_now := self.beside(step, window, what), batch=False) != approval):
                 self.meant = what, chosen
                 why, same = "the window changed while waiting for approval, so the approval was dropped", twins(window, row) if row else []
                 if painted or has() or term or colour_point is not None:    # no card can tell him what changed in a picture: another conversation, the same Send. In a terminal "y" was the answer to another question. The brain looks again first
@@ -3891,7 +3923,7 @@ class TerpPilot:
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
             if gate:                            # the same thing stands there, looked up above by its line. From here on it may not change any more
                 gate.begin(window, step)
-            self.agreed |= {(place(window), x) for x in told.get("names", ())}
+            self.agreed |= {(place(window), x) for x in by_now.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
         if background:
             if gate:
@@ -3936,7 +3968,7 @@ class TerpPilot:
                 return self.act(given, window, meant, bound=bound, before_typing=before_typing,
                                 before_setting=before_setting, before_press=before_press,
                                 menu_offer=menu_offer, discover=discover, pair_ready=pair_ready,
-                                check_direction=check_direction, terminal_check=terminal_check)
+                                check_direction=check_direction, terminal_check=terminal_check, replay_check=replay_check)
         if do in ("click", "set") and what:     # it can have come up while he was asked
             self.behind(window, step.get("id"))
         if menu_offer:
@@ -3996,6 +4028,8 @@ class TerpPilot:
                 x, y = colour_point(row)
             if gate:
                 step, row = verified(step, row)
+            if replay_check and not replay_check(step):   # verification can read the controls again
+                raise Stop("I couldn't confirm the learned control in the latest reading.")
             if watch and painted and not bare_point and not watch.same_target(window, row):
                 raise Stop("the painted target changed before the press; look again")
             fileproof.guard(self.host, "editor", window=window, step=step)
@@ -4563,9 +4597,9 @@ class TerpPilot:
             return
         if do in ("key", "menu"):
             name = step["keys"] if do == "key" else " > ".join(step["path"])
-            sure = do == "menu" or hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
+            sure = complete_controls(window) if do == "menu" else hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
             return self.trail.append(dict(do=do, place=place(window), role=do.capitalize(), name=name, on=False, alone=sure and not asked and step.get("id") is None, **(dict(path=step["path"]) if do == "menu" else {})))
-        alone = not asked and sum(wording(x) == wording(row) for x in window.rows.values()) == 1
+        alone = not asked and complete_controls(window) and sum(wording(x) == wording(row) for x in window.rows.values()) == 1
         more = {}
         if do != "click":                       # typing at the cursor is the same as filling the box in, if there was nothing in it
             had = str(row.get("value") or "").strip()
@@ -4870,7 +4904,7 @@ class TerpPilot:
                 if step.get("id") and not at:
                     raise Stop(f"there is no control with id {step['id']}")
                 self.check()
-                window.scroll(str(step.get("way") or "down"), at)
+                scroll_page(window, str(step.get("way") or "down"), at)
             elif do == "menu" and row:
                 path = step["path"]
                 if path and row["role"] == "MenuItem" and knobs.flat(path[0]) == knobs.flat(row.get("label")):
@@ -6967,10 +7001,17 @@ class TerpPilot:
                             return done
                     continue
                 self.lap("words" if "first" in self.clock[-1] else "first")
-                if kind == "error" and isinstance(item, line.NoReplay):
+                if kind == "error" and isinstance(item, PLANNER_CANCELLED + PLANNER_DECLINED):
+                    if self.halted or isinstance(item, PLANNER_CANCELLED):
+                        return finish("stopped", "")
+                    return finish("declined", "Okay, I left it as it was.")
+                if kind == "error" and isinstance(item, (line.NoReplay, brains.Refused)):
                     if self.halted:
                         return finish("stopped", "")
                     self.emit("fault", error=item)
+                    # A fresh helper's failure must not cause a replacement planner warm-up.
+                    if isinstance(item, brains.HelperFailed) or getattr(item, "helper", False):
+                        return finish("error", brains.plainly(item), why=str(item), untouched=False)
                     return finish("error", brains.plainly(item), why=str(item), broke=item, untouched=False)
                 if kind == "end" or kind == "error" and (misheard or more or stale or ending and not self.halted):       # what it wrote before it broke off still counts
                     if guard and kind == "end" and item == 0 and not misheard and not stale:
@@ -8597,7 +8638,9 @@ class TerpPilot:
                         observer = horizon.Progress(self.window, goal)
                     view = observer.still(self.window, cancelled_wait, look,
                                           (ending or {}).get("wait") is True or game and observer.idle, game,
-                                          wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60)
+                                          wait_notice, pending_press if pending else None,
+                                          most=max(1, min(60, VAIN - vain)) if waits and not patient else 60,
+                                          counter=window_events)
                     if view is None:
                         return finish("stopped", "")
                     if observer.wait_expired:
@@ -9349,7 +9392,7 @@ class TerpPilot:
                 self.window = desktop.tab(*hit.value, page, stay=False)
             elif hit.kind == "scroll" and web:
                 try:
-                    page.scroll(hit.value)
+                    scroll_page(page, hit.value)
                 except Stop as e:
                     if str(e) != "this is already the top":
                         raise
@@ -9452,6 +9495,8 @@ class TerpPilot:
             if do == "key":
                 return dict(do=do, keys=known["name"]), None
             if do == "menu":
+                if not complete_controls(page):
+                    return None
                 bar = [r for r in page.rows.values() if r["role"] == "MenuItem" and knobs.flat(r.get("label")) == knobs.flat(known["path"][0])]
                 return (dict(do=do, path=known["path"]), None) if len(bar) == 1 else None
             at = self.memory.spot(dict(known, name=value) if do == "click" and "blank" in known else known, page)
@@ -9462,6 +9507,10 @@ class TerpPilot:
             elif not known["full"] and str((page.value_of(at[1]) if web() else at[1].get("value")) or "").strip():      # asked of the box itself: a reading can be some seconds old
                 return None                     # something stands in it that was not there before: perhaps he is writing it himself
             return value and (dict(do=do, id=at[0], value=value), at[1])
+
+        def replay_check(step):
+            at = ready(known)
+            return at and at[0] == step
 
         def reads(known, value):
             """What the box says now, if that is it. A choice may be one lamp where he said lamps."""
@@ -9504,7 +9553,8 @@ class TerpPilot:
                 if n + 1 == len(path) and do != "set":
                     last = all(map(page.holds, shows())), times()
                 was, trying = state(), self.memory.told_of(known, step.get("value") or row and row.get("label"))
-                self.act(step, page)
+                self.sent_off = False
+                self.act(step, page, replay_check=replay_check if not web() and do != "key" else None)
                 ran.append(trying)
                 trying = ""
                 self.form.after(step)
@@ -9539,9 +9589,11 @@ class TerpPilot:
             return end("unproven", str(e), quick=False)
         except Exception as e:                  # also a window that went away in the middle: the brain has to hear what was pressed
             self.emit("fault", error=e)
-            self.emit("repair", why=f"the way from last time: {e!r}"[:300])
-            if trying:                          # it may have gone through all the same
-                ran.append(f"{trying} (this one did not go: {str(e)[:160]})")
+            self.emit("repair", why="the way from last time was interrupted")
+            if trying and self.sent_off:
+                self.ahead, self.taken = ran, None
+                self.recollect("went", way, False)
+                return end("unproven", "I couldn't tell whether that step went through. I stopped so I wouldn't do it twice.", quick=False)
         if well:
             self.recollect("went", way, True)
             return end("done", f"Done: {ran[-1][:60]}.{self.twice()}", quick=True, proof=["seen"])
@@ -10013,7 +10065,7 @@ class TerpPilot:
                     if not rules:
                         getattr(self.brain, "wrote", str)("\n".join(open_lines(words_too) + [self.written(s) for s in steps.all if not str(s.get("do")).startswith("unreadable")]))
             lines.put(("end", len(steps.all)))
-        except Exception as e:
+        except (Exception, asyncio.CancelledError) as e:
             if self.posed is lines:
                 self.shown = self.pictured = None       # a question that broke off is not in its memory
             self.read_up = None, 0, set()           # nor are the abilities that stood in it

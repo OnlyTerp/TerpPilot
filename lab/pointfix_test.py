@@ -94,6 +94,58 @@ class Preview(unittest.TestCase):
         self.item.update(file=file, line=line)
         self.assertEqual(pointfix.source(self.root, self.item), ('Pass.jsx', 2))
 
+    def poll_change(self, png, interrupt=None):
+        import pointfix
+        job = playtest.Job(self.loop.home, self.loop.front(self.page), self.host.order)
+        job.own.mkdir(parents=True, exist_ok=True)
+        job.pic, job.after = job.own / 'before.png', job.own / 'old.png'
+        job.pic.write_bytes(b'before')
+        job.after.write_bytes(b'old')
+        job.point = dict(self.item, tab='preview')
+        changed = dict(job.point, text='Start free')
+        polls = iter(((job.point, b'A'), (changed, png)))
+
+        def capture(*args, picture, **kwargs):
+            item, image = next(polls)
+            if image:
+                picture.write_bytes(image)
+            if item is changed and interrupt:
+                interrupt(job)
+            return item
+
+        with patch.object(pointfix, 'capture', capture), patch.object(job.gone, 'wait', return_value=False):
+            return job, pointfix.changed(self.loop, job)
+
+    def test_no_picture_of_the_change(self):
+        job, said = self.poll_change(None)
+        self.assertIsNone(job.after)
+        self.assertFalse((job.own / 'after.png').exists())
+        self.assertIn('Join now → Start free', said)
+        self.assertIn('Say back to undo', said)
+        self.assertNotIn('before and after', said)
+
+    def test_after_is_from_the_changed_poll(self):
+        job, said = self.poll_change(b'B')
+        self.assertEqual(job.after.read_bytes(), b'B')
+        self.assertIn('before and after', said)
+
+    def test_cancel_during_capture(self):
+        job, said = self.poll_change(b'B', lambda job: job.gone.set())
+        self.assertIsNone(job.after)
+        self.assertFalse((job.own / 'after.png').exists())
+        self.assertNotIn('before and after', said)
+
+    def test_timeout_during_capture(self):
+        import pointfix
+        with patch.object(pointfix, 'time') as clock:
+            clock.monotonic.return_value = 0
+            def expire(job):
+                clock.monotonic.return_value = 6
+            job, said = self.poll_change(b'B', expire)
+        self.assertIsNone(job.after)
+        self.assertFalse((job.own / 'after.png').exists())
+        self.assertNotIn('before and after', said)
+
     def test_comparison_preserves_size_change(self):
         from PIL import Image
         place = self.loop.front(self.page)

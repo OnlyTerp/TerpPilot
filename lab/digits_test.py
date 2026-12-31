@@ -195,6 +195,41 @@ def words_alone():
     d.hide(); check("hidden", sent[-1]["marks"] == [] and d.sent == {} and not d.busy())
     try: d.serve(dict(do="numbers", act="hide"), None); check("hide without any", False)
     except Trouble as e: check("hide without any", "no numbers" in str(e))
+    across_screens(d, screens, sent)
+
+
+def across_screens(d, screens, sent):
+    # One button on either side and one centred exactly on the join.
+    targets = {123: (7, 200, 37, 230), 456: (-37, 200, -7, 230), 789: (-15, 300, 15, 330)}
+    s = types.SimpleNamespace(grid=None, laid=None, frame=(-300, 100, 700, 900), marks={n: dict(at=b) for n, b in targets.items()})
+    sight = types.SimpleNamespace(body=[])
+
+    def whole(expected):
+        seen = []
+        for i, message in d.sent.items():
+            z = screens[i]
+            high = message["size"] * z["scale"]
+            for n, x, baseline in message["marks"]:
+                seen.append((n, i))
+                wide = .633 * high * len(str(n))       # as estimated by the overlay
+                if not (0 <= x <= z["w"] - wide and .84 * high <= baseline <= z["h"] - .16 * high):
+                    return False
+        return sorted(seen) == expected
+
+    expected = [(123, 0), (456, 1), (789, 0)]
+    d.paint(s, sight)
+    check("one whole number on the screen with its button's centre", whole(expected), d.sent)
+    sent.clear()
+    screens[1]["scale"] = 1.75
+    d.paint(s, sight)
+    check("only the screen whose scale changed needs new positions", [m["screen"] for m in sent] == [1] and whole(expected), sent)
+    check("the places to press have not moved", {n: m["at"] for n, m in s.marks.items()} == targets)
+    sent.clear()
+    d.paint(s, sight)
+    check("nothing sent again for the same screens and controls", not sent, sent)
+    s.frame, s.marks = (-700, 100, 20, 900), {123: dict(at=(3, 200, 17, 230))}
+    d.paint(s, sight)
+    check("even a strip narrower than the number keeps it on the right screen", whole([(123, 0)]), d.sent)
 
 
 def by_hand():

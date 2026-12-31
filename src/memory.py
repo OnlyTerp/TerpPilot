@@ -24,7 +24,7 @@ import undo
 import when
 import words
 from outcome import Outcome
-from pilot import place, renumbered, risky, wording
+from pilot import complete_controls, place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 import tastes
 from words import one
@@ -517,6 +517,8 @@ class Memory:
     @staticmethod
     def spot(known, window):
         """That control as it is now, as (id, row): the only one of its name, and switched the way it was then. Otherwise nothing."""
+        if not complete_controls(window):
+            return None
         name = wording(dict(role=known["role"], label=known["name"]))
         exact = lambda r: (r["role"], one(r.get("label")).casefold()) == (known["role"], one(known["name"]).casefold())        # his own words stand on it or go into it, so its numbers count
         hits = [(i, r) for i, r in window.rows.items() if (exact(r) if "blank" in known or known.get("do") == "set" else wording(r) == name and not renumbered(known["name"], r.get("label")))]

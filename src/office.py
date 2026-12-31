@@ -2540,7 +2540,14 @@ They are checked here, so end with done and no checks. Answer questions about th
     @staticmethod
     def missing(new, was, now, rows=None):
         """The cells that do not have what was written: Excel says nothing when it drops a value inside merged cells, or in a row that a filter hides."""
+        def formula(text):
+            # Ignore spacing and case outside quotes. Keep references separate: A1 B2 is an intersection.
+            parts = re.findall(r'''"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|[\w.$]+|\S''', text)
+            return [part if part[0] in "\"'" else part.casefold() for part in parts]
+
         def there(v, old, have, original):
+            if v == "":
+                return have in ("", None)          # even a formula that displays nothing is still there
             # A filter can leave 35 untouched, or the sheet can turn 3,5 into 35.
             # Check before either shortcut. cooked() may already have removed grouping commas.
             if isinstance(original, str) and "," in original and re.fullmatch(r"[-+\d.,$€£%\s]+", original):
@@ -2549,9 +2556,11 @@ They are checked here, so end with done and no checks. Answer questions about th
                 return alike(want, str(have).removeprefix("'"))
             if have in ("", None) or have != old:
                 return have not in ("", None)
+            if v.startswith("=") or str(have).startswith("="):
+                return v == have or formula(v) == formula(str(have))
             v, have = (" ".join(str(x).removeprefix("'").split()) for x in (v, have))         # it is as it was before: is that what was asked for?
-            if v == have or "=" in (v[:1], have[:1]):
-                return v[:1] == have[:1]            # a formula can come back written in another way
+            if v == have:
+                return True
             try:
                 have = float(have)
             except ValueError:                      # other words
@@ -2561,7 +2570,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             except ValueError:
                 return bool(re.search(r"\d", v))    # a date is a number in there
         return [(y, x) for y, row in enumerate(zip(new, was, now)) for x, ((v, _), old, have) in enumerate(zip(*row))
-                if v is not None and not BLANK.fullmatch(v) and not there(v, old, have, rows[y][x] if rows is not None else v.removeprefix("'"))]
+                if v is not None and not there(v, old, have, rows[y][x] if rows is not None else v.removeprefix("'"))]
 
     @staticmethod
     def pieces(new):

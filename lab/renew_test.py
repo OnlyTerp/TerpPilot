@@ -200,6 +200,22 @@ def download():
         fresh(data=pack(release("0.3.1") | {name: "x"})); bad(f"a file called {name!r} in it: nothing of it is taken", "do not belong")
     fresh(data=pack(release("0.3.1"), top="")); bad("no folder of its own in it", "do not belong")
     check("the real addresses are GitHub's, with https", [re.search(rf'^{n} = "(https://[a-z.]+/OnlyTerp/TerpPilot)"$', (CODE / "renew.py").read_text("utf-8"), re.M) is not None for n in ("SITE", "NOTES")] == [True, True])
+    sentinel, handlers = object(), []
+    class FakeResp:
+        length = 2
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def __init__(self): self.done = False
+        def read1(self, _):
+            if self.done: return b""
+            self.done = True
+            return b"ok"
+    class FakeOpener:
+        def open(self, req, timeout=20): return FakeResp()
+    with mock.patch.object(parts, "trusted", return_value=sentinel), mock.patch.object(renew.urllib.request, "build_opener", side_effect=lambda *h: (handlers.extend(h), FakeOpener())[1]):
+        got = renew.get(renew.SITE + "/releases/latest/download/SHA256SUMS.txt")
+    https = [h for h in handlers if isinstance(h, renew.urllib.request.HTTPSHandler)]
+    check("renew.get uses an HTTPSHandler built with parts.trusted()", got == b"ok" and len(https) == 1 and https[0]._context is sentinel, (got, handlers))
 
 
 def look():
@@ -878,10 +894,12 @@ def session():
 
 ALL = dict(words=words, download=download, look=look, news=news, stage=stage, signature=signature, leaving=leaving, switch=switch, owners=owners, cut=cut, trouble=trouble, git=git, session=session)
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ALL:
-        print("==", name, flush=True)
-        try: ALL[name]()
-        except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
+    # The local release server needs no fresh copy of Windows' trusted certificates for each request.
+    with mock.patch.object(parts, "trusted", return_value=parts.trusted()):
+        for name in sys.argv[1:] or ALL:
+            print("==", name, flush=True)
+            try: ALL[name]()
+            except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     import psutil
     for p in psutil.Process().children(recursive=True):
         try: p.kill()

@@ -841,6 +841,21 @@ def continued(first, second):
     return first + " " + second
 
 
+FILLER_END = re.compile(r"\b(?:um+|uh+|erm+|uhm)(\W*)$", re.I)
+
+
+def trailing_filler(text):
+    """True for a hesitation, False for a literal or an interruption, None for other endings."""
+    if tongue.code != "en" or not (sound := FILLER_END.search(text)):
+        return None
+    before = text[:sound.start()]
+    if before and not (before[-1].isspace() or before[-1] in ",;:\u2013\u2014\u2026"):
+        return False                           # a suffix such as notes.erm
+    if tongue.QUOTATION.search(sound[1]) or re.search(r"(?i)\b(?:type|write|dictate|say|spell|pronounce|the word)\s+$", before):
+        return False
+    return not (is_stop(before) or says_no(before))
+
+
 def trails(text, sure=False):
     """"Can you search for some...": the rest is still to come. sure: only what can hardly be anything else, for "That's what I. Stop!", where a stop must not be lost."""
     if tongue.finished(text):
@@ -851,13 +866,17 @@ def trails(text, sure=False):
         return True
     if (STRANDED.match(text.strip()) or ALL_SAID.search(text.strip())) and not re.search(r"(?:\.\.|\u2026)\W*$", text):
         return False
+    if not sure and (filler := trailing_filler(text)) is not None:
+        return filler                          # before TRAILS or ALOUD can read inside a quotation
     aloud = ALOUD.match(text)                   # "open the, you know"
     return tongue.code not in tongue.FILES and any(TRAILS.search(t) or TOWARDS.search(t) or not sure and HALFWAY.search(t) for t in (text.strip(), aloud[1] if aloud and not sure else "")) or tongue.has("more", text)
 
 
 def breaks_off(text):
     """It ends with a word that no sentence ends with, so he is certainly not done."""
-    return trails(text) and bool(re.search(r"(?i)\b(?:a|an|the|to|and|or|but|because|if|my|your|our|their|says|saying|called|named|titled|uh|um|uhm)\W*$", text)) and not AMOUNT.match(text)
+    if not trails(text):
+        return False
+    return bool(trailing_filler(text) or re.search(r"(?i)\b(?:a|an|the|to|and|or|but|because|if|my|your|our|their|says|saying|called|named|titled|uh|um|uhm)\W*$", text)) and not AMOUNT.match(text)
 
 
 DRAWING = re.compile(r"(?<!do you )(?<!did you )(?<!\bi )(?<!the )(?<!a )(?<!\bmy )(?<!that )(?<!this )(?<!comedy )(?<!don't )(?<!not )(?<!can't )(?<!i can )(?<!he can )(?<!\bhe )(?<!she )(?<!they )(?<!likes to )(?<!i like to )(?<!you like to )(?<!love to )(?<!used to )\b(?:draw|sketch)\b(?! (?:a |your own |any |some |the )?(?:conclusions?|attention|line$|curtains?|cash|money|blood|breath|short straw))|\b(?:make|create|do|show|build|(?:give|put)(?! (?:\w+ )?(?:the|that|this|his|her|their)\b))\b(?: \w+){0,6}(?<! my) (?:diagram|flow ?chart|mind ?map|drawing|sketch)\b", re.I)

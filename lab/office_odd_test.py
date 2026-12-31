@@ -161,10 +161,24 @@ def filtered():
     x = Excel([["Price"], [40.0], [35.0]], hidden=[3], FilterMode=True)
     got = x.do(put=[[1], ["3,5"]], at="A2")
     check("a hidden 35 is not 3,5 and the other row is restored", got.startswith("NO:") and "A3" in got and x.sheet.raw[2, 1] == 40.0 and x.sheet.raw[3, 1] == 35.0, (got, x.sheet.raw)); x.close()
-    for old, new in (("open", "done"), ("open", 5), ("=1+1", 5), (7.0, "done")):
-        x = Excel([["State"], ["open"], [old]], hidden=[3], FilterMode=True); got = x.do(put=[["x"], [new]], at="A2")
-        check(f"  neither is {new!r} where {old!r} still stands", got.startswith("NO:") and "A3" in got and x.sheet.raw[2, 1] == "open", got); x.close()
+    for old, new in (("open", "done"), ("open", 5), ("=1+1", 5), (7.0, "done"), ("=1+1", "=4+4"),
+                     ('="Two  words"', '="Two words"'), ('="Desk"', '="desk"'), ("draft", ""), (0, ""), ('=""', "")):
+        x = Excel([["State"], ["open"], [old]], hidden=[3], FilterMode=True)
+        x.host.yes = new == ""
+        got = x.do(put=[["x"], [new]], at="A2")
+        check(f"  neither is {new!r} where {old!r} still stands", got.startswith("NO:") and "A3" in got
+              and x.sheet.raw[2, 1] == "open" and x.sheet.raw[3, 1] == old, (got, x.sheet.raw)); x.close()
+    x = Excel([["State", "Note"], ["open", "draft"], ["=SUM(1,2)", "keep"]], hidden=[3], FilterMode=True)
+    x.host.yes = True
+    got = x.do(put=[["x", ""], ["=sum( 1, 2 )", None]], at="A2")
+    check("an equivalent formula and a skipped cell allow the visible edit and clear", got == "Filled in A2:B3."
+          and x.sheet.raw[2, 1] == "x" and (2, 2) not in x.sheet.raw and x.sheet.raw[3, 1] == "=SUM(1,2)"
+          and x.sheet.raw[3, 2] == "keep", (got, x.sheet.raw)); x.close()
     lost = lambda v, old: office.Office.missing([[(v, None)]], [[old]], [[old]]); check("  a date that was there comes back as a number, and never as words", lost("2026-03-31", "open") and not lost("2026-03-31", "46112") and not lost("5", "0.05"))
+    check("  keep quoted text and doubled quotes exactly", not lost('= if(1, "=1+1", "A""B")', '=IF(1,"=1+1","A""B")')
+          and lost('="=1+1"', '="=1 + 1"') and lost('="A""B"', '="A""b"'))
+    check("  keep formula references distinct", lost("=A1", "=$A$1") and lost("=SUM(A1 B2)", "=SUM(A1B2)")
+          and lost("=1+1", "'=1+1"))
     for same in ("NaN", "inf", "Two  words", "=1+1", 7, "007"):
         x = Excel([["a"], ["b"]]); x.do(put=same, at="A2"); got = x.do(put=[["c"], [same]], at="A1"); check(f"  {same!r} that was there before is no reason to take the rest back", got == "Filled in A1:A2.", got); x.close()
 

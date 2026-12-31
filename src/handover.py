@@ -243,6 +243,9 @@ class Handover:
 
     def watch(self, turn):
         clear, kind, s, odd = 0, turn.kind, self.host.s, None
+        def still():
+            return self.turn is turn and turn.epoch == s.epoch
+
         while self.turn is turn:
             if turn.epoch != s.epoch:           # he said stop just before it began to wait
                 return self.end(STOPPED, turn)
@@ -265,10 +268,14 @@ class Handover:
             if clear > 1:                       # twice, because a page shows next to nothing on its way to the next one
                 return self.go(turn)
             if state == "there" and turn.kind != kind:          # after the password comes the code
-                kind, turn.say = turn.kind, turn.words()
-                self.host.push(t="turn", text=turn.say)
+                say = turn.words()
+                with self.lock:
+                    if not still():             # Stop or a new turn while the page was being read
+                        continue
+                    kind, turn.say = turn.kind, say
+                    self.host.push(t="turn", text=say)
                 if self.host.live:
-                    pc.news(self.host, turn.say)
+                    pc.news(self.host, say, still=still)
 
     def take(self, turn=None):
         """Only one gets it: the request that goes on, or whoever ends it."""

@@ -72,9 +72,14 @@ object Trust {
 
     internal fun confirmation(said: String, language: String, hold: Event.Hold): Boolean? {
         answer(said, language)?.let { return it }
-        if (hold.asked?.yes == false || reviewAction(said) != hold.action) return null
+        if (said.length > 64 || ".." in said || hold.asked?.yes == false) return null
         val primary = language.trim().lowercase().substringBefore('-').substringBefore('_')
         if (primary.isNotEmpty() && primary != "en") return null
+        val words = said.trim().lowercase().replace(punctuation, "").replace(spaces, " ")
+        val reply = words.removePrefix("yes ")
+        if (hold.action == Event.Hold.Action.OPEN && hold.asked?.shareSheet == true &&
+            reply in setOf("press it", "tap it", "open share")) return true
+        if (reviewAction(said) != hold.action) return null
         if (hold.action == Event.Hold.Action.SEND && hold.asked?.deed != Asked.Deed.SEND) return null
         return true
     }

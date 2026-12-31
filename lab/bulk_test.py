@@ -121,8 +121,8 @@ def alone(T):
             if what == "set_value": s.now[row["label"]] = value
             else: s.saved.append(tuple(s.now.values())); s.now = {k: s.now[k] if k == "Diet" and not s.clears else "No preference" if k == "Diet" else "" for k in s.now}
             return dict(ok=True, text="")
-    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, beyond="", **more):
-        form, asked, L, sheet = Form(now, clears), [], object.__new__(TerpPilot), [["Name", "Email", "Diet"], *rows]
+    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, beyond="", form_type=Form, **more):
+        form, asked, L, sheet = form_type(now, clears), [], object.__new__(TerpPilot), [["Name", "Email", "Diet"], *rows]
         vars(L).update(guest=None, host=None, brain=Fake(knows="ben.nair@x.example"), spoken=goal, order=goal, goal=goal, steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
         form.options, form.breaks = options or {}, breaks; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(beyond=beyond, rows=lambda name: (list(enumerate(sheet)), "Members")))
         hand, step = bulk.Bulk(host), dict(do="each", rows="sheet Members", then=[9], **more)
@@ -135,6 +135,37 @@ def alone(T):
         return form.saved, asked, said
     ada, ben, cy = ("Ada Ort", "ada@x.example", "Vegan"), ("Ben Nair", "ben@x.example", ""), ("Cy Lund", "cy@x.example", "Halal"); heads = ("Name", "Email", "Diet")
     typed, empty, bens = (lambda: dict(zip(heads, ada))), (lambda: dict(Name="", Email="", Diet="No preference")), ben[:2] + ("No preference",)
+    def redraw(*labels, at=4, partial=False, **state):
+        writes = []
+        class Changing(Form):
+            def read(s):
+                super().read()
+                s.snapshot += 1
+                s.rows[7] = s.rows.pop(1)
+                s.rows[7].update(automation_id="name", runtime_id=[1])
+                # Initial look, column matching, row check, then one look before and one after each write.
+                if partial:
+                    if s.snapshot == 6:
+                        s.rows[2]["label"] = "Town"
+                elif s.snapshot >= at:
+                    for i, label in enumerate(labels, 7):
+                        s.rows[i] = dict(role="Edit", label=label, value=s.now.get(label, ""), automation_id=label.lower(), runtime_id=[1 if label == "Name" else 2])
+                        s.rows[i].update(state)
+                return s
+            def call(s, what, element_token, value=None, **at):
+                if what == "set_value":
+                    writes.append((element_token, value))
+                return super().call(what, element_token, value, **at)
+        saved, _, said = fill(empty(), [ada, ben] if partial else [(ada[0], "", "")], form_type=Changing)
+        return writes, saved, said
+    r = redraw("Town"); check("Town took the number of Name: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw("Name", "Name"); check("two fields now say Name: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw("Town", "Name"); check("Name moved: only its new number in the new snapshot is written", r[0] == [("4:8", ada[0])] and r[1] == [(ada[0], "", "No preference")], r)
+    for state in (dict(enabled=False), dict(is_password=True), dict(automation_id="other"), dict(runtime_id=[2])):
+        r = redraw("Name", **state); check(f"Name became unavailable ({state}): nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw("Name", at=3, automation_id="other"); check("a different Name appeared after approval: nothing written or saved", not r[0] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw("Name", at=5, runtime_id=[2]); check("a replacement showing the same value cannot confirm the write", r[0] == [("4:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
+    r = redraw(partial=True); check("Email disappeared after Name was written: the next row cannot save a partial form", r[0] == [("4:7", ada[0])] and not r[1] and bulk.GONE in r[2], r)
     r = fill(typed(), [ada, ben, cy]); check("what he chose for the first one is not given to the next: that one gets what the form has by itself", r[0] == [ada, bens, cy], r); check("and the card says so", "2. Ben Nair, ben@x.example, Diet: as the form has it" in r[1][-1][1], r[1])
     r = fill(typed(), [ada, ben, cy], clears=False); check("a form that keeps the choice: the row without one is not saved, and named", r[0] == [ada, cy] and "Ben Nair: Diet is empty in this row, and the form still says Vegan" in r[2], r)
     r = fill(typed(), [ada[:2] + ("",), ben, cy], clears=False); check("nor when the sheet is empty for the first one as well: he chose it by hand", r[0] == [ada, cy] and "Ben Nair: Diet is empty in this row, and the form still says Vegan" in r[2], r)

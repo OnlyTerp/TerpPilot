@@ -50,12 +50,27 @@ class Host(host.Host):
 
 class List:
     """Windows' scheduler, written down."""
-    def __init__(s): s.rows, s.ran, s.broken = {}, [], ""
+    class Row(dict):
+        Xml = property(lambda r: r["text"])
+        Enabled = property(lambda r: r["on"], lambda r, value: r.update(on=value))
+    def __init__(s): s.rows, s.ran, s.broken, s.folder = {}, [], "", False
+    def there(s, make=False):
+        if make: s.folder = True
+        folder = s.rows if s.folder else None
+        class Box:
+            def __enter__(_): return folder
+            def __exit__(_, *a):
+                if folder is not None and not make and not s.rows: s.folder = False
+        return Box()
+    def mine(s, folder): return folder.items() if folder else ()
     def put(s, id, text):
         if s.broken == "put": raise OSError("Windows' scheduler said 0x80070005")
-        s.rows[str(id)] = dict(on=True, next=dt.datetime.now() + dt.timedelta(1), last=None, running=False, trouble="", text=text)
+        s.folder = True
+        s.rows[str(id)] = s.Row(on=True, next=dt.datetime.now() + dt.timedelta(1), last=None, running=False, trouble="", text=text)
     def list(s): return {} if s.broken == "forgets" else dict(s.rows)
-    def drop(s, id): s.rows.pop(str(id), None)
+    def drop(s, id):
+        s.rows.pop(str(id), None)
+        if not s.rows: s.folder = False
     def run(s, id): s.ran.append(str(id)); return str(id) in s.rows
 
 
@@ -418,9 +433,64 @@ def named_drives():
         b.close()
 
 
+def replace_plan():
+    from unittest.mock import patch
+    h, b, top = rig("replace", start=False)
+    W, path = b.tasks, b.dir / "1.json"
+    step = dict(what="documents", to=str(top / "drive"), at="20:00")
+    friday = lambda: h.ask("instead on Friday", **step, days=["fri"])
+    try:
+        h.ask("every Sunday", **step, days=["sun"])
+        saved, sunday = path.read_bytes(), W.rows["1"]["text"]
+        normalized = sunday.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-16"?>').replace("<Sunday/>", "<Sunday />")
+        check("Windows may reformat the definition", backup.same_schedule(sunday, normalized))
+        with patch.object(W, "put", return_value=None):
+            check("a valid next run for the old day cannot confirm a new one", refuses(friday, "restored") and path.read_bytes() == saved)
+        W.broken = "forgets"
+        check("a lost readback restores Sunday in memory, the saved plan and Windows",
+              refuses(friday, "restored") and b.plans["1"]["days"] == [6] and path.read_bytes() == saved and json.loads(saved)["days"] == [6]
+              and "<Sunday/>" in sunday and W.rows["1"]["text"] == sunday and W.rows["1"]["on"])
+        W.rows["1"]["on"] = False
+        check("a disabled backup stays disabled after rollback", refuses(friday, "restored") and W.rows["1"]["text"] == sunday and not W.rows["1"]["on"])
+        W.rows["1"]["on"] = True
+        put_task = W.put
+        def removed():
+            W.drop(1)
+            return {}
+        with patch.object(W, "list", removed):
+            check("a task removed before readback stays gone and the mismatch is reported",
+                  refuses(friday, "may disagree") and path.read_bytes() == saved and not W.rows)
+        W.put(1, sunday)
+        with patch.object(W, "put", lambda id, text: None if text == sunday else put_task(id, text)):
+            check("a silent failure to restore the original task is detected",
+                  refuses(friday, "may disagree") and path.read_bytes() == saved and "<Friday/>" in W.rows["1"]["text"])
+        W.put(1, sunday)
+        def denied(id, text):
+            if text == sunday: raise PermissionError("cannot restore the task")
+            put_task(id, text)
+        with patch.object(W, "put", denied):
+            check("a denied task rollback warns of the mismatch and restores the plan",
+                  refuses(friday, "may disagree") and path.read_bytes() == saved and "<Friday/>" in W.rows["1"]["text"])
+        W.drop(1)
+        check("when the old task was missing, rollback leaves just the original plan", refuses(friday, "still not scheduled") and not W.rows and path.read_bytes() == saved)
+        def meanwhile(id, text):
+            put_task(id, text.replace("<Friday/>", "<Monday/>"))
+            raise PermissionError("another edit")
+        with patch.object(W, "put", meanwhile):
+            check("an intervening schedule survives a failed registration",
+                  refuses(friday, "may disagree") and path.read_bytes() == saved and "<Monday/>" in W.rows["1"]["text"])
+        W.put(1, sunday)
+        with patch.object(pc, "keep", return_value=None):
+            check("a failed plan rollback is detected by reading the file and the Windows task is still restored",
+                  refuses(friday, "may disagree") and json.loads(path.read_bytes())["days"] == [4] and W.rows["1"]["text"] == sunday)
+    finally:
+        b.close()
+
+
 def plans():
     named_drives()
     two_documents()
+    replace_plan()
     h, b, top = rig("Pictures/plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
     h.yes = False; no = refuses(lambda: h.ask("back up my documents", **step), "said no", pilot.No); what, item = h.cards[-1]
     check("the question says what, where to and when, and a no sets nothing up", no and what == f"Back up Documents to {to}, every Sunday at 8 PM" and to in item and "Nothing you have there is deleted" in item and "while TerpPilot is closed" in item and "same disk" in item and not W.rows and not list(top.rglob("*.json")), (what, item)); h.yes = True
@@ -436,7 +506,7 @@ def plans():
     twin = put(top / "Work/Documents/a.txt", b"work").parent; h.ask("and these", what=str(twin), to=to, days="daily"); check("two folders of one name, from two plans, do not end up in one, and the question says which is meant", b.plans[max(b.plans)]["from"] == [[str(twin), "Documents 2"]] and f"From {twin}" in h.cards[-1][1] and "From " not in h.cards[0][1], (b.plans, h.cards[-1])); b.drop(dict(what="work"))
     n = len(h.cards); h.ask("run the documents backup now"); h.ask("back up my documents"); check("one that is set up runs at once when he says so", W.ran == ["1", "1"] and len(h.cards) == n, W.ran)
     check("stop all my backups", (h.ask("stop all my backups"), not W.rows and not b.plans)[1])
-    for broken in ("put", "forgets"): W.broken = broken; check(f"Windows does not take it ({broken}): said, and nothing half is left", refuses(lambda: h.ask("back up my documents", **step), "scheduler") and not b.plans and not list((top / "data/backups").glob("*.json")))
+    for broken in ("put", "forgets"): W.broken = broken; check(f"Windows does not take it ({broken}): said, and nothing half is left", refuses(lambda: h.ask("back up my documents", **step), "scheduler") and not b.plans and not W.rows and not W.folder and not list((top / "data/backups").glob("*.json")))
     W.broken = ""; W.rows.clear(); n = len(h.cards)
     for says, more in (("in one another", dict(to=docs + "\\in it")), ("in one another", dict(what=[to], to=str(top))), ("no folder", dict(to=str(top / "nowhere"))), ("belongs to Windows", dict(to=os.environ["SystemRoot"])), ("more than a backup of files", dict(what="C:\\")), ("days of the week", dict(every=60, at=None, days=None)), ("days of the week", dict(days=["someday"])), ("already over", dict(days=None, on="2020-01-01")), ("not a date", dict(days=None, on="soon")), ("a time, such as", dict(at="25:00")), ("do not know a folder", dict(what="taxes"))):
         if more.get("to") == docs + "\\in it": (Path(docs) / "in it").mkdir()

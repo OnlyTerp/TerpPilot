@@ -5,6 +5,7 @@ import os
 import re
 import time
 import urllib.parse
+from contextlib import suppress
 from pathlib import Path
 
 import pc
@@ -218,25 +219,50 @@ def difference(old, fresh):
     return 'The element changed on the page'
 
 
+class _Picture:
+    """A single poll can give us the element without permission to take a picture."""
+    png = None
+
+    def write_bytes(self, png):
+        self.png = png
+        return len(png)
+
+    def save(self, path, stopped):
+        if not self.png:
+            return None
+        with suppress(OSError):
+            path.write_bytes(self.png)
+            if not stopped():
+                return path
+        with suppress(OSError):
+            path.unlink()
+        return None
+
+
 def changed(loop, job):
     """A receipt needs a fresh view of the same element; a file timestamp proves no visual change."""
     from playtest import clean
+    job.after = None
     place, old = job.place, job.point
-    picture = job.own / 'after.png'
     previous = {k: old[k] for k in ('tab', 'tag', 'id', 'classes', 'text')}
     try:
         window = loop.host.desktop.known(place.hwnd)
         current(loop, window, place)
         end = time.monotonic() + 5
-        while not job.gone.is_set() and not loop.off.is_set():
+        def stopped():
+            return job.gone.is_set() or loop.off.is_set() or time.monotonic() >= end
+        while not stopped():
+            picture = _Picture()
             fresh = capture(port(), place.url, previous=previous, picture=picture, layout=bool(LAYOUT.search(job.words)))
+            if stopped():
+                break
             if any(fresh[k] != old[k] for k in ('text', 'styles', 'rect')):
-                job.after = picture if picture.is_file() else None
                 diff = difference(old, fresh)
+                job.after = picture.save(job.own / 'after.png', stopped)
                 if job.pic and job.after:
                     return clean(f'{diff}. Say show me before and after, or back.')
                 return clean(f'{diff}. Say back to undo.')
-            if time.monotonic() >= end or job.gone.wait(.3):
+            if job.gone.wait(.3):
                 break
     except pc.Trouble as e:
         return Outcome("unsure", f'I could not verify the change: {e}.')

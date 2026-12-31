@@ -1,6 +1,6 @@
 """One list of what runs, waits, stopped and is done, and a program that is killed in the middle of five steps. The real Habits, Workers and Agents with their files; the brain, the windows and the apps are made up.
 
-    python lab/jobs_test.py [part ...]      parts: killed rows buttons words broken references
+    python lab/jobs_test.py [part ...]      parts: killed rows buttons answers words broken references
 
 killed: this file starts itself once more as "the program", and ends it with TerminateProcess in the middle of step three. What it had sent stands in a file that only the send writes."""
 from here import LAB, ROOT, SCRATCH
@@ -165,6 +165,81 @@ def buttons():
     r = dict(ask="open the diary", at=time.time() - 4000, why="closed", id=None, when="", harmless=True, so=None, do=lambda: told.append("diary"), entry=dict(request="open the diary")); h.late.rows = [r]
     check("late: it waits for him", at("open the diary")["state"] == "yours"); press("go", "open the diary"); check("  go on does it once", until(lambda: told[-1] == "diary") and not h.late.rows and told.count("diary") == 1, told)
     h.close()
+
+
+def answers():
+    """Two messages to the same private chat, even in the same clock tick, have separate waits."""
+    import agents
+    host = Host("answers"); j = host.addons["jobs"] = jobs.Jobs(host)
+    path, since = host.data / "agents_open.json", time.time()
+    chat = dict(app="codex", id="hidden-chat", title="Hidden title")
+    saved = [dict(conv=chat, receipt=dict(text=text), since=since) for text in ("First request", "Second request")]
+    path.write_text(json.dumps(dict(open=[dict(x, _wait_id="old") for x in saved])), "utf-8")
+
+    def load():
+        with patch.object(agents.parts, "stays", return_value=True):
+            a = host.addons["agents"] = agents.Agents(host, App(), path)
+        a.private = lambda *args: True
+        return a
+
+    def disk(): return json.loads(path.read_text("utf-8"))["open"]
+    def ids(): return [r["id"] for r in j.rows() if r["id"].startswith("answer/")]
+    def click(one):
+        host.pushed.clear(); j.clicked(dict(t="jobs", do="forget", id=one))
+        return next((m["text"] for m in host.pushed if m.get("do") == "trouble" and m["id"] == one), "")
+
+    with patch.object(agents.Agents, "deliver") as sent:
+        a = load(); text = say(host, "what was I doing?"); first, second = j.shown[0]
+        check("same chat and time: two separate private rows", first != second and ids() == [first, second]
+              and "answer/old" not in ids() and text.count("one of your private chats") == 2
+              and not any(s in text + json.dumps(host.pushed) for s in (chat["id"], chat["title"], "request", "codex")), text)
+        a.was["open"].reverse()
+        back = say(host, "forget the first one")
+        check("the number still means the first saved wait after a reorder", "I do not wait" in back and ids() == [second]
+              and disk() == saved[1:] and a.was["open"][0]["receipt"] == saved[1]["receipt"], back)
+        check("a second forget cannot take its place", "finished or gone" in say(host, "forget the first one") and ids() == [second]
+              and "Forgot" not in j.told(j.quick("forget the first one")))
+        a.close(); a = load(); restored, = ids()
+        check("a restart invalidates old buttons and numbers", restored != second and "finished or gone" in click(second)
+              and "finished or gone" in say(host, "forget the second one") and ids() == [restored] and disk() == saved[1:])
+
+        # Make real waits, holding the worker threads just before their first poll.
+        a.hub.apps = {"codex": Fake()}; a.known = [dict(rows=[chat])]
+        a.book = lambda *args, **kw: Fake(over=None, shut=True)
+        with patch.object(threading.Thread, "start"):
+            a.resume()
+            a.follow(chat, saved[0]["receipt"], True, "", since=since)
+            live, other = a.open.values(); one, two = ids()
+            a.open = dict(reversed(list(a.open.items())))
+            check("resuming preserves the row and a button affects only its live wait after a reorder",
+                  one == restored and one != two and not click(two) and other["gone"].is_set() and not live["gone"].is_set()
+                  and ids() == [one] and [x["receipt"] for x in disk()] == [saved[1]["receipt"]] and "_wait_id" not in disk()[0])
+            say(host, "what was I doing?")
+            let_go = a.let_go
+            def finish(kind, key):
+                live["turn"].over = time.time()  # completed after Jobs.press looked, before worker cleanup
+                return let_go(kind, key)
+            with patch.object(a, "let_go", finish):
+                check("completion during a press cannot report success", "finished or gone" in say(host, "forget the first one")
+                      and not live["gone"].is_set() and not ids())
+            a.open.clear()
+            a.follow(chat, saved[1]["receipt"], True, "", since=since)
+            replacement, = a.open.values(); new, = ids()
+            check("the same request again is safe from both stale choices", new != one and "finished or gone" in click(one)
+                  and "finished or gone" in say(host, "forget the first one") and not replacement["gone"].is_set())
+            a.follow(chat, saved[0]["receipt"], True, "", since=since)
+            sibling = list(a.open.values())[-1]
+            with patch.dict(sibling, _wait_id=replacement["_wait_id"]):
+                check("an ambiguous id stops neither wait", "finished or gone" in click(new)
+                      and not any(x["gone"].is_set() for x in a.open.values()))
+            before = disk()
+            with patch.object(agents.pc, "keep", side_effect=PermissionError):
+                warning = click(new)
+            check("a failed save warns that the wait might return", "after a restart" in warning and disk() == before
+                  and replacement["gone"].is_set() and not sibling["gone"].is_set()
+                  and any(m.get("t") == "note" and m["text"] == warning for m in host.pushed), warning)
+        check("listing and forgetting waits sends nothing", not sent.called and not host.did)
+        a.close()
 
 
 def words_():
@@ -413,7 +488,7 @@ def broken():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["program"]: program(*sys.argv[3:5]); sys.exit()
-    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, words=words_, broken=broken, references=references, named=named)
+    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, answers=answers, words=words_, broken=broken, references=references, named=named)
     for part in sys.argv[1:] or ALL:
         workers.WORK = HOME / part / "work"; ALL[part]()
     shutil.rmtree(HOME, ignore_errors=True); print(f"{len(failed)} failed"); sys.stdout.flush(); os._exit(bool(failed))

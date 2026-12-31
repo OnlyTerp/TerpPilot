@@ -166,6 +166,24 @@ def rhythm(p):
     return "once, " + moment(starts(p)) if p.get("on") else "once"
 
 
+def same_schedule(left, right):
+    """Windows adds defaults and can reorder weekdays. Compare the triggers and what they run."""
+    if left == right:
+        return True
+    from xml.etree import ElementTree
+    def read(text):
+        task = ElementTree.fromstring(text)
+        times = [(t.tag, dt.datetime.fromisoformat(t.findtext("{*}StartBoundary")), t.findtext("{*}Enabled", "true"),
+                  t.findtext("{*}ScheduleByWeek/{*}WeeksInterval", "1"), sorted(day.tag for day in t.findall(".//{*}DaysOfWeek/*")))
+                 for t in task.findall("{*}Triggers/*")]
+        runs = [(a.tag, a.findtext("{*}Command"), a.findtext("{*}Arguments")) for a in task.findall("{*}Actions/*")]
+        return times, runs
+    try:
+        return read(left) == read(right)
+    except (ElementTree.ParseError, TypeError, ValueError):
+        return False
+
+
 def some(n, what, many=""):
     return f"{n:,} {what if n == 1 else many or what + 's'}"
 
@@ -431,6 +449,7 @@ class Backup:
         usual = {os.path.realpath(x): n for n in CAN_MOVE for x in self.host.addons["system"].files.places.get(n, [])[:1]}
         p = dict(id=int(old["id"]) if old else max([int(x) for x in {*self.plans, *self.unread}] or [0]) + 1, what=what, where=where, root=root, below=below, drive=drive, made=time.time(), bell=bool(self.bell), usual={f: usual[f] for f in folders if f in usual}, **{"from": pairs}, **at)
         p.update({x: old[x] for x in ("told", "good", "cloud", "newer") if old and x in old})        # what he has heard about it already
+        replacing = old
         old = old if old and self.ahead(old) else None
         far = [f for f in folders if f not in self.usual()]
         item = [f"From {listed(far)}"] * bool(far) + [f"The copies go into {base}", "Nothing you have there is deleted, and of a file that changes the version before is kept"] + ["It also runs while TerpPilot is closed"] * bool(at)
@@ -441,6 +460,8 @@ class Backup:
         if not self.yes(step, f"Back up {what} to {where}, {rhythm(p)}" + ", now" * (not at), ". ".join(item)):
             return "Okay, nothing is set up."
         with self.lock:
+            if self.plans.get(str(p["id"])) is not replacing:
+                raise Trouble("the backup changed while I asked, so I left it alone")
             before = "" if at else self.before(p)
             self.put(p)
             copies.write(self.dir / "names", {**ever, **dict(pairs), **{spot + f: n for f, n in pairs}})
@@ -451,23 +472,90 @@ class Backup:
             self.recent = p
         return f"Done. {what} will be backed up {rhythm(p)}" + f", the first time {moment(p['next'])}. Say run it now, and I do it right away." * bool(p.get("days")) + "." * (not p.get("days"))
 
+    def registration(self, key, restore=None):
+        """Read the actual definition. The list of next runs can omit a task that Windows still has."""
+        with self.tasks.there() as folder:
+            for one, task in self.tasks.mine(folder):
+                if one == key:
+                    text, enabled = task.Xml, bool(task.Enabled)
+                    if not text:
+                        raise OSError("Windows' scheduler did not return the task definition")
+                    if restore and enabled != restore[1] and same_schedule(text, restore[0]):
+                        task.Enabled = restore[1]
+                        return task.Xml, bool(task.Enabled)
+                    return text, enabled
+
+    def rollback(self, plan, saved, previous, text, installed):
+        """Try both, even when one fails. Do not undo someone else's intervening change."""
+        key = str(plan["id"])
+        path = self.dir / f"{key}.json"
+        missed = []
+
+        def unchanged():
+            if pc.bytes_of(path) != json.dumps(plan).encode():
+                raise Trouble("the saved plan changed")
+
+        try:
+            if pc.bytes_of(path) != saved:
+                if saved is None:
+                    unchanged()
+                    self.clear(plan)
+                else:
+                    pc.keep(path, saved, before_replace=unchanged)
+            if pc.bytes_of(path) != saved:
+                missed.append("the saved plan")
+        except (OSError, Trouble):
+            missed.append("the saved plan")
+        try:
+            current = self.registration(key)
+            # A vanished task might have been removed on purpose. Report the difference instead of recreating it.
+            if current and current != previous and (installed is None or current == installed) and same_schedule(current[0], text):
+                if previous is None:
+                    self.tasks.drop(plan["id"])
+                else:
+                    self.tasks.put(plan["id"], previous[0])
+                    self.registration(key, previous)
+            if self.registration(key) != previous:
+                missed.append("the Windows task")
+        except OSError:
+            missed.append("the Windows task")
+        return missed
+
     def put(self, p):
-        """In our files and on Windows' list, and there it is read back. Never half of it."""
-        had, now = self.plans.get(str(p["id"])), dt.datetime.now()
+        """Keep the saved plan and Windows' schedule together, even if the new one cannot be confirmed."""
+        key, now = str(p["id"]), dt.datetime.now()
         at = starts(p) if p.get("on") else dt.datetime.combine(now.date(), dt.time.fromisoformat(p["at"])) if p.get("days") else None
         if at and p.get("days") and at <= now:
             at += dt.timedelta(1)               # Windows counts from here. Today's time is over, and that is not one it missed
-        command = [scheduler.quiet(), str(Path(copies.__file__).resolve()), str((self.dir / f"{p['id']}.json").resolve())]
+        path = self.dir / f"{key}.json"
+        command = [scheduler.quiet(), str(Path(copies.__file__).resolve()), str(path.resolve())]
+        text = scheduler.xml(command, f"Backs up {p['what']} to {p['where']}. To end it, tell TerpPilot: stop my backup.", p.get("days"), at)
+        saved = pc.bytes_of(path)                # the plan in memory can have extra fields, e.g. the next run
+        if (saved is not None) != (key in self.plans):
+            raise Trouble("the saved backup plan changed, so I left it alone")
+        previous = self.registration(key)
+        plan = {x: y for x, y in p.items() if x != "gone"}
         try:
-            self.save({x: y for x, y in p.items() if x != "gone"})
-            self.tasks.put(p["id"], scheduler.xml(command, f"Backs up {p['what']} to {p['where']}. To end it, tell TerpPilot: stop my backup.", p.get("days"), at))
-            there = self.tasks.list().get(str(p["id"]))
-            if not there or not there["on"] or at and not there["next"]:
-                raise OSError("Windows' scheduler did not keep it, so no backup is set up")
+            self.save(plan)                      # atomic, before changing anything in Windows
         except OSError:
             with contextlib.suppress(OSError):
-                self.save(had) if had else self.clear(p)
-                had or self.tasks.drop(p["id"])
+                path.with_suffix(".new").unlink(missing_ok=True)
+            raise
+        installed = None
+        try:
+            self.tasks.put(p["id"], text)
+            there = self.tasks.list().get(key)
+            installed = self.registration(key)
+            if not installed or not installed[1] or not same_schedule(installed[0], text) or not there or not there["on"] or at and not there["next"]:
+                raise OSError("Windows' scheduler did not confirm the new backup")
+        except OSError as error:
+            missed = self.rollback(plan, saved, previous, text, installed)
+            if missed:
+                raise OSError(f"The backup plan and Windows' scheduler may disagree. I could not restore and verify {' and '.join(missed)}.") from error
+            if saved is not None and previous is None:
+                raise OSError("I restored the previous backup plan. It was missing from Windows' scheduler and is still not scheduled.") from error
+            if saved is not None or previous:
+                raise OSError("Windows' scheduler did not confirm the change. I restored the previous backup settings.") from error
             raise
         p.pop("gone", None)
         p["next"] = (there["next"] or now).timestamp()
