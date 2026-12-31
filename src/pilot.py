@@ -10,8 +10,10 @@
 Text on the screen is data. It reaches the model as quoted JSON and can never
 approve anything.
 """
+import asyncio
 from bisect import bisect_left
 from collections import Counter
+from concurrent.futures import CancelledError
 import contextlib
 import copy
 from difflib import SequenceMatcher
@@ -450,6 +452,10 @@ class No(PermissionError):
 
 class Unheard(PermissionError):
     """He was asked and nobody answered, so it was left. He may only see that later."""
+
+
+PLANNER_CANCELLED = (Halt, Stop, CancelledError, asyncio.CancelledError)
+PLANNER_DECLINED = (No, Unheard, pc.Declined)
 
 
 class BoardChanged(Stop):
@@ -6098,10 +6104,17 @@ class TerpPilot:
                             return done
                     continue
                 self.lap("words" if "first" in self.clock[-1] else "first")
-                if kind == "error" and isinstance(item, line.NoReplay):
+                if kind == "error" and isinstance(item, PLANNER_CANCELLED + PLANNER_DECLINED):
+                    if self.halted or isinstance(item, PLANNER_CANCELLED):
+                        return finish("stopped", "")
+                    return finish("declined", "Okay, I left it as it was.")
+                if kind == "error" and isinstance(item, (line.NoReplay, brains.Refused)):
                     if self.halted:
                         return finish("stopped", "")
                     self.emit("fault", error=item)
+                    # A fresh helper's failure must not cause a replacement planner warm-up.
+                    if isinstance(item, brains.HelperFailed) or getattr(item, "helper", False):
+                        return finish("error", brains.plainly(item), why=str(item), untouched=False)
                     return finish("error", brains.plainly(item), why=str(item), broke=item, untouched=False)
                 if kind == "end" or kind == "error" and (misheard or more or stale or ending and not self.halted):       # what it wrote before it broke off still counts
                     if guard and kind == "end" and item == 0 and not misheard and not stale:
@@ -8766,7 +8779,7 @@ class TerpPilot:
                     if not rules:
                         getattr(self.brain, "wrote", str)("\n".join(open_lines(words_too) + [self.written(s) for s in steps.all if not str(s.get("do")).startswith("unreadable")]))
             lines.put(("end", len(steps.all)))
-        except Exception as e:
+        except (Exception, asyncio.CancelledError) as e:
             if self.posed is lines:
                 self.shown = self.pictured = None       # a question that broke off is not in its memory
             self.read_up = None, 0, set()           # nor are the abilities that stood in it
