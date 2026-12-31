@@ -47,7 +47,7 @@ class Made:
         self.around = []
         if not clean and r.random() < .15:          # close by, and not in the form at all
             one = self.chip()
-            self.around = [(x.role, x.label) for x in one.all() if x.label] or [("Image", "")]
+            self.around = [(x.role, x.label, x.value) for x in one.all() if x.label] or [("Image", "", "")]
 
     def thing(self, role, label="", value="", kids=(), up=False):
         self.n += 1
@@ -132,13 +132,29 @@ class Trees(unittest.TestCase):
     def test_one_thing_too_many(self):
         """Whatever is put into a plain form over its text, wherever it is put: either it is on the card, or nothing counts as proven."""
         for seed in range(200):
-            for role, label in (("Text", "all-staff"), ("Button", "Bob Marsh"), ("ListItem", ""), ("Image", "Ada"), ("Text", "+3 more"), ("Text", "…"), ("Group", "Everyone"), ("Button", "×"), ("Edit", "Reply to"), ("CheckBox", "Send to all")):
+            for role, label in (("Text", "all-staff"), ("Button", "Bob Marsh"), ("ListItem", ""), ("Image", "Ada"), ("Text", "+3 more"), ("Text", "…"), ("Group", "Everyone"), ("Button", "×"), ("Edit", "Reply to"), ("CheckBox", "Send to all"), ("Text", "Draft saved"), ("Button", "Saving"), ("Edit", "Saved"), ("Button", "Discard"), ("Button", "Send"), ("Button", "Attach files"), ("ListItem", "Cc")):
                 made = Made(seed, clean=True)
                 places = [x for x in made.form.all() if x.role in ("Group", "List", "Other") and "@" not in x.label]
                 kids = made.r.choice(places).kids
                 top = next((n for n, x in enumerate(kids) if x.key == "text"), len(kids))
                 kids.insert(made.r.randint(0, top), Thing(role, label, "", (10, 50, 90, 60), "new"))
                 self.assertIsNone(webheader.proven(made.form, "text", "send"), (seed, role, label))
+
+    def test_what_a_thing_holds_counts_as_well_as_its_name(self):
+        for seed in range(100):
+            for role, label in (("Text", ""), ("Text", "To"), ("Button", "Cc"), ("Group", ""), ("Text", "Ada Finch <ada@work.example>"), ("ListItem", "")):
+                made = Made(seed, clean=True)
+                made.form.kids.insert(0, Thing(role, label, "bob@home.example", (10, 50, 90, 60), "new"))
+                self.assertIsNone(webheader.proven(made.form, "text", "send"), (seed, role, label))
+        self.assertIsNone(webheader.proven(Made(1, clean=True).form, "text", "send", [("Button", "Cc", "bob@home.example")]))
+
+    def test_a_title_or_a_window_button_only_comes_before_all_the_rest(self):
+        for role, label in (("Text", "New Message"), ("Button", "Minimize"), ("Button", "Save & close")):
+            for at in (0, 1, 2):
+                parts = [Thing("Button", "Ada Finch <ada@work.example>", at=(0, 9, 9, 19)), Thing("Edit", "To", at=(0, 20, 9, 29))]
+                parts.insert(at, Thing(role, label, at=(0, 1, 9, 8)))
+                who = webheader.proven(Thing("Group", kids=[*parts, Thing("Edit", "Message Body", at=(0, 90, 9, 99), key="text"), Thing("Button", "Send", at=(0, 100, 9, 109), key="send")]), "text", "send")
+                self.assertEqual(who, None if at else [("Ada Finch", "ada@work.example")], (label, at))
 
     def test_only_a_list_of_mails_may_stand_beside_it(self):
         form, mails = (300, 100, 700, 600), [row(n, "ListItem", f"Mail {n}", at=(10, 60 * n, 280, 60 * n + 55)) for n in range(9)]
@@ -238,6 +254,9 @@ class Cards(unittest.TestCase):
                 said, count, cards = self.send(some(), lambda w: change(w.heads))
                 self.assertEqual((count, len(cards)), (0, 1), said)
                 self.assertIn("The draft changed", said)
+        for role, label, value in (("Edit", "Saved", "bob@work.example"), ("Button", "Saving", ""), ("Text", "Saved", ""), ("Text", "Draft saved", "bob@work.example"), ("Edit", "Draft saved", ""), ("ListItem", "Draft saved", ""), ("Text", "", "bob@work.example")):
+            said, count, cards = self.send(some(), lambda w: w.heads.append(row("new", role, label, value, at=(210, 5, 300, 20))))
+            self.assertEqual((count, len(cards)), (0, 1), (role, label, value))          # called like that, and still somebody
         self.assertEqual(self.send(some(), lambda w: w.heads.append(row("s", "Text", "Draft saved", at=(210, 5, 300, 20))))[1], 1)          # that comes and goes by itself
 
     def test_without_a_picture_nothing_is_sent(self):

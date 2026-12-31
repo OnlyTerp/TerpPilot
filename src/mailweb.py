@@ -1089,7 +1089,7 @@ class Mailweb:
         box = self.editor(window)
         if not box:
             raise Trouble("no mail is being written here")
-        rows = [r for r in window.body if r["web"] and not webheader.SAVED.fullmatch(r["label"] or "")]          # "Draft saved" comes and goes, and is nobody
+        rows = [r for r in window.body if r["web"] and not webheader.saved(r["role"], r["label"], r["value"])]          # "Draft saved" comes and goes, and is nobody
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
         above, about, who, subject = rows[max(0, at - 40):at], "", [], None
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
@@ -1140,7 +1140,7 @@ class Mailweb:
             if not r["web"]:
                 continue
             role, label = r["role"], r["label"] or ""
-            if webheader.SAVED.fullmatch(label):
+            if webheader.saved(role, label, r.get("value")):
                 continue                        # "Draft saved" comes and goes by itself
             if attaching and below and mailattach.attachment_row(role, label):
                 continue                        # verified separately against the exact approved files

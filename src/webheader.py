@@ -19,9 +19,10 @@ CC = r"cc|cci|kopia|kopie|dw"
 BCC = r"bcc|cco|ccn|udw"
 FIELD = re.compile(rf"(?i)(?:(?P<to>{TO})|(?P<cc>{CC})|(?P<bcc>{BCC}))\W*(?:recipients?|field|empfänger|destinatarios?|destinataires?|destinatari)?\W*")          # what a page calls the boxes for those who get it
 ABOUT = re.compile(r"(?i)(?:add a )?(?:subject|betreff|asunto|objet|oggetto|assunto|onderwerp)\W*(?:line)?\W*")
-BUTTONS = re.compile(r"(?i)(?:add )?(?:cc|bcc)(?: recipients?)?(?:\W*\(?ctrl\W.*)?|(?:minimi[sz]e|maximi[sz]e|exit full ?screen|full ?screen|save (?:&|and) close|pop ?out(?: reply)?|discard(?: draft)?|send|attach files?)(?:\W*\(?ctrl\W.*)?\W*")
+BUTTONS = re.compile(r"(?i)(?:add )?(?:cc|bcc)(?: recipients?)?(?:\W*\(?ctrl\W.*)?\W*")
+FRAME = re.compile(r"(?i)minimi[sz]e|maximi[sz]e|exit full ?screen|full ?screen(?: \(shift for pop-?out\))?|save (?:&|and) close|pop ?out(?: reply)?")          # over all the rest of the form, never among those who get it
 TITLES = re.compile(r"(?i)new message|new mail|neue nachricht|neue e-mail|mensaje nuevo|nouveau message|nova mensagem|nuovo messaggio")
-SAVED = re.compile(r"(?i)(?:draft )?saved(?: to drafts)?|saving(?:\.\.\.|…)?|draft saved at [\d:]+(?: ?[ap]m)?|(?:entwurf )?gespeichert|wird gespeichert(?:\.\.\.|…)?")          # comes and goes by itself
+SAVED = re.compile(r"(?i)draft saved(?: at [\d:]+(?: ?[ap]m)?)?|saving(?:\.\.\.|…)|entwurf gespeichert|wird gespeichert(?:\.\.\.|…)")
 OWN, TYPED, CHIPS = ("Button", "Hyperlink", "SplitButton", "MenuItem"), ("Edit", "ComboBox", "Document"), ("Button", "ListItem", "Image", "Hyperlink", "SplitButton")
 KINDS = page.ROLES | {50008: "List", 50030: "Document"}
 MOST = 400                                  # things in such a form. More than that is a page
@@ -48,6 +49,11 @@ shown = lambda text: " ".join(words.shown(str(text or "")).split())
 bits = lambda text: Counter(re.findall(r"[\w.+@'’-]+", text.casefold()))
 
 
+def saved(role, label, value=""):
+    """Does the page only say that it keeps the draft? That comes and goes by itself. Only as plain words: a box, a button or a chip that is called so can be somebody."""
+    return role in ("Text", "StatusBar") and not shown(value) and bool(SAVED.fullmatch(shown(label)))
+
+
 def people(text):
     """Everybody in this text, each with an address: [(name, address)]. Anything besides them that is not a comma makes it unclear."""
     if re.search(r"\.\.\.|…", text):
@@ -67,23 +73,23 @@ def people(text):
 
 def proven(form, editor, send, around=()):
     """Everybody who gets it, as [(name, address)], or None if anything here is not known for what it is.
-    form: the part of the page that holds the box To, the text and Send; editor and send: the keys of the text and of its button; around: words that stand close over that form or among its lines and are not in it."""
+    form: the part of the page that holds the box To, the text and Send; editor and send: the keys of the text and of its button; around: (role, label, value) of what stands close over that form or among its lines and are not in it."""
     who, names, order, seen = [], Counter(), [], dict(text=False, about=False)
     text = next((x for x in form.all() if x.key == editor), None)
-    if not text or any(not (role in OWN and BUTTONS.fullmatch(label)) for role, label in around):
+    if not text or any(value or not (role in OWN and BUTTONS.fullmatch(label)) for role, label, value in around):
         return None
 
     def read(x, said):
         """What this thing says is known for what it is. Gives the words that things inside it may say again."""
-        if x.role not in TYPED and (m := FIELD.fullmatch(said)):
+        if x.role not in TYPED and x.role not in ("ListItem", "Image", "Hyperlink") and (m := FIELD.fullmatch(said)):
             order.append((m.lastgroup, x.role in OWN))
             return {said, m[m.lastgroup]}
         elif x.role in OWN and BUTTONS.fullmatch(said):
             names[said] += 1
-            if names[said] > 1 or re.match(r"(?i)send\b", said) and x.key != send:
+            if names[said] > 1:
                 raise Unclear(said)
-            return {said, *re.findall(r"(?i)\b(?:cc|bcc|send)\b", said)}
-        elif TITLES.fullmatch(said):
+            return {said, *re.findall(r"(?i)\b(?:cc|bcc)\b", said)}
+        elif x.key == send or not who and not order and (x.role == "Text" and TITLES.fullmatch(said) or x.role in OWN and FRAME.fullmatch(said)):
             return {said}
         return those(said)
 
@@ -103,6 +109,8 @@ def proven(form, editor, send, around=()):
             for k in x.kids:
                 walk(k, Counter(), ())
             return
+        if x.role not in TYPED and value and value != label:
+            raise Unclear(value)            # it says one thing and holds another
         if x.role in TYPED:
             if ABOUT.fullmatch(label):
                 if seen["about"]:
@@ -215,7 +223,7 @@ def look(window, editor, send, files=()):
     box = (min([mine[0] - 120, *(a[0] for a in wide)]), min([mine[1], *(r["at"][1] for r in rows if r["at"][3] > r["at"][1])]), max([mine[2] + 60, *(a[2] for a in wide)]), min(mine[3], mine[1] + 40))
     touches = lambda a: a[0] < box[2] and a[2] > box[0] and a[1] < mine[1] and a[3] > box[1]
     said = lambda r: (r["role"], shown(r["label"]), shown(r["value"]))
-    keeps = lambda x: any(x[1:]) and not SAVED.fullmatch(x[1]) and not any(f in x[1] for f in files)
+    keeps = lambda x: any(x[1:]) and not saved(*x) and not any(f in x[1] for f in files)
     boxes = [r for r in rows if r["role"] in TYPED and FIELD.fullmatch(shown(r["label"])) and r["at"][1] < mine[1] and touches(r["at"])]
     form, over = form_of([editor, send, *boxes]) if send and boxes else (None, ())
     if form:
@@ -224,7 +232,7 @@ def look(window, editor, send, files=()):
         top = min(a[1] for a in lines)
         near = [r for r in rows if not beside(r, rows, form.at, mine[1]) and r["id"] != editor["id"] and tuple(r["el"].GetCachedPropertyValue(page.RUNTIME) or ()) not in keys and touches(r["at"]) and r["at"][3] > top - 40 and any(said(r)[1:])]
         near = [r for r in near if len(near) > 12 or not under(window, r)]          # each one takes a moment. With that many he sees the picture
-        who = proven(form, own, key(send["el"]), [said(r)[:2] for r in near])
+        who = proven(form, own, key(send["el"]), [said(r) for r in near])
         if who:
             state, over = [], True
             for x in form.all():
