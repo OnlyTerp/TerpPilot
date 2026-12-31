@@ -224,6 +224,8 @@ def named(order, design):
                 item['colors'] = {k: v for k, v in item['colors'].items() if k != 'leaves'}
                 if not item['colors']:
                     del item['colors']
+        if item.get('model') == 'bench' and item.get('kind') == 'stone' and not re.search(r'\b(?:stone|marble|granite|concrete) (?:[a-z]+ )?bench', text):
+            item['kind'] = 'back'                 # small stones by the pond make no stone bench
         if item.get('model') == 'axe':
             if item.get('kind') == 'double' and not re.search(r'\b(?:double|twin|dual|both|multi|2|battle ?axe|labrys)\b', text):
                 item['kind'] = 'single'

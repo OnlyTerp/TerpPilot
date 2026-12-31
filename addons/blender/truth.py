@@ -183,9 +183,13 @@ def sizes(order, design, catalog):
         noun = dict(THINGS).get(item.get('model'), '(?!)')     # "a fire with little rocks": little beside the others
         kinds = catalog.get(item.get('model'), {}).get('kinds', {})
         usual = kinds.get(item.get('kind')) or next(iter(kinds.values()), None)
-        if usual and not item.get('size') and not item.get('vary') and not wanted.get(id(item)) and not ranged.get(id(item)) and (
+        if usual and not wanted.get(id(item)) and not ranged.get(id(item)) and (
                 m := re.search(rf"\b({'|'.join(scale)}) (?:(?!and\b|with\b)[a-z]+ ){{0,2}}?(?:{noun})\b", text)):
-            item['size'] = dict(height=round(usual[2] * scale[m[1]], 3))
+            k, size = scale[m[1]], item.pop('size', None)
+            item.pop('vary', None)
+            asked = size.get('height') if isinstance(size, dict) else None
+            fits = type(asked) in (int, float) and (.15 * usual[2] <= asked <= .75 * usual[2] if k < 1 else 1.2 * usual[2] <= asked <= 4 * usual[2])
+            item['size'] = dict(height=asked if fits else round(usual[2] * k, 3))      # the brain's own, if it says the same
     free = re.search(r'\b(?:tiny|small|little|mini\w*|big|large|huge|giant|massive|tall|short|low|wide|oversized|towering)\b', text)
     for item in design.get('items', []) + design.get('new', []):
         if ranged.get(id(item)):

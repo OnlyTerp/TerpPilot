@@ -328,7 +328,8 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(campfire=dict(kinds=dict(ring=[1.1, 1.1, .9]), colors=["stone"], options=[], opens=False, held=False),
+CATALOG = dict(bench=dict(kinds=dict(back=[1.6, .55, .9], stone=[1.5, .48, .46]), colors=["wood"], options=[], opens=False, held=False),
+               campfire=dict(kinds=dict(ring=[1.1, 1.1, .9]), colors=["stone"], options=[], opens=False, held=False),
                rock=dict(kinds=dict(boulder=[1.3, 1.1, .9]), colors=["stone"], options=["moss"], opens=False, held=False),
                bridge=dict(kinds=dict(stone=[2, 4, 1.4]), colors=["stone"], options=[], opens=False, held=False),
                statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
@@ -559,6 +560,14 @@ said, design = wish("Make a campfire with a big rock beside it", dict(items=[dic
 assert design["items"][1]["size"]["height"] > .9, design
 said, design = wish("Make a chest with little rocks around it", dict(items=[dict(model="chest"), dict(model="rock", count=5)], arrange="ring"))
 assert design["items"][1]["size"]["height"] < .6 and "size" not in design["items"][0], design
+said, design = wish("Make a chest with three tiny rocks next to it", dict(items=[dict(model="chest"), dict(model="rock", count=3, size=dict(width=.2, depth=.2, height=.2))], arrange="grove"))
+assert design["items"][1]["size"] == dict(height=.2), design
+said, design = wish("Make a campfire with small stones around it and a bench", dict(items=[dict(model="campfire"), dict(model="bench", kind="stone")]))
+assert design["items"][1]["kind"] == "back", design
+said, design = wish("Make a chest with a rock next to it", dict(items=[dict(model="chest"), dict(model="rock", on="chest")]))
+assert "on" not in design["items"][1], design
+said, design = wish("Make a chest with a rock on it", dict(items=[dict(model="chest"), dict(model="rock", on="chest")]))
+assert design["items"][1]["on"] == "chest", design
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
