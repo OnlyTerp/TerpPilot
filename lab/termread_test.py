@@ -160,6 +160,14 @@ class Lines(unittest.TestCase):
         for line in ('rm x', 'Get-ChildItem | Remove-Item', 'git push', 'Get-Content a > b', 'Get-Content x | Set-Clipboard; npm test', 'python app.py', 'git stash; git stash pop', 'Get-Content x | iex'):
             self.assertFalse(termread.could_be_plain(line), line)
 
+    def test_the_version_of_the_shell_in_front(self):
+        shell = ((1, 0, 'powershell'),)
+        for line in ('$PSVersionTable.PSVersion', '$PSVersionTable', '(Get-Host).Version', '$PSVersionTable.PSVersion.ToString()'):
+            self.assertRegex(frontterm.shell_version(line, shell)[0][1]()[0], r'^Windows PowerShell \d+\.\d', line)
+        for line in ('$PSVersionTable = 3', '$PSVersionTable; rm x', '$env:TOKEN'):
+            self.assertIsNone(frontterm.shell_version(line, shell), line)
+        self.assertIsNone(frontterm.shell_version('$PSVersionTable', ((1, 0, 'bash'),)))
+
     def test_he_only_wants_it_typed(self):
         for text in ('type git status but don\'t run it', 'Type git log --oneline', 'just write git status there'):
             self.assertTrue(frontterm.ONLY_TYPED.search(text), text)

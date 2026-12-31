@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
+import winreg
 
 import psutil
 
@@ -224,6 +225,19 @@ def twins(window):
     return (procs[0].pid, procs[0].create_time(), names.pop()),
 
 
+SHELL_VERSION = re.compile(r"(?i)\(?\s*(?:\$PSVersionTable(?:\.PSVersion(?:\.ToString\(\))?)?|\$host\.version(?:\.ToString\(\))?|\(?get-host\)?(?:\.version| \| select(?:-object)? version))\s*\)?")
+
+
+def shell_version(line, bound):
+    """Windows PowerShell writes down its own version. The other one is asked like git and node are."""
+    shell = next((name for _, _, name in bound if name in SHELLS), '')
+    if shell != 'powershell' or not SHELL_VERSION.fullmatch(line.strip()):
+        return None
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine') as at:
+        version = winreg.QueryValueEx(at, 'PowerShellVersion')[0]
+    return [(line, lambda: [f'Windows PowerShell {version}'])]
+
+
 def reads(pilot, window, line):
     """What a line that a brain wants to type would show, when all of it only looks: [(command, text)], or nothing, and then the terminal's own question stands.
     It is worked out beside the terminal, for the folder its empty prompt stands in, so nothing is typed, run or left behind there."""
@@ -234,7 +248,7 @@ def reads(pilot, window, line):
     try:
         bound = session(window) or twins(window)
         folder = directory(window, bound) if bound else None
-        got = termread.plan(line, folder) if folder else None
+        got = (shell_version(line, bound) or termread.plan(line, folder)) if folder else None
         if not got:
             return None
         said = termread.say(got)
