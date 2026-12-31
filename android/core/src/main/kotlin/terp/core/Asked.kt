@@ -37,6 +37,8 @@ data class Asked(
     val shareSheet: Boolean = false,
     /** Confirmation dialog for Force stop in Android App info. */
     val forceStopConfirm: Boolean = false,
+    /** YouTube's own Copy link row in its share sheet. It overwrites the clipboard, so it still needs a yes. */
+    val copyLink: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }

@@ -333,6 +333,7 @@ data class Line(val key: Template, val args: List<Any> = emptyList()) {
         GATE_PRESS_ENTER_SEND("Press Enter to send the text below in %1\$s?", "s"),
         GATE_PRESS_ENTER_SEND_BOX("Press Enter to send the text below in “%1\$s” in %2\$s?", "ss"),
         GATE_TYPE("Type “%1\$s” in %2\$s?", "ss"),
+        GATE_PASTE("Paste the clipboard in %1\$s?", "s"),
         GATE_REPLACE_CHARS("Replace all %1\$d characters of “%2\$s” with “%3\$s” in %4\$s?", "dsss", "Replace all %1\$d character of “%2\$s” with “%3\$s” in %4\$s?"),
         GATE_USE_UNIDENTIFIED("Use an unidentified control in %1\$s?", "s"),
         GATE_TAP_AT("Tap at %1\$s, %2\$s on what looks like “%3\$s” in %4\$s?", "ssss"),
