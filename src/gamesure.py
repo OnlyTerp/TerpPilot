@@ -34,6 +34,8 @@ def nouns(plan, proof):
             rows += [(r, 'there') for r in ([value] if isinstance(value, dict) else value if isinstance(value, list) else []) if isinstance(r, dict) and r.get('name') and r.get('look')]
         if 'reach' in (proof.get('seen') or {}) or plan['kind'] in ('cross', 'beams', 'pipes'):
             rows.append((plan['goal'], 'goal'))
+    if walks and plan['walls'].get('count') and plan['shape'] in ('open', 'wide'):
+        rows.append((dict(name=plan['walls'].get('name') or plan['walls']['look'], look=plan['walls']['look'], tint=plan['walls']['tint']), 'in the way'))
     if plan['hero'].get('with'):
         rows.append((plan['hero']['with'], 'with the hero'))
     shot = plan['hero'].get('shot') or {}
@@ -124,7 +126,7 @@ def rules(plan, proof):
         (r'(?:card )?flip(?:s|ping)?(?: animation| over)?(?: (?:for|on) each (?:card )?(?:reveal|card|turn))?|cards?|pairs?|match\w*|face-?down', part == 'cards' and did('flip'), 'the cards turned over one after the other'),
         (r'(?:\d by \d |grid of )?(?:numbered |number )?tiles?|sort(?:ed|ing)?', part == 'tiles' and did('move', 'solved'), 'the numbered tiles were moved into order'),
         (r'(?:fuel|air|oxygen|energy|battery|warmth|power) ?(?:gauge|meter|bar|tank|level)', bool(o.get('gauge')) and said('gauge')[1] < .99 and re.search(r'fuel|air|oxygen|energy|battery|warmth|power', o['gauge']['name'].casefold()) is not None, 'the gauge at the top ran down by itself'),
-        (r'(?:mini ?map|radar|map)(?: in (?:the|a) corner)?', bool(o.get('map')), 'the small map is in the corner'),
+        (r'(?:mini ?map|radar|map)(?: (?:screen|display))?(?: in (?:the|a) corner)?', bool(o.get('map')), 'the small map is in the corner'),
         (r'double jumps?', did('double'), 'the hero jumped a second time in the air'), (r'dash\w*', did('dash'), 'the hero dashed'), (r'glid\w+', did('glide'), 'the hero glided'), (r'(?:with |uses? |using )?jet ?packs?', did('jet'), 'the jetpack lifted the hero'),
         (r'jump\w*|leap\w*|hop\w*|bound\w*|bounc(?:es?|ing)(?= (?:on|across|over|from|between|along|around|through))', did('jump', 'hop', 'hopped', 'double'), 'the hero jumped'),
         (rf'(?:floating )?(?:platforms?|{ground})', part == 'trail' or plan['shape'] == 'islands', 'the platforms float in the air'),
@@ -139,7 +141,7 @@ def rules(plan, proof):
         (r'driv\w*', 'drive' in moves, 'the hero drove'),
         (r'(?:shoot\w*|fir\w+|blast\w*|zap\w*)(?: (?:laser|lasers|shots?|bullets?|beams?|bolts?))?|lasers?', did('fire'), f'the hero shot {sum(seen.get("fire", {}).values())} times'),
         (r'push\w*', did('push'), 'the hero pushed one, and it moved'), (r'(?:on|in)?to (?:the |their |its )?(?:target|goal|right|correct|matching) (?:spots?|places?|squares?|tiles?)|target spots?', part == 'crates' and did('place'), 'they got to their places'),
-        (r'plant\w*(?: seeds?)?|seeds?', did('plant'), 'seeds were planted'), (r'water(?:s|ing)?(?: (?:them|crops?|plants?))?', did('water'), 'the beds were watered'), (r'harvest\w*|pick\w* (?:the )?crops?', did('pick'), 'it was harvested'), (r'(?:that )?(?:grow\w*|ripen\w*)(?: over time)?', did('ripe'), 'the plants grew ripe'), (r'sell\w*', did('sell'), 'the goods were sold'),
+        (r'plant\w*(?: seeds?)?|seeds?', did('plant'), 'seeds were planted'), (r'water(?:s|ing)?(?: (?:them|crops?|plants?))?', did('water'), 'the beds were watered'), (r'harvest\w*|pick\w* (?:the )?crops?', did('pick'), 'it was harvested'), (r'(?:daily |random |surprise |lucky |hourly )?bonus(?:es)?(?: (?:chest|gift|box|star|coin|egg|crate|present))?', did('caught', 'bonus'), 'it came floating by, and a click on it gave a lot'), (r'(?:that )?(?:grow\w*|ripen\w*)(?: over time)?', did('ripe'), 'the plants grew ripe'), (r'sell\w*', did('sell'), 'the goods were sold'),
         (r'(?:coin|gold|money|cash) (?:counter|total|display)', any(w in shown for w in ('gold', 'coin', 'money', 'cash', 'purse')) or part == 'clicker' and any(w in str(p.get('money')).casefold() for w in ('gold', 'coin', 'money', 'cash')), 'it was counted at the top'),
         (r'(?:i |you |he |she |to )?(?:tap|click)(?:s|ping|ing)?(?: (?:on|to))?', part == 'clicker' and did('click'), 'each click earned something'),
         (r'(?:buy\w*|purchas\w*)', did('buy'), 'it was bought and paid for'), (r'upgrades?(?: shop| store)?|shop|store', did('buy') and part in ('clicker', *gameplan.WALKS), 'things in the shop were bought'),
@@ -153,7 +155,7 @@ def rules(plan, proof):
         for name in {plan.kind_name, *(k for k, v in gameplan.ALSO.items() if v == plan.kind_name)}:
             if name not in ('puzzle', 'arcade', 'shooter', '3d', 'maze') or name == plan.kind_name:
                 out.append((rf'(?:{re.escape(name.casefold())})s?(?:[- ]?(?:style|like))?', True, f'it is a {plan.kind_name}'))
-    theme = {'space': 'space|galaxy|outer space|starry', 'snow': 'snow|snowy|icy|winter', 'sea': 'sea|ocean|underwater', 'city': 'city', 'neon': 'neon|city|cyberpunk', 'castle': 'castle|dungeon'}.get(plan['theme'], plan['theme'])
+    theme = {'space': 'space|galaxy|outer space|starry', 'snow': 'snow|snowy|icy|winter', 'sea': 'sea|ocean|underwater', 'city': 'city', 'neon': 'neon|city|cyberpunk', 'castle': 'castle|dungeon', 'school': r'school(?:room)?(?: (?:hall(?:way)?|gym|class(?:room)?|corridor))?|gym|gymnasium|classroom|hallway'}.get(plan['theme'], plan['theme'])
     out.append((rf'(?:through|in|across|over|around|on|at|into|along)? ?(?:an? |the |his |her )?(?:{theme})(?: (?:exploration|adventure|background|setting|world|level))?', True, f'the background is the {plan["theme"]}'))
     if m := re.match(r'(\d+) cards', next((f for f in plan.facts if re.match(r'\d+ cards', f)), '')):
         number = [w for w, n in gameplan.NUMBERS.items() if n == int(m[1])]
@@ -187,7 +189,7 @@ def proven(words, plan, proof):
     who = [n for n, use in named if use != 'the hero']
     hit = lambda *what: any(w in seen and any(n in seen[w] for n in who) for w in what)
     glows = any(t.get('glows') for t in plan['things'] if t['name'] in who)
-    for pattern, shows, line in ((GETS, hit('take', 'chore'), 'the hero picked it up'), (FLEES, hit('hurt', 'beat', 'chase', 'spin', 'leap') or any(t['name'] in who and t['role'] in ('hazard', 'foe', 'boss') for t in plan['things']) or 'cat' in who and hit('chase'), 'touching it hurts, and the hero has to keep away'),
+    for pattern, shows, line in ((GETS, hit('take', 'chore'), 'the hero picked it up'), (FLEES, hit('hurt', 'beat', 'chase', 'spin', 'leap') or any(t['name'] in who and t['role'] in ('hazard', 'foe', 'boss') for t in plan['things']) or 'in the way' in [use for _, use in named] or 'cat' in who and hit('chase'), 'touching it hurts, and the hero has to keep away'),
                                  (r'(?:that |which |who )?(?:chas\w*|hunt\w*|follow\w*)(?: (?:the player|the hero|me|you|him|her|it|around|you around|me around))*', hit('chase'), 'it saw the hero and ran after him'),
                                  (r'(?:that )?patrol\w*', any(t['does'] == 'patrol' for t in plan['things'] if t['name'] in who) and hit('hurt', 'beat'), 'it walks up and down'),
                                  (r'reach\w*|get\w* to|find\w*', hit('reach'), 'the hero got there, and the level was done'), (r'(?:that )?(?:shoot|fir)\w*(?: (?:at )?(?:you|me|the player|back))?', hit('shoot'), 'it shot at the hero'),
@@ -196,7 +198,7 @@ def proven(words, plan, proof):
                                  (r'(?:at|near|to|in) the (?:very )?(?:end|top|finish)(?: of (?:the |each |every )?(?:level|tower|game|climb))?|(?:final|last)', 'goal' in [use for _, use in named], 'it stands at the end of the level'),
                                  (r'falling|fall(?:s|ing)? (?:down|from (?:the )?(?:sky|above|top))|dropping', part_falls(plan, who), 'it falls from above again and again'),
                                  (r'buy\w*|hir\w*|unlock\w*|upgrades?', hit('buy'), 'it was bought and paid for'), (r'talk\w*(?: to| with)?', hit('talk'), 'the hero talked to it'),
-                                 (r'bakes?|baking|makes?|making|earn\w*|tap\w*|click\w*(?: on)?', plan['kind'] == 'clicker' and 'click' in seen, 'each click earned it')):
+                                 (r'bakes?|baking|makes?|making|earn\w*|feed\w*|tap\w*|click\w*(?: on)?', plan['kind'] == 'clicker' and 'click' in seen, 'each click earned it')):
         if shows:
             for m in re.finditer(rf'\b(?:{pattern})\b', text):
                 if not all(covered[m.start():m.end()]):

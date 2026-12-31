@@ -67,6 +67,11 @@ func _ready():
 	get_window().content_scale_size = Vector2i(960, 540)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	var painter := RenderingServer.get_video_adapter_name().to_lower()
+	if get_tree().current_scene != null and (painter.contains("basic render") or painter.contains("llvmpipe") or painter.contains("swiftshader")):
+		# No graphics card: the processor paints. Fewer and coarser pictures leave something for the rest of the PC
+		Engine.max_fps = 30
+		get_viewport().scaling_3d_scale = .5
 	if not options.get("keep"):
 		opened = level_count                # every level can be chosen, unless they are to be unlocked one by one
 	recall()

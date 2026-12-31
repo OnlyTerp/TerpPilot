@@ -71,7 +71,7 @@ KINDS = {
 ALSO = {'3d downhill': '3D downhill', '3d runner': '3D downhill', 'runner': 'auto runner', 'endless runner': 'auto runner', 'maze': 'top-down maze', '3d': '3D world', 'topdown': 'top-down', 'dungeon crawler': 'dungeon', 'top-down dungeon': 'dungeon', 'shooter': 'falling things', 'space shooter': 'falling things', 'breakout': 'brick breaker',
         'sokoban': 'push puzzle', 'memory': 'memory cards', '2048': 'merge tiles', 'tetris': 'falling blocks', 'idle': 'clicker', 'frogger': 'road crossing', 'simon': 'repeat after me', 'tower defense': 'tower defence',
         'racing 3d': '3D racing', 'puzzle': 'push puzzle', 'arcade': 'falling things', 'idle clicker': 'clicker', 'whack a mole': 'whack', '3d racing': '3D racing', '3d platformer': '3D platformer', '3d maze': '3D maze', '3d world': '3D world'}
-THEMES = 'meadow farm garden forest sunset desert night space snow sea lake cave candy city neon kitchen castle sky volcano haunted'.split()
+THEMES = 'meadow farm garden forest sunset desert night space snow sea lake cave candy city neon kitchen school castle sky volcano haunted'.split()
 WALKS = {'trail', 'field'}
 SHOWS = {'pinball', 'sort', 'shower', 'crates', 'cross', 'clicker', 'pipes', 'farm'}        # the hero is drawn with what he carries here too
 ROLES = dict(pickup='pickup', enemy='foe', hazard='hazard', boss='boss', friend='friend', companion='pal', shop='shop', checkpoint='post', hideout='hide', wind='zone', patch='patch', obstacle='block', chore='chore', stall='stall')
@@ -333,7 +333,9 @@ def compile(form, order='', seed=0):
     if part == 'trail' and any(near(x.get('is'), ROLES) == 'patch' for x in rows(form.get('things'))):
         kind, (part, frame, goal_kind, _) = 'cover the field', KINDS['cover the field']
     theme = near(form.get('theme'), THEMES, None, .7) or next((t for t in THEMES if re.search(rf'\b{t}\b', order.casefold())), 'castle' if kind == 'dungeon' else 'meadow')
-    if theme in ('night', 'meadow', 'haunted', 'city', 'sky') and re.search(r'\b(?:school|gym|library|office|attic|bedroom|museum|classroom|hall|living room|bakery|restaurant)\b', order.casefold()) and not re.search(rf'\b{theme}\b', order.casefold()):
+    if re.search(r'\b(?:school(?! bus)|classrooms?|hallways?|gym|gymnasium|playground|lockers?)\b', order.casefold()) and not any(re.search(rf'\b{t}\b', order.casefold()) for t in THEMES if t not in ('school', 'night')):
+        theme = 'school'
+    elif theme in ('night', 'meadow', 'haunted', 'city', 'sky') and re.search(r'\b(?:library|office|attic|bedroom|museum|classroom|hall|living room|bakery|restaurant)\b', order.casefold()) and not re.search(rf'\b{theme}\b', order.casefold()):
         theme = 'kitchen'                   # the one place that is indoors
     if re.search(r'\b(?:neon|cyber ?punk|futuristic city|city at night|night city)\b', order.casefold()):
         theme = 'neon'
@@ -392,6 +394,8 @@ def compile(form, order='', seed=0):
         wanted = min(wanted, 3 if puzzle else 1 if goal_kind == 'cover' else 2)
     if wanted == 1 and re.search(r'\blevel select|\blevels\b', order.casefold()):
         wanted = 3
+    if m := re.search(rf'\b(\d+|{"|".join(list(NUMBERS)[2:])}) (?:\w+ )?(?:boards?|puzzles|maps|courses|tracks|worlds|rounds|floors|mazes)\b', order.casefold()):
+        wanted = max(wanted, int(m[1]) if m[1].isdigit() else NUMBERS[m[1]])
     levels = min(wanted, 10 if puzzle else 8 if walks else 6)
     if wanted > levels:
         misses.append(f'{wanted} levels, there are {levels}')
@@ -478,8 +482,9 @@ def compile(form, order='', seed=0):
     options = dict(menu=True, levels=levels > 1, music=near(extras.get('music'), MUSIC, 'jolly' if theme not in ('haunted', 'cave', 'volcano') else 'spooky'))
     if weather := near(extras.get('weather'), WEATHER):
         options['weather'] = weather
-    if extras.get('minimap') and walks:
+    if walks and (extras.get('minimap') or re.search(r'\b(?:radar|mini.?map)\b', order.casefold())):
         options['map'] = True
+        things[:] = [t for t in things if not re.search(r'\b(?:radar|mini.?map)\b', t['name'].casefold())]
     low = order.casefold()
     if options['music'] != 'none' and re.search(r'\bpiano\b', low):
         options['music'] = 'piano'
@@ -869,7 +874,7 @@ def walk(plan, frame, form, floor, misses):
     plan['icy'] = not side and shape != 'islands' and (shape == 'slope' or 'icy' in [near(s, FLOORS) for s in words(floor.get('special'))])
     theme = plan['theme']
     decor = {'meadow': ('tree', 'green'), 'farm': ('bush', 'green'), 'garden': ('bush', 'green'), 'forest': ('tree', 'green'), 'sunset': ('cactus', 'green'), 'desert': ('cactus', 'green'), 'night': ('tree', 'teal'), 'space': ('moon', 'purple'), 'snow': ('tree', 'teal'),
-             'sea': ('rock', 'grey'), 'lake': ('rock', 'grey'), 'cave': ('gem', 'purple'), 'candy': ('candy', 'pink'), 'city': ('cone', 'orange'), 'neon': ('skyscraper', 'purple'), 'kitchen': ('cup', 'sky'), 'castle': ('crate', 'orange'), 'sky': ('cloud', 'white'), 'volcano': ('rock', 'red'), 'haunted': ('tree', 'purple')}[theme]
+             'sea': ('rock', 'grey'), 'lake': ('rock', 'grey'), 'cave': ('gem', 'purple'), 'candy': ('candy', 'pink'), 'city': ('cone', 'orange'), 'neon': ('skyscraper', 'purple'), 'school': ('table', 'brown'), 'kitchen': ('cup', 'sky'), 'castle': ('crate', 'orange'), 'sky': ('cloud', 'white'), 'volcano': ('rock', 'red'), 'haunted': ('tree', 'purple')}[theme]
     for said, figure in STANDING.items():
         if re.search(rf'\b(?:{said})\b', plan.said) and figure not in [t['look'] for t in things]:
             decor = figure, gamelooks.LOOKS[figure][0]
@@ -1155,10 +1160,10 @@ def board(plan, frame, form, given, dice, misses, order):
             figure, tint = gamelooks.look(guest.get('look'), guest.get('name'), guest.get('color'), 'person')
             out['visitor'] = dict(name=name(guest['name']), look=figure, tint=tint)
         low = order.casefold()
-        if m := re.search(r'\b(?:an?|the|with|and)\s+((?:bonus |lucky |rare |special |surprise )?(?:golden|gold|rainbow|shiny|lucky|rare|bonus|special|giant|surprise)\s+[a-z]+)(?=[^,.]*\b(?:bonus|every|appears?|pops? up|now and then|sometimes|random\w*|flies by|shows? up|once)\b)', low):
+        if m := re.search(r'\b(?:an?|the|with|and)\s+((?:bonus |lucky |rare |special |surprise )?(?:golden|gold|rainbow|shiny|lucky|rare|bonus|special|giant|surprise)\s+[a-z]+)(?=[^,.]*\b(?:bonus|every|appears?|pops? up|now and then|sometimes|random\w*|flies by|shows? up|once)\b)|\b(?:an?|the|with|and)\s+((?:daily |hourly |random |surprise |lucky )?bonus (?:chest|gift|box|star|coin|egg|crate|present))\b', low):
             said = re.search(r'every (\w+ )?(second|minute)s?', low[m.start():])
             every = (NUMBERS.get((said[1] or '').strip()) or number((said[1] or '').strip(), 1, 300, 1)) * (60 if said[2] == 'minute' else 1) if said else 25
-            called = re.sub(r'^(?:bonus|special|surprise) ', '', m[1])
+            called = re.sub(r'^(?:(?:bonus|special|surprise|daily|hourly|random) )+', '', m[1] or m[2])
             figure, tint = gamelooks.look('', called, 'gold' if 'gold' in called else '', 'star')
             out['bonus'] = dict(name=called, look=figure, tint=tint, seconds=float(max(8, every)))
             if len(shop) > 1:
@@ -1426,7 +1431,7 @@ def tell(plan):
     out = []
     hero, goal, part, things = plan['hero'], plan['goal'], plan['kind'], plan['things']
     view = dict(zip(('2d', '3d', 'first'), ('seen from the side' if part == 'trail' else 'seen from above' if part == 'field' else 'on one screen', 'in 3D, seen from behind the hero', 'in 3D through the eyes of the hero')))[plan['view']]
-    outside = plan['view'] == '2d' and part != 'field' and plan['theme'] not in ('night', 'space', 'haunted', 'kitchen', 'cave', 'sea', 'neon')
+    outside = plan['view'] == '2d' and part != 'field' and plan['theme'] not in ('night', 'space', 'haunted', 'kitchen', 'school', 'cave', 'sea', 'neon')
     out.append(f'"{plan["title"]}": {plan.kind_name} ({KINDS[plan.kind_name][3]}), {view}, place: {plan["theme"]}, {some(plan["levels"], "level")}' + (', each harder than the last' if plan['levels'] > 1 else ''))
     can = [k for k, v in CAN.items() if v in hero['moves']]
     out.append(f'the player is {"an" if hero["tint"][0] in "aeiou" else "a"} {hero["tint"]} {hero["name"]}' + (' (a paddle with its picture)' if part == 'paddle' else ' (shown beside the board)' if part in ('cards', 'drop', 'echo', 'beat', 'beams', 'gems', 'tiles', 'quiz') and part not in ('gems', 'tiles') else '') + (f' that can {", ".join(can)}' if can else '') + (f'; it shoots "{hero["shot"]["name"]}"' if 'shoot' in hero['moves'] and hero.get('shot') else ''))
@@ -1581,9 +1586,9 @@ NUMBERS = {w: i for i, w in enumerate('zero one two three four five six seven ei
 
 def sure(words, plan):
     """What can be counted needs no judge: so many levels, so many lives."""
-    m = re.fullmatch(r'\W*(?:with |has |have |and )*(\w+) (?:\w+ )?(levels?|stages?|lives|hearts)\W*', words.casefold())
+    m = re.fullmatch(r'\W*(?:with |has |have |and )*(\w+) (?:\w+ )?(levels?|stages?|boards?|puzzles|maps|courses|tracks|worlds|rounds|floors|mazes|lives|hearts)\W*', words.casefold())
     n = m and (int(m[1]) if m[1].isdigit() else NUMBERS.get(m[1]))
-    return bool(n) and n == plan['levels' if m[2][0] in 'ls' and m[2] != 'lives' else 'lives']
+    return bool(n) and n == plan['lives' if m[2] in ('lives', 'hearts') else 'levels']
 
 
 def alike(a, b):

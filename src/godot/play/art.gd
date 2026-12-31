@@ -27,6 +27,7 @@ const PLACES := {
 	"city": ["8db7ea", "ffe3cf", "8a92c4", "5d6399", "cfd6e6", "6b7192", "4c5175", "houses"],
 	"neon": ["150f33", "5b1f6e", "2f2a78", "1d1748", "35e0d0", "2b2360", "ff4fa8", "houses"],
 	"kitchen": ["ffe3b8", "fff6e4", "f0c08c", "d99e6c", "fdf3df", "c98a5a", "a0683f", "shelves"],
+	"school": ["ffe9c2", "fff8e6", "8fb8d8", "5f8fc0", "f6e3bf", "b98a5e", "8d6644", "lockers"],
 	"castle": ["8c8fd0", "ffd9c4", "7d77ad", "574f85", "c9cfe0", "767c9c", "555a7c", "towers"],
 	"sky": ["7cc4f5", "e6f6ff", "c4e6fb", "a6d6f5", "ffffff", "b9cfe8", "93aece", "clouds"],
 	"volcano": ["5a2440", "f07a4a", "7d2f45", "52203a", "ff9a4d", "573049", "3d2036", "peaks"],

@@ -298,7 +298,7 @@ func _draw():
 	var place: String = game.theme
 	if not place in ["space", "sky"]:
 		var wet: bool = game.afloat()
-		var ground := Color("3f9fd0") if wet else Art.shade(place, 5) if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city", "neon"] else Art.shade(place, 4)
+		var ground := Color("3f9fd0") if wet else Art.shade(place, 5) if place in ["kitchen", "school", "castle", "cave", "haunted", "volcano", "city", "neon"] else Art.shade(place, 4)
 		draw_rect(area.grow(400), ground.darkened(.28))
 		draw_rect(area.grow(6), Art.INK)
 		draw_rect(area, ground)
@@ -307,7 +307,7 @@ func _draw():
 		for i in cols:
 			for k in rows:
 				var at := area.position + Vector2(60 * i, 60 * k)
-				if place in ["kitchen", "castle", "city", "neon", "cave", "haunted"]:
+				if place in ["kitchen", "school", "castle", "city", "neon", "cave", "haunted"]:
 					if (i + k) % 2:
 						draw_rect(Rect2(at, Vector2(60, minf(60, area.end.y - at.y))), ground.lightened(.09))
 				elif wet:

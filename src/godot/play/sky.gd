@@ -26,7 +26,7 @@ func _draw():
 		draw_rect(Rect2(0, 0, 960, 540), Color(.42, .48, .6, .45))
 		for i in 9:
 			_cloud(Vector2(fposmod(i * 153 + time * 9 - shift.x * .05, 1160) - 100, 62 + (i * 67) % 60), 40 + 7 * (i % 3), Color(.45, .5, .62, .85))
-	elif not kind in ["shelves", "stalactites", "waves"]:
+	elif not kind in ["shelves", "lockers", "stalactites", "waves"]:
 		draw_circle(Vector2(742, 118), 62, Color(1, 1, 1, .18))
 		draw_circle(Vector2(742, 118), 46, Color("fff3c9"))
 		for i in 5:
@@ -70,6 +70,28 @@ func _draw():
 						draw_colored_polygon(PackedVector2Array([Vector2(x - 9, ground - h), Vector2(x + w / 2.0, ground - h - 56), Vector2(x + w + 9, ground - h)]), color.darkened(.12))
 					for k in 8:
 						draw_rect(Rect2(x + 14 + (k % 2) * (w - 42), ground - h + 18 + 36 * (k >> 1), 13, 17), color.lightened(.3) if (i + k) % 3 else Color("ffe9a0"))
+			"lockers":
+				# A school hallway: windows above, a long row of lockers with a classroom door now and then
+				if row == 0:
+					for i in 5:
+						var x := _wrap(x0, i, 250, row)
+						draw_rect(Rect2(x, 96, 150, 108), Color("bfe6f7"))
+						draw_rect(Rect2(x + 71, 96, 8, 108), Color.WHITE)
+						draw_rect(Rect2(x, 146, 150, 8), Color.WHITE)
+				else:
+					for i in 11:
+						var x := _wrap(x0, i, 98, row)
+						if i % 5 == 4:
+							draw_rect(Rect2(x, 236, 92, 304), Color("a5673f"))
+							draw_rect(Rect2(x + 24, 260, 44, 60), Color("dff4ff"))
+							draw_circle(Vector2(x + 78, 400), 6, Color("ffc53d"))
+							continue
+						for k in 2:
+							var at := Vector2(x + 48 * k, 250)
+							draw_rect(Rect2(at, Vector2(45, 290)), color.lightened(.1 * k))
+							for j in 3:
+								draw_rect(Rect2(at + Vector2(10, 20 + 10 * j), Vector2(25, 4)), color.darkened(.25))
+							draw_rect(Rect2(at + Vector2(34, 130), Vector2(5, 20)), color.darkened(.35))
 			"shelves":
 				for i in 7:
 					var x := _wrap(x0, i, 240, row)

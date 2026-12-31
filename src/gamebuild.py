@@ -43,6 +43,9 @@ FORM = 'game.json'              # in the folder of each game: what it was made f
 ACTS = {'swoop': 'swoop', 'chase': 'chase', 'sleep': 'wake'}
 
 
+SLOW = 'it took too long to play'
+
+
 class Spoken(dict):
     """A planner step, even a verbatim copy, cannot start a build."""
 
@@ -276,7 +279,7 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
         proof = trial(files, plan)
         made.trials += 1
         why = judge(plan, proof)
-        if why == 'Godot stopped':              # it fell over by itself, now and then, without a word about the game: once more with the same one
+        if why in ('Godot stopped', SLOW):      # it fell over by itself, now and then, or the PC had no time for it. That says nothing about the game: once more with the same one
             check()
             proof = trial(files, plan)
             made.trials += 1
@@ -289,6 +292,8 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
         back = [name for key, name in loose if (key, name) in out_before]
         if back:                                # taken out, and his sentence brought it back: the game works, and he hears that this does not
             made.left += [his for name in back if (his := his_words(plan, name) or gameseen.in_words(name, order))]
+        if why == SLOW:
+            raise pc.Trouble('This PC is too busy just now to play the game through, twice, so I put nothing into your project. Close what takes much of it, and tell me once more.')
         if not why and (not loose or back):
             plan['ease'] = ease
             made.plan, made.files, made.proof = plan, files, proof
@@ -440,7 +445,7 @@ def write(folder, files):
             out.write(text)
 
 
-def play(exe, root, name, files, ways, check, seconds=100):
+def play(exe, root, name, files, ways, check, seconds=150):
     """Runs the test player on the files in a project of their own. The proof, or a dict that says what failed."""
     import playtest
     write(root / name, files)
@@ -457,7 +462,7 @@ def play(exe, root, name, files, ways, check, seconds=100):
                 while child.poll() is None:
                     check()
                     if time.monotonic() > end:
-                        return dict(failed='it took too long to play')
+                        return dict(failed=SLOW)
                     time.sleep(.05)
             finally:
                 if child.poll() is None:
@@ -639,6 +644,7 @@ def build(owner, editor, step, window):
     host.say('I’ll build it and play it through.')
 
     def trial(files, _plan):
+        behind(owner.games(editor))
         with tempfile.TemporaryDirectory(prefix='game-') as tmp:
             return play(editor.exe, Path(tmp), name, files, _plan['ways'], check)
 
@@ -718,6 +724,16 @@ def shown(owner, editor, pids):
         owner.host.addons['system'].front(window)
     owner.waited(lambda: not alive(), 1.5)          # what falls over does so at once
     return bool(alive())
+
+
+def behind(pids):
+    """The game he plays meanwhile gives way to the test of the new one. On a PC without a graphics card it would take all there is."""
+    import psutil
+    for pid in pids:
+        try:
+            psutil.Process(pid).nice(getattr(psutil, 'BELOW_NORMAL_PRIORITY_CLASS', 10))
+        except (psutil.Error, OSError):
+            pass
 
 
 def digest(text):
