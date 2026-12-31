@@ -35,6 +35,8 @@ data class Asked(
     val navigationMenu: Boolean = false,
     /** YouTube's native Share sheet opener. Never sends directly; opens local share options. */
     val shareSheet: Boolean = false,
+    /** Confirmation dialog for Force stop in Android App info. */
+    val forceStopConfirm: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }

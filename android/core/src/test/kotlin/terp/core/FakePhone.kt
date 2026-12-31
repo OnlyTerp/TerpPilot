@@ -35,6 +35,7 @@ open class FakePhone(
         if (r.kind.holdsText) focus = r.id
     }
     var onKey: FakePhone.(PhoneKey) -> Unit = {}
+    var onDismiss: FakePhone.(Row) -> Unit = { r -> rows = rows.filterNot { it.id == r.id } }
     var onServe: FakePhone.(Step) -> String = { "" }
 
     fun replace(r: Row) { rows = rows.map { if (it.id == r.id) r else it } }
@@ -80,6 +81,7 @@ open class FakePhone(
     }
     override fun key(key: PhoneKey) { did += "key ${key.word}"; onKey(key) }
     override fun scroll(way: Way, row: Row?) { did += "scroll ${way.word}" }
+    override fun dismiss(row: Row) { did += "dismiss ${row.label}"; onDismiss(row) }
     override fun tap(x: Int, y: Int, long: Boolean) { did += "tap $x $y $long" }
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long) {
         did += "swipe $fromX $fromY $toX $toY"

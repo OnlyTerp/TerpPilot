@@ -485,7 +485,7 @@ object Gate {
     }
 
     // A risky word or nearby text can demand a question. Neither tells us the effect of a generic press.
-    private val direct = Regex("""(?:turn (?:on|off)|enable|disable) \p{L}[\p{L}\p{N} ‐‑-]*|log out|sign out|emergency call|sos|notruf|power off|restart|reboot""")
+    private val direct = Regex("""(?:turn (?:on|off)|enable|disable) \p{L}[\p{L}\p{N} ‐‑-]*|log out|sign out|emergency call|sos|notruf|power off|restart|reboot|force stop""")
 
     private val menuLabels = setOf("open navigation drawer", "open navigation menu", "main menu",
         "navigation menu", "open main menu", "open side menu", "navigation drawer")
@@ -539,11 +539,32 @@ object Gate {
         return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
     }
 
+    private fun forceStopConfirm(page: Seen, target: Row): Boolean =
+        page.pack == "com.android.settings" && !page.partial && page.hidden == 0 && page.url.isBlank() &&
+            page.dialog != null && target.kind == Kind.BUTTON && target.enabled && !target.web && !target.secret &&
+            plain(target.label) in setOf("ok", "force stop") &&
+            page.dialog.any { "force stop" in plain(it) } && page.rows.none { it.secret || it.web }
+
+    private val recentsMarkers = setOf("close all", "clear all", "screenshot", "select", "recents", "recent apps", "overview")
+    private val notRecentsCard = setOf("close all", "clear all", "lock", "lock this app", "app info", "split screen", "pop-up view", "keep open")
+
+    private fun recentsCard(s: Screen, r: Row): Boolean {
+        val pack = s.pack.lowercase()
+        if (!launcher.containsMatchIn(pack) && !pack.endsWith(".systemui")) return false
+        if (s.partial || s.dialog != null || s.isBrowser || s.url.isNotBlank() || s.rows.any { it.secret }) return false
+        if (r.secret || r.web || !r.enabled || r.box.area <= 0L) return false
+        val n = plain(title(r))
+        if (n.isBlank() || n in notRecentsCard || label(title(r))) return false
+        return s.rows.any { plain(it.label) in recentsMarkers } ||
+            plain(s.title) in setOf("recents", "recent apps", "overview", "recents screen") ||
+            code(r).let { "task" in it || "recent" in it || "snapshot" in it }
+    }
+
     fun knownPress(asked: Asked): Boolean = with(asked) {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -557,6 +578,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             shareSheet(page, target)) return asked.copy(shareSheet = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            forceStopConfirm(page, target)) return asked.copy(forceStopConfirm = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -643,7 +667,8 @@ object Gate {
         // A device or contact can be named “Cancel”. A Cancel button still declines.
         if (r.kind == Kind.ROW && (pack.endsWith(".sharelive") || quickShare.containsMatchIn(plain(s.title))))
             return ask(Line(Line.Key.WHY_RECEIVER))
-        if (launcher.containsMatchIn(pack) && (r.kind == Kind.ROW || shortcut.containsMatchIn(id)))
+        if (launcher.containsMatchIn(pack) && (r.kind == Kind.ROW || shortcut.containsMatchIn(id)) &&
+            !(name == "app info" && !r.web && !r.secret && s.dialog != null))
             return ask(Line(Line.Key.WHY_SHORTCUT))
         // A share target can have the same name as a tab, such as “Messages”.
         if (pack.endsWith(".intentresolver") && r.kind == Kind.ROW && id == "item") return ask(Line(Line.Key.WHY_RECEIVER))
@@ -1276,7 +1301,7 @@ object Gate {
                 return null
             }
             "key" -> return key(step, s, typed, spoken, known)
-            "click", "hold", "set", "type", "paste" -> {
+            "click", "hold", "set", "type", "paste", "dismiss" -> {
                 val r = when (step.act) {
                     "type" -> s.focused()
                     "paste" -> if ("id" in step.raw) s.row(step.id) else s.focused()
@@ -1286,6 +1311,12 @@ object Gate {
                 if (step.act == "paste") {
                     if (own(s) || r == null || !r.kind.holdsText)
                         return question(s, Line(Line.Key.GATE_TYPE, "clipboard", place(s)), Event.Hold.Action.TYPE, typed)
+                    return null
+                }
+                if (step.act == "dismiss") {
+                    if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)
+                    if (own(s) || !recentsCard(s, r))
+                        return question(s, Line(Line.Key.GATE_SWIPE, "[${r.box.x},${r.box.y}]", "[${r.box.x},0]", title(r).ifBlank { "card" }, place(s)), Event.Hold.Action.SWIPE, typed)
                     return null
                 }
                 // Without a control both ask below.
@@ -1511,7 +1542,7 @@ object Gate {
         val enter = step.act == "key" && PhoneKey.of(step.string("keys").orEmpty()) == PhoneKey.ENTER
         val row = when {
             enter -> s.focused()
-            step.act in setOf("click", "hold", "set") -> s.row(step.id)
+            step.act in setOf("click", "hold", "set", "dismiss") -> s.row(step.id)
             else -> null
         }
         if (row != null && row.kind.holdsText && !enter) return null
@@ -1519,6 +1550,7 @@ object Gate {
             "key" -> if (enter) "send" else step.string("keys").orEmpty()
             "point", "swipe" -> step.string("on").orEmpty()
             "click", "hold" -> ""
+            "dismiss" -> "dismiss close quit"
             "set" -> "change " + step.string("value").orEmpty()
             "go" -> "open " + step.string("url").orEmpty()
             "phone" -> step.string("act").orEmpty()
