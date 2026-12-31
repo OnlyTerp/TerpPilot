@@ -80,7 +80,8 @@ def outward(step, window, what=""):
         labels = [(rows.get(step.get("id")) or {}).get("label") if do in ("click", "point") else "", step.get("target"), path if isinstance(path, str) else path[-1] if path else ""]
         return out | {LABELS[k] for x in filter(None, labels) if (k := effects.effect(x) or effects.settles(x)) in LABELS}
     way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ").casefold()
-    out |= {k for k, rule in OUT.items() if rule.search(way)}
+    if do not in ("git", "project") or acts(step) != "checkout":     # the switch alias, never a shopping cart
+        out |= {k for k, rule in OUT.items() if rule.search(way)}
     return out | {k for k in ("send", "push", "publish") if step.get(k) is True}
 
 
@@ -195,7 +196,7 @@ def consequences(step, window, what):
         return kinds | {"commit"}
     if do == "editor" and act == "command":
         line = step.get("what")
-    elif do == "file" and act == "run":
+    elif do == "file" and act in ("run", "command"):
         line = step.get("command")
     elif do in ("click", "point"):
         row = (getattr(window, "rows", None) or {}).get(step.get("id")) or {}
@@ -210,6 +211,22 @@ def consequences(step, window, what):
     else:
         return kinds
     line = str(line or "").casefold()
+    if do in ("file", "terminal", "key", "type", "code"):
+        # Only an assignment of a literal; substitutions and chained commands
+        # still have to be considered for their own consequences.
+        if re.fullmatch(r"""\s*(?:set\s+|export\s+)?\$?[\w:.-]+\s*=\s*(?:'[\w .:/\\-]*'|"[\w .:/\\-]*"|[\w./:\\-]+)\s*""", line):
+            return kinds
+    if do in ("file", "terminal", "key", "type", "code") and not re.search(r"[;&|`$<>()%\r\n]", line):
+        # A literal argument to Git is not another operation. Keep the old,
+        # conservative reading for a shell expression, an alias or an option
+        # that might itself run a command.
+        git = re.match(r"^\s*git(?:\.exe)?[: ]+([\w-]+)(?=\s|$)", line)
+        if git and git[1] in {"checkout", "switch", "status", "show", "branch", "add", "log", "grep", "diff", "commit", "merge",
+                               "push", "pull", "fetch", "tag", "blame", "ls-files", "rev-parse", "mv", "stash"}:
+            if not re.search(r"(?:^|\s)(?:-[df]|--(?:delete|exec|upload-pack|receive-pack|ext-diff)|drop|clear)(?:\s|=|$)", line):
+                return kinds | ({git[1]} if git[1] in ("commit", "merge", "push") else set())
+        if re.match(r"^\s*(?:echo|type|cat|dir|ls|cd|pwd|rg|grep|write-output|get-content|set-variable)(?:\.exe)?\s", line):
+            return kinds
     if re.search(r"\bgit(?:\.exe)?[: ]+commit\b", line):
         kinds.add("commit")
     kinds |= {k for k, rule in OUT.items() if rule.search(line)}

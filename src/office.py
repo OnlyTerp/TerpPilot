@@ -1751,7 +1751,9 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def paper(self, app):
         if isinstance(app, (Impress, PowerPoint)):
-            return f'Slides in {app.app}. Do not type or click to edit them. {{"do":"doc","draft":"change","slide":3}} does what he wants changed in the words or the look, in all of them without "slide".'
+            return (f'Slides in {app.app}. Do not type or click to edit them. {{"do":"doc","draft":"change","slide":3}} does what he wants changed in the words or the look, in all of them without "slide". '
+                    '{"do":"doc","add":"Exact title","at":"end"} appends one slide to this deck. A PDF copy means one export of the entire open presentation, not copies of files. '
+                    'After the edit use a separate {"do":"write","file":"Name.pdf","in":"Documents"} with his name and folder, no slides or text.')
         text, (at, _), marked = app.text(), app.before(), " ".join(map(app.words, app.marked()))
         head = f"Document in {app.app}, {app.count()} words"
         if period := report_period(self.goal()):
@@ -1773,7 +1775,24 @@ They are checked here, so end with done and no checks. Answer questions about th
             line += ' {"do":"doc","remove":"its first words"} deletes it.'
         return line
 
+    def pdf_left(self, goal, steps, window):
+        """A named PDF of the edited deck is a second result, not another slide or several file copies."""
+        if not re.search(r"(?i)\bslide\b", goal) or any(s.get("do") == "write" for s in steps):
+            return ""
+        titles = [s["add"] for s in steps if s.get("do") == "doc" and isinstance(s.get("add"), str)]
+        if len(titles) != 1:
+            return ""
+        order = goal.casefold().replace(titles[0].casefold(), " ")
+        if not (len(re.findall(r"\S\.pdf\b", order)) == 1 and re.search(r"\b(?:export|save|pdf copy)\b", order)
+                and not re.search(r"\b(?:if|unless|not|never|don['’]?t|without|instead|or)\b", order)):
+            return ""
+        if self.fits(window) and self.ask(window, lambda app: isinstance(app, (Impress, PowerPoint)), 2, True):
+            return "I added the slide but haven't verified a PDF copy of the updated presentation."
+        return ""
+
     def owes(self, goal, steps, window):
+        if owed := self.pdf_left(goal, steps, window):
+            return owed
         period = report_period(goal)
         if not period or not self.fits(window):
             return ""
@@ -1860,18 +1879,23 @@ They are checked here, so end with done and no checks. Answer questions about th
             if app is None or hasattr(app, "sheet") != sheet:
                 raise Trouble(f"there is no {kind} in front")
             deck = isinstance(app, (Impress, PowerPoint))
-            if act == "draft":
+            if act == "draft" or deck and act == "add":
                 import briefing
                 import pageedit
                 what = step[act]
                 goal = getattr(self.host.terppilot, "goal", "")
-                if step.get("on") or step.get("at"):
-                    raise Trouble("work from the file in front")
-                if what not in ("headings", "shorter", "chart", "table", "change"):
-                    raise Trouble("choose slides or a document from the notes in front")
-                if not goal or not briefing.asked(goal, what) or what != "change" and briefing.request(reflex.plain(goal)) != {k: step[k] for k in ("draft", "slide") if k in step}:
-                    raise Trouble("ask directly for this edit in the file in front")
-                question, go = pageedit.plan(app, what, step.get("slide"), title, words)
+                if act == "add":
+                    if step.get("on") or step.get("after") or step.get("slide") or step.get("at", "end") != "end" or not re.search(r"(?i)\bslide\b", goal):
+                        raise Trouble("ask to add one slide at the end of the open presentation")
+                    question, go = pageedit.append_slide(app, what, title)
+                else:
+                    if step.get("on") or step.get("at"):
+                        raise Trouble("work from the file in front")
+                    if what not in ("headings", "shorter", "chart", "table", "change"):
+                        raise Trouble("choose slides or a document from the notes in front")
+                    if not goal or not briefing.asked(goal, what) or what != "change" and briefing.request(reflex.plain(goal)) != {k: step[k] for k in ("draft", "slide") if k in step}:
+                        raise Trouble("ask directly for this edit in the file in front")
+                    question, go = pageedit.plan(app, what, step.get("slide"), title, words)
                 if question != yes:
                     if yes:
                         raise Trouble("the file changed while the question was open. I left it alone")
@@ -1882,7 +1906,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 result = go()
 
                 def undraft():
-                    if what in ("chart", "table") and not self.host.approve(f"Remove {result.label} that I added"):
+                    if (act == "add" or what in ("chart", "table")) and not self.host.approve(f"Remove {result.label} that I added"):
                         raise Declined("I left it on the slide")
                     if not self.ask(window, lambda _: result.back()):
                         raise undo.Left("I cannot take that back. The file may have changed since.")

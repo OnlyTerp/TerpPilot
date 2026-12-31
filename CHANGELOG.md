@@ -84,6 +84,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
+- Before saying a button is missing, TerpPilot looks beyond the visible part of the window and puts a list it moved back where it was.
+- In an open Impress presentation, try this: "Add a slide called Next steps at the end, then export the whole deck as Review.pdf in Documents." Not yet tried in PowerPoint.
+- Try this: "Read me the port and theme in Documents/shop/settings.json." TerpPilot can answer from a named settings file on this PC, leaving out passwords and keys.
 - A file can go straight into a folder you name even if it has to be made first. Try this: "Move crew.txt from my desktop to the Winter folder in my documents." Then "Undo that."
 - The board gives way to the keys you chose for calling, typing, dictating or answering. On a web page, "Where am I?" tells you the heading again.
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.

@@ -2210,6 +2210,27 @@ def a_long_warning_in_a_coloured_target_is_heeded():
     try: r.press(dict(spot=(120, 25), at=(0, 0, 240, 50)), Fake(tap=lambda *a, **k: taps.append(a)), {}, time.perf_counter())
     except react.Trouble as e: return not taps and "Delete" in str(e)
     return False
+def names_are_not_a_payment():
+    import pilot, settled
+    one = pilot.TerpPilot(None, None, None)
+    commands = ("git switch fix-{}-payment", "git checkout fix-{}-payment", "git diff -- src/{}/cart.py", 'git commit -m "{} now"',
+                "git show topic/{}", "git add {}.txt", "git log --grep={}", "git branch feature/{}", "git status -- {}/notes", 'git grep "{}"')
+    for i, command in enumerate(commands):
+        for j, name in enumerate(("checkout", "buy", "pay", "order", "send", "delete")):
+            window = Fake(rows={1: dict(role="Button", label="Pay now", value="")}, app="x", text="", at=dict(window_id=0), read=lambda: None)
+            step = dict(do="file", act="run", path=f"Documents/{name}", command=command.format(name))
+            one.goal = f"Switch to fix-{name}-payment and use this project {i * 6 + j}"
+            pay = dict(do="click", id=1)
+            if settled.consequences(step, window, "") & {"pay", "delete", "send"} or not one.risk(pay, window) or "pay" not in settled.consequences(pay, window, ""):
+                return False
+    for template in (r'cat src/{}/notes.txt', r'cd C:\{}\app', 'echo "{} today"', '$env:{} = "yes"', 'export {}=no', 'write-output "{}"'):
+        for label in ("checkout", "pay", "delete", "send"):
+            if settled.consequences(dict(do="terminal", act="run", text=template.format(label)), None, "") & {"pay", "delete", "send"}:
+                return False
+    return all(action in settled.consequences(dict(do="terminal", act="run", text=line), None, "") for line, action in
+               (("git switch main && git push", "push"), ("git merge fix-checkout", "merge"), ("pay invoice", "pay"), ("rm notes", "delete"), ("send invoice", "send"),
+                ('powershell -Command "pay invoice"', "pay"), ("echo done; send letter", "send")))
+
 def last_buttons_ask_in_every_language():       # before money goes out or something of his is lost. What only opens a form or a list goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -3584,6 +3605,7 @@ def stream_buttons_need_a_yes():
 
 
 TESTS += (stream_buttons_need_a_yes,)
+TESTS += (names_are_not_a_payment,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
