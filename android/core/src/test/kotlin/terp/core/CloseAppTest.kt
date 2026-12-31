@@ -55,12 +55,58 @@ class CloseAppTest {
             """{"do":"key","keys":"recents"}{"do":"look"}""",
             """{"do":"scroll","way":"right"}{"do":"look"}""",
             """{"do":"dismiss","id":12}{"do":"look"}""",
-            """{"do":"done","expect":[{"gone":"Spotify"}],"say":"Closed Spotify."}"""
+            """{"do":"done","expect":[{"gone":"Spotify"}],"say":"Removed Spotify from Recents."}"""
         )
         val result = Pilot(scrollingPhone, scrollingPhone, { brain }, { null }, { true }).run("Close Spotify")
         assertEquals(Status.DONE, result.status)
         assertEquals(listOf("key recents", "scroll right", "dismiss Spotify"), scrollingPhone.did)
         assertTrue(scrollingPhone.rows.none { it.label == "Spotify" })
+    }
+
+    private fun recents() = FakePhone(
+        listOf(
+            Row(1, Kind.ROW, "Spotify", box = Box(180, 400, 900, 1800), code = "task_view"),
+            Row(2, Kind.TEXT, "One alert")
+        ),
+        "One UI Home",
+        "com.sec.android.app.launcher"
+    ).apply { title = "Recents" }
+
+    @Test fun unchangedCardIsNotDismissedTwice() = runBlocking {
+        val phone = recents().apply { onDismiss = {} }
+        val brain = ScriptedBrain(
+            """{"do":"dismiss","id":1}{"do":"look"}""",
+            """{"do":"dismiss","id":1}{"do":"look"}""",
+            """{"do":"fail","say":"The card is still in Recents."}"""
+        )
+        val events = mutableListOf<Event>()
+        val result = Pilot(phone, phone, { brain }, { null }, { false }, { events += it }).run("Close Spotify")
+
+        assertEquals(listOf("dismiss Spotify"), phone.did)
+        assertEquals(1, events.count { it is Event.Repair })
+        assertEquals(Status.FAIL, result.status)
+    }
+
+    @Test fun unrelatedChangeDoesNotProveDismissal() = runBlocking {
+        val phone = recents().apply { onDismiss = { replace(Row(2, Kind.TEXT, "Two alerts")) } }
+        val brain = ScriptedBrain(
+            """{"do":"dismiss","id":1}{"do":"look"}""",
+            """{"do":"done","expect":[{"changed":2}],"say":"Removed Spotify from Recents."}""",
+            """{"do":"fail","say":"The card is still in Recents."}"""
+        )
+        val events = mutableListOf<Event>()
+        val result = Pilot(phone, phone, { brain }, { null }, { false }, { events += it }).run("Close Spotify")
+
+        assertEquals(listOf("dismiss Spotify"), phone.did)
+        assertTrue(phone.rows.any { it.label == "Spotify" })
+        assertEquals(1, events.count { it is Event.Repair })
+        assertEquals(Status.FAIL, result.status)
+    }
+
+    @Test fun plannerDistinguishesRecentsRemovalFromStoppingAProcess() {
+        assertFalse("app info" in Prompts.planner.lowercase())
+        assertTrue("Never substitute Force stop" in Prompts.planner)
+        assertTrue("Removing a card does not prove the app stopped running" in Prompts.planner)
     }
 
     @Test fun dismissBoundariesAndRefusals() {

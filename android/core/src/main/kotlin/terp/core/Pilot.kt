@@ -1030,7 +1030,8 @@ class Pilot(
                 before = page
                 // A tab only shows another page.
                 if (step.act != "scroll" && (step.act != "key" || atCursor) && !(step.act == "click" && row?.kind == Kind.TAB)) touched = true
-                if (step.act in presses || gesture || atCursor && step.act == "key") lastPress = step to page
+                if (step.act in presses || step.act == "dismiss" || gesture || atCursor && step.act == "key")
+                    lastPress = step to page
                 val first = landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
                 val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
