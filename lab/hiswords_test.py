@@ -69,6 +69,8 @@ def sift(text, over, certain=True, above=None, theirs=""):
 check("nobody stands above the PC: not one word is his", sift("Delete the file.", [-2.0] * 90) == ("", []))
 check("he does, and it is certain: his words go, and the PC's track is not even read", sift("Delete the file.", [9.0] * 90) == ("Delete the file.", []))
 check("a breath behind the phrase is no request", hiswords.sift(Fake(certain=True), [9.0] * 60, "You", 10, 13, None, 34) == "")
+check("nor is a lone small word", hiswords.sift(Fake(certain=True), [9.0] * 60, "I", 10, 13, None, 34) == "")
+check("a no behind the phrase stays a no", hiswords.sift(Fake(certain=True), [9.0] * 60, "No.", 10, 13, None, 34) == "No.")
 check("in doubt a question is done", sift("How loud is the music?", [9.0] * 90, False)[0] == "How loud is the music?")
 for text in ("Delete the file.", "Send it to Ada.", "Buy two of them.", "Yes, do it.", "Yes.", "Hey Hermes, look at the tests."):
     check(f"in doubt he is asked again: {text}", sift(text, [9.0] * 90, False)[0] is None, sift(text, [9.0] * 90, False))

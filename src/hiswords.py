@@ -328,7 +328,7 @@ def sift(his, over, text, began, ended, model, phrase=0):
     """The words of that phrase that are his. over: how far each of its frames stands above the PC's sound. "": none of them. None: that is in doubt, and too much to be done on a doubt.
     phrase: so many frames the start phrase takes at most, which stood before these words. model: gives this PC's own. What the PC plays is never sent to a speech service."""
     loud = np.flatnonzero(runs(over))
-    if not len(loud) or phrase and ears.NOTHING.fullmatch(text):       # "You", "Thank you": what the model writes for a breath behind the phrase
+    if not len(loud) or phrase and (ears.NOTHING.fullmatch(text) or words.verdict(text) is None and set(words.clean(text)) <= words.SMALL):      # "You", "I": what the model writes for a breath behind the phrase
         return ""
     if loud[-1] - loud[0] > phrase and fits(text, over) and (his.certain or his.guard.above(began, ended)):       # or what plays is far below him: then its way here is hard to work out, and need not be known
         return text
