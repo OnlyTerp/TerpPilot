@@ -376,8 +376,14 @@ LABEL = re.compile(rf'(?:(?P<kind>{KIND}) (?:named |called |titled )?["\u201c]?(
 def document(text):
     """A named destination, including a tab or a sheet without an extension."""
     import files_kept
+    targets, indirect, end = [], [], 0
     for at in EDIT_AT.finditer(text):
+        if at.start() < end:
+            continue
         tail = text[at.end():].lstrip('"\u201c')
+        # A file opened or read as the source is not the destination of
+        # "put the first line of a.txt into b.txt".
+        group = indirect if at[0].startswith(('open ', 'of ')) else targets
         # Do not turn "change X in a.txt" into a file named "X in a.txt".
         # A preposition *inside* the addressed name ("Back to School.txt")
         # must survive, even if another editor is called "School.txt".
@@ -389,14 +395,22 @@ def document(text):
                 continue
             if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[match.end():]):
                 name = f'{where[1]}/{name}'
-            return 'file', name
-        if m := LABEL.match(tail):
+            group.append(('file', name))
+            end = len(text) - len(tail) + match.end()
+        elif m := LABEL.match(tail):
             name = (m['label'] or m['name'] or m['plain']).strip(' .')
             if not name or name in ('this', 'that', 'a', 'an', 'new', 'a new', 'current', 'active', 'same', 'open', 'first', 'next', 'last'):
                 continue
-            if EDIT_AT.search(name):
+            if EDIT_AT.search(name) or re.search(r'\b(?:and|then) save\b', name):
                 continue
-            return m['kind'] or m['after'] or 'document', name
+            if m['plain'] and re.match(r' (?:app|field|box|section|that)\b', tail[m.end():]):
+                continue
+            if m['kind'] == 'note' and re.match(r'note (?:for|about|with|to)\b', tail):
+                continue
+            if m['after'] in ('document', 'file') and name == 'memo':
+                continue
+            group.append((m['kind'] or m['after'] or 'document', name))
+    return targets or indirect
 
 
 def writing(step):
@@ -421,14 +435,14 @@ def matches_document(want, actual, places):
         not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
 
 
-def editor(host, window, step, target, places):
+def editor(host, window, step, targets, places):
     """Check what would receive the edit, not the name in the planner's last look."""
     import fresh
     import manyeyes
     import native
     import openfile
     import small
-    kind, want = target
+    kind, want = targets[0]
     title = native.title(window.at['window_id']) if isinstance(window, fresh.Fresh) else window.title
     actual = manyeyes.document(title or '').strip(' *\u25cf\u2022')
     office = getattr(host, 'office', None)
@@ -446,7 +460,7 @@ def editor(host, window, step, target, places):
             actual = ''
         else:
             actual = openfile.its_name(box)
-            if '/' in want:
+            if any('/' in name for _, name in targets):
                 try:
                     client = page.client()
                     actual, _ = openfile.tab(client.ElementFromHandle(window.at['window_id']), box['el'], client, title)
@@ -456,7 +470,7 @@ def editor(host, window, step, target, places):
         filed = office.filed(window)
         if filed and filed[0]:
             actual = filed[0]
-    if not matches_document(want, actual, places):
+    if not any(matches_document(name, actual, places) for _, name in targets):
         here = f'I have {words.shown(actual)} in front. ' if actual else ''
         raise small.Which(f'{here}Which {kind} should I edit? Please bring {words.shown(want)} to the front.')
 
@@ -490,9 +504,9 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
         if as_ := re.search(r'\b(?:save|export)\b[^,;]*?\bas ', text):
             text = text[as_.end():]
         folder = chosen[0].parent
-    if how == 'write' and (target := document(text)) and target[0] not in ('sheet', 'worksheet', 'tab'):
-        if any(not matches_document(target[1], p, places) for p in chosen):
-            raise Unmatched(f'Find the document he named: {words.shown(target[1])}.')
+    if how == 'write' and (targets := [name for kind, name in document(text) if kind not in ('sheet', 'worksheet', 'tab')]):
+        if any(not any(matches_document(name, p, places) for name in targets) for p in chosen):
+            raise Unmatched(f'Find the document he named: {words.shown(targets[0])}.')
     found = system.whole() if hasattr(system, 'whole') else getattr(system, 'found', ())
     first = list(map(Path, came_from(host, chosen))) if getattr(job, 'file_trail', None) else chosen
     original = {old: p for p, old in zip(chosen, first) if p != old}

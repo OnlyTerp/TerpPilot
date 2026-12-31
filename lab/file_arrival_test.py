@@ -522,6 +522,7 @@ class Arrival(unittest.TestCase):
             for goal in ('Add a line to my minutes: Paul to bring the sign.', 'Put Paul into minutes.txt',
                          'In the minutes document write Paul', 'In notes 2.txt, type Paul',
                          'Add Paul to the note called Minutes', 'Write Paul in the Minutes tab',
+                         'Add Paul to the file called Memo', 'In Memo.txt write Paul',
                          'In Documents/notes.txt type Paul'):
                 w = kind(I.box('Text', focused=True, value='Ines'), app=app, title='*notes.txt - Editor')
                 r = I.Rig(w, [I.into(1, 'Paul')], goal)
@@ -535,6 +536,23 @@ class Arrival(unittest.TestCase):
             with self.subTest(goal=goal):
                 I.Rig(w, [I.into(1, 'Paul')], goal)
                 self.assertEqual(w.rows[1]['value'], 'Paul')
+
+    def test_an_app_or_a_purpose_does_not_name_a_document(self):
+        for goal in ('Paste Paul into my notes app', 'Paste Paul into the note for tomorrow',
+                     'Type Paul in my memo document', 'Type Paul in the memo file'):
+            w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='Plan.txt - Notepad')
+            with self.subTest(goal=goal):
+                I.Rig(w, [I.into(1, 'Paul')], goal)
+                self.assertEqual(w.rows[1]['value'], 'Paul')
+
+    def test_saving_the_sheet_is_not_its_name(self):
+        w = I.Native(app='excel.exe', title='Accounts.xlsx - Excel')
+        writes = []
+        office = Fake(DO={'cells'}, serve=lambda step, w: writes.append(step['set']) or 'Written')
+        r = I.Rig(w, [], 'hello', parts={'office': office})
+        r.L.order = r.L.spoken = 'Set the fee of the Gull to 95 and save the sheet'
+        r.L.serve(dict(do='cells', row=dict(Boat='Gull'), set=dict(Fee=95)), w)
+        self.assertEqual(writes, [dict(Fee=95)])
 
     def test_a_tab_name_in_the_step_is_not_the_active_sheet(self):
         for active, on in [('Ledger', 'Budget'), ('Budget', 'Ledger'), ('Budget', 'Budget')]:
@@ -554,6 +572,15 @@ class Arrival(unittest.TestCase):
                     with self.assertRaises(small.Which):
                         r.L.serve(step, w)
                     self.assertFalse(writes)
+
+    def test_a_document_we_read_is_not_the_one_we_write(self):
+        for goal in ('Put the first line of a.txt into b.txt', 'Open a.txt and write its text into b.txt',
+                     'Add the numbers of a.txt to b.txt', 'Write hi in c.txt and bye in b.txt'):
+            for name in ('a.txt', 'b.txt'):
+                w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+                with self.subTest(goal=goal, name=name):
+                    I.Rig(w, [I.into(1, 'Paul')], goal)
+                    self.assertEqual(w.rows[1]['value'], 'Paul' if name == 'b.txt' else '')
 
     def test_the_full_name_is_checked_even_with_to_in_the_title(self):
         for name in ('Back to School.txt', 'School.txt'):
