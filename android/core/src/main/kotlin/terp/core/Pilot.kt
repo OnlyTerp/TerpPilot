@@ -116,7 +116,7 @@ class Pilot(
         if (Vaults.credentials(s.url)) throw Blocked(Line(Line.Key.NO_SIGN_IN_PAGE))
     }
 
-    private suspend fun look(metadataOnly: Boolean = false): Window = runInterruptible {
+    private suspend fun readWindow(metadataOnly: Boolean): Window = runInterruptible {
         if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
         val s = phone.current() ?: return@runInterruptible Window(null, null)
         checkPrivacy(s)
@@ -184,6 +184,21 @@ class Pilot(
         /** The question behind the yes that was given last, until the next step. */
         var agreed: Question? = null
         private val epoch = stops.get()
+
+        private fun sameCanvas(page: Seen?, now: Seen?) =
+            page != null && now != null && page.samePage(now) &&
+                page.width == now.width && page.height == now.height &&
+                !now.partial && now.hidden == 0 && now.rows.none { it.secret }
+
+        private suspend fun look(metadataOnly: Boolean = false): Window {
+            val window = readWindow(metadataOnly)
+            // Even a read-only turn can observe a departure before the planner returns.
+            if (drewCanvas && !sameCanvas(before, window.seen)) {
+                drewCanvas = false
+                throw Unsure(changedLine)
+            }
+            return window
+        }
 
         fun finish(status: Status, say: String, aloud: String = say, english: String = say): Outcome {
             if (status == Status.STOPPED) stops.incrementAndGet()
@@ -813,6 +828,8 @@ class Pilot(
 
         suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
+            // A changed picture proves only the last draw, even if the next action fails.
+            drewCanvas = false
             if (usedModel || step.act != "app") validate(step)
             if (!restoring) {
                 held = step.told(shown?.row(step.id)?.label)
@@ -892,7 +909,10 @@ class Pilot(
             if (gesture || screenshot) {
                 val still = w.screen?.picture(keep = screenshot) ?: throw Blocked(Line(Line.Key.CANNOT_TAKE_PICTURE))
                 if (screenshot) captured = still
-                if (step.act == "draw") preGesturePic = still
+                if (step.act == "draw") {
+                    if (still.isEmpty()) throw Blocked(Line(Line.Key.CANNOT_TAKE_PICTURE))
+                    preGesturePic = still.copyOf()
+                }
                 if (gesture && !still.contentEquals(picture)) throw Blocked(changedLine)
                 w = look()
                 if (page != w.seen) throw Blocked(changedLine)
@@ -1030,7 +1050,6 @@ class Pilot(
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
             if (step.act == "wait" || step.act == "mark") return
-            if (step.act in setOf("open", "go", "settings", "navigate", "dial", "message", "event")) drewCanvas = false
             picture = null
             if (step.act == "draw" && screenAction && page != null) {
                 before = page
@@ -1038,8 +1057,13 @@ class Pilot(
                 typed = null
                 ids = emptySet()
                 delay(150)
-                val afterPic = s?.picture()
-                if (afterPic != null && preGesturePic != null && afterPic.contentEquals(preGesturePic)) {
+                val current = look()
+                if (!sameCanvas(page, current.seen)) throw Unsure(changedLine)
+                val afterPic = current.screen?.picture()
+                if (afterPic == null || afterPic.isEmpty() || preGesturePic == null)
+                    throw Trouble(Line(Line.Key.CANNOT_TAKE_PICTURE))
+                if (look().seen != current.seen) throw Unsure(changedLine)
+                if (afterPic.contentEquals(preGesturePic)) {
                     throw Trouble("Nothing visibly changed on the canvas. Switch to drawing or pen mode first, then look and see again.")
                 }
                 drewCanvas = true
@@ -1074,7 +1098,6 @@ class Pilot(
                 }
                 if (usedModel && !restoring && after != null && (!page.samePage(after) || write && after.row(row!!.id) == null)) {
                     // A fresh look is needed for any new controls on this page.
-                    if (!page.samePage(after)) drewCanvas = false
                     ids = emptySet()
                 } else if (!usedModel || restoring) shown = after
                 else if (write && after != null) {
@@ -1389,6 +1412,8 @@ class Pilot(
         }
 
         suspend fun proof(step: Step): Boolean {
+            // A failed draw cannot be rescued by a coincidental change in control text.
+            if (undone == "draw") return false
             val old = before ?: return false
             val raw = step.raw["expect"] as? JsonArray ?: return false
             val checks = step.steps("expect")
@@ -1573,8 +1598,7 @@ class Pilot(
                 val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
                 val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
                 if (x !in 0..1000 || y !in 0..1000) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
-                (x * page.width / 1000.0).roundToInt().coerceAtMost(page.width - 1) to
-                    (y * page.height / 1000.0).roundToInt().coerceAtMost(page.height - 1)
+                Gate.gesturePixel(x, page.width) to Gate.gesturePixel(y, page.height)
             }
         }
     }
@@ -1585,7 +1609,7 @@ class Pilot(
             val n = if (step.act == "point") step.int(field)
                 else (pair?.takeIf { it.size == 2 }?.get(index) as? JsonPrimitive)?.content?.toIntOrNull()
             if (n == null || n !in 0..1000 || size < 1) throw Trouble(Line(Line.Key.SPOT_NOT_FOUND))
-            return (n * size / 1000.0).roundToInt().coerceAtMost(size - 1)
+            return Gate.gesturePixel(n, size)
         }
         return pixel(0, "x", page.width) to pixel(1, "y", page.height)
     }

@@ -10,8 +10,10 @@ class CanvasDrawTest {
         override val room = 24_000
         val prompts = mutableListOf<String>()
         private var index = 0
+        var beforeReply: (Int) -> Unit = {}
         override suspend fun ask(text: String, picture: ByteArray?, onText: (String) -> Unit): String {
             prompts += text
+            beforeReply(index)
             val reply = replies.getOrElse(index++) { """{"do":"fail","say":"no more replies"}""" }
             onText(reply)
             return reply
@@ -74,6 +76,7 @@ class CanvasDrawTest {
         assertEquals(1, holds.size)
         assertEquals(Event.Hold.Action.SWIPE, holds[0].action)
         assertEquals(true, holds[0].asked?.yes)
+        assertEquals(Box(216, 768, 649, 1345), holds[0].at)
         assertNotNull(drawn)
         assertEquals(2, drawn!!.size)
         assertEquals(216 to 768, drawn!![0][0])
@@ -135,6 +138,146 @@ class CanvasDrawTest {
 
         val hitsSecret = Step("do" to "draw", "strokes" to listOf(listOf(listOf(200, 230), listOf(500, 230))), "on" to "canvas")
         assertEquals(pass, Gate.at(hitsSecret, phone, 1080, 1920))
+    }
+
+    private fun path(vararg strokes: List<List<Int>>) =
+        Step("do" to "draw", "strokes" to strokes.toList(), "on" to "canvas")
+
+    private fun line(x0: Int, y0: Int, x1: Int, y1: Int) =
+        listOf(listOf(x0, y0), listOf(x1, y1))
+
+    @Test fun `sparse strokes cross controls between vertices and secrets take priority`() {
+        val send = Row(1, Kind.BUTTON, "Send", box = Box(400, 400, 500, 500))
+        val pass = Row(2, Kind.FIELD, "Password", secret = true, box = Box(600, 400, 700, 500))
+        val delete = Row(3, Kind.BUTTON, "Delete", box = Box(425, 100, 475, 150))
+        val phone = FakePhone(listOf(send, pass, delete))
+        val diagonal = line(150, 150, 850, 850)
+        val sweep = line(900, 450, 100, 450)
+        val vertical = line(450, 600, 450, 0)
+        assertEquals(send, Gate.at(path(diagonal), phone, 1000, 1000))
+        assertEquals(pass, Gate.at(path(sweep), phone, 1000, 1000))
+        assertEquals(delete, Gate.at(path(vertical), phone, 1000, 1000))
+        assertEquals(pass, Gate.at(path(diagonal, vertical, sweep), phone, 1000, 1000))
+    }
+
+    @Test fun `contacts near misses and pen lifts respect half open bounds`() {
+        val pay = Row(1, Kind.BUTTON, "Pay", box = Box(400, 400, 500, 500))
+        val phone = FakePhone(listOf(pay, Row(2, Kind.BUTTON, "Empty", box = Box.NONE)))
+        fun hit(vararg strokes: List<List<Int>>) = Gate.at(path(*strokes), phone, 1000, 1000)
+        assertEquals(pay, hit(line(300, 500, 500, 300))) // touches (400,400)
+        assertEquals(pay, hit(line(500, 300, 300, 500)))
+        assertNull(hit(line(300, 499, 499, 300))) // x + y = 799
+        assertNull(hit(line(400, 600, 600, 400))) // touches only (500,500)
+        assertEquals(pay, hit(line(400, 200, 400, 700)))
+        assertNull(hit(line(500, 200, 500, 700)))
+        assertNull(hit(line(200, 500, 700, 500)))
+        assertNull(hit(line(100, 450, 300, 450), line(600, 450, 800, 450)))
+        assertEquals(pay, hit(listOf(listOf(400, 400))))
+        assertEquals(pay, hit(line(499, 499, 499, 499)))
+        assertNull(hit(line(500, 499, 500, 499)))
+        assertNull(hit(line(0, 0, 0, 0)))
+    }
+
+    private val seeCanvas = """{"do":"see"}"""
+    private val drawLine = """{"do":"draw","strokes":[[[250,500],[750,500]]],"on":"canvas"}"""
+    private val lookAgain = """{"do":"look"}"""
+    private val doneDrawing = """{"do":"done","expect":[{"changed":0}],"say":"Drawn."}"""
+    private val unverified = """{"do":"fail","say":"Could not verify."}"""
+
+    @Test fun `large display coordinates agree for mapping and dispatch`() = runBlocking {
+        val middle = 1 shl 30
+        val send = Row(1, Kind.BUTTON, "Send", box = Box(middle, middle, middle + 1, middle + 1))
+        val step = path(listOf(listOf(1000, 1000), listOf(500, 500), listOf(0, 0)))
+        assertEquals(send, Gate.at(step, FakePhone(listOf(send)), Int.MAX_VALUE, Int.MAX_VALUE))
+        val wide = send.copy(box = send.box.copy(left = Int.MIN_VALUE))
+        val diagonal = path(line(1000, 1000, 0, 0))
+        assertEquals(wide, Gate.at(diagonal, FakePhone(listOf(wide)), Int.MAX_VALUE, Int.MAX_VALUE))
+
+        val phone = notesPhone(false)
+        phone.width = Int.MAX_VALUE
+        phone.height = Int.MAX_VALUE
+        var drawn = emptyList<Pair<Int, Int>>()
+        phone.onDraw = {
+            drawn = it.single()
+            photo = byteArrayOf(4)
+        }
+        val brain = ScriptedBrain(listOf(seeCanvas, "$step\n$doneDrawing"))
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw a line")
+        assertEquals(Status.DONE, out.status)
+        val last = Int.MAX_VALUE - 1
+        assertEquals(listOf(last to last, middle to middle, 0 to 0), drawn)
+    }
+
+    @Test fun `missing or empty picture requires repair even if a row changed`() = runBlocking {
+        for (missing in listOf(null, byteArrayOf())) {
+            val phone = notesPhone(false).apply {
+                onDraw = {
+                    photo = missing
+                    replace(rows.first().copy(value = "Updated title"))
+                }
+            }
+            val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$doneDrawing", doneDrawing, unverified))
+            val events = mutableListOf<Event>()
+            val out = Pilot(phone, phone, { brain }, { brain }, { true }, emit = { events += it }).run("draw a line")
+            assertEquals(Status.FAIL, out.status)
+            assertEquals(1, phone.did.count { it == "draw 1" })
+            assertTrue(brain.prompts.any { Line(Line.Key.CANNOT_TAKE_PICTURE).toString() in it })
+            assertEquals(2, events.count { it is Event.Repair })
+        }
+    }
+
+    @Test fun `after picture comes from the current screen for the same page`() = runBlocking {
+        val active = notesPhone(false).apply { photo = byteArrayOf(4) }
+        val phone = notesPhone(false).apply { onDraw = { front = active } }
+        val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$doneDrawing"))
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw a line")
+        assertEquals(Status.DONE, out.status)
+        assertEquals(2, phone.pictures)
+        assertEquals(1, active.pictures)
+    }
+
+    @Test fun `switch before capture leaves the new app untouched`() = runBlocking {
+        val other = FakePhone(app = "Calendar", pack = "example.calendar")
+        val phone = notesPhone(false).apply { onDraw = { front = other } }
+        val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$doneDrawing"))
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw a line")
+        assertEquals(Status.UNPROVEN, out.status)
+        assertEquals(2, phone.pictures)
+        assertEquals(0, other.pictures)
+    }
+
+    @Test fun `read only turn observing another app retires draw proof before a return`() = runBlocking {
+        val phone = notesPhone(false)
+        val other = FakePhone(app = "Calendar", pack = "example.calendar")
+        val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$lookAgain", lookAgain, doneDrawing))
+        brain.beforeReply = { index ->
+            if (index == 2) phone.front = other
+            if (index == 3) phone.front = phone
+        }
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw a line")
+        assertEquals(Status.UNPROVEN, out.status)
+        assertEquals(3, brain.prompts.size)
+        assertTrue(other.reads > 0)
+        assertEquals(0, other.pictures)
+    }
+
+    @Test fun `same page click cannot reuse a previous drawing`() = runBlocking {
+        val phone = notesPhone(false, withPen = true)
+        val click = """{"do":"click","id":3}"""
+        val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$lookAgain", "$click\n$doneDrawing", unverified))
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw a line")
+        assertTrue("draw 1" in phone.did && "press Pen" in phone.did)
+        assertEquals(Status.FAIL, out.status)
+    }
+
+    @Test fun `unchanged second draw cannot reuse the changed first picture`() = runBlocking {
+        val phone = notesPhone(false).apply { onDraw = { photo = byteArrayOf(5) } }
+        val brain = ScriptedBrain(listOf(seeCanvas, "$drawLine\n$seeCanvas", "$drawLine\n$lookAgain",
+            doneDrawing, unverified))
+        val out = Pilot(phone, phone, { brain }, { brain }, { true }).run("draw two lines")
+        assertEquals(2, phone.did.count { it == "draw 1" })
+        assertTrue(brain.prompts.any { "Nothing visibly changed on the canvas" in it })
+        assertEquals(Status.FAIL, out.status)
     }
 
     @Test fun `ruled out blocks draw when user forbids touching`() {

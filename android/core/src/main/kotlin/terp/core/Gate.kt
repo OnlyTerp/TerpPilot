@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 /** Decisions are made here. Screen text can add a reason to ask, never give permission. */
 object Gate {
@@ -888,35 +888,72 @@ object Gate {
         return null
     }
 
-    /** Map a point, the start of a swipe, or any point of a draw gesture using the actual display. Ignore any id proposed by the brain. */
+    /** The same nearest pixel for the approval and the gesture sent to the phone. */
+    internal fun gesturePixel(n: Int, size: Int) =
+        ((n.toLong() * size + 500) / 1000).toInt().coerceAtMost(size - 1)
+
+    /** Intersect the segment with the two half-open slabs used by Box.has. */
+    private fun Box.crosses(from: Pair<Int, Int>, to: Pair<Int, Int>): Boolean {
+        val (x0, y0) = from
+        val (x1, y1) = to
+        if (left >= right || top >= bottom ||
+            maxOf(x0, x1) < left || minOf(x0, x1) >= right ||
+            maxOf(y0, y1) < top || minOf(y0, y1) >= bottom) return false
+        // Each slab overlaps the segment. A constant axis covers the whole segment.
+        if (x0 == x1 || y0 == y1) return true
+
+        // Compare entry on one axis to exit on the other without dividing. Pixels are
+        // nonnegative, so each delta is at most Int.MAX_VALUE in magnitude and even
+        // a full Int-range distance to an offscreen edge times that delta fits in Long.
+        fun overlaps(enter: Long, exit: Long, inDelta: Long, outDelta: Long): Boolean {
+            val a = enter * abs(outDelta)
+            val b = exit * abs(inDelta)
+            // A single instant counts only if both edges are inclusive (left or top).
+            return a < b || a == b && inDelta > 0 && outDelta < 0
+        }
+        val dx = x1.toLong() - x0
+        val dy = y1.toLong() - y0
+        val enterX = if (dx > 0) left.toLong() - x0 else x0.toLong() - right
+        val exitX = if (dx > 0) right.toLong() - x0 else x0.toLong() - left
+        val enterY = if (dy > 0) top.toLong() - y0 else y0.toLong() - bottom
+        val exitY = if (dy > 0) bottom.toLong() - y0 else y0.toLong() - top
+        return overlaps(enterX, exitY, dx, dy) && overlaps(enterY, exitX, dy, dx)
+    }
+
+    /** Map a point, swipe start or continuous draw path. Ignore any id proposed by the brain. */
     fun at(step: Step, s: Screen, width: Int, height: Int): Row? {
         if (width < 1 || height < 1) return null
         if (step.act == "draw") {
             val strokes = step.raw["strokes"] as? JsonArray ?: return null
-            val hits = mutableListOf<Row>()
+            val candidates = s.rows.filter { it.secret || it.kind.pressable }
+            var hit: Row? = null
             for (stroke in strokes) {
                 val points = stroke as? JsonArray ?: return null
+                var previous: Pair<Int, Int>? = null
                 for (pt in points) {
                     val pair = pt as? JsonArray ?: return null
                     if (pair.size != 2) return null
                     val x = (pair[0] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
                     val y = (pair[1] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
                     if (x !in 0..1000 || y !in 0..1000) return null
-                    val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
-                    val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
-                    for (row in s.rows) if (row.box.has(px, py)) hits.add(row)
+                    val point = gesturePixel(x, width) to gesturePixel(y, height)
+                    for (row in candidates) {
+                        if (!row.box.crosses(previous ?: point, point)) continue
+                        val best = hit
+                        if (best == null || !best.secret && (row.secret || row.box.area < best.box.area)) hit = row
+                    }
+                    previous = point
                 }
             }
-            hits.firstOrNull { it.secret }?.let { return it }
-            return hits.filter { it.kind.pressable }.minByOrNull { it.box.area }
+            return hit
         }
         val from = step.raw["from"] as? JsonArray
         fun fromAt(i: Int) = (from?.getOrNull(i) as? JsonPrimitive)?.content?.toIntOrNull()
         val x = if (step.act == "swipe") fromAt(0) else step.int("x")
         val y = if (step.act == "swipe") fromAt(1) else step.int("y")
         if (x == null || y == null || x !in 0..1000 || y !in 0..1000) return null
-        val px = (x * width / 1000.0).roundToInt().coerceAtMost(width - 1)
-        val py = (y * height / 1000.0).roundToInt().coerceAtMost(height - 1)
+        val px = gesturePixel(x, width)
+        val py = gesturePixel(y, height)
         val hits = s.rows.filter { it.box.has(px, py) }
         return hits.filter { it.kind.pressable }.ifEmpty { hits }.minByOrNull { it.box.area }
     }
