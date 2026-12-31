@@ -120,11 +120,16 @@ def git(args, folder):
 
 
 # ---- files ------------------------------------------------------------------------------------
+PLAIN = {".gitignore", ".gitattributes", ".editorconfig", ".prettierrc", ".eslintrc.json", ".python-version", ".nvmrc"}         # these begin with a point and hold no secrets
+
+
 def inside(folder, name):
     """A file or folder of the open one: no link, nothing hidden and nothing private. Also one with a space in its name."""
     name = name.replace("\\", "/")
     if name in (".", "./"):
         return folder
+    if name.removeprefix("./") in PLAIN:
+        return folder / name.removeprefix("./")
     if not re.fullmatch(r"(?:\./)?[\w][\w. +/-]*/?", name) or PRIVATE.search(name):
         return None
     path = folder
@@ -342,9 +347,15 @@ def searching(command, words, folder, before=None):
     return rows
 
 
+COUNTS = {x: what for what, some in dict(lines="-line -lines -l", words="-word -words -w", characters="-character -characters -c -m").items() for x in some.split()}
+
 # ---- a whole line -----------------------------------------------------------------------------
 LIST, READ, FIND = {"ls", "dir", "gci", "get-childitem", "tree"}, {"cat", "type", "gc", "get-content", "head", "tail"}, {"select-string", "sls", "findstr"}
 SORTS = dict(length=lambda p: p.lstat().st_size, lastwritetime=lambda p: p.lstat().st_mtime, name=lambda p: p.name.casefold())
+
+
+# "ForEach-Object { $_.Line }" only names a part of each row. No other braces are read
+EACH = re.compile(r"\|\s*(?:foreach-object|foreach|%)\s+(?:\{\s*\$(?:_|psitem)\.(line|name|fullname)(?:\.trim\(\))?\s*\}|-membername\s+(line|name|fullname))\s*(?=\||;|\n|$)", re.I)
 
 
 def words_of(line):
@@ -412,8 +423,18 @@ def stage(words, before, folder):
             out.long = before.long or bool({"length", "lastwritetime"} & {str(x).casefold() for x in found[0]})
             return out
         return lambda: rows()[skip:][:first or None][-last if last else None:]
-    if command in ("measure-object", "measure", "wc") and all(x.casefold() in ("-line", "-l", "-lines") for x in rest):
-        return lambda: [f"{len(rows())} in all"]
+    if command == "each-one":
+        return rows if rest == ["line"] else before if isinstance(before, Files) else None
+    if command in READ and isinstance(before, Files):
+        if found := options(rest, ("totalcount", "head", "first", "tail", "last"), ("raw",)):
+            return None if found[0] or found[1] else lambda: [y for p in before if p.is_file() and not PRIVATE.search(p.name) for y in lines_of(p)]
+        return None
+    if command in ("measure-object", "measure", "wc"):
+        what = {COUNTS.get(x.casefold()) for x in rest} or {"in all"}
+        if None in what:
+            return None
+        count = {"in all": len, "lines": len, "words": lambda out: sum(len(x.split()) for x in out), "characters": lambda out: sum(map(len, out))}
+        return lambda: [", ".join(f"{count[x](rows())} {x}" for x in sorted(what))]
     if command in ("sort-object", "sort") and (found := options([x for x in rest], ("property",), ("descending", "unique"))) and "unique" not in found[1]:
         by = (found[0] or [found[1].get("property", "name")])[0].casefold()
         if isinstance(before, Files) and by in SORTS:
@@ -426,7 +447,7 @@ def stage(words, before, folder):
     return None
 
 
-BRACKETS = re.compile(r"\((.+)\)\.(count|length|path|source|name)", re.I)
+BRACKETS = re.compile(r"\((.+)\)\.(count|length|path|source|name|lines|words|characters)", re.I)
 
 
 def plan(line, folder):
@@ -439,8 +460,10 @@ def plan(line, folder):
         if not inner or len(inner) != 1:
             return None
         show, what = inner[0][1], m[2].casefold()
+        if re.search(r"(?i)\| *(?:measure-object|measure)\b[^|]*$", m[1]):
+            return inner
         return [(line, (lambda: [str(len(show()))]) if what in ("count", "length") else show)] if what in ("count", "length") or re.match(r"(?i)(?:get-command|gcm|get-location) ?", m[1]) else None
-    commands, out = words_of(line), []
+    commands, out = words_of(EACH.sub(lambda m: f"| each-one {(m[1] or m[2]).casefold()} ", line)), []
     if not commands or len(commands) > 5:
         return None
     try:
@@ -454,6 +477,17 @@ def plan(line, folder):
     except (OSError, ValueError):
         return None
     return out
+
+
+# It wants to know something, and only the way it is written keeps it from being looked up
+WISH = re.compile(r"(?i)^\s*(?:if\s*\(|\(|\$\w+\s*=\s*)?\s*(?:get-|select-|test-path|measure-|where-object|git\s+(?:status|log|diff|show|branch|remote|stash\s+list|blame|ls-|rev-|config\s+--get|describe|reflog|tag\s+-l)|cat\b|type\b|dir\b|ls\b|findstr|tree\b|head\b|tail\b|grep\b|rg\b)")
+DEEDS_TOO = re.compile(r"(?i)[>]|(?:^|[\s;|{(&])(?:remove|set|new|add|clear|move|copy|rename|out|export|invoke|start|stop|restart|install|uninstall|update|enable|disable|register|write|tee|send|connect|enter|import)-|\b(?:rm|del|rd|rmdir|mv|move|cp|copy|ren|erase|iex|iwr|irm|curl|wget|npm|pnpm|yarn|pip|push|pull|fetch|clone|commit|merge|rebase|reset|checkout|switch|restore|clean|pop|drop|apply)\b")
+PLAINER = ("That line needs his yes, because it is more than plain reading commands. If it only looks: write it as plain ones, with no { }, if or variables, one line each, and it is worked out at once without asking him: git status, log, diff, show, branch, "
+           "remote -v, blame, ls-files; Get-Content (-TotalCount, -Tail), Get-ChildItem (-Recurse, -Filter, -Name), Select-String -Path x -Pattern y, Test-Path, Get-Command; behind them | Select-Object -First n, | Sort-Object LastWriteTime, | Measure-Object -Line")
+
+
+def could_be_plain(line):
+    return bool(WISH.search(line)) and not DEEDS_TOO.search(line) and len(line) < 500
 
 
 def say(got):
