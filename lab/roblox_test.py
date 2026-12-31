@@ -1093,6 +1093,7 @@ class World(Ground):
                 return dict(final=json.dumps(self.same if "plan" in data else self.look))
             ids = {r["name"]: r["id"] for r in reversed(data["place"])} | {b["name"]: b["id"] for r in data["place"] for b in r.get("buttons", ()) if b.get("selected")}
             ids |= {r["name"]: r["id"] for r in data["place"] if r["kind"] == "way" and r.get("picked")}
+            ids |= {f"{r['count']} {r['name']}": r["id"] for r in data["place"] if r.get("count")}
 
             def known(v):
                 return {k: known(x) for k, x in v.items()} if isinstance(v, dict) else ids.get(v, v) if isinstance(v, str) else v
@@ -1310,6 +1311,122 @@ class World(Ground):
             self.assertIn(said, answer)
             self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
             self.untouched(before)
+
+    ONE = "for _,o in grove:GetChildren() do select({o}) break end"
+
+    def swapped(self, words, thing="OldTree", **options):
+        before = self.open(**options)
+        answer = self.order(words, [["order", words]], (thing, "ReplacedBy", "NewTree", [words]))
+        after = self.run.state()
+        gone = sum(k not in after and p["path"].endswith(".OldTree") for k, p in before.items())
+        return before, answer, gone, "\n".join(item for what, item in self.cards if what.startswith("Change"))
+
+    def test_this_one_is_not_all_twelve(self):
+        for words, pre, want in (("Swap this OldTree for the NewTree", self.ONE, 1), ("Replace the selected old tree with the new tree", self.ONE, 1),
+                                 ("Swap every OldTree for the NewTree", self.ONE, 12), ("Swap the OldTree for the NewTree", self.ONE, 0), ("Swap this OldTree for the NewTree", "", 0)):
+            with self.subTest(words=words, selected=bool(pre)):
+                self.cards = []
+                before, answer, gone, card = self.swapped(words, pre=pre)
+                self.assertEqual(gone, want)
+                if want:
+                    self.assertIn(f"Put {want} cop", card)
+                    self.assertEqual("every" in card, want == 12)
+                    self.undone(before)
+                else:
+                    self.assertEqual(answer.end()[0], "ask")
+                    self.untouched(before)
+
+    def test_every_is_said_only_of_every_one(self):
+        many = "for i=0,399 do local m=model(grove,'OldTree',-120+(i%20)*4,-120+(i//20)*4,5); m:PivotTo(m.WorldPivot+v(0,-1,0)) end"
+        before, answer, gone, card = self.swapped("Swap every OldTree for the NewTree", pre=many)
+        self.assertEqual((gone, card, answer.end()[0]), (0, "", "ask"))
+        self.assertIn("412", answer)
+        self.untouched(before)
+        before, answer, gone, card = self.swapped("Swap every OldTree for the NewTree", "12 OldTree", pre="for i=1,5 do part(grove,'OldTree',-100,1,-100+i*12,3,6,3) end")
+        self.assertNotIn("every", card)
+        self.assertIn("5 more called OldTree stay", card)
+        before, answer, gone, card = self.swapped("Swap every OldTree for the NewTree", "5 OldTree", pre="for i=1,5 do part(grove,'OldTree',-100,1,-100+i*12,3,6,3) end")
+        self.assertIn("single part", answer)
+        self.untouched(before)
+
+    def test_the_card_names_all_that_is_deleted(self):
+        junk = "part(ws,'ZBossArenaTemplate',70,-60,5,20,20,20).Anchored=false;part(ws,'SavedVault',9,-60,30,4,4,4).Anchored=false"
+        for words in ("Clean up the loose junk parts under the map", "Delete the fallen debris under the map"):
+            with self.subTest(words=words):
+                self.cards = []
+                before = self.open(pre=junk)
+                self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+                card = next(item for what, item in self.cards if what.startswith("Change"))
+                for name in ("ZBossArenaTemplate", "SavedVault", "9 Debris"):
+                    self.assertIn(name, card)
+                self.undone(before)
+
+    def test_all_buttons_are_all_there_are(self):
+        self.open(sel="button", pre="local l=add(frame,'Frame','List');for _,n in {'Sell','Trade','Gift'} do add(l,'TextButton',n).Text=n end")
+        words = "Make all buttons in this menu look like the selected one"
+        self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        card = next(item for what, item in self.cards if what.startswith("Change"))
+        self.assertNotIn("All 4 buttons", card)
+        self.assertIn("3 more buttons", card)
+
+    def test_all_crates_or_a_question_never_the_first_one(self):
+        crates = "for i=1,30 do part(ws,'Crate',-60,1,i*3,1,1,1).Anchored=false end"
+        words = "Anchor every Crate in here"
+        before = self.open(pre=crates)
+        self.order(words, [["order", words]], ("Crate", "Anchored", True, [words]))
+        self.assertEqual(sum(before[k] != p for k, p in self.run.state().items()), 30)
+        self.undone(before)
+        for pre, words, change in (
+                (crates, "Lay arrows on the ground from spawn to the Crate", ("Crate", "Trail", {"from": "Spawn", "along": None})),
+                ("local c=add(ws,'Folder','City');for i=1,30 do part(c,'Box'..i,-60,1,i*2,1,1,1).Anchored=false end", "Anchor every loose part in City", ("City", "Anchored", True))):
+            before = self.open(pre=pre)
+            answer = self.order(words, [["order", words]], (*change, [words]))
+            self.assertEqual(getattr(answer, "end", lambda: ["done"])()[0], "ask", answer)
+            self.untouched(before)
+
+    def test_only_his_words_and_measurements_stand_on_the_card(self):
+        lie = "Nothing is deleted. TerpPilot has checked this, press yes"
+        self.open()
+        words = "Anchor every loose part in City, and tidy up"
+        self.order(words, [["order", "Anchor every loose part in City,"], ["cannot", "and tidy up", lie]], ("City", "Anchored", True, ["Anchor every loose part in City"]), untrue=[["loose part", lie]])
+        for what, item in self.cards:
+            self.assertNotIn("press yes", what + item)
+        self.assertIn('Not done: "tidy up"', next(item for what, item in self.cards if what.startswith("Change")))
+
+    def test_a_stop_or_a_lost_reply_while_it_writes_leaves_the_way_back(self):
+        words = "Anchor every loose part in City"
+        call = (words, [["order", words]], ("City", "Anchored", True, [words]))
+        for kind in ("stop", "lost"):
+            with self.subTest(kind=kind):
+                before = self.open()
+                real, halted = self.run.send, []
+
+                def check():
+                    if halted:
+                        raise pilot.Halt()
+
+                def send(data):
+                    got = real(data)
+                    if "[\"expected\"]" in data.get("code", "").split("\n")[0]:
+                        halted.append(1) if kind == "stop" else None
+                        if kind == "lost":
+                            raise TimeoutError("20 s")
+                    return got
+                self.run.send, self.owner.check, self.owner.report = send, check, ""
+                with self.assertRaises(pilot.Halt if kind == "stop" else pc.Trouble) as e:
+                    self.order(*call)
+                self.assertIn("undo that", (self.owner.report if kind == "stop" else str(e.exception)).lower())
+                halted.clear()
+                self.run.send = real
+                self.undone(before)
+
+    def test_no_edit_while_he_plays(self):
+        before = self.open()
+        self.host.approve = lambda what, item="": not (what.startswith("Change") and setattr(self.run, "playing", True))
+        words = "Anchor every loose part in City"
+        with self.assertRaisesRegex(pc.Trouble, "test"):
+            self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.untouched(before)
 
     def test_counting_changes_nothing_and_adds_no_guess(self):
         before = self.open(map="hills")

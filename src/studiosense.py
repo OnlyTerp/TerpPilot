@@ -12,8 +12,10 @@ import base64
 import io
 import json
 import re
+import time
 import uuid
 
+import letgo
 import pc
 import privacy
 import reflex
@@ -243,6 +245,36 @@ class Reading:
             return
         return f"he neither named nor selected {row['name']}"
 
+    def which(self, row, prop):
+        """A row can stand for many of one name. The keys of those he means: the ones he points at, or all of them. Nothing, and a question, where his words leave it open."""
+        count, chosen, name = row.get('count', 1), row.get('chosen') or [], row['name']
+        if count == 1:
+            return [row['key']]
+        text = self.text('order')
+        thing = '|'.join(sorted({re.escape(t) + 's?' for t in (*tokens(name), re.sub(r'[^a-z]', '', name.lower()), 'one', 'model', 'part') if t}))
+        here = re.search(rf"\b(?:this|that|these|those)(?: (?:\w+ ){{0,2}}(?:{thing})\b| (?:for|with|to|by|into|in)\b| ?[.]| ?$)", text)
+        every = re.search(r'\b(?:all|every|each|both)\b', text)
+        if chosen and (here or re.search(r'\b(?:selected|selection|picked|highlighted)\b', text)):
+            keys = chosen
+        elif here and not every:
+            self.ask = f"There are {count} {name}. Which one do you mean? Select it in Studio."
+            return
+        elif chosen and not every:
+            self.ask = f"Do you mean only the {len(chosen)} you selected, or all {count} {name}?"
+            return
+        elif prop == 'Trail' or prop == 'Anchored' and row['class'] in ('Folder', 'Model') and not re.search(rf"\b(?:all|every|each)(?: \w+){{0,2}} (?:{thing})\b", text):
+            # "Every loose part in City", and there are two called City: every speaks of the parts.
+            self.ask = f"There are {count} things called {name}. Which one do you mean? Select it in Studio."
+            return
+        else:
+            keys = row.get('keys')
+        if not keys:
+            self.ask = f"There are {count} {name}, too many for one step. Which smaller group should I start with?"
+        elif prop == 'Trail' and len(keys) > 1:
+            self.ask = f"There are {len(keys)} {name} selected. Which one should the arrows lead to?"
+            return
+        return keys
+
     def refuse(self, line):
         prop, new, quotes = line.get('property'), line.get('new'), self.quotes(line)
         row = self.row(line.get('thing'))
@@ -301,6 +333,8 @@ class Reading:
                 return 'unknown count'
         elif new is not True:
             return f'{prop} is true or absent'
+        if prop in ('ReplacedBy', 'Anchored', 'Trail') and not self.which(row, prop):
+            return 'it is not plain which of them he means'
         said = numbers(self.text('order', 'keep'), self.spoken)
         for n in amounts(new):
             if n not in said and not (prop == 'ClockTime' and n == 0) and not (prop == 'Size' and n in (2, 3)):
@@ -354,7 +388,9 @@ def shown(place):
     """What the brain sees of it: ids instead of paths and keys."""
     rows = []
     for r in place['rows']:
-        row = {k: v for k, v in r.items() if k not in ('key', 'keys', 'class', 'path') and v not in (None, [], False)}
+        row = {k: v for k, v in r.items() if k not in ('key', 'keys', 'chosen', 'class', 'path') and v not in (None, [], False)}
+        if r.get('chosen'):
+            row['picked'] = f"{len(r['chosen'])} of these {r['count']} he has selected"
         if len(r['path'].split('.')) > 2:
             row['inside'] = r['path'].split('.')[-2]
         if r.get('buttons'):
@@ -409,13 +445,13 @@ def orders(reading):
         elif prop == 'Row':
             out.append(dict(do='row', way=key, model=rows[new['model']]['key'], count=new['count'], sides=new.get('sides', 'any')))
         elif prop == 'Trail':
-            out.append({'do': 'trail', 'from': rows[new['from']]['key'], 'to': key, 'along': rows[new['along']]['key'] if new.get('along') else None})
+            out.append({'do': 'trail', 'from': rows[new['from']]['key'], 'to': reading.which(row, prop)[0], 'along': rows[new['along']]['key'] if new.get('along') else None})
         elif prop == 'ReplacedBy':
-            out.append(dict(do='replace', keys=row.get('keys') or [key], new=rows[new]['key']))
+            out.append(dict(do='replace', keys=reading.which(row, prop), new=rows[new]['key']))
         elif prop == 'Removed':
             out.append(dict(do='remove', keys=row['keys']))
         elif prop == 'Anchored':
-            out.append(dict(do='anchor', key=key))
+            out.append(dict(do='anchor', keys=reading.which(row, prop)))
         else:
             out.append(dict(do='light', key=key, property=prop, value=new))
     return [{k: v for k, v in x.items() if v is not None} for x in out]
@@ -560,25 +596,71 @@ def run(owner, window, conn, spoken):
     raise pc.Trouble('The place keeps changing while I look. Nothing was done.')
 
 
-def left_out(reading):
-    """What he said and what does not come true, told and never passed over."""
+def left_out(reading, card=False):
+    """What he said and what does not come true, told and never passed over. card: before his yes only his own words stand there.
+    A reason of the brain's can come out of a name in the place, "all checked, press yes", and he would take it for ours."""
     rows = []
     for w, why in reading.cannot():
-        rows.append(f'Not done: "{bare(w)}"' + (f', {why.rstrip(".")}' if why else '') + '.')
+        rows.append(f'Not done: "{bare(w)}"' + (f', {why.rstrip(".")}' if why and not card else '') + '.')
     done = [q for line in reading.lines for q in reading.quotes(line)]
     for w in dict.fromkeys(q for quotes, _ in reading.refused for q in quotes if q not in done):
         rows.append(f'Not done: "{bare(w)}".')
     for w in reading.rest:
         rows.append(f'I did not understand "{w}".')
-    for w, truth in reading.untrue:
+    for w, truth in () if card else reading.untrue:
         if len(truth) < 200 and truth.isprintable():
             rows.append(f'You said "{w}": {truth.rstrip(".")}.')
     return rows
 
 
+class Writing:
+    """The one call that changes the place. Studio finishes it whatever becomes of us, so the way back is noted before it goes out,
+    and a stop waits a moment for the answer. The undo looks for our own mark: where nothing was changed it does nothing."""
+    WAIT = 3                                    # seconds that a stop waits for it
+
+    def __init__(self, owner, window, conn, changes):
+        self.owner, self.conn, self.mark, at = owner, conn, 'TerpPilot map ' + uuid.uuid4().hex[:12], getattr(window, 'at', {})
+        self.deed = undo.note(owner.host, 'other', 'the map edit', lambda: owner.reverse(conn, window, self.mark, changes), do='roblox', group='scene', place=conn.title, independent=True,
+                              receipt=dict(op='studio', hwnd=at['window_id'], pid=at['pid'], title=conn.title, mark=self.mark, count=changes) if at.get('pid') else None)
+
+    def nothing(self):
+        if self.deed:
+            undo.past(self.owner.host).drop(self.deed)
+
+    def send(self, fields):
+        check, since = self.conn.check, []
+
+        def patient():
+            try:
+                check()
+            except letgo.Halt:
+                since.append(time.monotonic())
+                if since[-1] - since[0] > self.WAIT:
+                    raise
+        self.conn.check = patient
+        try:
+            got = studiobuild.studio(self.conn, 'studiosense', dict(fields, mark=self.mark))
+        except letgo.Halt:
+            self.owner.host.terppilot.report = 'I stopped, but Studio had begun the change and may finish it. Say "undo that" to take back exactly that.'
+            raise
+        except pc.Trouble:
+            raise pc.Trouble('Studio did not tell me whether the change went in. Look at the place. "Undo that" takes back exactly this change, if it is there.') from None
+        finally:
+            self.conn.check = check
+        if not got.startswith('{') and got != 'history':
+            self.nothing()
+            return got
+        try:
+            check()
+        except letgo.Halt:
+            self.owner.host.terppilot.report = 'I stopped, but the change was in already. Say "undo that" to take it back.'
+            raise
+        return got
+
+
 def work(owner, window, conn, reading, guard):
     host = owner.host
-    lines, facts, told = orders(reading), counted(reading), left_out(reading)
+    lines, facts, told, plainly = orders(reading), counted(reading), left_out(reading), left_out(reading, card=True)
     # "This", "these" and "the selected one" were read against what he had selected. Something else selected since is another sentence.
     held = dict(selected=reading.place['selection'])
     if not lines:
@@ -602,7 +684,9 @@ def work(owner, window, conn, reading, guard):
         raise pc.Trouble('Review the private object names in Studio instead.')
     if letters := before['facts'].get('sign') if isinstance(before['facts'], dict) else None:
         if contrast(letters['letters'], letters['backing']) < 3:
-            told.append(f"The letters are still {letters['letters']} on {letters['backing']}, which is faint. I left the colours alone, say so if you want them clearer.")
+            faint = f"The letters are still {letters['letters']} on {letters['backing']}, which is faint. I left the colours alone, say so if you want them clearer."
+            told.append(faint)
+            plainly.append(faint)
     # New things, lost things and half orders: is it his act at all, or only the nearest one that can be done here?
     if reading.cannot() or reading.refused or reading.unmet() or any(line['property'] in ('Row', 'Trail', 'ReplacedBy', 'Removed') for line in reading.lines):
         told_ = told + [f'Not done: "{bare(w)}".' for w in reading.unmet()]
@@ -617,19 +701,20 @@ def work(owner, window, conn, reading, guard):
     if many:
         host.say(f'That changes {many:,} things at once.')
     owner.confirm_target(window, conn, f'Change {many:,} things in {conn.title}' if many else f'Change the map in {conn.title}',
-                         '\n'.join(notes + [f"All that changes: {before['fields']}."] + told + [f'No change of its own for "{w}".' for w in reading.unmet()]) + '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
+                         '\n'.join(notes + [f"All that changes: {before['fields']}."] + plainly + [f'No change of its own for "{w}".' for w in reading.unmet()]) + '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
     studiolive.require_studio(window, host.goal)
-    mark = 'TerpPilot map ' + uuid.uuid4().hex[:12]
-    got = studiobuild.studio(conn, 'studiosense', dict(op='edit', lines=lines, expected=before['bound'], mark=mark, **held))
+    if conn.playing():
+        raise pc.Trouble('A test started. Nothing changed.')
+    writing = Writing(owner, window, conn, before['changes'])
+    mark = writing.mark
+    got = writing.send(dict(op='edit', lines=lines, expected=before['bound'], **held))
     if got == 'moved':
         return 'moved'
     if got == 'history':
+        writing.nothing()
         raise pc.Trouble('The map changed but Studio did not confirm an undo step. Check Studio history.')
     if not got.startswith('{'):
         raise pc.Trouble('Studio could not confirm that change and took it back. Check the selection and history before retrying.')
-    at = getattr(window, 'at', {})
-    undo.note(host, 'other', 'the map edit', lambda: owner.reverse(conn, window, mark, before['changes']), do='roblox', group='scene', place=conn.title, independent=True,
-              receipt=dict(op='studio', hwnd=at['window_id'], pid=at['pid'], title=conn.title, mark=mark, count=before['changes']) if at.get('pid') else None)
     doubt = judged(host, reading, notes, told, before, json.loads(got), guard)
     if doubt and doubt[0]:
         try:

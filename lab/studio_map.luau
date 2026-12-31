@@ -318,6 +318,10 @@ if q.neighbor then
 end
 local choice=({road=road,lamp=lamp,sign=sign,grove=grove,district=district,frame=frame,debris=ws:FindFirstChild('Debris1')})[q.sel]
 if choice then selected={choice} end
+-- A test's own additions to the place: fixture pre, before the rays are indexed.
+if q.pre then
+    luau.load(q.pre,{environment={add=add,part=part,model=model,ws=ws,frame=frame,grove=grove,v=v,u=u,col=col,select=function(list) selected=list end},injectGlobals=true})()
+end
 -- Broad phase for independent ray/box tests. Store the initial part extents;
 -- post-edit probes use the live scene rather than this index.
 local buckets={}

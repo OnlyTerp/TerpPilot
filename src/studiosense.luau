@@ -375,9 +375,12 @@ if q.op=='look' then
         local _,size = bounds(o)
         local data = {count=#list,size={round(size.X),round(size.Y),round(size.Z)}}
         if container(o) and #list==1 then for k,n in stats(o) do data[k] = n end end
-        if #list>1 and #list<=400 then
-            data.keys = {}
-            for _,p in list do table.insert(data.keys,p:GetDebugId(32)) end
+        if #list>1 then
+            data.keys = if #list<=400 then {} else nil
+            for _,p in list do
+                if data.keys then table.insert(data.keys,p:GetDebugId(32)) end
+                if table.find(selection,p) then data.chosen = data.chosen or {};table.insert(data.chosen,p:GetDebugId(32)) end
+            end
         end
         add(if container(o) and #list==1 then 'group' else 'thing',o,data)
     end
@@ -418,7 +421,9 @@ if q.op=='look' then
             if i<=3 then table.insert(data.names,p.Name) end
             table.insert(data.keys,p:GetDebugId(32))
         end
-        add('strays',under[1],data).name = 'loose parts falling under the map'
+        seen[under[1]] = nil       -- he may have named it, and then it stands in the list as a thing already
+        local row = add('strays',under[1],data)
+        if row then row.name = 'loose parts falling under the map' end
     end
     local most, where = 0, nil
     for o,n in loose do if n>most then most,where = n,o end end
@@ -574,30 +579,39 @@ function handlers.light(l)
 end
 
 function handlers.anchor(l)
-    local root = pick(l.key)
-    if not root then return end
-    local fixed, locked, n = 0, 0, #writes
-    for i,p in (if physical(root) then {root} else root:GetDescendants()) do
-        if mechanism(p) then return stop(root.Name..' has moving machinery in it. Which part of it stands still?')
-        elseif physical(p) then
-            if p.Anchored then fixed += 1 elseif p.Locked then locked += 1 else change(p,'Anchored',true) end
+    local fixed, locked, n, first = 0, 0, #writes, nil
+    for _,key in l.keys do
+        local root = pick(key)
+        if not root then return end
+        first = first or root
+        for i,p in (if physical(root) then {root} else root:GetDescendants()) do
+            if mechanism(p) then return stop(root.Name..' has moving machinery in it. Which part of it stands still?')
+            elseif physical(p) then
+                if p.Anchored then fixed += 1 elseif p.Locked then locked += 1 else change(p,'Anchored',true) end
+            end
+            if i%300==0 then task.wait();lastYield = os.clock() end
         end
-        if i%300==0 then task.wait();lastYield = os.clock() end
     end
-    say('Anchored %d loose parts under %s. %d there were anchored already%s.',#writes-n,root:GetFullName(),fixed,if locked>0 then ', '..locked..' are locked and still loose' else '')
+    say('Anchored %d loose parts %s. %d there were anchored already%s.',#writes-n,if #l.keys==1 then 'under '..first:GetFullName() else ('in the %d called %s'):format(#l.keys,first.Name),
+        fixed,if locked>0 then ', '..locked..' are locked and still loose' else '')
 end
 
 function handlers.remove(l)
-    local still, names = {}, {}
+    local still, names, count = {}, {}, {}
     for _,p in strays() do still[p:GetDebugId(32)] = p end
     for _,key in l.keys do
         local p = still[key]
         if not p then problem = 'moved' return end
         bind(p,p.CFrame,p.Size)
         change(p,'Parent',nil)
-        if #names<3 then table.insert(names,p.Name) end
+        local name = (p.Name:gsub('%d+$',''))
+        if name=='' then name = p.Name end
+        if not count[name] then table.insert(names,name) end
+        count[name] = (count[name] or 0)+1
     end
-    say('Removed %d loose parts under the map (%s%s): each has nothing beneath it and hangs on nothing.',#l.keys,table.concat(names,', '),if #l.keys>3 then ' and so on' else '')
+    if #names>12 then return stop(('%d different things lie under the map. Which of them should go? Select them in Studio.'):format(#names)) end
+    for i,name in names do names[i] = if count[name]>1 then count[name]..' '..name else name end
+    say('Removed %d loose parts under the map (%s): each has nothing beneath it and hangs on nothing.',#l.keys,table.concat(names,', '))
 end
 
 function handlers.look(l)
@@ -624,7 +638,10 @@ function handlers.look(l)
             if #writes>before then n += 1 end
         end
     end
-    say('All %d buttons in %s look alike now: %d took %s from %s, which stays as it was. Texts, positions and other menus as before.',#buttons,frame.Name,n,table.concat(l.what,', '),donor.Name)
+    local deep = -#buttons
+    for _,o in frame:GetDescendants() do if o:IsA('GuiButton') then deep += 1 end end
+    say('%s %d buttons in %s look alike now: %d took %s from %s, which stays as it was. Texts, positions and other menus as before.%s',if deep>0 then 'The outer' else 'All',#buttons,frame.Name,n,table.concat(l.what,', '),donor.Name,
+        if deep>0 then (' Not changed: %d more buttons that lie deeper in it.'):format(deep) else '')
 end
 
 function handlers.fit(l)
@@ -735,7 +752,8 @@ function handlers.replace(l)
     local all, places = {}, {}
     for _,key in l.keys do
         local old = pick(key)
-        if not old or not inspect(old) then return end
+        if not old then return end
+        if not inspect(old) then return stop(old.Name..' is a single part and no model, so I left it. Which model should go?') end
         table.insert(all,old)
     end
     for _,old in all do
@@ -762,10 +780,13 @@ function handlers.replace(l)
         touched[old] = true
         breathe()
     end
+    local rest = -#all
+    for _,o in workspace:GetDescendants() do if o.Name==all[1].Name and (physical(o) or container(o)) then rest += 1 end end
     for _,p in places do table.insert(bound,tostring(p.pose)) end
     extra += 2*#places
     table.insert(made,('%d %s go, %d %s come'):format(#places,all[1].Name,#places,source.Name))
-    say('Put %d copies of %s in place of every %s: same spots, same facing, on the ground and anchored. %s in storage is unchanged.',#places,source.Name,all[1].Name,source.Name)
+    say('Put %d %s of %s in place of %s %s: same spots, same facing, on the ground and anchored. %s in storage is unchanged.%s',#places,if #places==1 then 'copy' else 'copies',source.Name,if rest>0 then tostring(#places) else 'every',all[1].Name,source.Name,
+        if rest>0 then (' %d more called %s stay as they are.'):format(rest,all[1].Name) else '')
     table.insert(makes,function() for _,p in places do put(source,p.pose,p.parent,p.old) end end)
 end
 
