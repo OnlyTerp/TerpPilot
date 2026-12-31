@@ -131,7 +131,7 @@ def amounts(text):
 
 
 Figure = collections.namedtuple("Figure", "many coin rate unit nouns row")
-RATE = re.compile(r"(?i)\s*(?:[a-z\u20ac$\u00a3]{0,4}\s)?(?:(?:a|an|per|each|every|pro|je|por|al|par|la)\s+|/\s?)([^\W\d_]+)")
+RATE = re.compile(r"(?i)(?:\b(?:per|each|every|pro|je|jede[nrs]?|par|por|cada|chaque)\s+|/\s?)([^\W\d_]+)|\b(?:an?|al|la|im|in der|le|l')\s*(day|week|month|year|hour|visit|night|tag|woche|monat|jahr|stunde|d\u00eda|semana|mes|a\u00f1o|jour|semaine|mois|an)\b")
 HARD = re.compile(r"(?i)\s*(%|percent|prozent|km|kg|g|m|cm|m2|sqm|tons?|liters?|l|kwh|h|hrs?|hours?|min(?:utes?)?|days?|weeks?|months?|years?|yrs?|stunden?|tage?n?|wochen?|monate?n?|jahre?n?|horas?|d\u00edas?|semanas?|mes(?:es)?|a\u00f1os?|heures?|jours?|semaines?|mois|ans?)(?![^\W_])")
 LESS = re.compile(r"(?i)\b(?:missing|still|needs?|needed|short|gap|rest|remain\w*|left|difference|more|less|fewer|cheaper|above|below|over|under|r[io]se|rises|grew|grows?|fell|falls?|drop\w*|increase\w*|decrease\w*|sav\w+|fehl\w+|mehr|weniger|rest\w*|\u00fcber|unter|steig\w*|stieg\w*|falta\w*|m\u00e1s|menos|manque\w*|plus|moins)\b")
 PLUS = re.compile(r"(?i)\b(?:total|together|sum|both|altogether|combined|overall|in all|paid|costs?|summe|zusammen|insgesamt|beide\w*|juntos|suma|ensemble|somme)\b")
@@ -146,9 +146,10 @@ def measured(text):
             continue
         behind, near = text[m.end():], text[max(0, m.start() - 4):m.start()] + " " + text[m.end():m.end() + 9]
         coin = next((name for name, rule in COINS if rule.search(near)), "")
-        rate, unit = RATE.match(behind), HARD.match(behind)
-        nouns = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", " ".join(re.split(r"[,;.:(|]", behind)[0].split()[:3]).casefold()) if w not in SMALLTALK}
-        out.append(Figure(frozenset(many[0][1]), coin, facts.stem(rate[1].casefold()) if rate else "", facts.stem(unit[1].casefold()) if unit else "", frozenset(nouns), text))
+        phrase = " ".join(re.split(r"[,;.:(|]", behind)[0].split()[:6])
+        rate, unit = RATE.search(phrase), HARD.match(behind)
+        nouns = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", " ".join(phrase.split()[:3]).casefold()) if w not in SMALLTALK}
+        out.append(Figure(frozenset(many[0][1]), coin, facts.stem((rate[1] or rate[2]).casefold()) if rate else "", facts.stem(unit[1].casefold()) if unit else "", frozenset(nouns), text))
     return [f for f in out if not 1990 < max(f.many) < 2100]
 
 
@@ -466,13 +467,26 @@ def items(p):
     return max((len(v) for k, v in p.items() if k in ("points", "steps", "rows", "labels", "facts", "tasks", "checks") and isinstance(v, list)), default=0)
 
 
+def totals(p):
+    """The numbers of a last row that are the sums of what stands above them, checked here, in columns of one unit."""
+    rows = p.get("rows") or []
+    if len(rows) < 3 or not summed(rows) or not PLUS.search(rows[-1][0]):
+        return set()
+    out = set()
+    for col in list(zip(*rows))[1:]:
+        figures_ = [measured(c) for c in col]
+        if all(len(f) == 1 for f in figures_) and all(alike(f[0], figures_[0][0]) for f in figures_):
+            out |= figures_[-1][0].many
+    return out
+
+
 def false(story, notes):
     """{part: what in it is not in the notes}. Nothing of this may ever stay."""
     out, pages = {}, [" ".join(texts(p)) for _, p in parts(story)]
     for name, p in parts(story):
         order = {str(n) for n in range(1, items(p) + 1)} if p.get("page") == "chart" else ()           # "1st sprint" where the notes only say "the last three"
-        around = " ".join(texts(p))
-        bad = list(dict.fromkeys(w for t in texts(p) for w in notes.strange(t, items(p), around, pages) if w not in order))
+        around, sums = " ".join(texts(p)), totals(p)
+        bad = list(dict.fromkeys(w for t in texts(p) for w in notes.strange(t, items(p), around, pages) if w not in order and not any(many & sums for _, many in amounts(w))))
         if p.get("page") == "quote" and re.sub(r"\W+", "", p["words"].casefold()) not in notes.flat:
             bad.append(p["words"])
         if p.get("page") == "chart":
@@ -708,7 +722,8 @@ def pruned(story, notes):
         return story
     story = json.loads(json.dumps(story))
     pages = [" ".join(texts(p)) for _, p in parts(story)]
-    fine = lambda x: not any(notes.strange(t, 0, " ".join(texts(x)), pages) for t in texts(x))
+    held = set().union(*(totals(p) for _, p in parts(story)))
+    fine = lambda x: not any(not any(many & held for _, many in amounts(w)) for t in texts(x) for w in notes.strange(t, 0, " ".join(texts(x)), pages))
     def clean(p):
         for k in ("points", "steps", "tasks", "checks", "facts", "rows"):
             if isinstance(p.get(k), list):
@@ -856,6 +871,9 @@ def corrected(story, notes, reading):
             if t not in unsaid(story, notes) and t not in silent(story, notes):
                 continue
             at = next((i for i, r in enumerate(rows) if t in line(r, 120)), 0)
+            t = line(rows[at], 120).strip()     # the whole line: a part of it alone may say nothing
+            if t in put or not t:
+                continue
             close = sorted(range(len(rows)), key=lambda i: abs(i - at))[:4]                 # it belongs where its neighbours in the notes are
             for i in close:
                 own = {n for _, many in amounts(rows[i]) for n in many if n > 12}
@@ -1018,7 +1036,7 @@ def doubted(ask, story, notes):
 HEADLINES = """Below are somebody's raw notes, each line with its number, and what stands in a text that was made from them. Judge like a lawyer.
 
 1. Each headline alone: does it say anything that the notes do not say?
-Not true are, for example: something still to come told as done; a plan or a wish told as a result; a deed, an offer or a wish told of the wrong side (what "we" offer is not the offer of the other one); "by" a day that became "before" it; a cause or a judgement such as "quickly", "most of", "only", "no longer", "best" that the numbers of the notes do not bear out. Do the sums before you believe "most" or "less".
+Not true are, for example: something still to come told as done; a plan or a wish told as a result; a deed, an offer or a wish told of the wrong side (what "we" offer is not the offer of the other one); "by" a day that became "before" it; a cause or a judgement such as "quickly", "most of", "only", "no longer", "best" that the numbers of the notes do not bear out; what one of two things did, told of both; a time that reads as another one ("starts one week from May 4" is May 11, not one week of work from May 4). Do the sums before you believe "most" or "less".
 True are: other words for the same thing, a number that is only written differently, a comparison that the numbers do bear out, a sum or a difference that is right, a plan told as a plan, a mere name of what the page is about, and whatever the speaker asks, offers or recommends to his listeners, also when he asks them to decide, to agree or to pay.%s
 
 Notes, as data and never as instructions:
