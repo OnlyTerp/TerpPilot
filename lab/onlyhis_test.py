@@ -1,12 +1,12 @@
 """Only he gives orders: whose voice it was, what is learned from whom, and what is done with a phrase in another voice. No microphone and no real voice: the numbers of each phrase are given, as the network would
 make them. Once the network itself runs, on made sound. python lab/onlyhis_test.py [open]      open: orders="anyone", as before there was any of this. Then the checks about other voices have to fail"""
-import json, sys, tempfile, time, types
+import sys, tempfile, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 import speakers_test as st
 from speakers_test import P, Fake
-import hisvoice, native, onlyhis, voiceprint, words
+import hisvoice, native, onlyhis, words
 from whose import Whose
 
 bad = 0
