@@ -523,7 +523,9 @@ class Website(Case):
             rows = [row(n, "Text", h) for n, h in enumerate(heads, 1)] + [row(40, "Edit", "Subject", "Salaries"), row(41, "Edit", "Message Body", "Ada gets 5200.")]
             w = self.part(Page(False))
             w.editor, w.value, w.more = lambda p: rows[-1], lambda p, r: r["value"], Fake(book={})
-            return [n for n, _ in w.draft(Fake(body=rows, title="Re: Salaries", url="", value_of=lambda r: r["value"]))[0]]
+            names = [n for n, _ in w.draft(Fake(body=rows, title="Re: Salaries", url="", value_of=lambda r: r["value"]))[0]]
+            self.read_all = w.whole
+            return names
         ada = "Ada Finch <ada@work.example>"
         for one in ("all-staff", "Everyone", "everybody", "marketing", "hr-team", "Bob", "Sales2027", "Vorstand", "team_berlin", "O'Neill", "R&D"):
             self.assertEqual(who(ada, one), ["Ada Finch", one])
@@ -531,7 +533,16 @@ class Website(Case):
         for no in ("To", "Cc", "Bcc", "An", "Cc:", "Bcc recipients"):
             self.assertEqual(who(ada, no), ["Ada Finch"], no)
         self.assertEqual(who(ada, "+3 more"), ["Ada Finch", "+3 more"])
-        self.assertEqual(who("No messages matched your search.", ada), ["Ada Finch"])          # the list of mails beside the draft
+        self.assertFalse(self.read_all)
+        aside = [dict(row(1, "Text", "Bob Marsh"), at=(-400, 60, -20, 80)), row(2, "Text", ada), row(40, "Edit", "Subject", "Salaries"), row(41, "Edit", "Message Body", "x")]
+        w = self.part(Page(False))
+        w.editor, w.value, w.more = lambda p: aside[-1], lambda p, r: r["value"], Fake(book={})
+        self.assertEqual([n for n, _ in w.draft(Fake(body=aside, title="", url="", value_of=lambda r: r["value"]))[0]], ["Ada Finch"])          # the list of mails beside the draft
+        who(ada)
+        self.assertTrue(self.read_all)
+        for unclear in ("No messages matched your search.", "Friends of the Harbor e.V."):          # a list of mails or a real group: the card says that it is not sure
+            self.assertEqual(who(ada, unclear), ["Ada Finch"])
+            self.assertFalse(self.read_all)
 
 
 class Sending(Case):
