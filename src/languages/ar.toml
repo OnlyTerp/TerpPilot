@@ -817,6 +817,7 @@ blank = "فراغ"
 "I could not see whether the step before that worked" = "لم أستطع أن أرى هل نجحت الخطوة السابقة"
 
 [ar.cards]
+"Write this page and open it in your browser" = "كتابة هذه الصفحة وفتحها في متصفحك"
 "The page and your words go to {}" = "الصفحة وكلماتك تذهب إلى {}"
 "Nothing leaves this PC" = "لا شيء يغادر هذا الكمبيوتر"
 "Make a small game in a new folder and start it in your browser" = "وضع لعبة صغيرة في مجلد جديد وتشغيلها في متصفحك"
@@ -1194,6 +1195,7 @@ blank = "فراغ"
 "Take a step out of {}" = "إزالة خطوة من {}"
 
 [ar.about]
+"I could not read all receivers. {}" = "لم أتمكن من قراءة أسماء جميع المستلمين. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط:\n{}"
 "Save this input script in the project and attach it only to the new model" = "حفظ سكربت الإدخال هذا في المشروع وربطه بالنموذج الجديد فقط"
 "Copy the saved scene, sharing its external resources, and open the copy" = "نسخ المشهد المحفوظ مع مشاركة موارده الخارجية وفتح النسخة"

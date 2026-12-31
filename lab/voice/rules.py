@@ -293,7 +293,8 @@ def a_no_ends_the_request():            # an add-on asked, he said no: the brain
         def serve(s, step, window): asked_.append(step); raise pc.Declined("the user said no, so it was not opened")
     class Brain:
         def ask(b, prompt, feed): thought.append(prompt); feed(j.dumps(dict(do="sys", act="file")) + "\n" + j.dumps(dict(do="done", say="Opened.")) + "\n"); return {}
-    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys(); one.host = Fake(owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
+    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys()
+    one.host = Fake(addons={"system": add}, owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
     r = one.run("open the harbor folder", None, 5, Fake(describe=lambda w: "", has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None))
     return r["status"] == "declined" and len(asked_) == len(thought) == 1 and r["say"] == "Okay, it was not opened."
 def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like: a page, but not in a browser's window. There is a document in it, and yet enter sends what stands in its message box
@@ -335,7 +336,15 @@ def opens_folders_and_asks_for_programs():
                 Path(d, name).write_text(""); 
                 try: s.open(os.path.join(d, name))
                 except system.Declined: pass
-            return free and len(opened) == 2 and asked_ == ["Run tool.py", "Run tool.exe", "Run tool"]
+            host.order = "Open tool.py in VS Code"
+            exe = Path(d, "Code.exe")
+            exe.touch()
+            host.desktop.installed = lambda: {"code": dict(launch_path=str(exe))}
+            try: s.open(os.path.join(d, "tool.py"), "VS Code")
+            except system.Declined: pass
+            host.desktop.installed = lambda: {"code": dict(launch_path="Code.exe --run " + str(exe))}
+            missing = s.open(os.path.join(d, "tool.py"), "VS Code")
+            return free and len(opened) == 2 and missing.status == "failed" and asked_ == ["Run tool.py", "Run tool.exe", "Run tool", "Open tool.py in VS Code"]
     finally: system.until, os.startfile = real, start
 def the_folder_with_that_very_name():
     import system
@@ -346,7 +355,7 @@ def a_folder_without_being_told_so():
     """The planner left out the kind, so only files were looked through, and "there is no harbor folder". A file that only mentions it is no better, and one that is called that is."""
     import system
     def opens(files, how=""):
-        def find(words_, kind, where, when, deep=False, looking=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
+        def find(words_, kind, where, when, deep=False, *, looking=False, until=None): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
         f = Fake(places={}, find=find); s, opened = system.System.__new__(system.System), []; s.files, s.open, s.host = f, opened.append, Fake(said="open harbor"); s.do_find(dict(words="harbor", open=True), None); return opened
     file = [("C:\\path\\harbor.txt", 9, time.time())]; return opens([]) == opens(file, "by what is in it") == ["C:\\path\\HARBOR"] and opens(file) == ["C:\\path\\harbor.txt"]
 def open_the_picture_is_not_the_pdf():
@@ -2210,6 +2219,27 @@ def a_long_warning_in_a_coloured_target_is_heeded():
     try: r.press(dict(spot=(120, 25), at=(0, 0, 240, 50)), Fake(tap=lambda *a, **k: taps.append(a)), {}, time.perf_counter())
     except react.Trouble as e: return not taps and "Delete" in str(e)
     return False
+def names_are_not_a_payment():
+    import pilot, settled
+    one = pilot.TerpPilot(None, None, None)
+    commands = ("git switch fix-{}-payment", "git checkout fix-{}-payment", "git diff -- src/{}/cart.py", 'git commit -m "{} now"',
+                "git show topic/{}", "git add {}.txt", "git log --grep={}", "git branch feature/{}", "git status -- {}/notes", 'git grep "{}"')
+    for i, command in enumerate(commands):
+        for j, name in enumerate(("checkout", "buy", "pay", "order", "send", "delete")):
+            window = Fake(rows={1: dict(role="Button", label="Pay now", value="")}, app="x", text="", at=dict(window_id=0), read=lambda: None)
+            step = dict(do="file", act="run", path=f"Documents/{name}", command=command.format(name))
+            one.goal = f"Switch to fix-{name}-payment and use this project {i * 6 + j}"
+            pay = dict(do="click", id=1)
+            if settled.consequences(step, window, "") & {"pay", "delete", "send"} or not one.risk(pay, window) or "pay" not in settled.consequences(pay, window, ""):
+                return False
+    for template in (r'cat src/{}/notes.txt', r'cd C:\{}\app', 'echo "{} today"', '$env:{} = "yes"', 'export {}=no', 'write-output "{}"'):
+        for label in ("checkout", "pay", "delete", "send"):
+            if settled.consequences(dict(do="terminal", act="run", text=template.format(label)), None, "") & {"pay", "delete", "send"}:
+                return False
+    return all(action in settled.consequences(dict(do="terminal", act="run", text=line), None, "") for line, action in
+               (("git switch main && git push", "push"), ("git merge fix-checkout", "merge"), ("pay invoice", "pay"), ("rm notes", "delete"), ("send invoice", "send"),
+                ('powershell -Command "pay invoice"', "pay"), ("echo done; send letter", "send")))
+
 def last_buttons_ask_in_every_language():       # before money goes out or something of his is lost. What only opens a form or a list goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -3291,7 +3321,7 @@ def godot_enter_is_only_for_the_verified_search_result():
     with patch.object(engine, "native", Fake(title=lambda h: w.title, u=Fake(GetForegroundWindow=lambda: 0))):
         if not asks():                         # even a planner naming the same window cannot approve Enter
             return False
-        part.picking = w, "res://player.gd", "Select Script"
+        part.picking = w, "res://player.gd", "Select Script", None, None
         if asks():
             return False
         w.ocr = "res://player.gd.bak"
@@ -3584,6 +3614,7 @@ def stream_buttons_need_a_yes():
 
 
 TESTS += (stream_buttons_need_a_yes,)
+TESTS += (names_are_not_a_payment,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

@@ -76,14 +76,7 @@ def vscode(host, doc):
             selected = old
         return Box(GetText=lambda n: old, Select=select) if old in text else None
 
-    def key(name, ready=None):
-        nonlocal selected
-        if name == 'left':
-            selected = ''
-            return
-        if name == 'ctrl+a':
-            find(doc['text']).Select()
-            return
+    def key(name, ready):
         if name not in ('ctrl+v', 'backspace'):
             raise AssertionError(name)
         ready()

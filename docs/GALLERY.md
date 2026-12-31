@@ -115,7 +115,7 @@ Works the code editor in front by voice: go to a line, a file or a definition, s
 
 ### git
 
-Works Git by voice in a project on this PC: what changed, which branch, the last commits, and committing, branches, stash, fetch, pull, push and merge, each after your yes. Fetch, pull and push go over the internet to the project's own server. It never forces a push, never resets hard and never rebases. It deletes a branch only when you name it and Git says that it is merged. It can undo the last commit while that is not pushed, and what was in it stays. After your yes, the project's own hooks run as they would in your terminal. Passwords and keys are never read out, and files that look like them are left out of a commit unless you name them.
+Works Git by voice in a project on this PC: what changed, which branch, the last commits, and committing, branches, stash, fetch, pull, push and merge, each after your yes. Fetch, pull and push go over the internet to the project's own server. It never forces a push, never resets hard and never rebases. It can undo the last commit while that is not pushed, and what was in it stays. After your yes, the project's own hooks run as they would in your terminal. Passwords and keys are never read out, and files that look like them are left out of a commit unless you name them.
 
 - **Say:** *What did I change in this project since the last commit?* *Commit everything with the message fix the login page.*
 - **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; ask your AI models, which counts towards your plan; keep what it finds out of TerpPilot's own logs

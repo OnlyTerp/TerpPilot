@@ -39,7 +39,10 @@ class Turn:
 
     def more(self):
         """He says something else in the middle of it, and may have another window in view by now."""
-        self.more_windows.append(sent.BOOK.windows())        # another tab in the same window must not replace the first one
+        if len(self.more_windows) >= LINES:
+            self.more_windows[-1] = BEFORE[1]               # no room to record privacy: hide the job
+        else:
+            self.more_windows.append(sent.BOOK.windows())    # another tab in the same window must not replace the first one
 
     def tool(self, id, name, given):
         """It wants to see something. That counts once it got it."""
@@ -61,7 +64,7 @@ class Turn:
     @property
     def shut(self):
         """An unknown window stays hidden. Firefox may have named a private window since the first look."""
-        return any(sent.BOOK.veiled.get(h) is not False or sent.BOOK.shut(h) or privacy.names.hides(*x)
+        return any(sent.hidden(windows, h, sent.BOOK.veiled) or sent.BOOK.shut(h) or privacy.names.hides(*x)
                    for windows in (self.windows, *self.more_windows) for h, x in windows[0].items())
 
     size = property(lambda self: len(self.said) + len(self.answer) + sum(len(x[1]) for x in self.texts))

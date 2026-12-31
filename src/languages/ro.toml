@@ -819,6 +819,7 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Write this page and open it in your browser" = "Scrie această pagină și deschide-o în browserul tău"
 "The page and your words go to {}" = "Pagina și cuvintele tale merg la {}"
 "Nothing leaves this PC" = "Nimic nu pleacă de pe acest PC"
 "Make a small game in a new folder and start it in your browser" = "Să pun un joc mic într-un dosar nou și să-l pornesc în browser"
@@ -1196,6 +1197,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Take a step out of {}" = "Scoaterea unui pas din {}"
 
 [ro.about]
+"I could not read all receivers. {}" = "Nu am putut citi toți destinatarii. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvează acest script de intrare în proiect și atașează-l doar la modelul nou"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copierea scenei salvate, cu aceleași resurse externe, și deschiderea copiei"

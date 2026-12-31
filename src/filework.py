@@ -2,7 +2,7 @@
 
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
-    list, read     only look. Never at what holds a key or a password, never at what he has made private
+    list, read     only look. Named settings are answered locally without credentials. Never at what he has made private
     change, write  one place, or a new file: he is asked every time and sees the lines, also in a file that he named, because to speak of a file is no order to change it.
     copy           asks as well. What was there is kept in memory, and "undo that" puts it back
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
@@ -18,7 +18,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import stat
 import subprocess
 import time
@@ -26,10 +25,10 @@ from pathlib import Path
 
 import allofit
 import door
+import fileproof
 import mandate
 import native
 import outcome
-import ownwork
 import privacy
 import settled
 import tidy
@@ -54,40 +53,27 @@ LONG = ("--force", "--force-with-lease", "--hard", "--mirror", "--prune", "--del
 NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
 
 
-DELETES = re.compile(r"(?i)\b(?:delet\w*|remov\w*|drop\w*|clean\w*|prun\w*|tidy\w*|get rid|throw (?:it |that )?(?:away|out)|l\u00f6sch\w*|entfern\w*|supprim\w*|borr\w*|elimin\w*)\b")
-NO_DELETE = re.compile(r"(?i)\b(?:keep|leave|not|never|without|nicht|behalt\w*|garde\w*|no)\b|n['\u2019]t\b")
-
-
-GOES_AWAY = re.compile(r"(?i)\b(?:can|may|should|could|must|has to|have to|needs? to|ought to|is to|ready to)\s+(?:now |safely )?(?:be (?:delet|remov|dropp|clean|prun)\w*|go\b)")
-IT_GOES = re.compile(r"(?i)^\W*(?:up |away )?(?:it|them|that|this|those|these|both)(?: (?:one|ones|two|branch|branches))?\b(?! \w+\.\w)|^\W*(?:up )?(?:the|that) (?:merged |old )?branch(?:es)?\s*(?:$|[.!?]|now\b|too\b|please\b|here\b|there\b)")
-OTHER_THING = re.compile(r"(?i)\b(?:from|in|inside|into|of|on|out|to|for|with|about|files?|folders?|lines?|commits?|tags?|comments?|notes?|rows?|words?|changes|everything|all|except|other|unlike)\b|\w\.[a-z]\w{0,4}\b")
-
-
-def to_go(goal, name):
-    """Is it this very branch that he wants deleted? "List the finished branch, then delete unrelated.txt" names it and says delete, and means something else."""
-    import onejob
-    called = re.compile(rf"(?i)(?<![\w/.-])(?:{re.escape(name)}|{re.escape(name.rsplit('/', 1)[-1])})(?![\w/-]|\.\w)")
-    before = False                                  # was this one the last thing that he named?
-    for deed in onejob.deeds(re.sub(r"([.!?;])\s+", r"\1 , ", goal)):
-        verbs, at = list(DELETES.finditer(deed)), called.search(deed)
-        if at:
-            if any(v.end() <= at.start() and not OTHER_THING.search(deed[v.end():at.start()]) for v in verbs) or GOES_AWAY.search(deed[at.end():]) and not re.search(r"\w\.[a-z]\w{0,4}\b", deed[at.end():]):
-                return True
-            before = True
-            verbs = [v for v in verbs if v.start() >= at.end()]
-        if before and any(IT_GOES.search(deed[v.end():]) for v in verbs):
-            return True
-        if not at and onejob.FILE.search(deed):
-            before = False                          # "delete it" speaks of that file now
-    return False
-
-
 def reaches(verb, args):
     """Does this git command throw something away, or go to a place that is not one of the project's own? "+main" pushes over what others did, ":main" deletes the branch there."""
     rest = [x for i, x in enumerate(args) if not (verb == "switch" and x == "-c") and not (verb in ("commit", "tag", "merge", "stash") and args[i - 1:i] in (["-m"], ["-am"], ["--message"]))]
     long = lambda x: len(name := x.partition("=")[0]) > 4 and name[:2] == "--" and name not in ("--no-edit", "--force-if-includes") and any(bad.startswith(name) for bad in LONG)
     return any(NOT_GIT.match(x) or long(x) or verb in ("push", "fetch", "switch", "tag", "branch", "mv") and re.fullmatch(r"-(?!-)\w*[fdD]\w*", x) or
                verb in NET and (x[:1] in "+:/\\~." or "://" in x or "\\" in x or re.match(r"[\w.-]+@[\w.-]+:|[a-zA-Z]:[\\/]", x)) for x in rest if x)
+
+
+def missing_branch(folder, wanted, error):
+    """Only after Git reports a missing ref. The alternatives are data, never a second switch."""
+    import frontterm
+    import termflow
+    if not re.search(r"(?im)^fatal: invalid reference:", error):
+        return ""
+    try:
+        refs = frontterm.git(folder, ("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"))
+    except (RuntimeError, OSError):
+        return ""
+    names = [s for s in refs.splitlines() if re.fullmatch(r"[\w][\w./-]{0,119}", s) and not termflow.private(s) and not privacy.names.hides(title=s)]
+    near = difflib.get_close_matches(wanted, names, n=3, cutoff=0)
+    return " Closest existing branches: " + ", ".join(near) + "." if near else ""
 
 
 def written(raw):
@@ -130,24 +116,87 @@ def outside(path, root):
         return True
 
 
+class Preferences(Outcome):
+    """A local answer, not a document for the planner to interpret or pass on."""
+    final = True
+
+
+CONFIG = re.compile(r"(?i)(?:^|[._-])(?:settings|preferences|config(?:uration)?|options)(?:[._-]|$)")
+STRUCTURED = {".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties"}
+CREDENTIAL = re.compile(r"(?i)pass|pwd|key|secret|token|auth|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|user|account|connection|dsn")
+# Other structured files also contain words like "author", "keyboard" or "user"
+# in ordinary prose. Look for credentials as fields there, not in every value.
+CREDENTIAL_FIELD = re.compile(r"""(?i)(?:pass(?:phrase|w(?:ord|d))?|pwd|key|secret|token|auth|authorization|bearer|credential|cookie|session|pin|cert|private|signature|seed|login|connection|dsn)s?["']?\s*[:=]""")
+PREFERENCE = re.compile(r"(?i)(?:port|theme|mode|language|locale|timezone|time_zone|version|color|colour|font|font_size|size|width|height|enabled|debug|verbose|timeout|interval|retries|level|zoom|autosave|refresh|format|encoding|region|host|server|address|url)")
+
+
+def named_config(path, goal):
+    """A path spoken with the file must match too; a generic request is not permission to choose a private file."""
+    if path.suffix.lower() not in STRUCTURED:
+        return False
+    said = goal.replace("\\", "/")
+    if match := re.search(rf"(?i)(?<![\w./-])((?:[\w.-]+/)*{re.escape(path.name)})(?![\w-])", said):
+        return ("/" + path.as_posix().casefold()).endswith("/" + match[1].casefold())
+    return bool(CONFIG.fullmatch(path.stem) and re.search(rf"(?i)\b{re.escape(path.stem)} file\b", goal)
+                and re.search(rf"(?i)(?<!\w){re.escape(path.parent.name)}(?!\w)", goal))
+
+
+def preferences(path, text, goal):
+    """Decode locally. Never quote unparsed lines, comments, compound values, or data in a credential section."""
+    import configparser
+    import termflow
+    import yaml
+    ext = path.suffix.lower()
+    text = text.removeprefix("\ufeff")
+    try:
+        if ext == ".json":
+            data = json.loads(text)
+        elif ext == ".toml":
+            import tomllib
+            data = tomllib.loads(text)
+        elif ext in (".yaml", ".yml"):
+            if any(isinstance(t, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken)) for t in yaml.scan(text)):
+                return ""
+            data = yaml.safe_load(text)
+        else:
+            parsed = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#", ";"), default_section="\0")
+            parsed.read_string("[top]\n" + text)
+            data = {k: dict(parsed[k]) for k in parsed.sections()}
+    except (ValueError, RecursionError, OverflowError, configparser.Error, yaml.YAMLError):
+        raise Trouble("I can't separate the settings from private values in that file, so I left it alone") from None
+    def fields(obj, depth):
+        if isinstance(obj, dict) and depth < 6:
+            for name, value in obj.items():
+                if not isinstance(name, str) or CREDENTIAL.search(name):
+                    continue
+                if isinstance(value, dict):
+                    yield from fields(value, depth + 1)
+                elif PREFERENCE.fullmatch(name) and type(value) in (str, int, float, bool):
+                    shown = str(value).strip("\"'")
+                    if re.fullmatch(r"[\w .:+-]{1,64}", shown) and not termflow.private(shown) and not CREDENTIAL.search(shown):
+                        yield name, shown
+    rows = list(fields(data, 0))
+    wanted = [(k, v) for k, v in rows if re.search(rf"(?i)\b{re.escape(k)}\b", goal)]
+    return "; ".join(f"{k}: {v}" for k, v in (wanted or rows)[:24])
+
+
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
-    PROOF = dict(list=outcome.READ, read=outcome.READ, count=outcome.READ, change="the file was read again", write="the file was read again", copy="the copy is there", remove="it is gone", run="the command ended without an error")
-    UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
+    PROOF = dict(list=outcome.READ, read=outcome.READ, count=outcome.READ, change="the file was read again", write="the file was read again", copy="the copy is there", run="the command ended without an error")
     ROOM = SHOWN + 2000             # letters of one answer, see TerpPilot.serve
+    UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
 {"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
-{"do":"file","act":"read","path":"Documents/shop/cart.js"}  also reads the saved copy of docx, odt, xlsx and ods in the background, even while open. No need to launch an editor.
+{"do":"file","act":"read","path":"Documents/shop/cart.js"}  also for settings he names: the answer is given locally without passwords or keys, never use a script to print them
 {"do":"file","act":"count","path":"Documents/shop/app.log","find":"ERROR","by":"module="}  counts, adds up and finds in ALL of a text file, table or document, exactly. Never count or add up yourself, and never say from a part that something is not there. Of lines: find and not (words in the line), by (what stands behind these words, or the number of a word in the line), sum and top (the number at them, as in "took 342" or "342ms"; top gives the lines with the highest and the lowest). Of a table (csv, xlsx, ods, json): "where":{"Status":"open","Amount":">100","Due":"<2026-04-01"},"sum":"Amount","top":"Amount","by":"Region" or "Due:month","sheet":"May". It lists the hits with their lines too
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"remove","path":"Documents/shop/tmp.csv"}  only a file that a command of this job made and he does not want. In his folders he is asked first
-{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue, branch -d for a merged branch that he names). He sees it and says yes. No pipes, no &&
-A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first. What is only a step in between lies beside the script, in os.path.dirname(__file__): what you wrote there goes after the job, and in his folders stands nothing that he did not ask for.
-A long file comes in parts: each says how much is missing and gives the step for the next one. After list, read, count and run write look: the answer comes next turn. change and write are read back for you. Only change and write plain text files here. For editing Office files use doc, cells or write.'''
+{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (switch NAME reports nearby branches if missing, add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
+A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
+A long file comes in parts: each says how much is missing and gives the step for the next one. After list, read, count and run write look: the answer comes next turn. change and write are read back for you. Only read and count for saved Word, Excel and LibreOffice files. For changes open those in their program.'''
 
     # For an order of one part that asks for a number, or for all of something
     COUNT = '''To count, add up or find all in a file, let the program do it over ALL of it, never from the part that you see. After sys find:
@@ -156,23 +205,20 @@ A long file comes in parts: each says how much is missing and gives the step for
 {"do":"file","act":"read","path":"Documents/shop/app.log"}  to see how it is written. After each of these look: the answer comes next turn.'''
 
     def __init__(self, host):
-        self.clean = set()                          # the texts in which nothing private was found, by length and hash
-        self.parts = {}                             # of a file that was read: its bytes, how long its text is, and which letters of it the brain has had
-        self.host, self.seen, self.made = host, {}, None         # what was read of a file, so that nothing is written over something nobody has looked at; what the jobs made, see ownwork.py
-        self.had, self.began = [], 0                # what read and count gave since the last step that did something, and when that one began
+        self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
         self.wrote = {}                             # what was written here and he has not seen whole: his next yes to a command is for that too
         self.agreed = {}                            # scripts of its own as he said yes to them
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
-        if (Path(host.data) / "scratch/made.json").exists():
-            self.own().sweep()          # the program ended in the middle of a job
+        self.parts = {}                             # file version, length and ranges already read
+        self.had = []                               # answers from file reads and counts
 
     def quick(self, text, window):
         return None
 
     def told(self, step):
         name = os.path.basename(str(step.get("path") or "").replace("\\", "/").rstrip("/"))[:60]
-        return dict(list=f"Looked into {name}", read=f"Read {name}", count=f"Counted in {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", remove=f"Removed {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
+        return dict(list=f"Looked into {name}", read=f"Read {name}", count=f"Counted in {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
 
     def stop(self):
         self.halt = True
@@ -184,32 +230,13 @@ A long file comes in parts: each says how much is missing and gives the step for
         return {**{k: Path(v) for k, v in out.items()}, "scratch": self.scratch()}
 
     def scratch(self):
-        """For scripts of the planner's own, away from his files. What was written there with a step goes when the job is over, what a script left stays."""
+        """For scripts of the planner's own, away from his files."""
         at = Path(self.host.data) / "scratch"
         at.mkdir(parents=True, exist_ok=True)
+        for x in at.iterdir():
+            if x.is_file() and time.time() - x.stat().st_mtime > 7 * 86400:
+                x.unlink(missing_ok=True)
         return at.resolve()
-
-    def own(self):
-        self.made = self.made or ownwork.Made(Path(self.host.data) / "scratch")
-        return self.made
-
-    def job(self):
-        return self.host.terppilot.past.link
-
-    def tidy(self, salt=None):
-        """The job is over, however it ended: its tools go."""
-        if self.made or (Path(self.host.data) / "scratch/made.json").exists():
-            self.own().sweep(salt)
-
-    def beside(self, salt):
-        return self.own().beside(salt) if self.made else []
-
-    def place(self, path):
-        """Where it lies, as he would say it: Documents\\Press."""
-        for name, root in self.roots().items():
-            if name != "scratch" and (root == path or root in path.parents):
-                return str(Path(name.title()) / path.relative_to(root))
-        return str(path)
 
     def found(self):
         part = (getattr(self.host, "addons", None) or {}).get("system")
@@ -223,10 +250,12 @@ A long file comes in parts: each says how much is missing and gives the step for
             raise Trouble("say the path from Desktop, Documents or Downloads on")
         roots, found, bits = self.roots(), self.found(), [x for x in text.split("/") if x not in ("", ".")]
         first = bits[0].casefold()
-        if re.match(r"[a-zA-Z]:", text) or text.startswith("~") or Path(text).is_absolute():
+        if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
             path = Path(os.path.expanduser(text))
-        elif first != "scratch" and (n := next((i for i, x in enumerate(bits) if x.casefold() == "scratch"), 0)) and not roots.get(first, Path(text)).joinpath(*bits[1:n + 1]).exists():
-            path = roots["scratch"].joinpath(*bits[n + 1:])         # it means its own folder as one beside his files, and there is none there
+        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
+            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
+        elif len(bits) > 1 and bits[-1].casefold() == "scratch" and not roots.get(first, Path(text)).joinpath(*bits[1:]).exists():
+            path = roots["scratch"]                     # and this is the folder to run it in
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -275,24 +304,36 @@ A long file comes in parts: each says how much is missing and gives the step for
         if playtest.SECRET.search(str(path)) or termflow.private(path.name) or privacy.names.hides("", path.name) or path.is_symlink():
             raise Trouble(f"{path.name} may hold something private, so I leave it alone")
 
-    def text(self, path, most=MOST):
+    def text(self, path, most=MOST, *, reading=False):
         import termflow
         if not path.is_file():
             near = ", ".join(sorted(x.name for x in path.parent.iterdir())[:40]) if path.parent.is_dir() else ""
             raise Trouble(f"there is no {path.name}" + (f" in {path.parent.name}. There is: {near}" if near else ""))
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS and path.suffix:
             raise Trouble(f"{path.name} is no text file. Open it in its own program")
+        if path.stat().st_size > most:
+            raise Trouble(f"{path.name} is too long")
         raw = path.read_bytes()
         if len(raw) > most or b"\0" in raw:
-            raise Trouble(f"{path.name} is no text" if b"\0" in raw else f"{path.name} has {len(raw):,} bytes. That is too long " + ("to be changed here, but read and count work" if most < len(raw) <= BIG else "for me"))
+            raise Trouble(f"{path.name} is too long or no text")
         code = written(raw)
         if not code:
             raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
         text = raw.decode(code)
-        same = len(raw), hash(raw), frozenset(privacy.typed | privacy.mine())          # looking through some 20 MB takes seconds, and one job reads and counts the same file again and again
-        if same not in self.clean and termflow.private(text):
+        me = self.host.terppilot
+        goal = str(getattr(me, "goal", "") or "")
+        structured = path.suffix.lower() in STRUCTURED
+        settings = structured and (CONFIG.search(path.stem) or path.suffix.lower() in (".ini", ".cfg", ".conf", ".properties")
+                                   or re.search(r"(?i)\b(?:settings|preferences|config(?:uration)?)\b", goal))
+        named = reading and named_config(path, goal)
+        if (termflow.private(text) or settings and (named or CREDENTIAL.search(text))
+                or structured and (CREDENTIAL_FIELD.search(text) or "\\u" in text)):
+            if named and not me.guest:
+                self.host.private()
+                safe = preferences(path, text, goal)
+                return None, Preferences("nothing", (safe or "I found no settings I could safely read out") + ". I left out passwords, keys and other private values.",
+                                         brain="Private settings answered locally. No file contents are available.")
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
-        self.clean.add(same)
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
@@ -300,85 +341,6 @@ A long file comes in parts: each says how much is missing and gives the step for
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         text = "\n".join(x for x in rows if not x.startswith("@@"))
         return text if len(text) <= most else f"{text[:most]}\n... and {len(text) - most} more letters that you do not see here"
-
-    def writes(self, salt):
-        """Undo's own receipts, including documents written by other add-ons, newest first."""
-        past = self.host.terppilot.past
-        for deed in reversed(past.done):
-            receipt = getattr(deed, "receipt", None) or {}
-            if deed.link == salt and deed.job == past.job and receipt.get("op") == "write":
-                yield Path(receipt["path"]), deed
-
-    def edits(self, path, raw):
-        """Walk back only across a continuous chain of our own saves."""
-        after = undo.mark(path)
-        for target, deed in self.writes(self.host.terppilot.past.link):
-            if target != path:
-                continue
-            receipt = deed.receipt
-            if not after or receipt["after"] != after or receipt["old"] is None:
-                break
-            yield receipt["old"], raw
-            raw, after = receipt["old"], receipt["before"]
-
-    def spot(self, names, most=6000):
-        """{name: its files} for these names in his usual folders: what a program saved there is proven by the disk alone."""
-        import playtest
-        out, left, seen = {}, [(r, 0) for name, r in self.roots().items() if name != "scratch"], 0
-        while names and left and seen < most:
-            at, deep = left.pop(0)
-            with contextlib.suppress(OSError):
-                for x in os.scandir(at):
-                    seen += 1
-                    if x.name.casefold() in names and x.is_file(follow_symlinks=False):
-                        out.setdefault(x.name.casefold(), []).append(Path(x.path))
-                    elif deep < 5 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
-                        left.append((Path(x.path), deep + 1))
-        return out, not left                    # and was every folder looked through
-
-    def changed_since(self, salt):
-        latest = {}
-        for path, deed in self.writes(salt):
-            latest.setdefault(path, deed.receipt["after"])
-        return {path.name.casefold() for path, stamp in latest.items() if undo.mark(path) != stamp}
-
-    def withdraw(self, salt, name):
-        """Only a file explicitly withdrawn by name. Never cross a save by somebody else."""
-        pilot = self.host.terppilot
-        if pilot.past.busy or pilot.guest or not salt:
-            return False
-        edits = [(path, d) for path, d in self.writes(salt) if path.name.casefold() == name.casefold()]
-        if not edits:
-            return False
-        path = edits[0][0]
-        after = undo.mark(path)
-        for target, deed in edits:
-            if target != path or not deed.back or not after or deed.receipt["after"] != after:
-                return False
-            after = deed.receipt["before"]
-        try:
-            if self.where(str(path))[0] != path or self.unsaved(path):
-                return False
-            pilot.past.busy = True
-            try:
-                for _, deed in edits:
-                    pilot.check()
-                    deed.back()      # unwrite verifies the restored bytes and advances the previous receipt
-                    pilot.past.drop(deed)
-                    had = deed.receipt["old"]
-                    if had is None:
-                        self.seen.pop(os.path.normcase(path), None)
-                    else:
-                        self.seen[os.path.normcase(path)] = had
-                return True
-            finally:
-                pilot.past.busy = False
-        except (OSError, Trouble, undo.Left, undo.Held):
-            return False
-
-    @staticmethod
-    def unsaved(path):
-        return any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles())
 
     def put(self, path, base, old, new, had, whole=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
@@ -389,7 +351,9 @@ A long file comes in parts: each says how much is missing and gives the step for
             raw = new.encode(written(had) if had else "utf-8")
         except UnicodeEncodeError as e:
             raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
-        if had is not None and self.unsaved(path):
+        if had is not None and base != self.scratch():
+            fileproof.guard(self.host, "write", [path])
+        if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
         if base != self.scratch() and not mandate.steered(self.host, path, new, base) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
@@ -407,7 +371,6 @@ A long file comes in parts: each says how much is missing and gives the step for
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
         before = undo.mark(path) if had is not None else None
-        mine = base == self.scratch() and (had is None or bool((row := self.own().row(path)) and row["mine"]))          # not a file that he or a script put there
         if had is None:
             door.before_effect(pilot)
             self.parents(path, base)
@@ -422,7 +385,6 @@ A long file comes in parts: each says how much is missing and gives the step for
         self.seen[key] = raw
         if base == self.scratch():
             self.wrote[path] = raw              # he has seen nothing of it yet: the card of the next run shows it
-            self.own().note(path, self.job(), mine)
             return
         if len(self.lines(old, new, 10 ** 9)) > 3000:
             self.wrote[path] = raw              # the card of the change had only the beginning
@@ -444,18 +406,18 @@ A long file comes in parts: each says how much is missing and gives the step for
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
-        act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list", "delete": "remove", "sum": "count", "total": "count"}.get(step.get("act"), step.get("act"))
+        act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list", "sum": "count", "total": "count"}.get(step.get("act"), step.get("act"))
         if act in ("find", "search") and step.get("path") and any(step.get(k) for k in ("find", "where", "text")):         # in this file, not for a file
             act, step = "count", dict(step, find=step.get("find") or step.get("text"))
         if act in ("find", "search") and (system := (getattr(self.host, "addons", None) or {}).get("system")):          # it means the search for files, which is a step of its own
             return system.serve(dict({k: step[k] for k in ("words", "kind", "in", "when") if step.get(k)} or dict(words=str(step.get("path") or "")), do="sys", act="find"), window)
-        do = dict(list=self.list, read=self.read, count=self.count, change=self.change, write=self.write, copy=self.copy, remove=self.remove, run=self.run).get(act)
+        do = dict(list=self.list, read=self.read, count=self.count, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
-            raise Trouble("file has the acts list, read, count, change, write, copy, remove and run")
+            raise Trouble("file has the acts list, read, count, change, write, copy and run")
         try:
             path, base = self.where(step.get("path"))
             if act not in ("list", "read", "count"):
-                self.had, self.began = [], time.time()
+                self.had.clear()
             back = do(step, path, base)
             if act in ("read", "count"):
                 self.had = [*self.had[-9:], (path, str(back))]
@@ -466,13 +428,12 @@ A long file comes in parts: each says how much is missing and gives the step for
     def shows(self, steps, text):
         """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
         want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait", "papers", "more") and not (s.get("do") == "sys" and s.get("act") == "find") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "count", "sum", "total", "open", "show", "folder"))), {})
-        ran = last.get("do") == "file" and last.get("act") in ("run", "command")
-        if want and (ran or not last):          # what was read or counted since: for a question that is the answer, and after a command it is the file that came of it, not one from before
+        if want and not last:
             looked = sum(s.get("do") == "file" and s.get("act") in ("read", "open", "show", "count", "sum", "total", "find", "search") for s in steps)
-            for path, text in self.had[-looked:] if looked else []:
-                if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", " ".join(text.split())) and (not ran or path.exists() and path.stat().st_mtime >= self.began - 2):
+            for _, answer in self.had[-looked:] if looked else []:
+                if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", " ".join(answer.split())):
                     return True
-        if ran and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
+        if last.get("do") == "file" and last.get("act") in ("run", "command") and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
             return len(want) > 2 and want in " ".join(self.printed[1].split())
         if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
             return False
@@ -537,7 +498,9 @@ A long file comes in parts: each says how much is missing and gives the step for
             if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                 raise Trouble(f"{path.name} changed while I read it. Read it again")
             return f"Saved copy on disk, not any unsaved changes: {text}"
-        raw, text = self.text(path, BIG)
+        raw, text = self.text(path, BIG, reading=True)
+        if raw is None:
+            return text
         shown = self.part(path, text, step, stamp := raw if len(raw) <= MOST else (len(raw), hash(raw)))
         if stamp is raw and self.all_read(path, raw):
             self.seen[os.path.normcase(path)] = raw
@@ -579,8 +542,8 @@ A long file comes in parts: each says how much is missing and gives the step for
             return head + "\n(That was the last part that was missing: you have read all of it now.)"
         gap = joined[0][1] if joined[0][0] == 0 else 0
         n = bisect.bisect_right(starts, gap)
-        way = dict(do="file", act="read", path=path.as_posix(), **{"from": n}, **(dict(letter=gap - starts[n - 1] + 1) if gap > starts[n - 1] else {}))
-        return head + "\n" + allofit.note(path.name, sum(b - a for a, b in joined), len(text), way=f"The next part: {json.dumps(way, ensure_ascii=False)}. To count, add up or find in all of it: {json.dumps(dict(do='file', act='count', path=path.as_posix(), find='...'), ensure_ascii=False)}")
+        way = dict(do="file", act="read", path=str(step.get("path") or path.as_posix()), **{"from": n}, **(dict(letter=gap - starts[n - 1] + 1) if gap > starts[n - 1] else {}))
+        return head + "\n" + allofit.note(path.name, sum(b - a for a, b in joined), len(text), way=f"The next part: {json.dumps(way, ensure_ascii=False)}. To count, add up or find in all of it: {json.dumps(dict(do='file', act='count', path=way['path'], find='...'), ensure_ascii=False)}")
 
     def all_read(self, path, stamp):
         """Has the brain had every letter of this very file?"""
@@ -649,39 +612,12 @@ A long file comes in parts: each says how much is missing and gives the step for
             if self.all_read(path, raw):
                 self.seen[os.path.normcase(path)] = raw
             raise Trouble((f"old is {n} times in {path.name}, so copy more of the lines around it" if n else f"{path.name} has no such lines") + f". It says now{now}".replace("\r\n", "\n"))
-        if new == old:
+        after = body.replace(old, new, 1)
+        if after == body:
             return Outcome("nothing", f"{path.name} says that already.")
-        # The planner sees LF. Splice into the original, not a new copy with normalized line ends.
+        self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw)
         start = body.index(old)
-        end = start + len(old)
-        if body != text:
-            for pair in re.finditer("\r\n", text):
-                if pair.start() >= end:
-                    break
-                if pair.start() < start:
-                    start += 1
-                end += 1
-        replacement = new.replace("\n", eol)
-        if not new.strip() and old.strip():
-            # Undoing an insertion by just its visible words must also remove its own line breaks.
-            for before, written in self.edits(path, raw):
-                if len(written) <= len(before):
-                    continue
-                prior, now, removed = before.decode(), written.decode(), text[start:end].strip()
-                if now.count(removed) != 1:
-                    continue
-                i = now.index(removed)
-                left, right = len(now[:i].rstrip()), len(now) - len(now[i + len(removed):].lstrip())
-                stop = len(prior) - len(now) + right
-                if stop >= left and prior.startswith(now[:left]) and prior.endswith(now[right:]) and not prior[left:stop].strip():
-                    piece = now[left:right]
-                    a = start + text[start:end].index(removed) - (i - left)
-                    if 0 <= a <= start and a + len(piece) >= end and text.startswith(piece, a):
-                        start, end, replacement = a, a + len(piece), prior[left:stop]
-                        break
-        after = text[:start] + replacement + text[end:]
-        self.put(path, base, text, after, raw)
-        return f"Changed {path.name}, and it says now where that was: {allofit.cut(after[max(0, start - 60):start + len(replacement) + 60], 900, 'the changed place', kept=False)}"
+        return f"Changed {path.name}, and it says now where that was: {allofit.cut(after[max(0, start - 60):start + len(new) + 60], 900, 'the changed place', kept=False)}"
 
     def write(self, step, path, base):
         new = step.get("text", step.get("new"))
@@ -691,11 +627,6 @@ A long file comes in parts: each says how much is missing and gives the step for
             raise Trouble(f"{path.name} is a folder")
         if path.suffix[1:].casefold() not in TEXTS and path.name.lstrip(".").casefold() not in TEXTS:
             raise Trouble(f"{path.name} is no text file. Make it in its own program")
-        said = self.host.terppilot.goal
-        tool = base != self.scratch() and not path.exists() and path.suffix[1:].casefold() in ownwork.CODE and not ownwork.WANTS_CODE.search(said or "") and not ownwork.named(path, said)
-        if tool:                                # a script that helps with his files is no file of his
-            base = self.scratch()
-            path = base / path.name
         had, old = (self.text(path) if path.exists() else (None, ""))
         if had is not None and base != self.scratch() and self.seen.get(os.path.normcase(path)) != had:       # in scratch are only its own scripts
             part = (had_ := self.parts.get(os.path.normcase(path))) and had_[0] == had
@@ -707,33 +638,10 @@ A long file comes in parts: each says how much is missing and gives the step for
         if had is not None and old == new:
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
-        return f"Wrote {path}, {len(new.splitlines())} lines." + (f" It is a tool of your own, so it lies in scratch and not among his files. Run it as scratch/{path.name}." if tool else "")
-
-    def remove(self, step, path, base):
-        """Only what this job made itself, as its list has it. A tool in the scratch folder goes; what lies among his files goes to the Recycle Bin, after his yes."""
-        import system
-        own, pilot = self.own(), self.host.terppilot
-        if path.exists() and (own.remove(path) or own.row(path)):
-            if path.exists():
-                system.bin_takes([str(path)])
-                if not self.host.approve(f"Delete {path.name}", str(path)):
-                    raise Declined("he wants to keep that file")
-                pilot.check()
-                door.before_effect(pilot)
-                if not own.row(path):
-                    raise Trouble(f"{path.name} was changed by somebody else just now, so I leave it")
-                notes = {}
-                try:
-                    system.recycle(str(path), notes=notes)
-                finally:
-                    if notes:
-                        undo.recycled(self.host, [path], receipts=notes)
-                own.forget(path)
-            self.seen.pop(os.path.normcase(path), None)
-            return f"Removed {path.name}."
-        raise Trouble(f"{path.name} is not one that this job made by a command and nobody changed since, so I leave it" if path.exists() else f"there is no {path.name}")
+        return f"Wrote {path}, {len(new.splitlines())} lines."
 
     def copy(self, step, path, base):
+        import shutil
         if not path.is_file():
             self.text(path)                     # says what is there
         given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
@@ -750,6 +658,7 @@ A long file comes in parts: each says how much is missing and gives the step for
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
+        fileproof.guard(self.host, "copy", [path], folder=to.parent, output=to)
         if not mandate.arrives(self.host, path, to) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
@@ -789,12 +698,13 @@ A long file comes in parts: each says how much is missing and gives the step for
         if termflow.private(line):
             raise Trouble("that command has something like a password in it")
         if tool == "git":
+            # Never give Git a checkout pathspec: a file of the same name
+            # could otherwise be silently restored over uncommitted edits.
+            if len(args) == 3 and args[1] in ("checkout", "switch") and re.fullmatch(r"[\w][\w./-]{0,199}", args[2]):
+                args[1:2] = ["switch", "--no-guess", "--no-overwrite-ignore"]
             verb = next((x for x in args[1:] if not x.startswith("-")), "")
             said = self.host.terppilot.goal
-            gone = [x for x in args[2:] if x not in ("-d", "--delete", "--")] if verb == "branch" and args[2:3] in (["-d"], ["--delete"]) and args[1:2] == [verb] else []
-            if gone:
-                self.merged(gone, folder)
-            elif args[1:2] != [verb] or verb not in GIT or reaches(verb, args[2:]) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
+            if args[1:2] != [verb] or verb not in GIT or reaches(verb, args[2:]) or verb == "stash" and args[2:3] not in ([], ["list"], ["push"], ["pop"], ["show"]):
                 raise Trouble("that git command throws work away or reaches too far. Find another way, or say that he has to do it")
             if verb == "push" and (not re.search(r"(?i)\bpush", said) or re.search(r"(?i)(?:\bnot|n['\u2019]t|\b(?:do|does|did|wo|ca|should)nt|\bnever|\bwithout)\b[^.;,]*\bpush", said)):
                 raise Trouble("he did not ask to push")
@@ -805,42 +715,11 @@ A long file comes in parts: each says how much is missing and gives the step for
         if tool == "pytest":
             args, tool = ["python", "-m", "pytest", *args[1:]], "python"
         try:
-            args = [args[0], *(self.mine(x, folder) for x in args[1:])]
+            args = [args[0], *(re.sub(r"(?<![\w/\\.])(?:\.\.?[/\\])*scratch[/\\](?=[\w.-]+)", lambda _: self.scratch().as_posix() + "/", x) for x in args[1:])]
             start = [self.app(tool, folder)] if tool in APPS else frontterm.program(tool, folder)
             return [*start, *(("-c", "core.editor=true") if tool == "git" else ()), *args[1:]]         # nobody is there to close an editor
         except (RuntimeError, OSError) as e:
             raise Trouble(str(e)[:200]) from e
-
-    def merged(self, names, folder):
-        """Branches may go when he named each of them and Git itself says that they are merged. Then -d deletes them, which looks once more, and never -D."""
-        import deeds
-        goal, some = self.host.terppilot.goal or "", deeds.git(str(folder), "for-each-ref", "--format=%(refname:short)", "refs/heads") or ""
-        done = (deeds.git(str(folder), "for-each-ref", "--merged=HEAD", "--format=%(refname:short)", "refs/heads") or "").splitlines()
-        now = (deeds.git(str(folder), "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
-        leaf = lambda x: x.rsplit("/", 1)[-1].casefold()
-        for name in names:
-            says = lambda x: re.search(rf"(?i)(?<![\w/.-]){re.escape(x)}(?![\w/-]|\.\w)", goal)
-            if name not in some.splitlines():
-                raise Trouble(f"there is no branch {name} here. There is {', '.join(some.split()) or 'none'}")
-            if name == now:
-                raise Trouble(f"{name} is the branch he is on, and Git keeps that one")
-            if not says(name) and not (says(leaf(name)) and sum(leaf(x) == leaf(name) for x in some.splitlines()) == 1):
-                raise Trouble(f"he did not name the branch {name}. Only one that he names is deleted")
-            clause = next((x for x in re.split(r"(?i)[;!?]|\.\s|,|\bbut\b", goal) if leaf(name) in x.casefold()), "")
-            if NO_DELETE.search(clause) or not to_go(goal, name):
-                raise Trouble(f"he did not ask to delete {name}")
-            if re.fullmatch(r"(?i)main|master|trunk|develop(?:ment)?", name):
-                raise Trouble(f"the work of the project comes together in {name}, so that one stays")
-            if name not in done:
-                raise Trouble(f"Git says that {name} has commits that are not merged into {now or 'this commit'}, so it stays. Tell him that")
-        return deeds.git(str(folder), "rev-parse", "HEAD", *(f"refs/heads/{name}" for name in names))
-
-    def mine(self, text, folder):
-        """scratch/job.py, Documents/scratch/job.py or, for a script that was put there, job.py alone: with the whole path of its own folder."""
-        own = self.scratch()
-        if re.fullmatch(r"[\w.-]+\.\w+", text) and not (folder / text).exists() and (own / text).is_file():
-            return (own / text).as_posix()
-        return re.sub(r"(?:(?:[a-zA-Z]:)?[\w.~/\\-]*[/\\])?(?<![\w-])scratch[/\\](?=[\w.-]+)", lambda m: m[0] if (folder / m[0]).exists() else own.as_posix() + "/", text)
 
     def app(self, tool, folder):
         """The installed program itself, never one that lies in the project."""
@@ -880,8 +759,8 @@ A long file comes in parts: each says how much is missing and gives the step for
             for p in more:
                 out[p] = old.pop(p)
                 said += "\n" + out[p].decode("utf-8", "replace") if self.code(p) else ""
-        named = " ".join(argv[1:]).replace("\\", "/").casefold()
-        return {p: raw for p, raw in sorted(out.items(), key=lambda x: not self.code(x[0])) if self.agreed.get(p) != raw or p.name.casefold() in named or p.stem in argv}
+        named = " ".join(argv[1:]).replace("\\", "/")
+        return {p: raw for p, raw in sorted(out.items(), key=lambda x: not self.code(x[0])) if self.agreed.get(p) != raw or p.name in named or p.stem in argv}
 
     @staticmethod
     def code(path):
@@ -898,15 +777,6 @@ A long file comes in parts: each says how much is missing and gives the step for
             out += f"\n{path.name}:\n{text[:most]}" + (f"\n... and {len(text) - most} more letters that you do not see here" if len(text) > most else "")
         return out
 
-    def left(self, before, after, began):
-        """Notes what a script left new in his folder, so that he hears of it. A file of his that it moved, renamed or copied has a new path as well: it keeps its time, or something of his is missing now, and then nothing is said.
-        What it left in the scratch folder is not noted: that stays."""
-        if len(before) >= ownwork.MOST or before.keys() - after.keys():
-            return
-        for x, how in after.items():
-            if x not in before and how[1] / 1e9 >= began - 2 and not ownwork.named(x, self.host.terppilot.goal):
-                self.own().note(x, self.job(), False)
-
     def run(self, step, path, base):
         import playtest
         folder = path if path.is_dir() else path.parent
@@ -915,36 +785,21 @@ A long file comes in parts: each says how much is missing and gives the step for
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
         git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
-        irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init") or git == "branch" and any(x in argv for x in ("-d", "--delete"))
-        gone = [x for x in argv[argv.index("branch") + 1:] if x not in ("-d", "--delete", "--")] if git == "branch" and irreversible else []
-        tips = self.merged(gone, folder) if gone else None
+        irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
-        own = self.scratch()
-        # A restart may have swept the script away. Never offer an empty card for a tool that is no longer there.
-        first = Path(argv[0]).stem.casefold() in ("python", "python3", "py", "node")
-        for n, arg in enumerate(argv):
-            if not n or arg.startswith("-"):
-                continue
-            if not first and argv[n - 1] not in ("--python", "-P", "--script"):
-                continue
-            first = False
-            script = folder / arg
-            if own in script.parents and script.suffix[1:].casefold() in ownwork.CODE and script not in code:
-                raise Trouble(f"there is no {script.name} to show him in scratch. Write it before running it")
         card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
+        switching = git == "switch" and argv[-3:-1] == ["--no-guess", "--no-overwrite-ignore"]
+        if switching:
+            card += "\nIf Git cannot find that branch, list nearby branch names."
         what = f"Run {shown[:120]} in {folder.name}{warning}"
         if not (self.host.approve(what, card) if len(card) < 5800 else self.host.approve(what, card, many=card.split("\n"))):          # a card for one thing ends after 6000 letters, a list goes on
             raise Declined("he does not want that run")
         pilot.check()
         door.same(code, lambda: self.script(argv), "the script was changed while he was asked", "it did not run")
-        if gone and (not tips or self.merged(gone, folder) != tips):         # -d alone would take a branch that is only in the one it follows, and not in the one he is on
-            raise Trouble("the branch was moved while he was asked, so it was not deleted. Look at it again")
         self.agreed.update(code)
         if "core.editor=true" not in argv:
             self.wrote.clear()
-        before = ownwork.files(folder, playtest.SKIP) if folder != own and any(own in p.parents for p in code) else None         # only a script of its own makes things nobody asked for
-        began = time.time()
         runner = playtest.lent("build", "runner")
         work = runner.Work(argv, str(folder), "run", LIMIT, lambda _: None)
         work.known.set()
@@ -960,8 +815,6 @@ A long file comes in parts: each says how much is missing and gives the step for
                 sure = work.how == "ended" and work.code == 0
                 said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
                 undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
-            if before is not None:
-                self.left(before, ownwork.files(folder, playtest.SKIP), began)
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {allofit.cut(privacy.scrub(playtest.bare(work.text())), 1500, 'what the command said', end=True, kept=False)}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
@@ -969,5 +822,9 @@ A long file comes in parts: each says how much is missing and gives the step for
         self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
         sore = good and FAULT.search(out)
+        if switching and not good:
+            why = out[-800:] or "Git did not switch branches."
+            note = why + missing_branch(folder, argv[-1], out)
+            return Outcome("failed", note, brain=f"Git did not switch. It reported (data): {note} Ask him which branch; do not create or choose another yourself.")
         return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
                        brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if not good else ', but it speaks of an error: read it' if sore else ' (it worked)'}. " + (f"It said:\n{allofit.cut(out, 5700, 'what the command said', 'For all of it let it write into a file in scratch, and read or count that.', True)}" if out else "It said nothing."))

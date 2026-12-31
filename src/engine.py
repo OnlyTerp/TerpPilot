@@ -276,7 +276,7 @@ def files(folder, most=MOST):
     return out
 
 
-def find(name, every, prefer=()):
+def find(name, every, prefer=(), *, exact_scenes=False):
     """The files he can mean, the closest first: [(how close, path)]. prefer: endings that win when two are as close."""
     if name.endswith((".gd", ".tscn")):
         literal = name.removeprefix("res://")
@@ -297,6 +297,8 @@ def find(name, every, prefer=()):
             w1, h1 = single(w), single(have)
             if have == w or have.replace(" ", "") == w.replace(" ", ""):
                 best = max(best, 4)
+            elif exact_scenes and end == ".tscn":
+                continue
             elif h1 == w1:
                 best = max(best, 3.5)
             elif set(w1.split()) <= set(single(x) for x in have.split()):
@@ -1899,7 +1901,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if not path:
                 raise Trouble("there is no script on what is selected")
         else:
-            hits = find(name, files(e.folder), (".gd", ".cs") if line > 0 else (".tscn",))
+            hits = find(name, files(e.folder), (".gd", ".cs") if line > 0 else (".tscn",), exact_scenes=not e.ready())
             if not hits:
                 raise pc.Unmatched(f"I find no {say.named(name)} in this project")
             path = "res://" + hits[0][1]
@@ -2037,6 +2039,15 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     # ---- running, and what went wrong ---------------------------------------------
     picking = None
 
+    @staticmethod
+    def scene_text(window):
+        """Read the small print as text, not as controls. Windows can lose the entire path at the editor's smaller scale."""
+        import sight
+        picture = getattr(window, "sight", None)
+        if not picture or picture.read is None:
+            return []
+        return [name for name, _ in sight.pieces(sight.lines_in(picture.read, window.eyes, picture.size))]
+
     def picker(self, window):
         """Only the current project result of a search we just started, never a dialog's default button."""
         hwnd = window.at["window_id"]
@@ -2052,12 +2063,27 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             window.look()
             hits = re.findall(r"(?m)^res://(.+?\.(?:gd|tscn))(?: \(recently opened\))?$", window.ocr)
             return len(hits) == 1 and hits[0] in files(e.folder)
-        current, path, title = self.picking
+        current, path, title, folder, guard = self.picking
         if current is not window or not self.search(window, title):
             return False
+        if guard:
+            guard()
         if title == "Go to Line":
             return "Line Number:" in window.ocr
-        # Godot paints the selected full path below the results. A small slash often reads as part of the next letter.
+        if title == "Select Scene":
+            # Fuzzy Search draws a border through the final letter. The unfiltered
+            # list can attest to the whole name, but never to the current selection:
+            # only the full path Godot paints below the results after Ctrl+V can.
+            spaced = path[:-5] + " .tscn"
+            def paths(lines):
+                return [line.removesuffix(" (recently opened)") for line in lines if line.startswith("res://") and ".tscn" in line]
+            selected = paths(window.ocr.splitlines()) or paths(self.scene_text(window))
+            guard()
+            if selected == [path]:
+                return True
+            return (folder is not None and selected == [spaced]
+                    and (folder / path[6:]).is_file() and not (folder / spaced[6:]).exists())
+        # A small slash in a script path often reads as part of the next letter.
         expected = "res://" + "[/f]".join(re.escape(part) for part in path[6:].split("/"))
         return bool(re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr))
 
@@ -2069,17 +2095,55 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return caption == title or TITLE.search(caption) and re.search("(?m)^" + labels[title] + "$", window.ocr)
 
     def search_box(self, e, title, keys):
+        import gameplay
+        scene = title == "Select Scene"
+        if scene:
+            watch = getattr(self.host.terppilot, "activity", None)
+            serial = watch.serial if watch else None
+            before = [(h, name) for h, pid, name in native.titles() if pid == e.pid]
+            main = next((h for h, name in before if TITLE.search(name)), None)
+            if not main or any(name == title for _, name in before):
+                raise Trouble("Please finish the open Godot dialog first.")
         self.keyed(e, keys)
+        if scene:
+            stamp = gameplay.last_input()
+
+        def own(h, pasted=False):
+            nonlocal stamp
+            if watch and (not watch.ready or watch.serial != serial):
+                raise Trouble("You used the mouse or keyboard, so I stopped.")
+            if pasted:
+                stamp = gameplay.last_input()
+            if gameplay.last_input() != stamp or (h, e.pid, title) not in native.titles():
+                raise Trouble("Godot's search changed. I stopped.")
+            if native.u.GetForegroundWindow() == main and any(x == main and pid == e.pid and TITLE.search(t) for x, pid, t in native.titles()):
+                native.u.SetForegroundWindow(h)
+                # Windows posts the activation to Godot's UI thread. The old foreground can
+                # still be reported until Godot pumps that message.
+                self.waited(lambda: native.u.GetForegroundWindow() != main or gameplay.last_input() != stamp, 1)
+            if native.u.GetForegroundWindow() != h or gameplay.last_input() != stamp or (h, e.pid, title) not in native.titles():
+                raise Trouble("I stopped because Godot's search is no longer in front.")
 
         def popup():
+            if scene:
+                found = [h for h, pid, name in native.titles() if pid == e.pid and name == title and all(h != old for old, _ in before)]
+                if len(found) != 1:
+                    return None
+                h, = found
+                own(h)
+                w = self.host.desktop.at(dict(window_id=h, pid=e.pid, app_name=os.path.basename(e.exe)))
+                if self.search(w, title):
+                    own(h)
+                    return w, lambda pasted=False: own(h, pasted)
+                return None
             for h, pid, name in native.titles():
                 if pid == e.pid and h == native.u.GetForegroundWindow() and (name == title or TITLE.search(name)):
                     w = self.host.desktop.at(dict(window_id=h, pid=pid, app_name=os.path.basename(e.exe)))
                     if self.search(w, title):
-                        return w
+                        return w, None
         w = self.waited(popup, 3)
         if not w:
-            raise Trouble("Godot's search did not open")
+            raise pc.PutBack("Godot's search did not open")
         return w
 
     def dismiss(self, w, keys):
@@ -2093,19 +2157,46 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def choose(self, e, title, keys, path, text):
         import borrow
-        w = self.search_box(e, title, keys)
+        w, guard = self.search_box(e, title, keys)
+        folder = None
+        if guard:
+            rows = [r.get("label") for r in w.rows.values()]
+            if (rows if text in rows else self.scene_text(w)).count(text) == 1:
+                folder = e.folder
         with borrow.Clip() as clip:
             clip.put(text)
+            if guard:
+                guard()
             self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
-        self.picking = w, path, title
+            if guard:
+                guard(pasted=True)
+
+        def selected():
+            if guard:
+                guard()
+            return self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none"
+        self.picking = w, path, title, folder, guard
         try:
-            if not self.waited(lambda: self.picker(w), 3):
-                raise Trouble(f"I could not verify {path} in Godot's search")
+            # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
+            hit = self.waited(selected, 3)
+            if guard:
+                guard()
+            if not hit or hit == "none":
+                why = f"I could not verify {path} in Godot's search"
+                if title == "Go to Line":
+                    raise Trouble(why)
+                self.dismiss(w, "esc")          # nothing is opened yet, so the brain can go another way, by the files in the dock for example
+                if self.searching(w, title):
+                    raise Trouble(f"{why}, and it is still open")
+                raise pc.PutBack(f"{why}, so I closed it again. Double-click {Path(path).name} in the FileSystem dock instead")
             self.dismiss(w, "enter")
         finally:
             self.picking = None
-        if native.title(w.at["window_id"]) == title or native.u.IsWindow(w.at["window_id"]) and self.search(w, title):
+        if self.searching(w, title):
             raise Trouble("Godot's search is still open")
+
+    def searching(self, w, title):
+        return native.title(w.at["window_id"]) == title or native.u.IsWindow(w.at["window_id"]) and self.search(w, title)
 
     def open_local(self, e, path, line):
         import borrow
@@ -2113,19 +2204,29 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not path.endswith((".gd", ".tscn")) or scene and line > 0:
             raise pc.Unmatched("use Godot's editor to open that resource")
         name = Path(path).name
+        if scene:
+            # Search and the foreground tab identify a scene by its basename.
+            # A shallower folder must not break a tie, nor a space before the dot.
+            every = files(e.folder)
+            names = {name.casefold(), name[:-5].casefold() + " .tscn"}
+            matches = [p for p in every if p.rsplit("/", 1)[-1].casefold() in names]
+            if len(matches) > 1:
+                raise Trouble(f"Several scenes fit: {listed(matches[:3])}. Which one?")
+            if len(every) >= MOST or matches != [path[6:]]:
+                raise pc.Unmatched("I need a single matching scene in this project")
         self.choose(e, "Select Scene" if scene else "Select Script", "ctrl+shift+o" if scene else "ctrl+alt+o", path, name)
         layout = e.folder / ".godot/editor/editor_layout.cfg"
 
         def active():
             if scene:                           # switching between open scenes need not write the layout
                 listed = any(row.startswith("open_scenes=") and f'"{path}"' in row for row in read(layout).splitlines())
-                return listed and any(pid == e.pid and title.removeprefix("(*) ").startswith(name + " - ") and TITLE.search(title) for _, pid, title in native.titles())
+                return listed and any(pid == e.pid and h == native.u.GetForegroundWindow() and title.removeprefix("(*) ").startswith(name + " - ") and TITLE.search(title) for h, pid, title in native.titles())
             return f'selected_script="{path}"' in read(layout).splitlines()
         if not self.waited(active, 4):
             raise Trouble(f"I could not verify that Godot opened {path}")
         if line > 0:
             self.choose(e, "Go to Line", "ctrl+l", path, str(line))
-            w = self.search_box(e, "Go to Line", "ctrl+l")
+            w, _ = self.search_box(e, "Go to Line", "ctrl+l")
             pilot = self.host.terppilot
             with borrow.Clip(w) as clip:
                 number = clip.copied(lambda: pilot.shortcut("ctrl+c", w, agreed=lambda: self.search(w, "Go to Line")))

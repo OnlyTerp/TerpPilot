@@ -698,6 +698,7 @@ blank = "buit"
 "I could not see whether the step before that worked" = "No he pogut veure si el pas anterior ha funcionat"
 
 [ca.cards]
+"Write this page and open it in your browser" = "Escriure aquesta pàgina i obrir-la al teu navegador"
 "The page and your words go to {}" = "La pàgina i les teves paraules van a {}"
 "Nothing leaves this PC" = "Res no surt d'aquest PC"
 "Make a small game in a new folder and start it in your browser" = "Posar un joc petit en una carpeta nova i obrir-lo al navegador"
@@ -1075,6 +1076,7 @@ blank = "buit"
 "Take a step out of {}" = "Treure un pas de {}"
 
 [ca.about]
+"I could not read all receivers. {}" = "No he pogut llegir tots els destinataris. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Desar aquest script d'entrada al projecte i afegir-lo només al model nou:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Desar aquest script d'entrada al projecte i afegir-lo només al model nou"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar l'escena desada, amb els mateixos recursos externs, i obrir la còpia"

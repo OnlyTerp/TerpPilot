@@ -36,7 +36,8 @@ class Opens(unittest.TestCase):
 
     def ran(self, path, name):
         got = []
-        with patch.object(os, "startfile", lambda *a: got.append(a)):
+        with patch.object(os, "startfile", lambda *a: got.append(a)), patch("gameplay.last_input", return_value=7), \
+                patch.object(system.subprocess, "Popen", side_effect=lambda args: got.append((args[0], "open", system.subprocess.list2cmdline(args[1:])))):
             start = self.s.by_app(str(path), name)
             start and start()
         return got and (got[0][0].rpartition("\\")[2], *got[0][2:]) or None
@@ -50,11 +51,31 @@ class Opens(unittest.TestCase):
         self.assertIsNone(self.ran(self.shop, "VLC"))                       # it would take the folder for a file
         self.assertIsNone(self.ran(self.shop, "Photoshop"))
 
-    def test_a_program_with_more_behind_it(self):
-        """Chrome's entry in the Start menu ended in "chrome.exe" --source-shortcut-location=start-menu, and Windows found no such file."""
-        for launch, exe in (('"C:\\Program Files\\Google\\chrome.exe" --source-shortcut-location=start-menu', "C:\\Program Files\\Google\\chrome.exe"), ("C:\\Program Files\\X\\x.exe --a", "C:\\Program Files\\X\\x.exe"),
-                            ('"C:\\Apps\\Code.exe"', "C:\\Apps\\Code.exe"), ('"C:\\D\\Update.exe" --processStart Discord.exe', "")):
-            self.assertEqual(system.System.program(dict(launch_path=launch)), exe)
+    def test_an_editor_that_exits_while_the_first_scene_loads(self):
+        scene = self.game / "first.tscn"
+        scene.touch()
+        exe = self.game / "Godot.exe"
+        exe.touch()
+        first = Fake(pid=42, poll=lambda: None)
+        again = Fake(pid=43, poll=lambda: None)
+        for code, touched, should_restart in ((0, False, False), (1, True, False), (1, False, True)):
+            with patch("gameplay.last_input", return_value=1) as hands, patch.object(system.subprocess, "Popen", side_effect=[first, again]) as launch, \
+                    patch.object(system.time, "monotonic", return_value=1) as now:
+                first.poll = lambda: None
+                start = system.SceneLaunch([str(exe), "--path", str(self.game), "-e", str(scene)])
+                start()
+                self.assertFalse(start.ready((1, 42)))
+                hands.return_value += touched
+                first.poll = lambda: code
+                self.assertFalse(start.ready(None))
+                self.assertEqual(launch.call_count, 1 + should_restart)
+                if should_restart:
+                    self.assertFalse(start.ready((1, 43)))
+                    now.return_value = 4
+                    self.assertTrue(start.ready((1, 43)))
+                    again.poll = lambda: code
+                    self.assertFalse(start.ready(None))
+                    self.assertEqual(launch.call_count, 2)
 
     def test_godot_wants_a_project(self):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))

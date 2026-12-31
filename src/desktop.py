@@ -197,6 +197,7 @@ class Desktop:
                 if time.monotonic() > tidy:
                     tidy = time.monotonic() + 60
                     import dictate
+                    sent.BOOK.retire()
                     page.Kept.forget(page.fields, dictate.Box.bars, gecko.known, privacy.names.sites, privacy.names.programs,
                                      native.FED, pc.SHIFTED, terminal.TOLD, pilot.PATIENCE)
                     if self.idle():

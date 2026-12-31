@@ -27,6 +27,7 @@ import paintbox
 import terminal
 import tk
 import tongue
+from fresh import Kept
 from native import u, w
 
 LOOSE = str.maketrans("0|!ı", "olll")
@@ -795,14 +796,15 @@ def follow(old, new, had, now, s, scale=1.0):
     return out
 
 
-class Sight:
+class Sight(Kept):
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
     window_corner = 0, 0
 
     def __init__(self):
+        super().__init__()                      # retire a closed window with its other readings
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
-        self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
+        self.rows, self.words, self.lock, self.sent = {}, "", self.busy, 1.0
         self.lines = []                         # the words as they were read, with their places, for tablepic.py
         self.meant, self.stood = {}, {}         # what was in the picture that the brain got: how each number looked there, and where it was
         self.reads = 0                          # how many different pictures were read
@@ -816,7 +818,7 @@ class Sight:
         id = window.at["window_id"]
         cls.windows[id] = sight = cls.windows.pop(id, None) or cls()
         for old in list(cls.windows)[:-3]:      # pictures are large
-            del cls.windows[old]
+            cls.windows.pop(old, None)
         return sight
 
     def shot(self, window):
@@ -824,12 +826,14 @@ class Sight:
         image, (x, y), self.k, self.size = capture(window)
         self.window_corner, part = (x, y), window.canvas or native.inside(window.at["window_id"])
         l, t, r, b = (max(0, round((v - (x, y)[i % 2]) / self.k)) for i, v in enumerate(part))
+        full = image.nbytes
         image, x, y = image[t:b, l:r], x + l * self.k, y + t * self.k
         sample = image[::8, ::8]
         if min(image.shape[:2]) < 8 or sample.min() == sample.max() and image.min() == image.max():
             raise OSError(native.dark() or "Windows gives no picture of it right now")
         self.corner = x, y
-        return np.ascontiguousarray(image)
+        # A full-width slice can be contiguous but still pin the entire window.
+        return image.copy(order="C") if image.nbytes < full else np.ascontiguousarray(image)
 
     def bash(self, window):
         """The picture of a Git Bash, the place of its cursor, and the picture without it: it would be read as one more letter."""
@@ -852,7 +856,7 @@ class Sight:
             now, cursor, page = self.bash(window) if shell else (now := self.shot(window), None, now)
             language = tongue.code
             if self.read is not None and self.language == language and self.cursor == cursor and self.place == (self.corner, self.k, self.size) and now.shape == self.read.shape and np.array_equal(now, self.read):
-                self.image, self.late = now, None
+                self.image, self.late = self.read, None
                 return self
             try:
                 lines = lines_in(page, reader, self.size, not shell)

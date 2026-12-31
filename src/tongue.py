@@ -15,6 +15,8 @@ import sys
 import time
 import tomllib
 import unicodedata
+import zlib
+from collections.abc import Mapping
 from pathlib import Path
 
 if (getattr(sys.modules.get("__main__"), "__file__", "") or "").endswith("_test.py") and Path(sys.modules["__main__"].__file__).resolve().parent == Path(__file__).resolve().parents[1] / "lab":
@@ -70,6 +72,37 @@ def parsed():
     return found
 
 
+@functools.lru_cache(2)
+def unpack(table):
+    return json.loads(zlib.decompress(table))
+
+
+class Language(Mapping):
+    """Keep the cross-language checks ready. Expand the rest only when that language is used.
+    The source is the same validated snapshot, even if files change while TerpPilot is running.
+    """
+    shared = frozenset("name english windows stop calls wrong risky first link yes presses when".split())
+
+    def __init__(self, table):
+        self.keys_ = tuple(table)
+        self.ready = {k: v for k, v in table.items() if k in self.shared}
+        rest = {k: v for k, v in table.items() if k not in self.shared}
+        self.packed = zlib.compress(json.dumps(rest, ensure_ascii=False, separators=(",", ":")).encode(), 1)
+
+    def __getitem__(self, key):
+        if key in self.ready:
+            return self.ready[key]
+        if key not in self.keys_:
+            raise KeyError(key)
+        return unpack(self.packed)[key]
+
+    def __iter__(self):
+        return iter(self.keys_)
+
+    def __len__(self):
+        return len(self.keys_)
+
+
 def read():
     """The languages of languages.toml and of the files in languages/. One that is not whole is left out, and without languages.toml there is English."""
     found = parsed()
@@ -80,6 +113,9 @@ def read():
         if lacks:
             WRONG.append(f"languages.toml: [{c}] is left out, because of {', '.join(lacks)}")
             del found[c]
+        else:
+            with contextlib.suppress(TypeError):       # TOML can also hold dates, which are not JSON
+                found[c] = Language(d)
     return found
 
 

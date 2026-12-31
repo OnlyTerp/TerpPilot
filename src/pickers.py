@@ -535,6 +535,7 @@ More: a folder, several or found files, move a download.'''
         if str(getattr(window, "app", "")).casefold() in clients or mailweb.base(getattr(window, "url", "") or ""):
             raise Trouble("Attach through the mail step so I can show the whole email before uploading.")
         paths = self.which(step)                # before anything is opened
+        fileproof.guard(self.host, "upload", paths, step=step)
         b = self.open(step, window, "file")
         owner, pid = owners(b.at)[-1], w.DWORD()
         u.GetWindowThreadProcessId(owner, c.byref(pid))
@@ -609,6 +610,7 @@ More: a folder, several or found files, move a download.'''
             if order and order.how == "save" and (wanted := order.filename()) and wanted.casefold() != name.casefold():
                 raise Trouble("That is not the filename you asked for. I left the document as it is.")
             writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
+            fileproof.record(self.host, "save", [writer.wrote])
             self.did, self.undoable = writer.line.rstrip("."), True
             return None
         b = self.open(step, window, "save")
@@ -654,6 +656,8 @@ More: a folder, several or found files, move a download.'''
         old = list(before)
         if len(old) > 1:
             raise Trouble("more than one file fits. Give the full name including its extension")
+        if old:
+            fileproof.guard(self.host, "save", [at / old[0]])
         digest = self.replacement(at / old[0]) if old else None
 
         def unchanged():

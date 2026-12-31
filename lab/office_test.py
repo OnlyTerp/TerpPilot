@@ -1,6 +1,6 @@
 """office.py in a real LibreOffice and against a stand-in for Excel and Word, both on the hidden desktop.
 
-    python lab/aside.py lab/office_test.py [calc] [writer] [drafts] [excel] [word]
+    python lab/aside.py lab/office_test.py [calc] [writer] [drafts] [impress] [excel] [word]
 
 LibreOffice is found where it is installed, or in SOFFICE=...\\soffice.exe. It gets a profile of its own in the scratch folder, and only that one is closed.
 The stand-in (lab/office_stand.py) answers like Excel and Word do, through the same door, from another process. It is not Microsoft Office: it knows only
@@ -13,7 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import office, native, pc, undo, reflex
 import psutil
 HERE, ROOT, good = Path(__file__).resolve().parent, Path(SCRATCH + "/office"), []
-WHAT = [a for a in sys.argv[1:] if a in ("calc", "writer", "drafts", "excel", "word")] or ["calc", "writer", "drafts", "excel", "word"]
+WHAT = [a for a in sys.argv[1:] if a in ("calc", "writer", "drafts", "impress", "excel", "word")] or ["calc", "writer", "drafts", "impress", "excel", "word"]
 SOFFICE = next((p for p in (os.environ.get("SOFFICE"), "C:/Program Files/LibreOffice/program/soffice.exe") if p and Path(p).is_file()), None)
 
 
@@ -547,6 +547,49 @@ def slide_objects(d):
         desk.o.close()
 
 
+def impress():
+    import exactfile, pageedit, pypdf
+    deck = ROOT / "Spring.odp"
+    exactfile.write(deck, dict(slides=[dict(title="Beginning"), dict(title="Middle")]))
+    before = deck.read_bytes()
+    subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", str(deck)])
+    d = Desk(window("SALFRAME", "Spring.odp"))
+    d.host.office = d.o
+    out = exactfile.Exactfile(d.host)
+    def titles():
+        return d.app(lambda a: [p.words() for p in pageedit.passages(a, pageedit.pages(a))])
+    def add(i):
+        title = ("Plans", "Road map", "Q4 targets", "Budget & scope", "Less < more", "Résumé", "Start: here", "What next?",
+                 "Part 2.4", "One / two", "Chart", "The team's plan")[i]
+        pdf = ROOT / f"Board {i}.pdf"
+        d.host.said = d.host.terppilot.goal = d.host.terppilot.order = f"Add a slide titled {title}, then export it as {pdf.name}"
+        d.doc(add=title, at="end", yes=True)
+        if titles() != ["Beginning", "Middle", title]:
+            return titles()
+        out.serve(dict(do="write", file=str(pdf)), d.window)
+        with pdf.open("rb") as f:
+            pages = pypdf.PdfReader(f).pages
+            if len(pages) != 3 or title not in pages[2].extract_text():
+                return [p.extract_text() for p in pages]
+        d.host.yes = True
+        return d.undo() and titles() == ["Beginning", "Middle"] and deck.read_bytes() == before
+    for i in range(12):
+        check(f"append in an open deck, PDF and undo {i}", lambda: add(i))
+    def with_notes():
+        d.host.terppilot.goal = "Add a slide titled Details"
+        d.doc(add="Details", at="end", yes=True)
+        def note(a, write=False):
+            notes = a.doc.getDrawPages().getByIndex(2).getNotesPage()
+            box = next(s for s in map(notes.getByIndex, range(notes.getCount())) if s.getShapeType().endswith(".NotesShape"))
+            if write:
+                box.setString("My session notes")
+            return box.getString()
+        d.app(lambda a: note(a, True))
+        return refuses(d.undo, says="cannot take that back") is True and titles() == ["Beginning", "Middle", "Details"] and d.app(note) == "My session notes"
+    check("undo keeps a slide he added notes to", with_notes)
+    d.o.close()
+
+
 def libre():
     if not SOFFICE: return print("SKIP LibreOffice is not on this PC")
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -583,6 +626,8 @@ def libre():
                 subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
             d = Desk(window("SALFRAME", "Writer")); time.sleep(2)       # asked sooner, COM starts a LibreOffice of its own without this window
             drafts(d)
+        if "impress" in WHAT:
+            impress()
     finally:
         me = psutil.Process(p.pid) if psutil.pid_exists(p.pid) else None
         for q in (me.children(recursive=True) + [me]) if me else []:
@@ -728,6 +773,6 @@ def microsoft():
 
 
 if __name__ == "__main__":
-    if {"calc", "writer", "drafts"} & set(WHAT): libre()
+    if {"calc", "writer", "drafts", "impress"} & set(WHAT): libre()
     if {"excel", "word"} & set(WHAT): microsoft()
     print(f"{sum(map(bool, good))}/{len(good)}"); sys.stdout.flush(); os._exit(0 if all(good) and good else 1)

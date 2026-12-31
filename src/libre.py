@@ -4,7 +4,6 @@ Its menus have no names until they are open, they only open while it is in front
 entry stands for and which key belongs to which command, and carries a command out where it is, also behind other windows. That is the way here. The words are the ones that he sees, in his language.
 What was asked for by name goes through the same questions as ever before it gets here: "Delete sheet" is asked about, whichever way it goes.
 """
-import contextlib
 import hashlib
 from pathlib import Path
 import re
@@ -265,26 +264,10 @@ def content(path):
         return result
 
 
-def put_by(path, before):
-    """What stands in a file goes into the folder before-save first, whichever office program is about to save over it. Two weeks later it goes. Gives that folder."""
-    import parts
-    root = parts.FILE.parent / "before-save"
-    root.mkdir(parents=True, exist_ok=True)
-    for old in root.iterdir():
-        with contextlib.suppress(OSError):
-            if time.time() - old.stat().st_ctime > 14 * 86400:
-                shutil.rmtree(old)
-    if before[2]:
-        copy = Path(tempfile.mkdtemp(dir=root)) / path.name
-        shutil.copyfile(path, copy)
-        if copy.stat().st_size != before[2] or file_stamp(path) != before:
-            raise ValueError(UNSAVED)
-    return root
-
-
 class Save:
     """A private copy of what stood there, and an independent export of the edits to compare against."""
     def __init__(self, doc):
+        import parts
         self.url, self.uid = doc.getURL(), doc.RuntimeUID
         url = urlsplit(self.url)
         if url.scheme != "file" or url.netloc or url.query or url.fragment:
@@ -293,7 +276,13 @@ class Save:
         if not self.path.is_absolute() or self.path.drive.startswith("\\\\"):
             raise ValueError(UNSAVED)
         self.before = file_stamp(self.path)
-        root = put_by(self.path, self.before)
+        root = parts.FILE.parent / "before-save"
+        root.mkdir(parents=True, exist_ok=True)
+        if self.before[2]:
+            copy = Path(tempfile.mkdtemp(dir=root)) / self.path.name
+            shutil.copyfile(self.path, copy)
+            if copy.stat().st_size != self.before[2] or file_stamp(self.path) != self.before:
+                raise ValueError(UNSAVED)
         # Never pass a URL, overwrite flag or password from the original load to the export.
         args = []
         for arg in doc.getArgs():

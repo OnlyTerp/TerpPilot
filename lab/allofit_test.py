@@ -19,9 +19,6 @@ import allofit
 import filework
 import filework_test as rig
 import ledger_test
-import papers
-import pilot
-from pc import Trouble
 
 LEVELS = ["INFO ", "INFO ", "WARN ", "INFO ", "ERROR"]
 LOG = [f"2026-03-{1 + n // 100:02} 10:{n % 60:02}:00 {LEVELS[n % 5]} [{('billing', 'search', 'mail')[n % 3]}] request {n} took {n % 90 + 10} ms user={'ann bob cid dee'.split()[n % 4]}" for n in range(1500)]

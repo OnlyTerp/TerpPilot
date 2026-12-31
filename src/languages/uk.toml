@@ -887,6 +887,7 @@ blank = "пропуск"
 "I could not see whether the step before that worked" = "Не видно, чи вдався попередній крок"
 
 [uk.cards]
+"Write this page and open it in your browser" = "Створити цю сторінку й відкрити її у твоєму браузері"
 "The page and your words go to {}" = "Сторінка і твої слова надсилаються до {}"
 "Nothing leaves this PC" = "Ніщо не залишає цей комп'ютер"
 "Make a small game in a new folder and start it in your browser" = "Покласти невелику гру в нову папку і запустити її в браузері"
@@ -1264,6 +1265,7 @@ blank = "пропуск"
 "Take a step out of {}" = "Прибрати крок із {}"
 
 [uk.about]
+"I could not read all receivers. {}" = "Не вдалося прочитати всіх одержувачів. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Зберегти цей скрипт керування в проєкті й прив'язати його лише до нової моделі:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Зберегти цей скрипт керування в проєкті й прив'язати його лише до нової моделі"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Скопіювати збережену сцену з тими самими зовнішніми ресурсами й відкрити копію"

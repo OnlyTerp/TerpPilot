@@ -142,6 +142,10 @@ Three limits. A page is known by its title or its address, and the address is on
 
 Plain files in the `data` folder, for you to open, change or delete.
 
+The call logs share a 256 MiB limit. When another entry won't fit, TerpPilot tells you and skips the entry instead of erasing older ones. It can write again when logs expire or you clear some history. This doesn't change how long you asked it to keep your logs. Pictures on the page showing what the brain saw are held only in memory; if one won't fit, the page still says that a picture went.
+
+Confirmation cards also have a separate daily history in `calls/*.answers`. Even when call logs fill up, it keeps the question, your answer and the outcome, with the same privacy checks. Daily cleanup removes these files after your log interval or 90 days, whichever is shorter (30 days by default), measured from the last change. With `"keep": 0`, this separate history is off and cleanup removes existing separate files. Your ordinary logs can still contain confirmations and stay until you delete them. **Forget the last ten minutes** and **Delete everything** clear matching confirmations in both places. The separate history needs free space on the disk.
+
 | File | What it is | "Delete everything" |
 |---|---|---|
 | `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, how long it took, and the address and title of the web page you were on, so that "the coin from yesterday" finds it. No page of a private window or of a site on your list. An address with a key in it, as in links to reset a password, to join or to a shared file, is kept without the part behind the `?`, or not at all when the key stands before it. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
@@ -166,7 +170,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `calendar.json` | The private address of your calendar, encrypted for your Windows account. Nothing of what is in it | deletes it |
 | `feedback.md` | "That was wrong": your words, and what had just happened. Stays until you delete it | deletes it |
 | `usage.json` | How long your calls were, how many questions went to a model and how many tokens they took, for each of the last 7 days. Numbers only | deletes it |
-| `scratch/` | Scripts that it wrote for a longer job and ran after your yes, such as one for Blender. They go to the Recycle Bin when the job ends. What such a script made or moved there stays | deletes it |
+| `scratch/` | Scripts that it wrote for a longer job and ran after your yes, such as one for Blender. They go after a week | deletes it |
 | `preview/` | A separate browser profile and log for local project previews. They can contain copies of the pages you tried. | deletes it, not your project |
 | `playtest/` | For your own game, site or program: single-file backups (`job-source-*`), copies of files from before an agent's fix, what was handed to the agent with the picture, what the program printed, and which agent and command you chose. [Connected previews](CODING.md#point-at-your-preview) can include a close-up of the element and its surroundings, visible text, styles, source location, console errors and failed request paths. Use test data, not private pages. The copies go after a week | deletes it, not your project |
 | `media.json` | Names of the clips it made, and old names of files it renamed | deletes it, not the clips |

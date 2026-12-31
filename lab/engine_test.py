@@ -175,6 +175,102 @@ for text in ("Check why the sprite is blurry at native resolution.", "What's the
     host.asked = text
     check("no guess with a live helper: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
 from unittest.mock import patch
+
+def local_picker():
+    import gameplay
+    editor = Fake(pid=42, exe="Godot.exe", folder=ROOT)
+    main = (1, 42, "main.tscn - Coin Cave - Godot Engine")
+    dialog = (2, 42, "Select Scene")
+    result = (1, 42, "coin.tscn - Coin Cave - Godot Engine")
+    w("extra/deeper/coin.tscn", "[gd_scene format=3]")
+    try:
+        with patch.object(engine.Engine, "choose") as choose, patch.object(E, "waited", return_value=False):
+            why = tried(E.do_open, e=engine.Editor("godot", ROOT, editor.exe, editor.pid), s=dict(name="coin scene"))
+            check("ask which scene even if one is nearer the project root",
+                  not choose.called and "Which" in str(why) and "extra/deeper/coin.tscn" in str(why) and "scenes/coin.tscn" in str(why), why)
+    finally:
+        (ROOT / "extra/deeper/coin.tscn").unlink()
+    w("scenes/level_10.tscn", "[gd_scene format=3]")
+    try:
+        with patch.object(engine.Engine, "choose") as choose, patch.object(E, "waited", return_value=False):
+            why = tried(E.do_open, e=engine.Editor("godot", ROOT, editor.exe, editor.pid), s=dict(name="level_1 scene"))
+            check("no near match for level_1", not choose.called and isinstance(why, pc.Unmatched), why)
+    finally:
+        (ROOT / "scenes/level_10.tscn").unlink()
+    for case in ("focus returned", "already open", "his key", "different program", "another dialog", "background tab",
+                 "extension read separately", "different row", "highlight clips suffix", "late selection",
+                 "wrong selection", "input during paste", "input during read", "space appeared", "space on disk"):
+        spaced = case in ("extension read separately", "different row", "space on disk", "space appeared", "highlight clips suffix", "late selection")
+        if case == "space on disk":
+            w("scenes/coin .tscn", "[gd_scene format=3]")
+        rows, keys, fg, stamp = [main], [], [1], [10]
+        if case == "already open":
+            rows.append(dialog)
+        watch = Fake(serial=1, ready=True)
+        reads = []
+        def act(step, window):
+            keys.append((window.at["window_id"], step["keys"]))
+            if step["keys"] == "ctrl+shift+o":
+                rows.append(dialog)
+                if case == "different program":
+                    fg[0] = 9
+            elif step["keys"] == "ctrl+v" and case == "input during paste":
+                watch.serial += 1
+            elif step["keys"] == "enter":
+                rows[:] = [result]
+                fg[0] = 9 if case == "background tab" else 1
+        def at(info):
+            def look():
+                if case == "his key":
+                    stamp[0] += 1
+                if case == "another dialog":
+                    rows[:] = [main, (2, 43, "Select Scene")]
+                if (2, "ctrl+v") in keys:
+                    reads.append(True)
+                    if case == "space appeared":
+                        w("scenes/coin .tscn", "[gd_scene format=3]")
+                    if case == "input during read":
+                        watch.serial += 1
+                    if case in ("highlight clips suffix", "late selection"):
+                        window.rows = {3: dict(label="coin.tsc")}
+                    if case == "wrong selection" or case == "late selection" and len(reads) == 1:
+                        window.ocr = "coin.tscn\nres://scenes/other_coin.tscn"
+                    elif case == "late selection":
+                        window.ocr = "res://scenes/coin .tscn"
+            label = "other_coin.tscn" if case == "different row" else "coin.tscn"
+            window = Fake(at=info, look=look, read=lambda: None, rows={3: dict(label=label)},
+                          ocr="res://scenes/coin .tscn" if spaced else "res://scenes/coin.tscn")
+            return window
+        part = engine.Engine.__new__(engine.Engine)
+        part.host = Fake(desktop=Fake(at=at), terppilot=Fake(act=act, activity=watch))
+        pending = []
+        def wait(test, seconds):
+            if result := test():
+                return result
+            if pending:
+                fg[0] = pending.pop()
+            return test()
+        part.window, part.waited = None, wait
+        with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "title", side_effect=lambda h: next((n for x, p, n in rows if x == h), "")), \
+                patch.object(native.u, "GetForegroundWindow", side_effect=lambda: fg[0]), patch.object(native.u, "SetForegroundWindow", side_effect=lambda h: pending.append(h) or True), \
+                patch.object(native.u, "IsWindow", side_effect=lambda h: any(x == h for x, p, n in rows)), patch.object(gameplay, "last_input", side_effect=lambda: stamp[0]), \
+                patch("borrow.Clip"), patch.object(engine, "read", return_value='open_scenes=["res://scenes/coin.tscn"]'):
+            try:
+                opened = part.open_local(editor, "res://scenes/coin.tscn", -1)
+            except (pc.Trouble, pc.PutBack):
+                opened = ""
+            if case in ("focus returned", "extension read separately", "highlight clips suffix", "late selection"):
+                check(case, opened and keys == [(1, "ctrl+shift+o"), (2, "ctrl+v"), (2, "enter")]
+                      and (case != "late selection" or len(reads) >= 2), keys)
+            elif case.startswith("input during"):
+                check(case, not opened and keys[-1] == (2, "ctrl+v"), keys)
+            elif spaced or case == "wrong selection":
+                check(case, not opened and (2, "enter") not in keys, keys)
+            else:
+                check(case, not opened and (case == "background tab" or not any(h == 2 for h, _ in keys)), keys)
+    (ROOT / "scenes/coin .tscn").unlink()
+local_picker()
+
 with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
     check("a stale marker isn't a helper", E.quick("Add a camera to this.", front) is None and E.quick("Add a camera to this.", hasty) is None)
 # An old file stamped within the export window is not a build. Nor is a new one with a script error.
