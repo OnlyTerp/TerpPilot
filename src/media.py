@@ -1611,12 +1611,14 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         return marked, folder
 
     def do_zip(self, e, window):
+        import fileproof
         files, folder = self.those(e, window)
         if folder and re.search(r"\bfolder\b", getattr(self.host, "order", "") or self.host.said or "", re.I) and not (len(files) == 1 and files[0].is_dir()):
             files = []                      # "this folder", though a file in it happens to be marked
         files = files or ([folder] if folder else [])
         if not files or files[0].parent == files[0]:
             raise trouble("which folder or files?")
+        fileproof.guard(self.host, "zip", files)
         todo, taken = [], set()
         for top in dict.fromkeys(files):        # two of the same name from different folders: in the zip the second gets a number, or unpacking leaves only one of them
             as_, n = top.name, 2
@@ -1651,21 +1653,27 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         return gone
 
     def do_copy(self, e, window):
+        import fileproof
         files, folder = self.those(e, window) if e.get("file") or e.get("in") else ([], None)
         files = files or ([folder] if folder else self.pick(e))
         after = files[0] if isinstance(files[0], Job) else None
         to = self.place(e["to"]) if e.get("to") else None
         if after is None and any(f.is_dir() for f in files):
             raise trouble("I copy files, not whole folders")
+        order = getattr(self.host, "order", "") or ""
+        if not after:
+            fileproof.guard(self.host, "copy", files, folder=to)
         if to:
             import mandate
             mandate.moves(self.host, to, files)
-        if to and not to.is_dir():
-            to.mkdir()
 
         def work(job):
             import pc
             mine, made, since, gone = [Path(after.files[0])] if after else files, [], time.time(), 0
+            if after:
+                fileproof.guard(self.host, "copy", mine, folder=to, order=order)
+            if to and not to.is_dir():
+                to.mkdir()
             size = sum(f.stat().st_size for f in mine)
             if shutil.disk_usage(to or mine[0].parent).free < size + 1e9:
                 raise trouble("there is not enough room there")
@@ -1712,6 +1720,8 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         files = [f for f in files if isinstance(f, Path) and f.is_file()]
         if not files:
             raise trouble("I have no files to rename; which ones?")
+        import fileproof
+        fileproof.guard(self.host, "rename", files)
         if not isinstance(e.get("file"), list):
             files.sort(key=lambda p: min(p.stat().st_ctime, p.stat().st_mtime))
         to = re.sub(r"\s*(?:1|one|#)$", "", to) if len(files) > 1 else to

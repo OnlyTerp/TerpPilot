@@ -704,6 +704,7 @@ blank = "chỗ trống"
 "I could not see whether the step before that worked" = "Tôi không thấy được bước trước có thành công không"
 
 [vi.cards]
+"Write this page and open it in your browser" = "Viết trang này và mở trong trình duyệt của bạn"
 "The page and your words go to {}" = "Trang và lời của bạn được gửi đến {}"
 "Nothing leaves this PC" = "Không có gì rời khỏi máy tính này"
 "Make a small game in a new folder and start it in your browser" = "Đặt một trò chơi nhỏ vào thư mục mới và mở nó trong trình duyệt"
@@ -1081,6 +1082,7 @@ blank = "chỗ trống"
 "Take a step out of {}" = "Bỏ một bước khỏi {}"
 
 [vi.about]
+"I could not read all receivers. {}" = "Tôi không đọc được hết tên người nhận. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới.\n{}"
 "Save this input script in the project and attach it only to the new model" = "Lưu tập lệnh điều khiển này vào dự án và chỉ gắn nó vào mô hình mới"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Sao chép cảnh đã lưu với cùng tài nguyên bên ngoài và mở bản sao"

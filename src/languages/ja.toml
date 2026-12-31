@@ -734,6 +734,7 @@ blank = "空欄"
 "I could not see whether the step before that worked" = "前の手順がうまくいったか確認できませんでした"
 
 [ja.cards]
+"Write this page and open it in your browser" = "このページを作成してブラウザーで開く"
 "The page and your words go to {}" = "ページとあなたの言葉は{}に送られます"
 "Nothing leaves this PC" = "このPCの外には何も出ません"
 "Make a small game in a new folder and start it in your browser" = "小さなゲームを新しいフォルダーに入れて、ブラウザーで開く"
@@ -1111,6 +1112,7 @@ blank = "空欄"
 "Take a step out of {}" = "「{}」から手順を一つ外します"
 
 [ja.about]
+"I could not read all receivers. {}" = "すべての宛先を読み取ることができませんでした。{}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "この入力スクリプトをプロジェクトに保存し、新しいモデルだけに付ける:\n{}"
 "Save this input script in the project and attach it only to the new model" = "この入力スクリプトをプロジェクトに保存し、新しいモデルだけに付ける"
 "Copy the saved scene, sharing its external resources, and open the copy" = "保存済みのシーンを外部リソースを共有したまま複製し、複製を開く"

@@ -297,7 +297,7 @@ class HandedOn(unittest.TestCase):
     """A quick path that does not know what he named gives the request to the brain. It never ends it, and it never does a part of it."""
     FILES = ("clip.mp4", "clip (1).mp4", "plan.txt", "plan (1).txt")
 
-    def folder(self, goal, *plan, step=None, error=None):
+    def folder(self, goal, *plan, step=None, error=None, keys=()):
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
             for name in self.FILES:
@@ -315,6 +315,7 @@ class HandedOn(unittest.TestCase):
             sys_.noting = lambda *a, **k: contextlib.nullcontext([])
             if error:
                 def miss(*args):
+                    r.L.steps.extend(keys)
                     if callable(error):
                         raise error(r.L)
                     raise error
@@ -362,6 +363,15 @@ class HandedOn(unittest.TestCase):
                 self.assertEqual(brain, on, got)
                 if not on:
                     self.assertNotEqual(got["status"], "done")
+
+    def test_a_search_that_was_closed_again_does_not_end_his_request(self):
+        """Godot's search was opened and typed into, showed nothing and was closed: the brain still opens the scene another way. Any other key that was pressed stands for something done."""
+        go, keys = dict(do="agent", act="go", to=["harbor"]), [dict(do="key", keys="ctrl+shift+o"), dict(do="key", keys="ctrl+v")]
+        for error, on in ((system.pc.PutBack("not in the search"), True), (system.pc.Unmatched("not found"), False), (system.pc.Trouble("not found"), False)):
+            with self.subTest(error=type(error).__name__):
+                got, brain, asked, _ = self.folder("open the harbor scene", dict(do="answer", say="Here it is."), step=go, error=error, keys=keys)
+                self.assertEqual((brain, asked), (on, []), got)
+                self.assertEqual("ctrl+v" in str(got), not on, got)
 
     def test_a_message_goes_to_nobody_else(self):
         error = system.pc.Unmatched("I could not find 'garden'")

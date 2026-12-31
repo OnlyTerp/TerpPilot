@@ -209,7 +209,71 @@ def tongues():
     tongue.use("en")
 
 
+def corrections():
+    for text in ("Make that timer 35 minutes", "Make this timer 35 minutes", "Make my timer thirty five minutes",
+                 "Make the timer 35 minutes", "Change the timer to 35 minutes", "Change my timer to thirty five minutes",
+                 "Reset my timer to 35 minutes", "Set that timer for 35 minutes", "Set the timer to 35 minutes",
+                 "Actually, make it 35 minutes", "Make that thirty five minutes", "No, 35 minutes", "No wait, 35 minutes",
+                 "Actually 35 minutes", "Make it 35 minutes instead", "Please make that timer 35 minutes",
+                 "Change that timer to 35 minutes", "Reset the timer for 35 minutes", "Adjust this timer to 35 minutes",
+                 "Make the 20 minute timer 35 minutes", "Change the 20-minute timer to 35 minutes"):
+        w = World(LONG)
+        w.L.brain = Scripted([dict(do="timer", minutes=35)])
+        old, = w.s.timers.list
+        got = w(text)
+        check(text, old not in w.s.timers.all and [(t["what"], t.get("long"), round((t["at"] - time.time()) / 60)) for t in w.s.timers.all] == [("Timer", 2100, 35)], (got, w.s.timers.all))
+        w.close()
+    for text in ("Make the tea timer 10 minutes", "Change my tea timer to ten minutes", "Reset the tea timer for ten minutes",
+                 "Change the timer for tea to 10 minutes", "Set that tea timer to 10 minutes", "Make my tea timer ten minutes",
+                 "Change the five minute timer to 10 minutes", "Change the timer called tea to ten minutes"):
+        w = World(TEA, LONG, SEVEN, MOM)
+        old = w.s.timers.all
+        got = w(text)
+        check(text, [t for t in w.s.timers.all if t["what"] != "tea"] == [t for t in old if t["what"] != "tea"] and [t.get("long") for t in w.s.timers.all if t["what"] == "tea"] == [600], (got, w.s.timers.all))
+        w.close()
+    for text, answer, changed in (("Make the timer ten minutes", "tea", "tea"), ("Change my timer to 10 minutes", "the second", "Timer"),
+                                  ("Reset the timer for ten minutes", "neither", ""), ("Set the timer to 10 minutes", "both", "")):
+        w = World(TEA, LONG)
+        before = w.s.timers.all
+        got = w(text)
+        check(text, "?" in got and w.s.timers.all == before, got)
+        got = w(answer)
+        check(answer, len(w.s.timers.all) == 2 and [t["what"] for t in w.s.timers.all if t not in before and t.get("long") == 600] == ([changed] if changed else []) and all(t in w.s.timers.all for t in before if t["what"] != changed), (got, w.s.timers.all))
+        w.close()
+    for text, kind in (("Change the alarm to 8 am", "alarm"), ("Move my alarm to 8 am", "alarm"),
+                       ("Make the reminder 8 am", "reminder"), ("Change the reminder to 8 am", "reminder")):
+        w = World(TEA, SEVEN, dict(MOM, at="07:00"))
+        before = w.s.timers.all
+        got = w(text)
+        check(text, [t for t in w.s.timers.all if t.get("kind") != kind] == [t for t in before if t.get("kind") != kind] and [t["clock"] for t in w.s.timers.all if t.get("kind") == kind] == ["08:00"], (got, w.s.timers.all))
+        w.close()
+    w = World(TEA, LONG)
+    w("Cancel the timer")
+    got = w("Actually make the tea timer 25 minutes")
+    check("change rather than answer the cancel question", sorted((t["what"], t["long"]) for t in w.s.timers.all) == [("Timer", 1200), ("tea", 1500)], got)
+    w.close()
+    w = World(LONG)
+    w.part.quick = lambda *a: None
+    w.L.brain = Scripted([dict(do="timer", minutes=35)])
+    goal = "Set a 20 minute timer and open the list"
+    w.L.goal, w.L.goal_split = goal + " Actually make that timer 35 minutes", len(goal)
+    got = w.s.timer(dict(do="timer", minutes=35), None)
+    check("new words while the job runs", [t.get("long") for t in w.s.timers.all] == [2100], (got, w.s.timers.all))
+    w.close()
+    w = World(TEA)
+    got = w("Set another timer for ten minutes")
+    check("another is a second timer", sorted(t["long"] for t in w.s.timers.all) == [300, 600], got)
+    w.close()
+    for text in ("Change the pizza timer to ten minutes", "Don't make my timer 10 minutes", "Would a 10 minute timer work?", "Make the video 10 minutes"):
+        w = World(TEA)
+        before = w.s.timers.all
+        got = w(text)
+        check(text, w.s.timers.all == before, (got, w.s.timers.all))
+        w.close()
+
+
 def main():
+    corrections()
     same_one()
     read_out()
     tongues()

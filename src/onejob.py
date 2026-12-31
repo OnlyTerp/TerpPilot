@@ -127,7 +127,7 @@ def several(goal):
     return len(str(goal or "").split()) >= 12 and (len(parts(goal)) >= 2 or made.crosses(goal))
 
 
-TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|text file)\b|\w\.(?:csv|tsv|json|txt|md|ya?ml|toml|ini|py|js|ts)\b")
+TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|(?:text|settings|configuration|config) file)\b|\w\.(?:csv|tsv|json|txt|md|ya?ml|toml|ini|properties|cfg|conf|py|js|ts)\b")
 MADE_OF = re.compile(r"(?i)\b(?:as|to|into) (?:an? |the )?(?:new )?(?:csv|tsv|json|ya?ml|text file)\b|\b(?:export|download|upload|attach|send)\b")
 
 

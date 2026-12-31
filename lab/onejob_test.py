@@ -77,6 +77,48 @@ class Words(unittest.TestCase):
 
 
 class Goes(ledger_test.Lab):
+    def test_read_label_in_place(self):
+        label = "Upload final report"
+        for goal, search in (
+                ("What does the Upload button say?", dict(to="Upload")),
+                ("Tell me the exact Upload button label without scrolling.", dict(way="down")),
+                ("Where's the Upload button and what's its full label? Don't press it.", dict(to=label)),
+                ("Read out the text on the Upload button. Leave the page where it is.", dict(to=label))):
+            with self.subTest(goal=goal):
+                w = Form(button="Preview")
+                moved = []
+                w.scroll = lambda *a: moved.append(a)
+                w.find = lambda *a: moved.append(a) or dict(at=(0, 10, 80, 40))
+                def plan(text, p):
+                    if len(p.brain.prompts) == 1 or len(p.brain.prompts) == 2 and goal.startswith("Where"):
+                        return [dict(do="scroll", **search), dict(do="look")]
+                    seen = any(label in prompt for prompt in p.brain.prompts)
+                    return [dict(do="answer", say=label if seen else "I don't know.")]
+                p = self.start(w, plan)
+                p.host.scrolls = ledger_test.Fake(missing=lambda *a, **kw: [label])
+                result = self.say(p, goal, w)
+                self.assertFalse(moved)
+                self.assertIn(label, result.get("say") or "")
+                self.assertFalse(w.sent)
+
+    def test_pdf_copy_after_append(self):
+        import office
+        for request, actions in (("I want a PDF copy of the whole deck named Catalog.pdf in Documents.", ["doc", "write"]),
+                                 ("Don't save a PDF copy named Catalog.pdf in Documents.", ["doc"]),
+                                 ("Leave the presentation open.", ["doc"])):
+            with self.subTest(request=request):
+                w = Form(title="Quarter.odp", button="Preview", fields={})
+                replies = [[dict(do="doc", add="Inventory", at="end"), dict(do="ask", say="Where should the PDF copies go?")],
+                           [dict(do="write", file="Catalog.pdf", **{"in": "Documents"}), dict(do="look")]]
+                p = self.start(w, lambda text, p: replies.pop(0) if replies else [dict(do="fail", say="No more steps.")])
+                o = p.host.office = office.Office(p.host)
+                o.fits = lambda window: True
+                o.ask = lambda window, f, *args: f(office.Impress(None, None, None))
+                p.host.owner = lambda do: self if do in ("doc", "write") else None
+                p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
+                self.say(p, "Add a slide titled Inventory. " + request, w)
+                self.assertEqual([s["do"] for s in p.steps], actions)
+
     def test_one_plan_after_the_first_field(self):
         w = Form(fields=dict(Quantity="4", Room="Study"), button="Preview")
         w.rows[1]["value"] = "7"
@@ -519,6 +561,52 @@ class Slow(ledger_test.Lab):
         titles.start()
         self.addCleanup(titles.stop)
 
+    def test_editor_not_an_association_and_only_the_named_document_in_front(self):
+        import system, tempfile
+        from pathlib import Path
+        from types import SimpleNamespace as Fake
+        s = system.System.__new__(system.System)
+        s.front = lambda h, pid: True
+        with tempfile.TemporaryDirectory() as d, patch.object(system.tidy, "openers", return_value=[]), \
+                patch.object(system.subprocess, "Popen") as launch, patch.object(system.os, "startfile", create=True) as shell, \
+                patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.u, "GetForegroundWindow", return_value=61) as fg, patch.object(system, "born", return_value=[]), \
+                patch.object(system, "starts", return_value=True), patch.object(system, "until", side_effect=lambda test, *a: test()):
+            exe = Path(d, "Code.exe")
+            exe.touch()
+            desk = Fake(installed=lambda: {"visual studio code": dict(launch_path=str(exe))}, starting=lambda since: False, meant_app=lambda name, apps: "visual studio code")
+            s.host = Fake(desktop=desk, approve=lambda *a: True, order="Open it in the editor")
+            for ext in "js py ps1 cmd bat ts jsx tsx go rs c cpp h cs rb md yaml json toml lua".split():
+                with self.subTest(ext=ext):
+                    path = Path(d, "cart." + ext)
+                    path.touch()
+                    launch.reset_mock()
+                    row = (61, 8, "Code.exe", path.name + " - Shop - Visual Studio Code")
+                    s.windows = lambda: [row] if launch.called else []
+                    self.assertIsNone(s.open(str(path), "VS Code"))
+                    self.assertEqual(launch.call_args.args[0], [str(exe), str(path)])
+                    shell.assert_not_called()
+            ordinary = desk.installed
+            desk.installed = lambda: {"code": dict(launch_path=str(exe), ambiguous=True, commands=[str(exe), "shell:AppsFolder\\Code"])}
+            launch.reset_mock()
+            s.windows = lambda: [row] if launch.called else [(61, 8, "Code.exe", "Shop - Visual Studio Code")]
+            with patch.object(system.psutil, "Process", return_value=Fake(exe=lambda: str(exe))):
+                self.assertIsNone(s.open(str(path), "VS Code"))
+                self.assertEqual(launch.call_args.args[0], [str(exe), str(path)])
+            launch.reset_mock()
+            with patch.object(system.psutil, "Process", return_value=Fake(exe=lambda: str(exe.parent / "other" / "Code.exe"))):
+                self.assertFalse(s.open(str(path), "VS Code").done)
+                launch.assert_not_called()
+            desk.installed = ordinary
+            s.windows = lambda: [row] if launch.called else []
+            for app, title, front in (("OpenWith.exe", path.name, 61), ("Code.exe", "other-" + path.name, 61),
+                                      ("Code.exe", path.name + ".bak", 61), ("other.exe", path.name, 61),
+                                      ("Code.exe", path.name, 62), ("Code.exe", "Welcome", 61)):
+                launch.reset_mock()
+                row = (61, 8, app, title)
+                fg.return_value = front
+                self.assertFalse(s.open(str(path), "VS Code").done, row)
+
     def test_a_matching_process_can_still_be_loading_a_file(self):
         import system
         with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
@@ -562,6 +650,8 @@ class Slow(ledger_test.Lab):
         with patch.object(system.os, "startfile"), patch.object(system, "starts", return_value=False), \
                 patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", return_value=True), \
                 patch.object(system.native.u, "IsWindow", return_value=True), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.u, "GetForegroundWindow", return_value=actual), patch.object(pilot.native.u, "GetForegroundWindow", return_value=actual), \
+                patch.object(pilot.native, "title", return_value=sheet.title), \
                 patch.object(pilot, "time", ledger_test.Fast()), patch.object(system.native, "passing", side_effect=lambda h, title: h == 61):
             p.run("Read the entries in the deposits sheet and tell me which ones are large", None, pilot.LOCAL_TURNS, self.desk, ())
         self.assertEqual(raised, [actual])

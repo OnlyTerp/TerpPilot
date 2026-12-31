@@ -6,7 +6,12 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
+- **A folder you just made.** You can use it by name even while TerpPilot is starting. It checks that each file arrived, and tells you which ones it couldn't verify. Try this: "Move both invoices into Taxes."
+- **The whole folder name.** If you have both Cut and Cut and Paste, you don't have to choose between them when you said the whole name. Try this: "Copy pines.txt to Downloads/Cut and Paste."
 - **One order, then the next.** What you left unanswered or stopped no longer gets done along with your next order. You can still lean on what was before. Try this: "Add 40 euros for rent in March to the list." Then "And the same for April."
+- **What did I say yes to?** Even when call logs fill up, History keeps a separate copy of confirmation cards for your log interval, up to 90 days (30 by default). With `keep` set to 0, there's no separate copy and call logs stay until you delete them. Try this: "What did I say yes to today?"
+
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. Before it changes a text file it shows you the lines, before it runs something the whole command, and "undo that" puts a file back. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
 - **Fix a small project by name.** Ask for a test, a repair and a local commit together, even without a coding agent. You see the change before saving and decide separately about running code and committing. Nothing is pushed. Try this: "Fix the failing test in hours.py in the clock tool, run the tests and commit with message 'Correct the hours'."
@@ -84,6 +89,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A missing Git branch gets Git's own explanation and nearby names, not a warning about paying. A branch called `fix-checkout` isn't a purchase.
+- Before saying a button is missing, TerpPilot looks beyond the visible part of the window and puts a list it moved back where it was.
+- In an open Impress presentation, try this: "Add a slide called Next steps at the end, then export the whole deck as Review.pdf in Documents." Not yet tried in PowerPoint.
+- Try this: "Read me the port and theme in Documents/shop/settings.json." TerpPilot can answer from a named settings file on this PC, leaving out passwords and keys.
 - A file can go straight into a folder you name even if it has to be made first. Try this: "Move crew.txt from my desktop to the Winter folder in my documents." Then "Undo that."
 - The board gives way to the keys you chose for calling, typing, dictating or answering. On a web page, "Where am I?" tells you the heading again.
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
@@ -122,6 +131,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A yes counts only for what the question showed. If another mail is chosen, a file is added to the draft or a script changes while you are asked, nothing is done and you hear why. A script that TerpPilot wrote for a job stands in the question whole, or it does not run.
 - Undo, hours later. After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - Unsubscribe in Thunderbird sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
+- **Leaving it on all day.** The bar does less work when it is hidden over a game or the pointer rests far away. The history of what the brain saw lets go of old pictures even after an error. Call logs stop at 256 MiB and tell you when they're full instead of deleting older calls to make room.
 - A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
 - The shopping list is no longer mistaken for a folder. Try this: "In the City box put Rome, then move report.pdf to my desktop and add milk to my shopping list."
 

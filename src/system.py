@@ -32,6 +32,7 @@ import psutil
 
 import borrow
 import carry
+import codeapps
 import disguise
 import envelope
 import fileproof
@@ -152,7 +153,7 @@ def closed(page):
     return False
 
 
-SETTLES, SLOW = 1.2, 30         # seconds: how long a window stays that is no start picture; and how long a program may take that is still busy with starting
+SLOW = 30                       # seconds a program may take while still busy starting
 
 
 def until(test, wait, every=.008):
@@ -790,7 +791,7 @@ def shows(path, program, title):
     if not stem or folder != (program.casefold() == "explorer.exe"):
         return False
     alone = re.fullmatch(rf"[*\u25cf\u2022 ]*{re.escape(stem)}(?: and \d+ more tabs?)?(?: +[-\u2013\u2014] +(?:(?! [-\u2013\u2014] ).)+)?", title)
-    return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
+    return bool(ext and re.search(rf"(?:^| [–—|-] |[\\/*●•\[]){re.escape(stem + ext)}(?=$| [–—|-] |\]| \[| \(| \*| and \d+ more tabs?)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
 STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b.*\?$")
@@ -798,6 +799,37 @@ EXPLORER = re.compile(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file mana
 
 
 MANY = {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe", "audacity.exe", "blender.exe"}          # these name the document when it is there, so another window of theirs is not it
+
+
+class SceneLaunch:
+    """The first import can crash Godot after its scene title appears. Track only the editor we started."""
+    def __init__(self, args):
+        self.args = args
+        self.seen = self.retried = False
+        self.appeared = None
+
+    def __call__(self):
+        import gameplay
+        self.input = gameplay.last_input()
+        self.files = [self.args[0], os.path.join(self.args[2], "project.godot"), self.args[-1]]
+        self.before = [pointing.stamp(p) for p in self.files]
+        self.process = subprocess.Popen(self.args)
+
+    def ready(self, hit):
+        import gameplay
+        code = self.process.poll()
+        if code is not None:
+            if (code and self.seen and not self.retried and gameplay.last_input() == self.input
+                    and all(self.before) and self.before == [pointing.stamp(p) for p in self.files]):
+                self.retried, self.appeared = True, None
+                self.process = subprocess.Popen(self.args)
+            return False
+        if not hit or hit[1] != self.process.pid:
+            self.appeared = None
+            return False
+        self.seen = True
+        self.appeared = self.appeared or time.monotonic()
+        return time.monotonic() - self.appeared >= 2
 
 
 class Opening:
@@ -808,6 +840,7 @@ class Opening:
         self.name = os.path.basename(path)
         self.app = "explorer" if self.folder and EXPLORER.fullmatch(app or "") else meant(simple(app), []) if app else ""
         self.editor = self.app.removeprefix("visual studio ").removeprefix("vs ") if self.folder else ""
+        self.document = None if self.folder else codeapps.destination(app or "")
         self.processes = {}
         self.target = None
 
@@ -828,16 +861,21 @@ class Opening:
                     p = p.parent()
         return self.processes[pid]
 
-    def unnamed(self, h, pid, exe, title):
-        """A viewer that names no file, or a question of the program: a new window of its own, but no other document of an office that runs already."""
-        return h not in self.before and exe.casefold() not in MANY and not exe.casefold().startswith("gimp") and not (self.folder and self.app) and not native.passing(h, title) and not STARTUP.search(title)
-
     def fits(self, h, pid, exe, title):
         if native.passing(h, title) or STARTUP.search(title):
             return False
         if native.kind(h) == "#32770" and not self.name.casefold().endswith((".exe", ".msi")):
             return False
         program = exe.casefold()
+        if program in ("openwith.exe", "applicationframehost.exe", "shellexperiencehost.exe"):
+            return False
+        if self.document:
+            return codeapps.APPS.get(program) == self.document and bool(re.match(rf"^[*●• ]*{re.escape(self.name)}(?:$| [–—-] | \[)", title, re.I))
+        if self.app == "godot" and self.name.casefold().endswith((".tscn", ".scn", ".escn")):
+            return program.startswith("godot") and title.removeprefix("(*) ").startswith(self.name + " - ") and " - Godot Engine" in title
+        if self.name.lower().endswith((".html", ".htm")) and program in reflex.BROWSERS:
+            from urllib.parse import unquote
+            return unquote(page.address(h)).casefold() == unquote(Path(self.path).absolute().as_uri()).casefold()
         if self.folder and self.app and self.app != "explorer":
             if program == "explorer.exe":
                 return False
@@ -851,7 +889,7 @@ class Opening:
         if program.startswith("gimp"):
             # Imports have no extension in the title. The same handle first shows an empty editor.
             return title.casefold().startswith("[" + os.path.splitext(self.name)[0].casefold() + "]")
-        if h in self.before or program in MANY:
+        if h in self.before or program in MANY or not (self.folder or self.name.casefold().endswith((".exe", ".msi", ".lnk"))):
             return False            # an argument alone only proves a launch
         return self.launched(pid)
 
@@ -1420,9 +1458,9 @@ class Files:
                 out.append((hit[0], sure(hit)))
         return out
 
-    def nearby_rows(self, pending, seen, end, levels=None):
+    def nearby_rows(self, pending, seen, end, levels=None, *, live=False):
         """Breadth first, without caching the home folder or following links. Keep the frontier for a deeper pass."""
-        while pending and not self.halt and not self.stopped:
+        while pending and not getattr(self, "halt", False) and not getattr(self, "stopped", False):
             if time.perf_counter() >= end or levels is not None and pending[0][1] > levels:
                 break
             folder, level = pending.popleft()
@@ -1430,17 +1468,48 @@ class Files:
                 continue
             seen.add(folder)
             d = str(folder)
-            with self.lock:
-                rows = self.dirs.get(d)
+            rows = None
+            if not live:
+                with self.lock:
+                    rows = self.dirs.get(d)
             if rows is None:
                 rows = self.scan(d, until=end)
             for row in rows:
+                if time.perf_counter() >= end:
+                    return
                 if self.inside(row[0], row[1]):
                     pending.append((folder / row[0], level + 1))
                 if not row[0].startswith(".") and row[0].casefold() not in SKIP:
                     yield d, *row
 
-    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, looking=False, include_folders=False, changed_then=False):
+    def disk_names(self, roots, matches, end, levels=None):
+        """Even the first directory read can hang. Only matching names come back;
+        never publish a partial listing to the index. The deep pass ignores old listings."""
+        hits = []
+
+        def read():
+            pending = collections.deque((Path(p), 0) for p in roots)
+            for row in self.nearby_rows(pending, set(), end, levels, live=levels is None):
+                if matches(row[1].casefold()):
+                    hits.append(row)
+
+        late = self.bounded(read, end)
+        return (hits.copy() if late else hits), late
+
+    @staticmethod
+    def bounded(read, end):
+        """Wait only for the remaining lookup budget, including time in Windows."""
+        left = end - time.perf_counter()
+        if left <= 0:
+            return True
+        job = door.Round([("disk", "names", read, None)], {})
+        if job.wait(left):
+            return True
+        if error := job.got[0][3]:
+            raise error
+        return time.perf_counter() >= end
+
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, looking=False, include_folders=False, changed_then=False, until=None):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
         By name first. When no name fits, or with deep, by what is in the files. changed_then: only what was written to at that time counts, not what arrived or was opened. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
@@ -1452,11 +1521,17 @@ class Files:
         a, b = span(when) if when else (0, 1e12)
         shots = bool(when) and kind == "picture" and not changed_then        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
-        roots = [str(p) for p in self.where(where, looking=looking)] if where else self.roots
+        live = looking and bool(want)
+        until = until or time.perf_counter() + 1.5
+        roots = [str(p) for p in self.where(where, looking=looking, until=until)] if where else self.roots
         self.hurry.set()
         # Explicit lookups only. Attachments, bulk edits and other consumers keep their original scope.
-        extra = self.nearby() if looking and not where and want and self.nearby else None
-        end = time.perf_counter() + (.15 if extra else 4)
+        extra = None
+        if live and not where and self.nearby:
+            places = []
+            if not self.bounded(lambda: places.append(self.nearby()), until):
+                extra = places[0]
+        end = min(until, time.perf_counter() + .05) if live else time.perf_counter() + 4
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         more = self.waited(0)             # asked first: what it finds after the next lines is not in them
@@ -1464,7 +1539,7 @@ class Files:
         def overlaps(d):
             return any(under(x, d) or under(d, x) for x in roots)
 
-        if names_only and self.rest and not more and not behind:
+        if names_only and self.rest and not more and not behind and not live:
             # A picker needs all namesakes, even after an early hit. Resume before taking
             # the snapshot: a deferred folder can already have an old listing in memory.
             end = time.perf_counter() + 3
@@ -1476,8 +1551,10 @@ class Files:
                     return [], 0, roots
         with self.lock:
             there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
-        for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
-            there += self.beyond(r)
+        if not live:
+            for r in roots:
+                if r not in self.dirs:
+                    there += self.beyond(r)
         used, found, near, may = self.used.all(), {}, {}, []
         targets = {}
 
@@ -1526,7 +1603,7 @@ class Files:
                     found[os.path.join(d, name)] = (100, t, n)
         # Only the usual folders may contribute content. Windows and the profile
         # are additional places to look for names, never extra documents to read.
-        pending, seen, locations = collections.deque(), set(), []
+        locations = []
         if extra:
             windows, projects, home, cloud = extra
             locations = list(dict.fromkeys([*windows, *projects, home, *cloud]))
@@ -1534,19 +1611,18 @@ class Files:
                 for p in locations:
                     if matches(p.name.casefold()):
                         see(((str(p.parent), *r) for r in self.scan(p.parent, p.name)), names=True)
-            pending.extend((p, 0) for p in windows)
-            see(self.nearby_rows(pending, seen, time.perf_counter() + .2, 0), names=True)
+            if windows:
+                see(self.disk_names(windows, matches, min(until, time.perf_counter() + .2), 0)[0], names=True)
         if not where and (want or when):
             far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if a <= t <= b and
                    (not ends or kind == "folder" or os.path.splitext(name)[1][1:] in ends) and (not want or matches(name))][:12]
             see(((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
         if extra:
-            for group in (projects, [home], cloud):
-                current = collections.deque((p, 0) for p in group)
-                see(self.nearby_rows(current, seen, time.perf_counter() + .3, 2), names=True)
-                pending.extend(current)
+            see(self.disk_names([*projects, home, *cloud], matches, min(until, time.perf_counter() + .9), 2)[0], names=True)
         see((d, *r) for d, rows in there for r in rows)
-        if not found and more:
+        if live and found:
+            found = {p: row for p, row in found.items() if os.path.exists(p)}
+        if not live and not found and more:
             self.waited(1.5)
             had = {d: set(rows) for d, rows in there}
             with self.lock:
@@ -1554,24 +1630,32 @@ class Files:
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         known = []
         unread = bool(more or behind) or any(overlaps(r) for r in list(self.rest))         # a second file of that name may lie where this has not looked yet, and Windows knows it
-        if not strict and (deep or not found or unread):
-            index_ends = {"folder"} if kind == "folder" else ends
-            if locations and (deep or not found):
-                indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
-                for p, _, _ in indexed:
-                    see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
-            if not names_only and (deep or not found or unread):
-                known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
-                for p, n, t in known:
-                    if changed_then:
-                        t = os.path.getmtime(p) if os.path.isfile(p) else -1
-                        if not a <= t <= b:
-                            continue
-                    found.setdefault(p, (50, t, n))
-        if pending and not found:
-            see(self.nearby_rows(pending, seen, time.perf_counter() + 1.5), names=True)
-            if pending:
+        index_ends = {"folder"} if kind == "folder" else ends
+        if not strict and locations and (deep or not found):
+            indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
+            for p, _, _ in indexed:
+                see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
+
+        def exact_name(path):
+            return any(tidy.wanted(name) == want for name in (path.name, path.stem) if name)
+
+        if live and (unread or not any(exact_name(Path(p)) for p in found)):
+            # A parent listing can predate a file, even after startup. Never
+            # widen an explicit "in", or read extra documents for their contents.
+            rows, late = self.disk_names([*roots, *locations], matches, until)
+            see(rows, names=True)
+            if late:
                 self.how = "I only had time to look through part of the folders"
+            else:
+                behind, more, unread = [], False, False
+        if not strict and not names_only and (deep or not found or unread):
+            known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
+            for p, n, t in known:
+                if changed_then:
+                    t = os.path.getmtime(p) if os.path.isfile(p) else -1
+                    if not a <= t <= b:
+                        continue
+                found.setdefault(p, (50, t, n))
         if self.stopped:
             return [], 0, roots
         slow = [r for r in list(self.rest) if overlaps(r)]
@@ -1583,7 +1667,7 @@ class Files:
                 self.how = "by what is in it"
             if n < len(may):
                 self.how += f"{'; ' if self.how else ''}I looked into the newest {n} of {len(may)} files that can be read"
-        if not names_only and not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
+        if not live and not names_only and not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
             end, had = time.perf_counter() + 3, set(self.dirs)
             for r in slow:
                 self.walk(r, r, end)
@@ -1601,7 +1685,7 @@ class Files:
             if not looking or not want or score < 100:
                 return score, 0, t
             path = Path(p)
-            exact = any(tidy.wanted(name) == want for name in (path.name, path.stem) if name)
+            exact = exact_name(path)
             source = 0
             if extra:
                 if path.parent in windows or path in windows:
@@ -1776,7 +1860,7 @@ class Files:
         check()
         return found
 
-    def where(self, name, *, looking=False):
+    def where(self, name, *, looking=False, until=None):
         """The folders a name means: a usual one, a full path, "documents/taxes", or a folder of that name inside the usual ones."""
         name = str(name).strip().strip("\"'")
         first, _, rest = name.replace("\\", "/").partition("/")
@@ -1788,25 +1872,52 @@ class Files:
         if (m := re.fullmatch(r"(?:my |the )?(?:([a-z]):(?: drive)?|([a-z]) drive|drive ([a-z]):?)", name, re.I)) and os.path.isdir(at := f"{m[1] or m[2] or m[3]}:\\".upper()):
             return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
-        same = [d for d in list(self.dirs) if os.path.basename(d).casefold() == want]
-        if looking and self.nearby and (extra := self.nearby()):
-            windows, projects, home, cloud = extra
-            if want in ("home", "home directory", "user profile"):
-                return [home]
-            if want in ("onedrive", "one drive") and cloud:
-                return cloud
-            roots = [*windows, *projects, home, *cloud]
+        end = until or time.perf_counter() + 1.5
+        choices, nested = set(), set()
+
+        def look():
+            for d in list(self.dirs):
+                if os.path.basename(d).casefold() == want and os.path.isdir(d):
+                    choices.add(Path(d))
+            if choices and not looking and not getattr(self, "rest", None) and all(ready.is_set() for ready in getattr(self, "ready", {}).values()):
+                return
+            roots = [p for k in ("desktop", "documents", "downloads", "pictures", "projects", "onedrive") for p in self.places.get(k, ())]
+            if self.nearby and (extra := self.nearby()):
+                windows, projects, home, cloud = extra
+                if looking and want in ("home", "home directory", "user profile"):
+                    choices.add(home)
+                    return
+                if looking and want in ("onedrive", "one drive") and cloud:
+                    choices.update(cloud)
+                    return
+                roots.extend([*windows[:1], *projects, *cloud])
+                if looking:
+                    roots.extend([*windows[1:], home])
+            for p in roots:
+                if p.name.casefold() == want and os.path.isdir(p):
+                    choices.add(p)
             pending = collections.deque((p, 0) for p in roots)
-            choices = {Path(d) for d in same} | {p for p in roots if p.name.casefold() == want}
-            for d, n, ext, *_ in self.nearby_rows(pending, set(), time.perf_counter() + .6, 2):
-                if ext == "folder" and n.casefold() == want:
+            for d, n, ext, *_ in self.nearby_rows(pending, set(), end, live=True):
+                if ext != "folder":
+                    continue
+                if n.casefold() == want:
                     choices.add(Path(d, n))
-            same = sorted(map(str, choices))
-        if len(same) > 1:
-            raise Trouble(f"there are {len(same)} folders called {name!r}: " + " or ".join(same[:3]) + ". Which one?")
+                elif want.endswith(" " + n.casefold()) and f"{os.path.basename(d)} {n}".casefold() == want:
+                    nested.add(Path(d, n))  # "old taxes" can be Old/Taxes, not a different Taxes
+
+        if self.bounded(look, end):
+            # The reader may still be filling both sets. A first hit on a
+            # slow disk is not evidence that it is the only one.
+            if choices or nested:
+                import small
+                raise small.Which(f"What's the full path to {words.shown(name)}?")
+            raise pc.Unmatched(f"I couldn't finish looking for {name!r}. Where is it?")
+        same = sorted(choices or nested)
+        if len(same) > 1 and not (looking and want in ("onedrive", "one drive")):
+            raise Trouble(f"there are {len(same)} folders called {name!r}: " + " or ".join(map(str, same[:3])) + ". Which one?")
         if not same:
-            raise Trouble(f"I do not know a folder {name!r}")
-        return [Path(same[0])]
+            raise pc.Unmatched(f"I couldn't find the folder {name!r}. Where is it?")
+        return same
 
     def close(self):
         self.halt = True
@@ -3422,7 +3533,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         home = Path.home()
         cloud = [Path(os.environ[k]) for k in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial") if os.environ.get(k)]
         cloud.append(home / "OneDrive")
-        windows, projects = [], []
+        windows, projects = [], [home / "Projects"]
         if getattr(self.host.terppilot, "guest", None):
             return None
         desk = getattr(self.host, "desktop", None)
@@ -3477,6 +3588,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
         asked = tongue.en(goal)
         changed = dict(changed_then=True) if step.get("when") and CHANGED.search(asked) and not ARRIVED.search(asked) else {}
+        changed["until"] = time.perf_counter() + 1.5
         hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), looking=True, **changed)
         different = False
         if not hits and terms and kind and not deep and not self.files.stopped:
@@ -3530,6 +3642,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not hits:
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))
         if opening:          # a guess is told, not opened
+            fileproof.guard(self.host, "open", self.found)
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
         if set(before) & set(self.found):
             before = []
@@ -3644,7 +3757,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             root = next((str(p) for p in ([Path(path)] if folder else Path(path).parents[:12]) if (p / "project.godot").is_file()), None)
             if not root:
                 return None
-            given = ["--path", root, "-e"] + [path] * path.casefold().endswith((".tscn", ".scn"))          # a scene lies in a folder of its project
+            given = ["--path", root, "-e"]
+            if path.casefold().endswith((".tscn", ".scn", ".escn")):
+                if own or not os.path.isabs(launch) or not os.path.basename(launch).casefold().startswith("godot"):
+                    return None
+                return SceneLaunch([launch, *given, path])
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
@@ -3663,10 +3780,50 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Godot comes without an installer, so Windows does not know whose file its project is and would only ask."""
         return self.by_app(path, "Godot") if path.casefold().endswith((".godot", ".tscn")) and not registered(path) else None
 
+    def editor_for(self, path, app):
+        """An installed editor takes the document as data. Never run shortcut arguments or the file itself."""
+        from desktop import command
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "order", "")
+        target = codeapps.destination(goal) if re.search(r"(?i)\b(?:in|with|using) (?:the )?(?:" + codeapps.FAMILY_NAME + r")\b", goal) else None
+        generic = re.search(r"(?i)\b(?:in|with|using) (?:the |my )?(?:code |text )?editor\b", goal)
+        if not target and not generic and not (app and starts(path) and (target := codeapps.destination(str(app)))):
+            return None
+        desktop = getattr(self.host, "desktop", None)
+        if not desktop or not hasattr(desktop, "installed"):
+            return Outcome("failed", f"I could not find an installed editor for {os.path.basename(path)}.")
+        if not target:
+            target = next((codeapps.APPS.get(exe.casefold()) for h, _, exe, _ in self.windows() if h == u.GetForegroundWindow()), None)
+        choices = {}
+        for entry in desktop.installed().values():
+            exe, _ = command(entry)
+            editor = codeapps.APPS.get(os.path.basename(exe).casefold())
+            if editor not in codeapps.FAMILY or target and editor != target or not os.path.isabs(exe) or not os.path.isfile(exe):
+                continue
+            if entry.get("ambiguous") and any(os.path.normcase(command(dict(launch_path=x))[0]) != os.path.normcase(exe) for x in entry["commands"]):
+                # Windows lists the running editor beside its Start shortcut. Only the same binary counts.
+                try:
+                    running = {os.path.normcase(psutil.Process(pid).exe()) for _, pid, app_name, _ in self.windows()
+                               if codeapps.APPS.get(app_name.casefold()) == editor}
+                except psutil.Error:
+                    running = set()
+                if running != {os.path.normcase(exe)}:
+                    return Outcome("failed", f"Windows lists several installations of {editor.name}. Please choose one.")
+            choices[os.path.normcase(exe)] = editor, exe
+        if len(choices) != 1:
+            return Outcome("failed", f"I need one installed copy of {target.name if target else 'an editor'} to open {os.path.basename(path)}. Please choose the program in Windows.")
+        return next(iter(choices.values()))
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
-        if app:
+        editor = not os.path.isdir(path) and self.editor_for(path, app)
+        if isinstance(editor, Outcome):
+            return editor
+        if editor:
+            app, binary = editor[0].name, editor[1]
+            before_editor = os.stat(binary)
+            start = lambda: subprocess.Popen([binary, os.path.abspath(path)])
+        elif app:
             offered, want = [] if os.path.isdir(path) else tidy.openers(path), simple(app)        # what Windows names for a folder cannot take one
             called = meant(want, [simple(x[2]) for x in self.windows()]); called = simple(NICE.get(called, called)) if want.endswith("browser") else called
             fits = [x for x in offered if x[0].casefold() == str(app).casefold()] or want and [x for x in offered if simple(x[0]) == want] or want and [x for x in offered if want in simple(x[0]) or called in simple(x[0]).split()]
@@ -3683,7 +3840,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
-            if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
+            action = f"Open {os.path.basename(path)} in {app}" if editor else f"Run {os.path.basename(path)}"
+            if not self.host.approve(action, "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
         view = self.view_picture(path)
         was = self.windows()
@@ -3693,12 +3851,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
         try:
-            start()
-        except (OSError, page.comtypes.COMError) as e:
-            other = app and self.by_app(path, str(app))
-            if not other or not isinstance(e, page.comtypes.COMError):
-                raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
-            other()                             # its "Open with" is broken, the program itself is there
+            if editor and os.stat(binary) != before_editor:
+                return Outcome("failed", f"{app} changed before I could open the file.")
+            try:
+                start()
+            except page.comtypes.COMError:
+                if editor or not app or not (other := self.by_app(path, str(app))):
+                    raise
+                other()
+        except (OSError, page.comtypes.COMError):
+            return Outcome("failed", f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "") + ".")
         if view:
             # Windows normally hides extensions. Match a whole caption field,
             # never a substring such as "lake" in "other-lake.jpg".
@@ -3731,36 +3893,28 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for h, _, exe, title in self.windows():
                 if before.get(h) != title and PICTURE_VIEWER.fullmatch(exe) and (named := A_PICTURE.search(title)) and named[0].casefold() != name.split()[-1].casefold():
                     raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
-        since, seen = time.time(), {}
+        since = time.time()
         opening = Opening(path, app, before)
         pilot = getattr(self.host, "terppilot", None)
 
         def take(already=False):
-            """Its own window: the one that shows this file, or the program that was started with it. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
-            a program shows its start picture first, and what somebody else brings up meanwhile is not it."""
+            """An argument, a splash screen or another window coming forward proves no document."""
             if getattr(pilot, "halted", False):
                 raise Trouble("Stopped waiting for the window.")
             rows = [x for x in self.windows() if already or before.get(x[0]) != x[3]]
             hit = next((x for x in rows if opening.fits(*x)), None)
-            if not hit and not already:
-                now = time.perf_counter()
-                hit = next((x for x in rows if opening.unnamed(*x) and now - seen.setdefault((x[0], x[3]), now) >= SETTLES), None)
-            if hit and self.front(hit[0], hit[1]):
-                opening.target = hit[0], hit[1]
+            if isinstance(start, SceneLaunch) and not start.ready(hit):
+                return False
+            if hit and self.front(hit[0], hit[1]) and u.GetForegroundWindow() == hit[0]:
+                if any(x[:2] == hit[:2] and opening.fits(*x) for x in self.windows()):
+                    opening.target = hit[0], hit[1]
             return bool(opening.target)
-        was_open = not app and any(shows(path, x[2], x[3]) for x in was)
+        was_open = any(opening.fits(*x) for x in was)
         coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
         until(take, 2.5, .08)
         if not opening.target and not was_open:
-            # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
-            exe = "" if app else registered(path)
-            if exe and not born(os.path.basename(exe), since if os.path.basename(exe).casefold() == "notepad.exe" else 0):          # one that runs already may have taken the file itself, as Word and VS Code do. Notepad starts anew for each
-                for p in born("openwith.exe", since):
-                    with contextlib.suppress(psutil.Error):
-                        p.kill()
-                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
-            elif not exe and born("openwith.exe", since):
-                return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
+            if born("openwith.exe", since):
+                return Outcome("unsure", f"Windows asks which program should open {opening.name}. Please choose it there.")
             until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)
@@ -3898,6 +4052,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if step.folder:                     # a folder beside another one in this window: known by its identity, before and after
                 paths = step.resolve()
                 source, folder = Path(paths[0]), Path(paths[0]).parent / step.to
+                fileproof.guard(self.host, step.how, paths, folder=folder)
                 if envelope.away(folder, self.host.order) or step.resolve() != paths:
                     raise Trouble("The files changed, so I left them alone.")
                 self.halt, dest = False, folder / source.name
@@ -3912,6 +4067,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"Moved {source.name} to {folder.name}."
             paths = step.resolve()
             source = Path(paths[0]).parent
+            if step.how in ("unzip", "rename"):
+                fileproof.guard(self.host, step.how, paths)
             if step.how in ("unzip", "rename") or any(o.within for o in fileproof.orders(self.host) if o.how == step.how):
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
@@ -3935,6 +4092,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.transfer(step, paths, step.how, step.to, folder)
             return f"{'Copied' if step.how == 'copy' else 'Moved'} {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
+        fileproof.guard(self.host, "delete", paths)
         self.delete_files(step, paths)
         return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
 
@@ -3992,11 +4150,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if len(some) != 1:
                 raise Trouble('nothing is done yet: "to" needs "how":"move", "copy" or "rename"')
             step["how"] = how = some.pop()
+        results = getattr(getattr(self.host, "terppilot", None), "file_results", None)
+        if how not in ("copy", "move") or how == "copy" and not to:
+            try:
+                fileproof.guard(self.host, how, paths, step=step)
+            except pc.Unmatched as error:
+                if results is not None:
+                    results.setdefault("file_errors", {})[how] = str(error)
+                raise
+            if results and (errors := results.get("file_errors")):
+                errors.pop(how, None)
         if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
             step["how"] = how = "open"
         if how == "open":
             return self.open(paths[0], step.get("with"))
-        if how in ("copy", "move", "rename", "unzip"):
+        if how in ("rename", "unzip") or how == "copy" and not to:
             fileproof.check_source(self.host, self.files, how, paths)
         if how == "unzip":
             order = fileproof.ordered(self.host, "unzip")
@@ -4029,9 +4197,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return None
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
-        folder = Path(os.path.normpath(self.files.where(to)[0]))
-        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
-        self.transfer(step, paths, how, to, folder)
+        try:
+            folder = Path(os.path.normpath(self.files.where(to)[0]))
+            self.transfer(step, paths, how, to, folder)
+        except Trouble as error:
+            # A failed step is not in the planner's list of completed steps.
+            # Its next "done" is no evidence, even for an unparsed request.
+            if results is not None:
+                errors = results.setdefault("file_errors", {})
+                for p in paths:
+                    errors[Path(p)] = str(error)
+            raise
+        if results and (errors := results.get("file_errors")):
+            errors.pop(how, None)
+            for p in paths:
+                errors.pop(Path(p), None)
 
     def rename_one(self, step, old, to):
         end = os.path.splitext(old)[1] if os.path.isfile(old) else ""
@@ -4067,6 +4247,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def transfer(self, step, paths, how, to, folder, *, paste=False):
         """One path for found files and the files in a folder window, including replacement and Undo."""
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
+        named = fileproof.guard(self.host, "paste" if paste else how, paths, folder=folder, step=step)
+        if not paste and not isinstance(step, ExplorerFiles):
+            fileproof.check_source(self.host, self.files, how, paths, named=named)
+            if not named:
+                fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         names = listed(os.path.basename(p) for p in paths)
         called = [os.path.basename(p) for p in paths]
         there = collections.Counter(map(os.path.normcase, called))
@@ -4100,7 +4285,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 undo.folder(self.host, folder)
         # A copy beside its original must leave the requested names of later files free.
         reserved = {os.path.normcase(str(folder / name)) for name in called} if how == "copy" and len(paths) > 1 else set()
-        self.halt, new = False, {}
+        self.halt, new, sizes = False, {}, []
         try:
             guarded = isinstance(step, ExplorerFiles) and how == "move" and folder.drive == Path(paths[0]).drive
             with self.noting(step, "moved", made, verify_moves=guarded) as did:
@@ -4108,14 +4293,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     try:
                         if self.halt or door.left():
                             raise Trouble("stopped")
+                        source = os.stat(p)
+                        sizes.append(None if stat.S_ISDIR(source.st_mode) else source.st_size)
                         self.carry(p, str(folder / os.path.basename(p)), how == "move", did, new, **(dict(reserved=reserved) if reserved else {}))
-                    except Trouble as e:
-                        raise type(e)(f"{e}. {i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) if i else e
+                    except (OSError, Trouble) as e:
+                        if isinstance(e, OSError):
+                            e = Trouble(f"I couldn't check {os.path.basename(p)}.")
+                        if len(paths) == 1 or isinstance(e, Declined):
+                            raise e
+                        left = listed(called[i:])
+                        raise type(e)(f"{e}. I couldn't verify {left}. {i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) from e
         finally:
             if new:
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
         arrived = new if how == "copy" else (folder / name for name in called)
-        fileproof.record(self.host, "paste" if paste else how, arrived, paths if how == "move" else ())
+        fileproof.record(self.host, "paste" if paste else how, arrived, paths if how == "move" else (), sizes=sizes)
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=(), *, verify_moves=False, tidy_ids=None):

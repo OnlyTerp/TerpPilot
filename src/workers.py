@@ -550,6 +550,7 @@ class Worker:
         self.order = boss.order if boss else getattr(undo.past(team.host), "job", None)
         self.hosts = set(re.findall(r"[\w-]+(?:\.[\w-]+)+", ask.lower()))
         self.over, self.lock, self.sent, self.later = threading.Event(), threading.RLock(), 0.0, None
+        self.linger = None                      # expiry of a finished agent kept for follow-up
         self.seen, self.looked, self.checked = links(f"{ask} {said}"), {}, False       # web addresses that really turned up, the tool calls that count for that, and whether its result was sent back once
         self.tries, self.half, self.did, self.had, self.saving = 0, False, [], [], threading.Lock()      # for going on after it was cut off
         self.private = bool(boss and boss.private) or sent.BOOK.here()          # he asked for it at a private window of a browser: it stands in no file and on no page
@@ -810,6 +811,7 @@ class Worker:
                 idle = self.state not in BUSY and e is self.claude
                 if idle:
                     self.claude = e.worker = None
+                    self.cancel_linger()
             if idle:
                 self.team.let_go(e)
                 self.save()
@@ -871,8 +873,16 @@ class Worker:
         self.close_with("stopped", why)
         self.drop()
 
-    def drop(self):
+    def cancel_linger(self):
+        if self.linger:
+            self.linger.cancel()
+            self.linger = None
+
+    def drop(self, ended=None):
         with self.lock:
+            if ended is not None and self.ended != ended:  # he resumed it while its timer was waking up
+                return
+            self.cancel_linger()
             claude, self.claude = self.claude, None
         if claude:
             claude.worker = None
@@ -894,6 +904,7 @@ class Worker:
         with self.lock:
             again, claude = self.state not in BUSY + ("queued",), self.claude
             if again:
+                self.cancel_linger()
                 self.gather()
                 self.checked, self.tries, self.half = False, 0, not claude and self.state != "done"
                 if self.half or claude:
@@ -1524,9 +1535,11 @@ After a start say in a few words that an agent is on it, never that the job is d
             self.cool(1)
         for y in sorted((y for y in self.all if y.state == "done" and y.claude), key=lambda y: y.ended)[:-KEEP]:
             y.drop()
-        t = threading.Timer(LINGER, lambda ended=x.ended: x.ended == ended and x.drop())
-        t.daemon = True
-        t.start()
+        with x.lock:
+            if x.claude and x.state == "done" and not x.linger:
+                x.linger = threading.Timer(LINGER, lambda ended=x.ended: x.drop(ended))
+                x.linger.daemon = True
+                x.linger.start()
         self.pump()
 
     def unlogged(self, text, them):

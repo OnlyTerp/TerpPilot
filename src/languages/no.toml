@@ -697,6 +697,7 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Write this page and open it in your browser" = "Skrive denne siden og åpne den i nettleseren din"
 "The page and your words go to {}" = "Siden og ordene dine går til {}"
 "Nothing leaves this PC" = "Ingenting forlater denne PC-en"
 "Make a small game in a new folder and start it in your browser" = "Legge et lite spill i en ny mappe og starte det i nettleseren"
@@ -1074,6 +1075,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Take a step out of {}" = "Ta et trinn ut av {}"
 
 [no.about]
+"I could not read all receivers. {}" = "Jeg kunne ikke lese alle mottakerne. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Lagre dette inndataskriptet i prosjektet og bare feste det til den nye modellen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Kopier den lagrede scenen med de samme eksterne ressursene, og åpne kopien"

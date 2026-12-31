@@ -23,6 +23,7 @@ import contextlib
 import ctypes
 import functools
 import difflib
+import errno
 import http.client
 import importlib
 import json
@@ -596,6 +597,7 @@ class Session:
     showing = threading.Lock()                  # a question that is shown again must not come after the news that it is answered
     his = 0.0           # when he himself last said something
     line = functools.cached_property(late.Line)         # what waits for its turn
+    orders = functools.cached_property(lambda self: threading.Event())
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
@@ -637,6 +639,7 @@ class Session:
         self.door, self.call = threading.Lock(), 0      # one call opens or closes at a time; how many the window has asked for
         self.push, self.logs, self.file = push, logs, None
         self.jobs, self.pending, self.answered, self.head = outside.Jobs(), None, 0.0, None
+        self.jobs.posted = self.orders.set
         self.drafting = False                   # do words stand on the bar that he has not sent yet
         self.drafted = -9.0                     # when they last grew
         self.active, self.state, self.epoch, self.hush = None, "idle", 0, False
@@ -1103,6 +1106,13 @@ class Session:
                 return False
 
     def timer(self, step, _):
+        pilot = getattr(self, "terppilot", None)
+        habits = getattr(getattr(self, "host", None), "addons", {}).get("habits")
+        if habits and not getattr(pilot, "guest", False):
+            # A correction can arrive while the job runs. Only the new words can change a timer.
+            said = getattr(pilot, "goal", "")[getattr(pilot, "goal_split", 0):]
+            if change := habits.retime(said):
+                return habits.alter(change)
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=getattr(getattr(self, "terppilot", None), "order", "") or getattr(self, "said", ""),
@@ -1261,18 +1271,19 @@ class Session:
     def earlier(self):
         """The end of the last call, so a new one does not start from nothing."""
         try:
-            logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl")), reverse=True)
+            logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl") if not p.name.endswith("_typed.jsonl")), reverse=True)
             for at, p in logs:                  # the newest one is often no talk at all: what was done without a call, or a call that did not come up
                 if time.time() - at > RECENT:
                     break
-                said = []
-                for x in p.read_bytes().splitlines():
-                    with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
-                        d = json.loads(x)
-                        if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
-                            said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
+                said = collections.deque(maxlen=10)
+                with p.open("rb") as log:
+                    for x in log:
+                        with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
+                            d = json.loads(x)
+                            if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
+                                said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
                 if said:
-                    return said[-10:]
+                    return list(said)
         except OSError:
             pass
         return []
@@ -1371,6 +1382,19 @@ class Session:
         return any(said and time.time() - at < within and sum(w in there for w in said) > .7 * len(said) for at, there in self.secrets)
 
     PEN = threading.Lock()              # one line of the log at a time, whoever writes
+    LOG_BYTES = 256 * 1024 * 1024
+    logged = None
+    journal = None
+    carded = None, ""                   # the number of the question that was logged last, and its mark in the logs
+
+    def room_for_log(self, size):
+        """Under PEN. Count once, and again when short since he may have removed logs. Never evict history to make room."""
+        if self.logged is None or self.logged + size > self.LOG_BYTES and time.monotonic() - self.measured >= 60:
+            self.logged = sum(p.stat().st_size for p in self.logs.glob("*.jsonl"))
+            self.measured = time.monotonic()
+        if self.logged + size > self.LOG_BYTES:
+            raise OSError(errno.EFBIG, "call logs full")
+
 
     def log(self, kind, **f):
         # A private tool result may be echoed in a later edit, a failed
@@ -1389,19 +1413,38 @@ class Session:
             f["text"] = "(dictated)"
         if self.mode == "count" and kind in ("here", "said", "step") and door.ask(self.host, *self.taker("held"), broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else, or it is what he answered for a field
-        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace").decode("utf-8") + "\n"        # half an emoji, as in a title that was cut off, cannot be written, and what was just done must not fail over that
+        row = dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f))
+        if kind == "hold":
+            row["receipt"] = secrets.token_hex(12)
+            self.carded = row.get("asked"), row["receipt"]
+        elif kind == "answer" and self.carded[1] and row.get("asked") == self.carded[0]:
+            row["receipt"] = self.carded[1]     # the number alone is not enough where two programs write to one file
+        raw = json.dumps(row, ensure_ascii=False, default=str).encode("utf-8", "replace")
+        size = len(raw) + len(os.linesep)
+        line = raw.decode("utf-8") + "\n"        # a title can end in half a character
         try:
             with self.PEN:
-                self.file.write(line)
-                self.file.flush()
-        except (AttributeError, ValueError):        # no call, or it just ended: requests he typed go to a file per day
-            if kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
-                try:
+                out = self.file
+                if kind in ("hold", "answer", "step", "result") and (not out or out.closed or hasattr(out, "name")):
+                    if kind == "hold" and self.journal is None:
+                        self.journal = receipts.Journal(self.logs) if privacy.retention(self.logs.parent) else False
+                    if self.journal:
+                        try:
+                            self.journal.write(kind, row, line)
+                        except OSError as e:
+                            self.full(e)        # the ordinary log may still be writable
+                if out and not out.closed:
+                    if hasattr(out, "name"):     # a file, not a stream in memory
+                        self.room_for_log(size)
+                        self.logged += size
+                    out.write(line)
+                    out.flush()
+                elif kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
+                    self.room_for_log(size)
                     self.logs.mkdir(parents=True, exist_ok=True)
-                    with self.PEN, open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as out:       # two at once would write over each other: Windows looks for the end first, and then writes
-                        out.write(line)
-                except OSError as e:
-                    self.full(e)
+                    with open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as typed:
+                        self.logged += size
+                        typed.write(line)
         except OSError as e:
             self.full(e)
 
@@ -1411,6 +1454,8 @@ class Session:
             return
         self.full_at = time.time()
         text = "The disk is full. I keep working, but I cannot write anything down." if e.errno == 28 else "I keep working, but I cannot write my log: the folder is locked or gone."
+        if e.errno == errno.EFBIG:
+            text = "My call logs are full. I keep working, but I won't add to them until old logs expire or you clear some history."
 
         def tell():
             while self.active:
@@ -1492,7 +1537,9 @@ class Session:
         before = self.before()
         try:
             self.logs.mkdir(parents=True, exist_ok=True)
-            self.file = open(self.logs / time.strftime("%Y-%m-%d_%H%M%S.jsonl"), "a", encoding="utf-8")
+            with self.PEN:
+                self.room_for_log(128)           # don't leave an empty file for every call after running out
+                self.file = open(self.logs / time.strftime("%Y-%m-%d_%H%M%S.jsonl"), "a", encoding="utf-8")
         except OSError as e:
             self.file = None                    # a call without a log is still a call
             self.full(e)
@@ -1510,6 +1557,7 @@ class Session:
             self.shut()
             raise RuntimeError(plainly(e))
         self.state, self.opened, self.ringing = "live", time.monotonic(), False
+        self.orders.set()
         self.goes_on = False                    # not before it is live: that can take 20 s or fail, and what he asked for before the call dropped would be let go meanwhile without a word
         self.terppilot.been = self.terppilot.been if again else []           # which addresses were open is only known for one call
         with self.showing:
@@ -1603,11 +1651,12 @@ class Session:
             self.idle, self.soon = BRIEF, time.monotonic() if self.state != "live" else -99
 
     def shut(self):
-        file, self.file = self.file, None
-        try:
-            file and file.close()
-        except OSError:                         # the last line did not fit on the disk any more
-            pass
+        with self.PEN:
+            file, self.file = self.file, None
+            try:
+                file and file.close()
+            except OSError:                     # the last line did not fit on the disk any more
+                pass
 
     def dropped(self, why, call, back=None):
         """The connection went away under a call. What he asked for goes on, and the call comes back by itself: within two minutes, not after a sleep,
@@ -4845,9 +4894,17 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            live = self.state == "live"             # without a call only the Escape key can wait for this, and twenty looks a second tell two quick presses apart as well
-            time.sleep(self.next_look() if live else .05)
-            tick += 1 if live else 2 - tick % 2
+            if self.state != "live":
+                # Clear before inspecting the producers. A new call, question or queued job wakes us
+                # even if it arrives between the last check and wait(). Escape has its own watcher.
+                self.orders.clear()
+                if not (self.state == "live" or self.pending or self.begun or self.jobs.queue or self.line.apart or self.line.shown):
+                    self.orders.wait()
+                    continue
+            live = self.state == "live"
+            step = 1 if live else 4 - tick % 4
+            time.sleep(self.next_look() if live else step * .025)
+            tick += step
             try:
                 self.watch_order(tick)
             except Exception as e:              # it looks after what the voice did not pass on: this never ends
@@ -5754,10 +5811,11 @@ class Session:
             if p["job"] and self.terppilot.halted:     # it was stopped just before it could ask
                 self.pending, tongue.asked = None, False
                 return False
+            if not defer:
+                self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
             self.push(**p["card"])
+            self.orders.set()
         self.heard_already(p)
-        if not defer:
-            self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
         if p["card"].get("press"):
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
@@ -6643,6 +6701,7 @@ class Session:
                 continue
             if errand and errand.waits and self.dictation.on:       # he began to dictate while it was in line. What he types himself still runs
                 self.line.apart.append(self.job)
+                self.orders.set()
                 threading.Thread(target=lambda job=self.job: (self.typed_out(), self.jobs.put(job), self.line.apart.remove(job)), daemon=True).start()
                 continue
             if errand and not errand.begin():
@@ -7575,6 +7634,9 @@ class Server:
         self.keys_lock = threading.Lock()
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
+        self.mouse_resting = False
+        self.bar_visible = threading.Event()
+        self.bar_visible.set()
         self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
         self.under, self.hurry = {}, threading.Event()         # what the bar says under a sign-in that is going on; that it has to look again now
         self.halted = False                     # does the bar say what it waits for, or why it did not start
@@ -7607,8 +7669,8 @@ class Server:
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
             new = "language" not in kept        # every change writes all of the settings, so he has made none
-            if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
-                self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
+            self.settings["keep"] = privacy.log_days(kept, Path(logs)) or 0
+            if "keep" not in kept:
                 pc.keep(path, json.dumps(dict(kept, keep=self.settings["keep"]), indent=1))
         except (OSError, pc.Trouble):
             self.settings["keep"] = 0           # it cannot be read, and may say that the logs stay
@@ -8091,17 +8153,16 @@ class Server:
             try:
                 if time.time() - path.stat().st_mtime > days * 86400:
                     continue
-                entries = list(receipts.entries(path))
+                here, book = [], receipts.Ledger()
+                for e in receipts.entries(path):
+                    asked = book.line(e)
+                    if e["kind"] == "hold" and book.open["own"]:
+                        here.append(dict(kind="question", at=e["at"], row=book.open))          # its answer comes in one of the next lines
+                    elif e["kind"] in ("step", "result", "trace") or e["kind"] == "answer" and not asked:          # not asked: the question itself was forgotten
+                        here.append(e)
             except OSError:                     # a log can disappear while History opens
                 continue
-            here, book = [], receipts.Ledger()
-            for e in entries:
-                asked = book.line(e)
-                if e["kind"] == "hold" and book.open["own"]:
-                    here.append(dict(kind="question", at=e["at"], row=book.open))          # its answer comes in one of the next lines
-                elif e["kind"] in ("step", "result", "trace") or e["kind"] == "answer" and not asked:          # not asked: the question itself was forgotten
-                    here.append(e)
-                    found += e["kind"] == "trace"
+            found += sum(e["kind"] == "trace" for e in here)
             said = here + said
         steps, result, hide = [], None, receipts.cover()
         for e in sorted(said, key=lambda e: e["at"]):           # what he typed on a day is in one file and each call in its own, and a request can begin in the one and end in the other
@@ -8503,7 +8564,11 @@ class Server:
                 self.closed.set()
             elif d["t"] == "shell gone":
                 self.left = True
+            elif d["t"] == "bar visible" and role == "shell":
+                self.bar_visible.set() if d.get("on") else self.bar_visible.clear()
             elif d["t"] == "shell up":
+                if role == "shell":
+                    self.bar_visible.clear() if d.get("looking") is False else self.bar_visible.set()
                 self.windows = d.get("windows") or {}
                 if self.session:
                     self.session.own.add(d.get("pid"))
@@ -8577,8 +8642,9 @@ class Server:
         """The bar is reminded to look where the mouse is. It does that by itself all the time; should that ever stop, it goes on after three seconds and not never."""
         while not ws.closed:
             await asyncio.sleep(3)
-            with contextlib.suppress(ConnectionError, RuntimeError):
-                await ws.send_json(dict(t="shell", do="look"))
+            if self.bar_visible.is_set():
+                with contextlib.suppress(ConnectionError, RuntimeError):
+                    await ws.send_json(dict(t="shell", do="look", resting=self.mouse_resting))
 
     def pressed(self):
         """Did a press of the mouse begin over the window of the bar? Then it is asked, once, whether it got there, and told when the button is up again. Holding is no new press: he may be dragging the bar.
@@ -8589,6 +8655,11 @@ class Server:
             self.began = False
             self.push(t="shell", do="let-go")
         h, r, p = (getattr(self, "windows", None) or {}).get("capsule"), native.w.RECT(), native.w.POINT()
+        # Reuse this 50 ms check instead of waking Electron for a distant, motionless mouse.
+        # Only the transition crosses the socket; movements and keys are never sent.
+        if h and (still := native.untouched(unknown=0) >= 1) != self.mouse_resting:
+            self.mouse_resting = still
+            self.push(t="shell", do="look", resting=still)
         if was or not now & 0x8001 or not h or not native.u.GetWindowRect(h, native.c.byref(r)) or not native.u.GetCursorPos(native.c.byref(p)):
             return
         if r.left <= p.x < r.right and r.top <= p.y < r.bottom:
@@ -9283,8 +9354,14 @@ def main(server=None, data=DATA, more=(), ready=None):
                 raise Gone("Its window crashed and did not come back. Restart the PC, and if that does not help, run install.cmd in its folder: it repairs what is missing.")
             if server.session and server.shelled and server.session.shell_pid != window.pid:
                 server.session.follow_window(window.pid)
-            for _ in range(4):
-                time.sleep(.05)
+            # Keep the film, key and remote desktop checks together. While the shell has no
+            # hit targets, a card appearing wakes this wait instead of four empty mouse polls.
+            until = time.monotonic() + .2
+            while (left := until - time.monotonic()) > 0:
+                if not server.shelled or server.began or server.bar_visible.is_set():
+                    time.sleep(min(.05, left))
+                elif not server.bar_visible.wait(left):
+                    break
                 server.shelled and server.pressed()
             server.change_keys()
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away

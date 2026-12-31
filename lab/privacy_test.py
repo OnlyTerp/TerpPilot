@@ -200,8 +200,11 @@ def rules():
     check("an older requested game result survives the cutoff", s.chess_report == "Older game")
     s.chess_report, s.chess_saved = "Last game", now - 20
     revision = s.chess_revision
+    foreign = s.logs / "2026-05-03_0000abef.answers"
+    foreign.write_text(line(now, "his notes"), "utf-8")
     remember()
     told = ask("Forget the last ten minutes.")
+    check("forget recent history leaves a similarly named file alone", foreign.exists() and foreign.read_text("utf-8") == line(now, "his notes"))
     check("forget recent activity forgets the list too", not pointing.current(s.host))
     check("only recent source backups go, even with Playtest off", not recent_source.exists() and (old_source / "was" / "copy").read_text() == "original source")
     check("the recent game report and permission for a late reply are gone",
@@ -257,6 +260,8 @@ def rules():
     remember()
     s.answer_ = True; told = ask("Delete everything you have on me")
     check("forget everything leaves no pointing target", not pointing.current(s.host))
+    check("delete everything leaves other people's answers alone", foreign.exists() and foreign.read_text("utf-8") == line(now, "his notes"))
+    foreign.unlink(missing_ok=True)
     rest = sorted(str(f.relative_to(s.data)) for f in s.data.rglob("*") if f.is_file() and f.stat().st_size)
     check("a yes deletes it, the switches stay", rest == ["settings.json"] and not s.timers.list and not s.notes.all(), (rest, told))
     check("and nothing outside its own folder", (outside_ / "keep.txt").exists())
