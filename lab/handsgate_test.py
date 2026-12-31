@@ -185,6 +185,7 @@ REVIEWED = {
     "undo.travel.back": "his undo: back or forward, if the page is still the one it led to",
     "undo.went.back": "his undo: back to the page he came from",
     "undo.Whole.quietly": "a set that went through pilot.act and its risk broke off: the words that stood in this same box before it go back, without a key, and only while every word in it is of the old text or of that step",
+    "undo.Whole.typed": "the same in an editor on a page, by Page.set like the step itself: never after his stop, and never over a word that is neither of the old text nor of that step",
     "undo.swap": "his undo: the words that stood in this box before, and only where what was typed since is known to be ours",
     "undo.swap.anew": "his undo, the same in Firefox",
 }
