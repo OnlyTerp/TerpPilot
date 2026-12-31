@@ -417,6 +417,11 @@ class Host:
     def screens(self):
         return screens()
 
+    def bar_bounds(self):
+        """Room to leave for the bar, in physical screen pixels."""
+        bar = door.ask(self, "agents", "projects.bar_bounds", wait=1)
+        return bar and bar["most"]
+
     def shell(self, do, **data):
         self.push(t="shell", do=do, **data)
 

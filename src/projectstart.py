@@ -354,13 +354,17 @@ class Projects:
         self.shown.stop(kindly=0)
         self.shown = None
 
-    def seat(self):
-        """The place for his page beside the bar: the one he gave the window himself, if the bar is not in the way there. None if nobody knows where the bar is."""
+    def bar_bounds(self):
+        """Ask for the visible bar including its answer, not the transparent shell window."""
         self.told.clear()
         self.host.push(t='shell', do='where')
-        if not self.told.wait(.6):
+        return self.bar if self.told.wait(.6) else None
+
+    def seat(self):
+        """The place for his page beside the bar: the one he gave the window himself, if the bar is not in the way there. None if nobody knows where the bar is."""
+        bar = self.bar_bounds()
+        if not bar:
             return None
-        bar = self.bar
         if self.was and not gameseat.hits(self.was, bar['most']):
             return self.was
         return gameseat.place(bar['work'], bar['most'], bar['scale'])

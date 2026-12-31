@@ -135,9 +135,39 @@ def check_copy(order, command):
 
 # When Blender has the selection and the level is open, "park the taxi
 # beside the house" names both ends without saying either program's name.
-OBJECT = re.compile(r'\b(?:taxi|cab|car|truck|trees?|pines?|oaks?|chair|armchair|sofa|couch|bed|bench|table|crate|barrel|rock|boulder|sword|axe|lamp|lantern|mage|wizard|barbarian|knight|hero|character)\b')
+HAND = r'(?:export|put|place|drop|bring|import|move|park|sit|stand|stick|pop|plop|set|plant|line|add|get|want|need|throw|toss|have|take|give|send|use|grab|prep)'
+# Only the subject of the transfer. The open scene, not a vocabulary of
+# props or a name supplied by the planner, decides whether that exists.
+SUBJECT = re.compile(
+    rf'\b{HAND} (?:me )?(?P<name>[\w][\w. -]{{0,64}}?)'
+    r'(?=\s+(?:in|into|onto|from|to|over|for|as|at|and|with|right|next|beside|near|by|along|alongside|around|down|ready|walk\w*)\b|[,;!?]|\.(?!\d)|$)')
 PLACE = re.compile(r'\b(?:next to|beside|near|by|along|alongside|down|lining|line|around|either side of|on both sides of) (?:the |my |that |this )?[a-z]\w*\b')
 WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
+
+
+def handoff_name(text):
+    if kit := re.search(r'\b(?:\d+ (?:of )?(?:those |these |the )?|kit of )(trees|pines|oaks)\b', numbers(text)):
+        return kit[1]
+    if m := SUBJECT.search(text):
+        name = m['name']
+        if re.fullmatch(r'(?:it|them)(?: only| alone)?', name):
+            # A pronoun can point back to a named selection or a topic
+            # set off by commas. Never pick up a place ("by the house, ...").
+            before = text[:m.start()]
+            earlier = (re.search(r'\bselected ([\w. -]{1,64}?) in blender\b', before)
+                       or re.fullmatch(r'(?:\w+,\s*)*(?:the|my|this|that) ([\w. -]{1,64}?),\s*(?:\w+,\s*)*', before))
+            if not earlier:
+                return ''
+            name = earlier[1]
+    elif m := re.search(r'(?:^|[,!?] )(?:(?:make|the) )?([\w.-]+(?: [\w.-]+){0,3}?) (?:should |to )?(?:walk\w*|by|beside|along|next to|near)\b', text):
+        name = m[1]
+    else:
+        return ''
+    name = re.sub(r'^(?:this|that|these|those|the|my|selected|blender) ', '', name.strip())
+    name = re.sub(r'^(?:selected|blender) ', '', name)
+    if re.fullmatch(r'(?:this|that|these|those|it|them|one|thing|object|mesh|model|selection|kit|prop|selected|selected meshes)', name):
+        return ''
+    return re.sub(r' (?:object|mesh|model)$', '', name)
 
 
 def transfer(order):
@@ -145,7 +175,14 @@ def transfer(order):
     t = order.casefold().replace('’', "'")
     if re.search(r"^(?:an?|some|\d+) (?!of (?:those|these|them|the|my)\b)|\b(?:like|love|want|give me) (?:an?|some|\d+)\b|\b(?:build|create|design|craft|sculpt|set up an?|needs? (?:an?|some|\d+)|generate|produce|forge|spawn|lay out|put together|whip (?:me )?up|cook up|mock up|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
         return ''
-    thing = OBJECT.search(t)
+    # Moving something already in an editor is not a transfer. A bare
+    # "my ... in the game" alone need not be a Blender object either.
+    if not re.search(r'\b(?:blender|export|import|selection|selected|model|mesh|into)\b', t):
+        if re.search(r'\bmove\b.+\bin (?:godot|roblox)\b', t):
+            return ''
+        if re.search(rf'\b{HAND} my\b', t) and not re.search(r'\b(?:godot|roblox|level|scene|map)\b', t):
+            return ''
+    thing = handoff_name(t)
     if not (thing or re.search(r'\b(?:this|it|that|these|selected|selection|model)\b', t)):
         return ''
     if re.search(r'\broblox\b', t):
@@ -153,7 +190,7 @@ def transfer(order):
     if thing and (WALK.search(t) or PLACE.search(t)):
         return 'godot'
     if re.search(r'\b(?:godot|level|game|scene|project|map)\b', t) and re.search(
-            r'\b(?:export|put|place|drop|bring|import|move|park|sit|stand|stick|pop|plop|set|plant|line|add|get|want|need|throw|toss|have|into|in my|goes)\b', t):
+            rf'\b(?:{HAND}|into|in my|goes)\b', t):
         return 'godot'
     return ''
 
@@ -202,11 +239,11 @@ def selection_copy(order, words):
     if not named:
         named = re.search(r'\b(?:model|object|mesh) (?:called|named) ([\w. -]{1,60}?)(?=\s+(?:in|into|for|to|from|and)\b|[,!?]|$)', subject.strip())
     expected = named[1].strip() if named and not re.search(r'\bselected\b', named[1]) else ''
-    if not named and (thing := OBJECT.search(subject)):
-        suffix = re.match(r'\.\d+\b', subject[thing.end():])
-        expected = thing[0] + (suffix[0] if suffix else '')
+    if not named:
+        expected = handoff_name(order.casefold().replace('’', "'"))
     kit = bool(re.search(r'\bkit\b', t) or re.search(r'\b(?:trees|pines|oaks)\b', t) and re.search(r'\b\d+\b', t))
     return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected, exact_name=bool(named),
+                whole=not (expected or kit or re.search(r'\b(?:selection|selected)\b', t)),
                 kit=kit, atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 
