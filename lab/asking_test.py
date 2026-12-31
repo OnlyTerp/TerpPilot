@@ -320,7 +320,7 @@ class Written(unittest.TestCase):
     def test_a_file_nobody_ordered_is_asked_about(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, LOCALAPPDATA=""):
             asked, order = [], types.SimpleNamespace(check=lambda: None, window=None, order="")
-            host = types.SimpleNamespace(said="", approve=lambda *a: asked.append(a) or False, terppilot=order,
+            host = types.SimpleNamespace(said="", approve=lambda *a, **k: asked.append(a) or False, terppilot=order,
                                          system=types.SimpleNamespace(files=types.SimpleNamespace(places=dict(documents=[d]))))
             part = exactfile.Exactfile(host)
             part.where = lambda name: d

@@ -6,6 +6,7 @@ directly: no model, no mouse, no keyboard, and the app may stay in the backgroun
 import ctypes as c
 import os
 import re
+import ntpath
 import time
 import unicodedata
 from ctypes import wintypes as w
@@ -13,8 +14,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import effects
+import envelope
 import fileproof
 import knobs
+import mandate
 import native
 import page
 import pointing
@@ -85,6 +88,74 @@ def tops():
     return out
 
 
+SAVING = re.compile("save|speicher|enregistr|guardar|salva|opslaan|zapisz|spara|lagre|gem som|kaydet|uložit|mentés|tallenna|сохран|зберег|保存|儲存|另存|저장", re.I)
+NAME_BOX = re.compile(r"(?i)^\W*(?:file ?name|save as|dateiname|nom d[ue] fichier|nombre(?: de archivo)?|nome (?:do )?(?:file|arquivo|ficheiro)|bestandsnaam|nazwa pliku|filnamn|filnavn|имя файла|ім'я файлу|ファイル名|文件名|檔案名稱|파일 이름)\W*$")
+PLACED = re.compile(r"(?i)^(?:address|adresse|dirección|endereço|indirizzo|adres|adress|адрес|アドレス|地址|주소): (.+)")
+
+
+def saving(window):
+    """A file window for saving, as it is now: the name in its box, the folder that it says it shows, and its button. Windows' own, or a program's own with the same parts. Nothing if it is no such window."""
+    h, rows = window.at["window_id"], [r for r in (getattr(window, "rows", None) or {}).values()]
+    if native.kind(h) == "#32770":
+        b = file_window(h)
+        return SimpleNamespace(name=text(b.box), shows=text(b.address).partition(": ")[2] if b.address else "", button=text(b.ok)) if b and b.kind == "save" else None
+    box = next((r for r in rows if r.get("role") in ("Edit", "ComboBox") and NAME_BOX.match(str(r.get("label") or ""))), None)
+    button = box and next((str(r.get("label")) for r in rows if r.get("role") in ("Button", "SplitButton") and SAVING.match(knobs.bare(knobs.flat(str(r.get("label") or ""))))), "")
+    if not button:
+        return None
+    return SimpleNamespace(name=str(box.get("value") or ""), shows=next((m[1] for r in rows if (m := PLACED.match(str(r.get("label") or "")))), ""), button=button)
+
+
+def shown_folder(shows, places):
+    """The folder behind what a file window calls it, or nothing where nobody can tell: a path, "Team (Z:)", "plans (\\\\server)", "Public Documents" or one of his own by its name."""
+    if re.match(r"[a-zA-Z]:|\\\\", shows):
+        return shows
+    if m := re.search(r"\(([a-zA-Z]:)\)$", shows):
+        return m[1] + "\\"
+    if m := re.match(r"(.+?) \((\\\\[^()]+)\)$", shows):
+        return f"{m[2]}\\{m[1]}"
+    if re.match(r"(?i)(?:public|öffentliche?r?|publi(?:c|que|co|ca|ci)s?|openbare?)\b(?: \w+)?$|\w+ (?:publics?|públic[oa]s|pubblic[hi]e?|publiques?)$", shows):
+        return os.environ.get("PUBLIC") or "C:\\Users\\Public"
+    return next((str(p) for p in places.get(shows.casefold(), ())), "")
+
+
+def goes(now, first, places):
+    """Where this name would be saved, as (folder, name), if that is not the folder that the window came up with. first: what it showed before anything was done in it."""
+    name = ntpath.expandvars(re.sub(r"(?i)^file:/{2,3}(?=[a-z]:)", "", now.name.strip().strip('"'))).replace("/", "\\")
+    at, was = shown_folder(now.shows, places), shown_folder(first, places)
+    folder, name = ntpath.split(name)
+    if folder and not name:
+        return None                             # Enter only goes there
+    if folder and not (ntpath.splitdrive(folder)[0]):
+        if not at:
+            return None
+        folder = ntpath.join(at, folder)
+    elif not folder:
+        if now.shows == first or not at:
+            return None
+        folder = at
+    folder = ntpath.normpath(folder + "\\")
+    folder = folder if len(folder) < 4 else folder.rstrip("\\")
+    return None if was and ntpath.normcase(folder).rstrip("\\") == ntpath.normcase(ntpath.normpath(was + "\\")).rstrip("\\") else (folder, name)
+
+
+def presses(step, window, now):
+    """Is this step the one that saves? Gives what it presses, for the card."""
+    flat = lambda x: knobs.bare(knobs.flat(str(x or ""))).casefold()
+    do, row = step["do"], (getattr(window, "rows", None) or {}).get(step.get("id")) or {}
+    if do in ("click", "point"):
+        label = row.get("label") if do == "click" else step.get("target")
+        return str(label) if flat(label) and (flat(label) == flat(now.button) or row.get("role") in (None, "Button", "SplitButton") and SAVING.match(flat(label))) else ""
+    if do in ("set", "type"):
+        return "enter" if re.search(r"[\r\n]", str(step.get("value", step.get("text", "")))) else ""
+    if do != "key":
+        return ""
+    keys = str(step.get("keys") or "").casefold().replace(" ", "").replace("return", "enter")
+    letter = m[1].casefold() if (m := re.search(r"&(\w)", now.button)) else flat(now.button)[:1]
+    on = keys == "space" and any(r.get("focused") and flat(r.get("label")) == flat(now.button) for r in window.rows.values())
+    return keys if keys.endswith("enter") or keys == f"alt+{letter}" or on else ""
+
+
 def file_window(h):
     """What this dialog asks for, if it is one of the file windows of Windows.
     The windows for Find, Replace, Print, Font and Run have boxes with the same numbers, but not the frame that shows the files."""
@@ -106,7 +177,7 @@ def file_window(h):
         u.EnumChildWindows(h, native.PROC(one), 0)
     box = found.get(NAME) or (found.get(SAVE_NAME) or found.get(FOLDER) if frame else None)
     if box:
-        older = "save" if re.search("save|speicher|enregistr|guardar|salva|opslaan|zapisz|spara|lagre|gem som|kaydet|uložit|mentés|tallenna|сохран|зберег|保存|儲存|另存|저장", (text(ok) + " " + text(h)).replace("&", ""), re.I) else "file"          # an older window for saving has the same boxes as one for opening
+        older = "save" if SAVING.search((text(ok) + " " + text(h)).replace("&", "")) else "file"          # an older window for saving has the same boxes as one for opening
         kind = "save" if box == found.get(SAVE_NAME) else "folder" if box == found.get(FOLDER) and TYPE not in found else older
         return SimpleNamespace(at=h, kind=kind, box=box, ok=ok, title=text(h), address=found.get("address"), type=found.get(TYPE))
 
@@ -592,12 +663,15 @@ More: a folder, several or found files, move a download.'''
             except (OSError, Trouble):
                 return False
 
+        if to and not (order and order.to) and to != self.showing(b) and envelope.shared(to, self.host.order or self.host.said or "", envelope.homes(self.host)) and not self.host.approve(f"Save {name} in {to}, where others can see it", str(to / name)):
+            raise Declined("the user said no, so nothing was saved there. The file window is still open. Ask him for the folder")
         if old and not self.host.approve(f"Replace {old[0]} in {at.name}" if end else f"Save it as {name} in {at.name}", f"{at / old[0]} is already there and may be replaced"):
             raise Declined("the user said no, so nothing was replaced. The file window is still open for another name")
         if not at and not self.host.approve(f"Save it as {name}", "I cannot see which folder this is, so an older file of that name could be replaced"):
             raise Declined("the user said no, so nothing was saved. Ask him for the folder")
         if end and (end[0].casefold() in system.RUNS or c.WinDLL("shlwapi").AssocIsDangerous(w.LPCWSTR(end[0]))) and not self.host.approve(f"Save {name}", "A file of this kind is a program"):
             raise Declined("the user said no, so it was not saved")
+        mandate.steered(self.host, at / name if at else name, "")
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
             return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")

@@ -21,6 +21,7 @@ LEAVE, TICK = .04, .01                    # seconds that a part has after his st
 SLIPS = (AttributeError, LookupError, NameError, TypeError, ArithmeticError, AssertionError, UnicodeError)        # a mistake in the code, never a sentence for the user
 NO = object()                            # no answer, where None is one
 FREE, LOCK = [], threading.Lock()        # hands with nothing to do
+DOING = threading.local()                # step: what a brain wrote and this thread is doing. Another thread, such as a routine that comes due meanwhile, has nothing to do with it
 ASKING = threading.local()               # who: the add-on whose step this thread is doing, see extras.py. A hand asks him in that name as well
 
 
@@ -381,7 +382,12 @@ def step(host, part, step, window, halted):
     out, key, end = put_by(host, "out", dict), (id(part), "serve"), 0
     while key in out and time.perf_counter() + out[key] < LOST and not halted():          # the one before, that he stopped, is still putting things back
         time.sleep(TICK)
-    r = Round([(name, "serve", lambda: serve(part, step, window), key)], out)
+    outer = getattr(DOING, "step", None)
+
+    def going():
+        DOING.step = outer if isinstance(outer, Given) else step          # what a part does on the way belongs to the step it was given
+        return serve(part, step, window)
+    r = Round([(name, "serve", going, key)], out)
     r.late = lambda said: hasattr(host, "afterwards") and threading.Thread(target=host.afterwards, args=(said, end + LOST), daemon=True).start()
     while not r.done.wait(TICK):
         end = (end or time.perf_counter() + LEAVE) if halted() else 0
