@@ -461,6 +461,11 @@ def cursor(window):
     return (at := chords.focus(window.at["window_id"])) and (at, "", "")
 
 
+def other_mail(step, item):
+    """Is this a new mail to somebody else than the one before it was for?"""
+    return item.get("do") == "mail" and item.get("act") == "write" and bool(item.get("to")) and item["to"] != step.get("to")
+
+
 class No(PermissionError):
     """He was asked by an add-on and said no, so nothing more of it is tried."""
 
@@ -5173,6 +5178,16 @@ class TerpPilot:
         """The first step the brain has written and that has not run yet."""
         return next((item for kind, item in list(self.lines.queue) if kind == "step"), None) if self.lines else None
 
+    def mails_behind(self, step, lines):
+        """Does this answer of the brain also have a mail to somebody else? Waits until all of it is there."""
+        if step.get("do") != "mail":
+            return False
+        end = time.perf_counter() + 60
+        while not any(kind != "step" for kind, _ in list(lines.queue)) and time.perf_counter() < end:
+            self.check()
+            time.sleep(.05)
+        return any(kind == "step" and other_mail(step, item) for kind, item in list(lines.queue))
+
     def has_read(self):
         """Is the brain done with the answer it was asked for last?"""
         return bool(self.lines) and any(kind != "step" for kind, _ in list(self.lines.queue))
@@ -6450,6 +6465,9 @@ class TerpPilot:
             if self.report and not (later or game and game.followup.pending) and status in ("done", "unproven", "stopped", "declined"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
+            if status != "stopped" and not self.guest and (left := door.ask(self.host, "mailweb", "unsent_mails", other="", broke="", right=door.text)):
+                status, say = "unproven" if status == "done" else status, f"{say or ''} {left}".strip()
+                extra.pop("proof", None)
             if status in ("done", "answer") and (missing := sentproof.unsupported(say, self.window, self.delivery, goal)):
                 status, say = "unproven", missing
                 extra.pop("proof", None)
@@ -6663,6 +6681,7 @@ class TerpPilot:
             restrict_web = local_only or private_reply and not web_reply
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
+            unposted, put_off = None, []        # the mail that did not go out just now; those that were left for the end of this answer, because others came behind them
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
             problem_code = ""
             cut = False
@@ -6798,6 +6817,10 @@ class TerpPilot:
                         break
                     self.emit("fault", error=item)
                     return finish("error", brains.plainly(item), why=(repr(item) + " " + getattr(item, "why", ""))[:500], broke=item, untouched=calls == 1 and not self.steps and not receipts and not trouble)
+                if trouble and unposted and not (ending or misheard or more or stale) and other_mail(unposted, item):       # one mail did not go out. The one to somebody else does not depend on it
+                    put_off.append(f"the mail to {unposted.get('to') or 'the one before'} did not go out: {trouble}")
+                    trouble = unposted = None
+                    behind and behind.clear()
                 if trouble or ending or misheard or more or stale:       # drain: nothing runs after a problem or an ending
                     if behind is not None:
                         behind.append(item)
@@ -7599,6 +7622,9 @@ class TerpPilot:
                 except Halt:
                     return finish("stopped", "")
                 except settled.Unsettled as e:
+                    if self.mails_behind(step, lines):
+                        trouble, unposted = f"{str(e).rstrip('.')}. Do not send that one again", step
+                        continue
                     self.drop()
                     self.report = ""            # an earlier step cannot speak for this one
                     return finish(e.status, str(e))
@@ -7646,6 +7672,7 @@ class TerpPilot:
                             self.drop()
                             return finish("fail", trouble)
                         turned.add((step["do"], step.get("act")))
+                    unposted = step if step.get("do") == "mail" else None
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     if not there and not isinstance(e, (His, Unseen)):
                         self.fell.append(f"{self.written(outlined(step))}: {trouble}"[:260])
@@ -7671,6 +7698,8 @@ class TerpPilot:
                     break                       # somebody else thinks about it, so nobody waits for what it still writes behind that. Its thread reads that to the end, and the next question waits for it there
                 if trouble and desktop:         # it may have guessed how that step is written
                     manual = self.more(step.get("do"))
+            if put_off and not (misheard or more or stale) and (ending or {}).get("do") not in ("ask", "his"):
+                trouble, ending, fault = ". ".join(put_off + [trouble] * bool(trouble)), None, True
             if self.halted and (progress or not ending) or progress and self.gone():
                 return finish("stopped", "")
             if ending and ending.get("do") == "hands":
@@ -8417,7 +8446,7 @@ class TerpPilot:
             # A done behind a look is a habit, and was never meant to be done by then.
             skipped = [] if trouble or stale or more else [self.written(outlined(x)) for x in behind or () if x.get("do") not in ("look", "done", "answer", "ask", "fail")][:4]
             unheard = (unheard if forgot else "") + (f"Your answer ended at its {ending['do']}. This stood after it and did not run:\n" + "\n".join(skipped) + "\nGo on from there now, if it still fits what you see. Do not start that plan over.\n" if skipped else "") + (
-                      (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" if more else "") +
+                      (f"Problem: {trouble}. {'The other mails behind it were done' if put_off else 'The steps after it did not run'}.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" if more else "") +
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +

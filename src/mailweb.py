@@ -41,6 +41,7 @@ import mailfiles
 import pilot
 import reflex
 import sentproof
+import settled
 import undo
 import when
 import words
@@ -409,9 +410,10 @@ UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this
 AFTER_ALL = re.compile(r"(?i)(?<!['\u2019]t )(?<!dont )(?<!\bnot )(?<!\bnever )(?<!\bto )(?<!\bi )(?<!['\u2019]ll )(?<!\bwill )(?<!\bwe )(?<!\byou )\bsend (?:it|this|that|them|him|her|the|my)\b")
 
 
-def unsent(goal):
+def unsent(goal, who=()):
     """He said not to send it, and has not said otherwise after that: "only a draft, don't send it. Actually, reply yes and send it". What goes out is asked with its text in any case."""
-    said = list(UNSENT.finditer(goal))
+    here = mailfiles.names(who)
+    said = [m for m in UNSENT.finditer(goal) if mailfiles.held(re.split(r"[.!?;](?:\s|$)", goal[m.start():], maxsplit=1)[0], here)]          # "don't send anything to Ben" is about Ben
     return bool(said) and not AFTER_ALL.search(goal, said[-1].end())
 
 
@@ -557,6 +559,7 @@ class Mailweb:
         self.known = None                   # the last search, and what it found
         self.more = mailmore.More(self)     # four things more, each with its switch
         self.enclosed = None               # only an attachment list verified on the open draft
+        self.post = None, [], []            # of this job: which one it is, who got a mail, and [who, why] of those that did not go out
 
     terppilot = property(lambda self: self.host.terppilot)
 
@@ -667,7 +670,50 @@ class Mailweb:
         return any(r["role"] not in ("Edit", "ComboBox", "Spinner", "Document") and r["label"] and ((x := entry(r["label"])) and fits(x[0]) and (not e or not e["start"] or e["whole"] or x[1] == e["start"]) or not x and e and e["start"] and stands(r["label"], e["title"], e["start"], e["whole"])) for r in window.body)
 
     # ---- the steps
+    def mailbag(self):
+        """What went out in this job and what did not. An answer of his to a question belongs to the same job."""
+        past = getattr(self.terppilot, "past", None)
+        job = past and (past.link or past.job)
+        if self.post[0] != job:
+            self.post = job, [], []
+        return self.post[1:]
+
+    def gone(self, who):
+        sent, left = self.mailbag()
+        sent.extend(p for p in who if p not in sent)
+        left[:] = [x for x in left if not any(self.is_him(p, q) for p in who for q in x[0])]
+        text = self.says(f"Sent to {mailstore.everybody(who)}.")
+        self.terppilot.report = f"Sent to {mailstore.everybody(sent)}."          # of three mails in one job he hears all three
+        return text
+
+    @staticmethod
+    def is_him(p, q):
+        """The same person, each as (name, address), where one may be only what the step called him."""
+        return bool(p[1] and p[1].casefold() == q[1].casefold()) if p[1] and q[1] else any(n and mailstore.fits(n, mailstore.Person(*x)) for n, x in ((q[0], p), (p[0], q)))
+
+    def unsent_mails(self):
+        """For the end of a job: whose mail did not go out, or nothing."""
+        return " ".join(f"The mail to {mailstore.everybody([(n or m, m or n) for n, m in who])} did not go out: {why.rstrip('.')}." if sure else f"I am not sure that the mail to {mailstore.everybody([(n or m, m or n) for n, m in who])} went out. Look in your sent mail." for who, why, sure in self.mailbag()[1])
+
     def serve(self, step, window):
+        bird, who = self.app.bird, []
+        bird.at_work = None
+        try:
+            act = step.get("act")
+            if act in ("send", "write", "reply", "forward", "attach"):
+                who = self.whose(step, window)
+            if act in ("attach", "send", "redo") and step.get("to") and self.more.program(window) is bird:
+                bird.take(bird.whom(step))
+            return self.serve_one(step, window)
+        except (Trouble, Stop, settled.Unsettled) as e:
+            if who and (act == "send" or step.get("send") is True) and not isinstance(e, pilot.Halt):
+                left = self.mailbag()[1]
+                left[:] = [x for x in left if not any(self.is_him(p, q) for p in who for q in x[0])] + [(who, str(e), not isinstance(e, settled.Unsettled))]
+            raise
+        finally:
+            bird.at_work = None
+
+    def serve_one(self, step, window):
         self.outcome = self.terppilot.report = ""
         if getattr(self.terppilot, "guest", None):
             raise Trouble("his mail and his calendar are not for other programs")
@@ -684,7 +730,8 @@ class Mailweb:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
-            if unsent(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+            who = self.whose(step, window)
+            if unsent(str(getattr(self.terppilot, "goal", "") or ""), who):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
@@ -692,7 +739,7 @@ class Mailweb:
             act = step.get("act")
             files = act == "attach" or any(k in step for k in ("attach", "files", "attachments"))
             if files and act in ("attach", "write", "reply", "forward", "copy", "send", "redo"):
-                if not mailfiles.sending(self.host.order):
+                if not mailfiles.sending(mailfiles.request(self.host), who):
                     step = sentproof.carry(step, dict(step, send=False, act="attach" if act == "send" else act))
                     act = step["act"]
                 if step.get("in") and step.get("name"):
@@ -710,6 +757,15 @@ class Mailweb:
             return self.compose(step, window)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
+
+    def whose(self, step, window):
+        """(name, address) of those who this step is about: as it says itself, or as it stands in the draft that is open."""
+        to = step.get("to")
+        if to and step.get("act") != "files":
+            return [(m[1], m[2]) if (m := re.fullmatch(r"\s*(.*?)\s*<([^<>]+)>\s*", str(x))) else (str(x), "") for x in (to if isinstance(to, list) else [to])]
+        if step.get("act") in ("attach", "send", "redo") and (program := self.more.program(window)) and (draft := program.draft_now()):
+            return draft[0]
+        return []
 
     def compose(self, step, window):
         if step.get("act") == "send" and sentproof.native_mail(window) and not (self.app.of(window) or self.new_outlook(window)):
@@ -1082,7 +1138,7 @@ class Mailweb:
                 self.among_sent(window, sent, before, ticket, body)
         self.ours = self.enclosed = None
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
-        return self.says(f"Sent to {mailstore.everybody(who)}.")
+        return self.gone(who)
 
     def among_sent(self, window, sent, before=None, ticket=None, body=None):
         """Read Sent in the same browser profile without navigating away from a draft."""
@@ -1313,7 +1369,7 @@ class Mailweb:
         who = [self.person(str(n), window) for n in names]
         to = ",".join(mail for _, mail in who)
         if self.new_outlook(window) and mailattach.specs(step):
-            self.outlook_write(window, who, about, text, mailfiles.sending(self.host.order))
+            self.outlook_write(window, who, about, text, mailfiles.sending(mailfiles.request(self.host), who))
             self.ours = window.at["window_id"], text
             return self.says("The New Outlook draft is written and not sent.")
         if site(mine)[0] == "google":

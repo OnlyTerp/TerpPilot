@@ -196,7 +196,7 @@ More: a folder, several or found files, move a download.'''
         self.halt, self.did, self.outputs, self.undoable = False, "", (), False      # undoable: the part that did it has its own way back
         back = do(step, window)
         if step.get("act") != "download" and self.did and not self.undoable:
-            undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}", outputs=self.outputs)
+            undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}", outputs=self.outputs, stamps={p: stamp[-1] for p in self.outputs if (stamp := undo.mark(p))})
         return back if back is not None or not self.did else Outcome("done", "", self.did)
 
     def told(self, step):

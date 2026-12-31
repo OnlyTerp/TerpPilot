@@ -601,7 +601,7 @@ file: his own name and ending; without an ending the one of the program he named
         if step.get("copy") or end not in GOES_ON:
             undo.written(self.host, path, was, base, before=before)
         else:
-            undo.note(self.host, "text", f"Saved it as {base}. The window goes on with that file now.")
+            undo.note(self.host, "text", f"Saved it as {base}. The window goes on with that file now.", stamps={str(path): stamp[-1]} if (stamp := undo.mark(path)) else {})
         self.wrote = path
         self.line = f"Saved {base} in {path.parent.name}."
         return None

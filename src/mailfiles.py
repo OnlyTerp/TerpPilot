@@ -2,6 +2,7 @@
 The same frozen list supplies the card, file chooser, connector and last check before Send.
 """
 import base64
+import contextlib
 import hashlib
 import re
 import shutil
@@ -16,17 +17,21 @@ import words
 from pc import Trouble
 
 LIMIT = 20_000_000
-ATTACH = re.compile(r"(?i)\b(?:attach(?:ed|ing)?|enclose[ds]?|as (?:an? )?attachments?|zip (?:up )?the folder)\b")
-SEND = re.compile(r"(?i)\b(?:send|e-?mail|mail|forward)\b")
-HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait to|only when I say)\s+(?:you )?(?:send(?:ing)?|e-?mail(?:ing)?|mail(?:ing)?|forward(?:ing)?)\b|\b(?:draft only|only (?:in |to )?(?:the )?draft|leave (?:it|this) (?:in|as) (?:a )?draft|hold off)\b")
-CONTENT = re.compile(r'(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads)\b')
+# His words for it in English, German, French, and the plainest ones in Spanish, Italian and Dutch
+ATTACH = re.compile(r"(?i)\b(?:attach(?:ed|ing)?|enclose[ds]?|as (?:an? )?attachments?|zip (?:up )?the folder|(?:dar)?an(?:zu)?h[aä]ng(?:en?|t)?|angeh[aä]ngt|bei(?:zu)?(?:f[uü]gen|legen)|beigef[uü]gt|mit(?:zu)?schicken|(?:im|als) anhang|häng\w* .{1,80} an|(?:ci-)?joint(?:e?s?)|joins|joign\w*|joindre|pi[eè]ces? jointes?|adjunt\w*|allegat\w*|allega|bijlage\w*|bijgevoegd)\b")
+SEND = re.compile(r"(?i)\b(?:send|sends|sent|e-?mail|mail|forward|(?:ver|ab|zu)?(?:zu)?(?:schicke?n?t?|senden?t?)|mailen?t?|leite\w* .{1,60} weiter|weiter(?:zu)?leiten|envo(?:ie[srz]?|yez|yer|yons)|transf[eè]re[rz]?|exp[eé]die\w*|env[ií]a\w*|manda\w*|invia\w*|stuur\w*|verstuur\w*)\b")
+HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait to|only when I say)\s+(?:you )?(?:send(?:ing)?|e-?mail(?:ing)?|mail(?:ing)?|forward(?:ing)?)\b|\b(?:draft only|only (?:in |to )?(?:the )?draft|leave (?:it|this|them) (?:in|as) (?:a )?drafts?|hold off)\b"
+                  r"|\b(?:schick\w*|send\w*|mail\w*|leite\w*)\b(?:(?! an | à )[^.;!?,]){0,40}\b(?:nicht|nichts|nie)\b|\b(?:nicht|nichts|ohne\b.{0,20}|nie)\s+(?:zu\s+)?(?:ab|ver|los)?(?:zu)?(?:schick\w*|send\w*|mailen)\b|\bnur (?:als |in den |ein(?:en)? )?entw[uü]rfe?\b|\bals entwurf lassen\b"
+                  r"|\bn(?:e |['’])(?:(?:les?|la|lui|leur|l['’]) ?)?(?:envo\w+|transf\w+|exp[eé]di\w+)(?:-\w+)? (?:pas|rien|jamais)\b|\bne (?:pas |rien )(?:les? |la |l['’])?envoyer\b|\bsans (?:les? |la |l['’])?envoyer\b|\b(?:seulement|juste|uniquement) (?:(?:en|un|le|comme|dans les?) )*brouillons?\b")
+CONTENT = re.compile(r"""(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads|betreff|mit dem text|in dem steht|objet|avec le texte|qui dit)\b""")
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
-MADE = re.compile(r"(?i)\b(?:save[ds]?|make|made|create[ds]?|export(?:ed)?|just (?:wrote|finished)|copy of)\b")
-OUTPUT = re.compile(r"(?i)\b(?:(?:attach|enclose|send|e-?mail|mail) (?:it|them|each|the (?:new |saved )?(?:files?|copies|pdfs?))|(?:file|copy|document|pdf) (?:that )?(?:(?:you|we|I) )?just (?:made|saved|created|exported|wrote))\b")
+MADE = re.compile(r"(?i)\b(?:save[ds]?|make|made|create[ds]?|export(?:ed)?|just (?:wrote|finished)|copy of|speicher\w*|erstell\w*|mach\w*|schreib\w*|exportier\w*|enregistr\w*|sauvegard\w*|cr[eé]e\w*|fai[st]\w*|export\w*)\b")
+OUTPUT = re.compile(r"(?i)\b(?:(?:attach|enclose|send|e-?mail|mail) (?:it|them|each|the (?:new |saved )?(?:files?|copies|pdfs?))|(?:file|copy|document|pdf) (?:that )?(?:(?:you|we|I) )?just (?:made|saved|created|exported|wrote))\b"
+                    r"|\b(?:schick\w*|send\w*|mail\w*) (?:\w+ )?(?:es|sie|ihn|jede[ns]?|die (?:dateien?|pdfs?)|das (?:pdf|dokument))\b|\benvo(?:ie|yez)[ -](?:les?|la|chacun\w*|le (?:fichier|pdf|document)|les (?:fichiers|pdf|documents))\b")
 CHANGE = re.compile(r"(?i)\b(?:not (?:that|this) one|scratch that|instead (?:of that )?(?:attach|use)|i meant?|actually (?:attach|use))\b[:, ]*")
-NEGATIVE = re.compile(r"(?i)\b(?:never|without|don['’]?t|do not|not|avoid|exclude|skip|except|forget)\b")
+NEGATIVE = re.compile(r"(?i)\b(?:never|without|don['’]?t|do not|not|avoid|exclude|skip|except|forget|nicht|keine?[nmrs]?|ohne|au[sß]{1,2}er|nie|sans|sauf|jamais|aucune?|ne|pas)\b|\bn['’]\w")
 PRIVATE = ((r"(?:^|[._-])env(?:$|\.)", 'environment secrets'),
            (r"wallet|seed[-_ ]?phrase|recovery[-_ ]?phrase|keystore", 'wallet'),
            (r"pass(?:word|wd)|logins?|credentials?|\.kdbx?$", 'password export'),
@@ -44,7 +49,12 @@ def instructions(order):
     return ' '.join(CONTENT.split(part, 1)[0] for part in parts)
 
 
-OTHER = re.compile(r"\b(?:to|for) ([A-Z][\w'-]+)|\b([A-Z][\w'-]+) (?:wants?|needs?|asked)\b")
+OTHER = re.compile(r"\b(?:to|for|an|für|à|pour) ([A-Z][\w'-]+)|\b([A-Z][\w'-]+) (?:wants?|needs?|asked)\b")
+# Where one part of what he says ends and the next one begins: "mail it to Ana, but don't send Ben anything"
+PARTS = re.compile(r"(?i)(?<=[.!?;])\s+|,? (?=(?:but|aber|mais) )|, (?=(?:(?:and|und|et) )?(?:don['’]?t|do not|not|never|without|no|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+) )")
+HEARSAY = re.compile(r"(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to|sagt|steht|dit)\b.{0,60}\b(?:attach|anh[aä]ng\w*|joindre|joins)\b")
+FILES_WORD = re.compile(r"(?i)\b(?:files?|documents?|pdfs?|copy|copies|attachments?|dateien?|dokumente?|anh[aä]nge?|kopien?|fichiers?|copies?|pi[eè]ces?|anything|nothing|sonst|rien)\b")
+ELSE = re.compile(r"(?i)\s*(?:(?:anything|nothing|any|sonst|rien) )?(?:else|more|other|sonst|weiter\w*|andere\w*|d['’]autres?|autre\w*)\b")
 
 
 def meant(order, people):
@@ -59,6 +69,41 @@ def meant(order, people):
     return " ".join(p for p in re.split(r"(?<=[.!?])\s+", own) if not elsewhere(p)) + mark + rest
 
 
+def request(host):
+    """All that he said for the job at work. An answer to a question of ours is only the end of it: "yes, those three" names no file."""
+    job = host.terppilot
+    now = getattr(job, 'order', '') or getattr(host, 'order', '')
+    whole = getattr(getattr(getattr(job, 'ledger', None), 'job', None), 'goal', '') or ''
+    own, mark, rest = now.partition(' user: ')
+    return whole + mark + rest if own and own in whole else now
+
+
+def names(who):
+    """The words that somebody is known by: of the name, and of the address."""
+    return {w for x in who for part in x for w in re.findall(r"[^\W_]+", str(part or '').casefold()) if len(w) > 2 and w not in NOBODY}
+
+
+NOBODY = set("the and com net org example mail info office hello www gmail outlook gmbh inc ltd llc und der die das les des team club shop".split())
+
+
+def held(part, here=()):
+    """Do these words keep this mail back? "Don't send anything to Ben" does not when it goes to Ana, nor does "don't send anything else". here: names() of who gets it."""
+    if not (m := HOLD.search(part)):
+        return False
+    if re.match(r"(?i)before\b", m[0]):
+        return bool(re.search(r"(?i)\b(?:me|I|my)\b", part))         # "check the sum before sending it" is an order to send
+    rest = part[m.end():].partition(',')[0]
+    if ELSE.match(rest) or re.search(r"(?i)\bsonst\b", m[0]):
+        return False
+    to = re.search(r"(?i)\b(?:to|an|à|for|für|pour|at) (?:the |den |die |das |le |la |les )?(.+)", rest) or re.search(r"(?i)\b(?:an|à) (?:den |die |das |le |la |les )?(.+)", m[0])
+    if to and here and not re.match(r"(?i)(?:me|him|her|them|it|anyone|anybody|this|that)\b", to[1]):
+        return bool(here & set(re.findall(r"[^\W_]+", to[1].casefold())))
+    if here and (name := re.match(r"\s*([A-Z][\w'-]+)", rest)):             # "don't send Ben anything"
+        return name[1].casefold() in here
+    thing = re.match(r"(?i)\s+(?:an?|the|my|his|her|their|any|old|this|that|these|those) (?:\w+ )?(\w+)", rest)
+    return not thing or bool(re.match(r"(?i)(?:e-?mails?|mails?|messages?|drafts?|letters?|repl(?:y|ies)|answers?|one|yet|now|until|till|before|unless|without|so|ones)$", thing[1]))
+
+
 def requested(order):
     own = instructions(order.split(' user: ')[0])
     action = SEND.search(own)
@@ -70,14 +115,27 @@ def requested(order):
     return bool(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) or MADE.search(own) and OUTPUT.search(own))
 
 
-def sending(order):
-    own = order.split(' user: ')[0]
-    if HOLD.search(own):
-        return False
-    action = CONTENT.split(own, 1)[0]
-    if re.search(r'(?i)\bdrafts?\b', action):
-        return bool(re.search(r'(?i)\bsend\b', action))
-    return bool(re.search(r'(?i)\b(?:send|forward)\b|(?:^|[.,;]\s*|\b(?:and|then|please|could you|can you) )(?:e-?mail|mail)\s+', action))
+GOES = r"\b(?:(?:ver|ab|zu|los)?(?:zu)?(?:schicke?n?t?|senden?t?)|mailen?t?|weiter(?:zu)?leiten|leite\w* .{1,60} weiter|envo(?:ie[srz]?|yez|yer)|transf[eè]re[rz]?|env[ií]a\w*|invia\w*|stuur|verstuur)\b"
+
+
+def sending(order, who=()):
+    """Is this mail to go out? What he said last about it counts. who: (name, address) of those who get it."""
+    here, out = names(who), False
+    for part in PARTS.split(order.split(' user: ')[0]):
+        if held(part, here):
+            out = False
+            continue
+        if hold := HOLD.search(part):           # about somebody else or something else, or "before sending": what stands around it counts
+            if hold[0].casefold().startswith('before'):
+                out = True
+                continue
+            part = part[:hold.start()] + ' . ' + part[hold.end():].partition(',')[2]
+        action = CONTENT.split(part, 1)[0]
+        if re.search(r'(?i)\b(?:drafts?|entw[uü]rfe?|brouillons?)\b', action):
+            out = bool(re.search(r'(?i)\bsend\b|\babschicken\b|\benvoie\b', action))
+        elif re.search(r"(?i)\b(?:send|forward)\b|(?:^|[.,;:]\s*|\b(?:and|then|please|could you|can you|to|just|also) )(?:e-?mail|mail)\s+|(?!.*\b(?:an e-?mail|a mail)\b)" + GOES, action):
+            out = True
+    return out
 
 
 def hint(goal):
@@ -124,11 +182,26 @@ def chosen():
     return [Path(p) for p in selections[0]]
 
 
+KINDS = {k: v.split() for k, v in dict(pdf='pdf', photo='jpg jpeg png heic webp gif', picture='jpg jpeg png heic webp gif', image='jpg jpeg png heic webp gif', foto='jpg jpeg png heic webp gif', bild='jpg jpeg png heic webp gif', spreadsheet='xlsx xls ods csv', sheet='xlsx xls ods csv',
+                                       tabelle='xlsx xls ods csv', tableau='xlsx xls ods csv', slide='pptx ppt odp', presentation='pptx ppt odp', zip='zip').items()}
+
+
 def outputs(job):
-    past = getattr(job, 'past', None)
-    if not past:
-        return []
-    return list(dict.fromkeys(Path(path) for deed in past.done if deed.job == past.job for path in getattr(deed, 'outputs', ())))
+    """What this job made or changed on the disk, by the list of what can be taken back: {path: hash of what was in it then, or nothing if that is not known}. The last word on a file counts."""
+    past, out = getattr(job, 'past', None), {}
+    for deed in past.done if past else ():
+        if deed.job != past.job and not (past.link and getattr(deed, 'link', '') == past.link):
+            continue
+        receipt = getattr(deed, 'receipt', None) or {}
+        stamps = {receipt['path']: receipt['after'][-1]} if receipt.get('op') == 'write' else {}
+        for some in (receipt.get('was') or {}).values() if receipt.get('op') == 'made' else ():
+            stamps.update({path: stamp[-1] for path, stamp in (some or {}).items() if len(stamp) == 5})
+        stamps.update(getattr(deed, 'stamps', None) or {})
+        for path in (*getattr(deed, 'outputs', ()), *stamps):
+            got = stamps.get(str(path))
+            out.pop(Path(path), None)
+            out[Path(path)] = got.hex() if isinstance(got, bytes) else got
+    return out
 
 
 @dataclass(frozen=True)
@@ -189,14 +262,15 @@ def digest(path):
 
 class Batch:
     """Snapshot by value. A page cannot select a namesake by supplying an absolute path."""
-    def __init__(self, host, specs, previous=None):
-        self.host, self.job = host, host.terppilot
-        self.order = getattr(self.job, 'order', '') or getattr(host, 'order', '')
+    def __init__(self, host, specs, previous=None, who=()):
+        """who: (name, address) of those who get it. A file for somebody else does not go along."""
+        self.host, self.job, self.who = host, host.terppilot, tuple(who)
+        self.order, self.doubts = request(host), []
         self.temp = Path(tempfile.mkdtemp(prefix='terppilot-mail-'))
         self.close = finalize(self, shutil.rmtree, self.temp, ignore_errors=True)
         self.files, self.selection, self.latest = [], None, {}
         try:
-            for path, archive in self.resolve(specs, previous):
+            for path, archive in self.chosen(specs, previous):
                 self.job.check()
                 self.files.append(self.freeze(path, archive))
         except OSError as e:
@@ -219,6 +293,164 @@ class Batch:
             raise Trouble(f'Several {kind} files are equally new. Which one should I use?')
         return candidates[0]
 
+    def chosen(self, specs, previous):
+        here = names(self.who)
+        for spec in specs if here and isinstance(specs, list) else ():
+            of = [self.owner(self.order, hit) for hit in FILE.finditer(self.order) if isinstance(spec, str) and hit[0].casefold() == Path(spec).name.casefold()]
+            if of and all(x and not x & here for x in of):
+                raise Trouble(f'By his words {Path(spec).name} is for somebody else, not for {" or ".join(n or m for n, m in self.who)}')
+        try:
+            got = self.resolve(specs, previous)
+        except Trouble as no:
+            if not (got := self.of_job(specs, no)):
+                raise
+        for path, _ in got:
+            self.fits(path)
+        return got
+
+    def made(self):
+        """What this job made and nobody changed since: only that is surely what he ordered."""
+        out = []
+        for path, was in outputs(self.job).items():
+            with contextlib.suppress(OSError):
+                if path.is_file() and was in (None, digest(path).hex()):
+                    out.append(path)
+        return out
+
+    def parts(self):
+        """What he says about files on a mail, sentence by sentence: (his words behind "send" or "attach", what he rules out). What a page or a mail says does not count, nor what he only wants written in the mail."""
+        for part in PARTS.split(self.order.split(' user: ')[0]):
+            if HEARSAY.search(part):
+                continue
+            if NEGATIVE.search(part) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
+                yield '', part
+                continue
+            part = instructions(part)
+            if some := [m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:
+                yield part[min(some):] if SEND.search(part) else part, ''
+
+    def of_job(self, specs, no):
+        """The files of a whole job. It made them itself because he ordered it, so "mail each one to its company" is about them and needs no name; or his words describe one that lies there, as "the certificates PDF". Anything else is his to say."""
+        specs = specs if isinstance(specs, list) else [specs] if specs else []
+        change = list(CHANGE.finditer(self.order))
+        if getattr(self.job, 'guest', None) or not specs or len(specs) > 20 or not all(isinstance(x, str) and x.strip() for x in specs) or any(SELECTED.fullmatch(x.strip()) or LATEST.fullmatch(x.strip()) for x in specs):
+            return None
+        said = list(self.parts())
+        wants, barred = ' . '.join(a for a, _ in said if a), ' . '.join(b for _, b in said if b)
+        if not wants:
+            return None
+        made, still, out = [p for p in outputs(self.job) if p.is_file()], self.made(), []
+        ours = requested(self.order) or OUTPUT.search(self.order) or ATTACH.search(wants) or FILES_WORD.search(wants) or bool(self.called(wants))
+        for spec in specs:
+            name = spec.strip().replace('\\', '/')
+            if name.casefold() == 'just made':
+                if not made or not ours:
+                    return None
+                if len(still) != 1:
+                    raise Trouble('This job made several files: ' + '; '.join(map(str, still[:8])) + '. Name the one for this mail in attach' if still else 'What this job made was changed since. Name the file in attach')
+                out.append(still[0])
+                continue
+            tail = '/' + name.removeprefix('./').removeprefix('~/').lstrip('/').casefold()
+            same = lambda p: p.as_posix().casefold() == name.casefold() or ('/' + p.as_posix().casefold()).endswith(tail)
+            mine = [p for p in made if same(p)]
+            if len(mine) > 1:
+                raise Trouble(f'Which {name}? ' + '; '.join(map(str, mine[:4])))
+            if mine and mine[0] in still and ours and not private(mine[0].name) and not self.barred(mine[0], barred):
+                out.append(mine[0])
+                continue
+            found = mine or [p for p in self.find(Path(name).name) if same(p)]
+            if len(found) != 1:
+                raise Trouble(f'Which {name}? ' + '; '.join(map(str, found[:4])) if found else f'{name} is missing. The draft was not sent.')
+            path = found[0]
+            if not self.barred(path, barred) and self.named(path, wants, change):
+                out.append(path)
+                continue
+            why = 'he said that it stays out' if self.barred(path, barred) else 'it was changed after this job made it, and he did not name it' if mine and mine[0] not in still else 'he did not speak of it'
+            raise Trouble(f'{path.name} in {path.parent.name} does not go along: {why}. Ask him by its name whether it should')
+        if len(set(out)) != len(out):
+            return None
+        if gone := self.missing(wants, out):
+            raise Trouble(f'He also wants {", ".join(gone)} on this mail. Name every file for it in attach')
+        return [(p, False) for p in out]
+
+    def called(self, wants):
+        """The words for what was to be made that come again where he speaks of the mail: "make a statement for each member ... send everyone their statement"."""
+        words_ = lambda t: {w for w in re.findall(r"[a-zäöüßéèêàç]{5,}", t)}
+        making = ' '.join(x for x in PARTS.split(self.order) if MADE.search(x))
+        return words_(making) & words_(wants) - set('their there these those which about after every other email mails please should would could'.split())
+
+    @staticmethod
+    def barred(path, words_):
+        """Does he name it where he says what stays out?"""
+        flat = lambda t: ' '.join(re.findall(r'[^\W_]+', t.casefold()))
+        return bool(exact(words_, path.name)) or bool(flat(path.stem)) and f" {flat(path.stem)} " in f" {flat(FILE.sub(' ', words_))} "
+
+    def named(self, path, wants, change):
+        """Is it this file that his words for the mail describe? By its whole name; or by every word of it, when no other file has them too."""
+        if hit := exact(wants, path.name):
+            if re.search(r'(?i)\b(?:signed|unsigned|final|revised|original|redacted|edited|updated)\s+$', wants[:hit.start()]):
+                raise Trouble('Which version should I attach? Give the whole file name.')
+            return not (change and FILE.search(self.order[change[-1].end():]) and not exact(self.order[change[-1].end():], path.name)) and self.alone(path, wants)
+        if private(path.name):
+            return False
+        said, all_ = (set(re.findall(r"[^\W_]+", t.casefold())) for t in (wants, self.order))
+        stem = [w for w in re.findall(r"[^\W\d_]+", path.stem.casefold()) if len(w) > 1]
+        like = lambda w, some: w in some or w + 's' in some or w.removesuffix('s') in some
+        if not stem or not any(like(w, said) for w in stem) or not all(like(w, all_) for w in stem):
+            return False
+        kinds = {k for w in said for k in KINDS.get(w.removesuffix('s'), ())}
+        if kinds and path.suffix[1:].casefold() not in kinds and stem[0] not in kinds:
+            return False
+        others = [p for p in self.find(max(stem, key=len)) if p != path and p.is_file() and (not kinds or p.suffix[1:].casefold() in kinds) and all(like(w, all_) for w in re.findall(r"[^\W\d_]{2,}", p.stem.casefold()))]
+        return not others
+
+    def alone(self, path, wants):
+        """The only file of that name, or the one in the folder that he said."""
+        some = [p for p in self.find(path.name) if p.name.casefold() == path.name.casefold()]
+        if len(some) > 1 and not re.search(r'(?i)\b(?:from|in|aus|im|dans|de) (?:the |my |dem |der )?' + re.escape(path.parent.name) + r'\b', self.order):
+            raise Trouble(f'Which {path.name}? ' + '; '.join(map(str, some[:4])))
+        return True
+
+    def missing(self, wants, out):
+        """Files that he names for this mail and that are not on it."""
+        here, gone = names(self.who), []
+        for hit in FILE.finditer(wants):
+            if re.search(r'(?i)\b(?:like|such as|as in|e\.?g\.?|named|called|wie|comme|zum beispiel|par exemple)\W+$', wants[:hit.start()]) or any(exact(hit[0], p.name) for p in out):
+                continue
+            if not (to := self.owner(wants, hit)) or not here or here & to:
+                gone.append(hit[0])
+        return gone
+
+    @staticmethod
+    def owner(wants, hit):
+        """The name of the one that he wants this file sent to: "Anna a.pdf and Bob b.pdf", "a.pdf and c.pdf to Anna"."""
+        before = re.search(r"([A-Z][\w'-]+) (?:(?:the|her|his|die|das|den|le|la) )?$", wants[:hit.start()])
+        to = before if before and not (SEND.search(before[1]) or ATTACH.search(before[1])) else re.match(r"(?:[^.;!?]|\.(?=\w))*? (?:to|an|à|for|für|pour) ((?:[A-Z][\w'-]+ ?)+)", wants[hit.end():])
+        return names([(to[1],)]) if to else set()
+
+    def fits(self, path):
+        """Of several files that a job made for several people each one has its own. The one that names somebody else, while another one names him, is a mistake until it is asked for twice."""
+        here, some = names(self.who), [p for p in outputs(self.job) if p.suffix.casefold() == path.suffix.casefold() and p.is_file()]
+        if path not in some or len(some) < 2 or not here:
+            return
+        about = lambda p: bool(here & set(re.findall(r"[^\W_]+", self.says(p))))
+        if about(path) or not (better := [p for p in some if p != path and about(p)]):
+            return
+        why, again = f'{path.name} does not name {" or ".join(n or m for n, m in self.who)}, and {", ".join(p.name for p in better[:3])} does', self.job.__dict__.setdefault('odd_files', set())
+        if (path, tuple(self.who)) not in again:
+            again.add((path, tuple(self.who)))
+            raise Trouble(why + '. Take the right file for this mail. If it is meant so all the same, give the same step again')
+        self.doubts.append(why)
+
+    @staticmethod
+    def says(path):
+        """Its name and what stands in it, in small letters."""
+        import papers
+        try:
+            return f"{path.stem} {' '.join(text for _, text, _ in papers.read(str(path)))}".casefold()
+        except (papers.Unread, OSError):
+            return path.stem.casefold()
+
     def resolve(self, specs, previous):
         if getattr(self.job, 'guest', None) or not (requested(self.order) or previous and CHANGE.search(self.order)):
             raise Trouble('Please tell me yourself which files to attach.')
@@ -235,7 +467,7 @@ class Batch:
             raise Trouble('Name every file to attach, up to 20 at once. The draft was not sent.')
         if not change and not ATTACH.search(now) and not re.search(r'(?i)\b(?:send|e-?mail|mail|forward)\b', now):
             raise Trouble('Please say which files to attach.')
-        made = outputs(self.job) if MADE.search(order) else []
+        made = self.made() if MADE.search(order) else []
         if not change:
             # An earlier "read foo" is not permission to include foo in the mail.
             action = re.search(r'(?i)\b(?:attach|enclose|send|e-?mail|mail|forward|zip)\b', now)
@@ -338,7 +570,7 @@ class Batch:
 
     def check(self):
         self.job.check()
-        if self.order != (getattr(self.job, 'order', '') or getattr(self.host, 'order', '')):
+        if self.order != request(self.host):
             raise Trouble('Your request changed. Check the draft and ask again; nothing was sent.')
         if self.selection is not None and chosen() != self.selection:
             raise Trouble('The Explorer selection changed. Nothing was sent.')
@@ -367,7 +599,7 @@ class Batch:
         return True
 
     def card(self, who, subject, text):
-        lines = ['To: ' + who, 'Subject: ' + (subject or '(none)'), *(line for f in self.files for line in f.lines()), 'Message: ' + text]
+        lines = ['To: ' + who, 'Subject: ' + (subject or '(none)'), *(line for f in self.files for line in f.lines()), *('Look twice: ' + x for x in self.doubts), 'Message: ' + text]
         if len('\n'.join(lines)) > 30000:
             raise Trouble('I cannot show the whole email and all files for approval. Nothing was sent.')
         return lines

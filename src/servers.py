@@ -558,8 +558,8 @@ class Servers:
         if "attach" in step:
             sending = name.casefold() in ("send_draft", "send_email_draft", "send_email", "send_mail", "sendmail", "gmail_send_email")
             if (not sending and name.casefold() not in drafts
-                    or sending != (step.get("send") is True) or sending and not mailfiles.sending(self.host.order)
-                    or not mailfiles.exact(self.host.order, s.name)
+                    or sending != (step.get("send") is True) or sending and not mailfiles.sending(mailfiles.request(self.host))
+                    or not mailfiles.exact(mailfiles.request(self.host), s.name)
                     or set(args) != {"to", "body", "subject"} or not all(isinstance(v, str) for v in args.values())
                     or not re.fullmatch(r"[^\s<>;,@]+@[^\s<>;,@]+\.[^\s<>;,@]+", args["to"]) or not args["body"]):
                 raise Trouble("Name your connected mail account, one email address and whether to send or save a draft.")
@@ -569,7 +569,7 @@ class Servers:
                     raise Trouble("This account cannot send a checked draft by version. Open your mail program instead.")
                 draft = makers[0]
             fields = (draft or tool)["inputSchema"].get("properties") or {}
-            batch = mailfiles.Batch(self.host, step["attach"])
+            batch = mailfiles.Batch(self.host, step["attach"], who=[("", args["to"])])
             args["attachments"] = batch.payload(fields.get("attachments"))
         elif name.casefold() in drafts or delivery(name, args) == "message" and ("subject" in args or "mail" in name.casefold() or "draft" in name.casefold()):
             if any(k.casefold() in ("attachments", "attachment", "files", "file", "filepaths", "file_paths") for k in args) or mailfiles.requested(getattr(self.host, "order", "")):

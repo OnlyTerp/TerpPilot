@@ -65,7 +65,7 @@ class Case(unittest.TestCase):
         self.cards = []
         pilot_ = Fake(check=lambda: None, goal=goal, order=goal, spoken=goal, halted=False, waited=0)
         ask = lambda what, item="", lines=(): (self.cards.append("\n".join([what, item, *lines])), during())
-        return Fake(host=Fake(terppilot=pilot_, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None)), terppilot=pilot_, senders=lambda s: [], of=lambda s: ("", ""), says=lambda t: t, ask=ask)
+        return Fake(host=Fake(terppilot=pilot_, desktop=Fake(windows=lambda: [], shy=lambda h: False, front_of=lambda x: None)), terppilot=pilot_, senders=lambda s: [], of=lambda s: ("", ""), says=lambda t: t, gone=lambda who: f"Sent to {mailstore.everybody(who)}.", ask=ask)
 
 
 class Thunderbird(Case):

@@ -215,7 +215,7 @@ class Delivery:
         def there():
             self.web.terppilot.check()
             return self.surface.holds(files)
-        if not undo.until(there, 20, .15):
+        if not undo.until(there, 40, .15):
             raise Trouble('A file is missing, is the wrong size or is still uploading. The draft was not sent.')
 
     def approve(self, send, warning=''):
@@ -260,7 +260,7 @@ def existing(web, step, window, program=None):
     surface = Surface(web, window, program)
     if surface.holds([]):
         previous = web.enclosed
-        if mailfiles.requested(mailfiles.meant(getattr(web.terppilot, 'order', ''), surface.draft()[0])) or previous and previous.surface.place == surface.place and previous.draft == surface.draft():
+        if mailfiles.requested(mailfiles.meant(mailfiles.request(web.host), surface.draft()[0])) or previous and previous.surface.place == surface.place and previous.draft == surface.draft():
             raise Trouble('The requested files are missing. Use attach on the draft before sending.')
         return None
     return prepare(web, step, window, program)
@@ -273,8 +273,8 @@ def prepare(web, step, window, program=None):
     draft = surface.draft()
     old = previous.batch if previous and previous.surface.place == surface.place and draft == previous.draft and surface.holds(previous.batch.files) else None
     if not spec and old:
-        order = getattr(web.terppilot, 'order', '') or web.host.order
-        if not mailfiles.sending(order) or mailfiles.requested(order) or mailfiles.CHANGE.search(order):
+        order = mailfiles.request(web.host)
+        if order != old.order and (not mailfiles.sending(order, draft[0]) or mailfiles.requested(order) and not mailfiles.requested(old.order) or mailfiles.CHANGE.search(order[len(old.order):] if order.startswith(old.order) else order)):
             raise Trouble('Please name which files to attach now.')
         old.order = order
         return Delivery(surface, draft, old, old)
@@ -282,7 +282,7 @@ def prepare(web, step, window, program=None):
         raise Trouble('The draft already has files. Say which files to replace.')
     if not old and not surface.holds([]):
         raise Trouble('The draft already has attachments I cannot verify. I left it unsent.')
-    return Delivery(surface, draft, mailfiles.Batch(web.host, spec, old), old)
+    return Delivery(surface, draft, mailfiles.Batch(web.host, spec, old, draft[0]), old)
 
 
 def native(program, step, delivery):

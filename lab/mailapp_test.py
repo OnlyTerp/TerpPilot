@@ -107,7 +107,7 @@ def bird():
     two.tabs = lambda: iter([(inbox, "list"), (own, "alone")]); two.head = lambda tab: (*OTHER, "Lunch?") if tab == "list" else (*ANNA, "Weekly digest")
     two.ask_it = lambda *a: None
     check("a mail that came up in a window of its own is found there", two.show(wanted) == (own, "alone") and opened == [2], opened); opened.clear()
-    two.windows, two.root, two.part = lambda: [inbox, own, dict(window_id=3)], lambda x: x["window_id"], lambda root, name: root > 1
+    two.draft_now = lambda: None; two.windows, two.root, two.part = lambda: [inbox, own, dict(window_id=3)], lambda x: x["window_id"], lambda root, name: root > 1
     with patch.object(mailapp.native, "u", Fake(GetForegroundWindow=lambda: 9)):         # the bar with the question, or the window for choosing a file
         two.web.terppilot.window = Fake(at=dict(window_id=3)); check("two mails are being written: the one that is worked in", two.writing()[1] == 3)
         two.web.terppilot.window = Fake(at=dict(window_id=1)); got = says(lambda: two.writing()); check("and from the list it is not certain which", got.startswith("NO:") and "several" in got, got)

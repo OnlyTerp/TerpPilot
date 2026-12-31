@@ -287,7 +287,7 @@ class Program:
             self.dispatch()
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
-        return self.web.says(f"Sent to {everybody(who)}.")
+        return self.web.gone(who)
 
     def beside(self):
         """What else goes for this draft and is easily overlooked, in words for the card: who gets it unseen, and which of his addresses it goes out from if it is not the usual one."""
@@ -579,6 +579,7 @@ class Bird(Program):
     def __init__(self, web):
         super().__init__(web)
         self.files_ = None
+        self.at_work, self.newest = None, None       # the window of the draft that the step at work is about, and of the one that was begun last
 
     @property
     def store(self):
@@ -898,25 +899,52 @@ class Bird(Program):
         return *self.main(), mail
 
     # ---- writing
+    def drafts(self):
+        """Every window in which a mail is written: (window, root)."""
+        return [(x, r) for x in self.windows() if (r := self.root(x)) and self.part(r, "msgSubject")]
+
     def writing(self):
-        """The window in which a mail is written, and its root. Of several the one in front, else the one that is worked in: while he is asked or chooses a file, none of them is in front."""
-        some = [(x, r) for x in self.windows() if (r := self.root(x)) and self.part(r, "msgSubject")]
+        """The window in which a mail is written, and its root. The one that this step began or named. Else of several the one in front, or the one that is worked in: while he is asked or chooses a file, none of them is in front."""
+        some = self.drafts()
+        by = lambda h: [s for s in some if s[0]["window_id"] == h]
+        if self.at_work:
+            if not (got := by(self.at_work)):
+                raise Trouble("the window with this mail is closed")
+            return got[0]
         if len(some) > 1:
             at = (getattr(getattr(self.terppilot, "window", None), "at", None) or {}).get("window_id")
-            some = next(filter(None, ([s for s in some if s[0]["window_id"] == h] for h in (native.u.GetForegroundWindow(), at))), some)
+            some = next(filter(None, map(by, (native.u.GetForegroundWindow(), at, self.newest))), some)
         if len(some) != 1:
-            raise Trouble("several mails are being written. Ask him which one, or bring it to the front" if some else "no mail is being written in Thunderbird")
+            raise Trouble("several mails are being written: " + "; ".join(f"to {everybody(d[0]) if d[0] else 'nobody yet'}, \"{d[1]}\"" for d in map(self.within, some)) + '. Give "to" in the step to say which' if some else "no mail is being written in Thunderbird")
         return some[0]
 
+    def within(self, window):
+        """What stands in that one."""
+        was, self.at_work = self.at_work, window[0]["window_id"]
+        try:
+            return self.draft_now() or ([], "", "")
+        finally:
+            self.at_work = was
+
+    def take(self, who):
+        """The draft that goes to exactly these people is the one that is worked on."""
+        want = {p.mail.casefold() for p in who}
+        some = [s for s in self.drafts() if {m.casefold() for _, m in self.within(s)[0]} == want]
+        if len(some) != 1:
+            raise Trouble(f"{len(some) or 'no'} open drafts go to {everybody([(p.name or p.mail, p.mail) for p in who])}")
+        self.at_work = some[0][0]["window_id"]
+
     def begun(self, had, wait=20.0):
-        """The window for a mail that has just opened, once it is ready."""
+        """The window for a mail that has just opened, once it is ready. A slow PC shows it long before it can be written in, and another mail begun meanwhile would only make that worse."""
+        new = lambda: [(x, r) for x in self.windows() if x["window_id"] not in had and (r := self.root(x))]
         def ready():
-            for x in self.windows():
-                if x["window_id"] not in had and (r := self.root(x)) and self.part(r, "msgSubject") and self.paper(r) and self.seen(self.part(r, "msgIdentity")) and self.says(self.part(r, "msgIdentity")):
+            for x, r in new():
+                if self.part(r, "msgSubject") and self.paper(r) and self.seen(self.part(r, "msgIdentity")) and self.says(self.part(r, "msgIdentity")):
                     return x, r
-        got = self.until(ready, wait)
+        got = self.until(ready, wait) or self.until(new, .1) and self.until(ready, 40)
         if not got:
-            raise Trouble("the window for the mail did not open")
+            raise Trouble("the window for the mail did not open" if not self.until(new, .1) else "the window for the mail is there and does not get ready. Look at it before you write the mail once more")
+        self.at_work = self.newest = got[0]["window_id"]
         return got
 
     def paper(self, root):
@@ -1006,6 +1034,12 @@ class Bird(Program):
         text, who = self.text(step), self.whom(step)
         about = " ".join(words.shown(step.get("subject")).split())[:200]
         had = {x["window_id"] for x in self.windows()}
+        for left in self.drafts():              # begun before for this very mail, and something came in between: it is not written twice
+            to, subject, body = self.within(left)
+            if {m.casefold() for _, m in to} == {p.mail.casefold() for p in who} and subject == about and plain(text) == plain(body):
+                self.at_work = self.newest = left[0]["window_id"]
+                self.ours = text
+                return self.written(step, self.draft())
         self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
         x, root = self.begun(had)
         self.ours = text

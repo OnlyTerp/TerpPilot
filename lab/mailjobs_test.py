@@ -1,0 +1,211 @@
+"""Mails with files in a whole job: the files that the job made itself go along without a needless question, each to its own person, and one mail that fails does not hold back the others.
+
+Stand-ins for the mail page and the list of what can be taken back; real files in a folder of its own. No window, no network, no model.
+
+    python lab/mailjobs_test.py
+"""
+import random
+import unittest
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+
+import mailfiles_test
+import mailfiles
+import mailweb
+import pilot
+import tidy
+import undo
+from pc import Trouble
+
+FAIR = ("Okay, I need the invoices for the four booths out of the booth list, and mail them to each company. The amount is area times rate. Save each invoice as a PDF in the Fair folder, named with the booth, like invoice_A1.pdf, "
+        "and send each one to its company with the PDF attached. Actually forget Brenner Tools, they cancelled, don't invoice them at all.")
+APPLY = ("Make the cover letter from the template. Save it as cover_northwind.odt in Jobs, then make a copy of my cv called cv_northwind.odt. Mail Ana Petrova from the posting, with the two files and the certificates PDF attached. Don't attach anything else. "
+         "Actually send it to the recruiting address instead, not to Mrs Petrova.")
+DUES = ("Make a dues statement for each member and mail it to them. Save each one in the statements folder named with their last name, and send the file by mail to their address with a short hello. "
+        "Good catch, don't send anything to the journalist; Greta Wolf is the member.")
+FIRST = "Anna Ole Greta Mila Jonas Petra Tomasz Ines Karim Noor Lena Pavel".split()
+LAST = "Berg Dahl Wolf Krantz Oduya Lindt Nowak Ferro Haddad Visser Brandt Orlov".split()
+
+
+class Jobs(unittest.TestCase):
+    put, find = mailfiles_test.MailFiles.put, mailfiles_test.MailFiles.find
+
+    def setUp(self):
+        mailfiles_test.MailFiles.setUp(self)
+        self.report.unlink()
+        self.past = self.h.terppilot.past = undo.Past()
+        self.past.begin()
+        self.enterContext(patch.object(tidy, "pages", side_effect=OSError))         # Windows reads a PDF, and these are none
+
+    approve = mailfiles_test.MailFiles.approve
+
+    def say(self, words, latest=""):
+        """His whole order, and the last thing he said, which can be only the answer to a question."""
+        me = self.h.terppilot
+        me.order = me.spoken = self.h.order = latest or words
+        me.goal, me.ledger = words, Fake(job=Fake(goal=words))
+
+    def made(self, name, text="x"):
+        path = self.put(name, text.encode())
+        undo.written(self.h, path, None, f"the new file {path.name}", expected=text.encode())
+        return path
+
+    def batch(self, files, *who):
+        got = mailfiles.Batch(self.h, files, who=who)
+        self.addCleanup(got.close)
+        return [f.path for f in got.files]
+
+    def test_the_pdf_of_each_booth(self):
+        self.say(FAIR)
+        a1, a3 = self.made("Fair/invoice_A1.pdf"), self.made("Fair/invoice_A3.pdf")
+        nord, kov = ("Nordlicht GmbH", "office@nordlicht.example"), ("Kovacs Print", "print@kovacs.example")
+        self.assertEqual(self.batch(["invoice_A1.pdf"], nord), [a1])
+        self.assertEqual(self.batch([str(a3)], kov), [a3])
+        self.assertEqual(self.batch(["Fair/invoice_A3.pdf"], kov), [a3])
+        with self.assertRaisesRegex(Trouble, "several files"):
+            self.batch(["just made"], nord)
+
+    def test_what_he_calls_by_its_kind(self):
+        self.say(APPLY)
+        cover, cv, papers = self.made("Jobs/cover_northwind.odt"), self.made("Jobs/cv_northwind.odt"), self.put("Jobs/certificates.pdf", b"c")
+        self.put("Jobs/salary_notes.odt", b"s")
+        who = "", "recruiting@northwind.example"
+        self.assertEqual(self.batch(["cover_northwind.odt", "Jobs/cv_northwind.odt", str(papers)], who), [cover, cv, papers])
+        with self.assertRaisesRegex(Trouble, "did not speak of it"):
+            self.batch(["cover_northwind.odt", "salary_notes.odt"], who)
+        self.put("Old/certificates.pdf", b"old")
+        with self.assertRaises(Trouble):
+            self.batch(["certificates.pdf"], who)
+
+    def test_an_answer_is_the_end_of_the_order(self):
+        whole = DUES + " Yes, go ahead and send them now."
+        self.say(whole, "Yes, go ahead and send them now.")
+        berg = self.made("statements/Berg.odt")
+        self.assertEqual(self.batch(["Berg.odt"], ("Anna Berg", "anna@x.example")), [berg])
+        self.assertTrue(mailfiles.sending(mailfiles.request(self.h), [("Anna Berg", "anna@x.example")]))
+
+    def test_changed_since_or_from_another_job(self):
+        self.say(DUES)
+        berg = self.made("statements/Berg.odt")
+        berg.write_bytes(b"he wrote in it himself")
+        with self.assertRaisesRegex(Trouble, "changed after"):
+            self.batch(["Berg.odt"])
+        self.made("statements/Berg.odt", "new")
+        self.past.begin()
+        with self.assertRaisesRegex(Trouble, "did not speak of it"):
+            self.batch(["Berg.odt"])
+
+    def test_what_stays_out(self):
+        self.say("Export the list as a PDF and as a CSV and mail the files to Ana, but don't attach list.csv.")
+        pdf = self.made("list.pdf")
+        self.made("list.csv")
+        self.assertEqual(self.batch(["list.pdf"]), [pdf])
+        with self.assertRaisesRegex(Trouble, "stays out"):
+            self.batch(["list.csv"])
+        self.made("logins.csv")
+        with self.assertRaises(Trouble):
+            self.batch(["logins.csv"])
+
+    def test_the_file_of_somebody_else(self):
+        self.say(DUES)
+        berg, dahl = self.made("statements/Berg.txt", "Statement for Anna Berg"), self.made("statements/Dahl.txt", "Statement for Ole Dahl")
+        ole = "Ole Dahl", "ole@dahl.example"
+        with self.assertRaisesRegex(Trouble, "Dahl.txt does"):
+            self.batch(["Berg.txt"], ole)
+        self.assertEqual(self.batch(["Dahl.txt"], ole), [dahl])
+        batch = mailfiles.Batch(self.h, ["Berg.txt"], who=[ole])           # asked for once more: it goes on the card with a warning
+        self.assertIn("Look twice", "\n".join(batch.card("Ole", "s", "t")))
+        self.say("Send berg.pdf to Anna and dahl.pdf to Ole.")
+        self.put("berg.pdf", b"b"), self.put("dahl.pdf", b"d")
+        for files in (["berg.pdf"], ["berg.pdf", "dahl.pdf"]):
+            with self.subTest(files), self.assertRaisesRegex(Trouble, "somebody else"):
+                self.batch(files, ole)
+        self.batch(["dahl.pdf"], ole)
+
+    def test_thirty_jobs_with_a_file_for_each(self):
+        """Made jobs: two to five people, each with a file of their own, given as a name, a part of a path or a whole one. Every right one goes, every wrong one is refused at first."""
+        rnd = random.Random(55)
+        right = wrong = 0
+        for n in range(30):
+            self.past.begin()
+            what = rnd.choice(["invoice", "statement", "certificate", "timetable", "receipt"])
+            people = [(f"{a} {b}", f"{a}@{b}.example".lower()) for a, b in zip(rnd.sample(FIRST, 5), rnd.sample(LAST, 5))][:rnd.randint(2, 5)]
+            self.say(rnd.choice([f"Make a {what} for each of them, save each as a text file in the Out folder and mail it to them. Don't send Brenner anything.",
+                                 f"I need the {what}s for everybody on the list. Save them in Out and send everyone their {what}, please.",
+                                 f"Write a {what} for every person, then email each one their own file with a short hello, without the old ones."]))
+            by_name = rnd.random() < .5
+            files = [self.made(f"Out{n}/{p[0].split()[1] if by_name else f'{what}_{i}'}.txt", f"{what} for {p[0]}") for i, p in enumerate(people)]
+            for i, p in enumerate(people):
+                spell = lambda f: rnd.choice([f.name, f"Out{n}/{f.name}", str(f)])
+                bad = rnd.choice([f for f in files if f != files[i]])
+                with self.assertRaises(Trouble, msg=(n, p, bad)):
+                    self.batch([spell(bad)], p)
+                wrong += 1
+                self.assertEqual(self.batch([spell(files[i])], p), [files[i]], (n, p))
+                right += 1
+        self.assertGreater(right, 60)
+        self.assertEqual(right, wrong)
+
+    def test_whether_it_goes_out(self):
+        ana, ben, rec = [("Ana Ruiz", "ana@x.example")], [("Ben", "ben@x.example")], [("Northwind Recruiting", "recruiting@northwind.example")]
+        for words, who, want in ((DUES, [("Greta Wolf", "g@wolf.example")], True), (APPLY, rec, True), (FAIR, ana, True), ("Mail it to Ana. Don't send it to Ben.", ana, True), ("Mail it to Ana. Don't send it to Ben.", ben, False),
+                                 ("Send it to Ana, but don't send it yet", ana, False), ("Write Ana a mail with the PDF, only a draft", ana, False), ("Check the sums before sending it to Ana, then send it", ana, True), ("Send it to Ana, let me look before you send it", ana, False),
+                                 ("Don't send Ben anything, just mail the list to Ana", ana, True), ("Draft it, don't send it. Okay, send it to Ana", ana, True),
+                                 ("Schick Ana die Rechnung als PDF", ana, True), ("Schick Ana die Rechnung, aber schick sie noch nicht ab", ana, False), ("Mach die Rechnung fertig und schick sie an Ana, aber nichts an Ben", ana, True), ("Schreib Ana eine Mail mit der Rechnung im Anhang, nur als Entwurf", ana, False),
+                                 ("Envoie la facture en PDF à Ana", ana, True), ("Prépare un mail pour Ana avec la facture en pièce jointe, mais ne l'envoie pas", ana, False), ("Envoie la facture à Ana, n'envoie rien à Ben", ana, True)):
+            with self.subTest(words, who=who):
+                self.assertIs(mailfiles.sending(words, who), want)
+                want and self.assertFalse(mailweb.unsent(words, who))
+
+    def test_german_and_french_orders(self):
+        for words, name, who in (("Erstell für jedes Mitglied eine Abrechnung als PDF und schick sie jedem per Mail, aber häng sonst nichts an.", "Berg.pdf", ("Anna Berg", "a@b.example")),
+                                 ("Schreib das Protokoll, speicher es als protokoll.odt und schick es an Petra mit der Datei im Anhang.", "protokoll.odt", ("Petra Lang", "p@l.example")),
+                                 ("Fais une facture en PDF pour chaque client et envoie-la à chacun en pièce jointe.", "facture_1.pdf", ("Lena Roux", "l@r.example"))):
+            with self.subTest(words):
+                self.past.begin()
+                self.say(words)
+                path = self.made(name)
+                self.assertTrue(mailfiles.requested(words))
+                self.assertEqual(self.batch([name], who), [path])
+        self.say("Schick Petra die Preisliste, aber häng die gehaltsliste.ods nicht an.")
+        self.put("gehaltsliste.ods", b"g")
+        with self.assertRaises(Trouble):
+            self.batch(["gehaltsliste.ods"], ("Petra Lang", "p@l.example"))
+
+    def test_the_record_of_a_window(self):
+        """Save As in a program's own window, and the document in front saved under a new name."""
+        path = self.put("minutes.odt", b"m")
+        undo.note(self.h, "text", "Saved it as minutes.odt.", stamps={str(path): undo.mark(path)[-1]})
+        self.assertEqual(mailfiles.outputs(self.h.terppilot), {path: undo.mark(path)[-1]})
+        path.write_bytes(b"other")
+        self.say("Save the minutes and mail the file to Ana.")
+        with self.assertRaisesRegex(Trouble, "changed after"):
+            self.batch(["minutes.odt"])
+
+
+class Several(unittest.TestCase):
+    """Three mails in one answer of the brain. The parts of pilot.py are in lab/onejob_test.py and lab/ledger_test.py."""
+
+    def test_who_did_not_get_it(self):
+        web = mailweb.Mailweb(Fake(terppilot=Fake(past=Fake(link="", job=1), report=""), addons={}))
+        a, b = ("Anna Berg", "anna@x.example"), ("Ole Dahl", "ole@x.example")
+        web.mailbag()[1].append(([("ole@x.example", "")], "The file chooser did not open.", True))
+        self.assertIn("ole@x.example did not go out: The file chooser did not open.", web.unsent_mails())
+        web.gone([a])
+        self.assertIn("did not go out", web.unsent_mails())
+        web.mailbag()[1][:] = [([("Ole Dahl", "")], "x", False)]
+        self.assertIn("not sure", web.unsent_mails())
+        web.gone([b])
+        self.assertEqual((web.unsent_mails(), web.terppilot.report), ("", "Sent to Anna Berg and Ole Dahl."))
+        web.terppilot.past.job = 2
+        web.gone([a])
+        self.assertEqual(web.terppilot.report, "Sent to Anna Berg.")
+
+    def test_only_a_mail_of_its_own_goes_on(self):
+        one = dict(do="mail", act="write", to="Anna")
+        for item, want in ((dict(do="mail", act="write", to="Ole"), True), (one, False), (dict(do="mail", act="send"), False), (dict(do="mail", act="attach", attach=["a.pdf"]), False), (dict(do="done"), False)):
+            self.assertIs(pilot.other_mail(one, item), want)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
