@@ -169,6 +169,10 @@ def sound(name, text):
         return False
 
 
+ASKED = re.compile(r"(?i)\W*(?:(?:hey|ok|okay|so|and|well|um|uh)\W+)*(?:what|why|how|who|when|which|does|do|did|is|are|was|has|have)\b")
+MOVES = re.compile(r'(?i)\b(?:go|jump|take|bring|show|scroll|move|navigate|put me|get me)\b')
+
+
 def global_scope(goal, scope):
     """Check the order itself. A quoted literal or a substring of a name is not a quantifier."""
     words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
@@ -206,6 +210,8 @@ def resolve(editor, action, *, edit_only=False):
     kind = intent.get('kind')
     if edit_only and kind not in ('one', 'all') or kind == 'go' and not GOING.search(goal):
         return None
+    if kind == 'go' and ASKED.match(goal) and not MOVES.search(goal):
+        kind = 'answer'                         # "what does line 612 do?" stays where he is
     if kind in ('one', 'all', 'discard') and hisorder.looks(goal):
         return 'fail', 'I did not change the file for a question.', calls
     if kind == 'discard':

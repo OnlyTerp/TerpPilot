@@ -439,6 +439,11 @@ class Fallback(unittest.TestCase):
             self.assertEqual(len(reads), asked, goal)
             self.assertNotEqual(result['status'], 'done')
 
+    def test_a_question_about_a_line_is_answered_and_not_gone_to(self):
+        go = '{"kind":"go","target":"line 2"}'
+        _, result = self.run_order('What does line 2 do?', intent=go, answer='{"answer":"It returns 42."}')
+        self.assertEqual((result['status'], result['say']), ('answer', 'It returns 42.'))
+
     def test_a_question_with_an_if_is_still_about_the_open_file(self):
         reads = []
         _, result = self.run_order('What does amount return if the list is empty because nobody bought anything?', reads=reads,
