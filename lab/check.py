@@ -89,6 +89,7 @@ TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
 TESTS.append("seen_test.py")
 TESTS.append("whatchanged_test.py")
+TESTS.append("memory_vault_test.py"); STRICT.add("memory_vault")          # what one project or person must not hear of another, and that forgotten is gone from the disk
 TESTS.append("grip_test.py")
 TESTS.append("teach_test.py later")          # its other parts need windows
 TESTS.append("handed_test.py")
