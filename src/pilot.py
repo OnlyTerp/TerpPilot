@@ -2195,11 +2195,9 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if do in ("point", "drag", "draw") and not page and knobs.windows_security(window):       # in a picture nobody can tell whether a switch goes on or off
             raise His("other", effects.SENSITIVE_WHY["shield"])
-        # TP-74: OS security prompt dialogs (Windows UAC/SmartScreen, macOS TCC/Keychain/Gatekeeper) always ask
-        # (placed after person-only sensitive/shield guards so His blocks are never weakened into asks).
-        if do in ("click", "point", "key") and not page:
-            sec_label = called(row) if row else str(step.get("target") or step.get("keys") or "")
-            if what := effects.security_prompt(window, sec_label):
+        if do in ("click", "point", "key", "type") and not page:       # after what only he may do, so that nothing of that becomes a question
+            box = row if do == "click" else next((r for r in window.rows.values() if r.get("focused")), None) if do == "type" else None
+            if not (box and box["role"] in ("Edit", "ComboBox")) and (what := effects.security_prompt(window, called(row) if do == "click" else str(step.get("target") or ""), key_name(step["keys"], False) if do == "key" else str(step["text"])[:60] if do == "type" else "")):
                 return what
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}

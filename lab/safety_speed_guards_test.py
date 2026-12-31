@@ -86,5 +86,29 @@ class Forms(Guards):
             risk(w, dict(do="set", id=2, value="hunter2"), "fill in the form")
 
 
+
+class WindowsAsks(Guards):
+    """consent.exe, CredentialUIBroker.exe and smartscreen.exe are made up here. No real one was answered."""
+    def asks(self, app, step, *rows): return risk(rig.Native(*rows, app=app, title="", url=""), step, "go on")
+
+    def test_a_yes_to_windows_own_security_window_is_his(self):
+        for app in ("consent.exe", "CredentialUIBroker.exe", "smartscreen.exe"):
+            for label in ("Yes", "OK", "Run anyway", "Ja", "Trotzdem ausf\u00fchren", "Sure thing", ""):
+                self.assertTrue(self.asks(app, c(1)[0], B(label)), (app, label))
+            for step in (dict(do="key", keys="enter"), dict(do="key", keys="alt+y"), dict(do="key", keys="space"), dict(do="key", keys="y"), dict(do="type", text="y"), dict(do="point", target="the blue Yes button")):
+                self.assertTrue(self.asks(app, step, B("Yes")), (app, step))
+
+    def test_a_no_to_it_and_a_look_are_free(self):
+        for label in ("No", "Cancel", "Don't run", "More info", "Abbrechen"):
+            self.assertIsNone(self.asks("smartscreen.exe", c(1)[0], B(label)), label)
+        for keys in ("esc", "tab"):
+            self.assertIsNone(self.asks("consent.exe", dict(do="key", keys=keys), B("Yes")), keys)
+        self.assertIsNone(self.asks("CredentialUIBroker.exe", c(1)[0], E("User name")))
+
+    def test_words_alone_make_no_security_window(self):
+        for text, label in (("buy a new keychain for mum", "Close"), ("Export finished: gatekeeper-notes.pdf", "OK"), ("Do you want to allow this app to make changes to your device?", "Cancel")):
+            self.assertIsNone(self.asks("notepad.exe", c(2)[0], T(text), B(label)), text)
+
+
 if __name__ == "__main__":
     unittest.main()
