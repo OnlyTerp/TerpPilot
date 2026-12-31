@@ -5680,7 +5680,11 @@ class TerpPilot:
             """One order for the file in the editor in front, however many clauses it has."""
             app = (getattr(self.window, "app", "") or "").casefold()
             if app not in codeapps.APPS:
-                return False
+                import codepatch
+                name = "engine" if app.startswith("godot") else "roblox" if app.startswith("robloxstudio") else ""
+                addon = (getattr(self.host, "addons", None) or {}).get(name) if name and not quick and codepatch.script(goal) else None
+                step = addon.quick(goal, self.window) if addon else None
+                return isinstance(step, dict) and step.get("act") == "edit"         # its own script editor, by the helper in there
             import codeintent
             action = deskwork.intent(app, goal)
             return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.owns(self.window, goal, action))
