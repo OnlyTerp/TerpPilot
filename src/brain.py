@@ -113,11 +113,11 @@ class Timed:
                 return False
             self.out.clear()
             self.first = None
-        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not (tries.brain.dead or tries.brain.dropped):
+        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not busy.unmet(e) and not (tries.brain.dead or tries.brain.dropped):
             # The outer reconnect loop can start an entirely new question. It must not reset this budget.
             b = tries.brain
             who = getattr(b, "called", "Anthropic")
-            raise line.NoReplay(parts.unsealed(e, who, own=b.slow) or str(broke(e, who, b.name, b.kept, getattr(b, "near", False), begun=b.stream is not None))) from e       # what helps is the reason: a wrong clock, a server that does not run
+            raise line.NoReplay(parts.unsealed(e, who, own=b.slow) or str(broke(e, who, b.name, b.kept, getattr(b, "near", False), begun=b.stream is not None))) from e       # what helps is the reason: a wrong clock, a server that hangs up
         if isinstance(e, tries.brain.lib.APIConnectionError):
             tries.brain.moved(e)               # refresh the route, but still count this attempt
         return tries.again(e)

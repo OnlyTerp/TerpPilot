@@ -160,6 +160,41 @@ def drop():
     r = ask(b, dict(say=["click 3\n"], fails=dict(message="the model runner has unexpectedly stopped"))); check("a server that says in the middle that it cannot go on", r.n == 1 and "broke off in the middle" in r.say, r)
 
 
+def gone():
+    """Real sockets: a port that nobody listens at, and a service that goes away while it is asked."""
+    class Leaves(Server):
+        def do_POST(self):
+            if self.plan and self.plan[0].get("goes"):
+                self.got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.plan.pop(0); self.close_connection = True
+                self.server.shutdown(); self.server.server_close(); return
+            super().do_POST()
+    class On(ThreadingHTTPServer): allow_reuse_address = os.name != "nt"
+    def up(port=0):
+        s = On(("127.0.0.1", port), Leaves); threading.Thread(target=s.serve_forever, args=(.02,), daemon=True).start(); return s
+    def make(kind, at):
+        if kind == "claude": b = claude(); b.client = b.client.with_options(base_url=at); return b
+        return brain.OpenBrain("qwen", "Rules.", at + "/v1")
+    for kind in ("local", "claude"):
+        s = up(); port = s.server_port; at, where = f"http://127.0.0.1:{port}", (AT, "127.0.0.1", port); s.shutdown(); s.server_close()
+        b, n, e = line.guard(make(kind, at), where), len(S.got), None
+        try: b.ask("Hi")
+        except Exception as x: e = x
+        check(f"{kind}: nobody was ever reached, so the request waits", isinstance(e, line.Away) and len(S.got) == n, repr(e))
+        isinstance(e, line.Away) and threading.Timer(2, lambda: up(port)).start()
+        back = isinstance(e, line.Away) and e.back(20); check(f"{kind}:   it is back", back, repr(e))
+        if back:
+            r = ask(line.guard(make(kind, at), where) if b.gone() else b); check(f"{kind}:   then it is asked once and answered", r.say == "Hello." and r.n == 1, r)
+        s = up(); port = s.server_port; b = make(kind, f"http://127.0.0.1:{port}")          # without the guard: on Windows a closed port here takes it so long to refuse that a new brain begins
+        e, n, S.plan[:] = None, len(S.got), [dict(goes=True)]
+        try: b.ask("Hi")
+        except Exception as x: e = x
+        check(f"{kind}: cut off once, then nobody there: it does not end the request for good", isinstance(e, line.Down) and not isinstance(e, line.NoReplay) and len(S.got) - n == 1, repr(e))
+        e = None; S.plan[:] = [{"hang up": 1}] * 2; n = len(S.got); up(port)
+        try: b.ask("Hi")
+        except Exception as x: e = x
+        check(f"{kind}:   the one that may have arrived still counts: three questions in all", isinstance(e, line.NoReplay) and len(S.got) - n == 2, (repr(e), len(S.got) - n)); S.plan.clear()
+
+
 def loading():
     said = dict(error=dict(code=503, message="Loading model", type="unavailable_error"))
     r = ask(local(), *[dict(status=503, said=said)] * 3); check("llama.cpp loads its model: it is waited for, and said once", r.say == "Hello." and r.n == 4 and r.told == [f"{AT} is still loading the model. I go on when it is ready."], r)
@@ -260,7 +295,7 @@ def awake():
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
-PARTS = dict(busy=lambda: (busy_(), quota()), tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
+PARTS = dict(busy=lambda: (busy_(), quota()), tools=tools, drop=drop, gone=gone, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
 for name in sys.argv[1:] or PARTS:
     print("==", name)
     try: PARTS[name]()
