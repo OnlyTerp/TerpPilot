@@ -21,9 +21,9 @@ UNDONE = "the editor did not take the text exactly, so I took it out again. The 
 LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
 REDO = re.compile(r"(?i)(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?\.exe")         # ctrl+y takes a line out there
 TYPED = "You typed while I was writing. My text is in, and what you typed is not: type that again."
-INEXACT = "You used the window while I was writing, and the editor had not taken my text exactly. Look at that place before you save: Ctrl+Z takes mine back, and what you typed just then may be gone, so type that again."
+INEXACT = "You used the window while I was writing, and my text may not be in exactly. Look at that place: Ctrl+Z takes it back. If yours is gone, type that again."
 AT_ONE = "You used the window while I looked where the cursor is. Look at that line: if its line break is gone, Ctrl+Z brings it back."
-TYPED_OUT = "You typed while I was writing, and I could not make sure of your script. It is NOT as it was: press Ctrl+Z until it is right, look at it before you save, and type again what is missing of yours."
+TYPED_OUT = "Your script is NOT as it was: you typed while I was writing. Press Ctrl+Z until it is right, before you save, and type that again if it is gone."
 
 
 def fits(window):

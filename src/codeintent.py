@@ -395,9 +395,9 @@ def resolve(editor, action, *, edit_only=False, goal=''):
         if kind == 'all':
             after = codepatch.swapped(text, old, replacement(old, new))
         else:
-            held = codepatch.renamed(old, new, goal, text)
+            held = codepatch.renamed(old, new, goal, text, file.line)
             if not held or question(text, held[0]):
-                return 'ask', codepatch.WHICH, calls
+                return 'ask', codepatch.WHICH if held else codepatch.NAMES, calls
             after = text.replace(held[0], replacement(*held), 1)
         if sound(name, text) and not sound(name, after):        # in the middle of typing it is broken already, and not by this change
             return 'fail', 'I could not verify the syntax of the proposed change. I left the file alone.', calls

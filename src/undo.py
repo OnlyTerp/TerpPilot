@@ -1368,7 +1368,9 @@ class Whole:
                         way and way()
                     if until(same, 1.5):
                         drop()
-                        return "His text is back as it was" + (". What he typed just then is gone, so he has to type it again" if wiped else "")
+                        if wiped:
+                            return "His text is back as it was. What he typed just then is gone, so he has to type it again"
+                        return "His text is back as it was" if self.inputs() == self.begun else "The text from before is back. What he changed in it meanwhile is not, so tell him that"
             finally:
                 me.past.busy = False
                 if stopped:                     # and a stop of his meanwhile counts as well

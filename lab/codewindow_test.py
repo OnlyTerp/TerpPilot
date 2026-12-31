@@ -515,6 +515,23 @@ class Fallback(unittest.TestCase):
         self.assertIsNone(codepatch.renamed('def load(', 'def fetch(', 'Rename total to amount', text))
         self.assertEqual(codepatch.renamed('total = rows', 'amount = rows', 'Rename total to amount', text), ('total = rows', 'amount = rows'))
 
+    def test_a_new_name_is_all_that_a_rename_brings(self):
+        text = 'import math\n\nFEE = 6\n\n\ndef total(items):\n    amount = sum(items)\n    return amount + FEE\n\n\ndef subtotal(items):\n    amount = 0\n    return amount\n'
+        whole = text.replace('amount = sum(items)\n    return amount + FEE', 'summe = sum(items)\n    return summe + FEE')
+        part, half = ('amount = sum(items)', 'summe = sum(items)'), ('return amount + FEE', 'summe = amount\n    return summe + FEE')
+        for said in ('In the function total call amount summe instead', 'Could you call amount summe in this function?', 'Change the name of amount in this function to summe', 'Call it summe instead in this function',
+                     'Within total rename amount to summe', 'Please, in total, rename amount to summe'):
+            self.assertEqual(text.replace(*codepatch.renamed(*part, said, text, 7)), whole, said)
+            if ' it ' not in said:
+                self.assertEqual(text.replace(*codepatch.inside(said, text, 7)), whole, said)
+        for said in ('In the function total call amount summe instead', 'Call it summe instead', 'Rename amount to summe', 'Change the name of amount to summe'):
+            for wrong in (half, ('amount = sum(items)', 'total = sum(items)')):
+                self.assertIsNone(codepatch.renamed(*wrong, said, text, 7), said)
+        self.assertIsNone(codepatch.renamed(*part, 'Rename the sum to summe', text, 7))
+        self.assertEqual(codepatch.renamed('def total(', 'def whole_sum(', 'Rename total to whole sum', text)[1][:14], 'def whole_sum(')
+        for said in ('Call total again', 'Add a rename button', 'Call save after the push', 'Make total call subtotal', 'Replace all FEE with COST', 'Set the fee to 8'):
+            self.assertEqual(codepatch.renamed(*half, said, text, 7), half, said)
+
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
         text = 'header = "Initial"\nother = "Initial"\n'
         exactly = '{"old":"header = \\"Initial\\"","new":"header = \\"Online\\""}'

@@ -3357,7 +3357,8 @@ class TerpPilot:
         except Stop as e:
             if why := whole.back():
                 if getattr(e, "left", False):   # he hears this one himself
-                    why = {"His text is back as it was": "Your text is back as it was", "His text is back as it was. What he typed just then is gone, so he has to type it again": "Your text is back as it was. What you typed just then is gone, so type it again"}.get(
+                    why = {"His text is back as it was": "Your text is back as it was", "His text is back as it was. What he typed just then is gone, so he has to type it again": "Your text is back as it was. What you typed just then is gone, so type it again",
+                           "The text from before is back. What he changed in it meanwhile is not, so tell him that": "The text from before is back. What you changed in it meanwhile is not"}.get(
                         why, "Look at the text there: it is not as it was")
                 e.args = (f"{str(e).rstrip('.')}. {why}", *e.args[1:])        # the same one: some carry more than their words
             raise

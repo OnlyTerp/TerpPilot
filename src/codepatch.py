@@ -173,7 +173,7 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
         if edit := proposal(text, answer):
             if isinstance(edit, str):
                 return edit
-            return said(edit, request, text)
+            return said(edit, request, text, cursor.get('line'))
         # That it is an order was settled before anything was sent. Asked only for the place and the
         # words, a model often finds in a long or half typed script what it did not see at first.
         kind = 'all' if codeintent.global_scope(request, None) else 'one'
@@ -186,16 +186,16 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
         if isinstance(change.get('old'), str) and isinstance(change.get('new'), str):
             change['new'] = codeintent.replacement(change['old'], change['new'])
         edit = proposal(text, json.dumps(change), numbered=bool(rows) or shown is not text)
-        return said(edit, request, text) if isinstance(edit, tuple) else edit
+        return said(edit, request, text, cursor.get('line')) if isinstance(edit, tuple) else edit
     return proposal(text, answer, numbered=bool(linked_scene)) if calls else None
 
 
-def said(edit, request, text):
+def said(edit, request, text, line=None):
     """The edit held to his own words: both names of a rename, and where the text ends that he dictated. Or a question."""
     import textend
     old, new, say = edit
-    if not (held := renamed(old, new, request, text)):
-        return BOUNDS
+    if not (held := renamed(old, new, request, text, line)):
+        return NAMES
     at = text.find(held[0])                     # a text is judged with its quotes around it, and a short edit can have left them out
     first, last = text.rfind('\n', 0, at) + 1, text.find('\n', at + len(held[0]))
     last = len(text) if last < 0 else last
@@ -243,37 +243,90 @@ WHICH = 'That fits in more than one place in this file. Which one do you mean?'
 BOUNDS = 'I could not tell for sure where that function begins and ends. Which one do you mean?'
 
 
-NEW_NAME = re.compile(r'(?i)\W*(?:(?:hey|hi|ok|okay|so|and|now|alright|well|um|uh|just|please|quick one)\W+)*(?:(?:can|could|would|will) you )?(?:please |just )*'
-                      r'(?:(?:in|inside) (?:this|the) (?:function|method|file),? )?(?:(?:in the )?(?:function |method )?\w+,? )?rename (?:the )?(?:variable |parameter |argument |name )?[`"“]?(\w+)[`"”]?'
-                      r'(?: (?:in|inside) (?:this|the) (?:function|method|file))? to [`"“]?(\w+)[`"”]?(?=\W|$)')
+NAMES = 'Which name do you mean, and what is it to be called?'
+LEAD = (r'(?i)\W*(?:(?:please|now|and|ok|okay|(?:can|could|would|will) you|just)\W+)*'
+        r'(?:(?:in|inside|within) (?:(?:the|this) )?(?:(?:function|method|file|class|script) )?(?:[\w.]+(?: (?:function|method|file|class|script))?)?\W+)?(?:please )?')
+KIND = r'(?:(?:the|this|that|my) )?(?:(?:variable|parameter|argument|function|method|name|class|constant|field|property) )?'
+RENAMES = re.compile(r'(?i)(?<!\w)(?:(?P<before>\w+)\W+)?(?:rename|(?:change|set) the name of|give\b[^.;]*? (?:the|a new) name)\b')
+NOUN = frozenset('the a an this that my called named of is for call handle on in to from'.split())         # "the rename button" is no order to rename
+CALLS = re.compile(LEAD + r'(?:call|name) ' + KIND + r'`?(\w+)`? `?(?!(?:at|in|from|after|before|when|with|for|on|to|and|if|once|twice|here|there|again|first|last|later|too|also|instead|now|\w+ly)\b)(\w+)`?'
+                   r'(?: instead| now| (?:in|inside|within) .*)*\W*$')
+TO = re.compile(r'(?i)(?:rename|(?:change|set) the name of) ' + KIND + r'`?(\w+)`?(?: (?:in|inside|within) (?:(?:the|this) )?(?:(?:function|method|file) ?)?\w*?(?: (?:function|method))?)? (?:to|as|into) `?(\w+)`?(?=\W|$)')
+POINTS = frozenset('it this that these those them function method variable parameter argument class constant field property name'.split())
+SMALL = frozenset('in inside within for of on at to as into and then now please instead everywhere throughout across the a an this that with by from'.split())
+squash = lambda x: re.sub(r'[\W_]+', '', x).casefold()
 
 
-def new_name(request, text):
-    """(the name, the new one), if he said both and the first stands in the file."""
-    hit = NEW_NAME.match(request)
-    return hit.groups() if hit and re.search(rf'(?<!\w){hit[1]}(?!\w)', text) else None
+def renames(request):
+    """Does he order a new name for something? Where that begins, or nothing."""
+    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request) if (m['before'] or '').casefold() not in NOUN), None)
+
+
+def uttered(name, words, first=False):
+    """Did he say this name, in one word or in several? Whole words only. first: right at the beginning of these."""
+    want, words = squash(name), re.findall(r'\w+', words)
+    for i in range(1 if first else len(words)):
+        run = ''
+        for j in range(i, len(words)):
+            run += squash(words[j])
+            if run == want and (i == j or words[i].casefold() not in SMALL and words[j].casefold() not in SMALL):
+                return True
+            if not want.startswith(run):
+                break
+    return False
+
+
+def one_word(old, new):
+    """(a, b) if the only difference is that the word a stands there as b, in one place or in many. Else nothing."""
+    old, new = (re.split(r'(\w+)', x) for x in (old, new))
+    pairs = {(a, b) for a, b in zip(old, new) if a != b}
+    return pairs.pop() if len(old) == len(new) and len(pairs) == 1 and re.fullmatch(r'\w+', next(iter(pairs))[0]) and re.fullmatch(r'\w+', next(iter(pairs))[1]) else None
+
+
+def order_of(request, text):
+    """(does he order a new name, the name he said or nothing, the new one or nothing, his words from the new name on)."""
+    call, begins = CALLS.match(request), renames(request)
+    hit = call or begins is not None and TO.match(request, begins)
+    which = one_function(text, request)
+    said = re.sub(rf'(?i)\W+(?:in|inside|within) (?:the )?(?:function |method )?`?{which}\b.*$', '', request) if isinstance(which, str) and hit and hit.end(2) < len(request) else request       # "to total in cart": the name ends before the place
+    return bool(call or begins is not None), hit, said, which
 
 
 def inside(request, text, line):
     """A new name for one function only needs no model: all its places there as one edit, BOUNDS where its ends are not certain, or nothing if that is not what he said."""
-    if not (names := new_name(request, text)) or not (which := one_function(text, request)):
+    _, hit, _, which = order_of(request, text)
+    if not hit or not which or hit[1].casefold() in POINTS or not re.search(rf'(?<!\w){hit[1]}(?!\w)', text):
         return None
     place = (head := head_of(text, which, line)) and function(text, head)
-    if not place or not [x for x in places(text, names[0], *place) if re.fullmatch(r'\w+', text[slice(*x)])]:
+    if not place or not re.search(rf'(?<!\w){hit[1]}(?!\w)', text[slice(*place)]):
         return BOUNDS
-    return text[slice(*place)], between(text, *names, *place)
+    return text[slice(*place)], between(text, hit[1], hit[2], *place)
 
 
-def renamed(old, new, request, text):
-    """He gave both names, so the edit is held to them: nothing else is renamed with it, and no place in it is forgotten. Or nothing."""
-    if not (names := new_name(request, text)):
+def renamed(old, new, request, text, line=None):
+    """An order that gives something a new name may do just that: one word of the file becomes another one, and he said both. Else nothing, and he is asked.
+    None of the places in that edit is forgotten."""
+    orders, hit, said, which = order_of(request, text)
+    if not orders:
         return old, new
     at = text.find(old)                         # its ends can stand within a word: rows and entries end with the same letter
     left, right = re.search(r'\w*$', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
-    old, new = left + old + right, left + new + right
-    name = re.compile(rf'(?<!\w){names[0]}(?!\w)')
-    want = name.sub(names[1], old)
-    return (old, want) if want != old and name.sub(names[1], new) == want else None
+    old, new, at = left + old + right, left + new + right, at - len(left)
+    pair = one_word(old, new)
+    if not pair or not uttered(pair[1], said[hit.start(2):] if hit else said, bool(hit)):
+        return None
+    named = hit and hit[1].casefold() not in POINTS
+    if named and re.search(rf'(?<!\w){hit[1]}(?!\w)', text):
+        if pair[0] != hit[1] or pair[1] != hit[2] and squash(pair[1]) == squash(hit[2]):
+            return None
+    elif not uttered(pair[0], request) and (named or not re.search(rf'(?i)\b(?:{"|".join(POINTS)}|here)\b', request)):
+        return None
+    if which:                                   # "call it k in this function": every place in there, and nowhere else
+        place = (head := head_of(text, which, line)) and function(text, head)
+        if not place or not place[0] <= at <= at + len(old.rstrip('\n')) <= place[1]:
+            return None
+        return text[slice(*place)], between(text, *pair, *place)
+    return old, re.sub(rf'(?<!\w){pair[0]}(?!\w)', pair[1], old)
 
 
 HEAD = re.compile(r'\s*+(?:(?:export|default|async|public|private|protected|internal|static|override|virtual|final|inline|pub|local|const|unsafe)\s+)*(?:def|function|func|fn)\b|\s*+(?=\w)(?!(?:if|for|foreach|while|switch|catch|return|else|elif|using|lock|with|do|new|await)\b)[\w<>\[\],.&*: ]+\s[*&]?\w+\s*\([^;]*\)\s*\{?\s*$'
@@ -300,9 +353,9 @@ def head_of(text, name, line):
 
 def one_function(text, request):
     """Did he name one function for it? Its name, True for the one he is in, or nothing. Then a new name for all of the file is not what he said."""
-    if re.search(r'(?i)\b(?:in|inside|within|of) (?:this|that|the) (?:function|method)\b(?! \w+ (?:to|with|by|call|rename)\b)(?! \w+\W*$)', request):
+    if re.search(r'(?i)\b(?:in|inside|within|(?<!name )of) (?:this|that|the) (?:function|method)\b(?! \w+ (?:to|with|by|call|rename|name)\b)(?! \w+\W*$)', request):
         return True
-    named = re.search(r'(?i)\b(?:in|inside|within) (?:the )?(?:function |method )?`?([A-Za-z_]\w*)`?(?: (?:function|method))?\W*(?:$|\b(?:to|with|by|call|rename)\b)', request)
+    named = re.search(r'(?i)\b(?:in|inside|within) (?:the )?(?:function |method )?`?([A-Za-z_]\w*)`?(?: (?:function|method))?\W*(?:$|\b(?:to|with|by|call|rename|name)\b)', request)
     return named[1] if named and re.search(CALLED.replace('{}', named[1], 1), text) else None
 
 

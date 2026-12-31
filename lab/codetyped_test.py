@@ -147,7 +147,7 @@ class Typed(unittest.TestCase):
                     for x in 'ZQX'[:3 - len(e.due)] if gap is not None else ['ZQX = 1234567'][len(e.due):]:
                         lost, lost_now = lost + (x not in text), lost_now + (x not in text)
                         if x not in text:
-                            self.assertRegex(said, 'type that again|type again what is missing', (start, gap, e.keys))
+                            self.assertRegex(said, 'type that again', (start, gap, e.keys))
                         text = text.replace(x, '', 1)
                     if said in (codetyped.INEXACT, codetyped.TYPED_OUT):        # the editor lost letters and he typed: he is told to look
                         self.assertTrue(loses, (start, gap, e.keys))

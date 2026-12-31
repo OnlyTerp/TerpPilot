@@ -192,17 +192,22 @@ def fingerprint(text):
 ROWS = 25               # up to so many lines are marked line by line, which leaves the rest of the file alone. For more it is all of it
 READS = frozenset({'ctrl+a', 'ctrl+c', 'left', 'ctrl+z', 'ctrl+y'})
 UNDOS = 60              # so many steps back are looked at for the text from before
+# He is told these whole only up to 160 letters, see plain.failed
 TYPED = 'You typed while I was writing. Your file is as before; type that again.'
-USED = 'You used the window while I was writing, so I stopped. Your file is as before. If you typed just then, type it again.'
-OTHER = 'Something came in between while I was writing, and your file is NOT as it was. Press Ctrl+Z until it is right, and look at it before you save.'
-UNKNOWN = 'Something came in between while I was writing, and I could not look at your file again. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
-SAVED = ' The saved copy on disk is different, so look at it before you save.'
+BEFORE = 'You used the window meanwhile, so I stopped. Your file is as before.'
+HELD = 'You used the window meanwhile, so I left my change out. Nothing of your file is gone. Say it again when you are done.'
+USED = BEFORE + ' If you typed, type it again.'
+PARTED = ' What you typed is partly in the file, and the rest went into the Go to Line box: look at the top of the file and type it again.'
+ASTRAY = ' What you typed just then can be in the file or went into the Go to Line box: look, and type it again if it is missing.'
+BOXED = ' What you typed went into the Go to Line box, so type it again.'
+STAYED = 'You typed meanwhile, so I left my change out. Nothing of your file is gone. Look whether all you typed is there, and in its place.'
+PARTLY = 'You typed while I was reading, so I stopped. Look whether all you typed is there. Nothing else is changed.'
+OTHER = 'Your file is NOT as it was: something came in while I was writing. Press Ctrl+Z until it is right, before you save.'
+UNKNOWN = 'I could not look at your file again after writing. It may not be as it was: look at it, and Ctrl+Z takes back what is wrong.'
+SAVED = ' The saved copy on disk differs from it.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
+ALSO = ' Another program wrote this file at the same moment, so look whether its work is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
-BEFORE = 'You used the window just then, so I left my change out. Nothing of your file is gone. Say it again when you are done.'
-STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
-PARTLY = 'You typed while I was reading your file, so I stopped. Nothing else in it is changed, but look whether what you typed is there.'
-BOXED = ' What you typed just then went into the Go to Line box, so type that again.'
 
 
 def grown(text, was):
@@ -501,10 +506,10 @@ class Editor:
                     raise
                 raise letgo.Halt() from e
             if how == 'new':
-                self.more += (WITHOUT if undone else BOXED if self.boxed else AFTER) if his else ''
+                self.more += (WITHOUT if undone else AFTER if not self.boxed else PARTED if self.parted else BOXED) + self.on_disk(self.base, self.known, self.target) if his else ''
                 return True
             if how == 'grown':
-                raise small.Which(STAYED + (WITHOUT if undone else BOXED if self.boxed else '') + self.on_disk()) from e
+                raise small.Which(STAYED) from e
             if how == 'partly':
                 raise small.Which(PARTLY) from e
             if how == 'kept':
@@ -513,7 +518,7 @@ class Editor:
             if not how:
                 raise small.Which(self.unproven) from e
             if his:
-                raise small.Which((TYPED if undone else 'You used the window while I was writing, so I stopped. Your file is as before.' + BOXED if self.boxed else USED) + self.on_disk()) from e
+                raise small.Which(BEFORE + BOXED if self.boxed and not undone else (TYPED if undone else USED) + self.on_disk(self.known)) from e
             if isinstance(e, Broken):
                 raise pc.Trouble('Something came in between while I was writing. The file is as it was.') from e
             raise
@@ -547,12 +552,12 @@ class Editor:
         """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
         back: the ordered one is not wanted any more."""
         end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
-        self.unproven, self.mended, self.boxed, taken = UNKNOWN, None, False, False
+        self.unproven, self.mended, taken = UNKNOWN, None, False
         self.cleared |= {'escape'}
         if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
             self.known, self.sure, taken = self.got, True, True         # it was copied whole while he typed, and his first letters can be in it already
         with letgo.through():
-            while undone <= UNDOS and misses < 25 and time.monotonic() < end:
+            while undone <= UNDOS and misses < 40 and time.monotonic() < end:
                 try:
                     if not self.quiet(end):
                         break
@@ -568,6 +573,7 @@ class Editor:
                     whole = marked is not None and '\n' in text.strip('\n') and marked.replace('\r\n', '\n') == text and not self.wiped(text)        # taking back marks again what was marked: all of it, so this is what stood there before his letter
                     theirs = self.base is not None and text != self.base and text == openfile.on_disk(self.path) and self.foreign()
                     self.mended = self.inputs()
+                    self.parted = text != self.target
                     if text == self.known or whole or theirs:
                         taken = taken or bool(whole) and text != self.known         # his first letters stood there already when it was marked
                         self.loose, self.known, self.pasted = False, text, False
@@ -599,8 +605,8 @@ class Editor:
                     self.key('ctrl+z', self.free)
                     undone += 1
                 except Exception:               # it did not answer, or something lies over it
-                    misses += 5
-                    letgo.pause(.2)
+                    misses += 1
+                    letgo.pause(.25)
             try:
                 for _ in range(undone):         # what is older than this job is his and comes back
                     self.key('ctrl+y', self.free)
@@ -610,18 +616,18 @@ class Editor:
                 pass
         return None, undone
 
-    def on_disk(self):
-        """What he typed can have been saved, by VS Code itself or by him."""
-        if self.disk_was is None or self.disk_was != self.known:
+    def on_disk(self, *fine):
+        """What he typed over his file can have been saved, by VS Code itself or by him."""
+        if self.disk_was is None:
             return ''
         end = time.monotonic() + 2
-        while openfile.on_disk(self.path) != self.disk_was:
+        while (now := openfile.on_disk(self.path)) not in (None, *fine) and not any(x and grown(now, x) for x in fine):
             if time.monotonic() > end:
                 return SAVED
             time.sleep(.05)
         return ''
 
-    boxed = False               # did his letters go into the Go to Line box
+    boxed = parted = False      # did his letters go into the Go to Line box, and some of them into the file as well
     mended = None               # how often he had used the window when the file was found right again
     disk_was = None             # the saved copy, if it was the same as what stood in the editor
 
@@ -688,7 +694,7 @@ class Editor:
     def show(self, line):
         """The cursor there, only for his eyes and his next words: what was done stands without it. Gives what he has to hear if he used the window meanwhile."""
         from pilot import Stop                  # it imports this
-        was, self.boxed = self.inputs(), False
+        was = self.inputs()
         if line > 1:
             try:
                 self.go(line)
@@ -700,7 +706,7 @@ class Editor:
                 except Exception:
                     pass
             self.loose = False
-        return '' if self.inputs() == was else BOXED if self.boxed else AFTER
+        return '' if self.inputs() == was else ASTRAY if self.boxed else AFTER
 
     def at(self, *labels):
         """The status bar says so. Some versions write a line as 3804 and others as 3,804."""
@@ -760,7 +766,7 @@ class Editor:
         if done:
             self.changed = self.known, self.target
             if self.moved:
-                self.more += self.show(self.place())
+                self.more = self.show(self.place()) or self.more
         return done
 
     def place(self):
@@ -798,7 +804,7 @@ class Editor:
         if now != self.target:
             self.pasted = now != self.known
             raise pc.Trouble('The editor did not take the change exactly. The file is as it was.')        # with a formatter that takes part in a paste, one step back is what was ordered: safely() finds that
-        self.more += self.show(self.place())    # he sees that, and not the end or the top of the file
+        self.more = self.show(self.place()) or self.more          # he sees that, and not the end or the top of the file
         if not restore and self.foreign():
             self.loose = True
             raise Outside()
@@ -850,7 +856,7 @@ class Editor:
         try:
             status, say = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
         except UserInput as e:                  # what the brain is told then is no sentence for him
-            raise small.Which(BEFORE) from e
+            raise small.Which(HELD) from e
         if status != 'done':
             return status, say
         if restore:                             # noted without a way back, so that "undo that" does not take something older of his
