@@ -47,16 +47,18 @@ def drawn(pdf):
 
 
 def sheets(pictures):
-    """[(numbers of the pages, one picture of up to four of them)]"""
+    """[(numbers of the pages, one picture of up to nine slides or two papers)]"""
     from PIL import Image, ImageDraw, ImageFont
     font, out = ImageFont.load_default(size=22), []
-    each = 4 if pictures[0].width > pictures[0].height else 2
+    wide = pictures[0].width > pictures[0].height
+    each, across = 9 if wide else 2, 3 if wide and len(pictures) > 4 else 2
     for at in range(0, len(pictures), each):
         some = pictures[at:at + each]
-        w, h = SIDE // 2 - 12, max(round((SIDE // 2 - 12) * p.height / p.width) for p in some)
-        sheet = Image.new("RGB", (SIDE, (len(some) + 1) // 2 * (h + 44) + 8), "#8d9298")
+        w = SIDE // across - 12
+        h = max(round(w * p.height / p.width) for p in some)
+        sheet = Image.new("RGB", (SIDE, (len(some) + across - 1) // across * (h + 44) + 8), "#8d9298")
         for i, p in enumerate(some):
-            x, y = 8 + i % 2 * (w + 8), i // 2 * (h + 44)
+            x, y = 8 + i % across * (w + 8), i // across * (h + 44)
             ImageDraw.Draw(sheet).text((x + 2, y + 7), f"Page {at + i + 1}", fill="white", font=font)
             sheet.paste(p.resize((w, round(w * p.height / p.width))), (x, y + 38))
         raw = io.BytesIO()

@@ -126,6 +126,7 @@ def facts():
     notes_ = "hedge 18 m, 720\nterrace 32 sqm 4,960\nraised beds 3 pieces 285 each = 855\nlawn 110 sqm 990\nsoil away 640"
     check("five prices get their sum", total(garden, notes_) == ["Total", "8,165"], total(garden, notes_))
     check("and it says so if a price is still open", total(garden, notes_, ["The price of the lights"]) == ["Total of these prices", "8,165"])
+    check("water that is off is no discount", total(garden, notes_ + "\nwater off on 2 days, 50 % when we start") == ["Total", "8,165"])
     check("currency and cents stay", total([["A", "$1,200.50"], ["B", "$99.50"]], "a $1,200.50\nb $99.50") == ["Total", "$1,300.00"])
     for rows, text, why in [([["Copper", "1,480"], ["Zinc", "890"]], "gutters copper 1,480 or zinc 890, he must choose", "one or the other"), ([["First hour", "890"], ["Each further hour", "95"]], "first hour 890, each further 95", "by the hour"),
                             ([["Once a week", "65"], ["Every 2 weeks", "80"]], "once a week 65, every 2 weeks 80", "how often"), ([["Work", "$500"], ["Stone", "€300"]], "work $500\nstone €300", "two currencies"),
@@ -138,6 +139,7 @@ def facts():
     got = story.claimed(lambda q: asked.ask(q)["final"], s, rent)
     check("a table is read as sentences", "1. Rent now, Landlord\u2019s wish: 3,100 a month" in asked.heard[0] and "5. Sign the contract, who: All members" in asked.heard[0], asked.heard[0][-1500:])
     check("the reader names the cell, the step and the missed line", got.cells == [("page 2", 0, 1), ("page 4", 0, 1)] and got.needed == ["have 6,300 so far"], got)
+    check("a difference that is right may stand there, another number may not", not rent.strange("5,300 still needed of 11,600") and rent.strange("5,400 still needed") == ["5,400"] and not rent.strange("Parts and travel take 10,100"), rent.strange("5,300 still needed"))
     s, put = story.corrected(s, rent, got)
     check("a table with a wrong cell becomes his own lines", s["pages"][1]["page"] == "points" and s["pages"][1]["points"] == ["Rent now 3,100 a month, he wants 3,900 from may", ["Offer", "3,400 now, 3,700 from 2028"]], s["pages"][1])
     check("a wrong name beside a step goes", s["pages"][3]["steps"] == [["Sign the contract", "", "next season"]])

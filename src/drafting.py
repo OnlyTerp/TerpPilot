@@ -246,14 +246,14 @@ class Desk:
             said.append("Something of these lines of his notes is nowhere in it. Give each its place, with all its numbers and dates, unless he does not want it told:\n- " + "\n- ".join(left[:8]))
         if bad:
             said.append("A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad))
-        return self.mend(made, "\n\n".join(said)) if said else made
+        return self.mend(made, "\n\n".join(said), False, 2 if bad and self.left > 4 else 1, 4 * len(bad)) if said else made
 
-    def mend(self, made, said, shorter=False, tries=1):
+    def mend(self, made, said, shorter=False, tries=1, worth=0):
         """The same draft if there is no question left, or if the new words are not better founded."""
         notes = tale.Notes(made.notes, made.wish)
         story = tale.opened(made.story)
         try:
-            new = tale.mended(self.ask, story, notes, said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, self.only, tries)
+            new = tale.mended(self.ask, story, notes, said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, self.only, tries, worth)
         except Spent:
             return made
         return made if new == story else made._replace(story=tale.closed(new, notes))
