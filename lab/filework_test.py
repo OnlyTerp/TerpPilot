@@ -232,6 +232,10 @@ class Files(unittest.TestCase):
         self.assertEqual(self.cards, [])
         self.yes = False                        # what that step cannot do may still be asked for
         self.refused("does not want", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/out.py")
+        self.do("write", "scratch/near.py", text="import job\n")                 # what it brings in counts as well
+        self.refused("writes over the file he has open", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/near.py")
+        self.do("write", "scratch/side.py", text="import bpy\nbpy.ops.export_scene.gltf(filepath='Cactus.glb')\n")
+        self.refused("beside his", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/side.py")
         self.pilot.goal = "Run my cleaning script over cactus"
         self.refused("does not want", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/job.py")
 

@@ -240,7 +240,7 @@ def of_scene(order, listing):
 def game_copy(raw):
     """export a [colour] copy [of Name] [1.8 m tall | 0.9 m wide | 0.5 times its size] as glb [in Folder]"""
     for k, v in FACTORS.items():                # "a third of its size", "half its size"
-        raw = re.sub(rf"(?i) (?:{k}) (?:of )?(?:its |the |the original )?size\b", f" {v:.4f} times its size", raw)
+        raw = re.sub(rf"(?i) (?:{k}) (?:(?:of )?(?:its |the |the original )?size|as (?:big|large|tall|high))\b", f" {v:.4f} times its size", raw)
     raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
     m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
                      rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'

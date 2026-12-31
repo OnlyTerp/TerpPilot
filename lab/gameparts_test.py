@@ -178,14 +178,27 @@ class End(Case):
         eng.scan("Make the teddy a metre tall next to the big bed", Fake(app="winword.exe"))
         self.assertFalse(made.crosses("Make the teddy a metre tall next to the big bed"))
 
+    def test_what_the_planner_is_told_arrives_whole(self):
+        """pilot.py passes on 200 letters of a reason."""
+        pilot = Fake(guest=False, steps=[1], goal="Put the crate from Blender into my game")
+        with self.assertRaises(Trouble) as e:
+            made.meant(pilot, dict(do="blender", words="make this red"))
+        host = Fake(terppilot=pilot, addons=dict(blender=1), desktop=Fake(windows=lambda: [dict(app_name="blender.exe")]))
+        for said in (str(e.exception), *(made.past_blender(host, ["blender", "--python", "a.py"], x) for x in ("bpy.ops.wm.save_mainfile()", "bpy.ops.export_scene.gltf(filepath='a.glb')", "print(1)"))):
+            self.assertTrue(said and len(said) <= 200, (len(said), said))
+
     def test_an_order_for_the_game_leaves_the_blender_scene_alone(self):
         pilot = Fake(guest=False, steps=[1], goal="Put the crate from Blender into my game, reddish brown")
         for words in ("list the objects", "export a reddish brown copy of Crate as glb"):
             made.meant(pilot, dict(do="blender", words=words))
-        with self.assertRaisesRegex(Trouble, "a copy goes"):
+        with self.assertRaisesRegex(Trouble, "gets a copy"):
             made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))
         made.meant(pilot, dict(do="blender", words="make this matte reddish brown"))           # he may want both, and the planner has read his words again
         made.meant(Fake(guest=False, steps=[1], goal="Make this cube red"), dict(do="blender", words="make this red"))
+        for goal in ("In Blender, make the crate twice as big for my game", "Make the crate in my game's Blender file bigger, just in the Blender file", "Now make it bigger, only in Blender, the game can wait"):
+            made.meant(Fake(guest=False, steps=[1], goal=goal), dict(do="blender", words="scale this by 2"))
+        with self.assertRaises(Trouble):                                                    # where it was made is not where it is changed
+            made.meant(Fake(guest=False, steps=[1], goal="The crate I made in Blender is too big for my game, shrink it"), dict(do="blender", words="scale this by 0.5"))
         for step in (dict(do="blender", more=True), dict(do="blender", words="build a treasure chest that opens"), dict(do="blender", words="make a chest")):      # something new is no change of his scene
             made.meant(Fake(guest=False, steps=[1], goal="Build a treasure chest for my game in Blender"), step)
 
@@ -433,6 +446,7 @@ class Copies(unittest.TestCase):
             self.assertAlmostEqual(command["times"], 1 / 3, delta=.001)
         with self.assertRaises(RuntimeError):
             spoken.check_copy(third, spoken.parse("export a copy of Bird 0.4 times its size as glb"))
+        self.assertEqual(spoken.parse("export a copy of Bird twice as big as glb")["times"], 2)
         r, g, b = spoken.shade("pale sandy")
         self.assertTrue(.95 > r > g > b > .3, (r, g, b))         # and not white
         spoken.check_copy("the teapot into the scene, about a third of a metre tall", spoken.parse("export a copy of Teapot a third of a metre tall as glb"))

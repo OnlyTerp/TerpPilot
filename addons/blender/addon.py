@@ -69,10 +69,10 @@ class Addon:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
-            if words == "export selection for game":
+            if words == "export selection for game" or re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)', words):          # whom it is about stands in his words
                 target = transfer(order)
                 if not target:
-                    raise RuntimeError('His words name no selection for a game. If he means one object, "list the objects" and then "export a copy of NAME 1.5 meters tall as glb", else ask which game it is for.')
+                    raise RuntimeError('His words name no selection for a game. For one object "list the objects", then "export a copy of NAME 1.5 meters tall as glb".')
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
             if command and not command['expected'] and not re.search(r'(?i)\b(?:this|these|those|select\w*)\b', order):
@@ -81,7 +81,7 @@ class Addon:
                 if len(whole) == 1:
                     command.update(expected=whole[0], exact_name=True)
                 elif some := whole or near:
-                    raise RuntimeError(f'His words fit {", ".join(some[:6])}. Export a copy of each one he means by its name: export a copy of {some[0]} as glb, with the size and colour he said.')
+                    raise RuntimeError(f'His words fit {", ".join(some[:6])}. For each one he means: export a copy of {some[0]} as glb, with the size and colour he said.')
             named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
             # A new colour, a share of its size, several objects or one that is no word of ours: the hand-off of one selection has no words for these
             if named and (named['action'] in ('list', 'inspect') or named['action'] == 'gamecopy' and named.get('name') and (
@@ -90,7 +90,7 @@ class Addon:
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))
                     or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
-                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}, or for a new colour, a share of its size or several objects "export a red copy of NAME 1.5 meters tall as glb". Do not edit the source.')
+                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}. New colour, part of its size or several objects: "export a copy of NAME as glb", with colour and size in it. No edits.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')

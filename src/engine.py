@@ -1515,7 +1515,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         said = gameparts.last_range(self.direct_order(), cols * rows)
         if said and path not in self.job().ranges and set(said) != set(order_ or range(first, first + s.get("count", max(1, last - first + 1)))):
             self.job().ranges.add(path)         # once: he may have meant another sheet
-            raise Trouble(f"What he said last is a range of its own: frames {said[0]} to {said[-1]} of this sheet, whatever was to be left out before. Do it with that. Only if he said it about something else, send the same step again")
+            raise Trouble(f"his last words name a new range: frames {said[0]} to {said[-1]} of this sheet, counted from its first frame. Take those. If they were about something else, send the same step again")
         remaining = cols * rows - first + 1
         count, fps, loop = s.get("count", max(1, last - first + 1)), s.get("fps", 10), s.get("loop", True)
         if order_:
@@ -2877,7 +2877,8 @@ def put(folder):
     after = enabled(before.decode("utf-8")).encode("utf-8")
     if after != before:
         backup = path.with_name(f"project.godot.{hashlib.sha256(before).hexdigest()[:12]}.bak")
-        if not backup.exists():
+        ours = not backup.exists()
+        if ours:
             with backup.open("xb") as f:
                 f.write(before)
                 f.flush()
@@ -2894,3 +2895,5 @@ def put(folder):
         pc.keep(path, after, before_replace=unchanged)
         if pc.bytes_of(path) != after:
             raise Trouble(f"I could not verify project.godot. The original is in {backup.name}")
+        if ours and pc.bytes_of(backup) == before:          # it was for the case that this goes wrong, and does not stay between his files
+            backup.unlink(missing_ok=True)

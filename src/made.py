@@ -161,9 +161,9 @@ def meant(pilot, step):
     if step.get("do") == "blender" and isinstance(said := step.get("words"), str) and re.match(r"(?i)\s*export\b.*\bcopy\b.*\bas glb\b", said):
         bare = re.sub(r"(?i) for godot\b", "", said)
         step["words"] = re.sub(r"(?i)\bas glb\b", "as glb for godot", bare, count=1) if not pilot.guest and crosses(getattr(pilot, "goal", "")) else bare
-    elif step.get("do") == "blender" and step.get("words") and not pilot.guest and not of(pilot).kept and crosses(getattr(pilot, "goal", "")) and not LEAVES_IT.match(str(step["words"])):
+    elif step.get("do") == "blender" and step.get("words") and not pilot.guest and not of(pilot).kept and crosses(goal := str(getattr(pilot, "goal", "") or "")) and not HIS_FILE.search(goal) and not LEAVES_IT.match(str(step["words"])):
         of(pilot).kept = True               # once: he may want both
-        raise Trouble("this is for the game, and there a copy goes: his Blender scene stays as it is. In one step, with the size and the colour in it: " + COPY + ". Only if he wants his Blender file itself changed, send the same step again")
+        raise Trouble("the game gets a copy, his Blender scene stays: " + COPY + ". Does he want his Blender file changed, send it again")
 
 
 def heard(pilot, step, back):
@@ -219,7 +219,7 @@ def missing(ending, pilot, sent_on):
     key = len(pilot.steps)
     if len(sent_on) > 3 or key in sent_on:
         return ""
-    if crosses(goal) and (late := only_in_blender(pilot)) and not some.sent_back:
+    if crosses(goal) and not HIS_FILE.search(goal) and (late := only_in_blender(pilot)) and not some.sent_back:
         some.sent_back = True
         return (f"{late[0]} was changed in Blender only, and the game does not have that. With Blender in front {{\"do\":\"blender\",\"words\":\"export a copy of {late[0]} as glb\"}}, then engine add with that file under the place he named, "
                 "and save. If his words are about Blender alone, end the same way again")
@@ -286,7 +286,7 @@ def past_blender(host, args, script):
         return "that script writes over the file he has open in Blender. A copy is enough: " + COPY
     if BESIDE.search(script) and "TerpPilot Exports" not in script and not WANTS_FILE.search(str(getattr(pilot, "goal", ""))):
         from pathlib import Path
-        return f"that script leaves a file beside his. {COPY} makes the copy in the right place. What that cannot do goes to {(Path.home() / 'TerpPilot Exports').as_posix()}, never into his folders"
+        return f"that script leaves a file beside his. Write it to {(Path.home() / 'TerpPilot Exports').as_posix()}, or use the step: export a copy of NAME as glb"
     some = of(pilot)
     if not some.sent:
         some.sent = True
@@ -297,7 +297,8 @@ def past_blender(host, args, script):
 BESIDE = re.compile(r"\bexport_(?:scene|mesh)\b|\bwm\.\w+_export\b|\bwrite_still\b|\bsave_render\b|\bshutil\.(?:copy\w*|move)\b|\bos\.(?:rename|replace)\b")
 WANTS_FILE = re.compile(r"(?i)\b(?:export|save|keep|write|store)\b[^.;!?]*\b(?:glb|gltf|fbx|obj|file|copy|backup|folder|desktop|documents|downloads)\b")
 LEAVES_IT = re.compile(r"(?i)\s*(?:export|list|show|tell|check|inspect|render|preview|what|which|how|undo|switch|(?:front|back|top|bottom|left|right) view|build|create|design|sculpt|model|generate|add|make (?:me )?(?:an?|some|two|three|\d+))\b")
-COPY = 'with its window in front {"do":"blender","words":"export a green copy of NAME 1.5 meters tall as glb"}, colour and size as he said them'
+COPY = '{"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size or colour as he said'
+HIS_FILE = re.compile(r"(?i)^\W*(?:(?:and|now|ok(?:ay)?|please|hey|so|then)\W+)*in (?:my |the )?blender\b|\b(?:just|only) in (?:my |the )?blender\b|\b(?:change|edit|keep|save)\b[^.;!?]*\bblender (?:file|scene)\b")          # "In Blender, make the teddy bigger"
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 
 

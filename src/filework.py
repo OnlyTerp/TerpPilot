@@ -505,6 +505,15 @@ After list, read and run write look: the answer comes next turn. change and writ
     def code(path):
         return path.suffix[1:].casefold() not in DATA
 
+    @staticmethod
+    def said_by(argv, code):
+        """The text of the scripts that this command runs, with those of its own that they bring in. An older one that he has not seen is no part of it."""
+        some = {p: raw.decode("utf-8", "replace") for p, raw in code.items()}
+        runs = [p for p in some if any(p.name in a for a in argv[1:])]
+        for p in runs:                          # grows on the way
+            runs += [x for x in some if x not in runs and re.search(rf"\b(?:import|from)\s+{re.escape(x.stem)}\b", some[p])]
+        return "\n".join(some[p] for p in runs)
+
     def whole(self, code):
         """All of it for the card. A script stands there whole or it does not run: his yes is for every line of it. Of a table that it reads the beginning is enough, and the card says so."""
         long = [p.name for p in code if self.code(p) and len(code[p]) > WHOLE]
@@ -527,7 +536,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
-        if why := made.past_blender(self.host, argv, code) if Path(argv[0]).stem.casefold().startswith("blender") else "":
+        script = self.said_by(argv, code) if Path(argv[0]).stem.casefold().startswith("blender") else ""
+        if why := script and made.past_blender(self.host, argv, script):
             raise Trouble(why)
         card = f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.whole(code)}"
         what = f"Run {shown[:120]} in {folder.name}{warning}"
@@ -558,8 +568,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
         self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
-        if work.code == 0:
-            made.scripted(pilot, "\n".join(raw.decode("utf-8", "replace") for raw in code.values()))
+        if work.code == 0 and script:
+            made.scripted(pilot, script)
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
         sore = good and FAULT.search(out)
         return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
