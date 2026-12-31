@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import addressed, beside, mends, once, recall, words, tongue
+import addressed, beside, mends, once, onlyhis, recall, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -156,6 +156,7 @@ async def case(kind):
     ws = Channel()
     app['web'] = NS(WebSocketResponse=lambda **kw: ws)
     s = Session()
+    s.onlyhis = onlyhis.OnlyHis(s)
     loop = asyncio.get_running_loop()
     entered, resolved = (asyncio.Event(), asyncio.Event())
     release = real_threads.Event()
