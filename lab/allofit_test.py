@@ -85,6 +85,10 @@ class Whole(unittest.TestCase):
         lines = ["host=db3 TIMEOUT after 30s"] * 406 + ["host=db3 ok, no timeouts today"] * 192 + ["host=db1 ok"] * 900
         self.told("monitor.log", "\n".join(lines), "In the 406 lines with 'timeout' as a word of its own: By what stands behind 'host=', 1 different: db3: 406.", "In all 598 lines", find="timeout", by="host=")
 
+    def test_08_numbers_that_are_missing(self):
+        rows = "Number,Shop\n" + "".join(f"{n},Market\n" for n in [*range(1, 1401), 900] if n not in (217, 640, 1188))
+        self.told("receipts.csv", rows, "Between 1 and 1400 3 whole numbers are missing: 217, 640, 1188; there more than once: 900.", sum="Number")
+
     def test_08_a_number_with_its_unit(self):
         for line, what, number in (("took=342ms code 200", "took=", "342"), ("342ms 200 ok", "ms", "342"), ("done in 3.5 seconds", "seconds", "3.5"), ("size: 1,204 bytes", "size", "1,204"), ("load 71% now", "load", "71%"),
                                    ("items 12 ms", "ms", "12"), ("no number of ms", "ms", None), ("code E401", "code", None)):

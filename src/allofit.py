@@ -231,6 +231,12 @@ def sums(rows, what):
         by[next(iter(by))].extend(bare)
     out = [f"{what}{f' in {unit}' if unit else ''}: the sum is {plain(sum(n for n, _ in ns))} of {len(ns):,} numbers, average {plain(round(sum(n for n, _ in ns) / len(ns), 4))}, "
            f"smallest {plain(min(ns)[0])} ({min(ns)[1]}), largest {plain(max(ns)[0])} ({max(ns)[1]})" for unit, ns in by.items()]
+    whole = [int(n) for ns in by.values() for n, _ in ns if n == n.to_integral_value()] if len(by) == 1 else []
+    kinds = collections.Counter(whole)
+    if 20 <= len(kinds) <= len(whole) <= 1.2 * len(kinds) and len(kinds) >= .8 * (max(kinds) - min(kinds) + 1):         # they number something one by one: which are missing nobody sees in a sum
+        gone, twice = [n for n in range(min(kinds), max(kinds) + 1) if n not in kinds], [n for n, k in kinds.items() if k > 1]
+        name = lambda ns: ", ".join(map(str, ns[:40])) + (f" and {len(ns) - 40:,} more" if len(ns) > 40 else "")
+        out.append(f"Between {min(kinds)} and {max(kinds)} " + (f"{len(gone):,} whole numbers are missing: {name(gone)}" if gone else "no whole number is missing") + (f"; there more than once: {name(twice)}" if twice else ""))
     if len(by) > 1:
         out.append("These are different currencies: never add them together")
     if odd:
