@@ -275,9 +275,22 @@ class Bar:
         try:
             while self.kept:
                 now, self.kept = self.kept, []
-                self.u.SendInput(len(now), (Event * len(now))(*now), c.sizeof(Event))
+                went = self.u.SendInput(len(now), (Event * len(now))(*now), c.sizeof(Event))
+                if went < len(now):
+                    self.fell_short(now + self.kept, went)
+                    break
         finally:
             self.passing, self.away = False, None
+
+    def fell_short(self, events, went):
+        """Windows took only the first of these keys. None is sent twice: the bar gets the letters of the others as text, and he is told. An Enter among them sends nothing."""
+        self.kept, down = [], set()
+        for e in events[:went]:
+            (down.discard if e.press.flags & 2 else down.add)(e.press.code)
+        if ups := [e for e in events[went:] if e.press.flags & 2 and e.press.code in down]:       # these went down there, and nobody holds them any more
+            self.u.SendInput(len(ups), (Event * len(ups))(*ups), c.sizeof(Event))
+        self.push(t="kept words", text=self.read(events, went))
+        self.push(t="note", text="Windows did not pass on all that you typed just now. I put the rest at the end of your text. Look it over before you send it.")
 
     def left(self):
         """It cannot be had back. His words are not lost: the bar gets them as text."""
@@ -286,16 +299,18 @@ class Bar:
         self.push(t="kept words", text=words)
         self.push(t="note", text="Another window took the keyboard while you were writing. Your words are still on the bar.")
 
-    def read(self, events):
-        """The letters that these keys make."""
+    def read(self, events, went=0):
+        """The letters that these keys make. went: so many of the first are there already, and only a Shift among them still counts."""
         out, state, text = "", (c.c_ubyte * 256)(), c.create_unicode_buffer(9)
         layout = self.u.GetKeyboardLayout
         layout.restype = self.u.ToUnicodeEx.argtypes = None
         layout.restype = c.c_void_p
         self.u.ToUnicodeEx.argtypes = [w.UINT, w.UINT, c.c_void_p, w.LPWSTR, c.c_int, w.UINT, c.c_void_p]
         of = layout(self.u.GetWindowThreadProcessId(self.held, None)) if self.held else None
-        for e in events:
+        for at, e in enumerate(events):
             p = e.press
+            if at < went and p.code not in (*SHIFT, *CTRL, *ALT):
+                continue
             if p.flags & 4:
                 out += "" if p.flags & 2 else chr(p.scan)
                 continue

@@ -6,7 +6,6 @@ The real thing is lab/writing_real_test.py.
 import sys
 import threading
 import time
-import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -148,6 +147,29 @@ class Writes(unittest.TestCase):
             self.bar.changed()
         self.assertIn(dict(t="kept words", text="wait"), self.told)
         self.assertIsNone(self.bar.held)
+
+    def test_keys_that_windows_does_not_take_are_kept_as_text_and_he_is_told(self):
+        """SendInput gives how many it took. The others were gone without a word."""
+        letters = lambda events, went=0: "".join(chr(e.press.code) for e in events[went:] if not e.press.flags & 2)
+        for took in (0, 1, 2, 3):
+            self.setUp()
+            tries, whole = [], self.u.SendInput
+            def send(n, events, size):
+                if events[0].press.code == 0xE8:        # the key that means nothing, before the bar is brought back
+                    return whole(n, events, size)
+                tries.append([(e.press.code, bool(e.press.flags & 2)) for e in events])
+                return took if len(tries) == 1 else n
+            self.u.SendInput = send
+            with patch.object(self.bar, "read", letters):
+                self.type("a")
+                self.u.front = NEW
+                self.assertEqual(self.type("it"), "")
+                self.bar.changed()
+            self.assertEqual("".join(m["text"] for m in self.told if m["t"] == "kept words"), "IT"[(took + 1) // 2:], took)
+            self.assertTrue([m for m in self.told if m["t"] == "note"], took)
+            self.assertFalse([x for x in tries[1:] if any(not up for _, up in x)], "no letter goes out a second time")
+            self.assertEqual(bool(tries[1:]), took % 2 == 1)            # it went down there and did not come up
+            self.assertEqual((self.bar.kept, self.bar.away), ([], None))
 
     def test_nothing_of_ours_comes_to_the_front_meanwhile(self):
         me, went = hands.Hands.__new__(hands.Hands), []
