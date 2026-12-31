@@ -1094,7 +1094,7 @@ class Whole:
 
     def __init__(self, me, step, window):
         row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
-        self.old = None
+        self.old = self.begun = None
         if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
             return
         from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
@@ -1103,6 +1103,23 @@ class Whole:
         old = full(window, row)
         if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
             self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
+
+    def begins(self):
+        """Right before the first letter of ours goes in. Until then, whatever changes in that box is his doing."""
+        if self.old is not None and self.begun is None:
+            self.begun = self.inputs()
+
+    def inputs(self):
+        watch = getattr(self.me, "activity", None)
+        return watch.mark(self.window.at["window_id"])[0] if watch else 0
+
+    def his_cut(self, now):
+        """Did he take something out meanwhile? Then only words of the old text stand there, in their old order, and he has used the window. Our own half-written text can look the same, so nobody can tell."""
+        if now is None or self.inputs() == self.begun:
+            return False
+        words, old = (re.findall(r"\S+", x or "") for x in (now, self.old))
+        left = iter(old)
+        return len(words) < len(old) and all(w in left for w in words)
 
     def now(self):
         try:
@@ -1123,6 +1140,9 @@ class Whole:
             return until(is_old, wait) and (not hasattr(self.window, "tap") or not until(lambda: not is_old(), .5))
         drop = lambda: deed and self.me.past.drop(deed)
         me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
+        if self.begun is None:                  # nothing of ours went in, so there is nothing to take back
+            drop()
+            return ""
         with letgo.finish():
             if same():
                 drop()
@@ -1133,6 +1153,8 @@ class Whole:
                 deed.settle()
             if self.his(self.now()):
                 return half                     # he wrote there meanwhile, and that is not for us to take away
+            if self.his_cut(self.now()):
+                return "He used this box while the new text was going in, so it was left as it is now. Tell him to look at it"
             me.past.busy, me.halted = True, False
             try:
                 for way in (self.quietly, *(() if stopped else (self.typed, deed and deed.back, self.typed))):          # after his stop no key is pressed any more
@@ -1140,7 +1162,7 @@ class Whole:
                         way and way()
                     if same(1.5):
                         drop()
-                        return "His text is back as it was"
+                        return "His text is back as it was" if self.inputs() == self.begun else "The text from before is back. What he changed in it meanwhile is not, so tell him that"
             finally:
                 me.past.busy = False
                 if stopped:                     # and a stop of his meanwhile counts as well

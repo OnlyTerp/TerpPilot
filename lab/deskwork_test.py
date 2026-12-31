@@ -92,9 +92,8 @@ class Desk(unittest.TestCase):
         self.assertIsNone(proposal('', 'def subtotal'))
         self.assertIsNone(proposal('def cost', 'def subtotal\0'))
         self.assertIsNone(codepatch.proposal(text, '{"old":"def cost","new":"def subtotal"'))
-        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,830]}'))
-        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,3]}'))
-        self.assertEqual(codepatch.proposal(text, '{"lines":[1,4]}'), 'Do you mean line 1 or line 4?')
+        self.assertIsNone(codepatch.proposal(text, '{"lines":["def cost(n):","def nowhere():"]}'))
+        self.assertEqual(codepatch.proposal(text, '{"lines":["def cost(n):","print(cost(1))"]}'), 'Do you mean line 1 or line 4?')
         old, new, _ = proposal('return n * 7', 'return n * 8')
         self.assertEqual((old, new), ('7', '8'))
         self.assertEqual(codepatch.proposal(text, json.dumps(dict(old='def cost', new='def total',

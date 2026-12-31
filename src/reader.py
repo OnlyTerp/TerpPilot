@@ -602,7 +602,6 @@ class Reader:
         status, say, _ = done or ("fail", "his words fit no single place in this file, or the cursor is not in it. Ask him what to change, or say that it was not done", 0)
         if status != "done":
             raise Trouble(f"it needs an answer from him first: {say}" if status == "ask" else say)
-        undo.note(self.host, "other", f"the edit in {editor.path}", editor.back)
         return say
 
     @staticmethod
