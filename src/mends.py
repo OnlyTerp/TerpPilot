@@ -110,7 +110,7 @@ def named(m, text):
     return [(name, roles(m, text[:at], name)) for at, name in sorted(found)]
 
 
-def parse(m, said):
+def parse(m, said, *, bare=False):
     """(kind, new, what it can be, sure): what he names in the place of something. kind: 0 a day, 1 a month, 2 a number, "name". Nothing if he names nothing or goes on with more."""
     said = said.strip()[:200]
     x = m.head.match(said)
@@ -122,7 +122,7 @@ def parse(m, said):
     for n, rule in [*enumerate(m.kinds), ("name", NAME)]:
         new = rule.match(rest)
         end = new and m.tail.fullmatch(rest, new.end())
-        if not end or not (cue or m.rather.search(end["ends"])):
+        if not end or not (cue or bare or m.rather.search(end["ends"])):
             continue
         name = new[0].rstrip(".")
         if n == "name":
@@ -150,10 +150,10 @@ def fits(m, before, said):
             return got
 
 
-def fit(m, before, said):
+def fit(m, before, said, *, bare=False):
     """(old, new, how well): 3 the same kind, 2 an agent for an app, 1 perhaps"""
     best = None
-    for kind, new, what in parse(m, said):
+    for kind, new, what in parse(m, said, bare=bare):
         if kind != "name":
             olds = [x[0] for x in m.kinds[kind].finditer(before[-1000:])]
             if olds and olds[-1].casefold() != new.casefold():
@@ -163,6 +163,8 @@ def fit(m, before, said):
             if old.casefold() == new.casefold():
                 continue
             well = 3 if what & was - {"app"} or "app" in what & was and not AGENT.fullmatch(new) or "at" in what and "app" in was or "app" in what and "at" in was else 2 if what & was else 1 if not was or "at" in was else 0
+            if bare and "opened" in was:
+                well = max(1, well)          # a different title after “play …”
             if well > (best[2] if best else 0):
                 best = old, new, well
     return best
@@ -172,6 +174,14 @@ def replaced(before, said):
     """What these words take back in the request before them and what they name in its place. Nothing unless both are of one kind."""
     got = next((x for m in spoken() if (x := fits(m, before, said))), None)
     return got and got[:2]
+
+
+def bare(before, said):
+    """A name or a number on its own, while the original is still waiting to leave.
+    Enough to withhold, never to choose a recipient or grant permission."""
+    if not before or not said or len(said) > 60 or not words.goes_on(before, said):
+        return False
+    return any(fit(m, before, said, bare=True) for m in spoken())
 
 
 def called(said):

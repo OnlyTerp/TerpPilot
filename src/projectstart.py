@@ -171,28 +171,28 @@ class Projects:
         self.pending = self.preview = self.failure = None
         self.starting = threading.Lock()
 
-    def writer(self, raw):
-        """The connected agent for a new project, the one he names first. '' when there is none."""
+    def starter(self, raw):
+        """(the agents he names, the one that would do it or "")."""
         named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
-        if len(named) > 1:
-            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
         choices = named or [a for a in dict.fromkeys([*recent, 'omp', 'codex']) if a in NAMES]
-        return next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
-                     and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
+                    and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        return named, app
 
     def begin(self, raw, stopped):
         import newapp
-        app, actor = self.writer(raw), getattr(self.host, 'terppilot', None)
+        (named, app), actor = self.starter(raw), getattr(self.host, 'terppilot', None)
         if newapp.takes(self.host, raw, app) and hasattr(actor, 'past') and hasattr(self.host, 'brain') and not getattr(actor, 'guest', None):
             import playtest
             if stopped():
                 raise pc.Declined('Stopped.')
             status, say, _ = newapp.guarded(self.host, lambda: newapp.make(actor, raw))
             return playtest.LocalResult(status, say)
+        if len(named) > 1:
+            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         if not app:
-            named = next((NAMES[a] for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)), 'OMP or Codex')
-            raise pc.Trouble(f'Connect {named} first. No project was created.')
+            raise pc.Trouble('Connect ' + (NAMES[named[0]] if named else 'OMP or Codex') + ' first. No project was created.')
         slug = name(raw)
         folder = folder_for(slug)
         for suffix in range(2, 1001):
@@ -351,7 +351,7 @@ class Projects:
                 last = app.past[-1][0] if app.past else app.about['wish']
                 return f'{app.name}, in Projects, {folder.name}.\n{"Running now" if app.runs else "Not running"}. Last you wanted: {last[:160]}\nSay “open {app.name}”, or what should be different.'
             if action == 'why':
-                got = newapp.guarded(self.host, lambda: newapp.change(self.host.terppilot, app, 'Why does it not work?'))
+                got = newapp.guarded(self.host, lambda: newapp.change(self.host.terppilot, app, 'Why does it not work?')) or ('answer', f'I see nothing wrong with {app.name}.')
             else:
                 got = newapp.guarded(self.host, lambda: newapp.again(self.host, app))
             return playtest.LocalResult(*got[:2])

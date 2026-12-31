@@ -123,6 +123,41 @@ def said(host):
     raw = (getattr(host, 'order', '') or '').partition(' user: ')[0]
     if not raw.strip():
         return []
+    first, *later = LATER.split(raw)
+    some = pieces(first) if later else ()
+    for more in later:
+        some = some and corrected(some, more)
+    return some or pieces(raw)
+
+
+# What he adds while the job runs stands behind it with only a blank between: "... to my desktop Actually, move it to my pictures"
+LATER = re.compile(r'(?<=[\w"])[.!]?\s+(?=(?:Actually|No|Wait|Sorry|Hold on|I mean)\b[,.]? )')
+
+
+def corrected(some, more):
+    """The parts of his request with a later folder for one of them, or nothing where that is not certain."""
+    text = more.strip().rstrip('.!?')
+    while (short := re.sub(r'(?i)^(?:actually|no|wait|sorry|hold on|i mean|please)\b[,.]?\s+', '', text)) != text:
+        text = short
+    text = re.sub(r'(?i) instead$', '', text)
+    put = re.match(r'(?i)put (?!a copy)', text)
+    new = request('move ' + text[4:] if put else text)
+    bare = re.sub(rf'(?i)^(?:(?:put|move|copy) (?:it|that) )?(?:{PLACE})?(?:the |my )?', '', text)
+    if re.fullmatch(rf'(?i)(?:{USUAL})(?:[/\\][\w.-]+)*', bare):
+        to, how, name = bare, '', ''
+    elif new and new.how in ('copy', 'move') and new.to and new.filename():
+        to, how, name = new.to, '' if put else new.how, new.filename().casefold()
+    else:
+        return None
+    was = [(n, o) for n, p in enumerate(some) if (o := request(p)) and o.how in ('copy', 'move') and o.to and (not name or o.filename().casefold() == name)]
+    if len(was) != 1:
+        return None
+    n, old = was[0]
+    what = old.what + (f' from my {old.within}' if old.within else '')
+    return [*some[:n], f'{how or old.how} {what} to my {to}' if re.match(rf'(?i)(?:{USUAL})\b', to) else f'{how or old.how} {what} to {to}', *some[n + 1:]]
+
+
+def pieces(raw):
     some = split(raw)
     if len(some) < 2:
         some = tongue.parts(raw)

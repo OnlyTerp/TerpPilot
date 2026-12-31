@@ -299,6 +299,24 @@ def build(name, make):
     return part
 
 
+def before_effect(pilot):
+    """The last look for later speech, including on a hand after a slow lookup or approval."""
+    if check := getattr(getattr(pilot, "live_task", None), "before_effect", None):
+        check()
+
+
+def still_wanted(pilot, since):
+    """The very last look before something goes out for good that took a while on its way, such as a mail whose files are uploaded: what he has said since then and is not surely another order holds it."""
+    import json
+    import pc
+    pilot.check()
+    before_effect(pilot)
+    bar = (bars := getattr(pilot, "bars", None)) and bars.barred({"send"})
+    session = getattr(getattr(pilot, "live_task", None), "session", None)
+    if said := bar[1] if bar else session and session.meanwhile(since):
+        raise pc.Trouble(f"not sent: he has just said {json.dumps(said[:120], ensure_ascii=False)}. The draft is still open")
+
+
 def answered(yes):
     """He was asked by the part that this thread works for."""
     ASKING.yes = bool(yes)

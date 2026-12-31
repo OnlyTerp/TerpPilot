@@ -7,6 +7,7 @@ order, optional question, optional reply. A dash means absent. The same script
 answers both planners. No microphone, model, desktop, account or live approval.
 A service receipt is evidence about the planner, not the installed application.
 Exit 1 for a lost good ending; 2 if the comparison itself could not be made.
+Separate guard test: python lab/stillworks.py --check-playit REV
 """
 import argparse
 from collections import Counter
@@ -35,6 +36,23 @@ TERMINAL = {'answer', 'done'}
 # (entire TSV row, new ending) -> reason. Never accept a whole operation or branch.
 ACCEPTED = {}
 
+# Playit parses the speaker's full request, not the planner's short title.
+# Keep a precise alternate search target, not a substring or a route-only pass.
+SPOKEN_TITLES = {
+    'Tokyo Lofi mix': 'tokyo lofi',
+    'sourdough bread tutorial': 'that cooking tutorial on sourdough bread',
+    'Random Access Memories': 'the daft punk album random access memories',
+    'Lo-Fi Beats': "lo fi beats channel's latest",
+    'Spanish guitar lessons': 'spanish guitar lessons last week',
+    'Abbey Road': "the beatles' abbey road album",
+    'Vivaldi Four Seasons Summer': 'the vivaldi four seasons summer movement',
+    'Hannah Gadsby': 'the stand up comedy special by hannah gadsby',
+    'relaxing piano study music': 'relaxing piano music for studying',
+    'KEXP': 'the jazz station kexp',
+    'Dark Side of the Moon': 'dark side of the moon by pink floyd',
+    'Serial': 'the serial podcast',
+}
+
 
 def cases():
     rows = [line.split('\t') for line in (LAB / 'stillworks.tsv').read_text(encoding='utf8').splitlines()]
@@ -59,7 +77,9 @@ def step(op, arg):
     if op in ('chat', 'decline'):
         who, text = arg.split('|')
         return dict(do='chat', act='send', to=who, text=text)
-    if op == 'play':
+    if op in ('play', 'public'):
+        return dict(do='play', what=arg)
+    if op == 'private':
         return dict(do='playit', name=arg)
     if op == 'search':
         return dict(do='sitesearch', text=arg)
@@ -170,6 +190,16 @@ class Exchange:
         job.shortcut = self.shortcut
         pilot.native.kind = lambda h: 'CabinetWClass' if self.file else ''
         pilot.native.title = lambda h: w.title
+        # Short orders can be taken directly from speech. The clarification
+        # fixtures instead exercise a planner asking, then issuing Tunes.play.
+        if self.op == 'play' and self.question == '-':
+            from playit import Playit
+            from tunes import Tunes
+            player, tunes = Playit(host), Tunes(host)
+            def quick(text, window):
+                host.hummed, host.asked = text, pilot.reflex.smooth(text)
+                return player.quick(host.asked, window) or tunes.quick(pilot.reflex.plain(host.asked), window)
+            host.quick = quick
         if self.op == 'edit':
             self.editor()
 
@@ -295,6 +325,8 @@ class Exchange:
                 raise pilot.pc.Declined('Not sent')
             self.events.append(('send' if draft else do, to, text))
             window.words = 'Message sent'
+        elif do in ('playit', 'play'):
+            self.events.append((do, action.get('name') if do == 'playit' else action.get('what')))
         elif do == 'sys':
             if act == 'file' and action.get('how') == 'rename':
                 old = self.files / 'before.txt'
@@ -373,8 +405,11 @@ class Exchange:
         elif op == 'search':
             url = 'https://www.youtube.com/results?search_query=' + quote_plus(arg)
             ok = ok and (self.events == [('sitesearch', arg)] or self.app == 'YouTube' and self.events == [('go', url)])
+        elif op == 'play':
+            do, title = self.events[0] if len(self.events) == 1 else (None, None)
+            ok = ok and do in ('play', 'playit') and (title or '').casefold() in (arg.casefold(), SPOKEN_TITLES.get(arg))
         else:
-            expected = {'play': 'playit', 'rename': 'file', 'other': 'find', 'open': 'find'}
+            expected = {'public': 'play', 'private': 'playit', 'rename': 'file', 'other': 'find', 'open': 'find'}
             ok = ok and self.events == [(expected.get(op, 'type'), arg)]
         end = ('went on' if ok else 'asked' if status == 'ask' else 'doubted' if status in ('unverified', 'unproven')
                else 'refused' if status in ('fail', 'declined', 'stopped') else 'other step' if self.events or status == 'think' else 'nothing')
@@ -412,10 +447,10 @@ class Exchange:
         return self.turns
 
 
-SERVICES = {'mail', 'chat', 'playit', 'sys', 'sitesearch'}
+SERVICES = {'mail', 'chat', 'play', 'playit', 'sys', 'sitesearch'}
 
 
-def worker():
+def worker(control=False):
     global pilot, system, rig, Script
     if os.environ.get('TERPPILOT_DATA') != str(Path.home() / 'data'):
         raise RuntimeError('worker requires an isolated profile')
@@ -433,7 +468,9 @@ def worker():
         if event in ('subprocess.Popen', 'os.system', 'os.posix_spawn', 'socket.connect', 'socket.bind'):
             raise RuntimeError(event)
     sys.addaudithook(isolate)
-    for row in cases():
+    # Identical brain route, prompt and target: only the action vocabulary differs.
+    rows = [('YouTube', op, 'Lantern', 'Could we hear Lantern now?', '-', '-') for op in ('private', 'public')] if control else cases()
+    for row in rows:
         try:
             print(json.dumps(Exchange(row).play()), flush=True)
         except Exception as exc:
@@ -441,7 +478,7 @@ def worker():
             print(json.dumps([dict(end='ERROR', status=type(exc).__name__, say=str(exc), at=traceback.format_exc(), effects=[], cards=[])]))
 
 
-def run(build):
+def run(build, control=False):
     with tempfile.TemporaryDirectory() as tmp:
         own, root = Path(tmp), Path(build).resolve()
         if not root.is_dir():
@@ -459,7 +496,8 @@ def run(build):
         env = dict(PATH=os.defpath, HOME=tmp, TMPDIR=tmp, TERPPILOT_DATA=str(own / 'data'),
                    TERPPILOT_SETUP=str(own / 'none.toml'), ELSEWHERE_HOME=tmp, PYTHONUTF8='1',
                    PYTHONPATH=str(LAB / 'elsewhere'), OPENBLAS_NUM_THREADS='1', PYTHONHASHSEED='0')
-        out = subprocess.check_output([sys.executable, '-B', __file__, '--worker'], cwd=root, env=env, text=True, timeout=265)
+        mode = '--worker-playit' if control else '--worker'
+        out = subprocess.check_output([sys.executable, '-B', __file__, mode], cwd=root, env=env, text=True, timeout=265)
         return [json.loads(line) for line in out.splitlines()]
 
 
@@ -505,8 +543,15 @@ def report(args, before, after):
 if __name__ == '__main__':
     if sys.platform != 'linux':
         sys.exit('Use an isolated Linux container, not the user desktop.')
-    if sys.argv[1:] == ['--worker']:
-        worker()
+    if sys.argv[1:] in (['--worker'], ['--worker-playit']):
+        worker(sys.argv[1] == '--worker-playit')
+    elif len(sys.argv) == 3 and sys.argv[1] == '--check-playit':
+        private, public = run(sys.argv[2], control=True)
+        print(json.dumps(dict(playit=private, play=public)))
+        if any(turn[-1]['end'] == 'ERROR' for turn in (private, public)):
+            sys.exit(2)
+        blocked = private[-1]['status'] in ('ask', 'fail') and not private[-1]['effects']
+        sys.exit(0 if blocked and public[-1]['end'] == 'went on' else 1)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('base')

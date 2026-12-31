@@ -1541,7 +1541,7 @@ def connected(host, goal):
     if not projects or not BUILD_ONLY.search(goal) and not FRAMES.search(goal) and not any(re.search(rf'\b{a}\b', goal, re.I) for a in NAMES):
         return None
     try:
-        return projects if projects.writer(goal) else None
+        return projects if projects.starter(goal)[1] else None
     except Exception as e:                                  # a connection that broke off is none
         host.log('note', text=f'newapp.connected: {type(e).__name__}')
         return None

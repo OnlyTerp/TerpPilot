@@ -146,7 +146,7 @@ class Apps(unittest.TestCase):
         self.assertEqual(newapp.listed(app.folder), was)
 
     def test_an_engine_or_a_named_agent_is_not_for_here(self):
-        projects = Fake(writer=lambda goal: 'codex')
+        projects = Fake(starter=lambda goal: ([], 'codex'))
         self.host.addons['agents'] = Fake(projects=projects)
         for goal, here in (('make me a landing page for my taco truck', True), ('start a little platformer in Godot', False), ('make me a landing page with Codex', False), ('just build me a landing page', False), ('make me a react app', False)):
             self.assertEqual(newapp.takes(self.host, goal, 'codex'), here, goal)
