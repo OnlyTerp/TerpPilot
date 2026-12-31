@@ -203,7 +203,8 @@ class NativeProof(unittest.TestCase):
             elif message == 2419:
                 doc.copied = doc.text[w:l]
         ed = object.__new__(codecontrol.Scintilla)
-        ed.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, check=lambda: None, activity=Box(mark=lambda h: (doc.typed, 0)), report='')
+        ed.me = Box(host=Box(approve=self.fail), risk=lambda *a: False, more_to_come=lambda *a: False, check=lambda: None,
+                    activity=Box(mark=lambda h: (doc.typed, 0)), report='')
         ed.window, ed.path, ed.hwnd, ed.at, ed.base = Box(), 'a.py', 1, 1, text
         ed.guard, ed.go = lambda: None, lambda line: None
         clip = Box(owed=0, ours=lambda: True, text=lambda: doc.board, put=lambda x: setattr(doc, 'board', x), copied=lambda go: go() or doc.copied)
