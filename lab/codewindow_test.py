@@ -181,7 +181,7 @@ class NativeProof(unittest.TestCase):
 
         def send(hwnd, message, w=0, l=0, **k):
             doc.count += 1
-            if letter := doc.his.get(doc.count):
+            if letter := doc.his.pop(doc.count, ''):
                 put(*sorted((doc.at, doc.end)), letter)
                 doc.at = doc.end = min(doc.at, doc.end) + len(letter)
                 doc.typed += 1

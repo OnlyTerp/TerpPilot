@@ -3324,6 +3324,7 @@ class TerpPilot:
             self.check()
             time.sleep(.05)
         self.check()
+        mark = watcher.mark(hwnd)               # what he typed while this waited is seen now as well, and stops nothing a second time
         window.read()
         self.check()
         self.waited += time.perf_counter() - began

@@ -95,7 +95,8 @@ class Native(Editor):
                 if self.inputs() != seen:
                     raise small.Which(TYPED)
             elif self.inputs() != seen and not self.pasted:
-                raise small.Which(STAYED)
+                from pilot import UserInput     # it imports this
+                raise UserInput(STAYED)         # nothing was written yet: write_buffer() begins once more
             raise
         now = self.content()
         if now not in (before, after):          # a formatter can still be at it
