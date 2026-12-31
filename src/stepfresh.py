@@ -11,12 +11,14 @@ from collections import Counter
 import re
 import time
 
+import disguise
 import effects
 import native
 
 PLACES = ("ListItem", "DataItem", "TreeItem")        # a line of a list
 BOXES = ("Edit", "ComboBox", "Document")
 TICKS = ("CheckBox", "RadioButton")                 # a press on one of these does the opposite when it was ticked meanwhile
+ACTIVATES = re.compile(r"(?i)(?:(?:ctrl|control|shift)\+)*(?:enter|space)")
 
 
 class Stale(RuntimeError):
@@ -99,8 +101,13 @@ class Step:
 
     def begin(self, window, step):
         """What the step is measured by: the window as it was read, and its control in it."""
-        self.step = step
-        self.page, self.painted = hasattr(window, "tap"), step["do"] == "point" or bool(window.blind or window.canvas)
+        page, painted = hasattr(window, "tap"), step["do"] == "point" or bool(window.blind or window.canvas)
+        if self.key_id is not None:
+            now = self.at(window, step.get("id"))
+            if not (self.activates(step, page=page, painted=painted or bool(now and now.get("seen")), window=window)
+                    and now and self.agrees(now)):
+                self.refuse()
+        self.step, self.page, self.painted = step, page, painted
         self.scope, self.then = native.button_scope(window.at["window_id"]), copy.copy(window)       # as it was read, for whatever reads it again
         self.then.rows = dict(window.rows)
         # Something was done here since it was read, so what it would show now is not known. Then only the control itself has to be the same.
@@ -108,7 +115,44 @@ class Step:
         row = self.at(window, step.get("id"))
         self.row = dict(row) if row else None
         self.painted = self.painted or bool(row and row.get("seen"))
+        if self.key_id is None and self.activates() and self.row and self.row.get("web") and self.row.get("id") is not None:
+            self.key_id = self.row["id"]
         self.words = self.group(window, self.row) if self.full and self.page and self.row and not self.painted else []
+
+    def activates(self, step=None, *, page=None, painted=None, window=None):
+        """An untargeted Enter or Space on a web page activates whatever currently holds focus."""
+        step = self.step if step is None else step
+        window = self.window if window is None else window
+        page = self.page if page is None else page
+        painted = self.painted if painted is None else painted
+        return (page and not painted and not getattr(window, "term", None)
+                and step["do"] == "key" and step.get("id") is None
+                and bool(ACTIVATES.fullmatch(disguise.key(step.get("keys")))))
+
+    def keep(self, window=None):
+        """A retained web key target must still be the unique focused control before any baseline reset."""
+        if self.key_id is None:
+            return
+        window = self.window if window is None else window
+        now = self.at(window, None)
+        if not now or not self.agrees(now):
+            self.refuse()
+
+    def stay(self):
+        """Recheck a bound web key target after a browser wait, right before dispatch."""
+        if self.key_id is None:
+            return
+        window = self.window
+        if native.button_scope(window.at["window_id"]) != self.scope:
+            self.refuse("the window or its dialog changed since it was read; look again")
+        if getattr(window, "url", "") != getattr(self.then, "url", ""):
+            self.refuse()
+        now = self.at(window, None)
+        if not now or not self.agrees(now):
+            self.refuse()
+        self.roused()
+        if self.live(now) is not True or native.button_scope(window.at["window_id"]) != self.scope:
+            self.refuse()
 
     def at(self, window, id):
         """The control that a step is for: the one it names, or for a key the one with the cursor."""
@@ -147,9 +191,11 @@ class Step:
 
     def follows(self, first):
         """He is asked a second time, because the window changed. In a normal window: do the same words stand beside the control as at first?"""
+        if first.key_id is not None and self.key_id != first.key_id:
+            return False
         return self.page or self.painted or self.window is not first.window or self.near(self.then, self.step.get("id")) == self.near(first.then, first.step.get("id"))
 
-    reading = landed = since_tab = None
+    reading = landed = since_tab = key_id = None
 
     def landing(self):
         """After Tab, remember only the next field in the old reading, and only if it really got the cursor."""
@@ -188,12 +234,18 @@ class Step:
         was = self.then.rows.get(self.filled)
         if now and self.row is None and self.mine and was and self.window.rows.get(self.filled) is now and was["role"] in BOXES:
             self.row = dict(was, label=now.get("label")) if self.page else dict(was)
+            if self.key_id is None and self.activates() and now.get("web") and now.get("id") is not None:
+                self.key_id = now["id"]
 
     def early(self, id):
         """The window was just read again to ask him about this step. Is it still about the same thing?"""
         now = self.at(self.window, id)
         self.arrived(now)
-        if self.painted or getattr(self.window, "term", None) or not now:
+        if self.painted or getattr(self.window, "term", None):
+            return
+        if not now:
+            if self.key_id is not None:
+                self.refuse()
             return
         if not self.row or not (self.agrees(now) and self.meant(now, id)):       # no row: a cursor stands somewhere now, and nobody knows why
             self.refuse()
@@ -218,7 +270,7 @@ class Step:
             return id
         touched = self.activity and self.activity.mark(window.at["window_id"])[1] > getattr(window, "seen_from", 0)
         if not self.full and not touched:
-            if now is None and self.titled(False):
+            if now is None and self.row is None and self.titled(False):
                 return id
             if self.page and now:
                 self.roused()
@@ -240,7 +292,7 @@ class Step:
             self.refuse()
         if self.page and now:                       # reading took a moment, and an advert can have moved everything since
             self.roused()
-            if self.live(now) is False:
+            if self.live(now) is not True if self.key_id is not None else self.live(now) is False:
                 self.refuse()
         if beside_too and not self.meant(now, id) or native.button_scope(window.at["window_id"]) != self.scope:
             self.refuse()
@@ -289,6 +341,8 @@ class Step:
         was = self.row
         if not was or was["role"] != now["role"] or bool(was.get("is_password")) != bool(now.get("is_password")) or now.get("enabled") is False and was.get("enabled") is not False:
             return False
+        if (key_id := getattr(self, "key_id", None)) is not None and (not now.get("web") or now.get("id") != key_id):
+            return False
         if "letters" in was and any(now.get(k) != was[k] for k in ("id", "letters", "at", "label")):
             return False
         if not same_words(was.get("label"), now.get("label"), self.full or was["role"] in PLACES):
@@ -325,7 +379,7 @@ class Step:
                         return None
                 if own:
                     get, had = now.GetCachedPropertyValue, r["el"].GetCachedPropertyValue
-                    if self.since_tab is not None and not get(page.FOCUS):
+                    if (self.since_tab is not None or self.key_id is not None) and not get(page.FOCUS):
                         return False
                     if r.get("enabled") and not now.CachedIsEnabled or bool(get(page.PASSWORD)) != bool(r.get("is_password")):
                         return False
