@@ -129,6 +129,19 @@ class Changed(unittest.TestCase):
             for said in ("open the latest page 09", "open page 09"):
                 self.assertIn("page 09.txt", self.find(said, words="page 09")[0], said)
 
+    def test_a_new_line_is_nothing_that_arrived(self):
+        for said in ("Open the newest file, write paid on Friday on a new line at the end and save it as Invoice paid.", "add a new row to the latest file", "give my newest file a new name"):
+            _, s = self.recent(said)
+            self.assertEqual([Path(p).name for p in s.every if "page" in p], self.ORDER, said)
+        self.assertTrue(system.ARRIVED.search("what is new or changed in my documents today"))
+
+    def test_a_folder_by_the_end_of_its_path(self):
+        for name in ("kit/old", "Kit\\Old", "Documents/kit/old", "old"):
+            self.assertEqual([Path(p) for p in self.files.where(name)], [self.docs / "kit" / "old"], name)
+        for name in ("it/old", "kit/new"):
+            with self.assertRaisesRegex(system.Trouble, "do not know a folder"):
+                self.files.where(name)
+
     def test_an_older_list_is_not_offered_and_no_answer(self):
         _, s = self.recent("what are my newest files")
         s.kept, s.clip = dict(layouts={}), Fake(now=("nothing", 0))

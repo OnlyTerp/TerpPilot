@@ -736,7 +736,7 @@ def span(text, now=None):
 
 # "Which files did I change today?" is about what stands in them. One that was unpacked, copied or only opened today was not changed today
 CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on)|ge\u00e4ndert\w*|bearbeitet\w*|modifi[c\u00e9]\w*|chang\u00e9\w*|(?:he|has) cambiado|editad[oa]s?|alterad[oa]s?|alterei|editei)\b")
-ARRIVED = re.compile(r"(?i)\b(?:new|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
+ARRIVED = re.compile(r"(?i)\b(?:new(?! (?:lines?|rows?|paragraphs?|pages?|columns?|sheets?|slides?|sections?|tabs?|windows?|folders?|names?|titles?|text|words?|sentences?|entry|items?)\b)|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
 
 SAVED = re.compile(r"(?i)\b(?:saved?|saving|written|wrote)\b")
 
@@ -1467,7 +1467,8 @@ class Files:
         if (m := re.fullmatch(r"(?:my |the )?(?:([a-z]):(?: drive)?|([a-z]) drive|drive ([a-z]):?)", name, re.I)) and os.path.isdir(at := f"{m[1] or m[2] or m[3]}:\\".upper()):
             return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
-        same = [d for d in list(self.dirs) if os.path.basename(d).casefold() == want]
+        want = "/" + want.replace("\\", "/").strip("/")          # also "Work/Archive", as its place is shown on top of the window
+        same = [d for d in list(self.dirs) if d.replace("\\", "/").casefold().endswith(want)]
         if len(same) != 1:
             raise Trouble(f"there are {len(same)} folders called {name!r}" if same else f"I do not know a folder {name!r}")
         return [Path(same[0])]
