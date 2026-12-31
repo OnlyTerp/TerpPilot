@@ -293,7 +293,8 @@ def a_no_ends_the_request():            # an add-on asked, he said no: the brain
         def serve(s, step, window): asked_.append(step); raise pc.Declined("the user said no, so it was not opened")
     class Brain:
         def ask(b, prompt, feed): thought.append(prompt); feed(j.dumps(dict(do="sys", act="file")) + "\n" + j.dumps(dict(do="done", say="Opened.")) + "\n"); return {}
-    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys(); one.host = Fake(owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
+    one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys()
+    one.host = Fake(addons={"system": add}, owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
     r = one.run("open the harbor folder", None, 5, Fake(describe=lambda w: "", has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None))
     return r["status"] == "declined" and len(asked_) == len(thought) == 1 and r["say"] == "Okay, it was not opened."
 def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like: a page, but not in a browser's window. There is a document in it, and yet enter sends what stands in its message box
