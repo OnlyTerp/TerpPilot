@@ -285,10 +285,16 @@ class Apps(unittest.TestCase):
         was = newapp.listed(app.folder)
         self.say('make the heading green', ['<edit file="style.css"><old>#111111</old><new>#006633</new></edit><done>Green.</done>'], [seen(), seen(head='rgb(0, 102, 51)')])
         _, back = self.deeds[-1]
-        (app.folder / 'app.js').write_text('his own')
+        path = app.folder / 'app.js'
+        original = path.read_bytes()
+        path.write_text('his own')
         with self.assertRaises(newapp.undo.Left):
             back()
-        (app.folder / 'app.js').write_text(was['app.js'])
+        self.assertEqual(path.read_text(), 'his own')
+        path.write_bytes(original.replace(b'\n', b'\r\n'))
+        with self.assertRaises(newapp.undo.Left):
+            back()
+        path.write_bytes(original)
         back()
         self.assertEqual(newapp.listed(app.folder), was)
 
