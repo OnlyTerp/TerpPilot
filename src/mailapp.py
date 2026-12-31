@@ -39,14 +39,12 @@ from pilot import Stop, Unsure
 
 WAITS = re.compile(r"(?i)\b(?:needs? (?:an? |my |your )?(?:answer|reply|response)|(?:have|need|should i|must i|got|left) (?:to |i )?(?:answer|reply|respond|get back)|answer(?:ed)? today|urgent|important|waiting (?:for|on) (?:me|my)|(?:owe|unanswered)|"
                    r"what(?:'s| is) new(?! (?:in|with|on|about|at|for)\b)|catch me up|anything new(?! (?:in|with|on|about|at|for)\b)|triage|on fire|deadlines?)\b")
-MAILS = re.compile(r"(?i)\b(?:e-?mails?|mails?|inbox|message|repl(?:y|ied)|answer|respond|write|tell|let|send|forward|draft|attach\w*|invoices?|thunderbird|outlook|unsubscribe|archive|get back|got back|heard from|hear from)\b")
 # When something out of his mail may go to his brain: his own words speak of mail, or his mail is in front of him and they point at what is there. "Tell me a joke" does neither
 MAIL = re.compile(r"(?i)\b(?:e-?mails?|mails?|mailbox|inbox|thunderbird|(?:in|on|from|with|my|open|to|use) (?:classic )?outlook)\b")
 _LETTER = r"(?:messages?|letters?|ones?|drafts?|threads?|conversations?|newsletters?|invoices?|bills?|receipts?|attachments?|files?|persons?|people|guys?|senders?|offers?|contracts?|dates?|appointments?|meetings?)"
 POINTS = re.compile(rf"(?i)^\W*(?:(?:please|now|and|then|ok|okay|can you|could you) )*(?:reply|respond|archive|unsubscribe|accept|decline)\b|\b(?:he|him|she|her|they|them)\b|(?<!\bis )(?<!\bwas )(?<!\bdoes )(?<!\bwill )\bit\b(?! (?:is|was|will|rains?|snows?)\b)|"
                     rf"\bthis\b(?! (?:is|was|song|track|week|weekend|month|year|morning|afternoon|evening|time|summer|winter|spring|autumn|fall)\b)|\bthese\b(?! days\b)|\b(?:that|those)(?: {_LETTER}\b|\W*$)|\bthe (?:\w+ )?{_LETTER}\b|"
                     r"\b(?:shorter|longer|warmer|friendlier|more (?:friendly|formal|polite)|less formal|nicer|politer)\b")
-NAMED = re.compile(r"(?i)\b(?:in|with|from|using|to|open|my) (?:my |the |classic )*(?:mozilla )?(?:thunderbird|outlook)\b(?! (?:on|in) (?:the )?(?:web|browser)\b)")          # the program is where he wants it done
 PRESSING = re.compile(r"(?i)^\W*(?:what|which|who|anything|is there|do i|did i|have i|am i|catch|triage|show|list|tell me what)\b")
 MOOD = re.compile(r"(?i)\b(?:urgent|important|on fire|deadlines?)\b(?! (?:here|today|now|right now|this week|for me)\W*$)(?!\W*$)")          # "what is the most important river" is no look into his mail
 STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and safer than pressing:\n'
@@ -61,7 +59,6 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 
-SAYS = re.compile(r"(?i)tell|let|send|write|answer|respond|message|draft|attach\w*|forward")
 
 
 def shown(app, step, verb, got, always=False):
@@ -81,30 +78,14 @@ class Apps:
         app = str(getattr(window, "app", "") or "").casefold() if window is not None else ""
         return next((x for x in (self.bird, self.outlook) if app in x.EXE and x.there()), None)
 
-    def named(self, said, window):
-        """The one that his own words name, "in Thunderbird", if it is open. With a page of Outlook before him "in Outlook" is that page."""
-        said = NAMED.findall(said)
-        some = [x for x, name in ((self.bird, "thunderbird"), (self.outlook, "outlook")) if any(name in y.casefold() for y in said)]
-        if len(some) != 1 or some[0] is self.outlook and mailweb.site(getattr(window, "url", "") or "")[0] == "outlook":
-            return None
-        try:
-            return some[0] if {x["app_name"].casefold() for x in self.web.host.desktop.windows()} & some[0].EXE and some[0].there() else None
-        except (Stop, Trouble, AttributeError, KeyError):
-            return None
-
     def hints(self, goal):
-        """For the first question already: the steps, and the mails that his words are about. Nothing when no mail program is open or it is about something else.
+        """For the first question already, with one of them in front: the steps, and the mails that his words are about.
         His mail itself is only in it when he speaks of mail, or points at what is in front of him there, and never when he keeps that window private."""
-        window = getattr(self.web.terppilot, "window", None)
-        mine = self.of(window)
-        program = mine or self.named(goal, window)
+        program = self.of(getattr(self.web.terppilot, "window", None))
         if not program:
             return ""
         try:
-            behind = not mine and not MAIL.search(goal)
-            if behind and SAYS.fullmatch(MAILS.search(goal)[0]) and not program.named(goal):
-                return ""                       # "tell me a joke", "send the coin to the left"
-            if behind or not program.meant(goal) or program.private():
+            if not program.meant(goal) or program.private():
                 return STEPS.format(name=program.NAME)
             return STEPS.format(name=program.NAME) + program.about(goal, dt.datetime.now())
         except Trouble as e:
@@ -1180,7 +1161,7 @@ def native_order():
 
 
 class Mailweb(mailweb.Mailweb):
-    """His mail and his calendar for the rest of TerpPilot. With one of these programs in front, or an open one that he names, it goes there.
+    """His mail and his calendar for the rest of TerpPilot. With one of these programs in front it goes there. That one is open behind something, or is named in his words, is never enough: "reply that I cannot open Thunderbird".
     All the rest is as mailweb.py does it alone: nothing of the programs' steps reaches a page, and nothing said over a page reaches a program."""
     MOVE = ('\nAn entry that is there already goes to another time with {"do":"event","act":"move","title":"budget","at":"3 pm","day":"today","when":"tomorrow","tell":true}. title or at or both: which one; when: the new day, the new time or both; '
             'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
@@ -1189,18 +1170,12 @@ class Mailweb(mailweb.Mailweb):
         super().__init__(host)
         self.app = Apps(self)
 
-    def program(self, window):
-        """The one that a step is for: that in front, or the open one that he named. That one just runs is never a reason to work in it, whatever is in front."""
-        me = self.terppilot
-        return self.app.of(window) or self.app.named(f"{getattr(me, 'spoken', '') or ''} {getattr(me, 'goal', '') or ''}", window)
-
     # ---- what the planner is told, and what needs no planner
     def fits(self, goal):
         goal, window = goal or "", getattr(self.terppilot, "window", None)
-        if not self.program(window):
+        if not (mine := self.app.of(window)):
             return super().fits(goal)
-        mine = self.app.of(window)
-        here = mailwords.ENTERS.search(goal) and mine and mine.calendar_shows() or (mailwords.ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # with the calendar or his mail before him he does not say "in my calendar"
+        here = mailwords.ENTERS.search(goal) and mine.calendar_shows() or (mailwords.ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # with the calendar or his mail before him he does not say "in my calendar"
         return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if mailwords.MOVES.search(goal) else "") + self.app.hints(goal)
 
     def quick(self, text, window):
@@ -1231,7 +1206,7 @@ class Mailweb(mailweb.Mailweb):
     def owes(self, goal, steps, window):
         """What he ordered in his calendar or his mail and nothing shows, in words for him, or nothing. It is asked before a request is called done.
         A step of this part read back what it did, or it broke off. Finding and opening is no deed. What was pressed by hand counts when the calendar shows it."""
-        ours = self.program(window)
+        ours = self.app.of(window)
         if not ours:
             return ""                           # on a page nothing is read back
         now, deeds = dt.datetime.now(), [s for s in steps if s.get("do") not in self.LOOKS and not (s.get("do") == "mail" and s.get("act") == "find") and not (s.get("do") == "page" and s.get("find"))]
@@ -1262,7 +1237,7 @@ class Mailweb(mailweb.Mailweb):
 
     # ---- the steps
     def serve(self, step, window):
-        program = self.program(window)
+        program = self.app.of(window)
         if step["do"] == "event" and step.get("act") != "move":
             return super().serve(step, window)          # its own page or file, and event() below for a program
         if not program:
@@ -1282,8 +1257,8 @@ class Mailweb(mailweb.Mailweb):
         return program.serve(step, window)
 
     def event(self, step, window):
-        """A new entry. In the program that is in front or that he named, if it can take one with an hour; mailweb.py has the rest: his calendar's page, a file, and what is wrong with a step."""
-        program, now = self.program(window), dt.datetime.now()
+        """A new entry. In the program that is in front, if it can take one with an hour; mailweb.py has the rest: his calendar's page, a file, and what is wrong with a step."""
+        program, now = self.app.of(window), dt.datetime.now()
         title, place = pilot.whole(words.shown(step.get("title")), 120), pilot.whole(words.shown(step.get("where")), 160)
         got = title and hasattr(program, "add") and not step.get("in") and mailweb.timed(step.get("when"), now, title)
         long = str(step.get("minutes") or "")

@@ -256,7 +256,7 @@ def pages():
         try:
             def touched(*a, **k): raise AssertionError("pressed")
             w = Fake(tap=1, app="chrome.exe", url=url, title="x", body=[], at=dict(window_id=1), click=touched, key=touched, set=touched, type=touched, steady=touched); w.read = lambda: w
-            m = mailapp.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", approve=touched)); m.app = Fake(of=lambda w: None, named=lambda said, w: None, hints=lambda goal: "PROGRAM")
+            m = mailapp.Mailweb(Fake(terppilot=Fake(check=lambda: None, window=w, report="", goal="", guest=None), asked="", approve=touched)); m.app = Fake(of=lambda w: None, hints=lambda goal: "PROGRAM")
             for act in ("send", "write", "forward", "redo", "archive", "files", "unread"):
                 got = says(m.serve, dict(do="mail", act=act, to="Ada", text="Hello"), w); check(f"{url[8:22]}: {act} is no step there", "PROGRAM" not in str(got) and ("a mail step has act" in str(got) or "no Gmail or Outlook mail page" in str(got)), got)
             got = says(m.serve, dict(do="event", act="move", title="Budget", when="at 5"), w); check(f"{url[8:22]}: no entry is moved, and none is made of that", "no step for that on a page" in str(got), got)
@@ -271,10 +271,10 @@ def pages():
     def meant(said, url="", app="notepad.exe", open_=("thunderbird.exe", "outlook.exe")):
         """Which program a step with these words is for, with that in front."""
         w = Fake(app=app, url=url, at=dict(window_id=2), **(dict(tap=1) if url or app == "chrome.exe" else {})); web = mailapp.Mailweb(Fake(terppilot=Fake(goal=said, spoken=said, window=w), desktop=Fake(windows=lambda: [dict(app_name=x) for x in open_])))
-        web.app.bird, web.app.outlook = bird, classic; got = web.program(w); return "bird" if got is bird else "outlook" if got is classic else got
+        web.app.bird, web.app.outlook = bird, classic; got = web.app.of(w); return "bird" if got is bird else "outlook" if got is classic else got
     gmail, live = "https://mail.google.com/mail/u/0/#inbox", "https://outlook.live.com/mail/0/inbox"
     for said, where, want in (("reply that Friday works", dict(url=gmail), None), ("reply that Friday works", dict(app="chrome.exe"), None), ("reply that Friday works", dict(url="https://example.com/a"), None), ("reply that Friday works", {}, None), ("what needs an answer today", dict(app="explorer.exe"), None),
-                              ("reply that Friday works", dict(app="thunderbird.exe"), "bird"), ("archive this", dict(app="OUTLOOK.EXE"), "outlook"), ("find Lena's invoice in Thunderbird", dict(url=gmail), "bird"), ("write to Ada in my Outlook", {}, "outlook"), ("write to Ada in Outlook", dict(url=live), None),
+                              ("reply that Friday works", dict(app="thunderbird.exe"), "bird"), ("archive this", dict(app="OUTLOOK.EXE"), "outlook"), ("reply that I cannot open Thunderbird", dict(url=gmail), None), ('reply with "I cannot open Thunderbird"', dict(app="chrome.exe"), None), ("write to Ada in my Outlook", {}, None), ("write to Ada in Outlook", dict(url=live), None),
                               ("write to Ada in Outlook on the web", {}, None), ("what is the outlook for tomorrow", {}, None), ("find Lena's invoice in Thunderbird", dict(open_=("outlook.exe",)), None)):
         check(f"{said!r} with {where or 'Notepad'} in front: {want or 'no mail program'}", meant(said, **where) == want, meant(said, **where))
 
@@ -295,8 +295,8 @@ def hints():
     for goal in none[:4] + ["Tell Weber I will be late", "What needs an answer today?"]:
         check(f"behind, nothing out of it: {goal}", "biopsy" not in ask(goal, False), goal)
     check("a request about nothing of the kind has not even the steps", not ask("Tell me a joke", False) and not ask("Send the coin to the left", False))
-    for goal in ("Tell Weber I will be late", "What needs an answer in my mail?", "What's new in my inbox?"): check(f"behind, and he does not name the program: not even the steps: {goal}", not ask(goal, False), ask(goal, False)[-300:])
-    for goal, front in (("Reply that Thursday works", True), ("What does this mean?", True), ("Tell him I will be there", True), ("Sum this up", True), ("What needs an answer today?", True), ("What needs an answer in Thunderbird?", False), ("In Thunderbird, what did the email from Weber say?", False), ("Shorter", True), ("Anything urgent?", True), ("What does he want?", True), ("Forward this to Tom", True), ("What's new in my Thunderbird?", False)):
+    for goal in ("Tell Weber I will be late", "What needs an answer in my mail?", "What's new in my inbox?", "What needs an answer in Thunderbird?"): check(f"behind: not even the steps: {goal}", not ask(goal, False), ask(goal, False)[-300:])
+    for goal, front in (("Reply that Thursday works", True), ("What does this mean?", True), ("Tell him I will be there", True), ("Sum this up", True), ("What needs an answer today?", True), ("What did the email from Weber say?", True), ("Shorter", True), ("Anything urgent?", True), ("What does he want?", True), ("Forward this to Tom", True), ("What's new in my inbox?", True)):
         got = ask(goal, front); check(f"what he points at is there{'' if front else ', his mail behind'}: {goal}", "biopsy" in got and "since May" not in got, got[-300:])
         got = ask(goal, front, private=True); check(f"kept private, only the steps: {goal}", "biopsy" not in got and '"do":"mail"' in got, got[-300:])
     check("what he wrote himself is never in it", not any("since May" in ask(g, True, open_=mine) for g in ("Forward this to Tom", "Shorter", "What does this say?", "Read my mail")))
