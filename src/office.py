@@ -1685,7 +1685,7 @@ class Office:
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
 {"do":"cells","read":"A61:F200"}    for missing rows. For long text read one cell with "part":1, then 2, etc.; then look.
-{"do":"cells","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job. No key and no click for that.
+{"do":"cells","save":true}   saves the file: when he asks for it, and any file that you opened and changed for this job, never when he only tries something or does not want it saved. No key and no click for that.
 {"do":"cells","draft":"slides","count":5}   new slides from the selected table, count only if he said one. Also "report" or "summary", a new document.
 They are checked here, so end with done and no checks. Answer questions about the table from its rows."""
     DOC = """The text is not among the controls. Work in it with these steps only; never click, type or press keys for it:
@@ -2060,7 +2060,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             if late or stopped(asked):                  # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
-            mine = self.own(app)
+            mine = self.own(app, True)
             stood = None if sheet else app.text()
             try:
                 with app.turn(title):
@@ -2098,13 +2098,13 @@ They are checked here, so end with done and no checks. Answer questions about th
         self.last = got if act != "read" else ""
         return None if step.get("quiet") else got
 
-    def own(self, app):
+    def own(self, app, unsaved=False):
         """The file in this window, if it was closed until a job of several parts had it opened to change it. Nobody else has written in there, so what the job put in belongs
-        on the disk, asked for in so many words or not. What he had open himself is only saved when he says so."""
+        on the disk, asked for in so many words or not. What he had open himself is only saved when he says so, and nothing is when his order speaks against it or is a trial. unsaved: whose file it is counts, not whether it may be saved."""
         import onejob
         me, writer = self.host.terppilot, getattr(self.host, "exactfile", None)
         fetched = getattr(me, "fetched", None)
-        if fetched is None or not (fetched or writer and writer.mine) or me.bars.barred({"save"}) or not (at := app.on_disk()):
+        if fetched is None or not (fetched or writer and writer.mine) or me.bars.barred({"save"}) or not unsaved and saves.held(self.goal()) or not (at := app.on_disk()):
             return None
         at = os.path.abspath(at)
         key = next((p for p in me.fetched if os.path.normcase(p) == os.path.normcase(at)), None)
@@ -2374,7 +2374,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def elsewhere(self, app, box, was, new):
         """A job with several files open, and other rows are to go over those that it has just put into this one: most likely the wrong window is in front. Said once, then it is done."""
-        if not (path := self.own(app)) or len(self.host.terppilot.fetched) < 2:
+        if not (path := self.own(app, True)) or len(self.host.terppilot.fetched) < 2:
             return ""
         before = self.put_here.get((path, app.title()), {})
         rows = [y for y in range(len(new)) if new[y][0][0] is not None and was[y][0] != "" and before.get((box[0] + y, box[1])) == str(was[y][0])]
@@ -2684,7 +2684,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 y, x = missing[0]
                 raise Trouble(f"{called((box[0] + y, box[1] + x) * 2)} did not take what was put in, so nothing was changed. It may be inside merged cells, where only the first one holds something, or a filter hides its row")
             app.show(box)
-            if path := self.own(app):
+            if path := self.own(app, True):
                 self.put_here.setdefault((path, app.title()), {}).update({(box[0] + y, box[1]): str(row[0]) for y, row in enumerate(app.formulas(box)) if row[0] != ""})
             return f"{called(box)} is now {said(app.values(box)[0][0])}." if len(new) == wide == 1 and new[0][0][0][:1] == "=" else f"Filled in {called(box)}."
         return question, go

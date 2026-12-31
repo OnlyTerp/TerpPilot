@@ -603,6 +603,8 @@ def finish(me, done):
         if done.get("status") == "done" and UNSURE.search(done.get("say") or "") and (path := next((x for s in me.saves.values() if s.state == "yes" and not s.page and (x := files_kept.at(s))), None)):
             rest = " ".join(x for x in re.split(r"(?<=[.!?])\s+", done["say"]) if not UNSURE.search(x))
             done["say"] = f"{rest} {path.name} is saved.".strip()           # the disk knows what the window does not show
+        if done.get("status") in ("done", "answer", "unproven", "unverified") and (kept := files_kept.left_open(me)):
+            done["say"] = f"{done.get('say') or ''} {kept}".strip()
         extra = " ".join(x for x in watch.said if x not in (done.get("say") or ""))
         if extra:
             done["say"] = f"{done.get('say') or ''} {extra}".strip()

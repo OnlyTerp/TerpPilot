@@ -542,6 +542,30 @@ class Fetched(unittest.TestCase):
         app.doc.Saved = False
         self.assertIsNone(own(self.me("Actually, leave out the last one"), made), "he has written into it")
 
+    def test_his_order_can_speak_against_saving(self):
+        """"Change the rent to 1200, tell me the new total and don't save it" was saved, and the planner was told to save it."""
+        import office
+        with tempfile.TemporaryDirectory() as d:
+            path = str(Path(d, "Budget.xlsx"))
+            Path(path).write_text("old")
+            app = types.SimpleNamespace(on_disk=lambda: Path(path), doc=types.SimpleNamespace(Saved=True))
+            first = "Open Budget.xlsx, change the rent to 1200 and update the total, "
+            for end in ("tell me the new total and don't save it", "without saving the file", "just to try it, and tell me what the total would be then", "and show me the total. I want to look at it before anything is saved",
+                        "and tell me the total. This is only a what-if, keep my file as it is", "but do not write anything to the disk yet", "read me the total and then put it back", "but never ever save that", "leave it unsaved",
+                        "I'll save it myself", "und speichere es nicht", "sin guardar", "see what happens if it is 1200"):
+                me = self.me(first + end, **{path: time.time() + 9})
+                own = lambda unsaved=False: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me, exactfile=None), goal=lambda: me.goal, made=set()), app, unsaved)
+                self.assertIsNone(own(), end)
+                self.assertEqual(own(True), path, end)
+                self.assertIsNone(files_kept.owed(me, time.time()), end)
+                self.assertEqual(files_kept.left_open(me), "I did not save Budget.xlsx: the change is only in the window.", end)
+            for end in ("then tell me what is left", "don't forget to save it", "don't close it without saving", "do not add a title and save it", "check the total before saving it", "then stop. Do not touch the header row", "try to keep the date format",
+                        "do not keep duplicates in the list", "then stop. Leave prices.xlsx as it is", "put the list back in order"):
+                me = self.me(first + end, **{path: time.time() + 9})
+                self.assertEqual(office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me, exactfile=None), goal=lambda: me.goal, made=set()), app), path, end)
+                self.assertIsNotNone(files_kept.owed(me, time.time()), end)
+                self.assertEqual(files_kept.left_open(me), "", end)
+
 
 if __name__ == "__main__":
     assert saves.boxes          # what asks after a saving comes from here as well
