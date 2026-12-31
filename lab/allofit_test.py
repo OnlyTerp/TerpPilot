@@ -77,6 +77,12 @@ class Whole(unittest.TestCase):
         self.told("orders.csv", CSV, "Highest first:\nrow 1201: 1200 | ", "1800.00", top="Amount")
         self.told("orders.csv", CSV, "Due, compared in all 1,200 that have one. Latest first", f"| {max(r[4] for r in ORDERS)}", top="Due")
 
+    def test_08_a_word_of_its_own_by_module(self):
+        """"INFO warned nobody" was counted as a warning of the mailer, and no step could tell the two apart."""
+        lines = ["[mailer] WARN retry"] * 465 + ["[mailer] INFO warned nobody"] * 159 + ["[search] WARN slow"] * 200 + ["[search] INFO ready"] * 900
+        self.told("server.log", "\n".join(lines), "824 lines have", "In the 665 lines with 'WARN' as a word of its own, written just like that: By what stands behind '[', 2 different: mailer: 465, search: 200.",
+                  "In all 824 lines, also inside of other words: By what stands behind '[', 2 different: mailer: 624, search: 200.", find="WARN", by="[")
+
     def test_08_a_number_with_its_unit(self):
         for line, what, number in (("took=342ms code 200", "took=", "342"), ("342ms 200 ok", "ms", "342"), ("done in 3.5 seconds", "seconds", "3.5"), ("size: 1,204 bytes", "size", "1,204"), ("load 71% now", "load", "71%"),
                                    ("items 12 ms", "ms", "12"), ("no number of ms", "ms", None), ("code E401", "code", None)):

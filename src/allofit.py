@@ -412,6 +412,10 @@ class Lines:
         full = [(n, x) for n, x in enumerate(self.lines, 1) if x.strip()]
         rows = [(n, x) for n, x in full if all(f.casefold() in x.casefold() for f in find) and not any(f in x.casefold() for f in without)]
         out = [f"Counted over all of {self.name}{self.more}: {len(self.lines):,} lines, {len(full):,} of them not empty."]
+        words = [re.compile(rf"(?<!\w){re.escape(f)}(?!\w)") for f in find if re.search(r"\w", f)]
+        strict = [(n, x) for n, x in rows if all(w.search(x) for w in words)]
+        # "INFO warned nobody" is no WARN: where the two differ, each number below comes for both, or nobody can tell them apart
+        sets = [("", rows)] if not strict or len(strict) == len(rows) else [(f"In the {len(strict):,} lines with {' and '.join(map(repr, find))} as a word of its own, written just like that: ", strict), (f"In all {len(rows):,} lines, also inside of other words: ", rows)]
         if find or without:
             out.append(f"{len(rows):,} lines have {' and '.join(map(repr, find)) or 'something'} in them{' and not ' + ' or '.join(map(repr, without)) if without else ''}, large and small letters alike.")
             for f in find:
@@ -422,15 +426,16 @@ class Lines:
                 extra = [f"{times:,} times in all"] * (times != len(rows)) + [f"as a word of its own in {own:,} lines"] * (own != len(rows) and bool(re.search(r"\w", f))) + [f"written exactly {f!r} in {exact:,} lines"] * (exact != len(rows))
                 if extra:
                     out.append(f"{f!r}: {', '.join(extra)}. Take the number that he means.")
-        for what in some(spec.get("sum")):
-            got = [(f"line {n}", v) for n, x in rows if (v := self.number(x, what) or self.value(x, what)) is not None]
-            out.append(sums(got, f"the number at {what!r}" if not str(what).isdigit() else f"word {what}") if got else f"No line has {what!r} in it.")
-        for what in some(spec.get("top")):
-            out.append(tops([(f"line {n}", self.number(x, what), x.strip()) for n, x in rows], f"The number at {what!r}" if not str(what).isdigit() else f"Word {what}"))
-        for what in some(spec.get("by")):
-            kinds = collections.Counter(v for _, x in rows if (v := self.value(x, what)) is not None)
-            gone = len(rows) - sum(kinds.values())
-            out.append(f"By {'word ' + str(what) if str(what).isdigit() else 'what stands behind ' + repr(what)}, {len(kinds):,} different: {few(kinds)}." + f" {gone:,} lines have none." * bool(gone))
+        for which, these in sets:
+            for what in some(spec.get("sum")):
+                got = [(f"line {n}", v) for n, x in these if (v := self.number(x, what) or self.value(x, what)) is not None]
+                out.append(which + (sums(got, f"the number at {what!r}" if not str(what).isdigit() else f"word {what}") if got else f"No line has {what!r} in it."))
+            for what in some(spec.get("top")):
+                out.append(which + tops([(f"line {n}", self.number(x, what), x.strip()) for n, x in these], f"The number at {what!r}" if not str(what).isdigit() else f"Word {what}"))
+            for what in some(spec.get("by")):
+                kinds = collections.Counter(v for _, x in these if (v := self.value(x, what)) is not None)
+                gone = len(these) - sum(kinds.values())
+                out.append(f"{which}By {'word ' + str(what) if str(what).isdigit() else 'what stands behind ' + repr(what)}, {len(kinds):,} different: {few(kinds)}." + f" {gone:,} lines have none." * bool(gone))
         if find or without or spec.get("list"):
             out.append(listed([(f"line {n}", x.strip()) for n, x in rows], ROOM - sum(map(len, out)), spec.get("from")))
         return "\n".join(filter(None, out))
