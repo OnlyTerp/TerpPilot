@@ -1185,6 +1185,7 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Δεν μπόρεσα να επαληθεύσω το αποτέλεσμα"
 "Check Audio output in Settings" = "Ελέγξτε την έξοδο ήχου στις ρυθμίσεις"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Το αποθηκευμένο μικρόφωνο δεν είναι διαθέσιμο. Ελέγξτε την είσοδο ήχου στις ρυθμίσεις."
 "Switch it on there, then press Talk" = "Ενεργοποίησέ το εκεί και μετά πάτα Μίλα"
 "That did not start. Try once more" = "Δεν ξεκίνησε. Δοκίμασε άλλη μια φορά"
 "Your plan's voice is used up. Choose another one" = "Η φωνή του πλάνου σου εξαντλήθηκε. Διάλεξε άλλη"

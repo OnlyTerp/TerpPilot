@@ -1268,6 +1268,7 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Nu am putut verifica rezultatul"
 "Check Audio output in Settings" = "Verifică ieșirea audio în setări"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Microfonul salvat nu este disponibil. Verifică intrarea audio în setări."
 "Switch it on there, then press Talk" = "Pornește-l acolo, apoi apasă Vorbește"
 "That did not start. Try once more" = "Nu a pornit. Încearcă încă o dată"
 "Your plan's voice is used up. Choose another one" = "Vocea din planul tău s-a consumat. Alege alta"

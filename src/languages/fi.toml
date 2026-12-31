@@ -1160,6 +1160,7 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "En voinut vahvistaa tulosta"
 "Check Audio output in Settings" = "Tarkista äänilähtö asetuksista"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Tallennettu mikrofoni ei ole käytettävissä. Tarkista äänitulo asetuksista."
 "Switch it on there, then press Talk" = "Ota se käyttöön siellä ja paina sitten Puhu"
 "That did not start. Try once more" = "Se ei käynnistynyt. Yritä vielä kerran"
 "Your plan's voice is used up. Choose another one" = "Tilauksesi ääni on käytetty. Valitse toinen"

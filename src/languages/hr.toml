@@ -1215,6 +1215,7 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Nisam mogao provjeriti rezultat"
 "Check Audio output in Settings" = "Provjerite izlaz zvuka u postavkama"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Spremljeni mikrofon nije dostupan. Provjerite ulaz zvuka u postavkama."
 "Switch it on there, then press Talk" = "Uključi ga tamo, pa pritisni Razgovor"
 "That did not start. Try once more" = "To se nije pokrenulo. Pokušaj još jednom"
 "Your plan's voice is used up. Choose another one" = "Glas tvog plana je potrošen. Odaberi drugi"

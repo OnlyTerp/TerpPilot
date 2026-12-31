@@ -1220,6 +1220,7 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "ยืนยันผลลัพธ์ไม่ได้"
 "Check Audio output in Settings" = "ตรวจสอบเอาต์พุตเสียงในการตั้งค่า"
+"Saved microphone is unavailable. Check Audio input in Settings." = "ไมค์ที่บันทึกไว้ใช้ไม่ได้ ตรวจสอบอินพุตเสียงในการตั้งค่า"
 "Switch it on there, then press Talk" = "เปิดใช้ตรงนั้น แล้วกดคุย"
 "That did not start. Try once more" = "เริ่มไม่ได้ ลองอีกครั้ง"
 "Your plan's voice is used up. Choose another one" = "เสียงในแพ็กเกจของคุณหมดแล้ว เลือกเสียงอื่น"

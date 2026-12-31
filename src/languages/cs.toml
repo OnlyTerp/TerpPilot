@@ -1176,6 +1176,7 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Výsledek se nepodařilo ověřit"
 "Check Audio output in Settings" = "Zkontrolujte výstup zvuku v nastavení"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Uložený mikrofon není dostupný. Zkontrolujte vstup zvuku v nastavení."
 "Switch it on there, then press Talk" = "Zapni to tam a pak stiskni Mluvit"
 "That did not start. Try once more" = "To se nespustilo. Zkus to ještě jednou"
 "Your plan's voice is used up. Choose another one" = "Hlas tvého tarifu je vyčerpaný. Vyber jiný"

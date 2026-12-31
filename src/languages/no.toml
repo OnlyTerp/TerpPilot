@@ -1141,6 +1141,7 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jeg kunne ikke bekrefte resultatet"
 "Check Audio output in Settings" = "Sjekk lydutgangen i innstillingene"
+"Saved microphone is unavailable. Check Audio input in Settings." = "Den lagrede mikrofonen er ikke tilgjengelig. Sjekk lydinngangen i innstillingene."
 "Switch it on there, then press Talk" = "Slå det på der, og trykk så på Snakk"
 "That did not start. Try once more" = "Det startet ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Stemmen i abonnementet er brukt opp. Velg en annen"

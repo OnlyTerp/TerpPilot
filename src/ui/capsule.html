@@ -264,8 +264,8 @@ function sized(){const z=Math.max(1,Math.min((A.size||100)/100,(screen.availHeig
 function beside(m){const rests=m.shut!==A.shut,other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested();if(holding){if(A.answer!=='usual')manual=true;aim(keys)}}sized();if(rests)paint()}      // a dialog reads itself out only when the keyboard is in it
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(rough&&rough.s)rough.s.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* Something is wrong with the microphone. That stays until it is put right or he does something else, but not over a film. The button beside it opens the page of Windows where he can change it, and once Windows lets the bar hear, it says so by itself. */
-const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held']];
-const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||own||yours||fix||cure?'':p};
+const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held'],[/^Saved microphone is unavailable/,'input']];
+const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||p==='input'||own||yours||fix||cure?'':p};
 let barred=false,checking=0;async function checkMic(){const s=await host.mic().catch(none),no=s==='denied'||s==='restricted',p=ill();
  if(no&&p){barred=true;if(p!=='microphone')live()?fail(BARRED):say(BARRED)}else if(p==='microphone'&&barred){barred=false;say('The microphone is allowed now',keyName?'Press '+keyName+' and talk':'Click Talk and talk','it');arm()}}
 /* How the last thing ended. A check is only for "done"; a word this list does not know is not sure. An answer and a question say it themselves, and "ran" are steps of another program: they ran, nobody looked what came of it.
@@ -842,7 +842,9 @@ async function call(still=false){if(pc||opening||own||!ready)return;const attemp
 /* This PC's own addresses for the voice. Windows names them all at once, but on some PCs Chrome never says that these were all: then a fifth of a second without a new one is enough, not a second and a half. */
 const gathered=p=>new Promise(r=>{let t;const more=()=>{clearTimeout(t);t=setTimeout(r,200)};if(p.iceGatheringState==='complete')return r();p.onicecandidate=e=>e.candidate?more():r();p.onicegatheringstatechange=()=>p.iceGatheringState==='complete'&&r();if(/^a=candidate/m.test(p.localDescription.sdp))more();setTimeout(r,1500)});
 const unheard=()=>afar||'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type');
-const deafWhy=e=>e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='NotFoundError'?(deaf=true,unheard()):e.name==='NotReadableError'||e.name==='AbortError'?'Another program holds the microphone. Close it, then try again.':e.name==='Error'&&e.message?e.message:odd(e);
+/* The one he picked in Settings is not there. Another one could stand in another room, so nothing takes its place by itself. */
+const LOST='Saved microphone is unavailable. Check Audio input in Settings.';
+const deafWhy=e=>e.name==='OverconstrainedError'||e.message===LOST?withAid(LOST,'settings'):e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='NotFoundError'?(deaf=true,unheard()):e.name==='NotReadableError'||e.name==='AbortError'?'Another program holds the microphone. Close it, then try again.':e.name==='Error'&&e.message?e.message:odd(e);
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
@@ -875,7 +877,7 @@ function take(on,m){
   if(!current()||mic){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   mic=s;ear=meter(mic);near=tap(mic)}catch(e){failed(e,s);return}
   known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
-function shut(){smoothly();ear?.close();if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
+function shut(){smoothly();ear?.close();if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null;absent=false}
 function fail(why){if(quiet)return hang('',true);lost();why=typeof why==='string'?why:deafWhy(why);hang(afar&&why===afar?afar:cut(why,140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
@@ -884,27 +886,47 @@ function pass(s){if(!busy&&!holding)say(s,'','quiet')}
 let soon=0;function soonOff(){clearInterval(soon);soon=0}
 function early(){if(mood==='broken')return need();const [line]=text,on=!soon;soonOff();say(line,on?'I start as soon as I am ready':'','quiet');if(!on)return;const end=now()+30000;
  soon=setInterval(()=>{const go=ready&&!pc&&now()<end;if(!ready&&mood!=='broken'&&now()<end)return;soonOff();if(go)call();else if(mood==='warming')say(line,'','quiet')},100)}
-/* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
-const mike=async raw=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
+/* The microphone he picked in Settings, or the one Windows uses. When that second one is unplugged, or he plugs in another one, the call goes on with the one that is there now.
+   One that he picked is waited for. Only its opaque id is kept, and it never leaves this PC. */
+const inputId=()=>localStorage.terpInput||'';
+const mike=async(raw,id=inputId())=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();
+ if(id&&!test){
+  const devices=await navigator.mediaDevices.enumerateDevices();shut();
+  if(!devices.some(d=>d.kind==='audioinput'&&d.deviceId===id))throw Error(LOST)
+ }
+ const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{...id&&{deviceId:{exact:id}},echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();
+ // He picked another one while this one was opening.
+ if(!raw&&id!==inputId()){s.getTracks().forEach(t=>t.stop());return mike()}
+ s.input=id;return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
 function silence(m){const was=resting();quiet=m.on;if(quiet){armEpoch++;sounded=false;if(ready)fix='';replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
-const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
-let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
+const chosen=async()=>{const id=inputId()||'default',d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId===id);return d?d.label+d.groupId:''};
+let using='',plugs,tried=0,absent=false,shy=false;    // absent: a call goes on without the microphone he picked. shy: he was muted when the call dropped, so the microphone does not open by itself
 const known=async()=>{const m=mic;if(!m)return;hear();m.getAudioTracks()[0].onended=changed;const name=await chosen();if(m===mic)using=name};
 /* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
-function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||quiet)return;
+const picked=s=>(s.input||'')===inputId();        // is this stream the one that Settings names now?
+async function same(s){if(s.getAudioTracks()[0].readyState==='ended'||!picked(s))return false;const name=await chosen();return name===using&&(!!name||!inputId())}
+/* What was missing is there again, or he picked another one: the bar need not say it any more */
+async function inputBack(){if(ill()==='input'&&!pc&&(!inputId()||await chosen())&&ill()==='input'&&!pc)rest()}
+function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic){if(ill()==='input')await inputBack().catch(none);return arm()}if(quiet)return;
+ if(opening){if(!picked(mic))changed();return}       // picked while the call is still connecting
  const before=mic,me=pc,held=own,idle=waiting,stale=()=>mic!==before||me!==pc||opening||quiet||held!==own||idle!==waiting;
  let s,next;
- try{if(before.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using||stale())return;
+ try{if(await same(before)||stale())return;
   s=await mike();if(stale()){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   s.getAudioTracks()[0].enabled=!muted&&!A.shut;
   // Keep the working input until its replacement can actually forward samples.
   next=tap(s);const level=waiting?null:meter(s),old=near;
-  smoothly();ear?.close();mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();roughly();
-  voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass('Using the other microphone')}
- catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
-  if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
+  smoothly();ear?.close();mic=s;absent=false;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();roughly();
+  voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass(!s.input||s.input!==before.input?'Using the other microphone':muted?'':'Listening')}
+ catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const missing=e.message===LOST;
+  // The one he no longer wants must not go on listening in place of the one he picked.
+  if(missing||!picked(before)){smoothly();before.getTracks().forEach(t=>t.stop())}
+  absent=missing;
+  const over=mic.getAudioTracks()[0].readyState==='ended',gone=missing||e.name==='NotFoundError',again=!gone&&tried++<4;
+  if(over&&!waiting)pass(missing?deafWhy(e):gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again){unwait(true);if(missing&&resting())happened(deafWhy(e),'quiet')}if(again)changed()}},e?.type==='storage'?0:700*2**tried)}
+addEventListener('storage',e=>{if(e.key==='terpInput'||e.key===null)changed(e)});
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
 async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was){knew=false;kind==='tip'?rest():paint()}}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
@@ -933,11 +955,11 @@ function hold(heard){if(held||!play)return;held=true;if(heard)heldAt=now();const
 function goOn(){if(held){held=false;if(play&&play.done)sing()}}
 function hushed(){round++;line=Promise.resolve();fade();if(held)fooled=0;play=null;held=false}
 /* What he says while this voice talks goes with it when the browser takes it out of the microphone, until it is quiet. So for as long as it talks, and 4.5 s after, the program also gets the microphone
-   as it is, and beside it what is played here: beside.py finds him in that. The same microphone and no second question. It opens and closes with the call, and between them nothing is sent. */
+   as it is, and beside it what is played here: beside.py finds him in that. The same microphone, also when he picked it himself, and no second question. It opens and closes with the call, and between them nothing is sent. */
 let rough=null,heldAt=0,ratio=0;
 function smoothly(){const r=rough;rough=null;if(r&&r.s){r.s.getTracks().forEach(t=>t.stop());if(r.c)r.c.close().catch(none)}}
 function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)return;const mine=rough={},of=mic;
- mike(true).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
+ mike(true,of.input).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
   mine.s=s;const c=mine.c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),last=[];let till=0;hear();
   c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);
   return capture(c,m,2,b=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
@@ -1081,6 +1103,7 @@ function pretend(){ctx??=new AudioContext();const d=ctx.createMediaStreamDestina
 function hearing(){let loud=false,q=0;const mine=mouth,t=setInterval(()=>{if(mouth!==mine||!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
 /* tells the program when you are talking and when you are not. Another microphone in the middle of a call needs one of its own, and what was loud on the old one is over */
 function listen(){let on=false,q=0,dead=0,off=0,told_=false,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine){if(on&&ear)send({t:'ear',on:false});return clearInterval(t)}const v=ear.level();if(v&&/^Your microphone is silent/.test(text[0]))rest();
+  if(absent&&!text[0])pass(LOST);        // something else stood there meanwhile
   /* not one bit of sound since the call began, or Windows says that the microphone is off, also later on: a switch on the headset. A quiet room is never that quiet.
      Said once in a call, because he would only see that nothing happens; and when something else stands there, after it */
   if(!told_&&!muted&&!A.shut){const m=mic&&mic.getAudioTracks()[0];off=m&&m.muted?off+1:0;if(v)dead=-1;else if(dead>=0)dead++;

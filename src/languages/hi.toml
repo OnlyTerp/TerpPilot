@@ -1221,6 +1221,7 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "मैं नतीजे की पुष्टि नहीं कर सका"
 "Check Audio output in Settings" = "सेटिंग्स में ऑडियो आउटपुट जाँचें"
+"Saved microphone is unavailable. Check Audio input in Settings." = "सहेजा गया माइक उपलब्ध नहीं है। सेटिंग्स में ऑडियो इनपुट जाँचें।"
 "Switch it on there, then press Talk" = "उसे वहाँ चालू करें, फिर बात करें दबाएं"
 "That did not start. Try once more" = "वह शुरू नहीं हुआ। एक बार फिर कोशिश करें"
 "Your plan's voice is used up. Choose another one" = "आपके प्लान की आवाज़ खत्म हो गई। दूसरी चुनें"
