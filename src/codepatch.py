@@ -114,7 +114,19 @@ def plan(host, request, file, text, guard, *, part=None, near='', **cursor):
     finally:
         host.forget(owner, finished=True)
     guard()
-    return proposal(text, answer['final'], request)
+    return renamed(proposal(text, answer['final'], request), request, text)
+
+
+def renamed(edit, request, text):
+    """He gave both names, so the edit is held to them: nothing else is renamed, and none of its places is forgotten."""
+    hit = re.match(r'(?i)\W*(?:please )?(?:in (?:this|the) (?:function|method|file) )?(?:(?:in the )?(?:function |method )?\w+ )?rename (?:the )?(?:variable |parameter |argument |name )?`?(\w+)`?(?: in (?:this|the) (?:function|method|file))? to `?(\w+)`?(?=\W|$)', request)
+    if not isinstance(edit, tuple) or not hit or not (name := re.compile(rf'(?<!\w){hit[1]}(?!\w)')).search(text):
+        return edit
+    old, new, say = edit
+    want = name.sub(hit[2], old)
+    if want == old or name.sub(hit[2], new) != want:
+        return BOUNDS
+    return old, want, say
 
 
 def around(text, line):

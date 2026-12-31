@@ -135,16 +135,16 @@ class Typed(unittest.TestCase):
             e.put(self.NEW)
             most, lost = e.moment, 0
             for start in range(1, most + 1):
-                for gap in (0, 1, 2):
+                for gap in (0, 1, 2, None):     # the last one: he pastes a line of his own
                     e = Editor(SCRIPT, at, loses=loses)
-                    e.due = [(start + n * gap, x) for n, x in enumerate('ZQX')]
+                    e.due = [(start + n * gap, x) for n, x in enumerate('ZQX')] if gap is not None else [(start, 'ZQX = 1234567')]
                     try:
                         r = e.put(self.NEW)
                         said, ok = r['text'], r['ok']
                     except (small.Which, pilot.UserInput) as x:
                         said, ok = str(x), None
                     text, lost_now = e.text, 0
-                    for x in 'ZQX'[:3 - len(e.due)]:
+                    for x in 'ZQX'[:3 - len(e.due)] if gap is not None else ['ZQX = 1234567'][len(e.due):]:
                         lost, lost_now = lost + (x not in text), lost_now + (x not in text)
                         if x not in text:
                             self.assertRegex(said, 'type that again|type again what is missing', (start, gap, e.keys))

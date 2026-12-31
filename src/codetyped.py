@@ -72,6 +72,7 @@ def put(me, window, text):
     text, hwnd = text.replace("\r\n", "\n").replace("\r", "\n"), window.at["window_id"]
     ms, watch = 0, getattr(me, "activity", None)
     inputs = lambda: watch.mark(hwnd)[0] if watch else 0
+    stood = ""                                  # what the last look saw in front of the cursor
     began, in_, loose = inputs(), False, False          # in_: our text was pasted. loose: the text in front of the cursor is or was marked, and it is not known yet whether his next letter took its place
 
     @contextlib.contextmanager
@@ -122,11 +123,11 @@ def put(me, window, text):
             return got, inputs() == seen
 
         def before():
-            nonlocal loose
+            nonlocal loose, stood
             got, clean = look()
             if not clean:
                 me.person_working(window)       # it waits until he is done, and raises
-            loose = False
+            loose, stood = False, got or ""
             return got
 
         def mend():
@@ -146,11 +147,12 @@ def put(me, window, text):
                     if not clean or not still:
                         continue
                     has, rest = has or "", rest or ""
+                    ours = same(has, text, window.app) or text in has + rest
                     # Taking back marks again what his letter replaced: all that was in front of the cursor. With nothing marked, copying takes the line, and that proves nothing.
-                    if not undone and len(has) > 3 * typed or undone and marked == has and "\n" in has.strip("\n"):
+                    if not undone and len(has) > 3 * typed and (ours if in_ else has.split("\n")[0] == stood.split("\n")[0]) or undone and marked == has and "\n" in has.strip("\n"):
                         loose = False
-                        return "other" if not in_ or not (same(has, text, window.app) or text in has + rest) else "again" if undone else "in"
-                    if undone > typed:
+                        return "other" if not in_ or not ours else "again" if undone else "in"
+                    if undone >= typed:         # a step back for each of his keys at most
                         break
                     key("ctrl+z", True)
                     undone += 1

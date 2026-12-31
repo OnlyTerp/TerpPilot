@@ -81,6 +81,13 @@ class Answers(unittest.TestCase):
         page = "def a():\n    n = 1\n\x0c\ndef b():\n    n = '\u2028'\n    return n\n"
         self.assertEqual(applied(answer("n", "k", page, every=True, within=["def b():", "    return n"]), page), "def a():\n    n = 1\n\x0c\ndef b():\n    k = '\u2028'\n    return k\n")
 
+    def test_both_names_are_his(self):
+        said = "Rename amount to summe in total"
+        self.assertEqual(codepatch.renamed(("def total(", "def summe(", "Renamed it."), said, TEXT), codepatch.BOUNDS)
+        self.assertEqual(codepatch.renamed(("amount = 0\n    return amount", "summe = 0\n    return amount", "Renamed it."), said, TEXT)[1], "summe = 0\n    return summe")
+        for said, edit in (("Rename the function total to whole", ("def total(", "def whole(", "x")), ("Rename this function to whole", ("def total(", "def whole(", "x")), ("Change the fee to 8", ("FEE = 6", "FEE = 8", "x")), ("Rename amount to summe", "Which one?"), ("Rename amount to summe", None)):
+            self.assertEqual(codepatch.renamed(edit, said, TEXT), edit, said)
+
     def test_the_lines_of_a_question_are_counted_here(self):
         ask = lambda *lines: codepatch.proposal(TEXT, json.dumps(dict(lines=lines)))
         self.assertEqual(ask("def total(items):", "def subtotal(items):"), "Do you mean line 6 or line 11?")
