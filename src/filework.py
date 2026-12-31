@@ -236,13 +236,18 @@ After list, read and run write look: the answer comes next turn. change and writ
         text = "\n".join(x for x in rows if not x.startswith("@@"))
         return text if len(text) <= most else f"{text[:most]}\n... and {len(text) - most} more letters that you do not see here"
 
-    def put(self, path, base, old, new, had, whole=False):
-        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
+    @staticmethod
+    def not_in_godot(path):
+        """A scene that is open in Godot is changed there. Asked before the card, and again right before the disk is touched: he can open it while the card waits."""
         if path.suffix.casefold() == ".tscn":
             import engine
             if engine.open_there(path):
                 raise Trouble(f'{path.name} is open in Godot, and that is what counts. Change it there: {{"do":"engine","act":"add"}}, set or remove, then save. A model from Blender comes in with add too')
+
+    def put(self, path, base, old, new, had, whole=False):
+        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
+        self.not_in_godot(path)
         pilot = self.host.terppilot
         columns(path.name, old, new)
         try:
@@ -262,6 +267,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raw = was                           # "no, leave the label out": what was put in is taken out again, and the file is as it was, down to the last blank line
 
         def same():
+            self.not_in_godot(path)
             pilot.check()
             door.before_effect(pilot)
             if path.read_bytes() != had:
@@ -270,6 +276,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         if had is None:
             door.before_effect(pilot)
             self.parents(path, base)
+            self.not_in_godot(path)
+            pilot.check()
             door.before_effect(pilot)
             with open(path, "xb") as f:
                 f.write(raw)
