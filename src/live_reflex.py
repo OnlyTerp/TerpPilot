@@ -2451,7 +2451,7 @@ class LiveAgent:
                 return False, ""
             try:
                 _dry_ns: dict[str, Any] = {
-                    "__builtins__": _make_safe_builtins(),
+                    "__builtins__": _make_safe_builtins(lambda *a, **kw: None),
                     "np": np, "math": math, "re": re, "time": time,
                     "collections": collections, "heapq": heapq,
                     "itertools": itertools, "functools": functools,
