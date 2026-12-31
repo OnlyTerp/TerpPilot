@@ -207,6 +207,26 @@ def lookup(tmp):
         files.close()
 
 
+def calendars(tmp):
+    """"The calendar files" are files, and what is in them can be found."""
+    import system
+    docs = tmp / "Documents"
+    (docs / "Calendars").mkdir(parents=True)
+    for who, what in (("mia", "Sprint training"), ("tom", "Goalkeeper training")):
+        (docs / f"Calendars/coach_{who}.ics").write_text(f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:{what}\nEND:VEVENT\nEND:VCALENDAR\n")
+    (docs / "Calendars/readme.txt").write_text("one for each coach")
+    (docs / "tom.vcf").write_text("BEGIN:VCARD\nFN:Tom Lind\nEND:VCARD\n")
+    with put(system.tidy, index=lambda *a, **k: []):
+        files = system.Files(dict(documents=[docs]), wait=0, used="nowhere")
+        files.used.all = dict
+        names = lambda *a, **k: sorted(os.path.basename(p) for p, *_ in files.find(*a, **k)[0])
+        for kind in ("calendar", "calendar file", "calendar files", "ics"):
+            check(f"files of the kind {kind}", names("", kind) == ["coach_mia.ics", "coach_tom.ics"], names("", kind))
+        check("an entry in a calendar file", names("goalkeeper") == ["coach_tom.ics"], names("goalkeeper"))
+        check("a card with an address", names("Tom Lind") == ["tom.vcf"], names("Tom Lind"))
+        files.close()
+
+
 def zips(tmp):
     import tidy
     path = tmp / "deep.zip"
@@ -226,7 +246,7 @@ def zips(tmp):
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     tmp = Path(os.path.realpath(tmp))
-    for n, test in enumerate((linked, moved, carried, alphabets, zips, lookup)):         # linked comes first: workers.py looks where the user folder is when it is loaded
+    for n, test in enumerate((linked, moved, carried, alphabets, zips, lookup, calendars)):         # linked comes first: workers.py looks where the user folder is when it is loaded
         (at := tmp / str(n)).mkdir()
         try:
             test(at)

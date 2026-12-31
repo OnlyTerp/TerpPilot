@@ -16,6 +16,7 @@ class Desk(unittest.TestCase):
         self.assertEqual(deskwork.keep(warning, buttons, '.xlsx'), 2)
         self.assertEqual(deskwork.keep('This workbook may lose some features in the current format.', ['Keep Current Format', 'Save As'], '.xls'), 0)
         self.assertIsNone(deskwork.keep(warning, buttons, '.docx'))
+        self.assertEqual(deskwork.keep(warning.replace('Excel 2007 (*.xlsx)', 'Text CSV (*.csv)'), ['Use Text CSV Format!', 'Use ODF Format!'], '.csv'), 0)
         self.assertIsNone(deskwork.keep(warning, buttons + buttons, '.xlsx'))
         for text in ['Overwrite this file?', 'Save changes?', 'This format is not safe. Enable macros?', 'Replace this file in the current format?']:
             self.assertIsNone(deskwork.keep(text, ['Keep Current Format', 'Save As'], '.docx'))
