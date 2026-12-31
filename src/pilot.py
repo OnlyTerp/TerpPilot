@@ -6283,7 +6283,7 @@ class TerpPilot:
                             and not (local_only == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
-                            and not (step.get("do") == "sys" and step.get("act") == "find")):
+                            and not (step.get("do") == "sys" and step.get("act") in ("find", "recent"))):
                         self.drop()
                         if local_only == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
@@ -6885,6 +6885,8 @@ class TerpPilot:
                                 return final
                             return finish("unverified", str(e))
                         self.stuck = None
+                        if recovery and step["do"] == "sys" and step.get("act") in ("find", "recent"):
+                            recovery.listed()
                         if way := skills if step["do"] == "skill" and not step.get("act") else getattr(self.host and self.host.owner(step["do"]), "recipe", None):         # that only opened a text to go by, so nothing is done yet
                             self.steps.pop()
                             self.served -= 1
@@ -7235,6 +7237,11 @@ class TerpPilot:
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
+            if kind in ("done", "answer") and not trouble and not (game or mode) and (gap := self.undated(goal, ending.get("say"))):
+                if "dates" in nudged or calls >= turns:
+                    return finish("unproven", "I didn't get to sort those files by date, so I can't say which is the newest.")
+                nudged.add("dates")
+                trouble, kind, fault = gap, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
@@ -7799,6 +7806,10 @@ class TerpPilot:
     def owing(self, goal):
         """What he ordered in his calendar or his mail and nothing shows yet. A game, a chat of a program and work that others gave have none."""
         return "" if self.guest or not self.host or not self.steps else door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text)
+
+    def undated(self, goal, say):
+        """Why it cannot know which files are the newest, although it says so."""
+        return "" if self.guest or not self.host else door.ask(self.host, "system", "undated", goal, str(say or ""), list(self.steps), wait=8, other="", broke="", right=door.text)
 
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""
