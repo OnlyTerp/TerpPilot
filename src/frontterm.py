@@ -164,6 +164,73 @@ def git(folder, args):
         return result or {'diff':'No differences.', 'branch':'No branches yet.'}.get(verb, 'Git returned no lines.')
 
 
+def look(folder, args):
+    """The rows of a git command that termread.py knows to only look. The same Git as above: no pager, hook, helper or network."""
+    if args == ['--version']:
+        return inspect(folder, ('version', 'git')).splitlines()
+    repo = next((p for p in (folder, *folder.parents) if (p / '.git').exists()), None)
+    if not repo:
+        raise RuntimeError('There is no Git repository here.')
+    look = lent('repo', 'look')
+    with tempfile.TemporaryDirectory() as scratch:
+        g = look.Git(scratch)
+        exe = look.find()
+        if not exe or Path(exe).resolve().is_relative_to(repo):
+            raise RuntimeError('I could not find Git outside the project.')
+        g.ready()
+        look.guard(str(repo), g.halt)
+        off, _ = g.settings(str(repo))
+        if args[0] == 'config':
+            off = {}
+        if '--' in args:                        # Git is asked from the top of the project, and he may stand below it
+            at = args.index('--') + 1
+            args = [*args[:at], *((folder / x).relative_to(repo).as_posix() for x in args[at:])]
+        text, _ = g.ask(str(repo), args, off)
+    return text.splitlines() or [{'diff': 'No differences.', 'stash': 'Nothing is stashed.', 'status': 'Nothing is changed.', 'tag': 'There are no tags.',
+                                  'remote': 'There is no remote.', 'grep': 'No line has that in it.'}.get(args[0], 'Git returned no lines.')]
+
+
+ONLY_TYPED = re.compile(r"(?i)\b(?:don'?t|do not|without) (?:run|press|enter|execut|send|hit)|\b(?:just|only) (?:type|write|put)\b|^(?:please )?(?:type|write|put)\b(?!.*\b(?:enter|return|run|execute|send|go|show|see|tell|read)\b)")
+
+
+def twins(window):
+    """Two terminals can show exactly the same, as with two new ones in one folder, and then nobody can tell which console this window has. For a look that does not matter
+    when each of them is one shell that waits in the folder of that prompt. Gives one of them, or nothing. Never for anything that is typed."""
+    hwnd = window.at['window_id']
+    if native.kind(hwnd) != 'CASCADIA_HOSTING_WINDOW_CLASS':
+        return ()
+    found = terminal.tab(hwnd)['found']
+    if len(found) < 2 or any(x['mode'] & 6 == 2 or len(x['pids']) != 1 for x in found):
+        return ()
+    procs = sorted((psutil.Process(x['pids'][0]) for x in found), key=lambda p: p.pid)
+    names = {terminal.plain(p.name()) for p in procs}
+    if len(names) != 1 or not names <= SHELLS or any(not (level := handover.level(p.pid)) or level >= 12288 for p in procs):
+        return ()
+    return (procs[0].pid, procs[0].create_time(), names.pop()),
+
+
+def reads(pilot, window, line, start):
+    """What a line that a brain wants to type would show, when all of it only looks: [(command, text)], or nothing, and then the terminal's own question stands.
+    It is worked out beside the terminal, for the folder its empty prompt stands in, so nothing is typed, run or left behind there."""
+    import termread
+    hwnd = window.at['window_id']
+    if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd) or window.app.casefold() in EDITORS and not editor(window.read()):
+        return None
+    try:
+        bound = session(window) or twins(window)
+        folder = directory(window, bound) if bound else None
+        got = termread.plan(line, folder) if folder else None
+        if not got:
+            return None
+        said = termread.say(got)
+        pilot.check()
+        if native.u.GetForegroundWindow() != hwnd or (session(window) or twins(window)) != bound or directory(window, bound) != folder:
+            return None
+        return None if any(private(text) for _, text in said) else said
+    except (OSError, ValueError, psutil.Error, RuntimeError):
+        return None                             # it could not be worked out, so he is asked and the terminal does it
+
+
 def program(name, folder):
     argv = lent('build', 'project').program(name, str(folder))
     if (not argv[0].lower().endswith('.exe') or any(Path(x).resolve().is_relative_to(folder) for x in argv)
@@ -307,11 +374,16 @@ def run_task(pilot, key, folder, action, check):
     return 'done', f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
 
 
+def runs_here(who, bound):
+    """Is it surely this agent that runs in the terminal in front?"""
+    return any(name == who or name in ('node', 'python') and any(re.search(rf'(?i)(?:^|[\\/])(?:{who}|{who}-code|{who}-cli)(?:[\\/.]|$)', x)
+               for x in psutil.Process(pid).cmdline()[1:3]) for pid, _, name in bound)
+
+
 def agent(pilot, window, bound, args, check):
     pair = lent('pair', 'addon')
     who, message = args
-    if not any(name == who or name in ('node', 'python') and any(re.search(rf'(?i)(?:^|[\\/])(?:{who}|{who}-code|{who}-cli)(?:[\\/.]|$)', x)
-               for x in psutil.Process(pid).cmdline()[1:3]) for pid, _, name in bound):
+    if not runs_here(who, bound):
         raise RuntimeError('I cannot verify that agent in the foreground terminal.')
     # Reuse the agent-specific cursor, draft, permission, echo and send checks. The two
     # hand actions have separate guards and no continuation can reuse either one.
@@ -484,6 +556,8 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
         action = resolve(line, folder)
         if not action:
             return None
+        if action.kind == 'agent' and not runs_here(action.args[0], bound):
+            return None                         # started through something else, or not the one he named: nothing was typed, so the planner goes on and the card asks
         if action.kind in ('agent', 'cd'):
             if not terminal.WINDOW.match(native.kind(hwnd)) and window.app.casefold() not in EDITORS:
                 return None                     # no trustworthy cursor: keep the terminal card
