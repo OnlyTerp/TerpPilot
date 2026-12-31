@@ -1983,8 +1983,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         key = next((p for p in me.fetched if os.path.normcase(p) == os.path.normcase(at)), None)
         if key and (key in self.made or onejob.several(self.goal())):
             import files_kept
-            stem = os.path.splitext(os.path.basename(key))[0].casefold()
-            return None if any(files_kept.ALONE.search(x) and stem in x.casefold() for x in re.split(r"(?<=[.!?;])\s+", self.goal())) else key          # "leave invoices.xlsx as it is"
+            name = os.path.basename(key).casefold()         # "leave invoices.xlsx as it is". Only the whole name: "do not touch the 21 June row in the calendar" speaks of a row
+            return None if any(files_kept.ALONE.search(x) and name in x.casefold() for x in re.split(r"(?<=[.!?;])\s+", self.goal())) else key
         doc = getattr(app, "book", None) or app.doc
         if writer and writer.still_mine(at) and not (doc.isModified() if hasattr(app, "ctl") else not doc.Saved):          # a file that this program made for him, with nothing of his in it
             me.fetched.setdefault(at, None)

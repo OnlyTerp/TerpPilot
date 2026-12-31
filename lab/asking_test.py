@@ -464,6 +464,8 @@ class Fetched(unittest.TestCase):
         self.assertIsNone(own(self.me("Put 5 into B2", **{path: None})), "one change he sees in front of him")
         self.assertIsNone(own(self.me(barred="don't save", **{path: None})))
         self.assertIsNone(own(self.me("Add the actions to a new list and put the dates into calendar.xlsx. Leave tasks.xlsx exactly as it is.", **{path: None})))
+        row = "Each action goes as a new row in tasks.xlsx, and put the dates into calendar.xlsx. The first of the tasks stays exactly as it is, do not touch that row. Keep the date format."
+        self.assertEqual(own(self.me(row, **{path: None})), path, "a row that stays is not the file")
         made = types.SimpleNamespace(mine={path: 1}, still_mine=lambda at: at == path)
         self.assertEqual(own(self.me("Actually, leave out the last one"), made), path, "it made that file for him")
         app.doc.Saved = False
