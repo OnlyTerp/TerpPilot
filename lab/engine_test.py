@@ -330,6 +330,17 @@ for god.key_location in (False, True):
         back()
 for order, action, key, label in (
     ("Map jump to the Control key found on my left.", "jump", "Ctrl", "Left Ctrl"),
+    ("Put jump on Shift, the one on the right.", "jump", "Shift", "Right Shift"),
+    ("Bind jump to the Alt key over on the left.", "jump", "Alt", "Left Alt"),
+    ("Put jump on the right-hand Shift key right now.", "jump", "Shift", "Right Shift"),
+    ("Put jump on Shift right now.", "jump", "Shift", "Shift"),
+    ("Put jump on Shift right away.", "jump", "Shift", "Shift"),
+    ("Put jump on Shift, all right?", "jump", "Shift", "Shift"),
+    ("Alt for jump, that's right.", "jump", "Alt", "Alt"),
+    ("Put jump on Shift, that's the right key for it.", "jump", "Shift", "Shift"),
+    ("Bind jump to Control for going left.", "jump", "Ctrl", "Ctrl"),
+    ("Bind jump to the left or right Shift key.", "jump", "Shift", None),
+    ("Not the left Shift, put jump on the right one.", "jump", "Shift", None),
     ("Give move left the RShift key.", "move_left", "Shift", "Right Shift"),
     ("Bind move left to Alt.", "move_left", "Alt", "Alt"),
     ("Bind jump to both left and right Shift.", "jump", "Shift", None),
@@ -339,6 +350,15 @@ for order, action, key, label in (
     answer = tried(E.serve, step=dict(do="engine", act="key", name=action, keys=[dict(key=key)]), window=front)
     want = {**before, action: [*before[action], label + " - Physical"]} if label else before
     check("distinguish action and key sides: " + order, god.actions == want and isinstance(answer, pc.Trouble) == (label is None), answer)
+    if god.actions != before:
+        back()
+for arrow in ("Left", "Right"):
+    host.order = f"Put jump on Ctrl and {arrow} arrow."
+    with patch.object(god, "on_action", wraps=god.on_action) as write:
+        _, answer = ask(host.order)
+    check("direction belongs to the arrow: " + host.order,
+          write.call_count == 1 and write.call_args.args[0]["events"] == [dict(key=arrow, ctrl=True)]
+          and god.actions["jump"] == [*before["jump"], arrow + " - Physical"], answer)
     if god.actions != before:
         back()
 god.actions["jump"] = ["Left Shift - Physical", "Right Shift - Physical"]

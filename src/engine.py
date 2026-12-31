@@ -129,24 +129,28 @@ def held(events):
     return [re.sub(r"\s*(?:-|\()?\s*Physical\)?|\s*\(All Devices\)|\s*- All Devices", "", x).strip() or x for x in events]
 
 
-def modifier_side(order, action):
-    """A side may follow the key. Exclude the action itself, e.g. move_left."""
+def modifier_side(order, action=None):
+    """Only a side attached to the modifier, not an action name, direction or time."""
     if not order or not re.search(r"(?i)shift|ctrl|control|alt", order):
         return None
     spoken = f" {flat(order)} "
-    target = f" {flat(action)} "
-    rest = spoken.replace(target, " ")
-    modifier = r"(shift|ctrl|control|alt)"
+    target = f" {flat(action)} " if action else ""
+    rest = spoken.replace(target, " ") if target else spoken
+    modifier = r"(?:shift|ctrl|control|alt)"
     rest = re.sub(rf"\b(left|right|l|r) *(?={modifier}\b)", lambda m: "left " if m[1][0] == "l" else "right ", rest)
-    keys = re.findall(rf"\b{modifier}\b", rest)
-    sides = re.findall(r"\b(left|right)\b", rest)
-    if not keys or not sides:
+    before = re.search(rf"\b(left|right)(?: hand| side)? {modifier}\b", rest)
+    after = re.search(rf"\b{modifier}(?: key)?(?: the one)?(?: found| located| over)? on (?:the |my )?(left|right)\b", rest)
+    if not (before or after):
         return None
-    if len(keys) != 1 or len(sides) != 1 or re.search(r"\b(?:both|either|arrow|mouse|stick|trigger|bumper)\b", rest):
+    keys = re.findall(rf"\b{modifier}\b", rest)
+    if (len(keys) != 1 or before and after and before[1] != after[1]
+            or re.search(r"\b(?:both|either|or|not|never|don t|arrow|mouse|stick|trigger|bumper|(?:left|right) and (?:left|right))\b", rest)):
+        if not action:
+            return None
         raise Trouble("Name one left or right modifier key at a time")
     if target not in spoken:
         raise pc.Unmatched("The action does not match the one you named")
-    return sides[0].title(), say.KEYS[keys[0]]
+    return (before or after)[1].title(), say.KEYS[keys[0]]
 
 
 # ---- which editor, which project -------------------------------------------------
@@ -768,8 +772,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
                     nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
-                if (look.get("key_location") and re.search(r"(?i)(?:shift|ctrl|control|alt)\b", order)
-                        and re.search(r"(?i)\b(?:left|right|[lr](?=shift|ctrl|control|alt))", order)):
+                if look.get("key_location") and modifier_side(order):
                     out.append("This helper distinguishes left and right Shift, Ctrl and Alt. Give the plain key name. "
                                "It applies the side from his order and checks the result. Report only the side he asked for.")
                     mentioned = f" {flat(order)} "
