@@ -531,7 +531,7 @@ def lost(story, notes):
     return out
 
 
-KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b|\bnicht (?:sagen|erwähnen|schreiben)\b|\bunter uns\b|\bnot (?:in|for) the (?:minutes|letter|report|offer|slides|paper|customer|client|members)\b")
+KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show|promise)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b|\bnicht (?:sagen|erwähnen|schreiben)\b|\bunter uns\b|\bnot (?:in|for) the (?:minutes|letter|report|offer|slides|paper|customer|client|members)\b")
 
 
 def named(row):
