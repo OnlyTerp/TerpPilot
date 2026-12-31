@@ -153,6 +153,7 @@ UNDOS = 60              # so many steps back are looked at for the text from bef
 TYPED = 'You typed while I was writing. Your file is as before; type that again.'
 BEFORE = 'You used the window meanwhile, so I stopped. Your file is as before.'
 USED = BEFORE + ' If you typed, type it again.'
+PARTED = ' What you typed is partly in the file, and the rest went into the Go to Line box: look at the top of the file and type it again.'
 BOXED = ' What you typed went into the Go to Line box, so type it again.'
 STAYED = 'You typed meanwhile, so I left my change out. Nothing of your file is gone. Look whether all you typed is there, and in its place.'
 PARTLY = 'You typed while I was reading, so I stopped. Look whether all you typed is there. Nothing else is changed.'
@@ -393,7 +394,7 @@ class Editor:
                 raise letgo.Halt() from e
             if how == 'new':
                 result = self.finish()
-                more = (WITHOUT if undone else BOXED if self.boxed else AFTER) + self.on_disk(self.base, self.known, self.target) if his else ''
+                more = (WITHOUT if undone else AFTER if not self.boxed else PARTED if self.parted else BOXED) + self.on_disk(self.base, self.known, self.target) if his else ''
                 if result and more:
                     result = result[0], result[1] + more, *result[2:]
                 elif more:
@@ -443,7 +444,7 @@ class Editor:
         """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
         back: the ordered one is not wanted any more."""
         end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
-        self.unproven, self.mended, self.boxed, taken = UNKNOWN, None, False, False
+        self.unproven, self.mended, taken = UNKNOWN, None, False
         self.cleared |= {'escape'}
         if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
             self.known, self.sure, taken = self.got, True, True         # it was copied whole while he typed, and his first letters can be in it already
@@ -464,6 +465,7 @@ class Editor:
                     whole = marked is not None and '\n' in text.strip('\n') and marked.replace('\r\n', '\n') == text and not self.wiped(text)        # taking back marks again what was marked: all of it, so this is what stood there before his letter
                     theirs = self.base is not None and text != self.base and text == openfile.on_disk(self.path) and self.foreign()
                     self.mended = self.inputs()
+                    self.parted = text != self.target
                     if text == self.known or whole or theirs:
                         taken = taken or bool(whole) and text != self.known         # his first letters stood there already when it was marked
                         self.loose, self.known, self.pasted = False, text, False
@@ -517,7 +519,7 @@ class Editor:
             time.sleep(.05)
         return ''
 
-    boxed = False               # did his letters go into the Go to Line box
+    boxed = parted = False      # did his letters go into the Go to Line box, and some of them into the file as well
     mended = None               # how often he had used the window when the file was found right again
     stored = None               # the saved copy, if it was the same as what stood in the editor
 
@@ -584,7 +586,7 @@ class Editor:
     def back_to(self, line):
         """Only for his eyes and his next words: what was done stands without it. Gives what he has to hear if he used the window meanwhile."""
         from pilot import Stop                  # it imports this
-        was, self.boxed = self.inputs(), False
+        was = self.inputs()
         if line > 1:
             try:
                 self.go(line)
@@ -874,7 +876,9 @@ class Editor:
                 raise pc.Trouble('VS Code did not take the edit exactly. The file is as it was.')        # with a formatter that takes part in a paste, one step back is what was ordered: safely() finds that
             result = finish()
             if not discard:
-                result = 'done', result[1] + self.back_to(line), calls          # reading it all back went to the top
+                if self.back_to(line) and not self.stopped():           # reading it all back went to the top. He used the window on the way: what stands there now?
+                    self.loose = True
+                    raise Broken()
                 if self.foreign():
                     self.loose = True
                     raise Outside()
@@ -914,6 +918,7 @@ class Editor:
             if self.written() != was:
                 raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
         self.known, self.sure, self.loose, self.pasted = now, False, False, False
+        self.boxed = False
         self.stored = self.base = self.start = self.mended = None           # that was another request, and he may have saved since
         try:
             with borrow.Clip(self.window) as self.clip:
