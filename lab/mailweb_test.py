@@ -137,6 +137,21 @@ def words(_=None):
     e = dict(title="Dentist", start=at("2027-01-05 10:30"), end=at("2027-01-05 11:15"), whole=False); page = lambda **k: list(dict(dict(t="Dentist", d="Jan 5, 2027", a="10:30am", b="11:15am"), **k).values())
     check("what a calendar page shows is compared with what was meant, also the German and the 24 hour way", not mailweb.differs(page(), e) and not mailweb.differs(["Dentist", "Di, 5. Januar 2027", "10:30", "11:15"], e) and not mailweb.differs(["Dentist", "1/5/2027", "10:30 AM", "11:15 AM"], e) and
           [mailweb.differs(page(**k), e) for k in (dict(t="Dentis"), dict(d="Feb 5, 2027"), dict(d="Jan 6, 2027"), dict(a="10:30pm"), dict(b="11:30am"))] == ["the title", "the day", "the day", "the time", "the time"])
+    check("a missing month, a title that looks like a date and one number for both month and day do not prove the date",
+          mailweb.differs(page(d="5 / 2027"), e) == mailweb.differs(["Jan 5, 2027", "10:30", "11:15"], dict(e, title="Jan 5, 2027")) ==
+          mailweb.differs(page(d="2027-10-05"), dict(e, start=e["start"].replace(month=5), end=e["end"].replace(month=5))) == "the day")
+    check("February 29 needs a leap year", mailweb.calendar_date("2024-02-29") == dt.date(2024, 2, 29) and mailweb.calendar_date("2025-02-29") is None)
+    check("the date format in the box takes precedence and conflicting formats are left alone",
+          mailweb.calendar_date("1/5/2027", "DD / MM / YYYY") == dt.date(2027, 5, 1) and mailweb.calendar_date("01/05/2027", "MM/DD/YYYY") == e["start"].date() and
+          mailweb.calendar_date("01/05/2027") is None and mailweb.calendar_date("1/5/2027", "MM/DD/YYYY or DD/MM/YYYY") is None)
+    fields = [dict(label=k) for k in ("Title", "Start date", "Start time", "End time", "End date")]
+    us = page(d="1/5/2027", a="10:30 AM", b="11:15 AM") + ["1/5/2027"]
+    check("unmarked slash dates need the Outlook layout with AM/PM clocks", not mailweb.differs(us, e, fields, outlook=True) and
+          mailweb.differs(us, e, fields) == mailweb.differs(page(d="1/5/2027", a="10:30", b="11:15") + ["1/5/2027"], e, fields, outlook=True) == "the day")
+    late = dict(e, start=at("2027-01-05 23:30"), end=at("2027-01-06 00:15"))
+    overnight = page(a="23:30", b="00:15")
+    check("after midnight the end date must advance too", not mailweb.differs(overnight + ["Jan 6, 2027"], late, fields) and
+          mailweb.differs(overnight + ["Jan 5, 2027"], late, fields) == mailweb.differs(overnight, late, fields[:-1]) == "the day")
     check("a page that only looks like his mail is none", [mailweb.base(x) for x in ("https://mail.google.com.evil.example/mail/u/0/#inbox", "https://evil.example/https://mail.google.com/mail/", "http://mail.google.com/mail/u/0/", "https://mail.google.com/mail/u/1/#inbox/abc", "https://outlook.live.com/mail/0/inbox/id/A")] ==
           ["", "", "", "https://mail.google.com/mail/u/1/", "https://outlook.live.com/mail/0/"])
     import tempfile, shutil
@@ -199,6 +214,54 @@ def words(_=None):
     real = {n: getattr(__import__(n), c) for n, c in host.ADDONS.items()}; check("nobody else has these steps", not [n for n, c in real.items() if n != "mailweb" and {"mail", "event"} & set(c.DO)])
 
 
+def calendar_save(H, line):
+    """The editor redraws Save twice before the fields are ready. The end and the place always show the requested date."""
+    import mailweb
+    from unittest.mock import patch
+    e = dict(title="Dentist", start=dt.datetime(2027, 1, 5, 10, 30), end=dt.datetime(2027, 1, 5, 11, 15), whole=False, where="Jan 5, 2027")
+    url = mailweb.address("google", "https://calendar.google.com", "1", e)
+
+    class Editor:
+        at, asks, n = dict(window_id=1), "", 0
+        def __init__(s, case):
+            s.tab = 5 if case == "during visit" else 7
+            s.case, s.clicked, s.tabs, s.url = case, [], s.live(1), url
+        def live(s, hwnd): return [dict(id=s.tab, selected=True)]
+        def chord(s, keys): s.tab = 7
+        def visit(s, url): s.tab = 8
+        def loading(s): return s.n == 2
+        def steady(s):
+            s.n += 1
+            if s.clicked:
+                s.url = url.partition("eventedit")[0] + "week"
+                s.body = [line(i, "Button", "Today") for i in range(6)]
+                return s
+            ready = s.n >= 4
+            if ready and s.case == "account": s.url = url.replace("/u/1/", "/u/0/")
+            if ready and s.case == "tab": s.tabs = [dict(id=8, selected=True)]
+            day = "5 / 2027" if s.n == 3 or s.case == "wrong day" else "2027-01-05"
+            values = [("Title", e["title"]), ("Start date", day), ("Start time", "10:30"), ("End time", "11:15"), ("End date", "Jan 5, 2027"), ("Location", e["where"])]
+            s.body = [line(i, "Edit", label, value=v) for i, (label, v) in enumerate(values)]
+            button = dict(line(100 + s.n, "Button", "Save"), enabled=s.case != "disabled", web=s.case != "popup")
+            s.body.append(button)
+            if s.case == "duplicate": s.body.append(dict(button, id=88))
+            return s
+        def value_of(s, r):
+            if s.n >= 4 and s.case == "during read": s.tab = 8
+            return r["value"]
+        def click(s, r): s.clicked.append(r["id"])
+
+    for case in ("ready", "wrong day", "account", "tab", "during visit", "during read", "disabled", "duplicate", "popup"):
+        w = Editor(case)
+        desk = Fake(go=lambda url: w, windows=lambda: [w.at], front_of=lambda x: w)
+        m = mailweb.Mailweb(Fake(terppilot=H.terppilot, desktop=desk))
+        with patch.object(mailweb.page, "tabs", w.live):
+            try: m.save(None, url, 1 if case == "during visit" else None, e, "event"); saved = True
+            except mailweb.Trouble: saved = False
+        check(f"only the current Save in the verified calendar is pressed ({case})", w.clicked == ([104] if case == "ready" else []) and
+              saved == bool(m.saved) == (case == "ready"), (w.clicked, saved, m.saved))
+
+
 def slow_pages(m, H, line):
     """Mail pages that take their time or look a little different, without waiting for real: the clock runs only while it sleeps."""
     import mailweb
@@ -245,6 +308,7 @@ def slow_pages(m, H, line):
         try: return m.serve(dict(step, do="mail"), w)
         except mailweb.Trouble as e: return f"Trouble: {e}"
     try:
+        calendar_save(H, line)
         inbox = "Bob Reed , Party on Friday, Dec 22", "Katrin Berger , Deposit for the flat, Dec 21", "Theo Park , Dinner, Dec 20"
         w = Box(*inbox, late=4); got = do(w, act="find", newest=True, **{"from": "Katrin"}); check("a search that takes 4 seconds: the list from before is not taken for what it found", w.clicked == [inbox[1]], (w.clicked, got))
         w = Box(*inbox, late=60); got = do(w, act="reply", newest=True, text="Yes", **{"from": "Katrin"}); check("a search that never answers: no other mail is opened or answered, and that is said", w.clicked == [] and "from before" in got, (w.clicked, got))
