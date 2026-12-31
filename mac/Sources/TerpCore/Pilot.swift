@@ -2200,12 +2200,17 @@ public final class Pilot: @unchecked Sendable {
             switch step.act {
             case "click":
                 willPress(s, row!)
-                if s.bundle == "com.apple.finder", Self.opening.has(Reflexes.civil(spoken)) {
+                if !guest, s.bundle == "com.apple.finder", [.row, .image].contains(row!.kind), Gate.openingGoal.has(Reflexes.civil(spoken)) {
                     try s.open(row!)
                     let name = row!.label.flat.split(separator: ",").first.map(String.init) ?? ""
+                    let oldTitle = s.title
                     for _ in 0..<25 where !openedPaper {
                         try check()
-                        if let f = desktop.current(), f.key != s.key, !name.isEmpty, f.title.contains(name) { openedPaper = true } else { try? await Task.sleep(for: .milliseconds(100)) }
+                        if let f = desktop.current(), !f.isClosed, !name.isEmpty,
+                           (f.key != s.key || f.title != oldTitle),
+                           f.document?.lastPathComponent.lowercased() == name.lowercased() || OpenTarget.titleMatches(f.title, name: name, allowStem: true) {
+                            openedPaper = true
+                        } else { try? await Task.sleep(for: .milliseconds(100)) }
                     }
                 } else { try s.press(row!) }
                 if row!.kind == .checkbox, approved == nil { let r = row!; keep { try s.read(); guard let now = s.row(r.id) else { throw Trouble("that box is not in the window any more") }; if now.selected != r.selected { try s.press(now) } } }
@@ -2398,7 +2403,6 @@ public final class Pilot: @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(60))
         }
     }
-    private static let opening = Rule(#"^(?:open|double ?click|launch|play|view|show(?: me)?|go (?:in|into|to)|look (?:at|in|into))\b"#)
     private static let promising = Rule(#"\b(?:i'll|i will|i'm going to|next,? i|let me|now i)\b"#, .caseInsensitive)
     private func inFront(of s: Screen, candidate: Screen? = nil) -> Screen? {
         guard !(s is Display), !s.bundle.isEmpty, let f = candidate ?? desktop.current(), f.key != s.key, f.bundle == s.bundle,

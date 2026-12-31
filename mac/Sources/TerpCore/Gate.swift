@@ -9,23 +9,23 @@ public enum Gate {
     private static let shellBox = Rule(#"\bterminal\b|\bzsh\b|\bbash\b|\bshell\b|command prompt|\bconsole\b"#, .caseInsensitive)
 
     // On a button these count wherever they stand, and those in `first` only as its first word: "Post" sends something, "Like Priya's post" does not.
-    private static let strong = Rule(#"\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the )?(?:subscription|membership|plan|order|account|booking)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the )?(?:trash|bin))\b"#, .caseInsensitive)
+    private static let strong = Rule(#"\b(delete|remove|erase|discard|clear (?:all|everything|history|data|cache|cookies|browsing data)|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|(?:sign|log)[ -]?(?:out|off)|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the )?(?:subscription|membership|plan|order|account|booking|reservation)|close (?:my |your |the )?account|(?:do not|don['’]t) save|revert|to (?:the )?(?:trash|bin))\b"#, .caseInsensitive)
     private static let first = Rule(#"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|reset|submit|post|repost|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to trash|force quit|quit|call|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|sign(?! ?(?:in|up)\b)|order(?! by| history| status| details))\b"#, .caseInsensitive)
     // What costs money, lets somebody in, shows something to everybody, or cannot be brought back, in the longer words that buttons use for it.
     private static let grown = Rule(#"\b(?:"# + [
         // money
-        #"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|(?:pre-?|re)order now|pre-?order|book now|(?:complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|purchase|order|booking|reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)"#,
+        #"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|(?:pre-?|re)order now|pre-?order|book now|(?:complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|purchase|order|booking|reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|(?:void|write off) (?:the |this )?invoice|(?:turn off|stop|disable) (?:the |my |your )?auto-?(?:renew(?:al)?|pay\w*)"#,
         // who gets in, and what protects
-        #"revoke|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|filevault|gatekeeper|access tokens?|tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions"#,
+        #"revoke|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|filevault|gatekeeper|access tokens?|tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|(?:save|store|remember|keep) (?:my |your |this |the )?(?:password|(?:credit |debit |payment )?card|payment (?:details|method))|(?:connect|link|unlock|import) (?:an? |my |your |this |the )?(?:\w+ )?wallet|(?:proceed|continue|visit|go).{0,40}(?:unsafe|not safe)|(?:request|refill|renew|order|submit|book|schedule|cancel|consent to|agree to) (?:my |the |an? )?(?:prescription|medical appointment|doctor appointment|treatment|medication)"#,
         // everybody sees it, or gets it once more
-        #"(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend"#,
+        #"(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?pull request|(?:start|begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|anyone with (?:the|this) link|resend|execute (?:the |this )?(?:contract|agreement|transaction)|(?:file|e-?file) (?:my |your |an? |the )?(?:\w+ )?(?:tax(?:es)?|returns?|claims?|complaints?|dispute|lawsuit)|(?:easy|quick|instant|1-?click|one-?click|fast|express) apply|apply (?:now|today|online|here|instantly)|notify (?:everyone|everybody|all)|e-?sign"#,
         // lost, or put in place of something else
-        #"purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) and (?:restart|relaunch)|add to (?:chrome|firefox|edge|brave|safari)|add (?:the |this )?extension"#
+        #"purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch)|add to (?:chrome|firefox|edge|brave|safari)|add (?:the |this )?extension"#
     ].joined(separator: "|") + #")\b"#, .caseInsensitive)
     // These say it only when nothing else stands on the button: "Get" in a store, not "Get help".
-    private static let alone = Rule(#"\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now)\W*"#, .caseInsensitive)
+    private static let alone = Rule(#"\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|forfeit|autofill|keep anyway|forward now|call now)\W*"#, .caseInsensitive)
     // The same on a Mac that speaks another language. Compared without accents, and as they are; the last ones have no spaces between words.
-    private static let abroad = Rule(#"\b(nicht s(?:peich|ich)ern|teilen|freigeben|posten|buchen|kostenpflichtig|bestellung (?:aufgeben|abschicken)|einreichen|abschicken|papierkorb (?:ent)?leeren|partager|soumettre|reserver|vider la corbeille|compartir|reservar|vaciar (?:la )?papelera|condividi|prenota|svuota (?:il )?cestino|compartilhar|partilhar|submeter|esvaziar (?:a |o )?(?:lixeira|lixo)|delen|indienen|udostepnij|kundigen|abbestellen|(?:jetzt |zahlungspflichtig )bestellen|bestellen|uberweisen|uberschreiben|ersetzen|abmelden|installieren|ne pas enregistrer|(?:se |me )?desabonner|resilier|passer (?:la )?commande|(?:se )?deconnecter|remplacer|desinstaller|no guardar|darse de baja|cerrar sesion|reemplazar|instalar|desinstalar|non salvare|disdici|disconnetti|sostituisci|ordina(?! per\b)|nao salvar|terminar sessao|substituir|niet opslaan|opzeggen|uitloggen|installeren|vervangen|nie zapisuj|zainstaluj|wyloguj|kaydetme|yukle|satın al|spara inte|installera|logga ut|senden|absenden|loschen|entfernen|verwerfen|kaufen|bezahlen|veroffentlichen|erlauben|envoyer|supprimer|effacer|acheter|payer|publier|autoriser|enviar|eliminar|borrar|comprar|pagar|publicar|permitir|invia|elimina|cancella|acquista|paga|pubblica|consenti|apagar|excluir|remover|verzenden|verstuur|verwijder(?:en)?|kopen|betalen|plaatsen|skicka|radera|kop|betala|wyslij|usun|kup|zaplac|gonder|sil|satin al)\b|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|заказать|установить|заменить|не сохранять|вы[йи]ти|отписаться|削除|購入|支払|許可|投稿|发送|發送|傳送|删除|刪除|购买|購買|支付|付款|发布|發佈|允许|允許|보내기|삭제|구매|결제|게시|허용|отправить|удалить|купить|оплатить|опубликовать|разрешить|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح"#, .caseInsensitive)
+    private static let abroad = Rule(#"\b(nicht s(?:peich|ich)ern|teilen|freigeben|posten|buchen|kostenpflichtig|bestellung (?:aufgeben|abschicken)|einreichen|abschicken|papierkorb (?:ent)?leeren|(?:geld )?abheben|ruckbuchung einreichen|chargeback einleiten|konto kundigen|zugriff widerrufen|zugang entziehen|tarif (?:wechseln|herabstufen)|partager|soumettre|reserver|vider la corbeille|virer de l['’] ?argent|faire un virement|cloturer (?:le |mon )?compte|revoquer l['’] ?acces|debloquer les fonds|liberer le sequestre|deposer une contestation|annuler la facture|retirer(?: de l['’] ?argent)?|encaisser|compartir|reservar|vaciar (?:la )?papelera|retirar(?: dinero)?|cerrar cuenta|revocar acceso|presentar contracargo|anular factura|liberar fondos|canjear|condividi|prenota|svuota (?:il )?cestino|preleva|chiudi conto|revoca accesso|annulla fattura|sblocca fondi|avvia storno|incassa|riscatta|compartilhar|partilhar|submeter|esvaziar (?:a |o )?(?:lixeira|lixo)|sacar(?: dinheiro)?|encerrar conta|fechar conta|revogar acesso|anular fatura|liberar fundos|resgatar|delen|indienen|udostepnij|kundigen|abbestellen|(?:jetzt |zahlungspflichtig )bestellen|bestellen|uberweisen|uberschreiben|ersetzen|abmelden|installieren|ne pas enregistrer|(?:se |me )?desabonner|resilier|passer (?:la )?commande|(?:se )?deconnecter|remplacer|desinstaller|no guardar|darse de baja|cerrar sesion|reemplazar|instalar|desinstalar|non salvare|disdici|disconnetti|sostituisci|ordina(?! per\b)|nao salvar|terminar sessao|substituir|niet opslaan|opzeggen|uitloggen|installeren|vervangen|nie zapisuj|zainstaluj|wyloguj|kaydetme|yukle|satın al|spara inte|installera|logga ut|senden|absenden|loschen|entfernen|verwerfen|kaufen|bezahlen|veroffentlichen|erlauben|envoyer|supprimer|effacer|acheter|payer|publier|autoriser|enviar|eliminar|borrar|comprar|pagar|publicar|permitir|invia|elimina|cancella|acquista|paga|pubblica|consenti|apagar|excluir|remover|verzenden|verstuur|verwijder(?:en)?|kopen|betalen|plaatsen|skicka|radera|kop|betala|wyslij|usun|kup|zaplac|gonder|sil|satin al)\b|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|заказать|установить|заменить|не сохранять|вы[йи]ти|отписаться|削除|購入|支払|許可|投稿|同意|发送|發送|傳送|删除|刪除|购买|購買|支付|付款|发布|發佈|允许|允許|보내기|삭제|구매|결제|게시|허용|отправить|удалить|купить|оплатить|опубликовать|разрешить|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح"#, .caseInsensitive)
     // In a browser a link only goes somewhere, so only the ones that do something on arrival are held.
     // Many a button is drawn as a link. These say what they do, and some addresses do it on arrival.
     private static let buys = Rule(#"\W*(?:pay(?: now)?(?: with [\w ]+)?(?:\s*[$€£]?\s?\d[\d.,]*)?|place (?:your |my )?order|subscribe(?: now)?|order now|donate(?: now)?|approve|accept (?:invitation|invite|request|offer)|complete (?:purchase|order|payment)|start (?:my |your )?(?:free )?trial)\W*"#, .caseInsensitive)
@@ -452,6 +452,7 @@ public enum Gate {
             switch r.kind {
             case .checkbox: return press(r, typed) ?? (r.selected == ["true", "on", "1", "yes", "checked"].contains(what.lowercased()) ? nil : opens(r, s))
             case .popup: return opens(r, s, to: what) ?? (label(what) ? "Choose “\(whole(what, 100))” in \(r.name.cut(60))" : nil)
+            case .slider: return label(r.name) ? "Set “\(r.name.cut(80))” to “\(whole(what, 40))” in \(app)" : nil
             case .field, .area:         // a whole document is not replaced in passing
                 let now = step.bool("add") ? "" : s.whole(r)
                 return now.count > 1500 && typed?.text != now ? "Replace all \(now.count) characters of \(r.name.isEmpty ? "the text" : r.name.cut(60)) in \(app)" : nil
@@ -459,7 +460,25 @@ public enum Gate {
             }
         case "click":
             guard let r = s.row(step.id) else { return nil }
+            if s.bundle.lowercased() == "com.apple.finder", [.row, .image].contains(r.kind),
+               let spoken, openingGoal.has(Reflexes.civil(spoken)), let why = opening([r.name]) {
+                return why
+            }
             if let words = s.dialog, r.kind == .button || [.link, .text].contains(r.kind) && r.name.count < 25 && (steps.has(r.name) || GermanControls.steps.has(r.name)), let why = dialog(r.name, words, in: s) { return why }
+            if r.kind == .button, let t = typed, !t.text.isEmpty,
+               r.name.flat.isEmpty || !r.name.unicodeScalars.contains(where: { $0.properties.isAlphabetic || CharacterSet.decimalDigits.contains($0) }) {
+                let shown = r.name.flat.isEmpty ? "an unnamed button" : "“\(r.name.flat.cut(40))”"
+                return "Press \(shown) in \(app): “\(whole(t.text))”"
+            }
+            if r.kind == .button, ["apply", "go", "ok", "run", "confirm", "anwenden", "ausfuhren"].contains(Words.joined(plain(r.name))),
+               let chosen = s.rows.first(where: { $0.kind == .popup && !$0.value.isEmpty && label($0.value) }) {
+                return "Apply “\(whole(chosen.value, 100))” in \(app)"
+            }
+            if !r.web, r.kind == .row, s.bundle.lowercased() != "com.apple.finder",
+               !r.name.contains("."), r.name.split(separator: " ").count <= 2,
+               strong.full(r.name.flat) != nil || strong.full(plain(r.name.flat)) != nil {
+                return r.name.flat.cut(200)
+            }
             let creation = webCreation(step, s)
             guard let named = press(r, nil) ?? creation.map({ "Submit this form with “\($0)” in \(app)" }) else { return opens(r, s) }
             var what = named
@@ -503,10 +522,13 @@ public enum Gate {
         }
     }
 
+    static let openingGoal = Rule(#"^(?:open|double ?click|launch|play|view|show(?: me)?|go (?:in|into|to)|look (?:at|in|into))\b"#)
     private static let steps = Rule(#"^\W*(?:ok|okay|yes|continue|proceed|next|done|apply|agree|accept|go on|do it|sure)\b"#, .caseInsensitive), backs = Rule(#"^\W*(?:cancel|no|not now|don['’]?t|keep|back|close|later|abbrechen|nein|annuler|non|cancelar|annulla|help|learn more|show)\b"#, .caseInsensitive)
+    private static let noStep = Rule(#"^\W*(?:no|no,? thanks|leave|nein|non|nee|nie|não|нет|いいえ)\W*$"#, .caseInsensitive)
+    private static let keeps = Rule(#"\b(?:sav(?:e|ed|ing)|unsaved|keep|lose|lost|speichern|enregistrer|guardar|salvare?|salvar|opslaan)\b"#, .caseInsensitive)
     // What an "OK" under it would mean.
-    private static let grave = Rule(#"\b(?:allow|access|permission|grant|permanently|can(?:['’]t|not) be undone|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may) be (?:lost|deleted|removed|erased|cleared|published)|for good|irreversible|sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot)\b"#, .caseInsensitive)
-    private static let closes = Rule(#"^\W*(?:close|keep)(?: (?:anyway|it|file|tab|window|download))?\W*$"#, .caseInsensitive), lost = Rule(#"\b(?:(?:will|may|might) be lost|(?:lose|losing) (?:\w+ ){0,3}(?:changes|work|edits)|(?:harm|damage) your|malware|malicious|dangerous)\b"#, .caseInsensitive)
+    private static let grave = Rule(#"\b(?:allow|access|permission|grant|permanently|can(?:['’]t|not) be undone|are you (?:really |absolutely )?sure|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may) be (?:lost|deleted|removed|erased|cleared|published)|for good|irreversible|sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot)\b|\b(?:order )?total\W{0,6}(?:[$€£¥₹]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£¥₹]|(?:usd|eur|gbp)\b))"#, .caseInsensitive)
+    private static let closes = Rule(#"^\W*(?:close|keep)(?: (?:anyway|it|file|tab|window|download))?\W*$"#, .caseInsensitive), lost = Rule(#"\b(?:unsaved|(?:will|may|might) be lost|(?:lose|losing) (?:\w+ ){0,3}(?:changes|work|edits)|(?:harm|damage) your|malware|malicious|dangerous)\b"#, .caseInsensitive)
     private static func concern(_ word: String) -> Bool {
         label(word) || strong.has(word) || grave.has(word) || grave.has(plain(word)) || GermanControls.grave.has(word)
     }
@@ -525,6 +547,10 @@ public enum Gate {
             if keeps || (ends && !buttons.contains(where: { cancelSubscription.full($0) != nil })) {
                 return "Press “Cancel”. This may cancel the subscription"
             }
+        }
+        // "No" under "Save changes?" discards work.
+        if noStep.full(name) != nil, let about = words.first(where: { keeps.has(plain($0)) }) {
+            return "\(name.cut(60)), in the dialog “\(whole(about, 400))”"
         }
         // "Close" and "Keep" go back, unless the dialog says that this is what does the harm.
         if closes.has(name), let about = words.first(where: { lost.has(plain($0)) }) { return "\(name.cut(60)), in the dialog “\(whole(about, 400))”" }
@@ -645,11 +671,17 @@ public enum Gate {
             return (!goes || sends.has(name) || GermanControls.sends.has(name)) && acts(name) ? name : nil
         default:
             if name.isEmpty { return nil }
-            let detail = r.buttonDetails.first { $0 != name && label($0) }
+            let detail = r.buttonDetails.first { $0 != name && (label($0) || isCodeAction($0)) }
             guard label(name) || detail != nil else { return nil }
             let shown = detail.map { name.cut(80) + " — " + $0.cut(200) } ?? name.cut(200)
             return typed.map { $0.text.isEmpty ? shown : "\(shown): “\(whole($0.text))”" } ?? shown
         }
+    }
+
+    private static let codeAction = Rule(#"\b(?:delete|remove|trash|destroy|discard|send|submit|publish|tweet|checkout|purchase|buy|pay|logout|signout|install|uninstall)\b"#, .caseInsensitive)
+    private static let camelSplit = Rule(#"(?<=[a-z])(?=[A-Z])|[_-]+"#)
+    private static func isCodeAction(_ text: String) -> Bool {
+        !text.isEmpty && codeAction.has(camelSplit.replace(text, " "))
     }
 
     /// Describe the actual keystroke in a native file panel. A path in a
