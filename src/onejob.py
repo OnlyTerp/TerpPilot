@@ -99,6 +99,17 @@ def outstanding(goal, steps):
     return ""
 
 
+def besides(goal):
+    """How many orders he gave besides the one in his words that went wrong."""
+    if not LINK.search(goal):
+        return 0
+    pieces = tongue.parts(goal)
+    if len(pieces) == 1 and not (reflex.LITERAL.search(goal) or reflex.WHOLE.match(goal)):
+        pieces = JOINT.split(goal)
+    orders = [p for p in pieces if (ORDER.match(p.strip()) or words.has_order(p)) and not re.fullmatch(r"(?i)\W*save(?: (?:it|this|that|(?:the |this )?file))?\W*", p)]
+    return max(0, len(orders) - 1)
+
+
 def repeats(step, steps):
     """A second plan cannot send the same draft by writing it afresh."""
     def act(s):

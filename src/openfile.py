@@ -234,7 +234,7 @@ def note(window, by_hand=False):
     if by_hand:
         return f"\n{file.state()} {shows}. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."
     return (f"\n{file.state()} {shows}, so never say that something is not in it. What he wants decides the step:\n"
-            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
-            "Do not look for the place first, and never type or set code yourself.\n"
+            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change. It takes his own words, finds the place in all of the file, changes it and checks it. '
+            "Do not look for the place first, and never type or set code yourself. Then go on with whatever else he asked for; done only when nothing is left.\n"
             '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'
             '- He asks something about it: {"do":"page","ask":...} reads all of it, with line numbers.')

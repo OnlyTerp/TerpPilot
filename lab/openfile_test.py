@@ -139,6 +139,47 @@ class Asked(unittest.TestCase):
             self.assertIn('stays on this PC', openfile.note(window))
         self.assertEqual(openfile.note(Box(app='notepad.exe')), '')
 
+    def test_an_edit_that_fails_does_not_cost_him_the_other_parts(self):
+        import codewindow, host, injection_test as rig, pilot, reader
+        from horizon_script import Script
+        window = rig.Native(title='cart.js - shop - Visual Studio Code', app='Code.exe', url='')
+        desktop = Box(describe=lambda _: '', current=lambda: window, known=lambda _: window, windows=list, rolling=lambda: False)
+        edit, bread, timer, ask, done = dict(do='openfile'), dict(do='list', act='add', list='shopping', items=['bread']), dict(do='timer', minutes=10), dict(do='ask', say='Which line is the total?'), dict(do='done')
+        both = 'Change the total to 5 and save it, then set a timer for 10 minutes and add bread to my shopping list'
+
+        def run(goal, *replies, works=False):
+            left = iter(replies)
+            brain = Script(lambda _: next(left, [dict(do='fail', say='Unexpected turn')]))
+            p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
+            p.host = h = host.Host(Box(terppilot=p, desktop=desktop, hands=p.hands, data=Path(tempfile.mkdtemp()), state='live', push=lambda **k: None, log=lambda *a, **k: None))
+            me, acts = reader.Reader(h), []
+            h.addons['reader'], h.addons['others'] = Box(DO={'openfile'}, serve=None), Box(DO={'list', 'timer'}, serve=None)
+            def serve(step, page):
+                if step['do'] == 'openfile':
+                    try:
+                        me.change_code(Box(read=lambda: page))
+                    except reader.Trouble as e:
+                        raise pilot.Stop(str(e))
+                acts.append(step['do'])
+                p.steps.append(dict(step, ms=1))
+                p.served += 1
+            p.serve = serve
+            with patch.object(openfile, 'fits', lambda w: True), patch.object(codewindow, 'Editor', lambda *a: None), patch.object(codewindow, 'change', lambda *a: ('done', 'Changed it.', 1) if works else None):
+                got = p.run(goal, window, desktop=desktop)
+            return acts, got['status'], len(brain.prompts), got['say']
+
+        # what the real one wrote on Dec 31: everything at once, and after the failed edit only the question
+        self.assertEqual(run(both, [edit, timer, bread], [ask], [timer, bread, ask])[:3], (['timer', 'list'], 'ask', 3))
+        self.assertEqual(run(both, [edit, timer, bread], [timer, bread, ask])[:3], (['timer', 'list'], 'ask', 2))
+        self.assertEqual(run(both, [timer, bread, edit], [ask])[:3], (['timer', 'list'], 'ask', 2))
+        self.assertEqual(run(both, [edit, timer, bread, done], works=True)[:2], (['openfile', 'timer', 'list'], 'done'))
+        for one in ('Change the total to 5', 'Change the total to 5 and save it'):
+            self.assertEqual(run(one, [edit, done], [ask])[:3], ([], 'ask', 2), one)
+        self.assertEqual(run('Change the total to 5 and save it, then copy cart.js to my desktop', [edit], [ask], [ask])[:3], ([], 'ask', 3))
+        acts, status, _, say = run(both, [edit], [timer, bread, done], [done])
+        self.assertEqual((acts, status), (['timer', 'list'], 'unverified'))
+        self.assertIn('was not made', say)
+
 
 if __name__ == '__main__':
     unittest.main()

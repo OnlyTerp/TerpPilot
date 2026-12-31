@@ -5521,6 +5521,7 @@ class TerpPilot:
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
         reminded = False                    # that an order for his calendar or his mail is still open
         native_at, native_window, outstanding = 0, None, ""
+        unedited, edited_at, nudged = "", 0, set()       # why the change in the open file was not made, and after how many steps that was
         unproven, halves, kept, asked = False, False, True, ""     # asked: what it was told already that he may miss. halves: was it asked already whether one step was all of it. kept: is what the brain was told last still in its conversation
         acted = False                           # has the brain done anything for it yet
         basis, lost, unheard, text = None, 0, "", ""        # the page the brain is asked about, see outdated() in page.py; how many answers came too late for theirs; what the last question said besides the window; the skill that went with it
@@ -6809,6 +6810,8 @@ class TerpPilot:
                                     self.served -= 1
                                 self.drop()
                                 return finish("declined", self.refused or "Okay, I left it as it was.")
+                            if step["do"] == "openfile" and "line" not in step:
+                                unedited = ""
                             if not outstanding and (step["do"] == "chat" or getattr(step, "native", False)):
                                 native_at = len(self.steps)
                                 native_window = self.window and self.window.at["window_id"]
@@ -6936,6 +6939,8 @@ class TerpPilot:
                     if recovery and slip and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
+                    if step.get("do") == "openfile" and "line" not in step:
+                        unedited, edited_at = trouble, len(self.steps)
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     fault = not isinstance(e, (Unseen, Barred)) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
@@ -7148,6 +7153,16 @@ class TerpPilot:
                     turns = max(turns, recovery_limit)
                 elif was:
                     return give_up()
+            if unedited and not trouble and not more and not any(s["do"] in ("key", "type", "set", "menu") for s in self.steps[edited_at:]):       # else it was done by hand
+                if kind in ("ask", "fail") and "rest" not in nudged and calls < turns and len(self.steps) == edited_at < onejob.besides(goal):
+                    nudged.add("rest")          # the question about one part must not cost him the others
+                    trouble, kind, fault = (f"before you {kind}: he also asked for more than that change. His words: {json.dumps(goal, ensure_ascii=False)}. Do now, each once, the other parts that do not need the change. "
+                                            "Leave out what needs it, such as copying, running or sending that same file, and do not try the change again. Then end with that one question, or say what was not done"), None, False
+                elif kind == "done":
+                    if "done" in nudged or calls >= turns:
+                        return finish("unverified", f"{self.report} The change in the open file was not made.".strip())
+                    nudged.add("done")
+                    trouble, kind, fault = f"the change in the open file was not made: {unedited}. Do not say that all of it is done. End with ask or fail, and say what was done and what was not", None, False
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
