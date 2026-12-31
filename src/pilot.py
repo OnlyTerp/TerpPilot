@@ -7174,10 +7174,11 @@ class TerpPilot:
                             # Some boards keep "Your turn" while a piece is selected.
                             # Recheck the exact choice through act's final refresh.
                             dest_id = step["id"]
-                            def pair_ready(action):
+                            def selected_pair_ready(action):
                                 return (source_frame is not None and action["do"] == "click" and action.get("id") == dest_id
                                         and self.window.rows.get(dest_id, {}).get("enabled", True)
                                         and horizon.square_frame(self.window, game.positions, source_square) == source_frame)
+                            pair_ready = selected_pair_ready
                             if not pair_ready(step):
                                 ending = dict(do="look")
                                 continue
