@@ -492,6 +492,7 @@ class BaseTheory:
     low: list[float] = []
     high: list[float] = []
     analytic: bool = False
+    uses_actor: bool = False  # True if dynamics react to the controlled entity `me` (enables Mirror rollouts)
 
     def fit_analytic(
         self,
@@ -681,6 +682,7 @@ class RelationalTheory(BaseTheory):
 
     name = "relational_chase_orbit"
     analytic = True
+    uses_actor = True
     low = [-1500.0, -1500.0, -600.0, -600.0, 0.0]
     high = [1500.0, 1500.0, 600.0, 600.0, 3.0]
 
@@ -905,7 +907,30 @@ class ShadowParliament:
         self._prev_best_err = 99.0
         self._sit_count = 0
 
+    def _detect_uses_actor(self, th: BaseTheory) -> bool:
+        """Auto-detect whether an arbitrary/evolved theory reacts to actor position `me` (<0.1 ms)."""
+        if getattr(th, "uses_actor", False):
+            return True
+        if isinstance(th, (AffineTheory, SpatialFieldTheory, CurvatureTheory, PeriodicGateTheory)):
+            return False
+        try:
+            lo = np.asarray(th.low, dtype=np.float64)
+            hi = np.asarray(th.high, dtype=np.float64)
+            p_mid = (0.5 * (lo + hi))[None, :]
+            if np.allclose(p_mid, 0.0):
+                p_mid = (0.25 * lo + 0.75 * hi)[None, :]
+            x = np.array([[[0.5 * self.W, 0.5 * self.H]]], dtype=np.float64)
+            v = np.array([[[40.0, -30.0]]], dtype=np.float64)
+            m1 = np.array([[[0.15 * self.W, 0.15 * self.H]]], dtype=np.float64)
+            m2 = np.array([[[0.85 * self.W, 0.85 * self.H]]], dtype=np.float64)
+            x1, v1 = th.step(x, v, m1, p_mid, self.W, self.H, 0.5, self.dt * 3.0)
+            x2, v2 = th.step(x, v, m2, p_mid, self.W, self.H, 0.5, self.dt * 3.0)
+            return bool(np.max(np.abs(x1 - x2)) > 1e-4 or np.max(np.abs(v1 - v2)) > 1e-4)
+        except Exception:
+            return False
+
     def _init_theory_slot(self, th: BaseTheory) -> None:
+        th.uses_actor = self._detect_uses_actor(th)
         if th.analytic:
             self.params.append(None)
             self.errors.append(np.array([99.0], dtype=np.float64))
@@ -1140,6 +1165,132 @@ class ShadowParliament:
         self.best_name = self.theories[b_i].name
         self.confident = (new_best < 18.0) and (not self.regime_shift)
 
+    def _rollout_theory_mirror(
+        self,
+        th: BaseTheory,
+        p_row: np.ndarray,
+        x0: np.ndarray,
+        v0: np.ndarray,
+        ship_path_hb: np.ndarray,
+        t0: float,
+        dt_step: float,
+        wall_mask: np.ndarray | None = None,
+        wall_scale: float = 1.0,
+    ) -> np.ndarray:
+        """The Mirror: roll out one coupled reactive future PER candidate plan `b in 0..B-1` in parallel.
+
+        Reuses the vectorized particle axis (`M = B`) with zero parameter duplication so actor-reactive
+        theories answer "what will happen IF I follow plan b?" in ~1-2 ms.
+        """
+        n_steps, B, _ = ship_path_hb.shape
+        N = x0.shape[0]
+        p_b = np.broadcast_to(p_row, (B, p_row.shape[1]))
+        x = np.broadcast_to(x0[None, :, :], (B, N, 2)).copy()
+        v = np.broadcast_to(v0[None, :, :], (B, N, 2)).copy()
+        out = np.empty((n_steps, B, N, 2), dtype=np.float64)
+        with np.errstate(all="ignore"):
+            for j in range(n_steps):
+                m_j = np.broadcast_to(ship_path_hb[j][:, None, :], (B, N, 2))
+                x, v = th.step(
+                    x, v, m_j, p_b, self.W, self.H, t0 + j * dt_step, dt_step,
+                    edge_mode=self.edge_mode, restitution=self.restitution,
+                    wall_mask=wall_mask, wall_scale=wall_scale,
+                )
+                out[j] = x
+        return np.nan_to_num(out, nan=1e4, posinf=1e4, neginf=-1e4)
+
+    def _prepare_predict_state(
+        self,
+        X: np.ndarray,
+        top_k: int,
+    ) -> tuple[np.ndarray, np.ndarray, list[tuple[float, int, int]]]:
+        x_now, v_now = _estimate_state_vel(X, self.dt, self.W, self.H, jitter_px=self.jitter_px)
+        if X.shape[0] >= 20:
+            sp_now = np.hypot(v_now[:, 0], v_now[:, 1])
+            for i in range(X.shape[1]):
+                if sp_now[i] < 12.0:
+                    dp = np.diff(X[-20:, i], axis=0) / self.dt
+                    sp = np.hypot(dp[:, 0], dp[:, 1])
+                    ok = np.nonzero((sp > 20.0) & (sp < 1200.0))[0]
+                    if len(ok):
+                        v_now[i] = dp[ok[-1]]
+        cands: list[tuple[float, int, int]] = []
+        for i, (_, errs) in enumerate(zip(self.theories, self.errors)):
+            if self.params[i] is None:
+                continue
+            j = int(np.argmin(errs))
+            cands.append((float(errs[j]), i, j))
+        cands.sort(key=lambda c: c[0])
+        if not cands:
+            return x_now, v_now, []
+        low_e = cands[0][0]
+        picked = [c for c in cands[:top_k] if (c[0] - low_e) < 6.0 or len(cands) == 1]
+        if not picked:
+            picked = [cands[0]]
+        return x_now, v_now, picked
+
+    @staticmethod
+    def _normalize_ship_path(ship_path: np.ndarray, horizon_steps: int) -> np.ndarray:
+        """Normalize `ship_path` from either `(H, B, 2)` or `(B, H, 2)` to `(H, B, 2)`."""
+        sp = np.asarray(ship_path, dtype=np.float64)
+        if sp.ndim != 3 or sp.shape[2] != 2:
+            raise ValueError(f"ship_path must have shape (H, B, 2) or (B, H, 2), got {sp.shape}")
+        if sp.shape[0] == horizon_steps:
+            return sp
+        if sp.shape[1] == horizon_steps:
+            return np.transpose(sp, (1, 0, 2))
+        raise ValueError(f"ship_path shape {sp.shape} does not match horizon_steps={horizon_steps}")
+
+    def predict_coupled(
+        self,
+        X: np.ndarray,
+        ship_path: np.ndarray,
+        t_now: float,
+        *,
+        horizon_steps: int | None = None,
+        step_mult: int = 3,
+        top_k: int = 2,
+        wall_mask: np.ndarray | None = None,
+        wall_scale: float = 1.0,
+    ) -> tuple[list[np.ndarray], np.ndarray, list[str], list[bool]]:
+        """Zero-copy Mirror rollout for planner inner loops.
+
+        Returns `(futures_list, weights, names, coupled_flags)` where each entry is:
+        - `(H, B, N, 2)` (`coupled=True`) when the theory reacts to the ship (`th.uses_actor`),
+        - `(H, 1, N, 2)` (`coupled=False`) when non-reactive (broadcasts cleanly against `(H, B, 1)` at zero cost!).
+        """
+        sp_raw = np.asarray(ship_path, dtype=np.float64)
+        h_s = int(horizon_steps) if horizon_steps is not None else int(sp_raw.shape[0])
+        sp_hb = self._normalize_ship_path(sp_raw, h_s)
+        me_now = sp_hb[0, 0]
+        x_now, v_now, picked = self._prepare_predict_state(X, top_k=top_k)
+        dt_s = step_mult * self.dt
+        if not picked:
+            f0 = self._rollout_theory(self.theories[0], np.array([[1.0, 1.0, 0.0, 0.0]]), x_now, v_now, me_now, t_now, h_s, dt_s, wall_mask, wall_scale)
+            return [f0], np.array([1.0]), ["straight_line"], [False]
+
+        low_e = picked[0][0]
+        futures, weights, names, coupled = [], [], [], []
+        for err_val, ti, pi in picked:
+            th = self.theories[ti]
+            p_slot = self.params[ti]
+            if p_slot is None:
+                continue
+            p_row = p_slot[pi : pi + 1]
+            if th.uses_actor:
+                f_b = self._rollout_theory_mirror(th, p_row, x_now, v_now, sp_hb, t_now, dt_s, wall_mask, wall_scale)
+                futures.append(f_b)
+                coupled.append(True)
+            else:
+                f_1 = self._rollout_theory(th, p_row, x_now, v_now, me_now, t_now, h_s, dt_s, wall_mask, wall_scale)
+                futures.append(f_1)  # (H, 1, N, 2)
+                coupled.append(False)
+            weights.append(math.exp(-(err_val - low_e) / 2.5))
+            names.append(th.name)
+        w = np.asarray(weights, dtype=np.float64)
+        w /= max(1e-9, float(w.sum()))
+        return futures, w, names, coupled
+
     def predict(
         self,
         X: np.ndarray,
@@ -1151,36 +1302,34 @@ class ShadowParliament:
         top_k: int = 3,
         wall_mask: np.ndarray | None = None,
         wall_scale: float = 1.0,
+        ship_path: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, list[str]]:
-        """Return top-K weighted future trajectories `(F (K, H, N, 2), weights (K,), names)`."""
-        x_now, v_now = _estimate_state_vel(X, self.dt, self.W, self.H, jitter_px=self.jitter_px)
-        if X.shape[0] >= 20:
-            sp_now = np.hypot(v_now[:, 0], v_now[:, 1])
-            for i in range(X.shape[1]):
-                if sp_now[i] < 12.0:
-                    dp = np.diff(X[-20:, i], axis=0) / self.dt
-                    sp = np.hypot(dp[:, 0], dp[:, 1])
-                    ok = np.nonzero((sp > 20.0) & (sp < 1200.0))[0]
-                    if len(ok):
-                        v_now[i] = dp[ok[-1]]
+        """Return top-K weighted future trajectories.
 
-        cands: list[tuple[float, int, int]] = []
-        for i, (th, errs) in enumerate(zip(self.theories, self.errors)):
-            if self.params[i] is None:
-                continue
-            j = int(np.argmin(errs))
-            cands.append((float(errs[j]), i, j))
-        cands.sort(key=lambda c: c[0])
-        if not cands:
-            dt_s = step_mult * self.dt
+        - When `ship_path is None` (open-loop): returns `(F (K, H, N, 2), weights (K,), names)`.
+        - When `ship_path` is provided as `(H, B, 2)` or `(B, H, 2)` (The Mirror): rolls out
+          plan-coupled reactive futures for `uses_actor` theories and returns `(F (K, H, B, N, 2), weights, names)`.
+        """
+        if ship_path is not None:
+            sp_hb = self._normalize_ship_path(ship_path, horizon_steps)
+            B = sp_hb.shape[1]
+            f_list, w, names, _ = self.predict_coupled(
+                X, sp_hb, t_now, horizon_steps=horizon_steps, step_mult=step_mult,
+                top_k=top_k, wall_mask=wall_mask, wall_scale=wall_scale,
+            )
+            stacked = np.stack(
+                [np.broadcast_to(f, (horizon_steps, B, f.shape[2], 2)) for f in f_list],
+                axis=0,
+            )
+            return stacked, w, names
+
+        x_now, v_now, picked = self._prepare_predict_state(X, top_k=top_k)
+        dt_s = step_mult * self.dt
+        if not picked:
             f0 = self._rollout_theory(self.theories[0], np.array([[1.0, 1.0, 0.0, 0.0]]), x_now, v_now, me_now, t_now, horizon_steps, dt_s, wall_mask, wall_scale)[:, 0]
             return f0[None], np.array([1.0]), ["straight_line"]
 
-        low_e = cands[0][0]
-        picked = [c for c in cands[:top_k] if (c[0] - low_e) < 6.0 or len(cands) == 1]
-        if not picked:
-            picked = [cands[0]]
-        dt_s = step_mult * self.dt
+        low_e = picked[0][0]
         futures, weights, names = [], [], []
         for err_val, ti, pi in picked:
             th = self.theories[ti]
@@ -1452,17 +1601,17 @@ class ShadowMPC:
         if hazard_group and hazard_group in self.group_hist and len(self.group_hist[hazard_group]) >= 2:
             X_h = np.asarray(self.group_hist[hazard_group][-24:], dtype=np.float64)
             parl_h = self.parliaments[hazard_group]
-            F_h, W_h, N_h = parl_h.predict(
-                X_h, pos_now, self.tick * self.dt,
+            F_h, W_h, N_h, C_h = parl_h.predict_coupled(
+                X_h, M_traj, self.tick * self.dt,
                 horizon_steps=H_steps, step_mult=step_mult, top_k=2,
                 wall_mask=None, wall_scale=wall_scale,
             )
-            info_theories[hazard_group] = {"top": N_h[0], "err": round(parl_h.best_err, 2), "confident": parl_h.confident, "regime_shift": parl_h.regime_shift}
+            info_theories[hazard_group] = {"top": N_h[0], "err": round(parl_h.best_err, 2), "confident": parl_h.confident, "regime_shift": parl_h.regime_shift, "mirror": bool(any(C_h))}
             K = len(F_h)
             haz_scores = np.zeros((K, B), dtype=np.float64)
             for k in range(K):
-                G = F_h[k]
-                D = np.hypot(M_traj[:, :, None, 0] - G[:, None, :, 0], M_traj[:, :, None, 1] - G[:, None, :, 1])
+                G = F_h[k]  # (H, B, N, 2) if reactive (Mirror) else (H, 1, N, 2)
+                D = np.hypot(M_traj[:, :, None, 0] - G[:, :, :, 0], M_traj[:, :, None, 1] - G[:, :, :, 1])
                 touch = (D < hazard_radius) * discount[:, None, None]
                 pen = 12.0 * touch.max(axis=0).sum(axis=1) + 0.12 * np.maximum(0.0, (hazard_radius + 14.0) - D).max(axis=(0, 2))
                 haz_scores[k] = -pen
@@ -1474,16 +1623,16 @@ class ShadowMPC:
         if target_group and target_group in self.group_hist and len(self.group_hist[target_group]) >= 2:
             X_t = np.asarray(self.group_hist[target_group][-24:], dtype=np.float64)
             parl_t = self.parliaments[target_group]
-            F_t, W_t, N_t = parl_t.predict(
-                X_t, pos_now, self.tick * self.dt,
+            F_t, W_t, N_t, C_t = parl_t.predict_coupled(
+                X_t, M_traj, self.tick * self.dt,
                 horizon_steps=H_steps, step_mult=step_mult, top_k=1,
                 wall_mask=None, wall_scale=wall_scale,
             )
-            info_theories[target_group] = {"top": N_t[0], "err": round(parl_t.best_err, 2), "confident": parl_t.confident}
+            info_theories[target_group] = {"top": N_t[0], "err": round(parl_t.best_err, 2), "confident": parl_t.confident, "mirror": bool(any(C_t))}
             tgt_scores = np.zeros((len(F_t), B), dtype=np.float64)
             for k in range(len(F_t)):
-                G = F_t[k]
-                D = np.hypot(M_traj[:, :, None, 0] - G[:, None, :, 0], M_traj[:, :, None, 1] - G[:, None, :, 1])
+                G = F_t[k]  # (H, B, N, 2) if reactive (Mirror) else (H, 1, N, 2)
+                D = np.hypot(M_traj[:, :, None, 0] - G[:, :, :, 0], M_traj[:, :, None, 1] - G[:, :, :, 1])
                 catch = (D < target_radius) * discount[:, None, None]
                 tgt_scores[k] = 4.0 * catch.max(axis=0).sum(axis=1) - 0.006 * D.min(axis=(0, 2))
             total_val += (W_t[:, None] * tgt_scores).sum(axis=0)

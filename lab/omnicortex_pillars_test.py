@@ -370,10 +370,75 @@ def solve_web(api):
     print(f"[PASS] WebRehearsal AST air-gap + self-mend (0/8 -> 8/8 at {res.sim_speedup_x:.0f}x real-time)")
 
 
+def test_mirror_plan_coupled_reactive_rollouts() -> None:
+    import time as _time
+    from shadow_mpc import BaseTheory, apply_bounds_and_walls
+
+    dt = 1.0 / 60.0
+    W, H = 400.0, 300.0
+    T, N = 120, 4
+    rng = np.random.default_rng(42)
+    x = rng.uniform([80, 60], [320, 240], (N, 2))
+    v = rng.uniform(-60, 60, (N, 2))
+    me = np.zeros((T, 2))
+    X = np.zeros((T, N, 2))
+    # Strongly actor-homing world
+    for t in range(T):
+        me[t] = [200.0 + 90.0 * np.cos(t * dt * 2.2), 150.0 + 70.0 * np.sin(t * dt * 1.7)]
+        X[t] = x
+        d = me[t][None, :] - x
+        u = d / (np.hypot(d[:, 0], d[:, 1])[:, None] + 8.0)
+        v = (v + 550.0 * u * dt) * np.exp(-0.8 * dt)
+        x = np.clip(x + v * dt, 10.0, [W - 10.0, H - 10.0])
+
+    parl = ShadowParliament(W, H, dt=dt, seed=1)
+    parl.sit(X, me, cem_rounds=2)
+    assert parl.best_name == "relational_chase_orbit", f"Expected relational winner, got {parl.best_name}"
+
+    # Two opposing candidate ship plans (B=162 stress test for latency too!)
+    H_s, B = 25, 162
+    sp = np.zeros((H_s, B, 2), dtype=np.float64)
+    for j in range(H_s):
+        sp[j, 0] = [max(20.0, 200.0 - j * 8.0), 150.0]   # plan 0: flee left
+        sp[j, 1] = [min(380.0, 200.0 + j * 8.0), 150.0]  # plan 1: flee right
+        sp[j, 2:] = [200.0, 150.0]
+
+    t0 = _time.perf_counter()
+    F_list, w, names, coupled = parl.predict_coupled(X[-24:], sp, T * dt, horizon_steps=H_s, step_mult=3, top_k=2)
+    ms_162 = (_time.perf_counter() - t0) * 1000.0
+    assert coupled[0] is True, f"Expected Mirror coupled=True on relational theory, got {coupled}"
+    assert F_list[0].shape == (H_s, B, N, 2)
+    # Hunters MUST diverge significantly between plan 0 (ship goes left) and plan 1 (ship goes right)!
+    div_px = float(np.mean(np.hypot(*(F_list[0][-1, 0] - F_list[0][-1, 1]).T)))
+    assert div_px > 25.0, f"Mirror futures failed to react to opposing ship plans: div={div_px:.1f}px"
+    assert ms_162 < 25.0, f"162-plan Mirror rollout too slow: {ms_162:.2f}ms"
+
+    # Also test (B, H, 2) layout support on predict(..., ship_path=...)
+    F_bh, _, _ = parl.predict(X[-24:], me[-1], T * dt, horizon_steps=H_s, step_mult=3, top_k=1, ship_path=np.transpose(sp[:, :9], (1, 0, 2)))
+    assert F_bh.shape == (1, H_s, 9, N, 2)
+
+    # Verify auto-detection of `uses_actor` on a custom/evolved actor-reactive theory
+    class _CustomReactive(BaseTheory):
+        name = "custom_spring_to_actor"
+        low = [0.0]
+        high = [10.0]
+        def step(self, x, v, me, p, W, H, t, dt, edge_mode=("bounce", "bounce"), restitution=None, wall_mask=None, wall_scale=1.0):
+            rest = np.ones(2) if restitution is None else restitution
+            v_n = v + p[:, 0:1, None] * (me - x) * dt
+            x_n, v_n, _ = apply_bounds_and_walls(x + v_n * dt, v_n, W, H, edge_mode, rest, wall_mask=wall_mask, wall_scale=wall_scale, x_prev=x)
+            return x_n, v_n
+
+    ct = _CustomReactive()
+    parl.add_theory(ct)
+    assert ct.uses_actor is True, "Failed to auto-detect uses_actor=True on custom reactive theory"
+    print(f"[PASS] The Mirror (162 plans x 25 steps in {ms_162:.2f} ms, plan divergence={div_px:.1f}px, auto uses_actor=True)")
+
+
 if __name__ == "__main__":
     test_clean_room_all_src()
     test_second_life_and_reflex_api_wiring()
     test_periodic_analytic_and_text_tracks()
     test_self_measuring_evolved_theory_and_hotload()
     test_web_rehearsal_airgap_and_mend()
+    test_mirror_plan_coupled_reactive_rollouts()
     print("\nALL OMNICORTEX PILLAR TESTS PASSED!")
