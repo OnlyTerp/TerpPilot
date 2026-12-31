@@ -1187,6 +1187,7 @@ blank = "medzera"
 "If {} does not come up, {} comes back" = "Ak sa {} nespustí, vráti sa {}"
 
 [sk.gaps]
+"Look at the picture before you say yes" = "Pozri si obrázok, skôr než povieš áno"
 "your whole screen, with everything that comes up on it" = "celú tvoju obrazovku so všetkým, čo sa na nej objaví"
 "for {}" = "so sledovaním výrazu {}"
 "and keep the last minute" = "a uchovávať poslednú minútu"

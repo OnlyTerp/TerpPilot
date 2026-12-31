@@ -1234,6 +1234,7 @@ blank = "खाली जगह"
 "If {} does not come up, {} comes back" = "अगर {} चालू नहीं होता, तो {} वापस आ जाएगा"
 
 [hi.gaps]
+"Look at the picture before you say yes" = "हाँ कहने से पहले तस्वीर देखो"
 "your whole screen, with everything that comes up on it" = "आपकी पूरी स्क्रीन, और उस पर जो कुछ भी आए"
 "for {}" = "{} के लिए"
 "and keep the last minute" = "और आखिरी मिनट रखना"

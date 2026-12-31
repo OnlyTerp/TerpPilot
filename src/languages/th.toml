@@ -1231,6 +1231,7 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "If {} does not come up, {} comes back" = "ถ้า {} เปิดไม่ขึ้น {} จะกลับมา"
 
 [th.gaps]
+"Look at the picture before you say yes" = "ดูภาพก่อนตอบว่าใช่"
 "your whole screen, with everything that comes up on it" = "หน้าจอทั้งหมดของคุณ พร้อมทุกอย่างที่ปรากฏบนนั้น"
 "for {}" = "เพื่อหา {}"
 "and keep the last minute" = "และเก็บนาทีล่าสุดไว้"

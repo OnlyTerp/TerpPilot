@@ -502,6 +502,7 @@ TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
 TESTS.append("undojob_test.py")
 TESTS.append("yesmeans_test.py"); STRICT.add("yesmeans")          # what is done is what stood on the card, also when something changed while it was open
+TESTS.append("webheader_test.py"); STRICT.add("webheader")        # nobody who gets a web mail is left off the card without a word
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for

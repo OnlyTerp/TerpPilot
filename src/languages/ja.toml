@@ -1189,6 +1189,7 @@ blank = "空欄"
 "If {} does not come up, {} comes back" = "{} が起動しない場合は、{} に戻ります"
 
 [ja.gaps]
+"Look at the picture before you say yes" = "「はい」と言う前に画像を確認してください"
 "your whole screen, with everything that comes up on it" = "画面全体と、そこに表示されるものすべて"
 "for {}" = "{} という言葉が出るのを待ちます"
 "and keep the last minute" = "直前の 1 分間を保存しておきます"

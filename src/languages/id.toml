@@ -1164,6 +1164,7 @@ blank = "titik-titik"
 "If {} does not come up, {} comes back" = "Kalau {} tidak mau jalan, {} kembali dipakai"
 
 [id.gaps]
+"Look at the picture before you say yes" = "Lihat gambarnya sebelum bilang ya"
 "your whole screen, with everything that comes up on it" = "seluruh layarmu, dengan semua yang muncul di atasnya"
 "for {}" = "untuk menangkap {}"
 "and keep the last minute" = "dan simpan satu menit terakhir"

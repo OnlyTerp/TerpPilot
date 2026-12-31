@@ -1224,6 +1224,7 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "If {} does not come up, {} comes back" = "Ha ez nem indul el: {}, akkor ez jön vissza: {}"
 
 [hu.gaps]
+"Look at the picture before you say yes" = "Nézd meg a képet, mielőtt igent mondasz"
 "your whole screen, with everything that comes up on it" = "a teljes képernyőd, mindennel, ami megjelenik rajta"
 "for {}" = "erre figyelve: {}"
 "and keep the last minute" = "és az utolsó perc megőrzése"

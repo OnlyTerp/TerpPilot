@@ -1188,6 +1188,7 @@ blank = "빈칸"
 "If {} does not come up, {} comes back" = "{} 시작되지 않으면 {} 버전으로 돌아와요"
 
 [ko.gaps]
+"Look at the picture before you say yes" = "예라고 말하기 전에 그림을 보세요"
 "your whole screen, with everything that comes up on it" = "화면 전체와 거기에 나타나는 모든 것"
 "for {}" = "찾는 말: {}"
 "and keep the last minute" = "그리고 마지막 1분을 보관하기"

@@ -1152,6 +1152,7 @@ blank = "tomt felt"
 "If {} does not come up, {} comes back" = "Hvis {} ikke starter, kommer {} tilbage"
 
 [da.gaps]
+"Look at the picture before you say yes" = "Se på billedet, før du siger ja"
 "your whole screen, with everything that comes up on it" = "hele din skærm med alt, hvad der dukker op på den"
 "for {}" = "efter {}"
 "and keep the last minute" = "og beholde det sidste minut"

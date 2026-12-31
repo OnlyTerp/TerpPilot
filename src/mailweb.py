@@ -42,8 +42,10 @@ import pilot
 import reflex
 import sentproof
 import settled
+import tongue
 import undo
 import when
+import webheader
 import words
 from outcome import Outcome
 from pilot import Stop, Unsure
@@ -491,7 +493,7 @@ def sent_mail(sent, label):
 
 
 NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
-FIELD = re.compile(r"(?i)(?:to|cc|bcc|cci|cco|ccn|an|à|a|para|aan|naar|do|dw|udw|till|til|kopia|kopie)\W*(?:recipients?|field|empfänger|destinatarios?|destinataires?|destinatari)?\W*")          # what a page calls the boxes for those who get it
+FIELD = webheader.FIELD
 MORE_OF = re.compile(r"(?i)\+ ?\d+\b|\b\d+ (?:more|others?|weitere|andere|más|autres?|altri|mais|meer)\b")
 CONTROL = re.compile(r"(?i)(?:c?cc?|bcc|to|from|send|remove|show|hide|expand|collapse|type|more|discard|add|details|pop|open|schedule|close|minimi|full|attach|format|insert|delete|undo|edit|change|reply|forward|select|save|help|options|settings|confidential|toggle|print|new|exit)\b\w*")          # the page's own buttons beside those who get it
 _NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
@@ -524,6 +526,14 @@ def rsvp(row, window):
     who = next((f"{m[1].strip()} ({m[2]})" for r in reversed(window.body) if base(url) and r["role"] not in ("Edit", "ComboBox", "DataItem", "ListItem") and (m := ADDRESS.search(words.shown(said(r))))), "the organizer")
     about = re.sub(r"(?i)^(?:updated )?invitation(?: with note)?: ", "", Mailweb.subject(window)) if base(url) else ""
     return f'{VERBS[act]} the invitation to "{agenda.title(about, 60) or "this event"}" and tell {who}'
+
+
+def to_line(r, text):
+    """Does this belong to the lines for who gets a draft: their name, their box, or addresses with nothing but names beside them? "Or write to bob@home.example if ..." in the text of a mail does not."""
+    if FIELD.fullmatch(text) or r["role"] in ("Edit", "ComboBox", "Document") and FIELD.fullmatch(r["label"] or ""):
+        return True
+    bare = [x for x in re.findall(r"([^<>()@;,:]*) (?=[\w.+'-]+@)", text) if any(w[:1].islower() and w not in ("de", "van", "von", "der", "la", "di", "bin", "al", "to", "cc", "bcc", "an") for w in x.split())]
+    return bool(mailstore.PEOPLE.search(text)) and not bare and all(len(x.split()) < 6 for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", text)))
 
 
 class Mailweb:
@@ -813,11 +823,15 @@ class Mailweb:
                                        "attach": mailattach.specs(step), "send": step.get("send") is True})
         return self.says(servers.serve(action, window))
 
-    def ask(self, what, item="", lines=()):
-        """Blocks until he answered. The clock does not count this against the request."""
+    def ask(self, what, item="", lines=(), picture=""):
+        """Blocks until he answered. The clock does not count this against the request. picture: what the card shows him of the page, where it cannot say it in words."""
         self.terppilot.check()
         since = time.perf_counter()
-        yes = self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {}))
+        self.terppilot.picture = what, picture
+        try:
+            yes = self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {}))
+        finally:
+            self.terppilot.picture = "", ""
         self.terppilot.waited += time.perf_counter() - since
         self.terppilot.check()
         if not yes:
@@ -1030,8 +1044,7 @@ class Mailweb:
         rows = [(r, words.shown(str((self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")).strip()) for r in rows]
         near, typed = [], ("Edit", "ComboBox", "Document")
         for r, text in reversed(rows):          # the lines right over the text, as long as each follows close on the next, and from there up no more: that is the mail he answers
-            anchor = lambda x, t: mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "")
-            if any(anchor(x, t) for x, t in near) and r["role"] == "Button" and own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")):
+            if any(to_line(x, t) for x, t in near) and r["role"] == "Button" and own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")):
                 break                           # the head of the mail he answers
             if r["id"] == about or r["role"] in ("Header", "DataItem", "CheckBox"):
                 if r["id"] == about:
@@ -1040,17 +1053,17 @@ class Mailweb:
                 break
             if not text:
                 continue
-            anchored = any(anchor(x, t) for x, t in near)
+            anchored = any(to_line(x, t) for x, t in near)
             if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
                 break
             near.insert(0, (r, text))
-        while near and not any(anchor(x, t) for x, t in near):
+        while near and not any(to_line(x, t) for x, t in near):
             near.pop()
         out, whole, self.loose = [], True, set()
-        top = next((r["at"][1] for r, t in near if anchor(r, t)), 0)
+        top = next((r["at"][1] for r, t in near if to_line(r, t)), 0)
         for r, text in near:
             if r["at"][3] <= top + 2 and len(text.split()) > 1 and any(w[0].islower() and w not in ("de", "van", "von", "der", "la", "di", "bin", "al") for w in text.split()):
-                self.loose |= {x.strip(" <>\"'\t|") for x in re.split(r"[,;\n]", text)}          # a line of the mail he answers, right over the first of those who get it: told on the card, but nobody who has to be in Sent
+                self.loose |= {x.strip(" <>\"'\t|") for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", text))}          # a line of the mail he answers, right over the first of those who get it: told on the card, but nobody who has to be in Sent
             if MORE_OF.search(text) and len(text) < 40:
                 out, whole = out + [text], False
             elif own(r):
@@ -1078,14 +1091,14 @@ class Mailweb:
         box = self.editor(window)
         if not box:
             raise Trouble("no mail is being written here")
-        rows = [r for r in window.body if r["web"]]
+        rows = [r for r in window.body if r["web"] and not webheader.saved(r["role"], r["label"], r["value"])]          # "Draft saved" comes and goes, and is nobody
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
         above, about, who, subject = rows[max(0, at - 40):at], "", [], None
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about, subject = text, r["id"]
-            elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
+            elif (found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]) and to_line(r, text):
                 who = found + who
                 who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
@@ -1129,6 +1142,8 @@ class Mailweb:
             if not r["web"]:
                 continue
             role, label = r["role"], r["label"] or ""
+            if webheader.saved(role, label, r.get("value")):
+                continue                        # "Draft saved" comes and goes by itself
             if attaching and below and mailattach.attachment_row(role, label):
                 continue                        # verified separately against the exact approved files
             value = read(r) if role in ("Edit", "ComboBox", "Document") else r.get("value")
@@ -1140,8 +1155,22 @@ class Mailweb:
         subject = subjects[0] if len(subjects) == 1 and subjects[0] else "(I cannot read the subject. Check it in the draft.)"
         return (window.url, window.title, rows), subject
 
+    def send_buttons(self, window):
+        """Those that can belong to this draft: under its text."""
+        box, rows = self.editor(window), window.body
+        start = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
+        return [r for r in rows[start:] if own(r) and SEND.match(r["label"] or "")] or (buttons(SEND, window) if self.new_outlook(window) else [])
+
+    def header(self, window, who, files=()):
+        """The part of the page over the text, and in it everybody who gets the mail, but only where the page proves it and draft() read the same people."""
+        send = self.send_buttons(window)
+        got = webheader.look(window, self.editor(window), send[0] if len(send) == 1 else None, files)
+        if got.who and (not all(m for _, m in who) or {m.casefold() for _, m in got.who} != {m.casefold() for _, m in who}):
+            got.who = None
+        return got
+
     def send(self, step, window, delivery=None):
-        """One question for the page's Send button. Only the open draft can show him everyone who gets it."""
+        """One question for the page's Send button. It names everybody who gets it if the page proves who that is. Else only the open draft can show that, and the card has a picture of it."""
         now = window.steady()
         who, about, text = draft = self.draft(now)
         if not who:
@@ -1157,6 +1186,9 @@ class Mailweb:
         target = here, sorted(m.casefold() for _, m in who if m)
         delivery = delivery or mailattach.existing(self, step, window)
         snapshot, subject = self.page_draft(now, bool(delivery))
+        files = [f.name for x in (delivery.batch, delivery.previous) if x for f in x.files] if delivery else []
+        header = self.header(now, who, files)
+        picture = "" if header.who else webheader.picture(window, header.box)
         body = " ".join(text.split())
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
         ticket.named, ticket.unknown = [n for n, m in who if not m and n not in self.loose], sentproof.PRESSED
@@ -1165,6 +1197,8 @@ class Mailweb:
             fresh = window.steady()
             if self.page_draft(fresh, bool(delivery))[0] != snapshot or self.draft(fresh) != draft or self.whole != whole:
                 raise Trouble("The draft changed. Check it and ask again; nothing was sent.")
+            again = self.header(fresh, who, files)
+            door.same((header.who, header.state), lambda: (again.who, again.state), "The draft changed", "nothing was sent. Check it and ask again")
             return fresh
 
         def button():
@@ -1185,12 +1219,18 @@ class Mailweb:
             return choices[0]
 
         with ticket.approval():
-            what = "First upload these files, then press Send" if delivery and delivery.previous is not delivery.batch else "Press Send"
-            what += " on this page? Check all recipients in the open draft." + ticket.warning
+            if header.who:
+                to, note = mailstore.addressed(who)
+                what = f"Send your email to {to}" + " with these files" * bool(delivery)
+            else:
+                what = "First upload these files, then press Send" if delivery and delivery.previous is not delivery.batch else "Press Send"
+                what += " on this page? Check all recipients in the open draft."
+                note = tongue.about("I could not read all receivers. Look at the picture before you say yes") + "."
+            what += ticket.warning
             if delivery:
                 if delivery.draft != draft:
                     raise Trouble("The draft changed before the question. Nothing was sent.")
-                delivery.approve(True, page_card=(what, subject, unchanged))
+                delivery.approve(True, page_card=(what, subject, unchanged, note, picture))
             else:
                 to = ", ".join(mailstore.addressed([person])[0] for person in who)
                 listed = "\n".join(mailfiles.attachments(mailfiles.request(self.host)))

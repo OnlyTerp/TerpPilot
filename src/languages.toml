@@ -1655,6 +1655,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "If {} does not come up, {} comes back" = "Si {} no arranca, vuelve {}"
 
 [es.gaps]           # what may stand in the gaps of those. Everything else there is a name and stays as it is
+"Look at the picture before you say yes" = "Mira la imagen antes de decir que sí"
 "your whole screen, with everything that comes up on it" = "toda tu pantalla, con todo lo que aparezca en ella"
 "for {}" = "en busca de {}"
 "and keep the last minute" = "y guardar el último minuto"
@@ -2836,6 +2837,7 @@ every = ["jeden {d}", "{d}s"]
 "If {} does not come up, {} comes back" = "Wenn {} nicht startet, kommt {} zurück"
 
 [de.gaps]
+"Look at the picture before you say yes" = "Sieh dir das Bild an, bevor du Ja sagst"
 "your whole screen, with everything that comes up on it" = "deinen ganzen Bildschirm, mit allem, was darauf erscheint"
 "for {}" = "auf {}"
 "and keep the last minute" = "und die letzte Minute behalten"
@@ -4018,6 +4020,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "If {} does not come up, {} comes back" = "Si {} ne démarre pas, {} revient"
 
 [fr.gaps]
+"Look at the picture before you say yes" = "Regarde l'image avant de dire oui"
 "your whole screen, with everything that comes up on it" = "tout ton écran, avec tout ce qui s'y affiche"
 "for {}" = "pour repérer {}"
 "and keep the last minute" = "et garder la dernière minute"
@@ -5201,6 +5204,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "If {} does not come up, {} comes back" = "Se {} não iniciar, {} volta"
 
 [pt.gaps]
+"Look at the picture before you say yes" = "Olhe a imagem antes de dizer sim"
 "your whole screen, with everything that comes up on it" = "a sua tela inteira, com tudo o que aparecer nela"
 "for {}" = "à procura de {}"
 "and keep the last minute" = "e guardar o último minuto"
@@ -6381,6 +6385,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "If {} does not come up, {} comes back" = "Se {} non parte, torna {}"
 
 [it.gaps]
+"Look at the picture before you say yes" = "Guarda l'immagine prima di dire sì"
 "your whole screen, with everything that comes up on it" = "tutto il tuo schermo, con tutto ciò che vi compare"
 "for {}" = "in cerca di {}"
 "and keep the last minute" = "e tenere l'ultimo minuto"

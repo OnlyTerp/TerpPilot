@@ -1182,6 +1182,7 @@ blank = "空格"
 "If {} does not come up, {} comes back" = "如果 {} 无法启动，就会恢复 {}"
 
 [zh.gaps]
+"Look at the picture before you say yes" = "说“是”之前请先看图片"
 "your whole screen, with everything that comes up on it" = "你的整个屏幕，以及上面出现的所有内容"
 "for {}" = "留意 {}"
 "and keep the last minute" = "并保留最后一分钟"

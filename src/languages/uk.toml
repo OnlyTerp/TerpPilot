@@ -1342,6 +1342,7 @@ blank = "пропуск"
 "If {} does not come up, {} comes back" = "Якщо {} не запуститься, повернеться {}"
 
 [uk.gaps]
+"Look at the picture before you say yes" = "Подивись на зображення, перш ніж сказати так"
 "your whole screen, with everything that comes up on it" = "весь твій екран з усім, що на ньому з'явиться"
 "for {}" = "щоб почути {}"
 "and keep the last minute" = "і зберігати останню хвилину"

@@ -1148,6 +1148,7 @@ blank = "leeg vak"
 "If {} does not come up, {} comes back" = "Als {} niet opstart, komt {} terug"
 
 [nl.gaps]
+"Look at the picture before you say yes" = "Kijk naar het plaatje voordat je ja zegt"
 "your whole screen, with everything that comes up on it" = "je hele scherm, met alles wat erop verschijnt"
 "for {}" = "op zoek naar {}"
 "and keep the last minute" = "en de laatste minuut bewaren"
