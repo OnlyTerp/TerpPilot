@@ -227,6 +227,7 @@ class Desk:
     reading = tale.Reading()    # what the reader with only the notes found the last time
     only = None                 # the one page that he wants changed
     look = True                 # not if he asked only for other colours or for speaker notes: then no word of his changes
+    stay = ()                   # pages with a doubtful line that could not go
     put = ()                    # lines of his that went in as he wrote them
 
     def doubt(self, question):
@@ -239,7 +240,7 @@ class Desk:
         notes = tale.Notes(made.notes, made.wish)
         story = tale.opened(made.story)
         self.reading = tale.claimed(self.doubt, story, notes)
-        bad = [*tale.doubted(self.doubt, story, notes), *self.reading.said]
+        bad = [*self.reading.said, *tale.doubted(self.doubt, story, notes)]
         said = []
         if left := tale.unsaid(story, notes) if not self.only else ():
             left = sorted(left, key=lambda t: t not in self.reading.needed)          # what the first headline needs comes first
@@ -285,6 +286,7 @@ class Desk:
                     self.still()
         if made.story != read and self.left:            # what was written since has not been compared with the notes
             self.reading = tale.claimed(self.doubt, tale.opened(made.story), notes)
+        self.stay = tale.without(tale.opened(made.story), self.reading.untrue)[1]
         done, self.put = tale.corrected(tale.opened(made.story), notes, self.reading)
         if done != tale.opened(made.story):
             try:
@@ -296,7 +298,7 @@ class Desk:
 
     def look_at(self, weak):
         """What he should read again himself: weak pages, and headlines that may say more than his notes."""
-        said = [x for x in self.reading.said if "read as a sentence" not in x]           # those are lines of his notes now
+        said = [x for x in self.reading.said if "read as a sentence" not in x and "is not in the notes:" not in x or x.partition(":")[0] in self.stay]           # the others are put right
         weak = sorted({*weak, *(m[1] for x in said if (m := re.match(r"page (\d+):", x)))}, key=int)
         over = ["The title may say more than your notes."] if any(x.startswith("the top:") for x in said) else []
         return " ".join([f"Look at page {' and '.join(weak)} before you send it."] * bool(weak) + over + [f"In your own words: {'; '.join(self.put)}."] * bool(self.put))
