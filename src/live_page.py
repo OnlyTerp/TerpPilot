@@ -308,7 +308,8 @@ _DOM_EXTRACT_JS = r"""
   const vh = window.innerHeight || 900;
   const isVisible = (el, allowHoverButton = false) => {
     if (!el || el.nodeType !== 1) return false;
-    const st = window.getComputedStyle(el);
+    const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    const st = win.getComputedStyle(el);
     if (!st || st.display === 'none' || st.visibility === 'hidden') return false;
     if (!allowHoverButton && parseFloat(st.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
@@ -317,24 +318,40 @@ _DOM_EXTRACT_JS = r"""
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const inModal = (el) => !!el.closest('[role="dialog"],[aria-modal="true"],dialog,.modal,.dialog');
 
-  // Collect this document + all visible same-origin iframes (recursively) with their viewport offsets
+  // Collect this document + all visible same-origin iframes (recursively) with exact viewport offset & CSS scale
   const docs = [];
-  const collectDocs = (doc, ox, oy, depth) => {
+  const collectDocs = (doc, ox, oy, sx, sy, depth) => {
     if (!doc || depth > 4) return;
-    docs.push({doc, ox, oy});
+    docs.push({doc, ox, oy, sx, sy});
     try {
+      const win = doc.defaultView || window;
       for (const fr of doc.querySelectorAll('iframe')) {
-        const st = (doc.defaultView || window).getComputedStyle(fr);
+        const st = win.getComputedStyle(fr);
         if (!st || st.display === 'none' || st.visibility === 'hidden') continue;
         const r = fr.getBoundingClientRect();
         if (r.width <= 1 || r.height <= 1) continue;
+        const ow = fr.offsetWidth || (fr.contentWindow && fr.contentWindow.innerWidth) || r.width || 1;
+        const oh = fr.offsetHeight || (fr.contentWindow && fr.contentWindow.innerHeight) || r.height || 1;
+        const frSx = r.width / ow;
+        const frSy = r.height / oh;
+        const padL = (fr.clientLeft || 0) + (parseFloat(st.paddingLeft) || 0);
+        const padT = (fr.clientTop || 0) + (parseFloat(st.paddingTop) || 0);
         try {
-          if (fr.contentDocument) collectDocs(fr.contentDocument, ox + r.left, oy + r.top, depth + 1);
+          if (fr.contentDocument) {
+            collectDocs(
+              fr.contentDocument,
+              ox + (r.left + padL * frSx) * sx,
+              oy + (r.top + padT * frSy) * sy,
+              sx * frSx,
+              sy * frSy,
+              depth + 1
+            );
+          }
         } catch (_) {}
       }
     } catch (_) {}
   };
-  collectDocs(document, 0, 0, 0);
+  collectDocs(document, 0, 0, 1, 1, 0);
 
   // Password field detection across all docs
   let hasPassword = false;
@@ -342,24 +359,26 @@ _DOM_EXTRACT_JS = r"""
     try { if (doc.querySelector('input[type="password"]:not([disabled])')) { hasPassword = true; break; } } catch (_) {}
   }
 
-  // Largest visible canvas or video across main document and same-origin iframes
+  // Largest visible canvas or video across main document and same-origin iframes (in top-level viewport CSS coords)
   let bestCanvas = null;
   let bestArea = 0;
-  for (const {doc, ox, oy} of docs) {
+  for (const {doc, ox, oy, sx, sy} of docs) {
     let mediaEls = [];
     try { mediaEls = doc.querySelectorAll('canvas, video'); } catch (_) { continue; }
     for (const el of mediaEls) {
       if (!isVisible(el)) continue;
       const r = el.getBoundingClientRect();
-      const area = r.width * r.height;
+      const w = r.width * sx;
+      const h = r.height * sy;
+      const area = w * h;
       if (area > bestArea) {
         bestArea = area;
         bestCanvas = {
           tag: el.tagName.toLowerCase(),
-          x: Math.round(ox + r.left), y: Math.round(oy + r.top),
-          w: Math.round(r.width), h: Math.round(r.height),
-          cw: el.width || Math.round(r.width),
-          ch: el.height || Math.round(r.height),
+          x: Math.round(ox + r.left * sx), y: Math.round(oy + r.top * sy),
+          w: Math.round(w), h: Math.round(h),
+          cw: el.width || Math.round(w),
+          ch: el.height || Math.round(h),
           area_ratio: Number((area / Math.max(1, vw * vh)).toFixed(3)),
         };
       }
@@ -390,7 +409,8 @@ _DOM_EXTRACT_JS = r"""
       if (parts.length) return parts.join(' ');
     }
     if (el.id) {
-      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      const ownerDoc = el.ownerDocument || document;
+      const lbl = ownerDoc.querySelector(`label[for="${CSS.escape(el.id)}"]`);
       if (lbl) return norm(lbl.innerText || lbl.textContent);
     }
     const wrap = el.closest('label');
@@ -404,15 +424,16 @@ _DOM_EXTRACT_JS = r"""
   };
 
   const rowContext = (el) => {
+    const ownerBody = (el.ownerDocument && el.ownerDocument.body) || document.body;
     const own = norm(el.innerText || el.textContent || el.getAttribute('aria-label') || '');
     const row = el.closest('tr, li, article, [role="row"], [role="listitem"], [role="dialog"]');
-    if (row && row !== document.body) {
+    if (row && row !== ownerBody) {
       const t = norm(row.innerText || row.textContent || '');
       if (t.length > own.length + 2 && t.length <= 420) return t.length > 200 ? t.slice(0, 200) + '...' : t;
     }
     let cur = el.parentElement;
     let best = '';
-    for (let depth = 0; depth < 5 && cur && cur !== document.body; depth += 1) {
+    for (let depth = 0; depth < 5 && cur && cur !== ownerBody; depth += 1) {
       const t = norm(cur.innerText || cur.textContent || '');
       if (t.length > own.length + 3 && t.length <= 320) {
         best = t;
@@ -424,7 +445,7 @@ _DOM_EXTRACT_JS = r"""
     return best.length > 200 ? best.slice(0, 200) + '...' : best;
   };
 
-  const visitRoot = (root, ox, oy) => {
+  const visitRoot = (root, ox, oy, sx, sy) => {
     let nodes = [];
     try { nodes = Array.from(root.querySelectorAll(INTERACTIVE_SEL)); } catch (_) { return; }
     // Also pick up clickable div/span with onclick or cursor:pointer inside interactive widgets
@@ -438,8 +459,14 @@ _DOM_EXTRACT_JS = r"""
       if (seen.has(el) || !isVisible(el, isActionBtn)) continue;
       seen.add(el);
       const r = el.getBoundingClientRect();
+      const left = ox + r.left * sx;
+      const top = oy + r.top * sy;
+      const w = r.width * sx;
+      const h = r.height * sy;
+      const right = left + w;
+      const bottom = top + h;
       const inMenuOrModal = !!(el.closest('[role="listbox"],[role="menu"],[role="dialog"],[aria-modal="true"],dialog,.modal,.dropdown,.menu,[role="log"],[aria-live]'));
-      if (!inMenuOrModal && (r.bottom < -400 || r.top > vh + 4000)) continue;
+      if (!inMenuOrModal && (bottom < -400 || top > vh + 4000)) continue;
       let uid = el.getAttribute('data-tp-uid');
       if (!uid) {
         window.__tpUidSeq += 1;
@@ -469,11 +496,11 @@ _DOM_EXTRACT_JS = r"""
         selected,
         in_modal: inModal(el),
         is_password: isPwd,
-        x: Math.round(ox + r.left + r.width / 2),
-        y: Math.round(oy + r.top + r.height / 2),
-        w: Math.round(r.width),
-        h: Math.round(r.height),
-        in_viewport: r.bottom >= 0 && r.top <= vh && r.right >= 0 && r.left <= vw,
+        x: Math.round(left + w / 2),
+        y: Math.round(top + h / 2),
+        w: Math.round(w),
+        h: Math.round(h),
+        in_viewport: bottom >= 0 && top <= vh && right >= 0 && left <= vw,
         ctx: (ctx && ctx !== (name || text) && ctx !== text) ? ctx : '',
         options: tag === 'select' ? Array.from(el.options).slice(0, 45).map(o => ({
           value: o.value, label: norm(o.textContent || o.label), selected: !!o.selected, disabled: !!o.disabled
@@ -485,13 +512,13 @@ _DOM_EXTRACT_JS = r"""
     // Recurse shadow roots
     try {
       for (const host of root.querySelectorAll('*')) {
-        if (host.shadowRoot) visitRoot(host.shadowRoot, ox, oy);
+        if (host.shadowRoot) visitRoot(host.shadowRoot, ox, oy, sx, sy);
       }
     } catch (_) {}
   };
 
-  for (const {doc, ox, oy} of docs) {
-    visitRoot(doc, ox, oy);
+  for (const {doc, ox, oy, sx, sy} of docs) {
+    visitRoot(doc, ox, oy, sx, sy);
   }
 
   // Structured visible text across main document AND all same-origin iframes
@@ -744,53 +771,83 @@ class LiveBrowser:
         canvas_direct: bool = True,
         fmt: str = "jpeg",
         quality: int = 85,
+        lossless: bool | None = None,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         """Capture an RGB uint8 numpy frame (H, W, 3) + metadata.
 
         When `canvas_direct=True` and a readable same-origin dominant <canvas> exists (and no
-        custom clip is given), reads exact canvas pixels directly via toDataURL('image/png')
-        for crisp, zero-artifact computer vision.
+        custom clip is given), reads exact canvas pixels directly via toDataURL (lossless PNG
+        automatically for compact <=640x480 canvases or when `lossless=True`, JPEG 0.92 for
+        large canvases) and maps origin/scale accurately through any nested CSS-scaled iframes.
         """
         t0 = time.perf_counter()
         if canvas_direct and clip is None:
-            js = r"""
-            (() => {
+            lossless_js = "true" if lossless is True else ("false" if lossless is False else "null")
+            js = f"""
+            (() => {{
+              const forceLossless = {lossless_js};
               const docs = [];
-              const walk = (doc, ox, oy, depth) => {
+              const walk = (doc, ox, oy, sx, sy, depth) => {{
                 if (!doc || depth > 4) return;
-                docs.push({doc, ox, oy});
-                try {
-                  for (const fr of doc.querySelectorAll('iframe')) {
+                docs.push({{doc, ox, oy, sx, sy}});
+                try {{
+                  const win = doc.defaultView || window;
+                  for (const fr of doc.querySelectorAll('iframe')) {{
+                    const st = win.getComputedStyle(fr);
+                    if (!st || st.display === 'none' || st.visibility === 'hidden') continue;
                     const r = fr.getBoundingClientRect();
                     if (r.width <= 1 || r.height <= 1) continue;
-                    try { if (fr.contentDocument) walk(fr.contentDocument, ox + r.left, oy + r.top, depth + 1); } catch (_) {}
-                  }
-                } catch (_) {}
-              };
-              walk(document, 0, 0, 0);
+                    const ow = fr.offsetWidth || (fr.contentWindow && fr.contentWindow.innerWidth) || r.width || 1;
+                    const oh = fr.offsetHeight || (fr.contentWindow && fr.contentWindow.innerHeight) || r.height || 1;
+                    const frSx = r.width / ow;
+                    const frSy = r.height / oh;
+                    const padL = (fr.clientLeft || 0) + (parseFloat(st.paddingLeft) || 0);
+                    const padT = (fr.clientTop || 0) + (parseFloat(st.paddingTop) || 0);
+                    try {{
+                      if (fr.contentDocument) {{
+                        walk(
+                          fr.contentDocument,
+                          ox + (r.left + padL * frSx) * sx,
+                          oy + (r.top + padT * frSy) * sy,
+                          sx * frSx,
+                          sy * frSy,
+                          depth + 1
+                        );
+                      }}
+                    }} catch (_) {{}}
+                  }}
+                }} catch (_) {{}}
+              }};
+              walk(document, 0, 0, 1, 1, 0);
               let best = null, bestA = 0;
-              for (const {doc, ox, oy} of docs) {
-                for (const c of doc.querySelectorAll('canvas')) {
+              for (const {{doc, ox, oy, sx, sy}} of docs) {{
+                for (const c of doc.querySelectorAll('canvas')) {{
                   const st = (doc.defaultView || window).getComputedStyle(c);
                   if (st.display === 'none' || st.visibility === 'hidden') continue;
                   const r = c.getBoundingClientRect();
-                  const a = r.width * r.height;
-                  if (a > bestA && c.width > 16 && c.height > 16) { bestA = a; best = {c, r, ox, oy}; }
-                }
-              }
+                  const w = r.width * sx;
+                  const h = r.height * sy;
+                  const a = w * h;
+                  if (a > bestA && c.width > 16 && c.height > 16) {{
+                    bestA = a;
+                    best = {{c, x: ox + r.left * sx, y: oy + r.top * sy, w, h}};
+                  }}
+                }}
+              }}
               if (!best) return null;
-              try {
-                const dataUrl = best.c.toDataURL('image/jpeg', 0.90);
-                return {
+              try {{
+                const usePng = forceLossless === true || (forceLossless === null && (best.c.width * best.c.height) <= 320000);
+                const dataUrl = usePng ? best.c.toDataURL('image/png') : best.c.toDataURL('image/jpeg', 0.92);
+                return {{
                   dataUrl,
-                  x: Math.round(best.ox + best.r.left), y: Math.round(best.oy + best.r.top),
-                  w: Math.round(best.r.width), h: Math.round(best.r.height),
+                  x: best.x, y: best.y,
+                  w: best.w, h: best.h,
                   cw: best.c.width, ch: best.c.height,
-                };
-              } catch (_) {
+                }};
+              }} catch (_) {{
                 return null;
-              }
-            })()
+              }}
+            }})()
             """
             try:
                 res = self.eval_js(js, timeout=4.0)
@@ -800,12 +857,12 @@ class LiveBrowser:
                     arr = np.asarray(img, dtype=np.uint8)
                     return arr, {
                         "source": "canvas",
-                        "origin_x": res["x"],
-                        "origin_y": res["y"],
-                        "css_w": res["w"],
-                        "css_h": res["h"],
-                        "scale_x": res["w"] / max(1, arr.shape[1]),
-                        "scale_y": res["h"] / max(1, arr.shape[0]),
+                        "origin_x": float(res["x"]),
+                        "origin_y": float(res["y"]),
+                        "css_w": float(res["w"]),
+                        "css_h": float(res["h"]),
+                        "scale_x": float(res["w"]) / max(1, arr.shape[1]),
+                        "scale_y": float(res["h"]) / max(1, arr.shape[0]),
                         "elapsed_s": round(time.monotonic() - self.started_at, 3),
                         "capture_ms": round((time.perf_counter() - t0) * 1000, 1),
                     }
@@ -875,13 +932,43 @@ class LiveBrowser:
                 "Input.dispatchMouseEvent",
                 {"type": "mousePressed", "x": ix, "y": iy, "button": button, "clickCount": click_i},
             )
-            time.sleep(0.02)
+            time.sleep(0.015)
             self.cdp(
                 "Input.dispatchMouseEvent",
                 {"type": "mouseReleased", "x": ix, "y": iy, "button": button, "clickCount": click_i},
             )
         self._record("click", {"x": round(ix, 1), "y": round(iy, 1), "button": button, "count": count})
         return {"ok": True, "x": ix, "y": iy}
+
+    def focus_canvas(self) -> dict[str, Any]:
+        """Focus the dominant visible <canvas> inside the main document or iframe without a stray click."""
+        js = r"""
+        (() => {
+          const docs = [];
+          const walk = (doc, depth) => {
+            if (!doc || depth > 4) return;
+            docs.push(doc);
+            for (const fr of doc.querySelectorAll('iframe')) {
+              try { if (fr.contentDocument) walk(fr.contentDocument, depth + 1); } catch (_) {}
+            }
+          };
+          walk(document, 0);
+          let best = null, bestA = 0;
+          for (const d of docs) {
+            for (const c of d.querySelectorAll('canvas')) {
+              const r = c.getBoundingClientRect();
+              const a = r.width * r.height;
+              if (a > bestA && c.width > 16 && c.height > 16) { bestA = a; best = c; }
+            }
+          }
+          if (!best) return {ok: false, reason: 'no_canvas'};
+          if (best.tabIndex < 0) best.tabIndex = 0;
+          try { best.focus({preventScroll: true}); } catch (_) { best.focus(); }
+          return {ok: true, cw: best.width, ch: best.height};
+        })()
+        """
+        res = self.eval_js(js)
+        return res if isinstance(res, dict) else {"ok": False, "reason": "eval_failed"}
 
     def mouse_move(self, x: float, y: float) -> dict[str, Any]:
         self.cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": float(x), "y": float(y)})
@@ -910,48 +997,67 @@ class LiveBrowser:
         return {"ok": True}
 
     def click_el(self, uid: str) -> dict[str, Any]:
-        """Re-resolve live bounding box of element `uid`, check safety gate, and click its center."""
+        """Re-resolve live bounding box of element `uid` (accounting for CSS-scaled iframes), check safety gate, and click its center."""
         js = f"""
         (() => {{
-          const findUid = (root) => {{
+          const findUid = (root, ox, oy, sx, sy, depth) => {{
+            if (!root || depth > 5) return null;
             const hit = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]');
-            if (hit) return {{el: hit, ox: 0, oy: 0}};
+            if (hit) return {{el: hit, ox, oy, sx, sy}};
             for (const h of root.querySelectorAll('*')) {{
               if (h.shadowRoot) {{
-                const sub = findUid(h.shadowRoot);
+                const sub = findUid(h.shadowRoot, ox, oy, sx, sy, depth + 1);
                 if (sub) return sub;
               }}
             }}
+            const win = (root.defaultView || (root.ownerDocument && root.ownerDocument.defaultView) || window);
             for (const fr of root.querySelectorAll('iframe')) {{
               try {{
                 if (fr.contentDocument) {{
-                  const sub = findUid(fr.contentDocument);
-                  if (sub) {{
-                    const rr = fr.getBoundingClientRect();
-                    return {{el: sub.el, ox: sub.ox + rr.left, oy: sub.oy + rr.top}};
-                  }}
+                  const rr = fr.getBoundingClientRect();
+                  if (rr.width <= 1 || rr.height <= 1) continue;
+                  const st = win.getComputedStyle(fr);
+                  const ow = fr.offsetWidth || (fr.contentWindow && fr.contentWindow.innerWidth) || rr.width || 1;
+                  const oh = fr.offsetHeight || (fr.contentWindow && fr.contentWindow.innerHeight) || rr.height || 1;
+                  const frSx = rr.width / ow;
+                  const frSy = rr.height / oh;
+                  const padL = (fr.clientLeft || 0) + (parseFloat(st.paddingLeft) || 0);
+                  const padT = (fr.clientTop || 0) + (parseFloat(st.paddingTop) || 0);
+                  const sub = findUid(
+                    fr.contentDocument,
+                    ox + (rr.left + padL * frSx) * sx,
+                    oy + (rr.top + padT * frSy) * sy,
+                    sx * frSx,
+                    sy * frSy,
+                    depth + 1
+                  );
+                  if (sub) return sub;
                 }}
               }} catch (_) {{}}
             }}
             return null;
           }};
-          const found = findUid(document);
+          const found = findUid(document, 0, 0, 1, 1, 0);
           if (!found) return {{ok: false, reason: 'not_found'}};
           const el = found.el;
           if (el.disabled || el.getAttribute('aria-disabled') === 'true') {{
             return {{ok: false, reason: 'disabled'}};
           }}
+          const ownerWin = (el.ownerDocument && el.ownerDocument.defaultView) || window;
           let r = el.getBoundingClientRect();
-          if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) {{
+          if (r.top < 0 || r.bottom > ownerWin.innerHeight || r.left < 0 || r.right > ownerWin.innerWidth) {{
             el.scrollIntoView({{block: 'center', inline: 'center', behavior: 'instant'}});
             r = el.getBoundingClientRect();
           }}
           // If button is hover-revealed (opacity: 0), hover its parent row first
-          const st = getComputedStyle(el);
+          const st = ownerWin.getComputedStyle(el);
           let hoverPt = null;
           if (parseFloat(st.opacity) < 0.05 && el.parentElement) {{
             const pr = el.parentElement.getBoundingClientRect();
-            hoverPt = {{x: found.ox + pr.left + pr.width / 2, y: found.oy + pr.top + pr.height / 2}};
+            hoverPt = {{
+              x: found.ox + (pr.left + pr.width / 2) * found.sx,
+              y: found.oy + (pr.top + pr.height / 2) * found.sy,
+            }};
           }}
           if (r.width <= 0.5 || r.height <= 0.5) return {{ok: false, reason: 'hidden'}};
           const label = (el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || '').replace(/\\s+/g, ' ').trim();
@@ -959,8 +1065,8 @@ class LiveBrowser:
           const ctx = row ? (row.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160) : '';
           return {{
             ok: true,
-            x: found.ox + r.left + r.width / 2,
-            y: found.oy + r.top + r.height / 2,
+            x: found.ox + (r.left + r.width / 2) * found.sx,
+            y: found.oy + (r.top + r.height / 2) * found.sy,
             hover: hoverPt,
             label,
             ctx,
@@ -978,34 +1084,51 @@ class LiveBrowser:
         if info.get("hover"):
             self.mouse_move(info["hover"]["x"], info["hover"]["y"])
             time.sleep(0.04)
+            self.mouse_move(info["x"], info["y"])
+            time.sleep(0.03)
         self.click(info["x"], info["y"])
-        time.sleep(0.045)
+        time.sleep(0.015)
         return {"ok": True, "uid": uid, "label": info.get("label", ""), "x": info["x"], "y": info["y"]}
 
     def fill_el(self, uid: str, text: str, *, submit: bool = False) -> dict[str, Any]:
-        """Focus input/textarea `uid`, replace its value cleanly (React/Vue/HTML safe), optionally submit."""
+        """Focus input/textarea `uid` (accounting for CSS-scaled iframes), replace its value cleanly, optionally submit."""
         js = f"""
         (() => {{
-          const findUid = (root) => {{
+          const findUid = (root, ox, oy, sx, sy, depth) => {{
+            if (!root || depth > 5) return null;
             const hit = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]');
-            if (hit) return {{el: hit, ox: 0, oy: 0}};
+            if (hit) return {{el: hit, ox, oy, sx, sy}};
             for (const h of root.querySelectorAll('*')) {{
-              if (h.shadowRoot) {{ const s = findUid(h.shadowRoot); if (s) return s; }}
+              if (h.shadowRoot) {{ const s = findUid(h.shadowRoot, ox, oy, sx, sy, depth + 1); if (s) return s; }}
             }}
+            const win = (root.defaultView || (root.ownerDocument && root.ownerDocument.defaultView) || window);
             for (const fr of root.querySelectorAll('iframe')) {{
               try {{
                 if (fr.contentDocument) {{
-                  const s = findUid(fr.contentDocument);
-                  if (s) {{
-                    const rr = fr.getBoundingClientRect();
-                    return {{el: s.el, ox: s.ox + rr.left, oy: s.oy + rr.top}};
-                  }}
+                  const rr = fr.getBoundingClientRect();
+                  if (rr.width <= 1 || rr.height <= 1) continue;
+                  const st = win.getComputedStyle(fr);
+                  const ow = fr.offsetWidth || (fr.contentWindow && fr.contentWindow.innerWidth) || rr.width || 1;
+                  const oh = fr.offsetHeight || (fr.contentWindow && fr.contentWindow.innerHeight) || rr.height || 1;
+                  const frSx = rr.width / ow;
+                  const frSy = rr.height / oh;
+                  const padL = (fr.clientLeft || 0) + (parseFloat(st.paddingLeft) || 0);
+                  const padT = (fr.clientTop || 0) + (parseFloat(st.paddingTop) || 0);
+                  const s = findUid(
+                    fr.contentDocument,
+                    ox + (rr.left + padL * frSx) * sx,
+                    oy + (rr.top + padT * frSy) * sy,
+                    sx * frSx,
+                    sy * frSy,
+                    depth + 1
+                  );
+                  if (s) return s;
                 }}
               }} catch (_) {{}}
             }}
             return null;
           }};
-          const found = findUid(document);
+          const found = findUid(document, 0, 0, 1, 1, 0);
           if (!found) return {{ok: false, reason: 'not_found'}};
           const el = found.el;
           if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'password') {{
@@ -1018,8 +1141,8 @@ class LiveBrowser:
           const r = el.getBoundingClientRect();
           return {{
             ok: true,
-            x: found.ox + r.left + r.width / 2,
-            y: found.oy + r.top + r.height / 2,
+            x: found.ox + (r.left + r.width / 2) * found.sx,
+            y: found.oy + (r.top + r.height / 2) * found.sy,
             tag: el.tagName,
             type: (el.type || '').toLowerCase(),
             ce: !!el.isContentEditable,
@@ -1142,6 +1265,16 @@ class LiveBrowser:
         self.key_up(name)
         self._record("key", {"key": name, "hold_ms": hold_ms})
         return {"ok": True, "key": name}
+
+    def keys_burst(self, keys: list[str], hold_ms: int = 35, gap_ms: int = 18) -> dict[str, Any]:
+        """Dispatch a tight sequence of keypresses with exact hold and inter-key gap timings."""
+        sent = 0
+        for idx, k in enumerate(keys[:60]):
+            self.key(str(k), hold_ms=hold_ms)
+            sent += 1
+            if gap_ms > 0 and idx + 1 < len(keys):
+                time.sleep(min(gap_ms, 1000) / 1000.0)
+        return {"ok": True, "sent": sent}
 
     def release_all_keys(self) -> None:
         for k in list(self._held_keys):

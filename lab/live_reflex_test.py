@@ -51,6 +51,19 @@ class SandboxSecurityTests(unittest.TestCase):
         with self.assertRaises(live_reflex.SandboxViolation):
             live_reflex.validate_reflex_ast("x = 1 + 2")
 
+    def test_run_reflex_sandbox_returns_violation_without_crashing(self):
+        """Regression test: forbidden calls like globals() or syntax errors MUST return status=sandbox_violation, never crash."""
+        class _DummyBrowser:
+            def release_all_keys(self):
+                pass
+        for bad in (
+            "def run(api):\n    return globals()\n",
+            "def run(api):\n    x = (\n",
+        ):
+            r = live_reflex.run_reflex_sandbox(bad, _DummyBrowser(), None, "")  # type: ignore[arg-type]
+            self.assertEqual(r["status"], "sandbox_violation", msg=r)
+            self.assertTrue(r["reason"])
+
     def test_allows_numpy_math_heapq_collections(self):
         ok = """
 import math, heapq, collections, numpy as np
@@ -121,6 +134,47 @@ class VisionKitTests(unittest.TestCase):
         pal = live_reflex.VisionKit.dominant_colors(img, step=2, quant=16, top_k=4)
         self.assertGreaterEqual(len(pal), 2)
 
+    def test_template_matching_and_bbox_diff(self):
+        img = np.full((120, 160, 3), 20, dtype=np.uint8)
+        patch = np.zeros((16, 16, 3), dtype=np.uint8)
+        patch[2:14, 2:14] = (240, 180, 30)
+        patch[5:11, 5:11] = (30, 80, 240)
+        img[30:46, 50:66] = patch
+        img[70:86, 110:126] = patch
+        hit = live_reflex.VisionKit.find_template(img, patch)
+        self.assertTrue(hit["ok"])
+        self.assertGreater(hit["score"], 0.95)
+        hits = live_reflex.VisionKit.find_all_templates(img, patch, thresh=0.90, nms_dist=12)
+        self.assertEqual(len(hits), 2)
+        img2 = img.copy()
+        img2[30:46, 50:66] = 20
+        self.assertGreater(live_reflex.VisionKit.bbox_diff(img, img2, (50, 30, 66, 46)), 50.0)
+        self.assertAlmostEqual(live_reflex.VisionKit.bbox_diff(img, img2, (0, 0, 20, 20)), 0.0)
+
+    def test_delta_dom_formatting(self):
+        base = {
+            "url": "http://example.test/app",
+            "title": "App",
+            "vw": 1280, "vh": 900, "scroll_y": 0, "scroll_h": 900, "elapsed_s": 1.0,
+            "text": "\n".join([f"Row {i} static content" for i in range(12)]),
+            "alerts": [],
+            "elements": [{"uid": "e1", "role": "button", "name": "Save", "x": 100, "y": 50, "disabled": False}],
+        }
+        nxt = {
+            **base,
+            "elapsed_s": 2.5,
+            "text": base["text"] + "\nNEW ALERT LINE: confirmed window 12:00-14:00",
+            "elements": [
+                {"uid": "e1", "role": "button", "name": "Save", "x": 100, "y": 50, "disabled": False},
+                {"uid": "e2", "role": "button", "name": "Confirm", "x": 200, "y": 80, "disabled": False, "in_modal": True},
+            ],
+        }
+        delta = live_reflex._format_dom_for_llm(nxt, prev_dom=base)
+        self.assertIn("[SAME-VIEW DELTA]", delta)
+        self.assertIn("NEW ALERT LINE: confirmed window 12:00-14:00", delta)
+        self.assertIn("Confirm", delta)
+        self.assertNotIn("Row 0 static content", delta)
+
 
 _TEST_PAGE_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Live Reflex Test Arena</title></head>
@@ -163,7 +217,13 @@ class LiveChromeEndToEndTests(unittest.TestCase):
     def setUpClass(cls):
         class _H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
-                body = _TEST_PAGE_HTML.encode("utf-8")
+                if self.path.startswith("/scaled-inner"):
+                    html = _SCALED_INNER_HTML
+                elif self.path.startswith("/scaled"):
+                    html = _SCALED_OUTER_HTML
+                else:
+                    html = _TEST_PAGE_HTML
+                body = html.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -200,6 +260,7 @@ class LiveChromeEndToEndTests(unittest.TestCase):
         # 1. Without --yes, risky button MUST be blocked by code-level safety gate
         b_safe = live_page.LiveBrowser(self.port, allow_auto_yes=False)
         try:
+            b_safe.navigate(self.url)
             dom = b_safe.sense_dom()
             self.assertTrue(dom["has_password"])
             pwd_els = [e for e in dom["elements"] if e.get("is_password")]
@@ -253,6 +314,78 @@ def run(api):
             self.assertTrue(120 <= cx <= 160 and 40 <= cy <= 80, msg=f"Clicked ({cx},{cy}) outside red square")
         finally:
             b.close()
+
+    def test_css_scaled_iframe_click_el_and_click_canvas_accuracy(self):
+        """Regression test for arena-style 1920x1080 iframe CSS-scaled by 0.65x into a 1280x900 viewport."""
+        b = live_page.LiveBrowser(self.port, allow_auto_yes=True, profile_dir=self.pdir)
+        try:
+            b.navigate(self.url + "scaled")
+            dom = b.sense_dom()
+            btn = [e for e in dom["elements"] if "Scaled Target" in e["name"]][0]
+            # Inner button sits at x~1450, y~650 in 1920x1080 space -> scaled (~0.65x) MUST be < 1100, < 550!
+            self.assertLess(btn["x"], 1150, msg=f"Unscaled x leaked: {btn}")
+            self.assertLess(btn["y"], 550, msg=f"Unscaled y leaked: {btn}")
+            r = b.click_el(btn["uid"])
+            self.assertTrue(r["ok"], msg=r)
+            time.sleep(0.08)
+            d2 = b.sense_dom()
+            self.assertIn("scaled_btn_clicked", d2["text"], msg=d2["text"])
+
+            # Now test canvas_direct + click_canvas inside the CSS-scaled iframe
+            img, meta = b.sense_frame(canvas_direct=True)
+            blue = live_reflex.VisionKit.color_mask(img, (30, 120, 250), tol=25)
+            bs = live_reflex.VisionKit.blobs(blue, min_area=200)
+            self.assertTrue(bs, msg="Blue target not found on scaled iframe canvas")
+            px = meta["origin_x"] + bs[0]["cx"] * meta["scale_x"]
+            py = meta["origin_y"] + bs[0]["cy"] * meta["scale_y"]
+            b.click(px, py)
+            time.sleep(0.08)
+            d3 = b.sense_dom()
+            self.assertIn("scaled_canvas_hit:", d3["text"], msg=d3["text"])
+            import re
+            m = re.search(r"scaled_canvas_hit:(\d+),(\d+)", d3["text"])
+            assert m is not None
+            cx, cy = int(m.group(1)), int(m.group(2))
+            self.assertTrue(400 <= cx <= 480 and 220 <= cy <= 300, msg=f"Scaled canvas click ({cx},{cy}) missed [400..480, 220..300]")
+        finally:
+            b.close()
+
+
+_SCALED_OUTER_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Scaled Iframe Wrapper</title>
+<style>
+  body { margin: 0; padding: 0; background: #111; }
+  .bar { height: 26px; background: #222; color: #fff; font: 12px/26px sans-serif; padding-left: 8px; }
+  .stage { width: 1920px; height: 1080px; transform: scale(0.65); transform-origin: 0 0; }
+  iframe { width: 1920px; height: 1080px; border: 0; display: block; }
+</style></head>
+<body>
+  <div class="bar">Header Bar</div>
+  <div class="stage"><iframe src="/scaled-inner"></iframe></div>
+</body></html>
+"""
+
+_SCALED_INNER_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Scaled Inner App</title></head>
+<body style="margin:0;width:1920px;height:1080px;position:relative;background:#1b1f2a;color:#fff;font-family:sans-serif">
+  <div id="log" style="position:absolute;left:40px;top:40px;font-size:28px">ready</div>
+  <button id="target" style="position:absolute;left:1380px;top:620px;width:220px;height:70px;font-size:24px"
+          onclick="document.getElementById('log').textContent='scaled_btn_clicked'">Scaled Target</button>
+  <canvas id="cv" width="640" height="480" style="position:absolute;left:180px;top:120px;width:960px;height:720px;display:block"></canvas>
+  <script>
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#0c1018'; ctx.fillRect(0, 0, 640, 480);
+    ctx.fillStyle = '#1e78fa'; ctx.fillRect(400, 220, 80, 80);
+    cv.addEventListener('click', (e) => {
+      const r = cv.getBoundingClientRect();
+      const x = Math.round((e.clientX - r.left) * (cv.width / r.width));
+      const y = Math.round((e.clientY - r.top) * (cv.height / r.height));
+      document.getElementById('log').textContent = 'scaled_canvas_hit:' + x + ',' + y;
+    });
+  </script>
+</body></html>
+"""
 
 
 if __name__ == "__main__":

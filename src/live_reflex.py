@@ -46,6 +46,11 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+try:
+    import cv2  # type: ignore[import-not-found]
+except Exception:
+    cv2 = None  # type: ignore[assignment]
+
 from live_page import LiveBrowser, launch_isolated_chrome
 
 
@@ -146,6 +151,8 @@ def _make_safe_builtins(log_fn: Any) -> dict[str, Any]:
         "abs": abs,
         "all": all,
         "any": any,
+        "ascii": ascii,
+        "bin": bin,
         "bool": bool,
         "bytearray": bytearray,
         "bytes": bytes,
@@ -157,6 +164,7 @@ def _make_safe_builtins(log_fn: Any) -> dict[str, Any]:
         "enumerate": enumerate,
         "filter": filter,
         "float": float,
+        "format": format,
         "frozenset": frozenset,
         "hash": hash,
         "hex": hex,
@@ -268,18 +276,45 @@ class VisionKit:
         downsample: int = 1,
         max_blobs: int = 80,
     ) -> list[dict[str, Any]]:
-        """Fast connected components (4-connected) returning sorted blob dicts."""
+        """Fast connected components (4-connected) returning sorted blob dicts (~0.3ms via OpenCV)."""
         m = np.asarray(mask, dtype=bool)
         ds = max(1, int(downsample))
         if ds > 1:
             m = m[::ds, ::ds]
+        if not m.any():
+            return []
+        if cv2 is not None:
+            num, _labels, stats, centroids = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=4)
+            out: list[dict[str, Any]] = []
+            scale2 = ds * ds
+            for i in range(1, num):
+                area = int(stats[i, cv2.CC_STAT_AREA]) * scale2
+                if min_area <= area <= max_area:
+                    x0 = int(stats[i, cv2.CC_STAT_LEFT]) * ds
+                    y0 = int(stats[i, cv2.CC_STAT_TOP]) * ds
+                    w = int(stats[i, cv2.CC_STAT_WIDTH]) * ds
+                    h = int(stats[i, cv2.CC_STAT_HEIGHT]) * ds
+                    out.append(
+                        {
+                            "cx": round(float(centroids[i, 0]) * ds, 1),
+                            "cy": round(float(centroids[i, 1]) * ds, 1),
+                            "x0": x0,
+                            "y0": y0,
+                            "x1": x0 + w - 1,
+                            "y1": y0 + h - 1,
+                            "w": w,
+                            "h": h,
+                            "area": area,
+                        }
+                    )
+            out.sort(key=lambda b: b["area"], reverse=True)
+            return out[:max_blobs]
         ys, xs = np.nonzero(m)
         if ys.size == 0:
             return []
         H, W = m.shape
         visited = np.zeros((H, W), dtype=np.uint8)
-        out: list[dict[str, Any]] = []
-        # Fast scan over active coordinates
+        out = []
         for idx in range(ys.size):
             sy, sx = int(ys[idx]), int(xs[idx])
             if visited[sy, sx]:
@@ -487,13 +522,20 @@ class VisionKit:
 
     @staticmethod
     def find_template(img: np.ndarray, patch: np.ndarray, *, step: int = 2) -> dict[str, Any]:
-        """Coarse-to-fine normalized L1 template match returning best (x, y, score) where score in [0, 1]."""
-        a = np.asarray(img, dtype=np.int16)
-        p = np.asarray(patch, dtype=np.int16)
-        H, W = a.shape[:2]
-        ph, pw = p.shape[:2]
+        """Fast template match returning best (x, y, cx, cy, score) where score in [0, 1] (<1ms via OpenCV)."""
+        a_u8 = np.asarray(img, dtype=np.uint8)
+        p_u8 = np.asarray(patch, dtype=np.uint8)
+        H, W = a_u8.shape[:2]
+        ph, pw = p_u8.shape[:2]
         if ph > H or pw > W or ph == 0 or pw == 0:
-            return {"ok": False, "x": 0, "y": 0, "score": 0.0}
+            return {"ok": False, "x": 0, "y": 0, "cx": 0.0, "cy": 0.0, "score": 0.0}
+        if cv2 is not None:
+            res = cv2.matchTemplate(a_u8, p_u8, cv2.TM_CCOEFF_NORMED)
+            _min_v, max_v, _min_l, max_l = cv2.minMaxLoc(res)
+            bx, by = int(max_l[0]), int(max_l[1])
+            return {"ok": True, "x": bx, "y": by, "cx": bx + pw / 2.0, "cy": by + ph / 2.0, "score": round(max(0.0, float(max_v)), 4)}
+        a = a_u8.astype(np.int16)
+        p = p_u8.astype(np.int16)
         best_err = 1e18
         bx, by = 0, 0
         st = max(1, int(step))
@@ -504,6 +546,49 @@ class VisionKit:
                     best_err = err
                     bx, by = x, y
         return {"ok": True, "x": bx, "y": by, "cx": bx + pw / 2.0, "cy": by + ph / 2.0, "score": round(max(0.0, 1.0 - best_err / 255.0), 4)}
+
+    @staticmethod
+    def find_all_templates(
+        img: np.ndarray,
+        patch: np.ndarray,
+        *,
+        thresh: float = 0.78,
+        nms_dist: int = 10,
+        max_hits: int = 60,
+    ) -> list[dict[str, Any]]:
+        """Return all non-overlapping matches of `patch` inside `img` sorted by score descending."""
+        a_u8 = np.asarray(img, dtype=np.uint8)
+        p_u8 = np.asarray(patch, dtype=np.uint8)
+        H, W = a_u8.shape[:2]
+        ph, pw = p_u8.shape[:2]
+        if ph > H or pw > W or ph == 0 or pw == 0 or cv2 is None:
+            return []
+        res = cv2.matchTemplate(a_u8, p_u8, cv2.TM_CCOEFF_NORMED)
+        ys, xs = np.nonzero(res >= float(thresh))
+        if ys.size == 0:
+            return []
+        scores = res[ys, xs]
+        order = np.argsort(-scores)
+        hits: list[dict[str, Any]] = []
+        d2 = float(max(1, nms_dist)) ** 2
+        for idx in order:
+            x, y, sc = int(xs[idx]), int(ys[idx]), float(scores[idx])
+            if any((x - h["x"]) ** 2 + (y - h["y"]) ** 2 < d2 for h in hits):
+                continue
+            hits.append({"x": x, "y": y, "cx": x + pw / 2.0, "cy": y + ph / 2.0, "score": round(sc, 4)})
+            if len(hits) >= max_hits:
+                break
+        return hits
+
+    @staticmethod
+    def bbox_diff(img1: np.ndarray, img2: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
+        """Mean absolute pixel difference inside `(x0, y0, x1, y1)` for instant HUD/action verification."""
+        x0, y0, x1, y1 = [int(v) for v in bbox]
+        c1 = np.asarray(img1[y0:y1, x0:x1], dtype=np.int16)
+        c2 = np.asarray(img2[y0:y1, x0:x1], dtype=np.int16)
+        if c1.size == 0 or c1.shape != c2.shape:
+            return 0.0
+        return float(np.abs(c1 - c2).mean())
 
 
 # ---- OpenAI-Compatible Multi-Model Client + Exact Usage Accounting -------------------------------
@@ -1091,30 +1176,59 @@ class ReflexAPI:
             self.sleep(poll_ms)
         return None
 
-    def frame(self, *, clip: tuple[int, int, int, int] | None = None, canvas_direct: bool = True) -> tuple[np.ndarray, dict[str, Any]]:
+    def frame(
+        self,
+        *,
+        clip: tuple[int, int, int, int] | None = None,
+        canvas_direct: bool = True,
+        lossless: bool | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
         self._check()
-        return self._b.sense_frame(clip=clip, canvas_direct=canvas_direct)
+        return self._b.sense_frame(clip=clip, canvas_direct=canvas_direct, lossless=lossless)
 
     def canvas_box(self) -> dict[str, Any] | None:
         return self.dom().get("canvas")
+
+    def focus_canvas(self) -> dict[str, Any]:
+        """Focus the active <canvas> for keyboard events without dispatching a stray click."""
+        self._check()
+        return self._b.focus_canvas()
 
     def click(self, x: float, y: float, *, button: str = "left", count: int = 1) -> dict[str, Any]:
         self._check()
         self.actions_taken += 1
         return self._b.click(x, y, button=button, count=count)
 
-    def click_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Click pixel coordinates (cx, cy) inside the captured canvas/frame mapped to page CSS coords."""
-        self._check()
+    def _map_canvas_pt(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> tuple[float, float]:
         if meta is None:
             box = self.canvas_box() or {"x": 0, "y": 0, "w": 1, "h": 1, "cw": 1, "ch": 1}
-            px = box["x"] + cx * (box["w"] / max(1, box["cw"]))
-            py = box["y"] + cy * (box["h"] / max(1, box["ch"]))
-        else:
-            px = meta.get("origin_x", 0) + cx * meta.get("scale_x", 1.0)
-            py = meta.get("origin_y", 0) + cy * meta.get("scale_y", 1.0)
+            return (
+                box["x"] + cx * (box["w"] / max(1, box["cw"])),
+                box["y"] + cy * (box["h"] / max(1, box["ch"])),
+            )
+        return (
+            meta.get("origin_x", 0.0) + cx * meta.get("scale_x", 1.0),
+            meta.get("origin_y", 0.0) + cy * meta.get("scale_y", 1.0),
+        )
+
+    def click_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None, *, button: str = "left", count: int = 1) -> dict[str, Any]:
+        """Click pixel coordinates (cx, cy) inside the captured canvas/frame mapped to exact page CSS coords."""
+        self._check()
+        px, py = self._map_canvas_pt(cx, cy, meta)
         self.actions_taken += 1
-        return self._b.click(px, py)
+        return self._b.click(px, py, button=button, count=count)
+
+    def hover_canvas(self, cx: float, cy: float, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        self._check()
+        px, py = self._map_canvas_pt(cx, cy, meta)
+        return self._b.mouse_move(px, py)
+
+    def drag_canvas(self, x1: float, y1: float, x2: float, y2: float, meta: dict[str, Any] | None = None, *, steps: int = 8) -> dict[str, Any]:
+        self._check()
+        p1 = self._map_canvas_pt(x1, y1, meta)
+        p2 = self._map_canvas_pt(x2, y2, meta)
+        self.actions_taken += 1
+        return self._b.drag(p1[0], p1[1], p2[0], p2[1], steps=steps)
 
     def click_el(self, el_or_uid: dict[str, Any] | str) -> dict[str, Any]:
         self._check()
@@ -1149,6 +1263,12 @@ class ReflexAPI:
 
     def key_hold(self, name: str, hold_ms: int) -> dict[str, Any]:
         return self.key(name, hold_ms=hold_ms)
+
+    def keys_burst(self, keys: list[str], hold_ms: int = 35, gap_ms: int = 18) -> dict[str, Any]:
+        self._check()
+        ks = list(keys)[:60]
+        self.actions_taken += len(ks)
+        return self._b.keys_burst(ks, hold_ms=hold_ms, gap_ms=gap_ms)
 
     def mouse_move(self, x: float, y: float) -> dict[str, Any]:
         self._check()
@@ -1237,13 +1357,11 @@ def run_reflex_sandbox(
     initial_dom: dict[str, Any] | None = None,
     prelude_code: str = "",
 ) -> dict[str, Any]:
-    """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup."""
-    prelude_compiled = None
-    if prelude_code.strip():
-        ptree = validate_reflex_ast(prelude_code, require_run=False)
-        prelude_compiled = compile(ptree, "<terppilot-prelude>", "exec")
-    tree = validate_reflex_ast(code)
-    compiled = compile(tree, "<terppilot-reflex>", "exec")
+    """Compile and execute an AST-validated reflex script (plus optional validated prelude) with key cleanup.
+
+    NEVER raises SandboxViolation/SyntaxError out of the sandbox — always returns a structured dict so
+    the Strategist can self-correct in 1 turn instead of crashing the agent process.
+    """
     ev = stop_event or threading.Event()
     cap_s = max(0.5, min(float(max_seconds), 240.0))
     api = ReflexAPI(
@@ -1277,6 +1395,12 @@ def run_reflex_sandbox(
     reason = ""
     ret_val: Any = None
     try:
+        prelude_compiled = None
+        if prelude_code.strip():
+            ptree = validate_reflex_ast(prelude_code, require_run=False)
+            prelude_compiled = compile(ptree, "<terppilot-prelude>", "exec")
+        tree = validate_reflex_ast(code)
+        compiled = compile(tree, "<terppilot-reflex>", "exec")
         if prelude_compiled is not None:
             exec(prelude_compiled, ns, ns)
         exec(compiled, ns, ns)
@@ -1305,7 +1429,7 @@ def run_reflex_sandbox(
         "return": str(ret_val)[:400] if ret_val is not None else None,
         "elapsed_s": round(time.monotonic() - t0, 2),
         "actions_taken": api.actions_taken,
-        "logs": api.logs[-40:],
+        "logs": api.logs[-25:],
     }
 
 
@@ -1320,31 +1444,33 @@ Your superpower is DUAL-MODE EXECUTION:
 
 ### Reflex Sandbox API (`def run(api):`)
 Allowed modules (pre-imported): `np` (numpy), `math`, `re`, `time`, `collections`, `heapq`, `itertools`, `functools`, `statistics`, `json`, `Image`.
-NO filesystem/os/sys/network/dunder access.
+STRICT SANDBOX RULES: NO filesystem/os/sys/network/dunder access, and NEVER call `globals()`, `locals()`, `getattr()`, `setattr()`, `delattr()`, `vars()`, `dir()`, `eval()`, `exec()`, or `open()`. Store shared state in a plain dict (`state = {}`) or closures.
 Available `api` methods:
-- DOM sensing & control (sub-15 ms):
+- DOM sensing & control (sub-15 ms; all element `(x, y)` and canvas `meta` coords are ALREADY exact top-level viewport CSS coordinates across CSS-scaled iframes — use `api.click_el` and `api.click_canvas` directly!):
   - `d = api.dom()` -> `{url, title, vw, vh, text, alerts, elements, canvas, elapsed_s}`
     Every element in `d["elements"]` always has all keys: `{uid, tag, role, name, text, value, disabled, checked, selected, options, x, y, w, h, in_modal, ctx}`
   - `els = api.find(d, text=None, role=None, tag=None, near=None, enabled_only=True, in_modal=None)` (regex match for `text`/`near`)
   - `api.prev_dom` -> the DOM snapshot from right BEFORE you started thinking (initialize `prev = api.prev_dom` at the top of watchers so events that arrived while you were thinking are NEVER missed!)
   - `diff = api.dom_diff(prev_dom, cur_dom)` -> `{new_lines, new_alerts, new_elements, enabled_elements}` (immune to SPA uid churn & clock ticks!)
-  - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=75)` -> blocks until any new text line, alert, or control appears
-  - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=70)`
+  - `d, diff = api.wait_event(prev_dom, timeout_s=30, poll_ms=65)` -> blocks until any new text line, alert, or control appears
+  - `api.wait_until(lambda d: ..., timeout_s=30, poll_ms=60)`
   - `api.click_el(el_or_uid)` / `api.fill_el(el_or_uid, value, submit=False)` / `api.select_el(el_or_uid, option)`
   - `api.click(x, y, button="left", count=1)` / `api.drag(x1, y1, x2, y2)` / `api.scroll(x, y, dx, dy)`
-  - `api.key(name, hold_ms=25)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.type_text(text)`
-- Real-time canvas / visual sensing & control (15-30 FPS, pure numpy):
-  - `img, meta = api.frame(clip=None, canvas_direct=True)` -> `img` is uint8 `(H, W, 3)` RGB array; `meta` has `{origin_x, origin_y, scale_x, scale_y, source}`
-  - `api.click_canvas(cx, cy, meta)` -> clicks pixel `(cx, cy)` inside `img` mapped cleanly to page coordinates
+  - `api.key(name, hold_ms=45)` / `api.key_down(name)` / `api.key_up(name)` / `api.key_hold(name, hold_ms)` / `api.keys_burst(keys, hold_ms=35, gap_ms=18)` / `api.type_text(text)`
+- Real-time canvas / visual sensing & control (30-80 FPS, OpenCV-accelerated `api.cv`):
+  - `img, meta = api.frame(clip=None, canvas_direct=True, lossless=None)` -> `img` is uint8 `(H, W, 3)` RGB array (automatic lossless PNG on <=640x480 canvases, JPEG 0.92 on larger canvases); `meta` has exact top-level `{origin_x, origin_y, scale_x, scale_y, source}`
+  - `api.focus_canvas()` -> focuses keyboard input on the active `<canvas>` cleanly without a stray click!
+  - `api.click_canvas(cx, cy, meta)` / `api.hover_canvas(cx, cy, meta)` / `api.drag_canvas(x1, y1, x2, y2, meta)` -> exact canvas-pixel to viewport mapping
   - `api.cv.color_mask(img, (r,g,b), tol=25)` -> bool `(H, W)` mask
   - `api.cv.hsv_mask(img, h_range=(lo,hi), s_min=0.25, v_min=0.25)` -> bool `(H, W)` mask
   - `api.cv.diff_mask(img1, img2, thresh=22)` / `api.cv.diff_blobs(img1, img2, thresh=22, min_area=6)`
-  - `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)` -> sorted `[{cx, cy, x0, y0, x1, y1, w, h, area}]`
+  - `api.cv.blobs(mask, min_area=4, max_area=500000, downsample=1)` -> sorted `[{cx, cy, x0, y0, x1, y1, w, h, area}]` (<1ms)
   - `api.cv.dominant_colors(img, step=4, quant=16, top_k=12)` -> top colors + bboxes
   - `api.cv.grid_stats(img, rows, cols, bbox=None)` -> `{mean_rgb, std}`
   - `api.cv.bfs_path(walkable_2d, start_rc, goal_rc)` -> shortest 4-connected path `[(r,c), ...]`
   - `api.cv.raycast(blocked_2d, x0, y0, dx, dy, step=2.0, bounce_x=(lo, hi))` -> bouncing ray hit
-  - `api.cv.find_template(img, patch, step=2)` -> template match
+  - `api.cv.find_template(img, patch)` / `api.cv.find_all_templates(img, patch, thresh=0.78, nms_dist=10)` (<1ms)
+  - `api.cv.bbox_diff(img1, img2, (x0, y0, x1, y1))` -> instant mean pixel delta for verifying HUD/counter/button click registration
 - Fast sub-second semantic oracle (ONLY when dynamic natural-language meaning must be judged on new text/items):
   - `ans = api.judge(question, text="", img=None)` (cached automatically for identical text!)
 - Lifecycle:
@@ -1352,25 +1478,27 @@ Available `api` methods:
   - `api.escalate("reason")` -> immediately returns control + logs + fresh screen to you!
   - `api.done("summary")` -> exits reflex claiming completion (still verify before calling `finish`!).
 
-### Universal High-Performance Strategy (SPEED IS LIFE!)
-1. **Act Fast & Keep Scripts Tight (<70 lines!):**
-   - Every second you spend generating long code is a second lost on the real-time clock! Keep `deploy_reflex` scripts SHORT, crisp, and focused (under ~70 lines) so they start watching in 3-5 seconds.
-   - If the initial page already shows setup controls + the live feed/panel, do the quick setup INSIDE the start of your Turn-1 `deploy_reflex` (before entering the watch loop) instead of spending an extra LLM turn!
-   - ALWAYS check the result of every `api.find(...)` / `api.click_el(...)` inside a reflex: if a precondition (like which row/item/tab is selected or standing by) drifted while waiting, RE-SELECT/RE-APPLY it right inside the reflex and verify before firing the time-critical button (don't waste 5s escalating to the LLM during a tight trigger window!). Only call `api.escalate("...")` if the expected button itself is missing or an unexpected modal/error blocks you.
+### Universal High-Performance Strategy (SPEED + ACCURACY = #1!)
+1. **ZERO DEAD AIR — Launch in <4 Seconds!**
+   - When pre-flight `prelude_code` is already loaded, NEVER rewrite its functions on Turn 1! Output ONLY a tiny 2–12 line `def run(api):` calling your pre-flight function with exact observed parameters so you start acting in **2–4 seconds**, not 15–24 seconds!
+   - Batch consecutive UI clicks/fills/navigations into ONE `act` batch or ONE tight `deploy_reflex` script (<65 lines) instead of 1-click-per-LLM-turn.
+   - All coordinates are already exact across CSS-scaled iframes — call `api.click_el(...)` / `api.click_canvas(...)` directly with full confidence.
+   - **CONTINUOUS PRECONDITION GUARD (CRITICAL!):** Inside any arm-and-trigger watcher, inspect DOM 0 for the EXACT interactive control name that arms/selects your target (e.g., an explicit button like `"Move playhead to ..."` or `"Select ..."`, NOT a non-clickable text label), verify `api.find(d, text=...)` matches it on line 1, and keep re-arming CONTINUOUSLY on every poll tick whenever the standby/selection drifts! Once the trigger event arrives, verify/re-arm and press the trigger button RIGHT INSIDE THE REFLEX in <200ms — NEVER escalate to the LLM after the trigger has already arrived! Note that UI headers/readouts often span multiple lines (`BUTTON\nActive Item`), so match across newlines (`re.S`).
 2. **Live Web / Event-Driven Tasks:**
    - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
-   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Always inspect ALL joined `diff["new_lines"]` blocks (multi-line cards, held/pending/review items, banners, alerts, notifications often appear with NO inline buttons!). Whenever ANY new un-buttoned block or alert could match the goal, judge it with `api.judge(...)` or call `api.escalate(f"matched item needs another view: ...")` IMMEDIATELY so you can open another panel/view and act before the deadline!
+   - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. CRITICAL: NEVER filter solely by rows that have an adjacent button or match a `:` regex! Always inspect ALL joined `diff["new_lines"]` blocks (multi-line cards, held/pending/review items, banners, alerts, notifications often appear with NO inline buttons!). Whenever ANY new un-buttoned block or alert could match the goal, judge it with `api.judge(...)` or call `api.escalate(...)` IMMEDIATELY so you can open the moderation/review panel and act before the deadline!
    - Always verify that any modal, help overlay, or dialog actually closed before typing commands or clicking underlying controls.
-   - Use plain regex/numeric checks when conditions are unambiguous; call `api.judge(...)` ONLY on real natural-language content (never on bare timestamps, clocks, or counters!).
-   - Before submitting a new order, booking, or request that has a target total/quantity or a "leave no pending/working X" requirement, ALWAYS check existing/pending/open tabs or queues FIRST so you account for or cancel pre-existing items instead of over-ordering.
-   - Before choosing a workaround (like creating a separate record/item), ALWAYS check all available buttons, tabs, menus, and existing rows on the current item first — most apps have a built-in action right on the main record.
-   - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or unexpected dialogs before continuing.
+   - Before submitting a new order, booking, or request with a target total/quantity or a "leave no pending/working X" rule, ALWAYS check existing/pending/open tabs or queues FIRST so you account for or cancel pre-existing items.
+   - If a primary action on a record is rejected or blocked (e.g., a person already has an unrelated pending request), inspect EVERY built-in option on the current record and its menus/tabs/policies/schedules/backup rosters (e.g., responder action menus, escalation policy vs user tabs, reassign/cancel/renotify options) before inventing a workaround like creating a separate record!
+   - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or dialogs.
 3. **Real-Time Interactive Canvas / Simulation / Game Tasks:**
-   - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — the world moves faster than LLM latency!
-   - SPEED IS EVERYTHING ON REAL-TIME GAMES! Keep Turn-1 game reflex scripts ULTRA-COMPACT (**under 60 lines / 2,000 chars**, zero bloat) so code generation finishes in **4–6 seconds** BEFORE fast pieces stack up or fast sprites crash!
-   - Click the canvas once for focus. Check the DOM status bar (`api.dom()["text"]`) for live goal/score/timer/notice readouts. Use the initial Turn-1 screenshot + `motion_probe` (`frame_shape`, `moving_blobs_top8`, `canvas_palette`) to deploy a clean closed-loop visual controller IMMEDIATELY on Turn 1 (don't burn extra turns probing unless the canvas was completely blank). If anything drifts or misses, escalate fast with short diagnostic logs and fix it in <5s!
+   - NEVER play a fast-moving real-time canvas/game turn-by-turn through the LLM — deploy a closed-loop visual reflex IMMEDIATELY on Turn 1!
+   - THE GAME CLOCK IS ALREADY RUNNING ON FRAME 0! NEVER waste Turn 1 sleeping several seconds just to probe and escalate `'look'` — Frame 0 + `motion_probe` ALREADY show the live board and sprites! Execute your opening defensive/scoring actions IMMEDIATELY inside Turn 1 (`solve(api, ...)`) within the first 0.5–2.0 seconds, and never abort over a temporary HUD/banner text overlay (`HURRY`, countdowns, score flashes)!
+   - Use `api.focus_canvas()` before keyboard-driven games so you don't accidentally click the board.
+   - **8–10 SECOND WATCHDOG & ZONE-WAIT CAP (CRITICAL!):** Inside EVERY continuous canvas/game reflex loop, track objective progress AND cap any wait for a moving sprite to reach a target zone to **6–10 seconds** (NEVER wait 20–30s in silence!). If 8–10 seconds pass with zero progress or no sprite reaching the target zone, IMMEDIATELY log where the moving sprites actually are across the screen and `api.escalate("stalled: ...")` so you spot any obstruction/drift and fix it in 3 seconds instead of running out the clock!
+   - For mouse-driven games with HUD tool/ability buttons + moving sprites: ALWAYS click the HUD button and verify via `api.cv.bbox_diff` (or highlight/counter pixels) that it selected, then track the moving target's velocity (`cx2 - cx1`) to click slightly ahead of motion, and verify within 150ms that the tool counter decreased or the sprite reacted — if missed, re-click the next candidate within 100ms! If the map scrolls horizontally, secure the immediate hazard AND scroll to inspect/act on the next section inside the same reflex instead of burning extra LLM round-trips!
 4. **Never Declare Victory Prematurely:**
-   - Only call `finish` when you have verified EVERY requirement of the task is satisfied (no leftover open orders, unconfigured items, pending second events, or unclosed forms) OR when the page reports the episode ended.
+   - Only call `finish` when you have verified EVERY requirement of the task is satisfied on screen OR when the page reports the episode ended.
 """
 
 
@@ -1474,10 +1602,84 @@ STRATEGIST_TOOLS = [
 ]
 
 
-def _format_dom_for_llm(dom: dict[str, Any], *, max_elements: int = 120) -> str:
-    lines = [
-        f"URL: {dom.get('url', '')} | Title: {dom.get('title', '')} | Viewport: {dom.get('vw')}x{dom.get('vh')} | ScrollY: {dom.get('scroll_y')}/{dom.get('scroll_h')} | t={dom.get('elapsed_s', 0)}s",
-    ]
+def _fmt_el_line(el: dict[str, Any]) -> str:
+    flags = []
+    if el.get("disabled"):
+        flags.append("DISABLED")
+    if el.get("checked") is True:
+        flags.append("CHECKED")
+    if el.get("selected") is True:
+        flags.append("SELECTED")
+    if el.get("in_modal"):
+        flags.append("MODAL")
+    if el.get("value"):
+        flags.append(f"val={el['value']!r}")
+    if el.get("options"):
+        opts = [f"{o['label']}{'*' if o.get('selected') else ''}" for o in el["options"][:12]]
+        flags.append("opts=[" + ", ".join(opts) + "]")
+    flag_s = (" " + " ".join(flags)) if flags else ""
+    ctx_s = f" | ctx={el['ctx'][:85]!r}" if el.get("ctx") else ""
+    return f"  [{el['uid']}] {el['role']} {el['name']!r} @({el['x']},{el['y']}){flag_s}{ctx_s}"
+
+
+def _format_dom_for_llm(
+    dom: dict[str, Any],
+    *,
+    max_elements: int = 110,
+    prev_dom: dict[str, Any] | None = None,
+) -> str:
+    """Format live DOM for the Strategist; emits a compact token-saving DELTA when staying on the same view."""
+    header = (
+        f"URL: {dom.get('url', '')} | Title: {dom.get('title', '')} | Viewport: {dom.get('vw')}x{dom.get('vh')} "
+        f"| ScrollY: {dom.get('scroll_y')}/{dom.get('scroll_h')} | t={dom.get('elapsed_s', 0)}s"
+    )
+    if prev_dom and (prev_dom.get("url") == dom.get("url")) and (prev_dom.get("title") == dom.get("title")):
+        prev_lines_list = [ln for ln in (prev_dom.get("text") or "").splitlines() if ln.strip()]
+        cur_lines_list = [ln for ln in (dom.get("text") or "").splitlines() if ln.strip()]
+        prev_set = set(prev_lines_list)
+        cur_set = set(cur_lines_list)
+        shared = len(prev_set & cur_set)
+        denom = max(1, min(len(prev_set), len(cur_set)))
+        # Only use compact delta when >=55% of visible lines remained on the same view
+        if len(prev_set) >= 6 and (shared / denom) >= 0.55:
+            clock_re = re.compile(r"^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:AM|PM|UTC)?\s*$", re.I)
+            added = [ln for ln in cur_lines_list if ln not in prev_set and not clock_re.match(ln)]
+            removed_n = sum(1 for ln in prev_lines_list if ln not in cur_set and not clock_re.match(ln))
+            prev_by_uid = {e.get("uid"): e for e in (prev_dom.get("elements") or [])}
+            cur_els = dom.get("elements") or []
+            changed_els = []
+            modal_els = []
+            for e in cur_els:
+                if e.get("in_modal"):
+                    modal_els.append(e)
+                    continue
+                old = prev_by_uid.get(e.get("uid"))
+                if old is None or any(
+                    old.get(k) != e.get(k) for k in ("name", "value", "disabled", "checked", "selected", "x", "y")
+                ):
+                    changed_els.append(e)
+            lines = [header + " [SAME-VIEW DELTA]"]
+            if dom.get("canvas"):
+                lines.append(f"CANVAS: {json.dumps(dom['canvas'])}")
+            if dom.get("alerts"):
+                lines.append("ALERTS/MODALS: " + " | ".join(dom["alerts"][:6]))
+            if modal_els:
+                lines.append(f"ACTIVE MODAL ELEMENTS ({len(modal_els)}):")
+                for el in modal_els[:45]:
+                    lines.append(_fmt_el_line(el))
+            if changed_els:
+                lines.append(f"NEW/CHANGED ELEMENTS ({len(changed_els)} of {len(cur_els)} total):")
+                for el in changed_els[:50]:
+                    lines.append(_fmt_el_line(el))
+            else:
+                lines.append(f"ELEMENTS: unchanged ({len(cur_els)} active; prior UIDs still valid)")
+            if added:
+                lines.append("NEW VISIBLE TEXT:\n" + "\n".join(added)[:3500])
+            else:
+                lines.append(f"VISIBLE TEXT: unchanged ({removed_n} lines removed)")
+            return "\n".join(lines)
+
+    lines = [header]
     if dom.get("canvas"):
         lines.append(f"CANVAS: {json.dumps(dom['canvas'])}")
     if dom.get("alerts"):
@@ -1486,28 +1688,10 @@ def _format_dom_for_llm(dom: dict[str, Any], *, max_elements: int = 120) -> str:
     if els:
         lines.append(f"INTERACTIVE ELEMENTS ({len(els)} total, showing up to {max_elements}):")
         for el in els[:max_elements]:
-            flags = []
-            if el.get("disabled"):
-                flags.append("DISABLED")
-            if el.get("checked") is True:
-                flags.append("CHECKED")
-            if el.get("selected") is True:
-                flags.append("SELECTED")
-            if el.get("in_modal"):
-                flags.append("MODAL")
-            if el.get("value"):
-                flags.append(f"val={el['value']!r}")
-            if el.get("options"):
-                opts = [f"{o['label']}{'*' if o.get('selected') else ''}" for o in el["options"][:12]]
-                flags.append("opts=[" + ", ".join(opts) + "]")
-            flag_s = (" " + " ".join(flags)) if flags else ""
-            ctx_s = f" | ctx={el['ctx'][:90]!r}" if el.get("ctx") else ""
-            lines.append(
-                f"  [{el['uid']}] {el['role']} {el['name']!r} @({el['x']},{el['y']}){flag_s}{ctx_s}"
-            )
+            lines.append(_fmt_el_line(el))
     text = dom.get("text") or ""
     if text:
-        lines.append("VISIBLE TEXT:\n" + text[:9500])
+        lines.append("VISIBLE TEXT:\n" + text[:7500])
     return "\n".join(lines)
 
 
@@ -1557,6 +1741,7 @@ class LiveAgent:
         self.judge_cache: dict[str, str] = {}
         self._claude_main: ClaudeStreamSession | None = None
         self._claude_fast: ClaudeStreamSession | None = None
+        self._claude_canvas: ClaudeStreamSession | None = None
 
     def _fast_judge_fn(self) -> Any:
         if self.provider != "claude":
@@ -1598,7 +1783,11 @@ class LiveAgent:
             ]
 
     def _capture_observation(
-        self, *, motion_probe: bool = False, include_image: bool = True
+        self,
+        *,
+        motion_probe: bool = False,
+        include_image: bool = True,
+        initial_frame: tuple[np.ndarray, dict[str, Any]] | None = None,
     ) -> tuple[dict[str, Any], str | None, dict[str, Any] | None]:
         dom = self.browser.sense_dom()
         if dom.get("has_password"):
@@ -1609,29 +1798,33 @@ class LiveAgent:
             and dom["canvas"].get("area_ratio", 0) >= 0.15
         )
         motion_info: dict[str, Any] | None = None
-        # Only run 2-frame pixel motion diff when a real interactive canvas/video is present (saves ~1.5s on HTML apps!)
+        f2_arr: np.ndarray | None = None
+        # Only run 2-frame pixel motion diff when a real interactive canvas is present (0.0s overhead on DOM apps!)
         if motion_probe and has_canvas:
-            f1, meta1 = self.browser.sense_frame(canvas_direct=True)
-            time.sleep(0.16)
-            f2, _ = self.browser.sense_frame(canvas_direct=True)
-            dbs = VisionKit.diff_blobs(f1, f2, thresh=20, min_area=6, downsample=2)
+            if initial_frame is not None:
+                f1, meta1 = initial_frame
+            else:
+                f1, meta1 = self.browser.sense_frame(canvas_direct=True)
+            time.sleep(0.11)
+            f2_arr, _ = self.browser.sense_frame(canvas_direct=True)
+            dbs = VisionKit.diff_blobs(f1, f2_arr, thresh=20, min_area=6, downsample=2)
             motion_info = {
-                "frame_shape": list(f2.shape),
+                "frame_shape": list(f2_arr.shape),
                 "frame_meta": meta1,
                 "moving_blobs_count": len(dbs),
                 "moving_blobs_top8": dbs[:8],
-                "canvas_palette": VisionKit.dominant_colors(f2, step=4, quant=16, top_k=10),
+                "canvas_palette": VisionKit.dominant_colors(f2_arr, step=4, quant=16, top_k=10),
             }
         b64 = None
-        if motion_probe and has_canvas and "f2" in locals():
-            im = Image.fromarray(f2)
+        if motion_probe and has_canvas and f2_arr is not None:
+            im = Image.fromarray(f2_arr)
             if max(im.size) > 800:
                 im.thumbnail((800, 800), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
-            im.save(buf, format="JPEG", quality=62)
+            im.save(buf, format="JPEG", quality=68)
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         elif include_image or has_canvas:
-            b64, _ = self.browser.screenshot_b64(max_dim=800 if has_canvas else 1024, quality=62)
+            b64, _ = self.browser.screenshot_b64(max_dim=800 if has_canvas else 900, quality=62)
         return dom, b64, motion_info
 
     def _run_act_batch(self, actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1665,7 +1858,7 @@ class LiveAgent:
             except Exception as exc:
                 r = {"ok": False, "reason": str(exc)}
             results.append({"type": t, **r})
-            time.sleep(0.03)
+            time.sleep(0.015)
         return results
 
     def _run_claude_loop(self, task_prompt: str, t0: float, deadline: float) -> tuple[str, str]:
@@ -1684,36 +1877,45 @@ class LiveAgent:
         )
         self.browser.wait_ready(timeout_s=6.0)
         prelude_code = ""
+        prelude_plan = ""
+        prelude_fns: list[str] = []
         initial_dom = self.browser.sense_dom()
+        first_canvas_frame: tuple[np.ndarray, dict[str, Any]] | None = None
         if initial_dom.get("start_button") and "start task" in task_prompt.lower():
             # Pre-flight library & strategy synthesis BEFORE clicking Start task (0.0s of live task clock!).
-            # Any valid Python helper functions returned in `prelude_code` are AST-validated and pre-loaded
-            # into EVERY subsequent `deploy_reflex` call, so Turn 1 only passes live coords/UIDs/colors in ~2s!
+            # Validated helper functions in `prelude_code` are pre-loaded into EVERY subsequent `deploy_reflex`
+            # call so Turn 1 only passes live coords/UIDs/colors in 2-4 seconds!
             try:
                 pf_raw = self._claude_main.ask(
-                    "PRE-FLIGHT (the task clock has NOT started yet — 0s spent!). "
-                    "Read the task carefully and return a JSON object: "
-                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "optional pure-Python helper functions (def solve(api, ...): ...) using only np/math/re/time/collections/heapq/api that will be pre-loaded into every deploy_reflex call so Turn 1 only needs ~10 lines to pass live coordinates/colors/UIDs and start acting within 2 seconds!"}. '
-                    "If the task is a real-time game/canvas/simulation, write your compact (~60-90 line) parameterized controller algorithm (e.g., `def solve(api, cfg): ...`) inside `prelude_code` NOW while the clock is frozen, so Turn 1 after Start task only inspects Frame 0 and calls `solve(api, ...)` in <3 seconds! For web/DOM tasks, keep prelude_code empty \"\" or a short 20-line watcher helper so pre-flight finishes fast.\n\n"
+                    "PRE-FLIGHT (the task clock has NOT started yet — 0.0s spent!). "
+                    "Read the task carefully and return ONE JSON object: "
+                    '{"plan": "3-6 terse bullet points of requirements & edge cases", "prelude_code": "pure-Python helper functions (`def solve(api, cfg): ...`) using ONLY np/math/re/time/collections/heapq/api — NEVER use globals/locals/getattr/setattr/vars/dunders!"}. '
+                    "RULES FOR `prelude_code`:\n"
+                    "- For real-time canvas/game/simulation tasks: write a COMPLETE, CLEAN, SELF-CALIBRATING (~70-130 lines max, zero bloat) `def solve(api, cfg): ...` NOW while the clock is frozen, so on Turn 1 you NEVER rewrite logic — you only output 3-10 lines calling `solve(api, {...})` with Frame-0 observations and start acting IMMEDIATELY in <4 seconds! MANDATORY inside `solve`: (1) assume the game is ALREADY RUNNING on Frame 0 and act immediately on opening hazards/targets (NEVER waste Turn 1 sleeping to probe/'look', and ignore temporary HUD/banner overlays), (2) cap ANY sprite-arrival zone wait to <=8 seconds AND include a 10-second progress watchdog (`api.escalate('stalled: ...')` with live sprite positions/diagnostic metrics if stuck or no sprite arrives!), (3) for mouse-driven HUD+sprite games, verify HUD button selection & sprite click registration via `api.cv.bbox_diff` and retry immediately on misses!\n"
+                    "- For fast web/trigger/moderation tasks: write a concise 25-45 line `def watch(api, cfg): ...` that CONTINUOUSLY re-arms any required selection/standby inside the poll loop AND fires the trigger button directly inside the reflex in <200ms without escalating, OR leave `prelude_code` empty `\"\"` for multi-page workflow tasks.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=95.0,
                 )
                 pf = _extract_json_object(pf_raw)
+                prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
-                    validate_reflex_ast(cand, require_run=False)
+                    ptree = validate_reflex_ast(cand, require_run=False)
                     prelude_code = cand
-                    self._trace("preflight_prelude_ready", {"len": len(prelude_code)})
+                    prelude_fns = [n.name for n in ptree.body if isinstance(n, ast.FunctionDef)]
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns})
+                    if self.log_file is not None:
+                        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+                        (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
             except Exception as exc:
                 self._trace("preflight_prelude_skip", {"reason": str(exc)[:180]})
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
-            # Wait cleanly until the task iframe actually mounts and renders real UI or non-black canvas pixels
-            # (never break early on the outer arena wrapper's 'Starting...' / 'Loading...' chrome!)
+            # Poll tightly (50ms) until the task iframe mounts and renders real UI or non-black canvas pixels
             start_wait_end = time.monotonic() + 15.0
             while time.monotonic() < start_wait_end:
-                time.sleep(0.20)
+                time.sleep(0.05)
                 chk = self.browser.sense_dom()
                 txt_low = (chk.get("text") or "").lower()
                 if chk.get("start_button"):
@@ -1723,8 +1925,9 @@ class LiveAgent:
                 has_cv = bool(chk.get("canvas") and chk["canvas"].get("tag") == "canvas")
                 if has_cv:
                     try:
-                        arr, _ = self.browser.sense_frame(canvas_direct=True)
+                        arr, meta_c = self.browser.sense_frame(canvas_direct=True)
                         if float(arr.std()) > 8.0:
+                            first_canvas_frame = (arr, meta_c)
                             break
                     except Exception:
                         pass
@@ -1737,13 +1940,25 @@ class LiveAgent:
                 if has_frame_ui and (len(chk.get("elements") or []) >= 2 or len(txt_low) > 40):
                     break
 
-        dom, b64, motion = self._capture_observation(motion_probe=True)
+        dom, b64, motion = self._capture_observation(motion_probe=True, initial_frame=first_canvas_frame)
         last_seen_dom = dom
         self._trace("episode_start", {"url": dom.get("url"), "canvas": dom.get("canvas"), "motion": motion})
 
-        next_text = f"TASK INSTRUCTION:\n{task_prompt}\n\n" + _format_dom_for_llm(dom)
+        started_note = (
+            "\nSTATUS: `Start task` was ALREADY clicked by the harness and the live task/game is RUNNING RIGHT NOW! "
+            "Do NOT look for a Start button and do NOT waste Turn 1 on a passive 'look' probe — act immediately!\n"
+            if (initial_dom.get("start_button") and "start task" in task_prompt.lower())
+            else ""
+        )
+        prelude_hint = ""
+        if prelude_fns:
+            prelude_hint = (
+                f"\nPRE-FLIGHT PRELUDE LOADED (functions ready in scope: {prelude_fns}). "
+                "DO NOT rewrite these functions on Turn 1 — emit ONLY a 2-12 line `def run(api):` calling them with exact Frame-0/DOM-0 parameters so action begins in <4s!\n"
+            )
+        next_text = f"TASK INSTRUCTION:\n{task_prompt}\n{started_note}{prelude_hint}\n" + _format_dom_for_llm(dom)
         if motion:
-            next_text += "\n\nINITIAL 2-FRAME MOTION PROBE (0.32s apart):\n" + json.dumps(motion)
+            next_text += "\n\nINITIAL 2-FRAME MOTION PROBE (0.11s apart):\n" + json.dumps(motion)
         next_img: str | None = b64
 
         summary = ""
@@ -1760,7 +1975,7 @@ class LiveAgent:
                 break
 
             try:
-                raw = self._claude_main.ask(next_text, image_b64=next_img, timeout=min(55.0, max(15.0, rem)))
+                raw = self._claude_main.ask(next_text, image_b64=next_img, timeout=min(48.0, max(12.0, rem)))
             except TimeoutError as exc:
                 self._trace("strategist_timeout", {"turn": turn, "error": str(exc)})
                 d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=False)
@@ -1793,22 +2008,30 @@ class LiveAgent:
                 break
             elif fn == "act":
                 res = self._run_act_batch(args.get("actions") or [])
-                time.sleep(0.08)
-                # Send screenshot every 3rd turn or when canvas/errors present to keep context fast & lean
-                want_img = (turn % 3 == 0) or any(not x.get("ok") for x in res)
+                time.sleep(0.05)
+                # Send screenshot every 4th turn or on error/canvas to keep context blazing fast & cheap
+                want_img = (turn % 4 == 0) or any(not x.get("ok") for x in res)
                 d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=want_img)
+                prev_for_fmt = last_seen_dom
                 last_seen_dom = d
                 if d.get("page_ended"):
                     ended_reason = "page_ended"
                     summary = "page ended after act"
                     break
-                next_text = f"ACT RESULT:\n{json.dumps(res)}\n\nCURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
+                next_text = (
+                    f"ACT RESULT:\n{json.dumps(res)}\n\n"
+                    f"CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n"
+                    f"{_format_dom_for_llm(d, prev_dom=prev_for_fmt)}"
+                )
                 next_img = img_b64
             elif fn == "deploy_reflex":
                 rem_now = max(1.0, deadline - time.monotonic() - 1.5)
                 req_s = min(float(args.get("max_seconds") or 45.0), rem_now)
                 label = str(args.get("label") or "reflex")
                 code = str(args.get("code") or "")
+                if self.log_file is not None:
+                    self.log_file.parent.mkdir(parents=True, exist_ok=True)
+                    (self.log_file.parent / f"reflex_t{turn}.py").write_text(code, encoding="utf-8")
                 self._trace("reflex_start", {"turn": turn, "label": label, "max_seconds": req_s, "code_len": len(code)})
                 r = run_reflex_sandbox(
                     code,
@@ -1823,14 +2046,19 @@ class LiveAgent:
                     prelude_code=prelude_code,
                 )
                 self._trace("reflex_end", {"turn": turn, "label": label, **{k: v for k, v in r.items() if k != "logs"}, "log_tail": r["logs"][-8:]})
-                want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 2 == 1)
+                want_img = (r["status"] in ("error", "sandbox_violation")) or (turn % 3 == 1)
                 d, img_b64, _ = self._capture_observation(motion_probe=False, include_image=want_img)
+                prev_for_fmt = last_seen_dom
                 last_seen_dom = d
                 if r["status"] == "page_ended" or d.get("page_ended"):
                     ended_reason = "page_ended"
                     summary = r.get("reason") or "page ended"
                     break
-                next_text = f"REFLEX RESULT ({label}):\n{json.dumps(r)}\n\nCURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n{_format_dom_for_llm(d)}"
+                next_text = (
+                    f"REFLEX RESULT ({label}):\n{json.dumps(r)}\n\n"
+                    f"CURRENT STATE (remaining={max(0, int(deadline - time.monotonic()))}s):\n"
+                    f"{_format_dom_for_llm(d, prev_dom=prev_for_fmt)}"
+                )
                 next_img = img_b64
             elif fn == "inspect_crop":
                 cx, cy = int(args.get("x", 0)), int(args.get("y", 0))
@@ -1874,6 +2102,9 @@ class LiveAgent:
                 if self._claude_fast is not None:
                     self._claude_fast.close()
                     self._claude_fast = None
+                if self._claude_canvas is not None:
+                    self._claude_canvas.close()
+                    self._claude_canvas = None
             result = {
                 "ended_reason": ended_reason,
                 "summary": summary,
@@ -2049,7 +2280,7 @@ class LiveAgent:
         return result
 
 
-# ---- CLI Entry Point (Compatible with Realtime-Bench `examples/desktop_agents/launch.py`) --------
+# ---- CLI Entry Point (Compatible with standard launcher harnesses & TerpPilot live mode) ---------
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="TerpPilot Live Reflex: real-time browser & canvas agent.")
