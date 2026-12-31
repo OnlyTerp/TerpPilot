@@ -216,7 +216,7 @@ def web():
                 left[0] = None if seed % 4 == 0 else seed * 7 % max(1, len(new))
                 said = broken(me, dict(do="set", id=r["id"], value=new), P, lambda: P.set(r, new)); left[0] = None; now = show(); right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
                 if now != right: worst.append((seed, said, now, right))
-            check(f"web, {name}: {count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} old, never a mixture ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
+            check(f"web, {name}: {len(SEEDS) or count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} old, never a mixture ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
     finally:
         tab and tab.close(); h.close(); lc.stop()
 
