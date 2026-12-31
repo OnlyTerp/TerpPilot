@@ -246,7 +246,7 @@ class Scripts(Case):
         self.f = self.part()
 
     def part(self):
-        host = Fake(data=self.data, addons={}, desktop=None, terppilot=Fake(check=lambda: None, goal="Count the lines and push it", order="", halted=False),
+        host = Fake(data=self.data, addons={}, desktop=None, terppilot=Fake(check=lambda: None, goal="Count the lines and push it", order="", halted=False, past=undo.Past()),
                     approve=lambda what, item="", many=(): (self.cards.append(f"{what}\n{item}" if not many else "\n".join([what, *many])), self.during(), True)[-1])
         f = filework.Filework(host)
         f.roots = lambda: dict(documents=self.home / "Documents", scratch=f.scratch())

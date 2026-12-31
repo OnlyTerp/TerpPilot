@@ -11,30 +11,36 @@ One with a private window or a secret in it never is.
 Nothing in here gives leave for anything. A yes is not written down, and neither his old words nor what stands in the file count as what he says now, so what needs a yes is asked again.
 What was sent, pressed or ordered before is held back when the brain wants it once more. If it insists, he is asked.
 """
+import contextlib
 import hashlib
 import hmac
 import json
 import re
 import secrets
+from pathlib import Path
 from urllib.parse import urlsplit
 
+import allofit
 import course
 import door
 import earlier
 import effects
 import privacy
 import proof
+import proofs
 import onejob
 import sent
 import tongue
 import truth
 import words
+from pc import Trouble
 
 TURNS, STEPS = 3, 6             # a job is long after so many answers in which something was done, or with so many steps
 KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of them in one question
 NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
+LOOKS = {"file", "write", "papers", "sys", "window", "open", "go", "tab", "look", "read"}       # none of these makes another program save a file
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
 
@@ -162,7 +168,7 @@ def commits(step, row):
     """Is this one of those that are not to be done a second time?"""
     do, name = step["do"], label(step, row)
     if do in ("doc", "cells"):                  # the others change what is there, and twice is the same as once
-        return bool(step.get("add" if do == "doc" else "insert"))
+        return bool(step.get("add") or step.get("row")) if do == "doc" else bool(step.get("insert"))
     if do in SENDS:
         return str(step.get("act") or "") not in READS
     if do == "key":
@@ -188,8 +194,14 @@ def words_of(step, row):
         return f"opened {step.get('app')}" if step.get("app") else "went to another " + do
     if do in ("click", "point", "menu", "key"):
         return privacy.scrub(f"pressed {name or 'a control'}")
+    if do in ("write", "papers"):
+        word = "wrote" if do == "write" else "looked into"
+        return privacy.scrub(f"{word} {step.get('file') or step.get('path') or ''}")[:160]
     if do == "file":
-        return privacy.scrub(f"{dict(change='changed', write='wrote', copy='copied', run='ran').get(step.get('act'), 'looked into')} {step.get('command') or step.get('path') or ''}")[:160]
+        act = step.get("act")
+        target = step.get("command") if act in ("run", "command") else step.get("to") if act == "copy" else step.get("path")
+        word = dict(change="changed", edit="changed", replace="changed", write="wrote", create="wrote", new="wrote", copy="copied", run="ran", command="ran", remove="removed", delete="removed").get(act, "looked into")
+        return privacy.scrub(f"{word} {target or ''}")[:160]
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
 
@@ -229,7 +241,7 @@ class Job:
     # ---- as it goes ----------------------------------------------------------
     def add(self, e):
         last = self.did[-1] if self.did else None
-        if last and last["ok"] and e["ok"] and last["what"] == e["what"] and not e.get("box"):
+        if last and last["ok"] and e["ok"] and last["what"] == e["what"] and not e.get("box") and e["do"] != "file":
             last["n"] += 1
             return
         self.did.append(e)
@@ -238,7 +250,7 @@ class Job:
             self.more += 1
 
     def entry(self, step, row):
-        e = dict(what=words_of(step, row), n=1, ok=None, do=step["do"])
+        e = dict(what=words_of(step, row), n=1, ok=False if step["do"] == "file" else None, do=step["do"])
         if step["do"] in ("set", "type"):
             value = str(step.get("value", step.get("text")))
             e["mark"] = "" if hidden(step, row, value) or privacy.secret(value) else self.mark(proof.flat(value))       # not even a mark of a secret
@@ -378,6 +390,8 @@ class Ledger:
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
+        self.nowhere = set()                    # files that he wants and that are in none of his folders, as last looked
+        self.plan, self.shown = None, set()      # shown: which of its by-products the brain was told of
         self.orders = earlier.Orders()          # what he asked for lately and how it ended: none of it is an order any more
 
     def habits(self):
@@ -434,16 +448,224 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        self.tidy(self.job.salt)
         if getattr(self.pilot, "past", None):
             self.pilot.past.connect(self.job.salt)
+        if self.joined and self.over and self.over.resume is run and self.over.plan:
+            self.plan = self.over.plan
+            self.plan.inverse = ""
+            if not self.joined["asked"] or onejob.belongs(self.joined["said"], self.over.goal, "", 0):
+                self.revise(self.joined["said"])
+        else:
+            self.plan = onejob.Checklist(goal) if onejob.several(goal) else None
+            if self.plan:
+                self.spared(goal)
+
+    def tidy(self, keep=""):
+        """What earlier jobs made for themselves goes. The one that goes on keeps its tools."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        for salt in {r["job"] for r in files.made.rows} - {keep} if files and getattr(files, "made", None) else ():
+            files.tidy(salt)
+
+    def revise(self, said):
+        self.plan.revise(said, self.job, self.withdraw)
+
+    def written(self, window, row, stood):
+        """Keep only a reference to Undo's own guarded inverse, never a copy of the old text in the job file."""
+        p = self.pilot
+        if not self.plan or p.past.busy or not row or row.get("is_password") or not row.get("label"):
+            return
+        deeds = [d for d in reversed(p.past.done) if d.n > stood and d.job == p.past.job and d.kind == "text" and d.back]
+        if len(deeds) == 1:
+            self.plan.fields.setdefault(label({}, row).casefold(), []).append((window.at["window_id"], deeds[0]))
+
+    def withdraw(self, name):
+        """Only his own, explicit correction can call this. Never roll a submitted form back."""
+        import undo
+        p, job = self.pilot, self.job
+        if p.guest or p.past.busy or job.private or self.shut():
+            return False
+        if onejob.FILE.fullmatch(name):
+            files = (getattr(p.host, "addons", None) or {}).get("filework")
+            return files and files.withdraw(job.salt, name)
+        held = self.plan.fields.get(name)
+        if not held or not p.window or any(w != p.window.at["window_id"] or not d.back or d not in p.past.done for w, d in held):
+            return False
+        live = [e for e in job.live() if e["box"].casefold() == name]
+        if len(live) != 1 or not job.stands(live[0], p.window, job.mark):
+            return False
+        deeds = [d for _, d in reversed(held)]
+        ran, served, p.past.busy = len(p.steps), p.served, True
+        try:
+            result = undo.restore(p, [deeds], 1)
+            rows = [r for r in p.window.read().rows.values() if label({}, r).casefold() == name]
+            return result and result[0] and len(rows) == 1 and undo.full(p.window, rows[0]) == deeds[-1].was
+        finally:
+            p.past.busy, p.served, p.steps[ran:] = False, served, []
+
+    def missing(self, final=False):
+        job = self.job
+        job.absorb(self.pilot.steps)
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        out = self.plan.missing(job, self.pilot.window, files.changed_since(job.salt) if files and final else ())
+        self.nowhere = set()
+        lack = {x.partition(" ")[2].casefold(): x for x in out if x.startswith("write ")}
+        if lack and files and not self.pilot.guest and any(e["do"] not in LOOKS and e["ok"] is not False for e in job.did):
+            # Another program can have saved it. Then the disk says so: a file of that name, written since he asked for it.
+            there, whole = files.spot(set(lack))
+            foreign = files.changed_since(job.salt)
+            for name, part in lack.items():
+                with contextlib.suppress(OSError):
+                    if name not in foreign and any(p.stat().st_mtime >= self.plan.when.get(part, job.created) for p in there.get(name, ())):
+                        out.remove(part)
+            self.nowhere = set(lack) - set(there) if whole else set()
+        return out
+
+    def spared(self, goal):
+        """How the files look that he wants left alone, before the first step."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        names = onejob.spared(goal) if files and not self.pilot.guest else ()
+        if names:
+            import ownwork
+            for paths in files.spot(names)[0].values():
+                for path in paths:
+                    if str(path) not in self.plan.kept and (now := ownwork.stamp(path)):
+                        self.plan.kept[str(path)] = now
+
+    def touched(self):
+        """Those of them that are not any more as they were. Who did it nobody can say here."""
+        import ownwork
+        return [Path(path).name for path, was in self.plan.kept.items() if ownwork.stamp(path) != was]
+
+    def on_disk(self):
+        """Are the results of this job only files, and is each one there and as it was written? Then no window can prove more."""
+        return bool(self.job and self.plan and self.plan.wants and all(onejob.FILE.search(x) and x.split()[0] in ("write", "read") for x in self.plan.wants) and not self.missing(final=True))
+
+    def results(self, unchanged=False):
+        """What the written files say now, for one comparison with his words before the end. Again only after something was written since."""
+        import undo
+        files, plan = (getattr(self.pilot.host, "addons", None) or {}).get("filework"), self.plan
+        if not files or not self.job or not plan or plan.blocked:
+            return {}
+        self.job.absorb(self.pilot.steps)
+        wrote = any(e["do"] in ("file", "write") and e["ok"] and e["what"].startswith(("wrote ", "changed ", "copied ")) for i, e in enumerate(self.job.did, self.job.more) if i >= plan.since)
+        if not wrote and not unchanged:
+            return {}                           # nothing was written since his last correction
+        plan.held = {x for x in plan.wants if x.startswith("write ")} if unchanged and not wrote else set(plan.soft)              # what stood there before his correction may still be right: the comparison says so
+        lack = set(self.missing(final=True))
+        if not any(x.startswith("write ") for x in plan.wants) or any(x in lack for x in plan.wants if x.startswith("write ")):      # what else he wants stands in no file, and is no reason not to compare them
+            plan.held = set()
+            return {}
+        paths = self.wrote()
+        marks = {name: undo.mark(path) for name, path in paths.items()}
+        if not marks or marks == self.plan.compared and not unchanged:
+            return {}
+        plan.fits = not wrote
+        self.plan.compared, out = marks, {}
+        for name, path in paths.items():
+            with contextlib.suppress(Trouble, OSError):          # an Office file is read back by the part that wrote it
+                out[name] = allofit.cut(files.text(path)[1], 6000, name, f"The rest stands on the disk: {json.dumps(dict(do='file', act='read', path=path.as_posix()), ensure_ascii=False)}. Do not call something missing because of this.")
+        return out
+
+    def wrote(self):
+        """{name: path} of what this job wrote and he still wants, the first one first."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        return {path.name: path for path, _ in reversed(list(files.writes(self.job.salt))) if path.name.casefold() not in self.plan.withdrawn and path.exists()} if files else {}
+
+    def place(self):
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        return files.place if files else str
+
+    def beside(self):
+        """What commands of this job left in his folders and he has not spoken of, asked about once."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        left = files.beside(self.job.salt) if self.job and files and getattr(files, "made", None) else []
+        new = [files.place(x) for x in left if str(x) not in self.shown]
+        self.shown.update(map(str, left))
+        return new
+
+    def reversal(self):
+        """He withdrew an already written result, and that was the only change. Nothing to ask the planner."""
+        if self.plan and (name := self.plan.inverse):
+            if name in self.plan.blocked:
+                return "unproven", f"I couldn't put {name} back safely. Please check it."
+            if not self.missing():
+                return "done", f"I took back my changes to {name}."
+
+    def conclusion(self, result):
+        if not result or not self.plan or not self.job:
+            return
+        status = result.get("status")
+        if status not in ("done", "answer", "unproven", "unverified", "fail"):
+            return
+        self.heard(self.job)
+        _, gone_, left = proofs.conclude(self.pilot, result, self.missing(final=True))        # a look at the thing itself knows better than the list of steps, both ways
+        say = result.get("say") or ""
+        speaks = [f"{x} is not any more as it was." for x in self.touched()]
+        written = onejob.written(self.wrote(), self.place())
+        if status in ("unproven", "unverified") and written and not (left or gone_ or speaks) and self.plan.wants and not proofs.LOOSE.search(say) and not proofs.honest(say, (), True):
+            status = "done"                     # no window shows files that were read back, and each part of the order has something that shows it
+            result.update(status=status, proof=["read back"])
+        if left or gone_:
+            # First what was read back, then the brain's own words, as far as they claim nothing that is open, then what is open. A claim is no proof, but what it says it could not do or check is true
+            gone = [x.partition(" ")[2] for x in left if x.partition(" ")[2].casefold() in self.nowhere]
+            left = [x for x in left if x.partition(" ")[2].casefold() not in self.nowhere]
+            open_ = " ".join([*gone, *gone_, *left]).casefold()
+            written = onejob.written({n: p for n, p in self.wrote().items() if n.casefold() not in open_}, self.place())
+            reason = " ".join(filter(None, (written if status in ("done", "answer") else "", proofs.honest(say, [*gone, *gone_, *left], status in ("done", "answer")))))
+            result.update(status="fail" if status == "fail" else "unproven", say=" ".join(filter(None, (
+                reason.strip(), f"There is no {' and no '.join(gone)} yet." if gone else "", proofs.unsaid(gone_, left), *speaks))))
+            result.pop("proof", None)
+        elif speaks:
+            result.update(status="unproven" if status in ("done", "answer") else status, say=" ".join(filter(None, ("" if status == "done" else say, written, *speaks))))
+            result.pop("proof", None)
+        elif status == "done" and self.plan.fits and not self.pilot.steps:
+            result["say"] = f"I looked again: {onejob.together(self.wrote().values(), self.place())} {'fit' if len(self.wrote()) > 1 else 'fits'} that already, so I changed nothing."
+        elif status == "done" and (self.plan.wants or self.plan.inverse):
+            # The planner can neither add accomplishments nor contradict the readbacks.
+            note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
+            if doubts := proofs.honest(say, (), True):
+                result["status"] = "unproven"
+                result.pop("proof", None)
+            result["say"] = " ".join(filter(None, ("" if doubts else "Done.", written, self.stayed(), doubts, f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
+
+    def stayed(self):
+        """What was not written again after his change. Whether that is right only the brain has said, so he hears it."""
+        i, names = self.plan.since, []
+        for x in sorted(self.plan.held & set(self.plan.wants)):
+            name = x.partition(" ")[2]
+            if not any(n >= i and e["ok"] and self.plan.covers(x, e) for n, e in enumerate(self.job.did, self.job.more)):
+                names.append(name)
+        return f"I left {proofs.listed(names)} as {'it was' if len(names) == 1 else 'they were'}." if names and self.plan.changed else ""
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
         goal = self.pilot.goal
         if goal and goal != job.goal:
+            if self.plan and goal.startswith(job.goal):
+                job.absorb(self.pilot.steps)
+                self.revise(goal[len(job.goal):].strip())
             job.goal, job.private = goal, job.private or privacy.secret(goal)
 
     # ---- one step ------------------------------------------------------------------
+    def kept_value(self, step, window, meant):
+        """After a correction a model likes to fill in all of the form again. A box that this job filled in before it, and that still shows that very value, is left alone and counts as checked anew.
+        Written a second time after the correction it goes in: then the brain has a reason."""
+        job, plan = self.job, self.plan
+        if step["do"] != "set" or step.get("add") or not meant or not job or not plan:
+            return False
+        self.heard(job)
+        job.absorb(self.pilot.steps)
+        name = " ".join(str(meant[1] or "").split())[:120]
+        e = next((e for e in job.live() if name and e["box"] == name and "on" not in e), None)
+        if not plan.since or e is None or not any(x is e for x in job.did[:max(0, plan.since - job.more)]) or job.mark(proof.flat(str(step.get("value")))) != e["mark"]:
+            return False
+        window.recent() if hasattr(window, "tap") else window.read() if getattr(window, "old", False) else None
+        if not job.stands(e, window, job.mark):
+            return False
+        job.add(dict(e, ok=True))
+        return True
+
     def before(self, step, row, agrees, meant=None):
         """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
         meant: role and name of the control as the brain saw it. In a list that grew since, its number belongs to another one by now, and pilot.py finds the right one only when it presses."""
@@ -452,6 +674,10 @@ class Ledger:
             return ""
         self.heard(job)
         job.absorb(p.steps)
+        if self.plan and self.plan.withdrawn and step["do"] in ("write", "file") and step.get("act") not in ("read", "count", "list", "open", "show"):
+            name = str(step.get("to") if step.get("act") == "copy" else step.get("path") or step.get("file")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
+            if name in self.plan.withdrawn:
+                return f"He took back the change to {name}. Leave it alone."
         if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):
             same = [r for r in p.window.rows.values() if (r.get("role"), r.get("label")) == tuple(meant)]
             row = same[0] if len(same) == 1 else dict(role=meant[0], label=meant[1])
@@ -461,6 +687,12 @@ class Ledger:
             job.placed = any(s["do"] in ("window", "open", "tab", "go") for s in p.steps) or job.here(p.window)
             if not job.placed:
                 return f"this is not the window that the job stopped in. That was {json.dumps(job.window(), ensure_ascii=False)}. Nothing was pressed here. Go to that window first, or ask"
+        if self.plan and step["do"] == "set" and label(step, row).casefold() in self.plan.withdrawn:
+            return "He took that field back. Leave it alone."
+        if self.plan and step["do"] == "set" and (change := self.plan.replaced.get(label(step, row).casefold())):
+            old, new = change
+            if str(step.get("value")).casefold() == old.casefold() != new.casefold():
+                return f"That is the value he took back. He now wants {json.dumps(new, ensure_ascii=False)}."
         if job.over(step, row, p.steps):
             job.warned.add("over")
             return f"{json.dumps(label(step, row)[:80], ensure_ascii=False)} still shows what was saved or sent already, before the job stopped. Writing here can change that one. For another entry press what makes a new one first, such as New or Add. If this form is right, write the step again"
@@ -530,7 +762,8 @@ class Ledger:
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
         wish = getattr(self.pilot, "wishes", None)
-        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+        now = self.results() if self.plan and calls > 1 else {}
+        return self.told_job(calls) + (f"\nAll of it is written. Now {onejob.compare(now, self.plan)}." if now else "") + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
 
     def told_job(self, calls):
         job, first = self.job, self.first
@@ -544,21 +777,24 @@ class Ledger:
                     if e["ok"] and job.stands(e, self.pilot.window, job.mark) is False:
                         e["ok"] = False
         if first and self.joined:               # it did not stop: it waited for his answer, or he has thought of something else
-            return onejob.told(self.joined) + job.told(False, calls)
+            return onejob.told(self.joined) + job.told(False, calls) + (self.plan.told() if self.plan else "")
         fell = self.pilot.fell[-5:] if len(self.pilot.fell) > 1 else ()
-        return job.told(first, calls) + (f"\nTried in this job without success, so take another way: {json.dumps(fell, ensure_ascii=False)}" if fell else "")
+        return job.told(first, calls) + (f"\nTried in this job without success, so take another way: {json.dumps(fell, ensure_ascii=False)}" if fell else "") + (self.plan.told() if self.plan else "")
 
     # ---- it is over ------------------------------------------------------------------
     def end(self, result):
         """result: what came of it, or None if it broke off."""
         job, self.job, p = self.job, None, self.pilot
         status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
+        if job and not p.guest and status not in ("waiting", "think", "ask"):
+            self.leftover(job, result)
         if result and not p.guest:
             if status != "waiting" and not p.shy and not result.get("led"):
                 self.over = None                # he asked for something else, or it goes on in leave(): no answer and no "make it five" is about the job before that one any more
                 self.orders.note(p.goal, status, privacy.secret(p.goal) or self.shut(), p.steps, p.window)
             if status not in ("waiting", "think"):
                 self.leave(job, status, say)
+        self.plan = None
         if not job:
             return
         lost = job.absorb(p.steps)
@@ -580,6 +816,16 @@ class Ledger:
         finally:
             self.job = None
 
+    def leftover(self, job, result):
+        """Its tools go, however the job ended. What its commands left beside his files is named: only he can say whether he wants it."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        if not files or not getattr(files, "made", None):
+            return
+        beside = files.beside(job.salt)
+        files.tidy(job.salt)
+        if beside and result and result.get("say"):
+            result["say"] = f"{result['say']} My work also left {onejob.together(beside, files.place)}."
+
     def leave(self, job, status, say):
         """Keeps a job of several parts within reach of his next words."""
         p = self.pilot
@@ -593,10 +839,11 @@ class Ledger:
         job.absorb(p.steps)
         job.check(p.window, False)
         self.over = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
+        self.over.plan = self.plan or onejob.Checklist(goal)
 
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
-        self.job, self.said, self.over, self.joined = None, "", None, None
+        self.job, self.said, self.over, self.joined, self.plan = None, "", None, None, None
         self.orders.forget()
         if self.last and self.last.get("when", 0) >= since:
             self.last = None

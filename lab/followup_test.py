@@ -14,6 +14,7 @@ class Session(Fake):
     begun, speech_cut, voice_app, chess_revision, chess_report = None, 0, None, 0, ""
     going, latest, halfway, speak = None, None, app.Session.halfway, staticmethod(lambda x: None)
     takes, from_phone, status_visible, planner_talk = app.Session.takes, app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk
+    just_said = parted = lambda self: ()
     doubt, took_for, doubted, took = app.Session.doubt, app.Session.took_for, app.Session.doubted, app.Session.took
 
     def log(self, kind, **fields):
@@ -38,7 +39,7 @@ def answered(page, text, *, typed=True, route="page", status="done", shut=False)
     s = Session(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0,
                 push=lambda **m: None, desktop=Fake(current=lambda: page), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None,
                 done_quietly=lambda *a: None, offers=lambda *a: {}, only_shown=lambda *a: None, recent=history,
-                terppilot=Fake(bars=bars.Bars(), run=run, window=page, sent=0, brain=Fake(long=1000), shown=None, clock=[]),
+                terppilot=Fake(bars=bars.Bars(), ledger=Fake(over=None), run=run, window=page, sent=0, brain=Fake(long=1000), shown=None, clock=[]),
                 host=Fake(addons={"reader" if route == "page" else route: Fake(outcome=text)} if route else {}, noted=lambda *a: None, shown=0))
     with patch.object(app.sent.BOOK, "here", return_value=shut):
         try: app.Session.carry_out(s)

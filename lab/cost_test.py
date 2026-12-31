@@ -57,6 +57,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         speech_cut, voice_app = 0, None
         chess_revision, chess_report = 0, ""
         takes = app.Session.takes
+        just_said = parted = lambda self: ()
         from_phone, status_visible, planner_talk, resumed_scope = app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk, None
         doubt, took_for, doubted, took = app.Session.doubt, app.Session.took_for, app.Session.doubted, app.Session.took
 
@@ -69,7 +70,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         if not left: raise Over
         left.pop(); return 1, "Which one is it", [], None
     s = Session(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=goals, push=lambda **m: None, desktop=Fake(current=lambda: None), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None, done_quietly=lambda *a: None, offers=lambda *a: {}, only_shown=lambda *a: None,
-             terppilot=Fake(bars=bars.Bars(), run=lambda *a, **k: dict(status="answer", say="This one.", steps=[], total_ms=9, **(dict(calls=calls) if calls is not None else {})), sent=sent, brain=Fake(long=1000), shown=None, clock=[]), host=Fake(addons={}, noted=lambda *a: None, shown=0))
+             terppilot=Fake(bars=bars.Bars(), ledger=Fake(over=None), run=lambda *a, **k: dict(status="answer", say="This one.", steps=[], total_ms=9, **(dict(calls=calls) if calls is not None else {})), sent=sent, brain=Fake(long=1000), shown=None, clock=[]), host=Fake(addons={}, noted=lambda *a: None, shown=0))
     def refresh(): at.append(times - len(left)); s.goals = s.terppilot.sent = 0
     s.refresh = refresh
     try: app.Session.carry_out(s)

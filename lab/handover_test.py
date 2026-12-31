@@ -203,9 +203,10 @@ def resumed():
         return page
     s = Fake(jobs=Fake(put=jobs.put, get=jobs.get_nowait), epoch=1, state="idle", dictation=Fake(on=False), going=None,
              host=Fake(addons={}, shown=0, noted=lambda goal, answer: noted.append(answer["steps"])),
-             desktop=Fake(known=known), terppilot=Fake(run=run, halted=False, bars=bars.Bars()), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
+             desktop=Fake(known=known), terppilot=Fake(run=run, halted=False, bars=bars.Bars(), ledger=Fake(over=None)), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
              push=noop, tell=noop, rests=noop, log=noop, done_quietly=noop, aside=lambda: False, offers=lambda *a: {})
     s.speech_cut, s.voice_app = 0, None
+    s.just_said = s.parted = tuple
     s.chess_revision, s.chess_report = 0, ""
     s.resumed_scope, s.status_visible = None, lambda scope, **k: app.Session.status_visible(s, scope, **k)
     s.planner_talk, s.doubt, s.took_for = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: "", lambda goal: False

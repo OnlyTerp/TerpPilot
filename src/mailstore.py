@@ -118,7 +118,7 @@ def fits(name, person):
 
 def the_one(name, people):
     """The one person he means, or it says why that is not clear. Nobody is ever guessed."""
-    if (m := re.fullmatch(r"\s*<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*", name)):
+    if (m := re.fullmatch(r"\s*(?:[^<>@]{1,80}<)?<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*", name)):          # also "Nordlicht GmbH <office@nordlicht.example>"; the card shows the address
         return next((p for p in people if p.mail.casefold() == m[1].casefold()), Person("", m[1]))
     got = {p.mail.casefold(): p for p in reversed(people) if fits(name, p)}
     if len(got) == 1:
@@ -189,7 +189,7 @@ def shown(m, now, most=350):
     day = "today" if m.at.date() == now.date() else "yesterday" if m.at.date() == now.date() - dt.timedelta(1) else f"{m.at:%A} {m.at:%B} {m.at.day}"
     text = " ".join(words.shown(m.text).split())
     return (f"{words.shown(m.name) or m.mail} <{m.mail}>, {day} {m.at:%H:%M}{'' if m.read else ', unread'}, \"{words.shown(m.subject)}\"" + (f", files: {', '.join(map(words.shown, m.files))}" if m.files else "") +
-            (f": {text[:most]}{'...' * (len(text) > most)}" if most else ""))
+            (f": {text[:most]}{f'... (only {most} of {len(text):,} letters)' * (len(text) > most)}" if most else ""))
 
 
 class Thunderbird:

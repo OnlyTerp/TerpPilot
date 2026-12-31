@@ -6,6 +6,7 @@ import time
 from typing import NamedTuple
 
 from pc import Trouble
+import takeback
 import tongue
 import words
 
@@ -136,6 +137,8 @@ def said(host):
     first, *later = LATER.split(raw)
     some = pieces(first) if later else ()
     for more in later:
+        if some and (back := takeback.read(more)) and back.only and not any(back.hits(x) for x in some if request(x)):
+            continue                            # "never mind the timer", "don't save it": about another part of his request, see bars.py
         new = some and corrected(some, more)
         if some and not new and not DOUBT.search(more):
             new = [*some, more]                 # "Actually, make the City Paris": about another part of his request, and no word of the folder

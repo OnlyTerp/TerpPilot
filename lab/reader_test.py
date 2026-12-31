@@ -204,7 +204,7 @@ def plain():
     book = page_("\n".join(["Rent", "The rent is 940 euros. " + "It is due early. " * 60, *["Nothing of note stands in this line, whatever he is looking for."] * 400, "Deposit", "2,350 euros", "Pets", "None", *["The rent again."] * 400]))
     def find(got, words): S.now = got; H.spoken.clear(); H.mind.asked.clear(); return S.serve(dict(do="page", find=words), types.SimpleNamespace(blind=False))
     check("to work with it: what stands anywhere on the page goes to the planner, nothing is said, no model asked", lambda: all(x in find(book, "deposit, Rent") for x in ("940 euros", "Deposit\n2,350 euros")) and S.UNSEEN and not H.spoken and not H.mind.asked)
-    check("it never gets more than there is room for, and hears that there is more", lambda: len(find(book, "rent")) < 6000 and "more places are not listed" in find(book, "rent") and "2,350" in find(book, ["rent", "deposit"]))
+    check("it never gets more than there is room for, and hears that there is more", lambda: len(find(book, "rent")) < 6000 and "NOT ALL OF IT" in find(book, "rent") and "'rent' in 402 lines" in find(book, "rent") and "2,350" in find(book, ["rent", "deposit"]))
     check("a book of 60,000 lines with the word in each", lambda: len(find(page_("\n".join(f"line {i} rent" for i in range(60_000))), "rent, line")) < 6000, 1500)
     check("one line from end to end: every place in it is found, not only the first", lambda: all(x in find(page_("word " * 3000 + "deposit 2,350 " + "word " * 3000 + "deposit back in May " + "word " * 3000), "deposit") for x in ("deposit 2,350", "back in May")))
     check("a word that is not there is named, a short page comes whole", lambda: "Nowhere on it: kaution" in find(book, "Kaution; deposit") and find(lease, "x") == lease.text)

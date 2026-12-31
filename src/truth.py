@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 import native
 import privacy
 import proof
+import proofs
 import tongue
 import words
 
@@ -395,7 +396,7 @@ def gap(goal, job):
     if not job.before and not out and not (press and proof.COMMITS.search(press.name)) and not TAKEN_BACK.search(goal) and len(chosen) == 1 == len(job.steps) - (len(deeds) - len(chosen)) and native.u.IsWindow(press.window if press else window.at["window_id"]):
         parts, has = NEXT.split(goal), set(roots(chosen[0])) | set(roots("save") if re.search(r"(?i)ctrl\s*\+\s*s\b", chosen[0]) else ())
         open_ = [p.strip(" .!?") for i, p in enumerate(parts) if not (set(core(p)) & has if core(p) else not (verb := ACT.search(p)) or set(roots(verb[0])) & has) and not (i < len(parts) - 1 and WAY.match(p))]
-        if 0 < len(open_) < len(parts):
+        if 0 < len(open_) < len(parts) and (open_ := [p for p in open_ if not proofs.so(job, p)]):          # what was so before he asked needs no step
             return (f"all that was done is this: {did(chosen)}. That says nothing about {quoted(open_)}. If something is missing, do it now. If not, end the same way again", f"{did(chosen)}. That is all I did.", False)
         used = " ".join([chosen[0], *(str(v) for s in job.steps for k, v in s.items() if k not in ("ms", "id"))])
         if not RECKONED.search(goal) and not CLOCK.search(goal) and (numbers := [n for n in dict.fromkeys(counted(goal)) if n not in {*roots(used), *counted(used)}]):        # "three of them" can also be how it was meant, so if the brain is sure, that counts

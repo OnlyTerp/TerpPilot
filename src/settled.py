@@ -28,7 +28,7 @@ LEFT = dict(pay="pay for anything", publish="publish anything", push="push anyth
 WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
-         "file": {"list", "read"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
+         "file": {"list", "read", "count", "sum", "total"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
 
 
@@ -65,7 +65,7 @@ def changes(step):
     do, act = name(step)
     if do == "sys":
         return act in FILES
-    return do in WORK and act not in READS.get(do, ()) and not (step.get("read") is not None or do in undo.QUIET and undo.QUIET[do] and act in undo.QUIET[do])
+    return do in WORK and act not in READS.get(do, ()) and not (step.get("read") is not None or do == "cells" and step.get("tally") is not None or do in undo.QUIET and undo.QUIET[do] and act in undo.QUIET[do])
 
 
 def outward(step, window, what=""):

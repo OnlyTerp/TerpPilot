@@ -28,6 +28,7 @@ U = wrappers.ready()["UIAutomationClient"]      # before anything else here load
 import comtypes                                                         # noqa: E402
 import comtypes.client                                                  # noqa: E402
 
+import allofit                                                          # noqa: E402
 import chords                                                           # noqa: E402
 import codeapps                                                         # noqa: E402
 import effects                                                          # noqa: E402
@@ -1900,7 +1901,7 @@ class Page(Window):
     def describe(self):
         if self.blind:
             return super().describe()
-        q = lambda s, n=160: json.dumps(s if len(s) <= n else s[:n] + "...", ensure_ascii=False)
+        q = lambda s, n=160: json.dumps(s if len(s) <= n else s[:n] + "..." + f" ({n} of {len(s):,} letters)" * (n >= 300), ensure_ascii=False)
         lines = [f"Window: {q(self.title)}"]
         if self.tabs:
             lines.append("Tabs:")
@@ -1954,7 +1955,7 @@ class Page(Window):
             if r.get("wrong"):
                 line += " (marked as not valid)"
             if r["id"] in self.options:
-                line += " options " + json.dumps(self.options[r["id"]], ensure_ascii=False)[:900]
+                line += " options " + allofit.cut(json.dumps(self.options[r["id"]], ensure_ascii=False), 900, f"the choices of {r['label'] or 'this field'}", f"There are {len(self.options[r['id']])}, and set takes each of them.").replace("\n", " ")
             body.append(line)
         if searches > 1:
             body.append("For a single search with several fields, set them all first. Search once beside the last field, then look for the result.")
@@ -1975,7 +1976,7 @@ class Page(Window):
         for n, line in enumerate(body):
             size += len(line)
             if size > 30000:
-                body[n:] = [f"({len(body) - n} more lines are not listed)"]
+                body[n:] = [allofit.note(f"the page {self.title}", n, len(body), "lines", 'To find or count something in all of it: {"do":"page","find":"the words"}')]
                 break
         return "\n".join(lines + body) + self.about_painted()
 

@@ -34,6 +34,9 @@ class Form(rig.Page):
         super().__init__(*[dict(role="Edit", label=x) for x in fields], dict(label=button), dict(role="Text", label="Draft"), title=title, url=url)
         self.names, self.sets = list(fields), []
 
+    def recent(self):
+        return self.read()
+
     def set(self, row, text):
         self.sets.append((row["label"], text))
         self.rows = {**self.rows, row["id"]: dict(row, value=text)}
@@ -361,7 +364,8 @@ class GoalLoss(Lab):
             return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])]
         p, w, r = self.two(plan)
         self.assertEqual([x for x in w.sets], [("Price", "12.50"), ("Price", "$12.50")], (r, p.brain.prompts[-3:]))
-        self.assertEqual((r["status"], sum("Compare first, this once" in x for x in p.brain.prompts)), ("done", 1))
+        self.assertEqual((r["status"], sum("Compare first, this once" in x for x in p.brain.prompts)), ("unproven", 1))
+        self.assertIn("it is saved", r["say"])       # the price is in, but the Save button was never pressed
 
     def test_a_comparison_is_told_what_was_really_done(self):
         """Three replies were written, and its comparison spoke of four."""
@@ -393,7 +397,8 @@ class GoalLoss(Lab):
                 return [dict(do="set", id=1, value="Lamp\tShop\t$" + ("12.50" if w.sets else "21.50")), dict(do="look")]
             return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])]
         p, w, r = self.two(plan)
-        self.assertEqual(([x[1][-6:] for x in w.sets], r["status"]), (["$21.50", "$12.50"], "done"), (r, p.brain.prompts[-2:]))
+        self.assertEqual(([x[1][-6:] for x in w.sets], r["status"]), (["$21.50", "$12.50"], "unproven"), (r, p.brain.prompts[-2:]))
+        self.assertIn("it is saved", r["say"])
         self.assertIn('Lamp | Shop | $21.50', " ".join(p.brain.prompts))
 
     def test_an_answer_is_not_the_end_of_a_job_that_writes(self):
@@ -457,9 +462,11 @@ class GoalLoss(Lab):
                 return [dict(do="window", window=7)]
             return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])] if w.sets else [dict(do="set", id=1, value="12.50"), dict(do="look")]
         p, w, r = self.two(plan)
-        self.assertEqual((r["status"], w.sets[-1]), ("done", ("Price", "$12.50")), p.brain.prompts)
+        self.assertEqual((r["status"], w.sets[-1]), ("unproven", ("Price", "$12.50")), p.brain.prompts)
+        self.assertIn("it is saved", r["say"])
         p, w, r = self.two(lambda text, p, w: '- second page: NOT LOOKED UP\n{"do":"done","say":"It is in your list.","expect":[{"shows":"12.50"}]}\n' if "Compare first" in text and "still open" not in text else plan(text, p, w))
-        self.assertEqual((r["status"], w.sets[-1]), ("done", ("Price", "$12.50")), p.brain.prompts)
+        self.assertEqual((r["status"], w.sets[-1]), ("unproven", ("Price", "$12.50")), p.brain.prompts)
+        self.assertIn("it is saved", r["say"])
 
     def test_a_job_that_writes_is_not_handed_to_the_thinker(self):
         """Whoever thinks can only answer. The job ended there, with nothing in the list."""

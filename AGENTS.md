@@ -104,6 +104,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/lastlook.py` | a job with several parts: his words as a list of points, how the folders and programs looked before, and whether each point is so at the end, before he hears "done" |
 | `src/made.py`, `src/gameparts.py` | a job over several programs: the list of what it made and where, which every later step and the end go by; and what comes into a Godot scene from outside: sheets, sounds on an event, models at their size |
 | `src/onejob.py`, `src/filework.py` | a job of several parts: his answer to a question about it and his change of mind go on with it; and its steps for text files, folders and commands |
+| `src/allofit.py` | whatever the brain gets only in part says so, with the step for the rest; counting, adding up and finding all is done here over the whole of a file or table; an answer that rests on a part says that |
+| `src/presets.py` | what a form had chosen by itself before it is sent: chosen from his words, or named on the card and at the end |
+| `src/ownwork.py` | the list of what a job made: its own scripts lie in the scratch folder and go when it ends, however it ends; nothing among his files ever goes by itself: what a command left there is named, and only his yes puts it into the Recycle Bin |
 | `src/earlier.py` | the orders before this one are over: what the brain hears of them, and a step that belongs to one of them is left |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
@@ -185,6 +188,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/workbook.py`, `src/paperwork.py`, `src/register.py`, `src/briefing.py`, `src/assets.py` | the table in front, documents marked in File Explorer, rows for a list of invoices, a summary or slides, game files marked in File Explorer |
 | `src/teamchat.py`, `src/charts.py`, `src/markets.py`, `src/market.py` | Slack, Discord and Teams, price charts and pages of pairs, and a price read from a search |
 | `src/ramble.py`, `src/recall.py`, `src/addressed.py`, `src/agentdesk.py` | messages to agents: thinking aloud put in order, taking one back, "Hey Hermes", "what is everyone doing?" |
+| `src/proofs.py` | what would prove each part of an order (the timer in the list, the file on the disk, the value in its box), looked up before "done" is said of that part; what nothing can show is named |
+| `src/takeback.py` | which part of his order a "without the milk" or "not that one" takes back; `src/bars.py` keeps it by the time he spoke and holds it before each act |
 | `src/mandate.py`, `src/hisorder.py`, `src/onlyasked.py` | the gate for every step that a model writes: what each kind of step can do, whether his own words order that, and what he is asked when they do not. A kind of step that is not in its table is refused, and `lab/mandate_traps_test.py` is red until every act has been read and named |
 | `src/unasked.py`, `src/settled.py`, `src/bars.py`, `src/stepfresh.py`, `src/physical.py` | what the user did not mention stays, what goes out waits for what came before, "don't save it", whether a control is still the one that was chosen, and the real mouse and keyboard as the last way |
 | `src/turnon.py`, `src/addon_words.toml` | the offer to switch on an add-on that fits what was asked |

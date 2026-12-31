@@ -54,7 +54,7 @@ CAN = {
     "undo": {"*": "undo"},
     # ---- texts, tables, files
     "cells": {"*": "edit"}, "doc": {"*": "edit"}, "gsheet": {"*": "edit"}, "gdoc": {"*": "edit"},
-    "file": {LOOK: "list read show open folder find search", "*": OWN},
+    "file": {LOOK: "list read count sum total show open folder find search", "*": OWN},
     "write": {"*": OWN},
     "fill": {"*": "edit"}, "peek": {"*": LOOK}, "field": {LOOK: "walk what empty choices next previous first last wrong go source review rows", "press": "press", "*": "edit"},
     "pdf": {"edit": "fill", "*": OWN},
