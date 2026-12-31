@@ -154,6 +154,7 @@ class LongLife(unittest.TestCase):
         session.full = told.append
         class Half:
             def __init__(self, file): self.file = file
+            def __getattr__(self, name): return getattr(self.file, name)
             def __enter__(self): return self
             def __exit__(self, *a): self.file.close()
             def write(self, line):
@@ -246,6 +247,34 @@ class LongLife(unittest.TestCase):
         rows = {r["ask"]: r["came"] for r in receipts.page(logs)}
         self.assertIn("Deleted", rows["Delete"])
         self.assertNotIn("Deleted", rows["Pay"] + rows["Send"])
+
+    def test_history_ignores_other_peoples_answers_even_after_expiry(self):
+        logs = self.data / "calls"
+        logs.mkdir()
+        foreign = [logs / name for name in ("homework.answers", "2026-05-03_0000abef.answers")]
+        text = '{"at":1,"kind":"hold","asked":1,"what":"Foreign question"}\n'
+        for path in foreign:
+            path.write_text(text, encoding="utf-8")
+            os.utime(path, (1, 1))
+        with patch.object(sent, "BOOK", sent.Book()):
+            self.confirms(self.writes(logs), "Send the note")
+        self.assertEqual([r["ask"] for r in receipts.page(logs)], ["Send the note"])
+        self.assertEqual(len(receipts.read(logs)), 1)
+        self.assertEqual(privacy.tidy(self.data, 1), 0)
+        self.assertEqual(privacy.tidy(self.data, 0), 1)
+        self.assertEqual({p.name: p.read_text("utf-8") for p in logs.iterdir()}, {p.name: text for p in foreign})
+
+    def test_an_existing_file_is_not_the_new_journal(self):
+        logs = self.data / "calls"
+        logs.mkdir()
+        existing = logs / (time.strftime("%Y-%m-%d") + "_0000abef.answers")
+        existing.write_bytes(b"his notes")
+        token = receipts.secrets.token_hex
+        choices = iter(("0000abef", "1234cafe"))
+        with patch.object(sent, "BOOK", sent.Book()), patch.object(receipts.secrets, "token_hex", lambda n: next(choices) if n == 4 else token(n)):
+            self.confirms(self.writes(logs), "Pay the bill")
+        self.assertEqual(existing.read_bytes(), b"his notes")
+        self.assertEqual([r["ask"] for r in receipts.page(logs)], ["Pay the bill"])
 
     def test_separate_confirmation_history_never_outlasts_the_log_setting_or_90_days(self):
         p = privacy.Privacy.__new__(privacy.Privacy)

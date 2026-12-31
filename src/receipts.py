@@ -38,11 +38,20 @@ class Journal:
 
     def write(self, kind, row, line):
         if kind == "hold":
-            if not self.result:
-                day = time.strftime("%Y-%m-%d")
-                if day != self.day:
-                    self.day, self.path = day, self.logs / f"{day}_{secrets.token_hex(4)}.answers"
             self.logs.mkdir(parents=True, exist_ok=True)        # he may have deleted the folder since
+            if not privacy.log_folder(self.logs):
+                raise OSError("Not a local call log folder")
+            day = time.strftime("%Y-%m-%d")
+            if not self.path or not self.result and day != self.day or not privacy.journal(self.path):
+                while True:
+                    path = self.logs / f"{day}_{secrets.token_hex(4)}.answers"
+                    try:
+                        with path.open("x", encoding="utf-8") as out:
+                            out.write(privacy.journal_head(path))
+                    except FileExistsError:
+                        continue
+                    self.day, self.path = day, path
+                    break
             self.opened = True
             self.asked = row.get("asked")
             self.own = row.get("job", not row.get("who"))
@@ -64,7 +73,12 @@ class Journal:
         if self.torn:                           # a full disk can take half a line, and the next one must not hang on to it
             line = "\n" + line
         self.torn = True
-        with self.path.open("a", encoding="utf-8", errors="replace") as out:
+        if not privacy.log_folder(self.logs) or not privacy.journal_file(self.path):
+            raise OSError("Confirmation history changed")
+        with self.path.open("r+", encoding="utf-8", errors="replace") as out:
+            if out.readline(96) != privacy.journal_head(self.path):
+                raise OSError("Confirmation history changed")
+            out.seek(0, 2)
             out.write(line)
         self.torn = False
 
@@ -165,7 +179,7 @@ class Ledger:
 def read(logs, since=0.0, most=MOST):
     """Every question since then, the newest first."""
     out, seen = [], {}
-    for path in (*sorted(logs.glob("*.answers"), reverse=True), *sorted(logs.glob("*.jsonl"), reverse=True)):
+    for path in (*sorted(privacy.journals(logs), reverse=True), *sorted(logs.glob("*.jsonl"), reverse=True)):
         try:
             if path.stat().st_mtime < since:
                 continue

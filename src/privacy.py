@@ -5,9 +5,12 @@
 - Logs are deleted by themselves after a month. "Forget the last ten minutes" and "delete everything you have on me" do it at once.
 """
 import ctypes as c
+import datetime
 import json
 import os
 import re
+import stat
+import tempfile
 import threading
 import time
 from ctypes import wintypes as w
@@ -351,6 +354,46 @@ def unfinished(data, since):
     return held
 
 
+def journal_head(path):
+    return f'{{"TerpPilot confirmation history":"{path.name}"}}\n'
+
+
+def journal_file(path):
+    """A daily name, not a directory, shortcut or link to another file."""
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9a-f]{8}\.answers", path.name):
+        return False
+    try:
+        datetime.date.fromisoformat(path.name[:10])
+        info = path.lstat()
+        return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not getattr(info, "st_file_attributes", 0) & 0x400
+    except (ValueError, OSError):
+        return False
+
+
+def journal(path):
+    """A name alone isn't ownership. Look for the mark written at exclusive creation."""
+    if not journal_file(path):
+        return False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.readline(96) == journal_head(path)
+    except OSError:
+        return False
+
+
+def log_folder(logs):
+    try:
+        info = logs.lstat()
+        return stat.S_ISDIR(info.st_mode) and not getattr(info, "st_file_attributes", 0) & 0x400
+    except OSError:
+        return False
+
+
+def journals(logs):
+    if log_folder(logs):
+        yield from (p for p in logs.glob("*.answers") if journal(p))
+
+
 def cut(path, stays):
     """Rewrite a file with only the lines that stay. Gives how many went."""
     try:
@@ -359,10 +402,14 @@ def cut(path, stays):
     except FileNotFoundError:
         return 0
     left = [x for x in lines if stays(x)]
+    if len(left) == 1 and len(lines) > 1 and left[0] == journal_head(path):
+        left.clear()
     if left and len(left) < len(lines):
-        new = path.with_suffix(".cut")
+        out = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, suffix=".cut", delete=False)
+        new = Path(out.name)
         try:
-            new.write_text("".join(left), "utf-8")
+            with out:
+                out.writelines(left)
             pc.patient(lambda: new.replace(path))
         finally:
             new.unlink(missing_ok=True)
@@ -410,7 +457,7 @@ def tidy(data, days):
         return 0
     n, now = 0, time.time()
     before = now - min(ANSWER_DAYS, days) * 86400
-    for path in data.glob("calls/*.answers"):
+    for path in journals(data / "calls"):
         try:
             if not days or path.stat().st_mtime < before:
                 path.unlink()
@@ -588,7 +635,7 @@ class Privacy:
             n = count.get(name)
             if goes and (data / name).exists() and n != 0:
                 out.append(f"{n} " + (re.sub(r"s\b", "", what, count=1) if n == 1 else what) if n and name != "habits.json" else what)
-        if any(data.glob("calls/*.answers")):
+        if any(journals(data / "calls")):
             out.append("separate confirmation history")
         if any(path.exists() for path in copies(data, 0)):
             out.append("unfinished saves")
@@ -718,8 +765,15 @@ class Privacy:
         """Deletes a file, or a folder with what is in it. Never follows a link out of the folder."""
         try:
             if path.is_dir() and not os.lstat(path).st_file_attributes & 0x400:
+                calls = path == Path(self.host.data) / "calls"
+                keep = set()
                 for p in list(path.iterdir()):
-                    self.gone(p)
+                    if calls and p.name.lower().endswith(".answers") and not journal(p):
+                        keep.add(p)
+                    else:
+                        self.gone(p)
+                if keep:
+                    return all(p in keep or p == self.writing() for p in path.iterdir())
                 path.rmdir()
             elif path.exists():
                 path.rmdir() if path.is_dir() else path.unlink()
@@ -823,10 +877,10 @@ class Privacy:
                     cut(path, lambda x: when(x) < since)
             except OSError:
                 held.append(path.name)
-        if getattr(s, "journal", None) or any(data.glob("calls/*.answers")):
+        if getattr(s, "journal", None) or any(journals(data / "calls")):
             with s.PEN:
                 s.journal = None
-                for path in data.glob("calls/*.answers"):
+                for path in journals(data / "calls"):
                     try:
                         cut(path, lambda x: when(x) < since)
                     except OSError:
