@@ -473,7 +473,7 @@ def following(look, p, a, by):
         new = {w for w in re.findall(r"\w{4,}", what.casefold()) if w[:5] not in seen}
         return points(look, dict(p, points=[x for x in [": ".join(filter(None, (what if len(new) > 1 else "", rest)))] if x]), a, by)
     if look.own and len(steps) == len(still) == 1 and not steps[0][1] and steps[0][2].casefold() in p["title"].casefold() and len({w for w in re.findall(r"\w{4,}", steps[0][0].casefold()) if w[:5] not in p["title"].casefold()}) < 3:
-        return points(look, dict(p, points=[f"{look.words['open']}: " + (still[0][0].lower() + still[0][1:] if still[0][1:2].islower() else still[0])]), a, by)       # the title says the step already
+        return points(look, dict(p, page="points", points=[]), a, by)          # the title says the step already
     if look.own and not steps and len(still) <= 4:
         return beside(look, p["title"], still, f"Open points, {len(still)}")
     out = [title(look, a.title, p["title"])]

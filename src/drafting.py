@@ -31,7 +31,7 @@ KINDS = {"slides"} | tale.PAPER | {"summary"}
 CALLED = {"offer": "an offer", "slides": "a slide deck", "letter": "a letter", "report": "a report", "minutes": "the minutes of a meeting", "checklist": "a checklist", "summary": "a summary"}
 QUESTIONS = 8                   # to the model for one draft, all together
 Source = collections.namedtuple("Source", "text folder front size table libre")
-Made = collections.namedtuple("Made", "path story notes wish brand size single folder")
+Made = collections.namedtuple("Made", "path story notes wish brand size single folder there", defaults=[None])         # there: what the reader found said in other words, None if nobody has read it
 MOOD = [(re.compile(p), mood) for p, mood in ((r"\b(?:serious|formal|professional|sober|less (?:playful|fun|colou?rful))\b", "serious"), (r"\b(?:playful|fun|funny|colou?rful)\b", "playful"), (r"\b(?:warm\w*|personal|friendl\w+)\b", "warm"), (r"\b(?:bold\w*|dark)\b", "bold"), (r"\bcalm\w*\b", "calm"))]
 HOW = [(re.compile(p), say) for p, say in (
     (r"\bless (?:text|words|wordy|detailed|crowded)|fewer words|shorter|tighter|lighter|more concise", "Fewer and shorter points. Leave out what matters least, and keep every number, date, name and condition that a statement stands on."),
@@ -242,9 +242,9 @@ class Desk:
         self.reading = tale.claimed(self.doubt, story, notes)
         bad = [*self.reading.said, *tale.doubted(self.doubt, story, notes)]
         said = []
-        if left := tale.unsaid(story, notes) if not self.only else ():
+        if left := [x for x in [*tale.unsaid(story, notes), *tale.silent(story, notes)] if x not in (self.reading.there or ())] if not self.only else ():
             left = sorted(left, key=lambda t: t not in self.reading.needed)          # what the first headline needs comes first
-            said.append("Something of these lines of his notes is nowhere in it. Give each its place, with all its numbers and dates, unless he does not want it told:\n- " + "\n- ".join(left[:8]))
+            said.append("Something of these lines of his notes is nowhere in it. Give each its place, with all its numbers and dates, unless he does not want it told:\n- " + "\n- ".join(left[:10]))
         if bad:
             said.append("A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad))
         return self.mend(made, "\n\n".join(said), False, 2 if bad and self.left > 4 else 1, 4 * len(bad)) if said else made
@@ -344,7 +344,7 @@ class Desk:
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-        made = made._replace(path=str(path))
+        made = made._replace(path=str(path), there=self.reading.there)
         self.part.drafts[str(path).casefold()] = made
         while len(self.part.drafts) > 12:
             self.part.drafts.pop(next(iter(self.part.drafts)))
@@ -370,7 +370,8 @@ def report(made, count, note):
     for b in s.get("blocks", ()):
         if b.get("added"):
             out.append(f"{b['rows'][-1][0]} {b['rows'][-1][-1]}, added up from your notes.")
-    if left := tale.unsaid(s, tale.Notes(made.notes, made.wish)):
+    notes = tale.Notes(made.notes, made.wish)
+    if left := [x for x in [*tale.unsaid(s, notes), *(tale.silent(s, notes) if made.there is not None else ())] if x not in (made.there or ())]:
         out.append(absent(left))
     return " ".join([*out, note, f"Saved {Path(made.path).name} in TerpPilot Drafts."]).replace("  ", " ")
 

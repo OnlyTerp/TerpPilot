@@ -229,7 +229,7 @@ def two(points, most):
         if isinstance(p, dict):
             p = list(p.values())
         p = [line(x) for x in p][:2] if isinstance(p, list) else line(p)
-        if isinstance(p, list) and (len(p) < 2 or not p[1] or flat(p[1]) in flat(p[0])):
+        if isinstance(p, list) and (len(p) < 2 or not p[1] or flat(p[1]) in flat(p[0]) or flat(p[0]) in flat(p[1]) and not re.search(r"\d", p[1]) and len(p[1].split()) - len(p[0].split()) < 4):         # "Games: a stand with games"
             p = p[0] if p else ""
         if p and p[0]:
             out.append(p)
@@ -524,6 +524,26 @@ def marked(x, notes):
     return re.sub(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])", lambda m: m[0].replace(",", "."), x) if isinstance(x, str) and notes.dotted else x
 
 
+OTHER_DAY = re.compile(r"(?i)\b(?:until|till?|valid|good|by|before|from|starts?|starting|since|deadline|due|bis|g\u00fcltig|ab|hasta|desde|v\u00e1lid\w+|jusqu\w*|avant|d\u00e8s|valable)\b")
+
+
+def headed(story, notes):
+    """The head of a paper: an address stands with the one it belongs to, and the day until which an offer is good is not the day it was written."""
+    if story["kind"] == "letter":
+        text = notes.text.casefold()
+        for t in [t for t in story["from"][1:] if flat(t) in map(flat, story["to"][1:])]:
+            at = text.find(t.casefold())
+            far = lambda name: min((at - m.start() for w in re.findall(r"[^\W\d_]{3,}", name.casefold()) for m in re.finditer(re.escape(w), text[:max(at, 0)])), default=9999)
+            side = "from" if far(story["to"][0]) <= far(story["from"][0]) else "to"
+            story[side] = [x for x in story[side] if flat(x) != flat(t)]
+    elif story["kind"] == "offer" and story["date"]:
+        days = set(dates(story["date"], True))
+        rows = [r for r in notes.text.splitlines() if days & set(dates(r, True))]
+        if rows and all(OTHER_DAY.search(r) for r in rows):
+            story["date"] = ""
+    return story
+
+
 def speaker(story, notes):
     """Who the draft is from. "For Dr. Amari" in the notes: he listens."""
     return "" if story["by"] and re.search(rf"(?i)\bfor (?:the )?{re.escape(story['by'].split(',')[0])}(?!\w)", notes.text) else story["by"]
@@ -592,6 +612,25 @@ def unsaid(story, notes):
             there &= all(own & shown for part in re.split(r"[,;/]\s+", plain_) if any(max(many) >= 10 for _, many in amounts(part)) and len(own := stems(part)) > 1)
         if not KEPT.search(row) and re.search(r"\w", row) and (not there or line(row, 120) in gone and not notes.table and not ("?" in row and stems(row) & stems(" ".join(story["open"])))):
             out.append(line(row, 120))
+    return out
+
+
+SMALLTALK = set("about after also already because before being could didn does doesn done each every first from have here into just like maybe more most much need needs only other others over really same should some still than that their them then there they this those want wants were what when where which will with would your ours yours".split())
+
+
+def silent(story, notes):
+    """Parts of a line that the draft does not seem to say, in whatever words: "other tenants worry about noise". Only the reader knows whether it says them otherwise."""
+    if notes.table:
+        return []
+    stems = lambda t: {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", t.casefold()) if w not in SMALLTALK}
+    shown, known, out = stems(" ".join(texts({k: v for k, v in story.items() if k != "name"}) + story["open"])), unsaid(story, notes), []
+    for row in notes.text.splitlines():
+        if line(row, 120) in known or KEPT.search(row):
+            continue
+        for part in re.split(r"[,;:]\s+|\s[-\u2013]\s|(?<=[a-z)])[.!?]\s+", row):
+            own = stems(part)
+            if len(own) > 1 and len(own & shown) <= .5 * len(own):
+                out.append(line(part, 120).strip(" .!?"))
     return out
 
 
@@ -697,10 +736,9 @@ def added(b, notes, story):
     sum_ = round(sum(prices), 2)
     for r, price in zip(rows, prices):          # "3 pieces at 285 each" is 855, "95 each further hour" is no part of a sum
         said = [r[0], *(p for t in notes.text.splitlines() for p in re.split(r"[;/]\s|,\s", t) if any(price in many for _, many in amounts(p)))]
-        for t in said:
-            n = [max(many) for _, many in amounts(t)]
-            if UNITS.search(t) and not any(abs(x * y - price) < .01 for i, x in enumerate(n) for y in n[i + 1:]):
-                return None
+        n = [[*(max(many) for _, many in amounts(t)), *counted(t)] for t in said]
+        if any(map(UNITS.search, said)) and not any(abs(x * y - price) < .01 for some in n for i, x in enumerate(some) for y in some[i + 1:] if x > 1 and y > 1):
+            return None
     if any(SUMS.search(t) and amounts(t) and not any(sum_ in many for _, many in amounts(t)) for t in notes.text.splitlines()):
         return None
     apart = next((m[0] for r in cells if (m := re.search(r"(?<=\d)[.,' \u00a0](?=\d{3}(?!\d))", r[2]))), "." if words["code"] in ("de-DE", "es-ES", "it-IT", "nl-NL") else ",")
@@ -753,13 +791,14 @@ def corrected(story, notes, reading):
     if story["kind"] == "slides":
         rows = notes.text.splitlines()
         for t in reading.needed:
-            if t not in unsaid(story, notes):
+            if t not in unsaid(story, notes) and t not in silent(story, notes):
                 continue
-            at = next((i for i, r in enumerate(rows) if line(r, 120) == t), 0)
-            close = sorted(range(len(rows)), key=lambda i: abs(i - at))[1:4]                # it belongs where its neighbours in the notes are
+            at = next((i for i, r in enumerate(rows) if t in line(r, 120)), 0)
+            close = sorted(range(len(rows)), key=lambda i: abs(i - at))[:4]                 # it belongs where its neighbours in the notes are
             for i in close:
                 own = {n for _, many in amounts(rows[i]) for n in many if n > 12}
-                page_ = next((p for p in story["pages"][1:] if own & {n for x in texts(p) for _, many in amounts(x) for n in many}), None)
+                near = {facts.stem(w) for w in re.findall(r"[^\W\d_]{5,}", rows[i].casefold())}
+                page_ = next((p for p in story["pages"][1:] if own & {n for x in texts(p) for _, many in amounts(x) for n in many} or len(near & {facts.stem(w) for x in texts(p) for w in re.findall(r"[^\W\d_]{5,}", x.casefold())}) > 1), None)
                 if page_ and page_["page"] in ("points", "number") and len(page_["points"]) < (5 if page_["page"] == "points" else 3):
                     page_["points"] += own_words([t])
                 elif page_ and page_["page"] in ("table", "chart") and not page_.get("note"):
@@ -814,6 +853,7 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
         story = marked(story, notes)
         story["open"] = meant(story["open"], notes, kind)
         story["by"] = speaker(story, notes)
+        story = headed(story, notes)
         story, wrong, bad = weigh(story, notes, count, pictures)
         if best is None or bad < best[1]:
             best = story, bad
@@ -870,6 +910,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
         new = marked(new, notes)
         new["open"] = meant(new["open"], notes, story["kind"])
         new["by"] = speaker(new, notes)
+        new = headed(new, notes)
         if false(new, notes):
             try:
                 new = pruned(new, notes)
@@ -930,7 +971,7 @@ Write "why" first and let "true" follow from it. If in the end it is right, it i
 
 
 FINE = re.compile(r"(?i)\b(?:so it holds|it holds|roughly fine|is fine|(?:is|are) (?:true|correct|supported)|notes support)\b")
-Reading = collections.namedtuple("Reading", "said cells needed untrue", defaults=[(), (), (), ()])         # for the writer; [(part, row, column)] that are wrong; lines that the first headline needs; places() that say what the notes do not
+Reading = collections.namedtuple("Reading", "said cells needed untrue there", defaults=[(), (), (), (), None])         # for the writer; [(part, row, column)] that are wrong; lines that the first headline needs; places() that say what the notes do not; lines that are in the text in other words
 
 
 def places(story):
@@ -999,8 +1040,8 @@ def cells(story):
 def claimed(ask, story, notes):
     """What a reader with only the notes finds: headlines that say more, points of a comparison that are no difference, cells under the wrong heading, and lines that are missed."""
     heads, cards = headlines(story), [(f"page {n}", p) for n, p in enumerate(story.get("pages", ()), 1) if p.get("page") == "compare"]
-    out, rows, gone, wrong, needed = states(story, notes), cells(story), unsaid(story, notes) if story["kind"] == "slides" else [], [], []
-    rest, untrue_ = places(story), []
+    out, rows, gone, wrong, needed = states(story, notes), cells(story), [*unsaid(story, notes), *silent(story, notes)][:14], [], []
+    rest, untrue_, there = places(story), [], None           # None: nobody has read it
     numbered = [f"{n}. {t}" for n, t in enumerate(notes.text.splitlines(), 1)]
     more, show, form = [], "", ""
     if cards:
@@ -1016,9 +1057,9 @@ def claimed(ask, story, notes):
         show += "\nOther lines:\n" + "\n".join(f"{n}. {t}" for n, (_, t) in enumerate(rest, 1))
         form += ',"others":[{"n":3,"why":"up to 12 words","true":false}]'
     if gone:
-        more.append("These lines of the notes are not in the text: which of them, if any, does a listener need in order to understand or to do what headline 1 asks, such as what is still missing or what it is measured against?")
-        show += "\nNot in the text:\n" + "\n".join(f"{n}. {t}" for n, t in enumerate(gone, 1))
-        form += ',"needed":[numbers from the list of lines that are not in the text]'
+        more.append("A program did not find these parts of the notes in the text. Which of them does the text say after all, in other words? And which of the others does the reader need in order to decide or to do what headline 1 asks, such as what is still missing, what it is measured against, or what somebody worries about?")
+        show += "\nPerhaps not in the text:\n" + "\n".join(f"{n}. {t}" for n, t in enumerate(gone, 1))
+        form += ',"said_after_all":[numbers from the list Perhaps not in the text],"needed":[numbers from the same list]'
     try:
         got = unwrap(ask(HEADLINES % ("".join(f"\n{n}. {t}" for n, t in enumerate(more, 2)), "\n".join(numbered), "\n".join(f"{n}. {t}" for n, (_, t) in enumerate(heads, 1)) + show, form)))
         untrue = lambda x, some: isinstance(x, dict) and x.get("true") is False and not FINE.search(str(x.get("why"))) and type(x.get("n")) is int and 1 <= x["n"] <= len(some)
@@ -1040,10 +1081,11 @@ def claimed(ask, story, notes):
                 (name, _, _), t = rest[x["n"] - 1]
                 untrue_.append(rest[x["n"] - 1][0])
                 out.append(f"{name}: {line(t, 120)!r} is not in the notes: {line(x.get('why'), 120)}")
-        needed = [gone[n - 1] for n in got.get("needed") or [] if type(n) is int and 1 <= n <= len(gone)]
+        there = [gone[n - 1] for n in got.get("said_after_all") or [] if type(n) is int and 1 <= n <= len(gone) and gone[n - 1] not in unsaid(story, notes)]
+        needed = [gone[n - 1] for n in got.get("needed") or [] if type(n) is int and 1 <= n <= len(gone) and gone[n - 1] not in there]
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
-    return Reading(list(dict.fromkeys(out)), wrong, needed, untrue_)
+    return Reading(list(dict.fromkeys(out)), wrong, needed, untrue_, there)
 
 
 # ---- without a model ---------------------------------------------------------------------------

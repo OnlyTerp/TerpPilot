@@ -100,7 +100,7 @@ def facts():
     judge = Brain('{"headlines":[{"n":1,"lines":[4],"true":true},{"n":2,"lines":[],"true":false,"why":"nobody says it wins"},{"n":9,"true":false}],"same":[{"page":2,"words":"$1,480 a month"},{"page":2,"words":"not there"}]}')
     got = story.claimed(lambda q: judge.ask(q)["final"], s, n).said
     check("a headline that says more than the notes is named, and a point that is no difference", len(got) == 2 and got[0].startswith("page 2: the title") and "compares nothing" in got[1], got)
-    check("an answer that is no answer accuses nobody", story.claimed(lambda q: "Fine.", s, n) == story.Reading([], [], [], []))
+    check("an answer that is no answer accuses nobody", story.claimed(lambda q: "Fine.", s, n) == story.Reading([], [], [], [], None))
     school = story.Notes("Schulumbau Info Elternabend 4. März, Frau Brinkmann\nUmbau vom 22. Juni bis Ende Oktober\nTurnhalle zu, Sport im Verein nebenan\nKosten 3,2 Mio, Stadt zahlt alles\nnoch offen: wo parken die Lehrer")
     check("the language of the notes", (school.lang, n.lang, story.Notes(NOTES, "slides in German please").lang) == ("de", "en", "de"))
     check("a German noun is no invented name, a person and a month are", not school.strange("Der Umbau beginnt am 22. Juni und die Eltern erfahren den Zeitplan") and school.strange("Am 22. Mai spricht Frau Lehmann mit der Stadt") == ["22. Mai", "Lehmann"], school.strange("Am 22. Mai spricht Frau Lehmann mit der Stadt"))
@@ -126,6 +126,7 @@ def facts():
     notes_ = "hedge 18 m, 720\nterrace 32 sqm 4,960\nraised beds 3 pieces 285 each = 855\nlawn 110 sqm 990\nsoil away 640"
     check("five prices get their sum", total(garden, notes_) == ["Total", "8,165"], total(garden, notes_))
     check("and it says so if a price is still open", total(garden, notes_, ["The price of the lights"]) == ["Total of these prices", "8,165"])
+    check("so many pieces at a price each are proven by the count, also as a word", total([["Waiting room", "1,150"], ["Two treatment rooms, 640 each", "1,280"], ["Six doors, 85 each", "510"]], "waiting room 1,150\n2 treatment rooms 640 each = 1,280\ndoors 6 pieces 85 each 510") == ["Total", "2,940"])
     check("water that is off is no discount", total(garden, notes_ + "\nwater off on 2 days, 50 % when we start") == ["Total", "8,165"])
     check("currency and cents stay", total([["A", "$1,200.50"], ["B", "$99.50"]], "a $1,200.50\nb $99.50") == ["Total", "$1,300.00"])
     for rows, text, why in [([["Copper", "1,480"], ["Zinc", "890"]], "gutters copper 1,480 or zinc 890, he must choose", "one or the other"), ([["First hour", "890"], ["Each further hour", "95"]], "first hour 890, each further 95", "by the hour"),
@@ -154,12 +155,27 @@ def facts():
     full = story.settle(deck(), "slides"); less = deck(); less["pages"][1]["points"] = []
     check("thousands are written as he writes them", story.marked(["68,400 und 3,2"], story.Notes("Einnahmen 68.400")) == ["68.400 und 3,2"] and story.marked(["68,400"], n) == ["68,400"])
     check("no correction costs a fact of his", story.mended(lambda q: json.dumps(less), full, n, "One headline is not true.", worth=40) == full)
+    shop = dict(name="L", title="A broken camera", greeting="Dear PhotoPoint,", body=["It is stuck."], sign=["Jonas Beck"], open=[], **{"from": ["Jonas Beck", "Dock Road 3"], "to": ["PhotoPoint service", "Dock Road 3"]})
+    s = story.headed(story.settle(shop, "letter"), story.Notes("complaint to PhotoPoint service, Dock Road 3, from Jonas Beck"))
+    check("an address stands with the one it belongs to", (s["from"], s["to"]) == (["Jonas Beck"], ["PhotoPoint service", "Dock Road 3"]), (s["from"], s["to"]))
+    paint = lambda date: story.headed(story.settle(dict(name="O", title="New paint", date=date, blocks=[dict(b="text", text="Paint.")]), "offer"), story.Notes("offer good until april 10\nwritten march 2"))["date"]
+    check("the last day of an offer is not its date", (paint("April 10"), paint("March 2")) == ("", "March 2"))
+    yoga = story.Notes(NOTES + "\nother tenants worry about noise, we can show the studio on feb 20")
+    quiet = story.silent(story.settle(deck(), "slides"), yoga)
+    check("a part of a line without a number is missed too", any("worry about noise" in x for x in quiet), quiet)
+    asked = Brain('{"headlines":[],"said_after_all":[1],"needed":[2]}')
+    got = story.claimed(lambda q: asked.ask(q)["final"], story.settle(deck(), "slides"), story.Notes(NOTES + "\nthe manager wants cloud telephony\nneighbours complain about ringing"))
+    check("the reader says what is there in other words", got.there == ["the manager wants cloud telephony"] and got.needed == ["neighbours complain about ringing"], got)
+    check("an explanation in the words of its heading goes", story.two([["G\u00e2teaux", "Un stand de g\u00e2teaux"], ["Price", "The price is 80"]], 4) == ["G\u00e2teaux", ["Price", "The price is 80"]])
     thin = dict(kind="slides", count=3, open=[], pages=[dict(page="title", title="T", sub=""), dict(page="number", title="We came third", number="3rd", label="of 28", points=[]), dict(page="points", title="Six study engineering", points=[]), dict(page="points", title="We need the rest", points=["By January 31"])])
     check("three asked for is three", len(story.fewer(json.loads(json.dumps(thin)))["pages"]) == 3 and "Six study engineering" in json.dumps(story.fewer(json.loads(json.dumps(thin)))))
     s = story.closed(dict(story.settle(deck(pages=deck()["pages"][:2] + [dict(page="table", title="North costs most", head=["Clinic", "Price"], rows=[["North", "41"], ["South", "36"]])]), "slides"), count=3), n)
     check("an open point needs no slide of its own", len(s["pages"]) == 3 and s["pages"][-1]["open"] == ["What support costs"])
     with tempfile.TemporaryDirectory() as t:
         said = deckfile.write(s, Path(t) / "a.pptx")
+        one = story.closed(dict(story.settle(deck(pages=deck()["pages"][:2] + [dict(page="next", title="Sign the list by February 14", steps=[["Sign the list", "", "By February 14"]])]), "slides")), n)
+        words_ = [w for w in deckfile.write(one, Path(t) / "b.pptx")[-1] if "what support costs" in w]
+        check("an open point stands once beside a single step", len(words_) == 1, words_)
         check("it stands at the foot of a table", any("Still open: what support costs" in w for w in said[-1]), said[-1])
     oil = story.Notes(NOTES + "\nis the old cellar tank empty before we begin?")
     check("a question in the notes is not lost", any("cellar tank" in x for x in story.lost(story.settle(deck(), "slides"), oil)) and not story.lost(story.settle(deck(open=["What support costs", "Whether the cellar tank is empty before the work begins"]), "slides"), oil))
