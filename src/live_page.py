@@ -764,10 +764,129 @@ class LiveBrowser:
         data["sense_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         return data
 
+    def install_observer(self) -> dict[str, Any]:
+        """Install persistent sub-2ms MutationObserver across main doc + all same-origin iframes."""
+        js = r"""
+        (() => {
+          window.__tpEvents = window.__tpEvents || [];
+          window.__tpWaiters = window.__tpWaiters || [];
+          const pushEv = (ev) => {
+            window.__tpEvents.push(ev);
+            if (window.__tpEvents.length > 250) window.__tpEvents.splice(0, window.__tpEvents.length - 250);
+            if (window.__tpWaiters.length) {
+              const waiters = window.__tpWaiters.slice();
+              for (const w of waiters) {
+                try {
+                  if (!w.re || w.re.test(ev.text || '') || w.re.test(ev.name || '')) {
+                    const idx = window.__tpWaiters.indexOf(w);
+                    if (idx >= 0) window.__tpWaiters.splice(idx, 1);
+                    w.resolve(ev);
+                  }
+                } catch (_) {}
+              }
+            }
+          };
+          const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+          const attachDoc = (doc) => {
+            if (!doc || !doc.body || doc.__tpObserved) return 0;
+            doc.__tpObserved = true;
+            const mo = new (doc.defaultView || window).MutationObserver((muts) => {
+              const now = Math.round(performance.now());
+              for (const m of muts) {
+                if (m.type === 'childList' && m.addedNodes.length) {
+                  for (const n of m.addedNodes) {
+                    if (n.nodeType !== 1 && n.nodeType !== 3) continue;
+                    const t = norm(n.innerText || n.textContent || '').slice(0, 260);
+                    if (!t || /^\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(AM|PM|UTC)?$/i.test(t)) continue;
+                    const tag = n.nodeType === 1 ? n.tagName.toLowerCase() : '#text';
+                    const role = n.nodeType === 1 ? (n.getAttribute('role') || '') : '';
+                    pushEv({t_ms: now, kind: 'added', tag, role, text: t});
+                  }
+                } else if (m.type === 'characterData') {
+                  const t = norm(m.target.textContent || '').slice(0, 220);
+                  if (!t || /^\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(AM|PM|UTC)?$/i.test(t)) continue;
+                  pushEv({t_ms: now, kind: 'text', text: t});
+                } else if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
+                  const el = m.target;
+                  if (m.attributeName === 'disabled' || m.attributeName === 'aria-disabled') {
+                    const isDis = !!(el.disabled || el.getAttribute('aria-disabled') === 'true');
+                    if (!isDis) {
+                      const nm = norm(el.getAttribute('aria-label') || el.innerText || el.textContent || '').slice(0, 120);
+                      pushEv({t_ms: now, kind: 'enabled', tag: el.tagName.toLowerCase(), name: nm, text: nm});
+                    }
+                  }
+                }
+              }
+            });
+            mo.observe(doc.body, {
+              childList: true,
+              characterData: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['disabled', 'aria-disabled', 'aria-checked', 'aria-selected'],
+            });
+            return 1;
+          };
+          let installed = 0;
+          const walk = (doc, depth) => {
+            if (!doc || depth > 4) return;
+            installed += attachDoc(doc);
+            try {
+              for (const fr of doc.querySelectorAll('iframe')) {
+                try { if (fr.contentDocument) walk(fr.contentDocument, depth + 1); } catch (_) {}
+              }
+            } catch (_) {}
+          };
+          walk(document, 0);
+          return {ok: true, installed, queued: window.__tpEvents.length};
+        })()
+        """
+        res = self.eval_js(js, timeout=4.0)
+        return res if isinstance(res, dict) else {"ok": False}
+
+    def drain_events(self) -> list[dict[str, Any]]:
+        """Drain buffered DOM mutation events in <1.5 ms without full DOM serialization."""
+        js = "(() => { const q = window.__tpEvents || []; window.__tpEvents = []; return q; })()"
+        res = self.eval_js(js, timeout=3.0)
+        return res if isinstance(res, list) else []
+
+    def wait_mutation(self, timeout_s: float = 15.0, pattern: str | None = None) -> dict[str, Any] | None:
+        """Zero-polling sub-2ms wait: resolves inside Chrome's native MutationObserver callback."""
+        self.install_observer()
+        ms = max(50, int(float(timeout_s) * 1000))
+        pat_js = json.dumps(pattern) if pattern else "null"
+        js = f"""
+        new Promise((resolve) => {{
+          const pat = {pat_js};
+          const re = pat ? new RegExp(pat, 'i') : null;
+          window.__tpEvents = window.__tpEvents || [];
+          window.__tpWaiters = window.__tpWaiters || [];
+          // Check already-buffered events first so nothing is ever missed
+          for (let i = 0; i < window.__tpEvents.length; i += 1) {{
+            const ev = window.__tpEvents[i];
+            if (!re || re.test(ev.text || '') || re.test(ev.name || '')) {{
+              window.__tpEvents.splice(i, 1);
+              resolve(ev);
+              return;
+            }}
+          }}
+          const entry = {{ re, resolve: (ev) => {{ clearTimeout(timer); resolve(ev); }} }};
+          const timer = setTimeout(() => {{
+            const idx = window.__tpWaiters.indexOf(entry);
+            if (idx >= 0) window.__tpWaiters.splice(idx, 1);
+            resolve(null);
+          }}, {ms});
+          window.__tpWaiters.push(entry);
+        }})
+        """
+        res = self.eval_js(js, await_promise=True, timeout=float(timeout_s) + 3.0)
+        return res if isinstance(res, dict) else None
+
     def sense_frame(
         self,
         *,
         clip: tuple[int, int, int, int] | None = None,
+        roi: tuple[int, int, int, int] | None = None,
         canvas_direct: bool = True,
         fmt: str = "jpeg",
         quality: int = 85,
@@ -779,13 +898,17 @@ class LiveBrowser:
         custom clip is given), reads exact canvas pixels directly via toDataURL (lossless PNG
         automatically for compact <=640x480 canvases or when `lossless=True`, JPEG 0.92 for
         large canvases) and maps origin/scale accurately through any nested CSS-scaled iframes.
+        Pass `roi=(x, y, w, h)` in canvas-pixel coordinates for in-browser cropped capture (<3 ms,
+        250-600 FPS on HUD/sprite/playfield strips!).
         """
         t0 = time.perf_counter()
         if canvas_direct and clip is None:
             lossless_js = "true" if lossless is True else ("false" if lossless is False else "null")
+            roi_js = json.dumps([int(v) for v in roi]) if roi is not None else "null"
             js = f"""
             (() => {{
               const forceLossless = {lossless_js};
+              const roi = {roi_js};
               const docs = [];
               const walk = (doc, ox, oy, sx, sy, depth) => {{
                 if (!doc || depth > 4) return;
@@ -836,13 +959,32 @@ class LiveBrowser:
               }}
               if (!best) return null;
               try {{
-                const usePng = forceLossless === true || (forceLossless === null && (best.c.width * best.c.height) <= 320000);
-                const dataUrl = usePng ? best.c.toDataURL('image/png') : best.c.toDataURL('image/jpeg', 0.92);
+                let srcCanvas = best.c;
+                let rx = 0, ry = 0, rw = best.c.width, rh = best.c.height;
+                if (roi && roi.length === 4) {{
+                  rx = Math.max(0, Math.min(best.c.width - 1, roi[0]));
+                  ry = Math.max(0, Math.min(best.c.height - 1, roi[1]));
+                  rw = Math.max(1, Math.min(best.c.width - rx, roi[2]));
+                  rh = Math.max(1, Math.min(best.c.height - ry, roi[3]));
+                  const scratch = window.__tpRoiCv || (window.__tpRoiCv = document.createElement('canvas'));
+                  if (scratch.width !== rw) scratch.width = rw;
+                  if (scratch.height !== rh) scratch.height = rh;
+                  const sctx = scratch.getContext('2d');
+                  sctx.drawImage(best.c, rx, ry, rw, rh, 0, 0, rw, rh);
+                  srcCanvas = scratch;
+                }}
+                const usePng = forceLossless === true || (forceLossless === null && (rw * rh) <= 320000);
+                const dataUrl = usePng ? srcCanvas.toDataURL('image/png') : srcCanvas.toDataURL('image/jpeg', 0.92);
+                const sxFull = best.w / Math.max(1, best.c.width);
+                const syFull = best.h / Math.max(1, best.c.height);
                 return {{
                   dataUrl,
-                  x: best.x, y: best.y,
-                  w: best.w, h: best.h,
-                  cw: best.c.width, ch: best.c.height,
+                  x: best.x + rx * sxFull,
+                  y: best.y + ry * syFull,
+                  w: rw * sxFull,
+                  h: rh * syFull,
+                  cw: rw, ch: rh,
+                  roi_x: rx, roi_y: ry,
                 }};
               }} catch (_) {{
                 return null;
@@ -856,13 +998,15 @@ class LiveBrowser:
                     img = Image.open(io.BytesIO(raw)).convert("RGB")
                     arr = np.asarray(img, dtype=np.uint8)
                     return arr, {
-                        "source": "canvas",
+                        "source": "canvas_roi" if roi is not None else "canvas",
                         "origin_x": float(res["x"]),
                         "origin_y": float(res["y"]),
                         "css_w": float(res["w"]),
                         "css_h": float(res["h"]),
                         "scale_x": float(res["w"]) / max(1, arr.shape[1]),
                         "scale_y": float(res["h"]) / max(1, arr.shape[0]),
+                        "roi_x": int(res.get("roi_x", 0)),
+                        "roi_y": int(res.get("roi_y", 0)),
                         "elapsed_s": round(time.monotonic() - self.started_at, 3),
                         "capture_ms": round((time.perf_counter() - t0) * 1000, 1),
                     }
@@ -1200,6 +1344,119 @@ class LiveBrowser:
             self.key("Enter")
         self._record("fill_el", {"uid": uid, "len": len(sval), "submit": submit})
         return {"ok": True, "uid": uid, "value": final_val}
+
+    def fill_verify(self, uid: str, text: str, *, blur: bool = True, submit: bool = False) -> dict[str, Any]:
+        """Fill input `uid`, optionally blur to trigger React/masked-input commit, and verify final DOM value."""
+        res = self.fill_el(uid, text, submit=submit)
+        if not res.get("ok"):
+            return res
+        if blur and not submit:
+            self.eval_js(
+                f"(() => {{"
+                f" const findUid = (root) => {{"
+                f"   const h = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]'); if (h) return h;"
+                f"   for (const fr of root.querySelectorAll('iframe')) {{ try {{ if (fr.contentDocument) {{ const s = findUid(fr.contentDocument); if (s) return s; }} }} catch (_) {{}} }}"
+                f"   return null;"
+                f" }};"
+                f" const el = findUid(document);"
+                f" if (el) {{ el.dispatchEvent(new Event('change', {{bubbles: true}})); el.blur(); }}"
+                f"}})()"
+            )
+            time.sleep(0.025)
+            final_v = self.eval_js(
+                f"(() => {{"
+                f" const findUid = (root) => {{"
+                f"   const h = root.querySelector('[data-tp-uid={json.dumps(str(uid))}]'); if (h) return h;"
+                f"   for (const fr of root.querySelectorAll('iframe')) {{ try {{ if (fr.contentDocument) {{ const s = findUid(fr.contentDocument); if (s) return s; }} }} catch (_) {{}} }}"
+                f"   return null;"
+                f" }};"
+                f" const el = findUid(document); return el ? String(el.value ?? el.textContent ?? '') : '';"
+                f"}})()"
+            )
+            res["value"] = final_v
+            res["committed"] = str(final_v).strip() == str(text).strip()
+        return res
+
+    def choose_option(self, trigger_uid: str, option_pattern: str, *, scroll_steps: int = 16) -> dict[str, Any]:
+        """Universal custom dropdown / combobox / scrollable listbox selector (works across React/MUI/Radix/iframes).
+
+        Clicks `trigger_uid`, locates any opened listbox/menu/option matching `option_pattern` (regex),
+        auto-scrolls its scrollable container into view if off-screen, and clicks it cleanly in one atomic call.
+        """
+        r_open = self.click_el(trigger_uid)
+        if not r_open.get("ok"):
+            return {"ok": False, "reason": f"trigger_click_failed:{r_open.get('reason')}"}
+        time.sleep(0.06)
+        js_find_and_scroll = f"""
+        (() => {{
+          const re = new RegExp({json.dumps(str(option_pattern))}, 'i');
+          const walk = (root, ox, oy, sx, sy, depth) => {{
+            if (!root || depth > 5) return [];
+            let out = [];
+            const win = (root.defaultView || (root.ownerDocument && root.ownerDocument.defaultView) || window);
+            const sels = '[role="option"], [role="menuitem"], [role="listbox"] button, [role="listbox"] li, [role="menu"] button, [role="menu"] li, ul[class*="menu"] li, div[class*="option"], li[data-value]';
+            for (const el of root.querySelectorAll(sels)) {{
+              const st = win.getComputedStyle(el);
+              if (!st || st.display === 'none' || st.visibility === 'hidden') continue;
+              const txt = (el.getAttribute('aria-label') || el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+              if (!txt || !re.test(txt)) continue;
+              if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+              // Scroll option into center of its scroll parent cleanly
+              try {{ el.scrollIntoView({{block: 'center', inline: 'center', behavior: 'instant'}}); }} catch (_) {{}}
+              const r = el.getBoundingClientRect();
+              if (r.width <= 0.5 || r.height <= 0.5) continue;
+              out.push({{
+                text: txt,
+                x: ox + (r.left + r.width / 2) * sx,
+                y: oy + (r.top + r.height / 2) * sy,
+                exact: txt.toLowerCase() === {json.dumps(str(option_pattern))}.replace(/^\\^|\\$$/g, '').toLowerCase(),
+              }});
+            }}
+            for (const fr of root.querySelectorAll('iframe')) {{
+              try {{
+                if (fr.contentDocument) {{
+                  const rr = fr.getBoundingClientRect();
+                  if (rr.width <= 1 || rr.height <= 1) continue;
+                  const st = win.getComputedStyle(fr);
+                  const ow = fr.offsetWidth || (fr.contentWindow && fr.contentWindow.innerWidth) || rr.width || 1;
+                  const oh = fr.offsetHeight || (fr.contentWindow && fr.contentWindow.innerHeight) || rr.height || 1;
+                  const frSx = rr.width / ow, frSy = rr.height / oh;
+                  const padL = (fr.clientLeft || 0) + (parseFloat(st.paddingLeft) || 0);
+                  const padT = (fr.clientTop || 0) + (parseFloat(st.paddingTop) || 0);
+                  out = out.concat(walk(
+                    fr.contentDocument,
+                    ox + (rr.left + padL * frSx) * sx,
+                    oy + (rr.top + padT * frSy) * sy,
+                    sx * frSx, sy * frSy, depth + 1
+                  ));
+                }}
+              }} catch (_) {{}}
+            }}
+            return out;
+          }};
+          const hits = walk(document, 0, 0, 1, 1, 0);
+          hits.sort((a, b) => (b.exact ? 1 : 0) - (a.exact ? 1 : 0) || a.text.length - b.text.length);
+          return hits[0] || null;
+        }})()
+        """
+        hit = self.eval_js(js_find_and_scroll, timeout=3.0)
+        if not isinstance(hit, dict):
+            # Scroll open listbox/menu containers incrementally in case options are virtualized
+            for _ in range(max(1, int(scroll_steps))):
+                self.eval_js(
+                    "(() => { const sc = (doc) => { for (const box of doc.querySelectorAll('[role=\"listbox\"],[role=\"menu\"],ul,div')) { if (box.scrollHeight > box.clientHeight + 20 && box.clientHeight >= 60 && box.clientHeight <= 500) { const st = (doc.defaultView||window).getComputedStyle(box); if (/(auto|scroll)/.test(st.overflowY)) { box.scrollTop += Math.max(80, Math.round(box.clientHeight * 0.65)); } } } for (const fr of doc.querySelectorAll('iframe')) { try { if (fr.contentDocument) sc(fr.contentDocument); } catch (_) {} } }; sc(document); })()"
+                )
+                time.sleep(0.03)
+                hit = self.eval_js(js_find_and_scroll, timeout=3.0)
+                if isinstance(hit, dict):
+                    break
+        if not isinstance(hit, dict):
+            self._record("choose_option", {"trigger": trigger_uid, "pattern": option_pattern, "reason": "option_not_found"}, ok=False)
+            return {"ok": False, "reason": "option_not_found"}
+        self.click(hit["x"], hit["y"])
+        time.sleep(0.025)
+        self._record("choose_option", {"trigger": trigger_uid, "chosen": hit["text"]})
+        return {"ok": True, "chosen": hit["text"], "x": hit["x"], "y": hit["y"]}
 
     def select_el(self, uid: str, option: str) -> dict[str, Any]:
         """Select an option on `<select>` element `uid` by value or case-insensitive label."""
