@@ -247,12 +247,12 @@ import Testing
         let safari = Fake([]); safari.app = "Safari"; safari.bundle = "com.apple.Safari"; safari.title = "Safari"; safari.key = 2
         let d = Desk(finder); d.possible = [finder, safari]
         finder.onPress = { _, _ in d.front = safari }
-        let (p1, _) = pilot(d, [
+        let (p1, b1) = pilot(d, [
             #"{"do":"click","id":1}"# + "\n" + #"{"do":"done","expect":[{"shows":"far content"}],"say":"Opened."}"#,
             #"{"do":"fail","say":"Wrong window."}"#,
         ])
-        let o1 = await p1.run("Open far", direct: true)
-        #expect(o1?.status != .done, "Substring match 'Safari'.contains('far') falsely returned .done")
+        let o1 = await p1.run("Open the item far in its app", direct: true)
+        #expect(b1.asked.count == 2 && o1?.status == .fail, "Substring match 'Safari'.contains('far') falsely returned \(String(describing: o1?.status))")
 
         // 4b. {"do":"window","window":1,"say":"Opening draft.txt"} must verify openTarget too.
         let box = try AuditTempFiles()
