@@ -138,7 +138,7 @@ Zoom, Teams, Meet, Discord and Slack. No bot joins your call.
 | "What did we decide?" "Any open questions?" "What did she say about the budget?" | decisions, questions nobody answered, or the words themselves |
 | "Recap the call." "What did I miss, I was away for five minutes?" | all of it, or only the last minutes |
 | "Put my tasks on my to-do list." "No, just the invoice thing." | your own tasks in your list, with the day |
-| "Draft the follow-up email." | a draft in Gmail or Outlook if one is open in your browser, else in your mail program. It is never sent, and To stays empty |
+| "Draft the follow-up email." | a draft in Gmail or Outlook if one is open in your browser, else your mail program is asked for one. It is never sent, and To stays empty |
 | "Remind me of that before the next call." | ten minutes before the next entry in [your calendar](#long-pages-mail-and-papers), or, if it does not know your calendar, the moment your next call opens |
 | "That was Maya." "That was Maya, not Kate." | the right name for that voice, from the start of the notes |
 | "Off the record." "Back on the record." "Stop taking notes." "Delete the notes from that call." | it stops writing, goes on, ends, or deletes after your yes |

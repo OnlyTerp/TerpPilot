@@ -969,18 +969,17 @@ class Callnotes:
             if len(url) > 2000:                 # Windows cuts longer ones off without a word
                 self.host.system.clip.text(text)
                 url, where = f"mailto:?subject={quote(subject)}", ", and their text is on your clipboard, because it was too long to hand over"
-        there = self.showing(home)
+        there = self.showing(home) if home else None
         os.startfile(url)
-        if not undo.until(lambda: self.showing(home) - there, 8, .1):
+        if home and not undo.until(lambda: self.showing(home) - there, 8, .1):
             return "I tried to open a new mail with your notes, and I could not see it. Nothing is sent."
         unsure = sum(not x["who"] for x in got["tasks"])
-        return f"I opened a new mail with your notes{where}. Look at it, it is not sent." + (f" {'One task has' if unsure == 1 else f'{unsure} tasks have'} no name, look for (who?)." if unsure else "")
+        return (f"I opened a new mail with your notes{where}. Look at it, it is not sent." if home else f"I asked your mail program to open a new mail with your notes{where}. Please check it, it is not sent.") + (f" {'One task has' if unsure == 1 else f'{unsure} tasks have'} no name, look for (who?)." if unsure else "")
 
     def showing(self, home):
-        """The windows that could be a new mail: with web mail the pages of it, by their address, else any window by its name."""
+        """The pages of his web mail where a new mail is written, by their address."""
         import native
-        mine = {(h, title) for h, pid, title in native.titles() if self.host.desktop.allowed(pid)}
-        return {(h, title) for h, title in mine if (at := page.address(h) or "").startswith(home) and re.search(r"compose|[?&]view=cm", at)} if home else mine
+        return {(h, title) for h, pid, title in native.titles() if self.host.desktop.allowed(pid) and (at := page.address(h) or "").startswith(home) and re.search(r"compose|[?&]view=cm", at)}
 
     def web_mail(self):
         """The address of his mailbox, if one is open in a browser."""
