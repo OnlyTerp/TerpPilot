@@ -52,8 +52,9 @@ class Window:
 
 
 class Sight:
-    doc, tabs = None, []
-    def __init__(self, hands, hwnd, app=""): self.at, self.win, self.app = dict(window_id=1), WIN, app; self.steady()
+    doc, tabs, painted = None, [], {}
+    def paint(self): return self
+    def __init__(self, hands, hwnd, app="", eyes=None): self.at, self.win, self.app = dict(window_id=1), WIN, app; self.steady()
     def steady(self):
         v = self.win; self.body, self.extra, self.url, self.title, self.blind = [dict(r, focused=r["id"] == v.focus) for r in v.rows if not r.get("own")], [dict(r, focused=r["id"] == v.focus) for r in v.rows if r.get("own")], v.url, v.title, v.blind
         self.rows, self.text = {r["id"]: r for r in self.body + self.extra if r["role"] != "Text"}, "\n".join(r["label"] for r in self.body); return self

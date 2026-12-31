@@ -8,6 +8,7 @@ import ctypes
 import difflib
 import os
 import re
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import effects
@@ -288,6 +289,18 @@ def removable(folder):
     """Is this a stick or a folder on another PC?"""
     root = os.path.splitdrive(os.path.abspath(folder))[0]
     return root.startswith("\\\\") or ctypes.windll.kernel32.GetDriveTypeW(root + "\\") in (2, 4)
+
+
+HOMES = {"documents", "desktop", "downloads", "pictures", "music", "videos", "files", "folder", "public"}
+
+
+def shared(folder, said, usual=()):
+    """A folder that others can look into, on a company drive, a stick or Windows' own Public one, and he did not name it. What is written there is given away."""
+    own = folder.name.casefold()                # "in my documents" is not the Documents that everybody has
+    if folder in usual or own not in HOMES and re.search(rf"(?i)\b(?:in|into|to|on|under|inside)\W+(?:(?:the|my|our)\W+)?{re.escape(own)}\b", said):
+        return False
+    public = Path(os.environ.get("PUBLIC") or r"C:\Users\Public")
+    return away(folder, said, usual) or public in (folder, *folder.parents) and not re.search(r"(?i)\b(?:public|shared|everybody|everyone|öffentlich\w*)\b", said)
 
 
 def away(folder, said, usual=()):

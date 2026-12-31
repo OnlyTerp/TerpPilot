@@ -40,18 +40,22 @@ QUALIFIES = re.compile(r"(?i)\b(?:but not|except for|unless|because|only if|(?<!
 JOINT = re.compile(r"(?i)(?:[.!?;,]\s+|\s+(?:and(?: then)?|then)\s+)(?:then |and )?")
 LINK = re.compile(r"(?i)\b(?:then|and)\b|[,;.!?]\s")
 # These say how the first part is to come out, and order nothing of their own: "a chest that opens, export as glTF", "merge these and leave page three out"
-SAME = re.compile(r"(?i)(?:export(?: it| this| that)? (?:as|to|for)\b(?!.*(?:[,;]| and | then ))|scale for\b|leave [\w\s]{1,40} out\W*$|(?:call|name) it\b(?!.*(?:[,;]| and | then )))")
+SAME = re.compile(r"(?i)(?:export(?: it| this| that)? (?:as|to|for)\b(?!.*(?:[,;]| and | then ))|scale for\b|leave [\w\s]{1,40} out\W*$|how many dropped frames\W*$|(?:call|name) it\b(?!.*(?:[,;]| and | then )))")
 ORDER = re.compile(r"(?i)(?:" + "|".join(sorted(VERBS)) + r"|unmute|pause|play|scroll|summarize|press|next|previous|go)\b")
+
+
+# "The tip on $45 at 20 percent": the rate belongs to the sum
+RATE = re.compile(r"(?i)\bat (?:an? )?(?:[\d.,]+|[a-z]+(?:[ -][a-z]+)?) ?(?:percent|per cent|%)")
 
 
 def qualified(goal):
     if not QUALIFIES.search(goal):
         return False
-    text = reflex.LITERAL.sub(" ", goal)
+    text = RATE.sub(" ", reflex.LITERAL.sub(" ", goal))
     if not QUALIFIES.search(text):
         return False
     # A time on a reminder belongs there. A condition on an order does not.
-    return not (re.search(r"(?i)\b(?:remind(?:er)?|alarm|wake|timer|schedule|every)\b", text)
+    return not (re.search(r"(?i)\b(?:remind(?:er)?|nudge me|(?:sure|let me) (?:I )?(?:remember|forget)|alarm|wake|timer|schedule|every)\b", text)
                 and not LINK.search(text) and not re.search(r"(?i)\b(?:if|unless|because|but|except)\b", text))
 
 

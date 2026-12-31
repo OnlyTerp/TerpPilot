@@ -223,7 +223,7 @@ class Sheet:
 
 class Redpen:
     DO = {"check"}
-    PROMPT = '''{"do":"check"}    finds the mistakes in what he is writing before he sends it, marks and says them itself.'''
+    PROMPT = '''{"do":"check"}    finds, marks and says the mistakes in what he is writing.'''
 
     def __init__(self, host):
         self.host, self.outcome, self.turn, self.asking = host, "", 0, 0      # outcome: what it said by itself. asking: the turn a model is asked for

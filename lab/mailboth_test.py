@@ -3,9 +3,9 @@ On the stand-in for classic Outlook of mailapp_test.py, and on a made-up page. N
 
     python lab/mailboth_test.py
 """
-import datetime as dt, sys
+import sys
 from types import SimpleNamespace as Fake
-from mailapp_test import ANNA, LENA, NOW, OTHER, ROBIN, Item, Many, says
+from mailapp_test import ANNA, LENA, OTHER, ROBIN, Item, Many, says
 import mailapp, mailweb
 good = bad = 0
 

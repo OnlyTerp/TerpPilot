@@ -1,5 +1,4 @@
 """Mark files in the list he sees, without opening, copying or confirming anything."""
-import os
 import re
 import threading
 from pathlib import Path

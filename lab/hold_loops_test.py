@@ -164,6 +164,30 @@ class Loops(unittest.TestCase):
                 r.stop()
                 t.join(1)
 
+    def test_a_window_that_enter_closes_is_a_press_that_went_out(self):
+        import popup
+        p, sent, there = fresh(), [], [True]
+        p.focus_ms = 0
+        p.hands.call = lambda tool, **kwargs: dict(ok=True, text="")
+
+        def chord(keys):
+            sent.append(keys)
+            there[0] = False                    # Godot's Command Palette is gone with it
+
+        def whole(hwnd):
+            if not there[0]:
+                raise popup.strokes.Trouble("I cannot see this window")
+            return None, (0, 0), {}
+        focus = lambda hwnd, restore: contextlib.nullcontext(Fake(ms=0, back=True, before=2))
+        hand = Fake(chord=chord, pause=lambda s: None, where=lambda: (0, 0), at=(0, 0), backend=Fake(interrupted=False))
+        with patch.object(deaf.physical, "Session", lambda *a, **k: contextlib.nullcontext(hand)), patch.object(deaf.native, "keep_focus", focus), patch.object(deaf.native, "untouched", return_value=10), \
+             patch.object(deaf.gaming, "keys_free"), patch.object(deaf.u, "GetForegroundWindow", return_value=1), patch.object(deaf.u, "GetCursorPos"), patch.object(deaf, "itself", return_value=True), \
+             patch.object(deaf.knobs, "tops", return_value=[]), patch.object(popup, "spot", return_value=None), patch.object(popup, "whole", whole), \
+             patch.object(deaf, "watched", side_effect=lambda hwnd, what, how, f: f()):
+            r = deaf.front(p, Fake(at=dict(window_id=1, pid=5)), "press_key", dict(window_id=1, key="enter"))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(sent), 1)
+
     def test_foreground_retry_waits_and_restoration_is_not_blocked(self):
         p, sent, waiting = fresh(), [], threading.Event()
         p.focus_ms = 0

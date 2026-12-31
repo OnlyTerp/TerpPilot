@@ -19,6 +19,7 @@ openpyxl>=3.1.5,<4
 pywin32>=311
 PyYAML>=6.0.3,<7
 winrt-runtime==3.2.1
+winrt-Windows.Data.Pdf==3.2.1
 winrt-Windows.Foundation==3.2.1
 winrt-Windows.Foundation.Collections==3.2.1
 winrt-Windows.Globalization==3.2.1
