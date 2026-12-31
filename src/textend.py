@@ -76,8 +76,10 @@ def cut(text):
     while not WHOLE.fullmatch(bare):
         if hit := AFTER.search(bare):
             unsure = unsure or bool(SHORT.fullmatch(bare[:hit.start()]) and GLUED.fullmatch(hit[0]))
-        elif (hit := GLUED.search(bare)) or (hit := MAYBE.search(bare)):
-            unsure = True
+        elif (hit := GLUED.search(bare)) or (hit := MAYBE.search(bare)) and not re.fullmatch(r'\W*\w+\W*', bare[:hit.start()]) and not SHORT.fullmatch(bare[:hit.start()]):
+            unsure = True                       # "Sorry, we are closed" and "Relax, it works" are texts: nobody gives a reason behind one word
+        else:
+            hit = None
         if not hit or not bare[:hit.start()].strip():
             break
         mark = re.match(r'\s*([.!?…]+)', hit[0])            # "Ready? Thanks." keeps what ends the text itself
@@ -103,7 +105,7 @@ def one(goal, had, text, note):
         return [text]
     out, found = re.split(r'(?<=[.!?])\s', goal[end:] + ' ', maxsplit=1)[0].rstrip(), cut(text)
     if found == [text] and re.search(r'\w', out):           # the model has left something out: was it the end of his sentence?
-        paused, words = re.match(r'\s*[,;:.!?…–-]', out), len(re.findall(r'\w+', out))
+        paused, words = text[-1:] in ('?', '!', '…') or re.match(r'\s*[,;:.!?…–-]', out), len(re.findall(r'\w+', out))
         polite = GLUED.fullmatch(out) and (SHORT.fullmatch(text) or not paused and ' ' in text.strip())
         strange = words <= 2 and not re.match(r'\s*[.!?]', out) and not GLUED.fullmatch(out) and not AFTER.fullmatch(out if paused else ',' + out)
         if polite or strange:

@@ -34,7 +34,7 @@ class Ends(unittest.TestCase):
 
     def test_he_is_asked_where_both_make_sense(self):
         for goal, text, names in (('Make the hint say Come in please', 'Come in', ['Come in', 'Come in please']), ('Make the hint say Come in please', 'Come in please', ['Come in', 'Come in please']),
-                                  ('Make the hint Yes, please.', 'Yes', ['Yes', 'Yes, please']), ('Change the hint to Relax, it works.', 'Relax, it works.', ['Relax', 'Relax, it works']),
+                                  ('Make the hint Yes, please.', 'Yes', ['Yes', 'Yes, please']), ('Change the hint to Stay with us, it works.', 'Stay with us, it works.', ['Stay with us', 'Stay with us, it works']),
                                   ('Could the hint say Where are the keys?', 'Where are the keys?', ['Where are the keys', 'Where are the keys?']),
                                   ('The hint should say Hello, traveler.', 'Hello', ['Hello', 'Hello, traveler'])):
             with self.subTest(goal=goal):
@@ -43,13 +43,16 @@ class Ends(unittest.TestCase):
                 self.assertIn(names[0], textend.question(names))
 
     def test_texts_that_only_look_like_it(self):
-        for text in ('No thanks', 'Thank you', 'Save and close', 'Please wait', 'Can you hear me?', 'Look around!', 'Mind the gap', 'Thanks, everyone', 'If you can dream it', 'Hello, traveler', 'Hold on...', 'teal'):
+        for text in ('No thanks', 'Thank you', 'Save and close', 'Please wait', 'Can you hear me?', 'Look around!', 'Mind the gap', 'Thanks, everyone', 'If you can dream it', 'Hello, traveler', 'Hold on...', 'teal', 'Sorry, we are closed', 'Relax, it works', 'Come in, we are open'):
             self.one(f'The hint should say {text}' + ('' if text[-1] in '?!.' else '.'), text, text)
 
     def test_marks(self):
         self.one('So um, the hint, could it just say Look around? Perfect.', 'Look around?', 'Look around')
         self.one('The hint should say Are you sure?', 'Are you sure?', 'Are you sure?')
         self.one('Could the hint say Really? Thanks.', 'Really?', 'Really?', 'hint = "Sure?"')
+        for text in ('See you tomorrow?', 'See you tomorrow'):
+            self.one('The hint should say See you tomorrow? Thanks a lot', text, 'See you tomorrow?')
+            self.one('Could the hint say See you tomorrow? Thanks a lot', text, 'See you tomorrow')
         self.one('The hint should be Look around.', 'Look around.', 'Look around.', 'hint = "Look."')
         goal = 'Reword only the comment above c = TextCalendar() to say Legacy module interface.'
         for old, right in (('# Support for old module', '# Legacy module interface'), ('# Support.', '# Legacy module interface.')):
