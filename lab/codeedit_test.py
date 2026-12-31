@@ -136,6 +136,13 @@ class Answers(unittest.TestCase):
         self.assertEqual(applied(codepatch.renamed(both, "Call amount summe instead", TEXT, 7)), W)
         for edit, line in ((part, 7), (both, 3), (both, 12), (both, None)):
             self.assertEqual(codepatch.renamed(edit, "Call amount summe instead", TEXT, line), codepatch.NAMES, line)
+        for old in ("FEE = 6\n", "\n\nFEE = 6", "    return amount + FEE\n", "FEE = 6\n\n\ndef total(items):\n    amount = sum(items)\n    return amount + FEE"):       # wherever it begins and ends, it still stands in the file
+            for text in (TEXT, TEXT.replace("import math", "n = 0")):
+                got = codepatch.renamed((old, old.replace("FEE", "COST"), "x"), "Rename the constant fee to cost", text.replace("return amount + FEE", "return amount + FEE", 1), 3)
+                self.assertTrue(got == codepatch.NAMES or text.count(got[0]) == 1, (old, got))
+        both = "    amount = sum(items)\n    return amount", "    summe = sum(items)\n    return summe", "x"
+        text = TEXT.replace("def total(items):", "def total(items):\n    n = 0")
+        self.assertEqual(applied(codepatch.renamed(both, "Call amount summe instead", text, 7), text), W.replace("def total(items):", "def total(items):\n    n = 0"))
         calls = "def save(n):\n    return n\n\nsave(4)\nstore.save('save')\n"           # another thing of the same name stays
         edit = "def save(n):\n    return n\n\nsave(4)\n", "def persist(n):\n    return n\n\npersist(4)\n", "x"
         self.assertEqual(applied(codepatch.renamed(edit, "Rename the function save to persist", calls, 1), calls), edit[1] + "store.save('save')\n")
