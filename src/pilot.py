@@ -414,6 +414,15 @@ class Barred(Hint):
     """He has just said not to do that, see bars.py. The job goes on without it."""
 
 
+class Heard(str):
+    """A step's return for the planner, paired with the part the user can hear."""
+
+    def __new__(cls, text, public=""):
+        s = super().__new__(cls, text)
+        s.public = public
+        return s
+
+
 class Aside(Hint):
     """The same from the search for another way, see unstick.py."""
 
@@ -3453,9 +3462,12 @@ class TerpPilot:
             if final and check_direction:
                 check_direction()
             if doing and not out:
-                self.bars.heed(doing)
+                self.bars.heed(doing, unwanted)
 
-        doing, out, outer = (), None, self.bars.leaving
+        def unwanted():
+            return "" if self.guest else self.bars.holds(step, window, self.goal, what)
+
+        doing, out, outer, what = (), None, self.bars.leaving, None
         if step["do"] == "set" and (seen := (getattr(window, "painted", None) or {}).get(step.get("id"))) and seen["role"] not in ("Edit", "Icon") and not step.get("add") and isinstance(step.get("value"), str) and not hasattr(window, "tap") and deaf.way(window.at["window_id"], "mouse") == "front":
             step = dict(do="menu", id=step["id"], path=[step["value"]], drops=True)         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
         do, self.led, self.kept, given = step["do"], False, None, step
@@ -3674,7 +3686,7 @@ class TerpPilot:
         else:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
-        self.bars.heed(doing)
+        self.bars.heed(doing, unwanted)
         if not getattr(self, "in_steps", 0):
             settled.before(self, step, window, what)
         if background:
@@ -3964,7 +3976,7 @@ class TerpPilot:
                 if pair_ready and not pair_ready(step):
                     raise Halt()
             door.before_effect(self)
-            out = self.bars.let_out(doing, name, stood, save)
+            out = self.bars.let_out(doing, name, stood, save, unwanted)
         except BaseException:
             done(None, attempted=False)
             raise
@@ -4912,17 +4924,19 @@ class TerpPilot:
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known, ran = undo.before(self, step, window), len(self.steps)
         doing = bars.kinds(step, window)
+        def unwanted():
+            return "" if self.guest else self.bars.holds(step, window, self.goal)
         if call is None:
             raise Stop(f"{step['do']} is not available here")
-        self.bars.heed(doing)
+        self.bars.heed(doing, unwanted)
         card = given and mandate.asks(self, step, extra, window)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
-            self.consent(what, doing)
+            self.consent(what, doing, unwanted)
         if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
             self.meant = step, bool(doubtful)
         outer = self.bars.leaving
-        out = self.bars.let_out(doing, step["do"], self.past.count)
+        out = self.bars.let_out(doing, step["do"], self.past.count, holds=unwanted, slow=True)
         try:
             self.serving, went = extra, False
             if getattr(self, "tracking_sessions", False) and (step["do"] != "agent" or step.get("act") not in ("status", "waiting", "read", "more")):
@@ -4976,7 +4990,7 @@ class TerpPilot:
                 heard = getattr(back, "brain", "") or back
                 if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and (onejob.several(self.goal) or onejob.text_work(self.goal, lie)):       # for a script or a file step it needs more than "in audio"
                     heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
-                self.told.append(heard[:6000])
+                self.told.append(Heard(heard[:6000], back[:6000]))
                 if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
                     self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
                 if hasattr(extra, "real") or step["do"] not in OF_THE_WEB:           # what a step found in his files, his mail or anywhere of his counts as read before: no address carries it away without a yes
@@ -5011,7 +5025,7 @@ class TerpPilot:
             raise stop
         finally:
             self.serving = None
-            self.bars.is_out(out, outer, went, self.past.count)
+            self.bars.is_out(out, outer, went and result.done, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         ms = round(1000 * (time.perf_counter() - start), 1)
@@ -5028,7 +5042,7 @@ class TerpPilot:
         self.even = self.past.count
         return result
 
-    def consent(self, what, doing=frozenset()):
+    def consent(self, what, doing=frozenset(), unwanted=None):
         """Asks him before a step that is not one of the hands. Without his yes it ends here. One that he did not order comes with all that it would do, and his yes counts for that deed in this request."""
         t = time.perf_counter()
         self.emit("hold", what=what, selected=[])
@@ -5040,7 +5054,7 @@ class TerpPilot:
             self.bars.weighed = set()
         self.waited += time.perf_counter() - t
         self.check()
-        self.bars.heed(doing)
+        self.bars.heed(doing, unwanted)
         if not yes:
             raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         if isinstance(what, mandate.Card):
@@ -5369,8 +5383,44 @@ class TerpPilot:
             result["say"] = (first["say"] + " " + result.get("say", "")).strip()
         return result
 
+    def before_question(self, say):
+        """Only name a timer or list item still there, not an attempted action."""
+        if not say or self.guest or not self.host:
+            return say
+        facts, heard, disk = [], tongue.en(say).casefold(), None
+        for step in self.steps:
+            if step["do"] == "timer" and not step.get("cancel") and not step.get("alarm"):
+                timers = getattr(getattr(self.host, "s", None), "timers", None)
+                if not getattr(timers, "path", None):
+                    continue
+                with contextlib.suppress(OSError, ValueError, RecursionError):
+                    seconds = round(float(step.get("minutes") or 0) * 60 + float(step.get("seconds") or 0))
+                    if not seconds or pc.lasting(seconds) in heard:
+                        continue
+                    if disk is None:
+                        disk = json.loads(timers.path.read_bytes())
+                    now = time.time()
+                    if isinstance(disk, list) and any(t.get("long") == seconds and not t.get("kind") and t["at"] > now
+                            and t["at"] - seconds >= self.started_at - 1 and t in disk for t in timers.list):
+                        facts.append(f"a timer for {pc.lasting(seconds)} is set")
+            elif step["do"] == "list" and step.get("act") == "add" and step.get("list") and isinstance(step.get("items"), list):
+                book = self.host.addons.get("lists")
+                if not book:
+                    continue
+                with contextlib.suppress(OSError, pc.Trouble):
+                    name = book.called(step["list"])
+                    lines = book.items(name)
+                    for item in step["items"]:
+                        if isinstance(item, str) and item in lines and item.casefold() not in heard:
+                            facts.append(f"“{privacy.scrub(item)[:70]}” is on {privacy.scrub(book.his(name))[:55]}")
+        if not facts:
+            return say
+        line = " and ".join(dict.fromkeys(facts))
+        return tongue.say(f"{line[:1].upper()}{line[1:]}.") + " " + say
+
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
+        self.started_at = time.time()
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
@@ -5387,6 +5437,8 @@ class TerpPilot:
                 if REVIEW_JOBS:
                     lastlook.over(self, wish, done := lastlook.truthful(self, done))
                 if done:
+                    if done.get("status") in ("ask", "unproven", "unverified"):
+                        done["say"] = self.before_question(done.get("say"))
                     if not (self.guest or more.get("quick") or self.project_context):
                         self.pages_read.saw(self.window)
                     self.more_page = None
@@ -5843,8 +5895,22 @@ class TerpPilot:
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
-            heard, proofs = [], []
+            heard, proofs, skipped = [], [], 0
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
+                if at and late and not self.guest and (order := fileproof.request(piece)) and order.how in ("copy", "move"):
+                    # Two local transfers can finish before the bar has even
+                    # received the first receipt. Let its reply reach us.
+                    until = time.monotonic() + (.4 if fileproof.request(pieces[at - 1]) else 0)
+                    while not (more := pending_words()) and time.monotonic() < until:
+                        self.check()
+                        time.sleep(.02)
+                    if more:
+                        change = more.removeprefix(goal).strip() if more.startswith(goal) else ""
+                        if not (new := fileproof.other_source(piece, change)):
+                            break               # all words and the completed steps go to the planner
+                        correction()
+                        pieces[at] = piece = new
+                        self.goal = self.order = self.spoken = goal = " and ".join(pieces)
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
                 was = self.idle
@@ -5881,6 +5947,10 @@ class TerpPilot:
                 if done["status"] == "stopped":
                     return done
                 if at < len(pieces) - 1:
+                    if done.get("left_out"):     # his explicit veto, not a failed step or an unanswered card
+                        skipped += 1
+                        heard.append(done["say"])
+                        continue
                     # quick=False also means "say this aloud", not "stop".
                     # Only a verified end lets the next command start.
                     if not (done["status"] == "done" and (done.get("proof") or done.get("quick") or self.idle is not was)):
@@ -5894,7 +5964,7 @@ class TerpPilot:
                     return dict(done, quick=False, say=" ".join([*heard, done["say"]]))
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
-            if len(already) == told or len(already) - told != len(pieces):
+            if len(already) - told + skipped != len(pieces):
                 return None
             if done["status"] == "done" and (over := settled.ends(self, "done", True)):
                 done.update(status=over[0], say=over[1], quick=False)
@@ -5911,6 +5981,7 @@ class TerpPilot:
             return clarify(question, 0)
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
+            goal = self.goal                    # a corrected transfer may still need a search
             if done or quick:
                 if done and done["status"] not in ("ask", "stopped") and not done["say"].rstrip().endswith("?") and not self.shy and choosing:
                     # he went on to something else, so nothing is the answer to that question any more
@@ -6793,6 +6864,8 @@ class TerpPilot:
                 done = said_all(real) if sure else None
                 if done:
                     return done
+                if sure:
+                    real = self.goal
                 if real != goal or already != aware or self.ahead or self.window is not was or sure and across.defer_notes(goal):         # he went on talking: it starts over with all of it. Or he pointed into another window, and what it writes now has the numbers of this one
                     misheard, fresh, kept = real, False, self.drop()
                     calls -= 1
@@ -6813,8 +6886,8 @@ class TerpPilot:
                         real, sure = head(None)
                         if real is None:
                             return None
-                        misheard = real
                         done = said_all(real) if sure else None
+                        misheard = self.goal if sure else real
                         if done:
                             return done
                     continue
@@ -8235,7 +8308,8 @@ class TerpPilot:
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
-                    say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
+                    say = last in ("pick", "tweak", "agent") and self.left or ending.get("say", "")
+                    back = " ".join(x.public for x in self.told if isinstance(x, Heard))
                     exact = len(self.steps) == 1 and self.told and self.told[-1] == self.report and hasattr(self.host, "described") and self.host.described(self.steps[-1])      # he hears the part's own answer word for word, so the brain need not read it first
                     if not back or exact or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
@@ -8952,6 +9026,8 @@ class TerpPilot:
                 except small.Which as e:
                     self.open = True
                     return end("ask", str(e), quick=False)
+                except Barred:
+                    return end("declined", "I didn't send it." if isinstance(extra, dict) and extra.get("do") == "mail" else "Okay, I left that out.", left_out=True)
                 except (Stop, pc.Trouble) as e:
                     if isinstance(e.__cause__ or e.__context__, pc.PutBack):       # itself, and not some part of it: what it opened to look is closed again
                         del self.steps[had:]
@@ -8967,7 +9043,7 @@ class TerpPilot:
                     status, text = result.end()
                     self.open = status == "ask"
                     return end(status, text, quick=False)
-                text = "; ".join(self.told) or self.plainly()
+                text = str(result) or self.plainly()
                 if text.endswith("?") and (extra["do"] in ("pointed", "playit", "before")
                                             or extra["do"] in ("engine", "roblox") and extra.get("act") == "edit"):
                     self.open = True

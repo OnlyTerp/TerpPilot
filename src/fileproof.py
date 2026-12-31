@@ -174,6 +174,38 @@ LATER = Later()
 DOUBT = re.compile(rf"(?i)\b(?:it|its|that|this|them|these|those|there|ones?|others?|files?|folders?|{USUAL}|cop(?:y|ies|ied)|mov(?:e|ed|ing)|renam\w+|past(?:e|ed)|unzip|unpack|extract|downloads?|sav(?:e|ed)|instead|stop|cancel|never ?mind|forget|undo|hold|first|later|yet)\b|\b(?:don['\u2019]?t|do not|no|wait)\W*$")
 
 
+def other_source(piece, more):
+    """Replace just the source of an outstanding transfer. An explicit verb,
+    destination or reference to the old source has to match that transfer."""
+    old = request(piece)
+    if not old or old.how not in ("copy", "move") or not old.filename() or not re.fullmatch(USUAL, old.to, re.I):
+        return None
+    raw = more.strip().rstrip(".!")
+    text = re.sub(r"(?i)^(?:(?:no|actually|sorry|wait|hold on|i mean|i meant|correction|change that|scratch that|swap that out|that['’]s the wrong file)[,.:]?\s+)+", "", raw)
+    name = old.filename()
+    former = rf"(?:the )?(?:{re.escape(name)}|{re.escape(Path(name).stem)})"
+    if folder := re.search(rf"(?i) from (?:my |the )?({USUAL})$", old.what):
+        place = re.escape(folder[1])
+        former = rf"(?:{former}(?: from (?:my |the )?{place})?|the {place} one)"
+    without = rf"(?:not|forget) {former}"
+    what = re.sub(rf"(?i)^{without}[,;:]? |[,;:]? {without}$", "", text)
+    if what == raw:
+        return None                             # another command, not a correction
+    file = r'(?:the )?("[^"\\/]+\.\w{1,12}"|[\w.-]+\.\w{1,12})'
+    source = rf"(?:from|in) (?:my |the )?({USUAL})(?: folder)?"
+    dest = rf"{PLACE}{re.escape(old.to)}"
+    verb = rf"(?:{old.how}|use|it['’]s|i (?:want|need))"
+    if old.how == "move" and re.search(rf" {dest}(?: instead)?$", what, re.I):
+        verb = rf"(?:{verb}|grab|take|send)"
+    action = rf"(?:{verb} )?{file} {source}(?: (?:and put it )?{dest}| for the {re.escape(old.to)} {old.how})?(?: instead)?"
+    passive = rf"(?:i (?:want|need) )?{file} {'moved' if old.how == 'move' else 'copied'} {dest},? (?:the one )?{source}"
+    if change := re.fullmatch(action, what, re.I) or re.fullmatch(passive, what, re.I):
+        return f"{old.how} {change[1]} from my {change[2]} to my {old.to}"
+    if what != text and (change := re.fullmatch(rf"the file to {old.how} is {file}", what, re.I)):
+        return f"{old.how} {change[1]} to my {old.to}"    # normal unique-name lookup
+    return None
+
+
 def corrected(some, more):
     """The parts of his request with a later folder for one of them, or nothing where that is not certain."""
     text = more.strip().rstrip('.!?')
