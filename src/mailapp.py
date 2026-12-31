@@ -1189,10 +1189,14 @@ class Mailweb(mailweb.Mailweb):
         self.app = Apps(self)
 
     def on_page(self, window):
-        """Is it a page of his web mail or his web calendar that he has before him?"""
-        return window is not None and hasattr(window, "tap") and bool(mailweb.site(getattr(window, "url", "") or "")[0] or mailweb.site(page.address(window.at["window_id"]) or "")[0])
+        """Has he a page of his web mail or his web calendar before him, or a browser that does not say where it is? Then no program behind it is meant."""
+        if window is None or not (hasattr(window, "tap") or str(getattr(window, "app", "") or "").casefold() in reflex.BROWSERS):
+            return False
+        url = getattr(window, "url", "") or page.address(window.at["window_id"]) or ""
+        return not url or bool(mailweb.site(url)[0])
 
     def program(self, window):
+        """The one that a step is for: that in front, or the only open one while no mail page is before him."""
         return self.app.of(window) or not self.on_page(window) and self.app.running() or None
 
     # ---- what the planner is told, and what needs no planner

@@ -264,6 +264,10 @@ def pages():
             check(f"{url[8:22]}: the planner hears only of what mailweb.py has", m.fits("Move the budget meeting to 5 and send it to Tom") == mailweb.Mailweb.fits(m, "Move the budget meeting to 5 and send it to Tom") and m.seen(w) == mailweb.Mailweb.seen(m, w) and '"send"' not in m.seen(w))
             for said in ("send it", "archive this", "save the attachments to invoices", "mark this unread"): check(f"{url[8:22]}: {said!r} is left to the brain", m.quick(said, w) is None, m.quick(said, w))
         finally: mailweb.page.address = real
+    for app, tap in (("chrome.exe", 1), ("firefox.exe", None)):
+        mailweb.page.address = lambda hwnd: ""
+        try: w = Fake(app=app, url="", title="Inbox - me@x.example - Gmail", body=[], at=dict(window_id=1), **(dict(tap=1) if tap else {})); w.read = lambda: w; m.terppilot.window = w; got = says(m.serve, dict(do="mail", act="reply", text="Yes"), w); check(f"{app} does not say where it is: no program behind it takes the answer", "PROGRAM" not in str(got), got)
+        finally: mailweb.page.address = real
     w = Fake(app="notepad.exe", url="", at=dict(window_id=2)); m.terppilot.window = w; check("no page before him: the open program does it", m.serve(dict(do="mail", act="archive"), w) == "PROGRAM" and "PROGRAM" in m.fits("send the mail"))
 
 
