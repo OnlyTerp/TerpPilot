@@ -23,6 +23,11 @@ DOES = set("""accept add allow append apply approve archive assign attach author
 EITHER = set("""book branch call change comment commit copy download email export file flag format forward issue like link lock log mail message open order patch pause pin play post print process pull
     query record refresh release reply report request run schedule share sign star start sync tag test trade transfer vote""".split())
 GLUED = re.compile(r"(?:delete|remove|send|purge|erase|destroy|create|update|write|publish|execute|upload|install)(?!(?:d|ed|r|er|rs|ers|s|es|ion|ions|ing)$)\w+")          # senddata, deletefile
+# TP-74: Cua Driver 0.91.0 OS security-prompt dismissal tools/descriptions must always be treated as high-risk.
+SECURITY_PROMPT = re.compile(
+    r"(?i)(?:dismiss|bypass|accept|approve|suppress|override|handle|clear)[\w\s-]{0,24}"
+    r"(?:system|os|windows|macos)?\s*(?:security|uac|user account control|smartscreen|gatekeeper|tcc|keychain|permission|elevation|credential)\s*(?:prompt|dialog|alert|popup|sheet)s?"
+)
 JOINS = {"and", "then", "or", "n"}
 # In a description a verb counts wherever it stands. The others only where they have something to work on: "posts it", not "lists posts".
 SURE = sorted(DOES - set("set mark put give leave follow join empty complete move clean clear close block connect attach append allow perform stop save hide respond import launch expire invoke mute react push void fill charge pop ring rm del".split()))
@@ -66,6 +71,8 @@ def parts(name):
 
 def called(name, own=()):
     """What a name says it does, if that is more than looking. own: words that only say whose tool it is, as in github_list_issues."""
+    if SECURITY_PROMPT.search(str(name or "").replace("_", " ").replace("-", " ")):
+        return "it dismisses or changes an OS security prompt"
     said = parts(name)
     at = next((i for i, x in enumerate(said) if x in LOOKS), None)
     act = next((x for x in said if x in DOES or GLUED.fullmatch(x)), None)
@@ -82,6 +89,8 @@ def called(name, own=()):
 def told(text):
     """What a description says it does, if that is more than looking."""
     text = words.plain(text)
+    if SECURITY_PROMPT.search(text):
+        return "its description dismisses or answers an OS security prompt"
     hit = FIRM.search(text) or LOOSE.search(text) or next((m for x in effects.WORDS.values() if (m := x.search(text))), None)
     return f"its description says {hit[0]}" if hit else None
 
