@@ -60,6 +60,18 @@ class Case(unittest.TestCase):
         self.assertEqual(termline.enter(self.me, self.window), '')
         self.assertEqual(self.consoles[7].ran, [HERE + 'git status'])
 
+    def test_no_line_and_no_empty_enter_answers_a_question(self):
+        for text in ('rm old -Confirm\n\n', 'rm old -Confirm\ny', 'rm old -Confirm\n\nGet-Date'):
+            self.consoles[7] = Console(asks='[Y] Yes  [N] No (default is "Y"): ')
+            r = self.put(text)
+            self.assertFalse(r['ok'], text)
+            self.assertIn('no enter was pressed', r['text'])
+            self.assertEqual(self.consoles[7].ran, [HERE + 'rm old -Confirm'], text)
+
+    def test_empty_lines_still_go_to_a_prompt(self):
+        self.assertTrue(self.put('git status\n\ngit tag\n')['ok'])
+        self.assertEqual(self.consoles[7].ran, [HERE + 'git status', HERE, HERE + 'git tag'])
+
     def test_suggestions_take_enter(self):
         self.put('git tag')
         self.consoles[7].offers = True

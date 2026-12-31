@@ -204,12 +204,19 @@ def enter(me, window):
     return ""
 
 
+def free(shown, prompt):
+    """Does it wait for the next command, or line of code? A program with a question of its own would take the next line, or an empty one, for the answer: "yes" to "are you sure"."""
+    found = terminal.PROMPT.match(shown.before)
+    return bool(found) and not shown.before[found.end():].strip() or shown.before.strip() in (">>>", "...", ">>", prompt.strip())
+
+
 def put(me, window, text):
     """All of a text: each line is run once it is seen, and the next one is typed when the terminal asks again. The driver's own form of answer."""
     begun, rows = time.perf_counter(), re.split(r"\r\n|\r|\n", text)
 
     def answer(why=""):
         return dict(ok=not why, ms=round(1000 * (time.perf_counter() - begun), 1), text=why, proved=True)
+    pid, prompt = None, ""                      # of the last line that was typed; an empty one after it is for the same terminal
     for n, row in enumerate(rows):
         if row and (why := one(me, window, row)):
             return answer(f"{n} of {len(rows)} lines ran. In the next one {why}" if n else why)
@@ -217,13 +224,18 @@ def put(me, window, text):
             return answer()
         if row and not me.line:
             return answer(f"{row[:80]!r} was typed and not run, because I cannot read what stands on that line. Look at it, then press enter")
-        pid = me.line and me.line[1]
+        if me.line:
+            pid, prompt = me.line[1], me.line[2]
         had = look(window).get(pid)
         if why := enter(me, window):
             return answer(why)
+        if not pid or rows[n + 1:] == [""]:     # nothing is left to press or to type
+            continue
         end = time.monotonic() + BETWEEN
-        while pid and any(rows[n + 1:]) and ((now := look(window).get(pid)) is None or now.works() or (now.at, now.lines) == (had.at, had.lines)):
+        while (now := look(window).get(pid)) is None or now.works() or had and (now.at, now.lines) == (had.at, had.lines):
             me.check()
             if time.monotonic() > end:
-                return answer(f"{row[:80]!r} is still running, so the {len(rows) - n - 1} lines after it were not typed")
+                return answer(f"{row[:80]!r} is still running, so what stands after it was not typed")
             time.sleep(.05)
+        if not free(now, prompt):
+            return answer(f'after {row[:80]!r} the terminal asks "{terminal.clean(now.before.strip())[-200:]}", so what stands after it was not typed and no enter was pressed. That answer is his to give')
