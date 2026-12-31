@@ -1039,6 +1039,7 @@ class Pilot(
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set", "paste") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
             if (!write && step.act !in setOf("mark", "scroll", "wait")) seal()
+            val restored: Seen?
             try {
                 when (step.act) {
                     "wait" -> delay((step.double("seconds")!!.coerceIn(0.0, 15.0) * 1000).toLong())
@@ -1095,6 +1096,8 @@ class Pilot(
                         }
                     }
                 }
+                // A reverse step must be visible before it counts as done or the next one starts.
+                restored = if (restoring && screenAction) verifyRestore(step, row!!, page!!) else null
             } catch (e: Exception) {
                 if (e is Unsure) { seal(); doubt = stepLine }
                 if (e !is CancellationException && e !is Halt) emit(Event.Did(shownStep, false, now() - started, step.act))
@@ -1139,9 +1142,9 @@ class Pilot(
                     val pressed = if ((step.act in presses || step.act == "dismiss") && target != null) step.atRow(target) else step
                     lastPress = pressed to page
                 }
-                val first = landed()
+                val first = restored ?: landed()
                 // A page with a clock or a video never stands still. Then it counts as it is now.
-                val after = if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
+                val after = restored ?: if (step.act == "scroll") try { settled(page, first = first) } catch (_: Unsure) { look().seen }
                     else if (step.act == "set" && row!!.kind.holdsText) written(step, row, first)
                     else if (write && row!!.kind == Kind.CHECKBOX && flipped(step, row, page, first)) look().seen else first
                 // It was at the end already. So what the scroll before it brought up is still new.
@@ -1234,12 +1237,34 @@ class Pilot(
             return false
         }
 
+        fun editedControl(old: Row, page: Seen, after: Seen?): Row? {
+            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
+            val current = same ?: after?.let { twin(old, page, it) }
+            return current?.takeIf { !it.secret && it.code == old.code }
+        }
+
+        suspend fun verifyRestore(step: Step, old: Row, page: Seen): Seen {
+            val after = try {
+                val first = landed()
+                val candidate = if (old.kind.holdsText) written(step, old, first) else {
+                    if (!flipped(step, old, page, first)) throw Unsure(Line(Line.Key.CHECK_SWITCH))
+                    landed()
+                }
+                if (candidate == null) throw Unsure(changedLine)
+                settled(candidate, first = candidate)
+            } catch (_: Trouble) { throw Unsure(uncertainLine) }
+            val current = editedControl(old, page, after) ?: throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
+            if (old.kind.holdsText) {
+                if (!Words.stands(current.value, wanted(step, old))) throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+            } else if (old.selected == null || current.selected != !old.selected) throw Unsure(Line(Line.Key.CHECK_SWITCH))
+            return after
+        }
+
         fun recordEdit(step: Step, old: Row, page: Seen, after: Seen?) {
             lastPress = null
             if (!reversible || serviceUndo) seal()
-            val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
-            val current = same ?: after?.let { twin(old, page, it) }
-            if (current == null || current.secret || current.code != old.code) {
+            val current = editedControl(old, page, after)
+            if (current == null) {
                 seal()
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
             }
