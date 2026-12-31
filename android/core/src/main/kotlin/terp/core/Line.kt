@@ -68,6 +68,8 @@ data class Line(val key: Template, val args: List<Any> = emptyList()) {
         HEARD_WORDS("I heard “%1\$s”.", "s"),
         NEED_YES_NO("I still need your yes or no."),
         YES_BY_BUTTON("I could not count that yes. Please use the button on the card."),
+        MEANT_UNDO("Did you mean undo that?"),
+        LEFT_AFTER_FAILURE("An earlier step did not finish, so I left that alone. Say it again if you still want it."),
         COULD_NOT_TAKE_IN("I could not take that in. Please say it again when I am done."),
         SOMETHING_WENT_WRONG("Something went wrong. Please check the phone."),
         STOPPED("Stopped."),
