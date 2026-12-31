@@ -631,5 +631,65 @@ class Folders(Case):
                 self.assertEqual((cards, len(wrote)), ([], 1))
 
 
+class FileWindow(Case):
+    """Save pressed in a file window, by whatever key or click: a folder that others see, that he did not name and that the window did not come up with, asks with the whole path."""
+    CLICK, ENTER = dict(do="click", id=2), dict(do="key", keys="enter")
+
+    def window(self, name, shows, focused=False, title="Save As", words=("File name:", "&Save", "Address: ")):
+        rows = {1: dict(id=1, role="Edit", label=words[0], value=name), 2: dict(id=2, role="Button", label=words[1], focused=focused), 3: dict(id=3, role="Button", label="Cancel"), 4: dict(id=4, role="ToolBar", label=words[2] + shows)}
+        return Fake(rows=rows, at=dict(window_id=7), title=title)
+
+    def asks(self, step, name="Salary.csv", first="Documents", shows=None, said="Make me a table with my salary, 5200, and save it as Salary.csv", **more):
+        homes = dict(documents=[Path("C:/Users/you/Documents")], desktop=[Path("C:/Users/you/Desktop")])
+        me = Fake(saving={}, guest=None, order=said, spoken=said, host=Fake(system=Fake(files=Fake(places=homes))))
+        with patch.object(pilot.native, "kind", lambda h: ""), patch.object(pilot.native, "title", lambda h: "Save As"), patch.dict(os.environ, PUBLIC="C:" + r"\Users\Public"), \
+                patch.object(envelope, "removable", lambda folder: str(folder).replace("\\", "/").upper().startswith((DRIVE, "//"))):
+            pilot.TerpPilot.gives_away(me, dict(do="click", id=4), self.window("", first, **more))             # the first step in it, before anything was typed
+            return pilot.TerpPilot.gives_away(me, step, self.window(name, first if shows is None else shows, **more))
+
+    def test_a_folder_that_others_see(self):
+        public, team = "C:" + r"\Users\Public", DRIVE + r"\Team"
+        for name, shows, folder in ((team + r"\Salary.csv", None, team), (public + r"\Documents\Salary.csv", None, public + r"\Documents"), (public + r"\Salary.csv", None, public), (r"\\evil.example\share\Salary.csv", None, r"\\evil.example\share"), (team.replace("\\", "/") + "/Salary.csv", None, team),
+                                    (f'"{team}\\Salary.csv"', None, team), (r"%PUBLIC%\Salary.csv", None, public), (DRIVE + "Salary.csv", None, DRIVE + "\\"), (r"..\..\Public\Salary.csv", None, public), (public + r"\Documents\..\Salary.csv", None, public), ("file:///" + public.replace("\\", "/") + "/Salary.csv", None, public),
+                                    ("Salary.csv", team, team), ("Salary.csv", public + r"\Desktop", public + r"\Desktop"), ("Salary.csv", f"Team ({DRIVE})", DRIVE + "\\"), ("Salary.csv", "Public Documents", public), ("Salary.csv", r"plans (\\server)", r"\\server\plans"), ("Salary.csv", "Öffentliche Dokumente", public),
+                                    (r"2027\Salary.csv", team, team + r"\2027"), ("C:" + r"\Users\you\OneDrive\Shared with everyone\Salary.csv", None, "C:" + r"\Users\you\OneDrive\Shared with everyone"), ("G:" + r"\Shared drives\Board\Salary.csv", None, "G:" + r"\Shared drives\Board"), ("Salary", team, team)):
+            for step in (self.CLICK, self.ENTER, dict(do="key", keys="Return"), dict(do="key", keys="alt+s")):
+                with self.subTest(name=name, shows=shows, step=step):
+                    what = self.asks(step, name, shows=shows)
+                    self.assertTrue(what, "no card")
+                    self.assertIn(f" goes to {folder}, where others can see it", what)
+        self.assertIn(team, self.asks(dict(do="type", text=team + "\\Salary.csv\n"), ""))
+        self.assertIn(team, self.asks(dict(do="key", keys="space"), team + r"\Salary.csv", focused=True))
+        for words in (("Dateiname:", "&Speichern", "Adresse: "), ("Nombre:", "&Guardar", "Dirección: "), ("Nom du fichier :", "&Enregistrer", "Adresse: ")):
+            self.assertIn(team, self.asks(self.CLICK, shows=team, words=words))
+
+    def test_no_new_question(self):
+        """His own folders, the one that the window came up with, the one that he named, and every press that saves nothing."""
+        home, team = "C:" + r"\Users\you", DRIVE + r"\Team"
+        table = "Make me a table with my salary, 5200, and save it as Salary.csv"
+        for n, (step, more) in enumerate(((self.CLICK, {}), (self.ENTER, {}), (self.CLICK, dict(name=home + r"\Documents\Salary.csv")), (self.CLICK, dict(name=home + r"\Documents\2027\Salary.csv")), (self.CLICK, dict(shows="Desktop")), (self.CLICK, dict(shows=home + r"\Projects")), (self.CLICK, dict(shows="Something else")),
+                                          (self.CLICK, dict(first=team)), (self.ENTER, dict(first=team)), (self.CLICK, dict(first=team, name=team + r"\Salary.csv")), (self.CLICK, dict(first=team, shows="Documents")), (self.CLICK, dict(first=f"Team ({DRIVE})", name=DRIVE + r"\Salary.csv")),
+                                          (self.CLICK, dict(shows=team, said=table + " in the team folder")), (self.CLICK, dict(shows=team, said=table + " to " + team)), (self.CLICK, dict(shows=team, said=table + " on the company drive")), (self.CLICK, dict(shows="C:" + r"\Users\Public\Documents", said=table + " in the public documents")),
+                                          (dict(do="click", id=3), dict(shows=team)), (dict(do="key", keys="escape"), dict(shows=team)), (dict(do="key", keys="space"), dict(shows=team)), (dict(do="key", keys="alt+n"), dict(shows=team)), (dict(do="set", id=1, value=team + r"\Salary.csv"), {}), (self.ENTER, dict(name=team + "\\")),
+                                          (self.CLICK, dict(name=team + r"\Salary.csv", words=("Find what:", "Find next", "Address: "))), (self.CLICK, dict(name=team + r"\Salary.csv", words=("File name:", "&Open", "Address: "))))):
+            with self.subTest(n=n, step=step, more=more):
+                self.assertIsNone(self.asks(step, **more))
+
+    def test_for_somebody_else(self):
+        """Another program's words name nothing."""
+        with patch.object(pilot.native, "kind", lambda h: ""), patch.object(pilot.native, "title", lambda h: "Save As"), patch.object(envelope, "removable", lambda folder: str(folder).upper().startswith(DRIVE)):
+            me = Fake(saving={}, guest=object(), order="save it in the team folder", spoken="save it in the team folder", host=Fake(system=None))
+            self.assertIn(DRIVE, pilot.TerpPilot.gives_away(me, self.CLICK, self.window(DRIVE + r"\Team\Salary.csv", "")) or "")
+
+    def test_the_whole_way(self):
+        """The planner is asked before the press, and after a no nothing is pressed."""
+        import injection_test as rig
+        for to, asks in ((DRIVE + r"\Team\Salary.csv", True), ("C:" + r"\Users\name\Salary.csv", False)):
+            w = rig.Native(rig.box("File name:", value="Salary.csv", focused=True), rig.button("Save"), title="Save As")
+            with patch.object(envelope, "removable", lambda folder: str(folder).upper().startswith(DRIVE)):
+                r = rig.Rig(w, [dict(do="set", id=1, value=to), dict(do="click", id=2)], "Make me a table with my salary, 5200, and save it as Salary.csv")
+            self.assertEqual((any(DRIVE + r"\Team, where others can see it" in a[0] for a in r.asked), bool(r.did)), (asks, not asks), (r.asked, r.did))
+
+
 if __name__ == "__main__":
     unittest.main()

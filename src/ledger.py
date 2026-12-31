@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 import course
 import door
+import earlier
 import effects
 import privacy
 import proof
@@ -378,6 +379,7 @@ class Ledger:
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
         self.just, self.follows = None, lambda said: False      # the last request, also a short one; are these words the rest of what he was saying when it ended? The call knows, see app.Session.speaks_on
+        self.orders = earlier.Orders()          # what he asked for lately and how it ended: none of it is an order any more
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -561,8 +563,12 @@ class Ledger:
         """result: what came of it, or None if it broke off."""
         job, self.job, p = self.job, None, self.pilot
         status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
-        if result and not p.guest and status not in ("waiting", "think"):
-            self.leave(job, status, say)
+        if result and not p.guest:
+            if status != "waiting" and not p.shy and not result.get("led"):
+                self.over = None                # he asked for something else, or it goes on in leave(): no answer and no "make it five" is about the job before that one any more
+                self.orders.note(p.goal, status, privacy.secret(p.goal) or self.shut(), p.steps, p.window)
+            if status not in ("waiting", "think"):
+                self.leave(job, status, say)
         if not job:
             return
         lost = job.absorb(p.steps)
@@ -604,6 +610,7 @@ class Ledger:
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
         self.job, self.said, self.over, self.just, self.joined = None, "", None, None, None
+        self.orders.forget()
         if self.last and self.last.get("when", 0) >= since:
             self.last = None
         if h := self.habits():

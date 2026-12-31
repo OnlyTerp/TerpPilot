@@ -326,6 +326,7 @@ words = ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem"
 more = { "jedna" = 1, "jedną" = 1, "jedno" = 1, "dwie" = 2, "pół godziny" = 30, "sto" = 100, "dwadzieścia jeden" = 21, "dwadzieścia dwa" = 22, "dwadzieścia trzy" = 23, "dwadzieścia cztery" = 24, "dwadzieścia pięć" = 25, "dwadzieścia sześć" = 26, "dwadzieścia siedem" = 27, "dwadzieścia osiem" = 28, "dwadzieścia dziewięć" = 29, "dwadzieścia dwie" = 22, "trzydzieści" = 30, "trzydzieści jeden" = 31, "trzydzieści dwa" = 32, "trzydzieści trzy" = 33, "trzydzieści cztery" = 34, "trzydzieści pięć" = 35, "trzydzieści sześć" = 36, "trzydzieści siedem" = 37, "trzydzieści osiem" = 38, "trzydzieści dziewięć" = 39, "trzydzieści dwie" = 32, "czterdzieści" = 40, "czterdzieści jeden" = 41, "czterdzieści dwa" = 42, "czterdzieści trzy" = 43, "czterdzieści cztery" = 44, "czterdzieści pięć" = 45, "czterdzieści sześć" = 46, "czterdzieści siedem" = 47, "czterdzieści osiem" = 48, "czterdzieści dziewięć" = 49, "czterdzieści dwie" = 42, "pięćdziesiąt" = 50, "pięćdziesiąt jeden" = 51, "pięćdziesiąt dwa" = 52, "pięćdziesiąt trzy" = 53, "pięćdziesiąt cztery" = 54, "pięćdziesiąt pięć" = 55, "pięćdziesiąt sześć" = 56, "pięćdziesiąt siedem" = 57, "pięćdziesiąt osiem" = 58, "pięćdziesiąt dziewięć" = 59, "pięćdziesiąt dwie" = 52, "sześćdziesiąt" = 60, "sześćdziesiąt jeden" = 61, "sześćdziesiąt dwa" = 62, "sześćdziesiąt trzy" = 63, "sześćdziesiąt cztery" = 64, "sześćdziesiąt pięć" = 65, "sześćdziesiąt sześć" = 66, "sześćdziesiąt siedem" = 67, "sześćdziesiąt osiem" = 68, "sześćdziesiąt dziewięć" = 69, "sześćdziesiąt dwie" = 62, "siedemdziesiąt" = 70, "siedemdziesiąt jeden" = 71, "siedemdziesiąt dwa" = 72, "siedemdziesiąt trzy" = 73, "siedemdziesiąt cztery" = 74, "siedemdziesiąt pięć" = 75, "siedemdziesiąt sześć" = 76, "siedemdziesiąt siedem" = 77, "siedemdziesiąt osiem" = 78, "siedemdziesiąt dziewięć" = 79, "siedemdziesiąt dwie" = 72, "osiemdziesiąt" = 80, "osiemdziesiąt jeden" = 81, "osiemdziesiąt dwa" = 82, "osiemdziesiąt trzy" = 83, "osiemdziesiąt cztery" = 84, "osiemdziesiąt pięć" = 85, "osiemdziesiąt sześć" = 86, "osiemdziesiąt siedem" = 87, "osiemdziesiąt osiem" = 88, "osiemdziesiąt dziewięć" = 89, "osiemdziesiąt dwie" = 82, "dziewięćdziesiąt" = 90, "dziewięćdziesiąt jeden" = 91, "dziewięćdziesiąt dwa" = 92, "dziewięćdziesiąt trzy" = 93, "dziewięćdziesiąt cztery" = 94, "dziewięćdziesiąt pięć" = 95, "dziewięćdziesiąt sześć" = 96, "dziewięćdziesiąt siedem" = 97, "dziewięćdziesiąt osiem" = 98, "dziewięćdziesiąt dziewięć" = 99, "dziewięćdziesiąt dwie" = 92, "pierwsza" = 1, "pierwszej" = 1, "pierwszą" = 1, "druga" = 2, "drugiej" = 2, "drugą" = 2, "trzecia" = 3, "trzeciej" = 3, "trzecią" = 3, "czwarta" = 4, "czwartej" = 4, "czwartą" = 4, "piąta" = 5, "piątej" = 5, "piątą" = 5, "szósta" = 6, "szóstej" = 6, "szóstą" = 6, "siódma" = 7, "siódmej" = 7, "siódmą" = 7, "ósma" = 8, "ósmej" = 8, "ósmą" = 8, "dziewiąta" = 9, "dziewiątej" = 9, "dziewiątą" = 9, "dziesiąta" = 10, "dziesiątej" = 10, "dziesiątą" = 10, "jedenasta" = 11, "jedenastej" = 11, "jedenastą" = 11, "dwunasta" = 12, "dwunastej" = 12, "dwunastą" = 12, "trzynasta" = 13, "trzynastej" = 13, "trzynastą" = 13, "czternasta" = 14, "czternastej" = 14, "czternastą" = 14, "piętnasta" = 15, "piętnastej" = 15, "piętnastą" = 15, "szesnasta" = 16, "szesnastej" = 16, "szesnastą" = 16, "siedemnasta" = 17, "siedemnastej" = 17, "siedemnastą" = 17, "osiemnasta" = 18, "osiemnastej" = 18, "osiemnastą" = 18, "dziewiętnasta" = 19, "dziewiętnastej" = 19, "dziewiętnastą" = 19, "dwudziesta" = 20, "dwudziestej" = 20, "dwudziestą" = 20, "dwudziesta pierwsza" = 21, "dwudziestej pierwszej" = 21, "dwudziestą pierwszą" = 21, "dwudziesta druga" = 22, "dwudziestej drugiej" = 22, "dwudziestą drugą" = 22, "dwudziesta trzecia" = 23, "dwudziestej trzeciej" = 23, "dwudziestą trzecią" = 23, "dwudziesta czwarta" = 24, "dwudziestej czwartej" = 24, "dwudziestą czwartą" = 24 }
 
 [pl.do]
+"make me a small game" = ["(zrób|stwórz) mi (małą|prostą) grę"]
 "change {x} to {words} in this text" = ["(zmień|zmienić|zamień|zamienić|podmień|podmienić) {x} (na|w) {words} w tym tekście"]
 "replace {x} with {words}" = ["(zamień|zamienić|podmień|podmienić) {x} (na|z) {words}"]
 "press enter" = ["(naciśnij|wciśnij) [klawisz ]enter"]
@@ -516,6 +517,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Oto twoja gra. Naciśnij spację lub kliknij, aby zagrać. Aby ją zmienić, powiedz na przykład „przyspiesz gwiazdy”."
 "I can't take this back." = "Tego nie mogę cofnąć."
 "Should I save it under another name?" = "Zapisać to pod inną nazwą?"
 "Which name should I use?" = "Jakiej nazwy użyć?"
@@ -923,6 +925,10 @@ blank = "luka"
 "I could not see whether the step before that worked" = "Nie widać, czy poprzedni krok się udał"
 
 [pl.cards]
+"The page and your words go to {}" = "Strona i twoje słowa trafiają do {}"
+"Nothing leaves this PC" = "Nic nie opuszcza tego komputera"
+"Make a small game in a new folder and start it in your browser" = "Umieścić małą grę w nowym folderze i uruchomić ją w przeglądarce"
+"It is ready-made. Nothing leaves this PC." = "Jest już gotowa. Nic nie opuszcza tego komputera."
 "Play {} on W in {}" = "Odtwarzać {} klawiszem W w {}"
 "Discard unsaved changes and restore the version on disk" = "Odrzucić niezapisane zmiany i przywrócić wersję z dysku"
 "Create {} beside {}" = "Utworzyć {} obok {}"
@@ -1636,6 +1642,8 @@ example = "Na przykład: {}. Albo zapytaj, co potrafię."
 easy = "Coś łatwego na początek: „{}”."
 
 [pl.hello.try]
+"open Notepad" = "otwórz Notepad"
+"make me a small game" = "zrób mi małą grę"
 "open YouTube" = "otwórz YouTube"
 "play the second video" = "włącz drugi film"
 "search for lofi beats" = "szukaj lofi"

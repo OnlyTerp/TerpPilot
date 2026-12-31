@@ -39,6 +39,7 @@ import figures
 import line
 import native
 import outside
+import ownpage
 import parts
 import pc
 import privacy
@@ -993,7 +994,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     pull_turn, retry_eyes = 0, False            # a cancelled lookup cannot create another watch
     wording, draft, beginning, warmed = {}, None, None, -1e9       # nothing is being worked out for him, see write_out()
     AGAIN = .5                                  # seconds after his no in which he may already have said what should be different
-    choices = None                              # the threads behind the last "Which one?"
+    choices = asked_which = None                # the threads behind the last "Which one?", now and at the end of the last request
     LOOKS, AWAY = 8, 20                         # seconds between two looks for a closed chat; how many misses until he is told
     WATCHES, READS, HOLDS = 30, 12, 30          # seconds between two looks who waits for him; how long he has a question to himself that is in front of him; how long one waits for him to finish
 
@@ -2027,6 +2028,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             raise self.unclear(rows, ["t3"] if "t3" in named else list(named))
         return rows[0]
 
+    def bar_at(self, d):
+        """The bar's window says where it stands, for a game that opens beside it."""
+        if getattr(self, "projects", None):
+            self.projects.bar_at(d)
+
     def told_of(self):
         """(when, which conversation) was spoken of last: the only one in an answer to him, the one he wrote to, or whose answer he heard. It can have a private name by now."""
         a = self.latest
@@ -2046,6 +2052,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return conv if time.time() - at < 120 else None
 
     def noted(self, goal, r):
+        if self.choices is self.asked_which:
+            self.choices = None                 # he asked for something else since
+        self.asked_which = self.choices
         steps = r.get("steps")
         if not steps or steps[-1].get("do") != "agent":
             self.other_report = time.time()
@@ -2433,7 +2442,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         # words.order appends earlier user turns when he answers "which one?".
         # Only this utterance can contain an address or message.
         if (stopped() or not raw or order != raw and not order.startswith(raw + " user: ")
-                or reflex.gist(raw).strip() != step.raw.strip()):
+                or reflex.gist(raw).strip() != step.raw.strip() and tongue.en(raw) != step.raw.strip()):
             raise ChangedThread()
         kind, name, body = step.kind, step.name, step.body
         if kind == "decline":
@@ -2444,7 +2453,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             _, _, kind, body, previous = pending
         if kind == "project" and name == "check":
             return self.projects.opt_in(stopped)
-        if kind == "project" and name != "build":
+        if kind == "project" and name not in ("build", "change"):
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project") or kind == "queue" and not getattr(step.choice, "looks", False):
             if (not raw or not chosen and raw.strip() != step.raw.strip() or held_back(raw) or (bool(agentqueue.CORRECTS.search(body)) if kind == "queue" else redirected(body))      # "okay, send agents to ..." goes to the list and to no address
@@ -2456,7 +2465,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 raise ChangedThread()
             return self.queue.handle(step.choice, window, stopped)
         if kind == "project":
-            return self.projects.begin(raw, stopped)
+            return self.projects.change(raw, stopped) if name == "change" else self.projects.begin(raw, stopped)
         if kind == "start":
             return self.team_start(window, body, stopped)
         if kind in ("permission", "changes", "stop"):
@@ -7255,6 +7264,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         order = getattr(self.host, "order", "") or ""
         if order and (len(order) > 4000 or reflex.plain(reflex.smooth(order)) != text):
             return  # The planner split a longer order. Do not dispatch a fragment.
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
+        if isinstance(goal, str) and len(parts := tongue.parts(goal)) > 1 and raw.strip() in [x.strip() for x in parts]:
+            return  # Nor one that was cut off here: "and open Chrome" can be the agent's work or his own
         hermes, t3 = CALLED["hermes"], CALLED["t3"]
         m = native_address(raw)
         if not m:
@@ -7303,9 +7315,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if (step := agentdesk.match(self, text, raw)) and self.team_fits(step, text):
             return step
         if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
-            action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None), window)
-            if action == "build" and not any(self.projects.starter(raw)):
-                action = None                   # neither named nor there: the brain writes it itself, as before there was this
+            made = getattr(self, "projects", None)
+            action = projectstart.intent(text, getattr(made, "last", None), window, bool(made and made.mine(window)))
+            if action == "build" and ownpage.OTHER.search(raw) and not ownpage.small(raw) and not any(made.starter(raw)):
+                action = None                   # no web page, and no agent named or there: the brain writes it itself, as before there was this
             if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
                 return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):
@@ -7542,7 +7555,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         to = step.get("to") or step.get("app") or "them"
         to = " and ".join(to) if isinstance(to, list) else to
         return dict(send=f"Told {to}", ask=f"Asked {to}", compare=f"Comparing {to}", new=f"Started a chat in {to}", brief=f"Writing a briefing for {to}", check=f"Checking {to}", changed=f"Looked at what {to} changed", read=f"Read {to}", go=f"Opened {to}", which="Looked who that is", more="Read the answer", told="Looked up what was sent", day="Looked up what the agents did", doing=f"Looked at {to}", yet="Not there yet", hook="Claude Code's settings", watch=f"Watching {to}", pulls="Looked at your pull requests", catchup="Reading your chats",
-                    drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Checked your agents")
+                    drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Worked on your project" if getattr(step, "kind", "") == "project" else "Checked your agents")
 
     def stop_notice(self):
         """Only known, accepted work; stopping our wait is not a remote abort."""

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / 'kit'
 BUNDLE = ROOT / 'addons' / 'blender' / 'bundle.toml'
 # Pin the whole list (including the manifest) before reading any path from it.
-DIGEST = 'ee8110f4b0a6b752866f160ebe1c2aa6f57524084f8ee4030eb5dc38c5216e8a'
+DIGEST = 'fd1384e0d7f68e4af584891ec45eb1d89aad2d624eb5178b6a3cdc7890d36159'
 FAILED = "I couldn't verify the helper in Blender. Check Preferences, Add-ons. I didn't send the edit."
 
 
@@ -60,7 +60,17 @@ def pack(archive, files):
         archive.writestr(name, data)
 
 
-def single(hwnd, pid):
+def single(hwnd, pid, check=None):
+    # Only the handoff from our approval card may wait for focus. Once a
+    # drop starts, a change of foreground must still stop it immediately.
+    if check:
+        end = time.monotonic() + 3
+        while native.u.GetForegroundWindow() != hwnd:
+            check()
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            time.sleep(min(.02, left))
     windows = [(h, p) for h, p, _ in native.titles() if native.kind(h) == 'GHOST_WindowClass']
     if windows != [(hwnd, pid)] or (privacy.program(pid) or '').casefold() != 'blender.exe' or native.u.GetForegroundWindow() != hwnd:
         raise pc.Trouble('Keep just one Blender window open and in front. I did not send the edit.')
@@ -69,6 +79,22 @@ def single(hwnd, pid):
 def dialog(words):
     lines = {line.strip().casefold() for line in words.splitlines()}
     return {'install from disk', 'user repository', 'user default', 'enable add-on', 'cancel'} <= lines
+
+
+COVERED = "My own bar lies over Blender there. Move it aside and say it again. Nothing was put in, and I didn't send the edit."
+
+
+def over(hand, inside):
+    """The mouse over Blender, where nothing of our own bar shows: the middle, or a place further up and to the left. Blender takes a package anywhere in its window."""
+    left, top, right, bottom = inside
+    for across, down in ((.5, .5), (.3, .3), (.12, .45), (.5, .2)):
+        point = left + round(across * (right - left)), top + round(down * (bottom - top))
+        try:
+            hand.move(*point, True)
+            return point
+        except physical.Covered:
+            pass
+    raise pc.Trouble(COVERED)
 
 
 def install(window, code, current):
@@ -80,7 +106,7 @@ def install(window, code, current):
         if not current() or native.title(hwnd) != title:
             raise pc.Trouble('The Blender request changed. I did not send the edit.')
 
-    single(hwnd, pid)
+    single(hwnd, pid, check)
     gaming.keys_free()
     check()
     if ready(pid):
@@ -99,9 +125,7 @@ def install(window, code, current):
                 if native.untouched() < .5:
                     raise pc.Trouble('Pause the mouse and keyboard first. Nothing was installed.')
                 original = hand.where()
-                x, y, right, bottom = native.inside(hwnd)
-                point = ((x + right) // 2, (y + bottom) // 2)
-                hand.move(*point, True)
+                point = over(hand, native.inside(hwnd))
                 hand.pause(.15)
                 single(hwnd, pid)
 

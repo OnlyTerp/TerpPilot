@@ -129,6 +129,7 @@ writes = ["(napiš|napište|napsat|piš|řekni|řekněte|vyhledej|vyhledejte|vyh
 never = ["nesmíš", "nesmíte", "(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)", "(nesmí|nesmí se|nesmíme|nesmějí|zakázáno|zákaz|zakazuji|vyhni se|vyhněte se|netřeba|nemá se)", "mám", "nemusíš", "opovaž se"]
 
 [cs.do]
+"make me a small game" = ["(udělej|vytvoř) mi (malou|jednoduchou) hru"]
 "change {x} to {words} in this text" = ["(změň|změnit|vyměň|vyměnit|nahraď|nahradit) {x} (na|za) {words} v tomto textu"]
 "replace {x} with {words}" = ["(nahraď|nahradit|vyměň|vyměnit|změň|změnit) {x} (za|na) {words}"]
 "press enter" = ["(stiskni|zmáčkni) [klávesu ]enter"]
@@ -306,6 +307,7 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "leave the call" = ["opusť hovor", "opusť schůzku", "ukonči schůzku"]
 
 [cs.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tady je tvoje hra. Stiskni mezerník nebo klikni a hraj. Pro změnu řekni třeba „zrychli hvězdy“."
 "I can't take this back." = "Tohle nejde vzít zpět."
 "Should I save it under another name?" = "Mám to uložit pod jiným jménem?"
 "Which name should I use?" = "Jaké jméno mám použít?"
@@ -713,6 +715,10 @@ blank = "mezera"
 "I could not see whether the step before that worked" = "Není vidět, jestli se předchozí krok povedl"
 
 [cs.cards]
+"The page and your words go to {}" = "Stránka a tvoje slova jdou k {}"
+"Nothing leaves this PC" = "Nic neopustí tento počítač"
+"Make a small game in a new folder and start it in your browser" = "Dát malou hru do nové složky a spustit ji v prohlížeči"
+"It is ready-made. Nothing leaves this PC." = "Je už hotová. Nic neopustí tento počítač."
 "Play {} on W in {}" = "Přehrávat {} klávesou W v {}"
 "Discard unsaved changes and restore the version on disk" = "Zahodit neuložené změny a vrátit verzi z disku"
 "Create {} beside {}" = "Vytvořit {} vedle {}"
@@ -1440,6 +1446,8 @@ example = "Například: {}. Nebo se zeptej, co umím."
 easy = "Něco lehkého na začátek: „{}“."
 
 [cs.hello.try]
+"open Notepad" = "otevři Notepad"
+"make me a small game" = "udělej mi malou hru"
 "open YouTube" = "otevři YouTube"
 "play the second video" = "pusť druhé video"
 "search for lofi beats" = "vyhledej lofi"

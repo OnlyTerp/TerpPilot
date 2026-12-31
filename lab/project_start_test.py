@@ -14,6 +14,7 @@ from agents_test import Agents, App, Host, Hub, agents, pc
 import host
 import projectcheck
 import projectrun
+import projectstart
 
 
 class Writer(App):
@@ -30,6 +31,25 @@ class Writer(App):
         return [dict(self.chat, state=agents.DONE)] if hasattr(self, 'chat') else []
 
 
+class NothingGiven(unittest.TestCase):
+    """An empty set of programs or folders is none. It never stands for the real ones of this PC."""
+
+    def test_empty_hub_reaches_no_agent(self):
+        with patch('agent_connect.hub.get_adapter', side_effect=AssertionError('it reached for a real agent')) as real:
+            hub = Hub({})
+            self.assertEqual((hub.apps, hub.list()), ({}, []))
+            real.assert_not_called()
+            with self.assertRaisesRegex(AssertionError, 'real agent'):
+                Hub()
+
+    def test_empty_mail_and_t3_folders_are_not_his(self):
+        import mailstore
+        from agent_connect.adapters import t3
+        with patch.object(mailstore, 'profile', side_effect=AssertionError('his mail')), patch.object(t3, '_home', side_effect=AssertionError('his T3')):
+            self.assertFalse(mailstore.Thunderbird('').there())
+            t3.T3Adapter('')
+
+
 class Projects(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -38,6 +58,8 @@ class Projects(unittest.TestCase):
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.object(agents.parts, 'stays', return_value=True))
         self.enterContext(patch.object(agents.native, 'locked', return_value=False))
+        self.enterContext(patch('playtest.browser', return_value=''))          # his page goes into the made-up browser of these tests
+        self.enterContext(patch('agent_connect.hub.get_adapter', side_effect=AssertionError('a test may not reach a real agent')))
         self.writer = Writer('codex', [])
         self.h = Host(yes=True)
         self.h.data = self.home / 'data'
@@ -82,6 +104,189 @@ class Projects(unittest.TestCase):
         self.assertIn('publish', body)
         self.a.serve(self.request())
         self.assertNotEqual(folder, self.writer.sent[-1][0])
+
+    # ---- nobody here who writes code -----------------------------------
+    def alone(self, answers=(), limited=None, goes='Anthropic', faults=()):
+        """No agent; his own model gives these answers, and the throwaway browser finds these faults."""
+        self.a.close()
+        nobody = Writer('codex', [])           # never Hub({}): an empty one takes the real programs of this PC
+        nobody.available = lambda: False
+        nobody.new = lambda *a, **k: self.fail('it went to an agent')
+        self.a = Agents(self.h, Hub({'codex': nobody}), file=self.h.data / 'agents_open.json')
+        self.addCleanup(self.a.close)
+        self.h.addons = {'agents': self.a}
+        self.asked, answers, faults = [], list(answers), list(faults)
+        def ask(question, before=None):
+            before()
+            self.asked.append(question)
+            return dict(final=answers.pop(0))              # as brain.py gives it
+        self.h.s = SimpleNamespace(limited=limited)
+        self.h.brain = lambda kind, whose=None: SimpleNamespace(ask=ask)
+        self.h.forget = lambda owner, finished=False: None
+        self.opened = []
+        self.fronted = []
+        self.h.desktop = SimpleNamespace(windows=lambda age=0: [dict(window_id=7)], front_of=lambda row: self.fronted.append(row['window_id']),
+                                         go=lambda url: self.opened.append(url) or SimpleNamespace(at=dict(window_id=7), url=url))
+        self.enterContext(patch.object(projectcheck, 'inspect', side_effect=lambda *a: projectcheck.Result(fault=faults.pop(0) if faults else '')))
+        self.enterContext(patch.object(agents.parts, 'goes', return_value=goes))
+        self.addCleanup(self.a.projects.close)
+
+    PAGE = '<!DOCTYPE html><html><body><h1>Cats</h1></body></html>'
+
+    def got(self, url=None):
+        from urllib.request import urlopen
+        with urlopen(url or self.opened[-1]) as answer:
+            return answer.read().decode(), answer.headers
+
+    def test_ready_made_game_needs_no_model_and_one_yes(self):
+        short = SimpleNamespace(text=lambda: 'Click Connect.')
+        self.alone(limited=short)
+        self.h.yes = False
+        self.assertEqual(self.a.serve(self.request('make me a small game')), projectstart.LEFT)
+        self.assertFalse((self.home / 'Projects').exists())
+        self.h.yes = True
+        told = self.a.serve(self.request('Make me a small game.'))
+        self.assertIn('Here is your game', told)
+        self.assertEqual(len(self.h.asked), 2)
+        self.assertIn(str(self.home / 'Projects' / 'small-game'), self.h.asked[-1])
+        self.assertIn('Nothing leaves', self.h.asked[-1])
+        self.assertIn('Star catcher', self.got()[0])
+        self.assertEqual(self.fronted, [7])             # so that Space plays, and the next words are about it
+        self.assertFalse(self.asked)
+        self.a.serve(self.request('make me a small game'))
+        self.assertTrue((self.home / 'Projects' / 'small-game-2' / 'index.html').is_file())
+
+    def test_next_thing_to_try_is_a_change_only_while_the_new_game_is_in_front(self):
+        import hello
+        self.alone([self.PAGE])
+        self.h.live = False
+        tips = hello.Hello(self.h)
+        tips.engine, tips.level, tips.told_ = False, lambda: 2, ['game']
+        self.a.serve(self.request('make me a small game'))
+        game = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')
+        self.assertEqual(tips.tip(game), hello.FASTER)
+        self.h.s.limited = SimpleNamespace(text=lambda: 'Click Connect.')         # nobody is connected: this one works all the same
+        self.assertEqual(tips.tip(game), hello.FASTER)
+        self.h.addons = {'agents': self.a}
+        self.a.team_request(self.changing(hello.FASTER, game), game)
+        self.assertFalse(self.asked)
+        self.assertIn('Nothing leaves', self.h.asked[-1])
+        self.assertIn('const STAR_SPEED = 255;', self.got()[0])
+        self.assertIn('const ROCK_SPEED = 170;', self.got()[0])
+        self.assertEqual(tips.tip(SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')), 'let me practise')
+
+    def test_speed_needs_no_model_and_anything_else_does(self):
+        import ownpage
+        page = ownpage.start('')[0][1].decode()
+        for wish, line in (('make the stars faster', 'STAR_SPEED = 255;'), ('Please make the rocks a bit slower.', 'ROCK_SPEED = 113;'), ('make the basket much faster', 'BASKET_SPEED = 1020;')):
+            new = ownpage.faster(wish, page)
+            self.assertIn(line, new)
+            self.assertEqual(sum(a != b for a, b in zip(new.split('\n'), page.split('\n'))), 1)
+        for wish in 'make it faster', 'make the stars pink', 'make the stars faster and pink', 'dont make the stars faster', 'add a boss':
+            self.assertIsNone(ownpage.faster(wish, page), wish)
+        self.assertIsNone(ownpage.faster('make the stars faster', self.PAGE))
+
+    def test_a_page_given_back_as_it_was_is_no_change(self):
+        self.alone([self.PAGE, self.PAGE])
+        self.a.serve(self.request('make me a game about cats'))
+        front = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7))
+        with self.assertRaisesRegex(pc.Trouble, 'as it was'):
+            self.a.serve(self.changing('make the cats faster', front))
+
+    def test_the_game_opens_beside_the_bar(self):
+        self.alone()
+        made, bar = self.a.projects, dict(work=dict(x=0, y=0, width=1280, height=752), most=dict(x=410, y=540, width=460, height=190), scale=1)
+        self.h.push = lambda **m: m.get('do') == 'where' and self.a.bar_at(bar)
+        box = made.seat()
+        self.assertFalse(projectstart.gameseat.hits(box, (410, 540, 460, 190)))
+        made.was = (20, 10, 700, 500)
+        self.assertEqual(made.seat(), made.was)          # he put it there, and it is free
+        made.was = (20, 10, 900, 680)
+        self.assertEqual(made.seat(), box)
+        self.h.push = lambda **m: None
+        with patch.object(made.told, 'wait', return_value=False):
+            self.assertIsNone(made.seat())
+
+    def changing(self, raw, window):
+        self.h.order = self.h.said = self.h.goal = raw
+        cards, step = self.h.asked, host.Host.quick(self.h, agents.reflex.gist(raw), window)
+        self.h.asked = cards            # Host.quick keeps something of its own under that name
+        return step
+
+    def test_offered_game_does_not_go_to_a_connected_agent_but_an_own_idea_does(self):
+        self.h.s = SimpleNamespace(limited=None)
+        self.h.desktop = SimpleNamespace(windows=lambda age=0: [], go=lambda url: SimpleNamespace(at=dict(window_id=7), url=url))
+        self.a.serve(self.request('make me a small game'))
+        self.addCleanup(self.a.projects.close)
+        self.assertFalse(self.writer.sent)
+        self.a.serve(self.request('make me a small game about cats'))
+        self.assertEqual(len(self.writer.sent), 1)
+
+    def test_own_model_writes_one_page_after_one_yes_that_says_where_his_words_go(self):
+        self.alone(['Sure!\n```html\n' + self.PAGE + '\n```'])
+        told = self.a.serve(self.request('make me a landing page for my cat cafe'))
+        card, = self.h.asked
+        for part in ('landing page for my cat cafe', 'Anthropic', str(self.home / 'Projects')):
+            self.assertIn(part, card)
+        body, headers = self.got()
+        self.assertEqual(body, self.PAGE + '\n')
+        self.assertIn("default-src 'self'", headers['Content-Security-Policy'])
+        self.assertIn('It is open', told)
+
+    def test_page_that_fails_to_load_is_mended_once_and_never_called_right(self):
+        bad = 'the page threw a TypeError on line 3'
+        self.alone([self.PAGE, self.PAGE.replace('Cats', 'Dogs')], faults=[bad])
+        self.assertNotIn('not right', self.a.serve(self.request('make me a game about cats')))
+        self.assertIn(bad, self.asked[1])
+        self.assertIn('Dogs', self.got()[0])
+        self.alone([self.PAGE, self.PAGE], faults=[bad, bad])
+        told = self.a.serve(self.request('make me a game about cats'))
+        self.assertIn('not right yet', told)
+        self.assertEqual(len(self.asked), 2)
+
+    def test_no_model_no_page_and_half_a_page(self):
+        self.alone(limited=SimpleNamespace(text=lambda: 'Click Connect.'))
+        with self.assertRaisesRegex(pc.Trouble, 'Click Connect.*small game'):
+            self.a.serve(self.request('make me a game about cats'))
+        self.assertFalse(self.h.asked)
+        self.alone(['<!doctype html><html><body>cut off'])
+        with self.assertRaisesRegex(pc.Trouble, 'whole page'):
+            self.a.serve(self.request('make me a game about cats'))
+        self.assertFalse((self.home / 'Projects').exists())
+
+    def test_what_one_page_cannot_be_is_for_the_brain(self):
+        self.alone()
+        for raw in 'build a small game in python', 'make me a game in godot about cats':
+            self.assertEqual(projectstart.intent(raw, None, None), 'build')
+            self.assertIsNone(self.a.quick(raw))
+        self.assertEqual(self.a.quick('make me a game about cats').name, 'build')
+
+    def test_change_by_himself_one_yes_undo_and_a_broken_one_goes_back(self):
+        new = self.PAGE.replace('Cats', 'Faster cats')
+        self.alone([self.PAGE, new, self.PAGE.replace('Cats', 'Broken'), new])
+        deeds = []
+        self.enterContext(patch('undo.note', side_effect=lambda host, kind, said, back: deeds.append(back)))
+        self.a.serve(self.request('make me a game about cats'))
+        front = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7))
+        say = self.changing
+        self.assertIsNone(say('make the cats faster', None))
+        self.assertIsNone(say('make the window bigger', front))
+        self.assertIsNone(say('turn it down a bit', front))
+        self.assertIsNone(say('make the cats faster', SimpleNamespace(url=front.url, at=dict(window_id=8))))
+        self.h.yes = False
+        self.assertEqual(projectstart.LEFT, self.a.team_request(say('make the cats faster', front), front))
+        self.assertEqual(len(self.asked), 1)
+        self.h.yes = True
+        self.a.team_request(say('make the cats faster', front), front)
+        self.assertIn('Anthropic', self.h.asked[-1])
+        self.assertIn('Faster', self.got()[0])
+        front, cards = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7)), len(self.h.asked)
+        with patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='the page threw a TypeError on line 3')):
+            self.assertIn('as it was before', self.a.team_request(say('add a dog', front), front))
+        self.assertEqual(len(self.h.asked), cards + 1)          # each change has its own yes
+        self.assertIn('Faster', self.got()[0])
+        self.assertIsNone(deeds[-1]())
+        self.assertEqual(self.got()[0], self.PAGE + '\n')
 
     def test_copied_request_stop_and_remote_cannot_send(self):
         step = self.request()

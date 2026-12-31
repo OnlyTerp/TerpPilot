@@ -166,7 +166,17 @@ def stood_still():
     asyncio.run(go()); app.web.WebSocketResponse = real
 
 
-if NODE: held_file(); crashed(); hidden(); keyboard(); board()
+def beside():
+    """A window of ours that opens beside the bar asks where the bar is, and how large it can get there."""
+    ask = "const where = () => { x.order({ do: 'where' }); return x.said().filter(m => m.t === 'bar at').at(-1) }; out.home = where(); x.tell(bar, 'grow', 2); out.big = where(); x.tell(bar, 'drag'); x.S.mouse = { x: 5, y: 5 }; await x.later(60); x.tell(bar, 'drop'); out.corner = where();"
+    out, _ = play("beside", ask)
+    inside = lambda m: m["work"]["x"] <= m["most"]["x"] and m["most"]["x"] + m["most"]["width"] <= m["work"]["x"] + m["work"]["width"] + 1 and m["work"]["y"] <= m["most"]["y"] and m["most"]["y"] + m["most"]["height"] <= m["work"]["y"] + m["work"]["height"] + 1
+    check("it says how much room the bar takes with an answer in it", out.get("home", {}).get("most", {}).get("width") == 460 and out["home"]["most"]["height"] == 190 and inside(out["home"]), out)
+    check("  twice that when he made it twice as big", out.get("big", {}).get("most", {}).get("width") == 920 and inside(out["big"]), out)
+    check("  and always on the screen", "corner" in out and inside(out["corner"]), out)
+
+
+if NODE: held_file(); crashed(); hidden(); keyboard(); board(); beside()
 else: print("skip  there is no node here to run main.js in")
 works_in()
 stood_still()

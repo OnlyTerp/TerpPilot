@@ -1,6 +1,8 @@
 # Your first few minutes
 
-The bar at the bottom of your screen has something to try: **"open Notepad"**. Press **Ctrl+Alt+L** and say it. Rather type? Click **Type** and press Enter. If the button on the bar says **Talk**, press **Ctrl+Alt+K** instead: the words stand there already, and Enter sends them. That needs no account and no AI model. Afterwards the bar offers to connect one, if you have not done that yet.
+The bar at the bottom of your screen has something to try: **"open Notepad"**. Press **Ctrl+Alt+L** and say it. Rather type? Click **Type** and press Enter. If the button on the bar says **Talk**, press **Ctrl+Alt+K** instead: the words stand there already, and Enter sends them. That needs no account and no AI model.
+
+Then comes one whole job: **"make me a small game"**. It asks once, puts a small ready-made game into **Projects** in your home folder and starts it in a window of its own. If your Godot 4 is on this PC, it is a Godot game. This needs no account and no AI model either. It opens beside the bar, never under it, and while you play the bar makes itself small. Then say what should be different while the game is in front: **"make the stars faster"**. The speed of the stars, the rocks and the basket works without a model too. For anything else, such as "make it pink" or "add a boss", connect one: the bar offers that next. Each change asks first, and "undo that" takes it back.
 
 ## Practise first
 

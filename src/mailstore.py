@@ -196,7 +196,7 @@ class Thunderbird:
     """His mails and calendars, as Thunderbird has them on this PC."""
 
     def __init__(self, home=None):
-        self.home = Path(home) if home else profile()
+        self.home = profile() if home is None else Path(home) if home else None         # an empty one is no profile, never his real one
 
     def there(self):
         return bool(self.home) and (self.home / "global-messages-db.sqlite").is_file()
