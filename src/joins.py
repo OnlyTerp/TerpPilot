@@ -153,6 +153,8 @@ def left(had, text):
         return text[len(had):].lstrip(" ")
     spans = [(m.start(), key(m[0])) for m in re.finditer(r"\S+", text)]
     a, b = [key(w) for w in had.split()], [w for _, w in spans]
+    if a and b and not set(a) & set(b):        # not one word of it is the same: what stood there was taken back, and this was said after it
+        return text
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     at = i if i == len(a) else len(b)
     if i < min(len(a), len(b)):

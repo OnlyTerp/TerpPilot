@@ -9,7 +9,7 @@ from here import LAB, ROOT
 import random, re, sys, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, joins, lastsaid, undo
+import dictate, lastsaid, undo
 import joins_test as boxes
 
 SAID = "lamp harbour copper violin ticket garden winter pocket candle bridge silver button orange ladder island mirror castle pepper rocket saddle tunnel velvet walnut yellow basket camera donkey engine forest guitar hammer insect jacket kettle lemon magnet needle oyster parrot quarry".split()
@@ -45,7 +45,7 @@ class Box(boxes.Page):
     """A box in a page. who: who wrote each letter, "was" before it began, "his" since, "ours"."""
     def __init__(b, story, name, text, many, late):
         super().__init__("|", many=many); b.story, b.name, b.at, b.late = story, name, dict(window_id=story.window), late
-        b.marked = 0; b.text, b.who, b.hurt, b.seen, b.stray = text, ["was"] * len(text), [], [], []
+        b.hwnd = None; b.marked = 0; b.text, b.who, b.hurt, b.seen, b.stray = text, ["was"] * len(text), [], [], []
         b.a = b.b = len(text)
         b.el = El(b); b.row = dict(id=1, role="Edit", el=b.el)
 
@@ -63,11 +63,11 @@ class Box(boxes.Page):
         if b.late: b.seen.append((clock.now, b.text, b.a, b.b))
     def mark(b, a, z, his=False):
         b.a, b.b = a, z; b.note()
-        if his: at = b.story.d.box; b.marked = at if at and at.el is b.el else 0       # what is marked before its first word there is what he wants to have replaced
+        if his: at = b.story.d.box; b.marked = (id(b), b.story.did.count("goes")) if at and at.window is b else 0       # what is marked before its first word there is what he wants to have replaced
     def put(b, text, who="ours"):
         if b.most is not None and who == "ours": text = text[:max(0, b.most - len(b.text) + b.b - b.a)]
         gone = b.who[b.a:b.b]
-        if who == "ours" and b.story.d.box is b.marked and any(x != "ours" for x in gone): b.hurt.append(b.text[b.a:b.b])
+        if who == "ours" and b.marked and b.marked == (id(b), b.story.did.count("goes")) and any(x != "ours" for x in gone): b.hurt.append(b.text[b.a:b.b])
         b.text = b.text[:b.a] + text + b.text[b.b:]; b.who[b.a:b.b] = [who] * len(text); b.a = b.b = b.a + len(text); b.note()
     def chars(b, text, direct, stay, between):
         for i, x in enumerate(text):
@@ -91,6 +91,22 @@ class Box(boxes.Page):
         for x in text: b.story.his_turn("letter"); b.story.on.put(x)
 
 
+class Usual(Box):
+    """An edit box of a usual program. It has no page around it, and is asked and told by messages of Windows."""
+    def __init__(b, story, name, text, many, late): super().__init__(story, name, text.replace("\n", " "), False, 0); b.hwnd = 70 + len(story.boxes); b.el = b.row = None
+    def __getattribute__(b, name):
+        if name == "tap": raise AttributeError(name)
+        return object.__getattribute__(b, name)
+    def message(b, kind, x, y, out):
+        if kind != 0xC2: b.story.his_turn("letter")          # between the last look and the words there is no time for him to do anything
+        size, c = len(b.text), dictate.c
+        if kind == 0xB0: c.c_uint.from_address(x).value, c.c_uint.from_address(y).value = b.a, b.b
+        elif kind == 0xB1: at = sorted(size if z < 0 or z > size else z for z in (x, y)); b.mark(*at)
+        elif kind == 0xC2: b.put(c.wstring_at(y))
+        b.story.hold = 3 if kind == 0xC2 else max(0, b.story.hold - 1)          # a letter of his in this very instant counts as one of the program's when the box is full. Nobody can tell
+        out._obj.value = size if kind == 0xE else 0; return 1
+
+
 class El:
     CurrentIsPassword, CurrentName, CurrentAriaRole = False, "", ""
     def __init__(e, b): e.b = b
@@ -105,17 +121,19 @@ class Span(boxes.Range):
 
 
 class Story:
+    now = None
     hand = 0                                    # how often he has pressed something
     def __init__(s, seed, tell=False):
-        r = s.r = random.Random(seed); s.tell, s.log, s.window, s.turns = tell, [], 1, 0
+        r = s.r = random.Random(seed); s.tell, s.log, s.window, s.turns, s.hold = tell, [], 1, 0, 0
         late = r.choice((0, 0, .005, .03))
-        s.boxes = [Box(s, name, r.choice(MINE), r.random() < .8, late) for name in ("first", "second")]
+        s.boxes = []; usual = r.random() < .3
+        for name in ("first", "second"): s.boxes.append((Usual if usual else Box)(s, name, r.choice(MINE), r.random() < .8, late))
         s.on = s.boxes[0]; b = s.on
         if r.random() < .4: s.boxes[1].at = dict(window_id=2)          # the other one is in a window of its own
         if r.random() < .1: b.most = len(b.text) + r.randint(0, 60)     # and some take only so many letters
         b.a = b.b = r.choice((len(b.text), len(b.text), r.randint(0, len(b.text))))
         if r.random() < .15 and len(b.text) > 4: b.a = r.randint(0, len(b.text) - 3); b.b = b.a + 3
-        s.busy, s.split, s.up, s.key = False, [], False, r.random() < .2
+        s.busy, s.split, s.up, s.key = False, [], False, r.random() < .2 and not usual
         # when he does something: at which of the program's own looks and letters
         s.acts = sorted(r.sample(range(1, 260), r.choice((0, 1, 1, 2, 3)))); s.did = []
     def say(s, *what):
@@ -130,6 +148,7 @@ class Story:
         what = r.choice(("types", "types", "clicks", "marks", "goes", "moves"))
         if s.up: s.up, s.sess.desktop.front = False, b.at["window_id"]; what = "goes back"          # he sees to the window that came up, and shuts it
         elif r.random() < .1: s.up, s.sess.desktop.front, what = True, 3, "a window comes up"
+        if s.hold and what == "types": what = "marks"
         if what == "types":
             word = r.choice(("X", "QQ", "Z ", " W"))
             if b.a != b.b: b.a = b.b                # he does not type over anything here
@@ -147,11 +166,12 @@ class Story:
 
     def tells(s):
         """What he says: sentences of words that come only once, with the first, unsure readings of some of them."""
-        r, words = s.r, SAID[:]; r.shuffle(words); s.said = []
+        r, words = s.r, SAID[:]; r.shuffle(words); s.said, s.wrong_first = [], {}
         for _ in range(r.randint(1, 4)):
             n = r.randint(1, 6); mine, words = words[:n], words[n:]; s.said += mine
             text = " ".join(mine).capitalize() + r.choice((".", ".", "?", ","))
-            early = [" ".join(mine[:k] + [mine[k][:r.randint(1, 4)]] * (r.random() < .4)).capitalize() for k in range(1, n) if r.random() < .5]          # and some words are only half heard
+            early = [" ".join(mine[:k] + [mine[k][:r.randint(1, 4)] + r.choice(("", "", "um"))] * (r.random() < .4)).capitalize() for k in range(1, n) if r.random() < .5]          # and some words are only half heard, or wrong at first
+            s.wrong_first.update((w, w[:k] + "um") for w in mine for k in range(1, 5) if any(x.lower().endswith(w[:k] + "um") for x in early))          # the one that stands there wrong when he goes away stays, and he is told
             yield early, text
             s.said_before = s.said_before * (s.last == ",") + mine; s.last = text[-1]         # up to a comma it is one sentence
 
@@ -165,7 +185,7 @@ class Story:
         lastsaid.said.clear(); sess, d = boxes.call(s.boxes[0], on=False); s.sess, s.d = sess, d
         sess.desktop.current = lambda: s.on; sess.desktop.known = lambda h: next((b for b in (s.on, *s.boxes) if b.at["window_id"] == h), None); sess.desktop.front = 1
         d.finish = type(d).finish.__get__(d); d.start(key=s.key); s.key and d.look()
-        s.say("it begins, late", s.on.late, "with the key" * s.key)
+        s.say("it begins, late", s.on.late, "with the key" * s.key, type(s.on).__name__)
         s.last = ""; r, s.free, s.said_before = s.r, [], []; waits = ""                              # what is not settled yet is read once more together with what comes behind it
         for early, text in s.tells():
             so = lambda new: (waits + " " + new).strip()
@@ -191,8 +211,8 @@ class Story:
         for w in s.said:
             n = there.count(w)
             if n > 1 + s.did.count("goes") + bool(s.free and s.did) or max(b.count(w) for b in boxes_) > 1 + (s.did.count("goes") > 1) + bool(s.free and s.did): return f"{w!r} stands there {n} times"
-            if not n and w not in copied and w not in s.split + s.free: return f"{w!r} is lost: neither in a box nor copied"
-        extra = [w for w in there if w not in s.said and not ((s.did or any(b.most is not None for b in s.boxes)) and any(x.startswith(w) or w in x and (s.split or "types" in s.did) for x in s.said))]          # half a word can stay where he went away in the middle of it
+            if not n and w not in copied and w not in s.split + s.free and not (s.did and s.wrong_first.get(w) in there): return f"{w!r} is lost: neither in a box nor copied"
+        extra = [w for w in there if w not in s.said and not ((s.did or any(b.most is not None for b in s.boxes)) and any(x.startswith(w) or any(w in y for y in s.wrong_first.values()) or w in x and (s.split or "types" in s.did) for x in s.said))]          # half a word can stay where he went away in the middle of it
         if extra: return f"pieces of words are left: {extra}"
         return None
 
@@ -200,14 +220,30 @@ class Story:
 REAL = [(dictate, "pressed", getattr(dictate, "pressed", None)), (dictate, "time", dictate.time), (undo, "time", undo.time), (dictate, "threading", dictate.threading), (lastsaid, "threading", lastsaid.threading)]
 
 
+def native_(box, window_id):
+    """As Box.native, for the box of a story."""
+    b = Story.now.on; box.hwnd, box.rich, box.at_once, box.many, box.el = b.hwnd, False, True, False, None; return False
+
+
+def before(box, n):
+    if box.page: return REAL_BOX["before"](box, n)
+    b = next(x for x in Story.now.boxes if x.hwnd == box.hwnd); return "" if b.a != b.b else b.text[max(0, b.a - n):b.a]
+
+
+REAL_BOX = {k: dictate.Box.__dict__[k] for k in ("native", "before", "untouched")}; U = dictate.native.u
+
+
 class made_up:
-    def __enter__(s): dictate.pressed = lambda was: (was is not None and was != Story.hand, Story.hand); dictate.time = undo.time = clock; dictate.threading = lastsaid.threading = Threads; dictate.Box.untouched, s.was = lambda b: False, dictate.Box.untouched
-    def __exit__(s, *_): [setattr(m, k, v) for m, k, v in REAL]; dictate.Box.untouched = s.was
+    def __enter__(s):
+        dictate.pressed = lambda was: (was is not None and was != Story.hand, Story.hand); dictate.time = undo.time = clock; dictate.threading = lastsaid.threading = Threads; dictate.Box.untouched = lambda b: False; dictate.Box.native, dictate.Box.before = native_, before; s.was = [(dictate, "focused", dictate.focused), (U, "SendMessageTimeoutW", U.SendMessageTimeoutW), (U, "GetWindowLongW", U.GetWindowLongW)]
+        dictate.focused = lambda window_id: Story.now.on.hwnd if Story.now.on.at["window_id"] == window_id else 0; U.GetWindowLongW = lambda *a: 0
+        U.SendMessageTimeoutW = lambda hwnd, kind, x, y, how, wait, out: next(b for b in Story.now.boxes if b.hwnd == hwnd).message(kind, x, y, out)
+    def __exit__(s, *_): [setattr(m, k, v) for m, k, v in REAL + s.was]; [setattr(dictate.Box, k, v) for k, v in REAL_BOX.items()]
 
 
 def one(seed, tell=False):
     clock.now = 1000.0; dictate.Box.latest = dictate.Box.open_end = (); dictate.Box.vague = None
-    s = Story(seed, tell); return s, s.run()
+    s = Story.now = Story(seed, tell); return s, s.run()
 
 
 if __name__ == "__main__":

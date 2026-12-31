@@ -725,6 +725,7 @@ class Box:
     dots = False                    # does the program turn "..." into one letter
     displaced = False               # after a new selection, keep the rest for the clipboard
     barred = False                  # it is the address bar
+    unsure = False                  # its last word was typed while he was still saying it
     hand = None                     # his last key or click, see pressed()
     left = staticmethod(lambda: False)          # in Firefox: has he gone to another tab since?
 
@@ -1417,6 +1418,8 @@ class Box:
             self.offset = (at + size,) * 2
         if now is None or now[1] - at >= size or length is not None and longer is not None and longer - length >= size - (end - at):
             return None
+        if length is not None and longer is not None and not (now[0] == now[1] and at <= now[1]):          # he has marked something or clicked before that since: how much went in is to be told from the length, and his place is not where this goes on
+            now = (at + min(size, max(0, longer - length + end - at)),) * 2
         if following:
             self.offset = now
         return max(0, now[1] - at - self.size(extra))
@@ -2120,11 +2123,14 @@ class Dictation:
                 if not (whole or box.reads):
                     return self.tell(newest(text))
                 if box.show(box.fit(text, whole=whole), text):
-                    box.whole = text
+                    box.whole, box.unsure = text, not whole
                     if self.wrong:
                         self.wrong = ""
                         self.tell("Dictating")
                     return
+                if whole and box.at_once and (now := box.cursor()) and now[0] != now[1]:
+                    box.displaced = True        # as on a page: what he marks while he dictates is not there to be typed over
+                    raise NoBox(STAYS)
             if box:                             # he went on in another box, or wrote something himself: what is new goes where the cursor is now
                 if back and box.whole and not self.rest():          # his last sentence cannot be taken back, so it still counts. Not when it was still waiting: then it is gone, and what waits before it stays
                     self.text = self.old = box.whole
@@ -2154,7 +2160,7 @@ class Dictation:
                 box.own = [right for _, right in self.own]
                 if whole or box.reads:
                     box.show(box.fit(text, whole=whole), text)
-                    box.whole = text
+                    box.whole, box.unsure = text, not whole
                 if self.wrong:
                     self.wrong = ""
                     self.tell("Dictating")
@@ -2179,7 +2185,10 @@ class Dictation:
 
     def rest(self):
         """What the box does not have yet."""
-        return joins.left(self.box.whole if self.box else "", self.text)
+        had = self.box.whole if self.box else ""
+        if had and self.box.unsure and not self.text.startswith(had):
+            had = had.rpartition(" ")[0]        # its last word went in before it was heard to its end, and it was another one
+        return joins.left(had, self.text) if had else self.text
 
     def remember(self, lost=False):
         """For "paste what I said". Never what was meant for a password box, also when he stopped before anything was typed there."""
