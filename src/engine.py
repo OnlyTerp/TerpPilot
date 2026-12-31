@@ -2048,7 +2048,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         return w
         w = self.waited(popup, 3)
         if not w:
-            raise Trouble("Godot's search did not open")
+            raise pc.PutBack("Godot's search did not open")
         return w
 
     def dismiss(self, w, keys):
@@ -2068,13 +2068,23 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
         self.picking = w, path, title
         try:
-            if not self.waited(lambda: self.picker(w), 3):
-                raise Trouble(f"I could not verify {path} in Godot's search")
+            # Since 4.8 its search knows only files with a uid, and a scene that an agent wrote often has none
+            if self.waited(lambda: self.picker(w) or re.search(r"(?m)^No (?:files|results) found", w.ocr) and "none", 3) in (None, False, "none"):
+                why = f"I could not verify {path} in Godot's search"
+                if title == "Go to Line":
+                    raise Trouble(why)
+                self.dismiss(w, "esc")          # nothing is opened yet, so the brain can go another way, by the files in the dock for example
+                if self.searching(w, title):
+                    raise Trouble(f"{why}, and it is still open")
+                raise pc.PutBack(f"{why}, so I closed it again. Double-click {Path(path).name} in the FileSystem dock instead")
             self.dismiss(w, "enter")
         finally:
             self.picking = None
-        if native.title(w.at["window_id"]) == title or native.u.IsWindow(w.at["window_id"]) and self.search(w, title):
+        if self.searching(w, title):
             raise Trouble("Godot's search is still open")
+
+    def searching(self, w, title):
+        return native.title(w.at["window_id"]) == title or native.u.IsWindow(w.at["window_id"]) and self.search(w, title)
 
     def open_local(self, e, path, line):
         import borrow

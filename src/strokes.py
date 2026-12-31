@@ -1291,8 +1291,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """Firefox: is another tab in front by now? Every other browser tells it by the window that is pressed in."""
         return window.leaving() if getattr(window, "fox", False) else lambda: False
 
-    def find(self, window, v):
-        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one."""
+    def find(self, window, v, drawn=False):
+        """A control's number, words on the page, or a point: where that is on the screen, and the control if it is one. drawn: words that the program painted will do, as every file in Godot's list."""
         if isinstance(v, (list, tuple)) and len(v) == 2:
             r = w.RECT()
             c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window.at["window_id"]), 9, c.byref(r), 16)        # without its invisible border
@@ -1320,6 +1320,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     raise Trouble("the window changed while I was looking at it")
                 spot = window.point(row)
             return spot, row
+        if drawn and row.get("seen") and row["role"] != "Icon":
+            x0, y0, x1, y1 = row["at"]
+            return ((x0 + x1) / 2, (y0 + y1) / 2), row
         f = row.get("frame")
         if not f:
             raise Trouble(f"I cannot tell where {row.get('label')!r} is")
@@ -2519,18 +2522,18 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             return None
         raise Trouble(f"what is marked is {got[:60]!r}")
 
-    def aim(self, window, at, had=None):
+    def aim(self, window, at, had=None, drawn=False):
         """Where a press on this arrives, the control, and who gets it: the browser, or in a normal window the part that lies there."""
         if at is None:
             raise Trouble('"at" is missing: which control')
         had = (had or window.rows.get(at)) if isinstance(at, int) else None
         page = hasattr(window, "tap")
-        window.steady() if page else window.read()
+        window.steady() if page else window.look() if drawn and had and had.get("seen") else window.read()
         if had and page and at not in window.rows:
             raise Trouble("that control is gone")
         if had and not page:                    # there all numbers move when a line is added
             at = self.host.terppilot.still(dict(do="click", id=at), window, (had["role"], had.get("label")))["id"]
-        spot, row = self.find(window, at)
+        spot, row = self.find(window, at, drawn)
         if had and called(row) != called(had):
             raise Trouble(f"that control now says {called(row)!r}")
         if row and row.get("enabled") is False:
@@ -2543,7 +2546,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if not row:
                         raise Trouble("that control is gone")
             return spot, row, (row or {}).get("win") or window.at["window_id"]
-        if row and not in_view(row, window.rows, sure=True):
+        if row and not row.get("seen") and not in_view(row, window.rows, sure=True):          # what was read from the picture just now is in view
             el = knobs.element(window, row)
             p = knobs.pattern(el, 10017, knobs.uia()[1].IUIAutomationScrollItemPattern) if el else None
             if p:
@@ -2563,7 +2566,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
     def gate(self, window, at, act, had=None):
         """aim, and his yes if that needs one. Gives where, on what, and a pen for it."""
-        spot, row, hwnd = self.aim(window, at, had)
+        spot, row, hwnd = self.aim(window, at, had, act == "double")
         there = [row] * bool(row) + self.under(window, spot)
         if act in ("right", "middle") and any(runs(window, r) for r in there or [None]):       # there both paste
             raise Trouble(RIGHT)
@@ -2574,7 +2577,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if not self.ask(what, "A double click opens it"):
                 raise Declined("he did not say yes, so nothing was opened")
             asked = what
-        if asked and (self.aim(window, at, row if isinstance(at, int) else None)[0] != spot or asked is what and self.opens(window, self.under(window, spot)) != what):
+        if asked and (self.aim(window, at, row if isinstance(at, int) else None, act == "double")[0] != spot or asked is what and self.opens(window, self.under(window, spot)) != what):
             raise Trouble("the window changed while he was asked, so nothing was moved or pressed")
         pen = self.pen(window)
         if hwnd != window.at["window_id"]:

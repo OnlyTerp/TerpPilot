@@ -8846,12 +8846,16 @@ class TerpPilot:
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
                 self.told, had, asked, changed = [], len(self.steps), self.waited, self.past.count
+                before = self.doubt, self.pressed
                 try:
                     result = self.serve(extra, page)
                 except small.Which as e:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
+                    if isinstance(e.__cause__ or e.__context__, pc.PutBack):       # itself, and not some part of it: what it opened to look is closed again
+                        del self.steps[had:]
+                        self.doubt, self.pressed = before
                     if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not getattr(e, "untouched", False) or self.waited > asked and not pc.goes_on(e)
                             or self.past.count != changed or self.told or not unmatched(e, extra)):
                         raise
