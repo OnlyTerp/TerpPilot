@@ -10,6 +10,7 @@ No sign-in, no key, no setting of his is touched, and the clipboard is not used.
 """
 import collections
 import ctypes as c
+import datetime as dt
 import functools
 import json
 import re
@@ -27,6 +28,7 @@ import habits
 import knobs
 import points
 import undo
+import when
 import workbook
 import reflex
 from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
@@ -50,8 +52,9 @@ PIECE = 5500                                # letters the planner gets at once
 QUOTES = str.maketrans("\u2018\u2019\u201c\u201d\u00a0", "''\"\" ")
 JOINED = JOINS + "\u31f0-\u31ff\uff66-\uff9f\U00020000-\U000323af"     # also small and half-width kana, and supplementary Han
 RUN = re.compile(f"[{JOINED}]+")
-DAYS = re.compile(r"(?i)\d{4}-\d\d?-\d\d?|\d\d?([/.-])\d\d?\1\d{2,4}|\d\d?:\d\d(:\d\d)?( ?[ap]m)?|[^\W\d]{3,9}\.? \d\d?(,? \d{4})?|\d\d?\.? [^\W\d]{3,9}( \d{4})?")
-KEPT = re.compile(r"(?i)\d+[/.: -]+\d+[\d/.: -]*( ?[ap]m)?")      # a date or a time the way the bar shows it
+CLOCK = re.compile(r"(?i)(\d\d?):([0-5]\d)(?::([0-5]\d))?(?: ?([ap]m))?")
+ISO_DATE = re.compile(r"(\d{4})-(\d\d?)-(\d\d?)")
+MONTHS = {x: n for n, name in enumerate(when.MONTHS, 1) for x in (name, name[:3])} | {"sept": 9}
 
 
 def named(at):
@@ -88,6 +91,42 @@ def money(text):
     return set(re.findall(r"[$\u20ac\u00a3]", text))
 
 
+def clock_value(text):
+    if m := CLOCK.fullmatch(text):
+        hour = int(m[1])
+        if m[4]:
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + (12 if m[4].lower() == "pm" else 0)
+        if hour < 24:
+            return dt.time(hour, int(m[2]), int(m[3] or 0))
+
+
+def calendar_day(text):
+    """Keep the order of an ambiguous pair, so 4/5 and 5/4 never stand for each other."""
+    order = ""
+    if m := ISO_DATE.fullmatch(text):
+        year, month, day = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d\d?)([/.-])(\d\d?)\2(\d\d(?:\d\d)?)", text):
+        month, day, year = int(m[1]), int(m[3]), int(m[4])
+        if len(m[4]) == 2:
+            year += 1900 if year > 29 else 2000
+        if month > 12:
+            month, day = day, month
+        elif day <= 12 and month != day:
+            order = m[2]
+    elif m := re.fullmatch(r"(?i)(?:([a-z]+)\.? (\d\d?)|(\d\d?)\.? ([a-z]+)\.?)(?:,? (\d{4}))?", text):
+        month = MONTHS.get((m[1] or m[4]).lower(), 0)
+        day, year = int(m[2] or m[3]), int(m[5]) if m[5] else None
+    else:
+        return None
+    try:
+        dt.date(year if year is not None else 2000, month, day)      # Feb 29 is possible without a year
+    except ValueError:
+        return None
+    return year, month, day, order
+
+
 def held(want, got):
     """Is that what was put in? The bar shows a formula as it is written, and a date or a time in the sheet's own way."""
     if isinstance(want, undo.Begun) or isinstance(got, undo.Begun):
@@ -97,16 +136,26 @@ def held(want, got):
             parts = re.split(r"""("[^"]*"|'[^']*')""", str(text).strip().removeprefix("'"))
             return [part if i % 2 else "".join(part.split()).casefold() for i, part in enumerate(parts)]
         return formula(want) == formula(got)
-    want, got = flat(want).removeprefix("'"), flat(got).removeprefix("'")
+    want, got = flat(want), flat(got)
+    literal = want.startswith("'") or got.startswith("'")
+    want, got = want.removeprefix("'"), got.removeprefix("'")
     if re.fullmatch(r"[-+\d.,$\u20ac\u00a3% ]+", want + got):       # 8,5 is not 85, and 5 dollars are not 5 euros
         if money(want) and money(got) and money(want) != money(got):
             return False
         want, got = (x.replace(".", "").replace(",", ".") if re.search(r",(?!\d{3}(?!\d))", x) else x for x in (want, got))
     if alike(want, got) or want[-1:] == got[-1:] == "%" and alike(want[:-1], got[:-1]):
         return True
-    if DAYS.fullmatch(want) and KEPT.fullmatch(got):
-        there = [int(x) for x in re.findall(r"\d+", got)]
-        return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))
+    if literal:
+        return False
+    if (clock := clock_value(want)) is not None:
+        return clock == clock_value(got)
+    if (asked := calendar_day(want)) and (seen := calendar_day(got)):
+        year, month, day, order = asked
+        y, m, d, layout = seen
+        # Sheets can show an ISO date as M/D/YYYY. Never try both orders for a match.
+        if order != layout and not (ISO_DATE.fullmatch(want) and got == f"{month}/{day}/{y}"):
+            return False
+        return (year is None or year == y) and (month, day) == (m, d)
     return False
 
 
@@ -192,7 +241,12 @@ class Sheet(Table):
         return one
 
     # what fill in across.py needs of a table that it writes to
-    same = staticmethod(held)
+    class Saved(str):
+        """What the bar showed after a completed fill. Undo in across.py must see it exactly."""
+
+    @staticmethod
+    def same(want, got):
+        return want == got if isinstance(want, Sheet.Saved) else held(want, got)
 
     def reach(self, window, cells=()):
         """It is the one that shows, and these cells are read again, this time the cells themselves."""
@@ -202,7 +256,9 @@ class Sheet(Table):
         return self
 
     def put(self, window, want, kept):
-        self.cells.update({at: dict(text=x) for at, x in self.home.write(window, want, {at: self.text(*at) for at in want}, kept).items()})
+        now = self.home.write(window, want, {at: self.text(*at) for at in want}, kept)
+        self.cells.update({at: dict(text=x) for at, x in now.items()})
+        kept.update({at: self.Saved(x) for at, x in now.items() if at in kept and not isinstance(kept[at], undo.Begun) and held(kept[at], x)})
 
 
 class Paper:
@@ -780,7 +836,9 @@ For other questions about the text use page."""
 
         def one(on, at, slow):
             seen = self.shows(on, now[at])
-            if not held(now[at], seen):
+            # Two reads of the same bar must agree, including the last check before undo.
+            # A different date or time after typing might be a later edit, so don't retry over it.
+            if now[at] != seen or slow and seen != was[at] and (clock_value(flat(seen)) or calendar_day(flat(seen))):
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
@@ -989,7 +1047,8 @@ For other questions about the text use page."""
         partial = {c: x for c, x in kept.items() if isinstance(x, undo.Begun)}
         seen = self.walk(window, kept, partial)
         other = {c for c, x in seen.items() if (was[c] != x if c in partial else not held(was[c], x))}
-        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
+        # A completed edit must still show its exact readback. An interrupted batch may only have the typed values.
+        mine = {c: was[c] for c in kept if c in other and held(kept[c], seen[c]) and (c not in now or now[c] == seen[c])}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
