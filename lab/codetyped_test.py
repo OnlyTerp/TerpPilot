@@ -36,7 +36,12 @@ class Editor:
         while self.due and self.due[0][0] <= self.moment:
             self.last = self.moment
             self.watch.record(7)
-            self.put_in(self.due.pop(0)[1], True)
+            what = self.due.pop(0)[1]
+            if isinstance(what, int):           # a click there
+                self.at = self.mark = what
+                self.typing = False
+            else:
+                self.put_in(what, True)
 
     def cut(self):
         return slice(*sorted((self.at, self.mark)))
@@ -54,6 +59,10 @@ class Editor:
             self.typing = False
         if keys == 'ctrl+shift+home':
             self.at = 0
+        elif keys == 'ctrl+shift+end':
+            self.at = len(self.text)
+        elif keys == 'left':
+            self.at = self.mark = min(self.at, self.mark) if self.at != self.mark else max(0, self.at - 1)
         elif keys == 'shift+left':
             self.at = max(0, self.at - 1)
         elif keys == 'right':
@@ -140,8 +149,9 @@ class Typed(unittest.TestCase):
                         if x not in text:
                             self.assertRegex(said, 'type that again|type again what is missing', (start, gap, e.keys))
                         text = text.replace(x, '', 1)
-                    if 'NOT as it was' in said:         # the editor lost letters and he typed: that cannot be told apart for sure
+                    if said in (codetyped.INEXACT, codetyped.TYPED_OUT):        # the editor lost letters and he typed: he is told to look
                         self.assertTrue(loses, (start, gap, e.keys))
+                        self.assertGreater(len(text), len(SCRIPT) - 1)
                         continue
                     with self.subTest(loses=loses, start=start, gap=gap, said=said, keys=e.keys):
                         new = SCRIPT[:at] + self.NEW.replace(loses, '', 1) + SCRIPT[at:]
@@ -149,6 +159,29 @@ class Typed(unittest.TestCase):
                         if ok:
                             self.assertEqual(text, new)
             self.assertGreater(lost, 0)
+
+    def test_he_clicks_and_his_older_change_stays(self):
+        """His last change was a new first line. Taking back must never go as far as that."""
+        first = 'import os\n'
+        for loses in ('', 'v'):
+            for where in (0, 14, 30, len(SCRIPT)):
+                for start in range(1, 40):
+                    e = Editor(SCRIPT, 0, loses=loses)
+                    e.put_in(first)
+                    text = e.text
+                    e.at = e.mark = text.index('\t\n') + 1
+                    at, e.due = e.at, [(start, where)]
+                    try:
+                        r = e.put(self.NEW)
+                        said, ok = r['text'], r['ok']
+                    except (small.Which, pilot.UserInput) as x:
+                        said, ok = str(x), None
+                    with self.subTest(loses=loses, where=where, start=start, said=said, keys=e.keys):
+                        self.assertIn(first, e.text)
+                        if 'as before' in said or 'as it was' in said and 'NOT' not in said or 'I kept' in said:
+                            self.assertEqual(e.text, text)
+                        if ok:
+                            self.assertIn(self.NEW, e.text)
 
     def test_what_stays_in_is_not_called_undone(self):
         e = Editor(SCRIPT, 13, loses='v', stuck=True)

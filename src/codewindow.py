@@ -429,7 +429,7 @@ class Editor:
                     if text is None or not clean:
                         misses += text is None
                         continue
-                    whole = marked is not None and text.strip() and marked.replace('\r\n', '\n') == text and not self.wiped(text)        # taking back marks again what was marked: all of it, so this is what stood there before his letter
+                    whole = marked is not None and '\n' in text.strip('\n') and marked.replace('\r\n', '\n') == text and not self.wiped(text)        # taking back marks again what was marked: all of it, so this is what stood there before his letter
                     theirs = self.base is not None and text != self.base and text == openfile.on_disk(self.path) and self.foreign()
                     self.mended = self.inputs()
                     if text == self.known or whole or theirs:
