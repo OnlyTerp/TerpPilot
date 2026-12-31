@@ -470,6 +470,10 @@ SENT_CLOCK = r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d ?[AP]M|(?:[01]?\d|2[0-3]):[0-5]\d)"
 GMAIL_SENT = re.compile(rf"To: (.+?) , (.*?), ({SENT_CLOCK}),(?: (.*))?", re.I)
 
 
+# What the page says while it is not out yet
+SENDING = re.compile(r"(?i)(?:sending|wird gesendet|senden …|envoi en cours|enviando|invio in corso|verzenden)\b")
+
+
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
     if not label.startswith('To: '):
@@ -1070,11 +1074,12 @@ class Mailweb:
         here = base(window.url)
         place = "gmail" if site(here)[0] == "google" else "outlook"
         sent = here + ("#sent" if place == "gmail" else "sentitems")
-        target = here, sorted(m.casefold() for _, m in who)
+        target = here, sorted(m.casefold() for _, m in who if m)
         delivery = delivery or mailattach.existing(self, step, window)
         snapshot, subject = self.page_draft(now, bool(delivery))
         body = " ".join(text.split())
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
+        ticket.named, ticket.unknown = not all(m for _, m in who), sentproof.PRESSED
 
         def unchanged():
             fresh = window.steady()
@@ -1109,8 +1114,13 @@ class Mailweb:
         before = self.among_sent(window, sent)
         with ticket.pressing(button) as below:
             window.click(below)
-            if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):
-                self.among_sent(window, sent, before, ticket, body)
+            left = lambda w: base(w.url) == here and not self.editor(w)
+            gone = self.wait(window, left, 10)
+            self.among_sent(window, sent, before, ticket, body)         # a draft that is closed proves nothing, and neither does one that is still open or a word of the page
+            if not ticket.proven and not gone and not self.wait(window, left, 2):
+                now = window.steady()
+                if self.draft(now) == draft and not any(r["web"] and SENDING.match(r["label"] or "") for r in now.body):
+                    raise sentproof.NotSent("I pressed Send, and the draft is still open and not among the sent mails. Look at it before trying again.")
         self.ours = self.enclosed = None
         undo.note(self.host, "mail", "the email from the open draft is sent and cannot be taken back.")
         return self.says("Sent to the recipients in the open draft.")
@@ -1142,7 +1152,7 @@ class Mailweb:
             ident, label = items[0]
             if parts := sent_mail(sent, label):
                 target, preview, title = parts
-                if ticket.digest(target, body, title) != ticket.content:
+                if not ticket.is_it(target, body, title):
                     return None
                 if body == preview:
                     return ident, None
@@ -1207,7 +1217,7 @@ class Mailweb:
         text = rows[n].get('value') or ' '.join(r['label'] for r in rows[n + 1:] if r['role'] in ('Text', 'Hyperlink'))
         addresses = sorted(x.casefold() for x in envelope.MAIL.findall(to[0]))
         target = base(sent), addresses
-        if addresses and any(ticket.digest(target, ' '.join(text.split()), title) == ticket.content for title in heads):
+        if addresses and any(ticket.is_it(target, ' '.join(text.split()), title) for title in heads):
             return sentproof.identifier(opened[1])
 
     @staticmethod
@@ -1239,7 +1249,7 @@ class Mailweb:
                 body.append(r['label'])
         text = ' '.join(' '.join(body).split())
         prefix = start.removesuffix('…').removesuffix('...')
-        return bool(prefix) and text.startswith(prefix) and ticket.digest((base(sent), addresses), text, subject) == ticket.content
+        return bool(prefix) and text.startswith(prefix) and ticket.is_it((base(sent), addresses), text, subject)
 
     def received(self, window, receipt, key, content):
         if not hasattr(window, "tap"):
