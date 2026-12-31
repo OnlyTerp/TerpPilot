@@ -158,7 +158,7 @@ for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.ind
 TESTS.append("longtalk_test.py rules en")
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
-TESTS[8:8] = ["renew_test.py words download look news stage signature leaving switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
+TESTS[8:8] = ["renew_test.py words download look news stage signature leaving", "renew_test.py switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
