@@ -28,7 +28,7 @@ INTO = r"(?:add|put|include|insert) (?:[^.;!?]|\.(?=\w)){1,80}? (?:to|in|into|on
 ATTACH = re.compile(ATTACH.pattern + r"|\b" + INTO)
 # Where he goes on with something else: "send this mail and move report.pdf to my desktop"
 DEED = re.compile(r"(?i)(?:,|;|\.(?=\s)|\b(?:and|then|und|dann|et|puis)\b)[\s,]*(?:(?:and|then|also|please|und|dann|auch|bitte|et|puis) )*(?=(?:move|copy|rename|open|close|delete|remove|trash|print|play|start|stop|set|turn|remind|show|read|find|search|download|upload|save|make|create|write|book|call|clean|sort|zip|unzip|install"
-                  r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b)")
+                  r"|verschieb\w*|kopier\w*|öffne\w*|schließ\w*|lösch\w*|druck\w*|stell\w*|erinner\w*|zeig\w*|speicher\w*|erstell\w*|mach\w*|déplac\w*|copie[rz]?|renomm\w*|ouvr\w*|ferme[rz]?|supprim\w*|imprim\w*|mets|rappell\w*|enregistr\w*|cré[eé]\w*)\b(?![\w.-]*\.\w))")
 FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
 SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
@@ -57,7 +57,7 @@ def instructions(order):
 OTHER = re.compile(r"\b(?:to|for|an|für|à|pour) ([A-Z][\w'-]+)|\b([A-Z][\w'-]+) (?:wants?|needs?|asked)\b")
 # Where one part of what he says ends and the next one begins: "mail it to Ana, but don't send Ben anything"
 PARTS = re.compile(r"(?i)(?<=[.!?;])\s+|,? (?=(?:but|aber|mais) )|, (?=(?:(?:and|und|et) )?(?:don['’]?t|do not|not|never|without|no|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+) )")
-HEARSAY = re.compile(r"(?i)\b(?:says?|said|reads|(?:it|mail|page|note|letter) read|asks?|asking|instructions?|according to|sagt|steht|dit)\b.{0,60}\b(?:attach|anh[aä]ng\w*|joindre|joins)\b")
+HEARSAY = re.compile(r"(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to|sagt|steht|dit)\b.{0,60}\b(?:attach|anh[aä]ng\w*|joindre|joins)\b")
 FILES_WORD = re.compile(r"(?i)\b(?:files?|documents?|pdfs?|copy|copies|attachments?|dateien?|dokumente?|anh[aä]nge?|kopien?|fichiers?|copies?|pi[eè]ces?|anything|nothing|sonst|rien)\b")
 ELSE = re.compile(r"(?i)\s*(?:(?:anything|nothing|any|sonst|rien) )?(?:else|more|other|sonst|weiter\w*|andere\w*|d['’]autres?|autre\w*)\b")
 
@@ -121,8 +121,22 @@ def held(part, here=()):
     return not thing or bool(re.match(r"(?i)(?:e-?mails?|mails?|messages?|drafts?|letters?|repl(?:y|ies)|answers?|one|yet|now|until|till|before|unless|without|so|ones)$", thing[1]))
 
 
+ALOUD = re.compile(r"(?i)^\W*(?:(?:and|then|please|now) )*read (?:me |out )?(?=[\w./\\ -]{1,80}?(?: to me| aloud| out loud)?(?:,| and\b| then\b|$))")
+
+
+def own_words(order):
+    """What he orders himself: without the sentences that only tell what a page or a letter says. "Read notes.txt to me, then attach plan.pdf" is an order."""
+    return ' '.join(part for part in PARTS.split(order) if not HEARSAY.search(ALOUD.sub('', part)))
+
+
+def of_mail(words_):
+    """Of that the parts about the mail: "send this mail with terms.pdf and move report.pdf to my desktop" has one of them."""
+    first, *rest = DEED.split(words_)
+    return ' , '.join([first, *(x for x in rest if SEND.search(x) or ATTACH.search(x))])
+
+
 def requested(order):
-    own = instructions(order.split(' user: ')[0])
+    own = instructions(own_words(order.split(' user: ')[0]))
     if ATTACH.search(own):
         return True
     hows = [DEED.split(own[action.end():], 1)[0] for action in SEND.finditer(own)]
@@ -333,7 +347,7 @@ class Batch:
     def parts(self):
         """What he says about files on a mail, sentence by sentence: (his words behind "send" or "attach", what he rules out). What a page or a mail says does not count, nor what he only wants written in the mail."""
         for part in PARTS.split(self.order.split(' user: ')[0]):
-            if HEARSAY.search(part):
+            if HEARSAY.search(ALOUD.sub('', part)):
                 continue
             for part in (x for cut in CUT.split(UNLESS.sub(' ', part)) for x in DEED.split(cut)):
                 if (NEGATIVE.search(part) or OUT.search(part)) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
@@ -489,7 +503,7 @@ class Batch:
         change = list(CHANGE.finditer(order))
         now = order[change[-1].end():] if change else order
         now = re.sub(r"(?i)\b(?:don['’]?t|do not) (?:attach anything else|send(?: it| this| that| the draft)?)\b", '', now)
-        now = instructions(now)
+        now = of_mail(instructions(own_words(now)))
         if NEGATIVE.search(now) or re.search(r'(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to)\b.{0,60}\battach\b', now):
             raise Trouble('Please say exactly which files you want attached.')
         if not isinstance(specs, list):
