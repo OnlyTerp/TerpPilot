@@ -16,7 +16,6 @@ import codepatch
 import codewindow
 import letgo
 import openfile
-import page
 import pilot
 import small
 import undo

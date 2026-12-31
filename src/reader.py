@@ -30,7 +30,6 @@ import parts
 import privacy
 import pagelist
 import reflex
-import undo
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
 from outside import PRIVATE as SAFES          # password managers

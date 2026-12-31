@@ -127,7 +127,7 @@ def his_own():
         said, now = go(True, ("bread\neg", False)); check("ours broke off halfway: the old text is back", (said, now) == ("His text is back as it was", old), (said, now))
         said, now = go(True, ("bread\neg", True)); check("ours broke off halfway and he only scrolled: the old text is back, or he is told to look", now == old or "left as it is" in said, (said, now))
     finally: undo.native.kind = kind
-    import pilot, small
+    import pilot
     class T(pilot.TerpPilot):
         def __init__(self): self.bars = types.SimpleNamespace(leaving=None, is_out=None)
     class Back:

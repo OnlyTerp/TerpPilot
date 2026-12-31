@@ -58,6 +58,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import onejob
 import onhand
 import openfile
 import effects
@@ -5195,6 +5196,8 @@ class TerpPilot:
                 pieces = [goal]                 # build the course and prove it in Play, including any correction
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "engine", "whole", goal, self.window):
                 pieces = [goal]                 # "set the spawn timer to two seconds and make it autostart": no timer of his, and "it" is that node
+            if self.host and not (self.guest or armed) and (len(pieces) > 1 or onejob.loose(goal)) and any(onejob.left_out(self.host.quick(piece, self.window), goal, pieces) for piece in pieces):
+                return None                     # "run the game and mute the sound": not the first half alone
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
             if quick and len(pieces) > 1:
