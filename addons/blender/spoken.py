@@ -21,8 +21,10 @@ def numbers(t):
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
+    t = re.sub(r'\b(an?|\d+) (met(?:er|re)s?) and (?:an? |1 )?(half|quarter)\b', lambda m: f"{1 if m[1][0] == 'a' else m[1]}{'.5' if m[3] == 'half' else '.25'} {m[2]}", t)          # "a metre and a half tall"
+    t = re.sub(r'\b(\d+) and (?:a |one )?(half|quarter)\b', lambda m: m[1] + ('.5' if m[2] == 'half' else '.25'), t)
+    t = re.sub(r'\b(a|one|two|1|2) thirds?(?: of an?| of 1)? (?=(?:centi)?met(?:er|re)s?\b)', lambda m: '0.667 ' if m[1] in ('two', '2') else '0.333 ', t)          # "a third of a metre"
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
-    t = re.sub(r'\b(\d+) and a half\b', r'\1.5', t)
     t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
     t = re.sub(r'\b(\d+ )?point (\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2], t)
@@ -72,30 +74,43 @@ SHADES = {k: tuple(int(v[i:i + 2], 16) / 255 for i in (0, 2, 4)) for k, v in dic
     forest='2a5e33', emerald='2bab66', jade='3fa57a', mint='a3e6c4', lime='9fdb33', teal='1f8080', turquoise='3fc9bf', aqua='4fd6d6', cyan='33cce0', sky='87c9f0', navy='1f2e66', indigo='46339e', cobalt='2450ad',
     slate='5a6673', charcoal='383c42', graphite='43474d', stone='9b968c', ash='b3b1ab', steel='7d8a99', lavender='b8a3e0', violet='8a4fd9', lilac='c8a6db', plum='7d3a6b', magenta='d92ea6', maroon='6e1f2a',
     burgundy='751f33', crimson='c21f3a', scarlet='e0301e', rose='e0607e', chocolate='5c3a21', walnut='5e4027', oak='a67c4a', wood='8f6238', wooden='8f6238', terracotta='c96a4a', clay='b07a5e', brick='a3452e').items()}
-CHANGED = dict(dark=.6, darker=.6, deep=.7, light=1.35, lighter=1.35, pale=1.5, bright=1.2)
+CHANGED = dict(dark=.6, darker=.6, deep=.7, deeper=.7, bright=1.2, brighter=1.2)
+PALER = dict(light=.25, lighter=.25, pale=.45, paler=.45)           # how far towards white. Times 1.5 made sand plain white
+FACTORS = {r'half': .5, r'(?:a|one) third': 1 / 3, r'(?:a|one) quarter': .25, r'two[ -]thirds': 2 / 3, r'three[ -]quarters': .75, r'double|twice': 2, r'triple|three times': 3}
 PLAIN = set('warm cool soft rich muted dusty matte plain solid color colour colored coloured kind sort like of a an the in and with weathered old bluish greenish reddish natural'.split())
 MIND = re.compile(r"(?i)\b(?:no|not|actually|instead|rather|wait|sorry|scratch|i mean|on second thought|make (?:it|that))\b")
 
 
-def shade(phrase):
-    """The colour these words mean: (red, green, blue) in light, as Blender counts it. Nothing if a word of them is unknown."""
-    some, change = [], 1
+def linear(rgb):
+    return [round(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4, 4) for c in rgb]
+
+
+def shade(phrase, loose=False):
+    """The colour these words mean: (red, green, blue) in light, as Blender counts it. Nothing if a word of them is unknown, or with loose if all are. A number such as #8a6a3a is that colour."""
+    if m := re.search(r'#([0-9a-f]{6})\b', phrase.casefold()):
+        return linear([int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4)])
+    some, change, white = [], 1, 0
     for word in re.findall(r'[a-z]+', phrase.casefold()):
         if word in SHADES:
             some.append(SHADES[word])
         elif word in CHANGED:
             change *= CHANGED[word]
-        elif word not in PLAIN:
+        elif word in PALER:
+            white = max(white, PALER[word])
+        elif word not in PLAIN and not loose:
             return None
     if not some:
         return None
     rgb = [min(1, sum(c) / len(some) * change + max(0, change - 1) * .3) for c in zip(*some)]
-    return [round(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4, 4) for c in rgb]
+    return linear([c + (1 - c) * white for c in rgb])
 
 
 def hued(phrase, order):
     """Are these the colour words he used last? "Red, no, blue" is not red."""
-    said, want = re.findall(r'[a-z]+', order.casefold()), re.findall(r'[a-z]+', phrase.casefold())
+    if m := re.search(r'#[0-9a-f]{6}\b', phrase.casefold()):
+        return re.findall(r'#[0-9a-f]{6}\b', order.casefold())[-1:] == [m[0]]
+    order = re.sub(r'\b(?:rather than|instead of|in place of) (?:[a-z]+ ){0,2}?(?:' + '|'.join(SHADES) + r')\b', ' ', order.casefold())          # "dark green rather than red" names one colour
+    said, want = ([re.sub(r'^(dark|light|bright|deep|pale)e?r$', r'\1', w) for w in re.findall(r'[a-z]+', t)] for t in (order, phrase.casefold()))
     spots = [i for i in range(len(said)) if said[i] in want and said[i] in SHADES]
     if not want or any(w not in said for w in want) or not spots:
         return False
@@ -113,24 +128,37 @@ FOR_GAME = re.compile(r'(?i)\b(?:glb|gltf|godot|game|scene|level|engine|project)
 WAYS = dict(tall='height', high='height', wide='width', across='longest', deep='depth', long='longest', big='longest', large='longest')
 
 
-def check_copy(order, command):
-    """Only the user's own dimensions, material and destination, never a planner path."""
+SAME = re.compile(r"(?i)\b(?:same (?:height|size|width|length|depth)|as (?:tall|high|big|large|wide|long|deep|small) as|match\w*|equal\w*)\b")
+
+
+def measured(order, name, axis, listing):
+    """ "The same height as the blue ball": what Blender measures of the other objects he names, and only those."""
+    whole, near = of_scene(order, listing)
+    rows = re.findall(r'(?:Objects: |; )(.+?)(?: \(selected\))?, ([\d.e+-]+) m wide, ([\d.e+-]+) m deep, ([\d.e+-]+) m tall', listing)
+    at = dict(width=slice(0, 1), depth=slice(1, 2), height=slice(2, 3)).get(axis, slice(0, 3))
+    return [float(x) for n, *size in rows if n in (whole or near) and n.casefold() != name.casefold() for x in size[at]]
+
+
+def check_copy(order, command, known=()):
+    """Only the user's own dimensions, material and destination, never a planner path. known: sizes Blender measured of what he compares it with."""
     text = numbers(order.lower())
-    text = re.sub(rf'\bnot (?:{COLOR}|{N} ?{UNIT})\b', '', text)
+    text = re.sub(rf'\b(?:not|instead of|rather than) (?:{COLOR}|{N} ?{UNIT})\b', '', text)
     if not FOR_GAME.search(text):
         raise RuntimeError('He did not ask for a file for a game. Do the edit he asked for.')
-    if command.get('value'):
+    like = any(abs(command.get('value') - x) <= .02 * x for x in known)
+    if command.get('value') and not (like and not re.search(rf'(?<![\w.-]){N} ?-?{UNIT} (?:tall|high|wide|big|large|long|deep)\b', text)):
         sizes = [distance(m[1], m[2])['value'] for m in re.finditer(rf'(?<![\w.-])({N}) ?-?({UNIT})\b', text)]
-        if not any(abs(command['value'] - x) < 1e-9 for x in sizes):
+        if not any(abs(command['value'] - x) <= .02 * x for x in sizes):
             raise RuntimeError('He gave no such size. Use the size he said, leave it out to keep the size it has, or ask him how big it should be.')
-        if command.get('axis', 'height') == 'height' and command['value'] != sizes[-1] and len(set(sizes)) > 1 and MIND.search(text):
+        if command.get('axis', 'height') == 'height' and abs(command['value'] - sizes[-1]) > .02 * sizes[-1] and len(set(sizes)) > 1 and MIND.search(text):
             raise RuntimeError('He changed the size. Use the last one he said.')
-    if command.get('times') and not re.search(rf'(?<![\w.]){command["times"]:g}(?![\w.])|\b(?:half|double|twice|percent)\b|%', text):
+    said = [v for k, v in FACTORS.items() if re.search(rf'\b(?:{k})\b', order.lower())] + [float(m[1]) / (100 if m[2] else 1) for m in re.finditer(rf'(?<![\w.-])({N}) ?(%|percent\b)?', text)]
+    if command.get('times') and not any(abs(command['times'] - x) < .01 * x for x in said):
         raise RuntimeError('He gave no such factor. Leave the size out to keep the one it has, or ask him.')
     if command['color'] and not hued(command['color'], text):
         raise RuntimeError('Use the colour he said last, in his own words, or leave it out to keep the one it has.')
     if command['folder'] and not re.search(rf'(?<!\w){re.escape(command["folder"])}(?!\w)', order):
-        raise RuntimeError('Use only the new folder he named.')
+        command['folder'] = ''
 
 
 # When Blender has the selection and the level is open, "park the taxi
@@ -138,6 +166,11 @@ def check_copy(order, command):
 OBJECT = re.compile(r'\b(?:taxi|cab|car|truck|trees?|pines?|oaks?|chair|armchair|sofa|couch|bed|bench|table|crate|barrel|rock|boulder|sword|axe|lamp|lantern|mage|wizard|barbarian|knight|hero|character)\b')
 PLACE = re.compile(r'\b(?:next to|beside|near|by|along|alongside|down|lining|line|around|either side of|on both sides of) (?:the |my |that |this )?[a-z]\w*\b')
 WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
+
+
+def without_places(text):
+    """His words without where it goes: in "put it on the table" the table is no subject."""
+    return re.sub(r'\b(?:on top of|on|in|into|inside|onto|to|under|at|from|off|behind|between|above|below|of) (?:the |my |a |that |this )?[a-z]\w*\b', ' ', PLACE.sub(' ', text))
 
 
 def transfer(order):
@@ -198,7 +231,7 @@ def selection_copy(order, words):
         clips = ['Walk']
     # A landmark is not the subject. Pass only a name from his own words,
     # never an object name invented by a planner or a preparatory select.
-    subject = PLACE.sub(' ', re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
+    subject = without_places(re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
     if not named:
         named = re.search(r'\b(?:model|object|mesh) (?:called|named) ([\w. -]{1,60}?)(?=\s+(?:in|into|for|to|from|and)\b|[,!?]|$)', subject.strip())
     expected = named[1].strip() if named and not re.search(r'\bselected\b', named[1]) else ''
@@ -211,18 +244,35 @@ def selection_copy(order, words):
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 
 
+def of_scene(order, listing):
+    """The objects of the open scene that his words name, by what Blender answers to "list the objects": (exact ones, those that share a word). A place is none of them."""
+    rows = re.findall(r'(?:Objects: |; )(.+?)(?: \(selected\))?, [\d.e+-]+ m wide', listing)
+    spared = re.sub(r"\b(?:leave|keep|except(?: for)?|besides|without|(?:do not|don['’]?t|never|not) (?:touch|move|change|export|take|include)) (?:the |my |that |this )?[a-z]\w*", ' ', order.casefold())          # "put it in and leave the cube alone"
+    said = {x for w in re.findall(r'[a-z]+', without_places(spared)) for x in (w, w.rstrip('s'))} - {'model', 'mesh', 'object', 'copy', 'game', 'scene', 'level', 'the', 'and'}
+    parts = {n: set(re.findall(r'[a-z]+', re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', n).casefold())) for n in rows}
+    whole = [n for n, w in parts.items() if w and w <= said]
+    return whole, [n for n, w in parts.items() if w & {x for x in said if len(x) > 2} and n not in whole]
+
+
 def game_copy(raw):
     """export a [colour] copy [of Name] [1.8 m tall | 0.9 m wide | 0.5 times its size] as glb [in Folder]"""
-    m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z][a-z -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
-                     rf'(?:,? (?:at )?(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
-                     r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) else raw)
+    for k, v in FACTORS.items():                # "a third of its size", "half its size"
+        raw = re.sub(rf"(?i) (?:{k}) (?:(?:of )?(?:its |the |the original )?size|as (?:big|large|tall|high))\b", f" {v:.4f} times its size", raw)
+    raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
+    raw = re.sub(rf'(?i)^(export .+?) (as glb(?: for godot)?),? (?:at |about |around )*((?:{N} ?{UNIT} (?:tall|high|wide|across|deep|long|big|large)|{N} times (?:its |the )?size))$', r'\1 \3 \2', raw)          # "... as glb, 0.8 m tall"
+    # "... as glb, keep its colour and stand it on the ground": the copy does that anyway. A new colour in there would be lost
+    if (tail := re.fullmatch(r'(?i)(.+? as glb(?: for godot)?(?: in (?!its\b|the\b|his\b)[\w-]{1,48})?)[,;]? +(?!in\b|for godot\b)(.+)', raw)) and (re.search(r'(?i)\b(?:keep\w*|same|own)\b', tail[2]) or not shade(tail[2], loose=True)) and not re.search(rf'(?i){N} ?{UNIT}\b|\bscale|\btimes\b', tail[2]):
+        raw = tail[1]
+    m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
+                     rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
+                     r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) or re.search(r'(?i)\b(?:half|thirds?|quarter)\b', raw) else raw)
     if not m or (m['u'] or '').lower().startswith('unit'):
         return None
     color = (m['color'] or '').strip().lower()
-    if color and not shade(color):
+    if color and not shade(color, loose=True):
         return None
     out = dict(action='gamecopy', color=color, value=distance(m['n'], m['u'].lower())['value'] if m['n'] else 0, folder=m['folder'] or '')
-    more = dict(axis=WAYS[(m['way'] or 'tall').lower()], times=float(m['times'] or 0), name=(m['name'] or '').strip(), rgb=shade(color) if color else [])
+    more = dict(axis=WAYS[(m['way'] or 'tall').lower()], times=float(m['times'] or 0), name=(m['name'] or '').strip(), rgb=shade(color, loose=True) if color else [])
     if re.fullmatch(COLOR, color) and out['value'] and more['axis'] == 'height' and not (more['times'] or more['name']):
         return out                              # as every version of the Blender half takes it
     return {**out, **more}
@@ -278,7 +328,7 @@ def parse(text):
     if m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?(?:(matte|metallic|metal|glossy) )?({COLOR})(?: (metal|metallic))?(?: material)?', t):
         if not (m[1] and m[3]):
             return dict(action='material', color=m[2], finish=m[1] or m[3] or '')
-    if (m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?((?:matte|metallic|metal|glossy) )?([a-z]+(?:[ -][a-z]+){{0,3}})', t)) and (rgb := shade(m[2])) and set(re.findall('[a-z]+', m[2])) & set(SHADES):
+    if (m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?((?:matte|metallic|metal|glossy) )?(#[0-9a-f]{{6}}|[a-z]+(?:[ -][a-z]+){{0,3}})', t)) and (rgb := shade(m[2])):
         return dict(action='material', color=m[2], finish=(m[1] or '').strip(), rgb=rgb)
     t = numbers(t)
     if m := re.fullmatch(rf'extrude (?:(?:the )?(top) face(?: up)?|(?:this|that|the selected) face|{THING})(?: by)? ({N}) ?({UNIT})?', t):

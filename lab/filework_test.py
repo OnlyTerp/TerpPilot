@@ -233,6 +233,49 @@ class Files(unittest.TestCase):
         (self.shop / "blender.exe").write_bytes(b"MZ")
         self.assertRaisesRegex(Trouble, "in the project", self.f.command, "blender -b x.blend", self.shop)
 
+    def test_a_script_never_goes_round_the_blender_he_has_open(self):
+        tool = self.home / "Blender/blender.exe"
+        tool.parent.mkdir()
+        tool.write_bytes(b"MZ")
+        self.host.desktop = Fake(windows=lambda: [dict(app_name="blender.exe")], installed=lambda: {"blender": dict(name="Blender", launch_path=f'"{tool}"')}, meant_app=lambda want, apps: want)
+        self.host.addons["blender"] = Fake()
+        self.pilot.goal = "Take the cactus out of my Blender file and put it into the arena scene in Godot, three metres tall"
+        self.do("write", "scratch/job.py", text="import bpy\nbpy.ops.wm.save_mainfile()\n")
+        for _ in range(3):
+            self.refused("writes over the file he has open", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/job.py")
+        self.do("write", "scratch/out.py", text="import bpy\n")
+        for way in ("""--python-expr "import bpy; bpy.ops.wm.save_mainfile()" """, "-P scratch/job.py"):          # Python in the command itself, and the short form
+            self.refused("writes over the file he has open", "run", "Documents/shop-page", command=f"blender -b cactus.blend {way}".strip())
+        self.refused("what counts is there", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/out.py")
+        self.assertEqual(self.cards, [])
+        self.yes = False                        # what that step cannot do may still be asked for
+        self.refused("does not want", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/out.py")
+        self.do("write", "scratch/near.py", text="import job\n")                 # what it brings in counts as well
+        self.refused("writes over the file he has open", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/near.py")
+        self.do("write", "scratch/side.py", text="import bpy\nbpy.ops.export_scene.gltf(filepath='Cactus.glb')\n")
+        self.refused("beside his", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/side.py")
+        self.pilot.goal = "Run my cleaning script over cactus"
+        self.refused("does not want", "run", "Documents/shop-page", command="blender -b cactus.blend --python scratch/job.py")
+
+    def test_a_scene_that_is_open_in_godot_is_changed_there(self):
+        import engine
+        scene, other = self.shop / "Field.tscn", self.shop / "Menu.tscn"
+        for x in (scene, other):
+            x.write_text("[gd_scene format=3]\n[node name=\"Root\"]\n", "utf-8")
+        editor = Fake(folder=self.shop, ready=lambda: True, ask=lambda act, wait=8: dict(opened=["res://Field.tscn"]))
+        change = lambda name: ("change", f"Documents/shop-page/{name}", dict(old="Root", new="Top"))
+        with unittest.mock.patch.object(engine, "editors", lambda: [editor]):
+            act, path, words = change("Field.tscn")
+            self.refused("open in Godot", act, path, **words)
+            self.assertEqual((self.cards, "Top" in scene.read_text("utf-8")), ([], False))
+            act, path, words = change("Menu.tscn")                      # not open: a file like any other
+            self.do(act, path, **words)
+            self.assertIn("Top", other.read_text("utf-8"))
+            editor.ready = lambda: False                                # without the helper there is no other way
+            act, path, words = change("Field.tscn")
+            self.do(act, path, **words)
+        self.assertIn("Top", scene.read_text("utf-8"))
+
     def test_what_never_runs(self):
         for line in ("del cart.js", "powershell -c ls", "cmd /c dir", "python test.py && del x", "node a.js | more", "python a.py > b.txt", "python -c 'print(1)'", "node -e 1", "curl http://x.invalid", "",
                      "git push", "git push --force", "git reset --hard", "git clean -fd", "git checkout -- cart.js", "git -c core.pager=x log", "git commit --amend -m x", "git merge --abort", "git config user.name x",

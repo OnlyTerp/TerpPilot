@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import check_copy, copy_request, hued, parse, selection_copy, transfer
+from .spoken import COLOR, check_copy, copy_request, hued, measured, of_scene, parse, selection_copy, transfer, SAME
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -40,6 +40,8 @@ class Addon:
         self.by_hand = False
         self.halt = threading.Event()
         self.back = {}
+        self.touched = ''
+        self.earlier = ''                   # what he had asked for before he answered a question about it, see made.meant
 
     def quick(self, text, window):
         if (not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe'
@@ -52,6 +54,7 @@ class Addon:
 
     def serve(self, step, window):
         self.back = {}
+        self.touched = ''                   # the object that this step changed, for a game that has a copy of it
         self.halt.clear()
         if self.by_hand:
             raise NoHelper('No Blender helper this session. Use visible controls and check the result.')
@@ -61,22 +64,38 @@ class Addon:
         # the sentences that parse() knows. No arguments, no Python.
         if set(step) - {'do', 'more', 'mark', 'words'}:
             raise RuntimeError('Say the Blender edit directly. I cannot run scripts or extra instructions.')
+        order = ''
         if 'mark' in step:
             command = dict(action='undo', mark=step['mark'])
         else:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
-            if words == "export selection for game":
+            tail = re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)(?:[:,;](.*))?', words)
+            if words == "export selection for game" or tail and (re.search(r'(?i)\b(?:keep\w*|same|own)\b', tail[1] or '') or not re.search(rf'(?i)\b(?:{COLOR})\b', tail[1] or '')):          # whom it is about and how big stands in his words
                 target = transfer(order)
                 if not target:
-                    raise RuntimeError('Tell me which game the selection is for.')
+                    raise RuntimeError('His words name no selection for a game. For one object "list the objects", then "export a copy of NAME 1.5 meters tall as glb".')
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
+            if command and not command['expected'] and not re.search(r'(?i)\b(?:this|these|those|select\w*)\b', order):
+                # He names a thing that is no word of ours, and what is selected may be something else
+                whole, near = of_scene(order, self.exchange(window.at, dict(action='list')).get('say') or '')
+                if len(whole) == 1:
+                    command.update(expected=whole[0], exact_name=True)
+                elif not whole and len(near) == 1:
+                    command.update(expected=near[0], exact_name=True)
+                elif some := whole or near:
+                    raise RuntimeError(f'His words fit {", ".join(some[:6])}. For each one he means: export a copy of {some[0]} as glb, with the size and colour he said.')
+            named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
+            # A copy of an object by its name goes where the hand-off of one selection has no words for it. What walks, comes as a kit or has to block goes by the hand-off
+            if named and (named['action'] in ('list', 'inspect') or named['action'] == 'gamecopy' and named.get('name') and (
+                    named['color'] or named['times'] or not re.search(r'(?i)\b(?:kit|trees|pines|oaks|solid|collisions?|colliders?|(?:walk|pass|go) through|block(?:s|ing)? (?:me|him|her|us|people|(?:the )?players?)|w)\b', order))):
+                command = named
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))
                     or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
-                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}. It checks his name even when something else is selected. Do not edit the source.')
+                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}. New colour, part of its size or several objects: "export a copy of NAME as glb", with colour and size in it. No edits.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')
@@ -90,20 +109,32 @@ class Addon:
                     raise RuntimeError('Export the sized copy in one step without editing the original.')
                 if command and command['action'] == 'material' and not (re.search(rf"\b{command['color']}\b", order, re.I) if 'rgb' not in command else hued(command['color'], all_)):
                     raise RuntimeError('Say the material color directly. I will not substitute a different color.')
+        if not command and re.match(r'(?i)\s*export\b.*\bglb\b', str(step.get('words') or '')):
+            raise RuntimeError('One object a step, only like this: export a [colour] copy of NAME [1.5 meters tall, or 0.25 times its size] as glb. The colour in his words; leave it out if none is a colour.')
+        if not command and 'mark' not in step and order and (m := re.fullmatch(r'(?i)(scale|move|rotate|turn|make|paint|colou?r|bevel|mirror|unwrap) (?:the )?([\w][\w.-]{0,60})( .+)?', str(step.get('words') or '').strip())):
+            command = parse(f'{m[1]} this{m[3] or ""}')          # "scale Teddy by 2": the same edit, on the object of that name
+            if command and (reply := self.exchange(window.at, dict(action='select', name=m[2]))).get('error'):
+                raise RuntimeError(reply['error'])
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy' and not command.get('target'):
-            check_copy(all_, command)
+            known = measured(order, command['name'], command.get('axis', 'height'), self.exchange(window.at, dict(action='list')).get('say') or '') if command.get('value') and command.get('name') and SAME.search(order) else ()
+            check_copy(f'{self.earlier} {all_}'.strip() + ' for godot' * (' for godot' in str(step.get('words') or '').lower()), command, known)          # TerpPilot itself adds that where his words lead into the open scene
         reply = self.exchange(window.at, command)
         if reply.get('error'):
             raise RuntimeError(reply['error'])
         if reply.get('unavailable'):
             return self.host.result("nothing", reply['unavailable'])
+        if command['action'] not in ('select', 'point', 'camera', 'undo'):
+            self.touched = reply.get('object') or ''
         if reply.get('mark'):
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
             self.back = None                # a new local file is not part of Blender's undo stack
-        return self.host.result("done", reply['say'], command['action'])
+        say = reply['say']
+        if command['action'] == 'gamecopy' and command.get('name') and not command['color'] and (said := [m[0] for m in re.finditer(rf"(?i)\b(?:{COLOR})\b", order) if not re.search(r"(?i)\b(?:keep\w*|same|own|stays?|already)\b", order[max(0, m.start() - 40):m.end() + 20])]):
+            say += f" It keeps its own colour. If he wants {command['name']} {said[-1].lower()}, export it again as a {said[-1].lower()} copy."
+        return self.host.result("done", say, command['action'])
 
     def way_back(self, step):
         return self.back

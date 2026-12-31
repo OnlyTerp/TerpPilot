@@ -248,7 +248,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(_event_name)
-	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
+	return {scene = root.scene_file_path if root else "", step = _step(root) if root else 0, top = _top(root) if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
 		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, key_location = ClassDB.class_has_method("InputEventKey", "set_location"), truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
@@ -276,6 +276,8 @@ func _properties(n: Node) -> Array:
 	for p in n.get_property_list():
 		if p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
 			list.append({name = p.name, type = p.type, hint = p.hint, about = str(p.hint_string).left(400), own = bool(p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE), now = _told(n.get(p.name))})
+	if n is AnimatedSprite2D:
+		list.append({name = "autoplay", type = TYPE_STRING, hint = 0, about = "", own = false, now = str(n.autoplay)})          # it has that, and the inspector does not list it
 	return list
 
 
@@ -307,6 +309,30 @@ func do_properties(a: Dictionary) -> Dictionary:
 func _after(n: Object) -> Dictionary:
 	var h := get_undo_redo().get_object_history_id(n)
 	return {history = h, step = get_undo_redo().get_history_undo_redo(h).get_version()}
+
+
+## Where the history of this scene stands. 1: nobody has changed anything since it was opened.
+func _step(root: Node) -> int:
+	var r = get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(root))
+	return r.get_version() if r else 1
+
+
+## The name of the last change. Ours all end the same way, so a number that he brought back by undoing one and doing another is told apart.
+func _top(root: Node) -> String:
+	var r = get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(root))
+	return str(r.get_current_action_name()) if r else ""
+
+
+## What he put under this node in this scene himself. What came with an imported model belongs to that model.
+func do_inside(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node)
+	var his := []
+	if n:
+		for x in n.find_children("*", "", true, false):
+			if x.owner == root and not str(n.get_path_to(x)) in ["Solid", "Solid/Bounds"]:
+				his.append(str(x.name))
+	return {his = his, groups = n.get_groups().filter(func(g): return not str(g).begins_with("_")).size() if n else 0}
 
 
 func _with(a: Dictionary, b: Dictionary) -> Dictionary:          # Godot 4.2 has no merged()
@@ -671,7 +697,7 @@ func do_model_change(a: Dictionary) -> Dictionary:
 		u.add_undo_method(n, "remove_child", body)
 		solid = true
 	elif a.change in ["smaller", "bigger"]:
-		var factor := 0.8 if a.change == "smaller" else 1.25
+		var factor: float = a.get("times", 0.8 if a.change == "smaller" else 1.25)
 		var next := n.transform
 		next.basis = next.basis.scaled(Vector3.ONE * factor)
 		next.origin += root.global_basis.inverse() * Vector3(float(a.width) * (factor - 1.0) / 2, 0, 0)
@@ -1019,6 +1045,17 @@ func do_settle(a: Dictionary) -> Dictionary:
 				n.global_position.y += there.position.y - _box(n).position.y
 	elif near and n is Node2D and near is Node2D:
 		n.global_position = near.global_position + Vector2(48, 0)
+	var under := _node(a.upon) if a.get("upon", "") else null
+	if under is Node3D and n is Node3D and _box(under) != null and _box(n) != null:
+		var top: AABB = _box(under)
+		var mine: AABB = _box(n)
+		n.global_position += Vector3(top.get_center().x - mine.get_center().x, top.end.y - mine.position.y, top.get_center().z - mine.get_center().z)
+	var like := _node(a.like) if a.get("like", "") else null
+	if like is Node3D and n is Node3D and _box(like) != null and _box(n) != null:
+		n.global_rotation = like.global_rotation
+		var there: AABB = _box(like)
+		var mine: AABB = _box(n)
+		n.global_position += Vector3(there.get_center().x - mine.get_center().x, there.position.y - mine.position.y, there.get_center().z - mine.get_center().z)
 	if a.ground and n is Node3D and _box(n) != null:
 		var level := 0.0
 		if near is Node3D and _box(near) != null:
@@ -1035,10 +1072,28 @@ func do_settle(a: Dictionary) -> Dictionary:
 	var out := {at = _told(n.global_position)}
 	if near:
 		out.near = str(near.name)
+	if under:
+		out.upon = str(under.name)
 	if n is Node3D and _box(n) != null:
 		var b: AABB = _box(n)
 		out.box = [b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z]
 	return _with(_after(root), out)
+
+
+## A sprite gives back the frames that it got by mistake.
+func do_unframe(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node)
+	if not n is AnimatedSprite2D:
+		return {wrong = "it is not there any more"}
+	var u := get_undo_redo()
+	u.create_action("Clear %s (TerpPilot)" % n.name, UndoRedo.MERGE_DISABLE, root)
+	for pair in [["autoplay", ""], ["animation", &"default"], ["sprite_frames", null]]:
+		u.add_do_property(n, pair[0], pair[1])
+	for pair in [["sprite_frames", n.sprite_frames], ["animation", n.animation], ["autoplay", n.autoplay]]:
+		u.add_undo_property(n, pair[0], pair[1])
+	u.commit_action()
+	return _after(root)
 
 
 func do_rename(a: Dictionary) -> Dictionary:
@@ -1154,7 +1209,7 @@ func _editable(n: Node, key: String) -> int:
 	for p in n.get_property_list():
 		if p.name == key and p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
 			return p.type
-	return -1
+	return TYPE_STRING if n is AnimatedSprite2D and key == "autoplay" else -1          # it has that, and the inspector does not list it
 
 
 func do_change(a: Dictionary) -> Dictionary:
@@ -1407,7 +1462,8 @@ func do_scan(a: Dictionary) -> Dictionary:
 		return {over = false}
 	fs.scan()
 	var path: String = a.get("wait_for", "")
-	# A completed directory scan can precede the first import by several frames.
+	# A completed directory scan can precede the first import by several frames, and Godot leaves out a scan that is asked for while it still imports the file before.
+	var again := Time.get_ticks_msec() + 1200
 	while Time.get_ticks_msec() < end:
 		await get_tree().process_frame
 		if fs.is_scanning():
@@ -1415,6 +1471,9 @@ func do_scan(a: Dictionary) -> Dictionary:
 		if not path:
 			return {over = true, imported = true}
 		if not FileAccess.file_exists(path + ".import"):
+			if Time.get_ticks_msec() > again:
+				fs.scan()
+				again = Time.get_ticks_msec() + 1200
 			continue
 		if path.get_extension().to_lower() == "glb":
 			# A preset card exists *before* import. ResourceLoader.exists
