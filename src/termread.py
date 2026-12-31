@@ -480,7 +480,7 @@ def plan(line, folder):
                 got = None if got is None else stage(words, got, folder)
             if got is None:
                 return None
-            out.append((" | ".join(" ".join(x) for x in command) + (f" ({got.kept} more there with a private name, not listed)" if isinstance(got, Files) and got.kept else ""), got.rows if isinstance(got, Files) else got))
+            out.append((" | ".join(" ".join(x) for x in command) + (f"\nHidden and not listed here: {got.kept} more, such as the folder of Git itself" if isinstance(got, Files) and got.kept else ""), got.rows if isinstance(got, Files) else got))
     except (OSError, ValueError):
         return None
     return out
@@ -501,7 +501,8 @@ def say(got):
     """What the lines show, in words that can be read out or given to the brain."""
     out = []
     for line, show in got:
+        line, _, kept = line.partition("\n")
         rows = show()
         text = "\n".join(rows[:MOST_ROWS]).strip() + (f"\n... and {len(rows) - MOST_ROWS} more lines" if len(rows) > MOST_ROWS else "")
-        out.append((line, text or "Nothing."))
+        out.append((line, f"{text}\n{kept}".strip() or "Nothing."))
     return out

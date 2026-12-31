@@ -173,8 +173,8 @@ class Lines(unittest.TestCase):
         self.assertIsNone(frontterm.shell_version('$PSVersionTable', ((1, 0, 'bash'),)))
 
     def test_what_is_kept_back_is_said(self):
-        self.assertIn('1 more there with a private name', termread.plan('Get-ChildItem -Force', self.at)[0][0])
-        self.assertNotIn('private', termread.plan('Get-ChildItem', self.at)[0][0])
+        self.assertIn('Hidden and not listed here: 1 more', termread.say(termread.plan('Get-ChildItem -Force', self.at))[0][1])
+        self.assertNotIn('Hidden', termread.say(termread.plan('Get-ChildItem', self.at))[0][1])
 
     def test_he_only_wants_it_typed(self):
         for text in ('type git status but don\'t run it', 'Type git log --oneline', 'just write git status there'):
