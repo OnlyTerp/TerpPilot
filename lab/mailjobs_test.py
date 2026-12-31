@@ -132,6 +132,10 @@ class Jobs(unittest.TestCase):
             with self.subTest(files), self.assertRaisesRegex(Trouble, "somebody else"):
                 self.batch(files, ole)
         self.batch(["dahl.pdf"], ole)
+        self.say("Send Ole.pdf to Anna.")               # what the file is called is not who gets it
+        self.put("Ole.pdf", b"o")
+        with self.assertRaisesRegex(Trouble, "somebody else"):
+            self.batch(["Ole.pdf"], ole)
 
     def test_thirty_jobs_with_a_file_for_each(self):
         """Made jobs: two to five people, each with a file of their own, given as a name, a part of a path or a whole one. Every right one goes, every wrong one is refused at first."""

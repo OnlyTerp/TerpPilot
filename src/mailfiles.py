@@ -440,9 +440,9 @@ class Batch:
         return gone
 
     def elses(self, name, here):
-        """Is it for somebody else, each time he speaks of it? One with the name of him who gets this mail in it is not."""
+        """Is it for somebody else, each time he speaks of it?"""
         of = [self.owner(self.order, hit) for hit in FILE.finditer(self.order) if hit[0].casefold() == name.casefold()]
-        return bool(of) and not here & set(re.findall(r'[^\W_]+', name.casefold())) and all(x and not x & here for x in of)
+        return bool(of) and all(x and not x & here for x in of)
 
     @staticmethod
     def owner(wants, hit):
