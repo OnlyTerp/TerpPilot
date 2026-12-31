@@ -36,7 +36,6 @@ import byname
 import disguise
 import door
 import checkout
-import clickguard
 import codetyped
 import fieldguard
 import mandate
@@ -1947,7 +1946,6 @@ class TerpPilot:
         self.halted, self.busy, self.window = False, threading.Lock(), None
         self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
-        self.click_guard = clickguard.ClickGuard()
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
         self.posed = None                   # the lines of the last question that went to the brain
@@ -3533,8 +3531,6 @@ class TerpPilot:
                 approved_box = window.rows.get(given.get("id")) if given.get("id") is not None else (dict(role="Edit", label=had[2]) if had and len(had) > 2 else None)
                 if why := fieldguard.mismatch(approved_box, actual_box):
                     raise Stop(why)
-        if do in ("click", "point") and (held_why := self.click_guard.check(window, step, row)):
-            raise Hint(held_why)
         if keeps and window.old and not page and do != "click" and step.get("id") is None:       # a click has read it already, and by a number nothing may move now
             window.read()
         if self.goes_on and not what:           # getting this ready took a moment, and he may have gone on in it
@@ -3817,8 +3813,6 @@ class TerpPilot:
             self.typed = self.typed if row["role"] == "Edit" else None
         elif do == "click" and not (self.typed and row["role"] in ("Edit", "Text")):
             self.typed = self.typed if page else None
-        if do in ("click", "point") and r.get("ok"):
-            self.click_guard.record(window, step, row)
         if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))
