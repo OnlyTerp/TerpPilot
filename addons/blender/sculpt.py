@@ -3,7 +3,7 @@ import json
 import re
 import time
 
-from .review import plainer, review, solids
+from .review import connected, plainer, review, solids
 
 from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
@@ -165,6 +165,10 @@ CAN = ('Nothing added: your AI said it cannot build that one. I can make trees, 
        'and simple things from plain solids. Say it with one of those, or describe its shape.')
 
 
+class Declined(RuntimeError):
+    """The planner could not even approximate the request."""
+
+
 def understood(text, order, catalog, again=False, labels=None):
     """The design in an answer, mended where his words are plain. ValueError says what the brain has to change."""
     try:
@@ -174,7 +178,7 @@ def understood(text, order, catalog, again=False, labels=None):
         raise ValueError('Answer with one JSON object only.') from None
     if design.get('decline'):
         if again:
-            raise RuntimeError(CAN)
+            raise Declined(CAN)
         raise ValueError('He does want a new 3D thing. If the library has no model for it, build it from solids under new.')
     if isinstance(design.get('items'), list):  # solids he put among the models
         own = [i for i in design['items'] if isinstance(i, dict) and not i.get('model') and i.get('parts')]
@@ -216,7 +220,12 @@ def understood(text, order, catalog, again=False, labels=None):
             new.setdefault('count', 2)
         turned = re.search(r'"motion": ?(\[[^\]]*\])', ' '.join(map(str, new.get('parts') or [])))
         new['parts'] = solids(new, labels if labels is not None else {}, skipped)
+        base = new.get('base')
         tidy(new, NEW)
+        if base:
+            if not again or not catalog.get(base, {}).get('base') or len(new['parts']) > 6:
+                raise ValueError('Use only a listed base with one to six added parts.')
+            new['base'] = base
         if turned:
             new.setdefault('motion', json.loads(turned[1]))
         said = new.pop('motion', None)        # kind, axis, degrees and pivot. Without marked parts the whole of it moves
@@ -250,7 +259,7 @@ def understood(text, order, catalog, again=False, labels=None):
         if item.get('on') not in (None, 'all', *there):
             del item['on']
     subject(order, design, catalog, again)
-    check(order, design, catalog, again)
+    check(order, design, catalog, again, labels)
     if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement) (?:\w+ ){0,2}(?:square|plaza|cent(?:er|re)|market\w*|scene)\b|\ban? (?:[\w-]+ ){0,3}(?:village|hamlet|town|settlement)\b', order, re.I):
         design['homes'] = True
     paint(order, design, catalog)
@@ -268,7 +277,24 @@ def understood(text, order, catalog, again=False, labels=None):
     moving(order, design, catalog)
     sizes(order, design, catalog)
     spaced(design, catalog)
+    # A wrap belongs on the body, not laid out as a second prop. Only the unmodified default body can be reused.
+    if len(design.get('items', [])) == len(design.get('new', [])) == 1 and re.search(r'\b(?:wrapped|tied|fastened|wound) around (?:it|the|its)\b', order, re.I):
+        item, detail = design['items'][0], design['new'][0]
+        base = item['model']
+        if (catalog[base].get('base') and set(item) <= {'model', 'kind', 'count'} and item.get('kind') in (None, next(iter(catalog[base]['kinds'])))
+                and item.get('count', 1) == detail.get('count', 1) == 1 and not detail.get('base') and len(detail['parts']) <= 12):
+            detail['base'] = base
+            design.pop('items')
     return design
+
+
+def compact_prompt(catalog):
+    bases = [f"{name} {next(iter(info['kinds'].values()))}" for name, info in catalog.items() if info.get('base')]
+    if not bases:
+        return ''
+    return ('\nFor new props use only 1-6 connected named solids now. Prefer a matching library body plus the identifying details. '
+            'Put "base" inside new beside "name" and "parts", NOT in items. Omit base if none fits. '
+            'Bodies centered on the ground at (0,0,0), width depth height in metres: ' + ', '.join(bases))
 
 
 def build(addon, window, order, spec):
@@ -305,6 +331,20 @@ def build(addon, window, order, spec):
             plan = brain.ask(question)['text']
             labels, caveat = {}, ''
             design = understood(plan, order, catalog, bool(why), labels)
+            thin = None
+            if (not why and left and not design.get('items') and len(design.get('new', [])) == 1 and len(design['new'][0]['parts']) == 1
+                    and not design['new'][0].get('base') and re.search(r'\bwith\b', order, re.I) and (hint := compact_prompt(catalog))):
+                # An optional refinement cannot cost him the only usable shape.
+                left -= 1
+                try:
+                    refined = brain.ask(first + '\nThis single solid lacks the requested details:\n' + plan[:6000] + hint)['text']
+                    ids = {}
+                    better = understood(refined, order, catalog, True, ids)
+                    if not better.get('items') and len(better.get('new', [])) == 1 and (better['new'][0].get('base') or len(better['new'][0]['parts']) > 1):
+                        thin = design, labels
+                        design, labels = better, ids
+                except (ValueError, TypeError, AttributeError, KeyError, TimeoutError, ConnectionError, Declined):
+                    caveat = 'this is only the plain shape'
             lost = design.pop('missing', None) or []
             absent = []
             if not design.get('new'):         # only the picture shows what the named solids actually make
@@ -327,6 +367,17 @@ def build(addon, window, order, spec):
                     if not trial.get('problem'):
                         design, drafted = simple, trial
                         caveat = 'this is a plainer model, not the full design'
+                if 'touch nothing' in str(drafted.get('problem')):
+                    compact = connected(design)
+                    trial = send('draft', ticket=ticket, design=compact, engine=spec['engine'])
+                    if not trial.get('problem'):
+                        design, drafted = compact, trial
+                        caveat = 'this is a plainer model; I moved loose parts into contact'
+            if drafted.get('problem') and thin:
+                design, labels = thin
+                lost = design.pop('missing', None) or []
+                caveat = 'this is only the plain shape'
+                drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             if drafted.get('problem') and not left and design.get('items') and design.get('new'):
                 lost = [*(lost if isinstance(lost, list) else [lost]), *(str(n['name']) for n in design.pop('new'))]
                 drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])     # what the library has, without what does not hold
@@ -351,6 +402,7 @@ def build(addon, window, order, spec):
         except (ValueError, TypeError, AttributeError, KeyError) as exc:
             why = str(exc) if isinstance(exc, ValueError) else 'The answer had another form than asked for.'
             question = first + '\n\nYour last answer was:\n' + plan[:6000] + '\nThat does not work: ' + why + '\nAnswer with the whole corrected JSON object.'
+            question += compact_prompt(catalog)
             continue
         names = ' and '.join(str(n['name']) for n in design.get('new', []))
         restore = False
@@ -363,8 +415,9 @@ def build(addon, window, order, spec):
             def compare(trial):
                 return send('draft', ticket=ticket, design=trial, engine=spec['engine'], compare=True)
 
-            design, drafted, fault, restore = review(brain, order, design, labels, drafted, compare, deadline)
-            caveat = '; '.join(filter(None, [caveat, fault]))
+            design, drafted, fault, restore = review(brain, order, design, labels, drafted, compare, deadline, catalog)
+            bases = [n['base'] for n in design['new'] if n.get('base')]
+            caveat = '; '.join(filter(None, [caveat, 'built on the library ' + ', '.join(bases) if bases else '', fault]))
             wrong = proof(order, design, catalog, drafted['made'], drafted['wide'], drafted['near'], drafted.get('faces', 0))
         shown = send('picture', ticket=ticket, **({'best': True} if restore else {}))['say']
         done = send('install', ticket=ticket, export=spec['export'])
@@ -390,7 +443,10 @@ def build(addon, window, order, spec):
             if spec['export']:
                 words += ' ' + done['say']
             return addon.host.result('unsure', words + ' ' + shown), done.get('mark')
-        return ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', shown])), done.get('mark')
+        words = ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', shown]))
+        if wrong or missing or gone:
+            words = addon.host.result('unsure', 'Library ' + ', '.join(sorted(have)) + ': ' + words)
+        return words, done.get('mark')
     # what the brain was told to do about it is not for him
     told_him = ' '.join(s for s in re.split(r'(?<=[.!]) ', why) if not re.match(r'(?:Build|Do not|Put|Answer|If|Let|Set|Use|Otherwise|There is no model|A color|The answer)\b', s))
     detail = (told_him or 'your AI found no way to build that').rstrip('.')

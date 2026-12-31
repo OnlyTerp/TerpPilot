@@ -3008,8 +3008,8 @@ def loose(prop, standing=True):
     return [(g[0][0].name, [round((a + b) / 2, 3) for a, b in zip(g[0][4], g[0][5])]) for g in groups(prop, standing=standing)[:-1]]
 
 
-def snug(prop):
-    """Moves a part that hangs a little beside the rest up to it. Far ones stay, and are refused later."""
+def snug(prop, join=False):
+    """Close small gaps, or on a compact retry bring every detached piece into contact."""
     low, high = span(prop)
     for _ in range(12):
         found = groups(prop, standing=False)
@@ -3017,9 +3017,9 @@ def snug(prop):
             return
         group, rest = found[0], [s for g in found[1:] for s in g]
         best = min(((far, hit - p) for s in group for p in s[2] for other in rest for hit, _, _, far in (other[3].find_nearest(p),)), key=lambda q: q[0])
-        if best[0] > .2 * (high - low).length:
+        if not join and best[0] > .2 * (high - low).length:
             return
-        depth = .015 * (high - low).length
+        depth = 0 if join else .015 * (high - low).length
         for v in {v for s in group for f in s[1] for v in f.verts}:
             v.co += best[1] * (1 + depth / max(best[0], 1e-6))
 
@@ -3123,13 +3123,16 @@ SWITCHES = dict(tree=('snow', 'twisted'), rock=('moss',), arch=('moss',), rune=(
                 axe=('jewel',), hammer=('jewel', 'runes'), key=('jewel',), shield=('design',), potion=('label',), drone=('rotors',), cart=('load',), planter=('one_color',))
 
 
+BASES = ('book', 'crate', 'barrel', 'chair', 'cauldron', 'potion', 'bell', 'shield', 'lantern', 'spyglass', 'scroll', 'coin')
+
+
 def catalog():
     """What the brain gets to read: every model with its kinds, usual size, parts that take a color and settings."""
     out = {}
     for name, kinds_ in MODELS.items():
         first = next(iter(kinds_.values()))
         out[name] = dict(kinds={k: list(v['size']) for k, v in kinds_.items()}, colors=list(first['colors']), options=list(SWITCHES.get(name, ())),
-                         opens=name in OPENS, held=name in HELD)
+                         opens=name in OPENS, held=name in HELD, base=name in BASES)
     return out
 
 
@@ -3197,8 +3200,13 @@ def fit(prop, given):
 
 def assembled(new, palette):
     """Something no model covers, put together from plain solids. rows: shape, color, moving, middle x y, bottom z, size, turn."""
-    p = Prop(1, palette)
-    main = p.piece(new['name'][:40])
+    if 'base' in new:
+        p = build(dict(model=new['base']), palette)
+        main = p.pieces[0]
+        main.name = new['name'][:40]
+    else:
+        p = Prop(1, palette)
+        main = p.piece(new['name'][:40])
     pieces = {False: main}
     motion = new.get('motion')
     if any(row[2] for row in new['parts']) and not all(row[2] for row in new['parts']):
@@ -3230,13 +3238,13 @@ def assembled(new, palette):
         move = Matrix.Translation((x, y, z + h / 2)) @ Euler([math.radians(a) for a in turn or (0, 0, 0)]).to_matrix().to_4x4()
         for v in made:
             v.co = move @ v.co
-    snug(p)
+    snug(p, new.get('join', False))
     low, _ = span(p)
     for piece in p.pieces:                    # down to the ground, all together
         for v in piece.bm.verts:
             v.co.z -= low.z
-    if len(p.pieces) > 1:
-        p.pieces[1].pivot.z -= low.z
+    for piece in p.pieces[1:]:
+        piece.pivot.z -= low.z
     fit(p, new.get('size', {}))
     return p
 

@@ -605,6 +605,17 @@ said, _ = wish("Model an anvil", ANVIL, dict(verdict="FIX", fault="the feet are 
 assert "feet are missing" in said and [c["action"] for c in seen].count("draft") == 1, "never report a different part as mended"
 said, design = wish("Model an anvil", ANVIL, dict(verdict="REJECT", fault="the outline is confusing"))
 assert "plain" in said.lower() and said.status == "unsure" and len(design["new"][0]["parts"]) == 2 and seen[-1]["action"] == "install"
+said, design = wish("Model an anvil", ANVIL, dict(verdict="REJECT", fault="not recognizable", nearest="axe"))
+assert "not recognizable" in said and "library" in said and "axe" in said and "items" not in design, "offer, never install, a substitute"
+said, design = wish("Model an anvil", ANVIL, dict(verdict="FIX", fault="it does not read as an anvil", nearest="not_a_model"))
+assert "not recognizable" in said and "library" in said and "not_a_model" not in said and said.status == "unsure"
+said, _ = wish("Model an anvil", ANVIL, dict(verdict="FIX", fault="the trim does not read as a silver band"))
+assert "trim" in said and "not recognizable" not in said, "an issue with one detail does not condemn the whole object"
+said, _ = wish("Model an anvil", ANVIL, horn, dict(verdict="REJECT", fault="new shape not recognizable", nearest="axe"))
+assert seen[-2].get("best") and "points up" in said, "a rejected trial cannot discard the previous shape"
+state["problems"] = ["4 parts touch nothing", "2 parts touch nothing"]
+said, design = wish("Model an anvil", ANVIL, "OK")
+assert "plainer" in said and design["new"][0]["join"] and seen[-1]["action"] == "install"
 state["problems"] = ["the trim floats"]
 said, design = wish("Model an anvil", ANVIL, "OK")
 assert "plainer" in said and len(design["new"][0]["parts"]) == 2 and seen[-1]["action"] == "install"
@@ -638,6 +649,21 @@ assert shaft[6:9] == [.04, .02, .5] and collar[9:] == [90, 0, 0] and bristles[9:
 assert design["new"][0]["count"] == 2
 said, design = wish("Make a paint brush", dict(new=[dict(name="paint brush", parts=["shaft:box 855100 0 0 .1 .02 .02 .2", "bristles:box brown 0 0 .01 .04 .03 .08"])]), "OK")
 assert len(design["new"][0]["parts"]) == 1 and "bristles" in said and said.status == "unsure"
+state["catalog"] = dict(CATALOG, book=dict(kinds=dict(closed=[.24,.32,.08]), colors=["pages"], options=[], opens=True, held=False, base=True))
+diary = dict(new=[dict(name="diary", base="book", parts=["strap:box 199844 .06 0 .04 .03 .33 .09"])])
+said, design = wish("Make a diary with a green strap", dict(decline=True), diary, "OK")
+assert design["new"][0]["base"] == "book" and "book" in said and said.status == "unsure" and seen[-1]["action"] == "install"
+wrapped = dict(items=[dict(model="book", kind="closed")], new=[dict(name="green strap", parts=["strap:box 199844 .06 0 .04 .03 .33 .09"])])
+said, design = wish("Make a diary with a green strap wrapped around it", wrapped, "OK")
+assert design["new"][0]["base"] == "book" and not design.get("items") and "book" in said, "attach the strap instead of arranging it alongside"
+said, design = wish("Make a diary with a green strap", dict(new=[dict(name="diary", parts=["body:box 779988 0 0 .04 .24 .32 .08"])]), diary, "OK")
+assert design["new"][0]["base"] == "book" and "base" in asked[1], "improve a thin plan with a library base"
+said, design = wish("Make a diary with a green strap", dict(new=[dict(name="diary", parts=["body:box 779988 0 0 .04 .24 .32 .08"])]), dict(decline=True), "OK")
+assert design["new"][0]["name"] == "diary" and said.status == "unsure", "keep the first shape if the refinement fails"
+state["catalog"] = CATALOG
+shade = dict(new=[dict(name="pleated lamp shade", parts=["rim:ring 779988 0 0 .04 .24 .24 .02", "rib:beam 888888 .1 0 .09 .02 .02 .1 0 0 0"])])
+said, design = wish("Make a lamp shade with pleats", shade, "OK")
+assert len(design["new"][0]["parts"]) == 2 and not design.get("items")
 for request in ("I want a teapot with a curved spout", "Give me a rubber ball with a seam", "I need a glass bottle with a cork", "I want a toolbox lying flat with brass hinges"):
     assert addon.quick(request, window), request
 

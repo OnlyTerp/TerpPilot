@@ -567,9 +567,13 @@ def validate_design(design, engine):
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
     for thing in new:
-        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis', 'A new thing')
+        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis base join', 'A new thing')
         require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
         require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
+        require('base' not in thing or thing['base'] in props.BASES, 'Use a listed library base.')
+        require(type(thing.get('join', False)) is bool, 'join must be true or false.')
+        require(not thing.get('join') or len(thing['parts']) <= 6, 'Use at most six solids for a compact build.')
+        require('base' not in thing or len(thing['parts']) <= 12, 'Use at most twelve solids with a base.')
         for shape, code, moving, *coords in thing['parts']:
             require(shape in SOLIDS and CODE.fullmatch(code) and type(moving) is bool and len(coords) in (6, 9), 'Use a listed shape, six hex digits and 6 or 9 numbers.')
             require(all(type(x) in (int, float) and abs(x) <= 360 for x in coords) and all(.002 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
