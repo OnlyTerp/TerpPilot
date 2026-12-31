@@ -876,6 +876,7 @@ class ShadowParliament:
         seed: int = 0,
         cem_particles: int = 24,
         extra_theories: list[BaseTheory] | None = None,
+        enable_language_seat: bool = False,
     ) -> None:
         self.W = float(width)
         self.H = float(height)
@@ -907,6 +908,13 @@ class ShadowParliament:
         self.regime_shift = False
         self._prev_best_err = 99.0
         self._sit_count = 0
+        self._lang_seat: Any = None
+        if enable_language_seat:
+            try:
+                from lang_seat import AsyncLanguageSeat
+                self._lang_seat = AsyncLanguageSeat(self.W, self.H, dt=self.dt, margin_px=2.0)
+            except Exception:
+                self._lang_seat = None
 
     def _detect_uses_actor(self, th: BaseTheory) -> bool:
         """Auto-detect whether an arbitrary/evolved theory reacts to actor position `me` (<0.1 ms)."""
@@ -1257,6 +1265,23 @@ class ShadowParliament:
         self.best_err = new_best
         self.best_name = self.theories[b_i].name
         self.confident = (new_best < 18.0) and (not self.regime_shift)
+        if self._lang_seat is not None and len(X_rec) >= 135:
+            def _eval_shadow_2s(X_s: np.ndarray, P_s: np.ndarray, t0_s: int, cs_list: list[int]) -> float:
+                es = []
+                for c in cs_list:
+                    pc = P_s[c + 3 : c + 46 : 3][:15][:, None, :]
+                    fl, ww, _, _ = self.predict_coupled(X_s[max(0, c - 23) : c + 1], pc, (t0_s + c) * self.dt, horizon_steps=15, step_mult=3, top_k=1, allow_language_seat=False)
+                    pred_c = fl[int(np.argmax(ww))][-1, 0]
+                    dc = np.abs(pred_c - X_s[c + 45])
+                    dc = np.minimum(dc, np.abs(L - dc))
+                    es.append(float(np.minimum(np.hypot(dc[:, 0], dc[:, 1]), 150.0).mean()))
+                return float(np.mean(es)) if es else 999.0
+
+            bnds = (10.0, 10.0, self.W - 10.0, self.H - 10.0)
+            self._lang_seat.trigger_async(
+                X_all, me_all, int(t_total_ticks) if t_total_ticks is not None else len(X_all),
+                self.edge_mode, self.restitution, bnds, shadow_eval_fn=_eval_shadow_2s,
+            )
 
     def _rollout_theory_mirror(
         self,
@@ -1345,6 +1370,7 @@ class ShadowParliament:
         top_k: int = 2,
         wall_mask: np.ndarray | None = None,
         wall_scale: float = 1.0,
+        allow_language_seat: bool = True,
     ) -> tuple[list[np.ndarray], np.ndarray, list[str], list[bool]]:
         """Zero-copy Mirror rollout for planner inner loops.
 
@@ -1355,6 +1381,11 @@ class ShadowParliament:
         sp_raw = np.asarray(ship_path, dtype=np.float64)
         h_s = int(horizon_steps) if horizon_steps is not None else int(sp_raw.shape[0])
         sp_hb = self._normalize_ship_path(sp_raw, h_s)
+        if allow_language_seat and self._lang_seat is not None:
+            l_res = self._lang_seat.predict_mirror(X, sp_hb, t_now, h_s, step_mult=step_mult)
+            if l_res is not None:
+                f_l, nm_l, c_l = l_res
+                return [f_l], np.array([1.0], dtype=np.float64), [nm_l], [c_l]
         me_now = sp_hb[0, 0]
         x_now, v_now, picked = self._prepare_predict_state(X, top_k=top_k)
         dt_s = step_mult * self.dt

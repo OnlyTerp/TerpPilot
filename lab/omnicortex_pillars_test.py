@@ -34,6 +34,7 @@ def test_clean_room_all_src() -> None:
         "live_page.py", "live_reflex.py", "cortex.py", "cortex_workflow.py",
         "hyper_world.py", "jev_system1.py", "rehearsal.py", "lesson_evolution.py",
         "second_life.py", "shadow_mpc.py", "theory_evolution.py", "web_rehearsal.py",
+        "lang_seat.py", "law_scientist.py",
     ]
     hits: list[str] = []
     for fname in engine_files:
@@ -435,6 +436,50 @@ def test_mirror_plan_coupled_reactive_rollouts() -> None:
     print(f"[PASS] The Mirror (162 plans x 25 steps in {ms_162:.2f} ms, plan divergence={div_px:.1f}px, auto uses_actor=True)")
 
 
+def test_language_of_laws_seat_speed_and_mirror() -> None:
+    import time as _time
+    from lang_seat import find_symbolic_law
+
+    dt = 1.0 / 60.0
+    W, H = 400.0, 300.0
+    T, N = 260, 4
+    rng = np.random.default_rng(17)
+    x = rng.uniform([50, 50], [350, 250], (N, 2))
+    v = rng.uniform(-100, 100, (N, 2))
+    me = np.zeros((T, 2))
+    X = np.zeros((T, N, 2))
+    # Piecewise actor-threshold law: strong downward pull when far from ship (>=100px), else pull toward ship
+    for t in range(T):
+        me[t] = [200.0 + 110.0 * np.cos(t * dt * 1.4), 150.0 + 80.0 * np.sin(t * dt * 1.1)]
+        X[t] = x + rng.normal(0.0, 0.2, (N, 2))
+        d = me[t][None, :] - x
+        r = np.hypot(d[:, 0], d[:, 1])
+        u = d / (r[:, None] + 1e-6)
+        acc = np.where((r >= 100.0)[:, None], np.array([[0.0, 260.0]]), 280.0 * u)
+        v = v + acc * dt
+        sp = np.hypot(v[:, 0], v[:, 1])[:, None]
+        v = v * np.minimum(1.0, 300.0 / np.maximum(sp, 1e-6))
+        x = x + v * dt
+        for a, lim in ((0, W), (1, H)):
+            lo = x[:, a] < 10.0
+            hi = x[:, a] > lim - 10.0
+            x[lo, a] = 20.0 - x[lo, a]
+            v[lo, a] = np.abs(v[lo, a])
+            x[hi, a] = 2.0 * (lim - 10.0) - x[hi, a]
+            v[hi, a] = -np.abs(v[hi, a])
+
+    t0 = _time.perf_counter()
+    law = find_symbolic_law(X, me, 0, W=W, H=H, dt=dt, edge_mode=("bounce", "bounce"), restitution=np.ones(2))
+    ms = (_time.perf_counter() - t0) * 1000.0
+    assert law.err < 25.0, f"Language of Laws failed to fit piecewise law: err={law.err:.1f}px say={law.say!r}"
+    # Verify Mirror-coupled batch rollout over 45 ship plans
+    sp45 = np.broadcast_to(me[-1][None, None, :], (15, 45, 2)).copy()
+    sp45[:, 0, 0] = np.linspace(50.0, 350.0, 15)
+    f45 = law.go_batch(np.broadcast_to(x[None], (45, N, 2)), np.broadcast_to(v[None], (45, N, 2)), sp45, T * dt, 15, step_mult=3)
+    assert f45.shape == (15, 45, N, 2) and np.isfinite(f45).all()
+    print(f"[PASS] Language of Laws seat ({ms:.0f} ms find, err={law.err:.1f}px, uses_actor={law.uses_actor}, say={law.say!r})")
+
+
 if __name__ == "__main__":
     test_clean_room_all_src()
     test_second_life_and_reflex_api_wiring()
@@ -442,4 +487,5 @@ if __name__ == "__main__":
     test_self_measuring_evolved_theory_and_hotload()
     test_web_rehearsal_airgap_and_mend()
     test_mirror_plan_coupled_reactive_rollouts()
+    test_language_of_laws_seat_speed_and_mirror()
     print("\nALL OMNICORTEX PILLAR TESTS PASSED!")

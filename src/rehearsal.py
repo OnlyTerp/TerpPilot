@@ -77,10 +77,10 @@ YOUR CURRENT `prelude_code`:
 {prelude_code}
 ```
 
-REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions and escalate with `api.debug_frame(...)` early if reality diverges!):
+REHEARSAL RESULTS across {n_worlds} synthetic practice world(s) ({wins}/{total} won; remember the real live screen will differ in colors, sizes, speeds, and row/HUD geometry from practice, so NEVER hardcode practice colors/dimensions — infer layout/laws empirically from live frames & actions, prefer motion-diff tracking (`api.world.step` / `api.cv.diff_blobs` / `api.shadow`) over static HUD colors, and escalate with `api.debug_frame(...)` early if reality diverges!):
 {failure_report}
 
-Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; must define `calibrate(frame)` and `solve(api, cfg)`):
+Return ONE JSON object with the improved, AST-safe `prelude_code` (no dunders/getattr/setattr/globals/locals/vars; `calibrate(frame)` MUST return a valid `dict` — NEVER stub `return None` — and `solve(api, cfg)` must handle any missing optional cfg keys cleanly):
 {{"prelude_code": "..."}}"""
 
 
@@ -644,9 +644,16 @@ def rehearse_prelude(
         fails = [r for r in all_res if not r["won"]]
         fails.sort(key=lambda r: (0 if r["error"] else 1, r["actions"]))
         report_lines = [json.dumps(r)[:650] for r in fails[:5]]
+        if wins == 0 and all(r.get("error") == "calibrate_returned_none" for r in all_res):
+            report_lines.insert(
+                0,
+                "CRITICAL: `calibrate(frame)` returned None on every seed so `solve(api, cfg)` NEVER RAN! "
+                "NEVER stub `return None` — make `calibrate(frame)` dynamically infer colors/geometry from `frame` "
+                "or return `{'self_ground': True}` so `solve(api, cfg)` discovers entities and controls live in the first 0.4s!",
+            )
         mend_prompt = MEND_PROMPT.format(
             task_text=task_text,
-            prelude_code=cur_code[:12000],
+            prelude_code=cur_code[:28000],
             n_worlds=len(env_classes),
             wins=wins,
             total=total_ep,

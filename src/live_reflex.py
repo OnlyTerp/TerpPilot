@@ -1984,7 +1984,7 @@ Sandbox constraints: no filesystem/os/sys/network/dunder access; never call `glo
 1. **Read the full task carefully** and satisfy every stated requirement and constraint before calling `finish`.
 2. **Minimize LLM round-trips during live execution:** batch immediate UI actions, use verified form/dropdown helpers (`fill_form`, `choose`, `fill_verify`, `edit_inline_cell`), and run continuous polling or visual control loops inside `deploy_reflex` or `deploy_cortex`.
 3. **Never rewrite preloaded prelude functions:** if pre-flight already loaded helper functions in scope, call them concisely with observed parameters.
-4. **Verify state and assumptions empirically:** re-check DOM after critical actions, dismiss blocking dialogs before interacting with controls behind them, and on visual/canvas tasks use `probe_action`, `dream_surprise`, or `debug_frame` early if observed outcomes diverge from expectations rather than running blindly.
+4. **Verify state and assumptions empirically:** re-check DOM after critical actions, dismiss blocking dialogs before interacting with controls behind them, and on visual/canvas tasks use `probe_action`, `dream_surprise`, or `debug_frame` early if observed outcomes diverge from expectations rather than running blindly. On continuously updating interfaces, re-verify all required conditions right before clicking a final/terminal commit action (ideally inside the same reflex loop with zero LLM think-gap between verification and commit) and keep conservative margins below hard physical/rate limits.
 5. **Inspect all live updates:** when monitoring a dynamic DOM feed, inspect `diff["new_lines"]`, `diff["new_alerts"]`, and `diff["new_elements"]` together, using `api.jev.classify_event` or `api.jev.noul` to filter non-matching updates cleanly in-loop without unnecessary escalations.
 """
 
@@ -2259,6 +2259,7 @@ class LiveAgent:
         self.world: _hyper_world.HyperWorld = _hyper_world.HyperWorld()
         self.jev: _jev_s1.JevSystemOne = _jev_s1.JevSystemOne(shared_stats=client)
         self._second_life = _second_life.SecondLifeExecutor(browser)
+        self._last_rehearsal: dict[str, Any] | None = None
 
     def _stop_cortex(self) -> dict[str, Any] | None:
         cx = self._cortex
@@ -2672,19 +2673,31 @@ class LiveAgent:
                 bg_world_thread = threading.Thread(target=_bg_build_worlds, name="tp-rehearse-world", daemon=True)
                 bg_world_thread.start()
 
+            rehearsal_wins = -1
+            rehearsal_total = 0
             try:
                 pf_to = min(110.0, max(18.0, self.rehearse_budget_s * 0.45 if self.rehearse_budget_s >= 120.0 else self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
+                cal_hint = (
+                    "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict` "
+                    "(NEVER stub `return None` — dynamically infer layout/geometry/colors from Frame 0 in <5 ms, or return `{'self_ground': True}` "
+                    "so `solve(api, cfg)` discovers entities/controls empirically in the first 0.4s via motion-diff & action probes) "
+                    "alongside `def solve(api, cfg):` built on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, "
+                    "`api.world.probe_action`, `api.world.servo_to`, `api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+                    if self.rehearse
+                    else (
+                        "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
+                        "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
+                        "built on general primitives (`api.world.step`, `api.shadow`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
+                        "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
+                    )
+                )
                 pf_raw = self._claude_main.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
                     '"prelude_code": "optional pure-Python helper functions using only np/math/re/time/collections/heapq/VisionKit/api (no dunders/getattr/setattr/globals/locals/vars)"}.\n'
                     "Guidelines:\n"
-                    "- If the task describes a continuous visual/canvas control problem, define `def calibrate(frame): -> dict | None` "
-                    "(infers layout/geometry/colors from Frame 0 in <5 ms, returning None if uncertain) alongside `def solve(api, cfg):` "
-                    "built on general primitives (`api.world.step`, `api.dream`, `api.dream_surprise`, `api.world.probe_action`, `api.world.servo_to`, "
-                    "`api.world.detect_grid`, `api.world.distance_transform`, `api.cv.*`, `api.jev.*`, `api.debug_frame`).\n"
-                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`) and call `api.debug_frame(...)` + `api.escalate(...)` "
-                    "if reality diverges from expectations.\n"
+                    + cal_hint +
+                    "- Verify early action effects empirically (`probe_action` / `dream_surprise`), keep your code concise (<10 KB) using built-in `api.cv`/`api.world`/`api.shadow` helpers instead of reimplementing CV from scratch, and call `api.debug_frame(...)` + `api.escalate(...)` if reality diverges.\n"
                     "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
                     timeout=pf_to,
@@ -2714,6 +2727,14 @@ class LiveAgent:
                                 pre_built_errors=bg_world_box["errs"],
                                 max_wall_s=rem_reh,
                             )
+                            rehearsal_wins = int(r_res.best_wins)
+                            rehearsal_total = int(r_res.total_episodes)
+                            self._last_rehearsal = {
+                                "wins": rehearsal_wins,
+                                "total": rehearsal_total,
+                                "rounds": int(r_res.rounds_run),
+                                "predicted_win": bool(rehearsal_total > 0 and rehearsal_wins >= 7),
+                            }
                             if r_res.best_code and r_res.best_code != prelude_code:
                                 prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
                             self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
@@ -2768,9 +2789,10 @@ class LiveAgent:
         # self-calibrating `calibrate(frame) -> cfg` + `solve(api, cfg)` pair, launch IMMEDIATELY at
         # t≈0.15s with ZERO blocking LLM call between Start and the first real action!
         tier0_mode = ""
-        if "auto_run" in prelude_fns:
+        rehearsal_failed_zero = bool(self.rehearse and rehearsal_total > 0 and rehearsal_wins == 0)
+        if "auto_run" in prelude_fns and not rehearsal_failed_zero:
             tier0_mode = "auto_run"
-        elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None:
+        elif calibrate_smoke_ok and "calibrate" in prelude_fns and "solve" in prelude_fns and first_canvas_frame is not None and not rehearsal_failed_zero:
             tier0_mode = "calibrate_solve"
 
         if tier0_mode and not self.stop_event.is_set():
@@ -2933,11 +2955,14 @@ class LiveAgent:
                 and last_seen_dom["canvas"].get("tag") == "canvas"
                 and last_seen_dom["canvas"].get("area_ratio", 0) >= 0.15
             )
+            # On live visual canvas games, also use fast spine on rapid repair turns (turn >= 2)
+            # so blocking 25-32s primary turns never starve a 40-60s live game clock!
             use_fast_spine = bool(
-                turn == 1
-                and (not tier0_note)
-                and self._claude_spine is not None
-                and (bool(prelude_fns) or is_visual_canvas)
+                self._claude_spine is not None
+                and (
+                    (turn == 1 and (not tier0_note) and (bool(prelude_fns) or is_visual_canvas))
+                    or (turn >= 2 and is_visual_canvas and (rem < 55.0 or (time.monotonic() - t0) > 15.0))
+                )
             )
             ask_session = self._claude_spine if use_fast_spine else self._claude_main
             prompt_payload = next_text
@@ -2965,12 +2990,25 @@ class LiveAgent:
                 turn1_spine_handoff = ""
             try:
                 assert ask_session is not None
-                raw = ask_session.ask(
-                    prompt_payload,
-                    image_b64=next_img,
-                    timeout=min(32.0 if use_fast_spine else 52.0, max(14.0, rem)),
-                    on_delta=_on_delta if can_stream_act else None,
-                )
+                ask_to = min(24.0 if use_fast_spine else (32.0 if is_visual_canvas else 52.0), max(12.0, rem))
+                try:
+                    raw = ask_session.ask(
+                        prompt_payload,
+                        image_b64=next_img,
+                        timeout=ask_to,
+                        on_delta=_on_delta if can_stream_act else None,
+                    )
+                except TimeoutError:
+                    if (not use_fast_spine) and self._claude_spine is not None and (deadline - time.monotonic()) > 12.0:
+                        self._trace("strategist_fast_fallback", {"turn": turn, "after_s": round(ask_to, 1)})
+                        raw = self._claude_spine.ask(
+                            prompt_payload,
+                            image_b64=next_img,
+                            timeout=min(22.0, max(10.0, deadline - time.monotonic())),
+                            on_delta=_on_delta if can_stream_act else None,
+                        )
+                    else:
+                        raise
                 if use_fast_spine:
                     turn1_spine_handoff = (
                         f"[DUAL-BRAIN HANDOFF: Turn 1 was launched instantaneously by Motor Cortex ({self.fast_model}) "
@@ -3284,6 +3322,7 @@ class LiveAgent:
                 "input_tokens": self.client.total_input_tokens,
                 "output_tokens": self.client.total_output_tokens,
                 "cost_usd": round(self.client.total_cost_usd, 5),
+                "rehearsal": self._last_rehearsal,
             }
             self._trace("episode_end", result)
             return result
