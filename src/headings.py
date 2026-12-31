@@ -820,7 +820,7 @@ class Outline:
             return current
 
         try:
-            L.act(dict(do="click", id=id), window, **({"before_press": recheck} if pick or "target" in x else {}), read_out=True)
+            L.act(dict(do="click", id=id), window, **({"before_press": recheck} if pick or "target" in x else {}))
         except PermissionError as e:
             raise No(str(e))
         except His as e:                        # the long way tells him what to do, and waits for him

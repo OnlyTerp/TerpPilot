@@ -661,12 +661,6 @@ def an_ordinal_is_not_a_title_on_a_card():
         else: return False
         pilot.numbered_card(f"{label} number five", {"says": label}, label, ["Concert tickets"], mark)
         if mark.get("line") != "Concert tickets": return False
-        for order in ("Write Tomasz a reply in drafts, I'll look first. Delete the newsletter", "Do that first, then send it", "Send it to Ada first"):          # nothing is counted there
-            if pilot.numbered_card(order, {"says": label}, label, [], {}) is not None: return False
-        for order in ("Read it. Then delete the second message", "delete third", "Send the last one, please", "buy second item"):
-            try: pilot.numbered_card(order, {"says": label}, label, [], {})
-            except small.Which: pass
-            else: return False
     return True
 
 

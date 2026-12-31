@@ -1754,8 +1754,7 @@ def numbered_card(order, card, label, chosen, mark, target=None):
     if effects.effect(label) not in protected and not any(((card or {}).get("does") or "").startswith(effects.DOES[k]) for k in protected):
         return
     import menuing
-    counts = rf"\b(?:(?:the|that|this|my|your|his|her|its) {menuing.NTH}|{menuing.NTH} {menuing.THING}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b|^\S+ {menuing.NTH}$"
-    if not any(re.search(counts, reflex.plain(part)) for part in re.split(r"[.!?;,\n]+", order)):        # "I'll look first" in a long request counts nothing
+    if not re.search(rf"\b(?:{menuing.NTH}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b", reflex.plain(order)):
         return
     name = target or mark.get("line") or (chosen[0] if len(chosen) == 1 and not mark.get("among") else "")
     if not name or not words.plain(name) or words.plain(name) == words.plain(label) or not card or card.get("broken"):
@@ -3357,9 +3356,8 @@ class TerpPilot:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None, read_out=False):
-        """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now.
-        read_out: he picked this control by the number it was read out to him with, so its own name is what he goes by."""
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None):
+        """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
         if getattr(self, "handwritten", None):
@@ -3748,8 +3746,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                if not (read_out and not mark and len(twins(window, row)) == 1):
-                    numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title)
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title)
             self.emit("hold", what=what, selected=chosen)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
