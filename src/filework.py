@@ -439,7 +439,7 @@ A long file comes in parts: each says how much is missing and gives the step for
 
     def shows(self, steps, text):
         """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
-        want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "count", "sum", "total", "open", "show", "folder"))), {})
+        want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait", "papers", "more") and not (s.get("do") == "sys" and s.get("act") == "find") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "count", "sum", "total", "open", "show", "folder"))), {})
         ran = last.get("do") == "file" and last.get("act") in ("run", "command")
         if want and (ran or not last):          # what was read or counted since: for a question that is the answer, and after a command it is the file that came of it, not one from before
             looked = sum(s.get("do") == "file" and s.get("act") in ("read", "open", "show", "count", "sum", "total", "find", "search") for s in steps)

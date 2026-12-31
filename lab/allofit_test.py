@@ -230,6 +230,12 @@ class Ends(ledger_test.Lab):
         done = [dict(do="done", expect=[dict(shows="299")], say="There are 299 errors.")]
         r, asked = self.job("How many errors are in app.log", self.COUNT, done)
         self.assertEqual((r["status"], r["say"], len(asked)), ("done", "There are 299 errors.", 2))
+        part = filework.Filework.__new__(filework.Filework)
+        part.had, part.began, part.printed = [(Path("app.log"), "By user, 2 different: ann: 182, bob: 7.")], 0, ("", "")
+        find, count = dict(do="sys", act="find", words="app"), dict(do="file", act="count", path="app.log")
+        self.assertTrue(part.shows([find, count, dict(do="look")], "ann"))       # it had to look for the file first
+        self.assertFalse(part.shows([find, count, dict(do="look")], "an"))
+        self.assertFalse(part.shows([count, dict(do="click", id=1)], "ann"))
         r, asked = self.job("How many errors are in app.log", self.COUNT, [dict(done[0], expect=[dict(shows="301")])])
         self.assertNotEqual(r["status"], "done")
 
