@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32": import native; native.k.GetUserDefaultUILanguage = lambda: 0x409          # for lab/elsewhere.py: the language of Windows
 import office, pc, points, undo
-good, WHAT = [], set(sys.argv[1:]) or {"plain"}
+SEEDS = [int(a) for a in sys.argv[1:] if a.isdigit()]          # only these lists on a page
+good, WHAT = [], {a for a in sys.argv[1:] if not a.isdigit()} or {"plain"}
 WORDS = "milk eggs bread butter rice tea salt soup jam honey flour Öl Äpfel 苹果 oat-milk".split()
 
 
@@ -204,7 +205,7 @@ def web():
         page.Page.chars = chars; row = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
         for name, box, count in (("Editor", "document.querySelector('div')", 250), ("Note", "document.querySelector('textarea')", 250)):
             show = lambda: tab.js(f"{box}.value??{box}.innerText").rstrip("\n"); worst, seen, began = [], {"old": 0, "new": 0}, time.perf_counter()
-            for seed in range(count):
+            for seed in SEEDS or range(count):
                 x = made(seed); old, new = "\n".join(x.old).strip("\n"), "\n".join(x.want).strip("\n")
                 if name == "Editor" and "\n\n" in old: old, new = old.replace("\n\n", "\n"), new.replace("\n\n", "\n")
                 tab.js(f"{box}.value!==undefined?{box}.value={json.dumps(old)}:{box}.innerText={json.dumps(old)}"); end = time.time() + 3

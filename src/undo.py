@@ -1165,10 +1165,24 @@ class Whole:
             self.window.put(row, self.old)
 
     def typed(self):
-        if not hasattr(self.window, "tap"):
+        """First the box is emptied, and that is looked at: right after a break a page can mark nothing, and then his text would only stand in front of ours."""
+        window = self.window
+        if not hasattr(window, "tap"):
             return
-        row = find(self.window, self.row, self.id, self.url)[1]
-        self.window.set(row, self.old)          # it knows how all of a list is marked: with swap() a rest of it could stay behind
+        row = find(window, self.row, self.id, self.url)[1]
+        mine = window.aim(row, window.point(row)) if window.fox else window.aim(row)
+        here = lambda: mine and (window.cursor_in(row, mine) if window.fox else window.holds_cursor(row))
+        for _ in range(4):
+            if not here():
+                return
+            window.chord("ctrl+a")
+            time.sleep(.08)
+            window.key("backspace")
+            if until(lambda: not full(window, row).strip(), .6):
+                break
+        else:
+            return
+        window.set(row, self.old)
 
 
 def lines_of(text):
