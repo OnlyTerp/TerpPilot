@@ -758,6 +758,14 @@ code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src /
 for k in bar:
     for part in re.split(r"\{\}|, or (?=press|click)|(?= is missing)|, (?=for the voice)|(?<=model) (?=for hard)|\bOr (?=press|click)", k): ok(f"[xx.bar] {k!r}: nothing says {part!r} any more", part.strip(" .,\u201c\u201d") in code_)
 
+# Another thread can switch back to English between checking code and reading known(code).
+tongue.use("de"); real_plain = tongue.plain
+def flip_to_en(text):
+    tongue.use("en"); return real_plain(text)
+tongue.plain = flip_to_en
+try: ok("verdict survives a language switch mid-check", tongue.verdict("Ja.") is True)
+finally: tongue.plain = real_plain; tongue.use("en")
+
 # English is as it was
 for x in (["es"], {"a": 1}, None, 5): tongue.use(x); ok(f"{x!r} in the settings", tongue.code == "en")
 tongue.use("nonsense"); ok("unknown is English", tongue.code == tongue.pick == "en")
