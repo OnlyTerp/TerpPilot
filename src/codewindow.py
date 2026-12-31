@@ -1,6 +1,7 @@
 """Edit the focused VS Code buffer. Monaco's UIA value is only an IME buffer.
 Read the actual selection before typing, and the entire result afterwards.
 """
+import collections
 import hashlib
 import os
 import re
@@ -156,16 +157,27 @@ SAVED = ' The saved copy on disk is different, so look at it before you save.'
 AFTER = ' You used the window just then, so look whether what you typed is there.'
 WITHOUT = ' What you typed meanwhile is gone, so type that again.'
 STAYED = 'You typed while I was writing, so I left my change out. Nothing of your file is gone, and what you typed is in it: look whether it stands where you want it.'
+PARTLY = 'You typed while I was reading your file, so I stopped. Nothing else in it is changed, but look whether what you typed is there.'
 BOXED = ' What you typed just then went into the Go to Line box of VS Code, so type that again.'
 
 
 def grown(text, was):
-    """Is all of that text still there, in one or two pieces, and only something of his with it?"""
+    """What stands there besides that text, if all of that is still there and what came to it is in one or two places. Else nothing."""
     if len(text) <= len(was):
-        return False
+        return ''
     first = len(os.path.commonprefix((text, was)))
     last = len(os.path.commonprefix((text[first:][::-1], was[first:][::-1])))
-    return was[first:len(was) - last] in text[first:len(text) - last]
+    before, there, after = text[first:len(text) - last].partition(was[first:len(was) - last]) if first + last < len(was) else ('', True, text[first:len(text) - last])
+    return before + after if there else ''
+
+
+def astray(text, known, target, piece):
+    """Did his click send ours to another place than the marked one? Then all from before stands there and ours as well, or still nearly all of what was to go."""
+    letters = lambda x: collections.Counter(''.join(x.split()))
+    old, new = map(letters, piece)
+    more = letters(grown(text, target))         # with only a word of it marked by him, that word is missing
+    return (bool(all_ := grown(text, known)) and not new - letters(all_) if new else (old - more).total() <= max(1, old.total() // 5)) or (
+        (old - more).total() <= min(5, old.total() // 2) and (more - old).total() <= 6)
 
 
 class Broken(Exception):
@@ -387,6 +399,8 @@ class Editor:
                 return result
             if how == 'grown':
                 raise small.Which(STAYED + (WITHOUT if undone else BOXED if self.boxed else '') + self.on_disk()) from e
+            if how == 'partly':
+                raise small.Which(PARTLY) from e
             if how == 'kept':
                 self.me.person_working(self.window)
                 raise small.Which('You used the window while I was reading, so I stopped. Nothing was changed.') from e
@@ -427,10 +441,10 @@ class Editor:
         """(what stands there now, how many steps were taken back). 'old': the text from before. 'new': the one that was ordered. 'kept': all of his, with what he typed. Nothing: neither can be proven.
         back: the ordered one is not wanted any more."""
         end, undone, first, last, misses = time.monotonic() + (10 if back else 60), 0, None, None, 0
-        self.unproven, self.mended, self.boxed = UNKNOWN, None, False
+        self.unproven, self.mended, self.boxed, taken = UNKNOWN, None, False, False
         self.cleared |= {'escape'}
         if not self.sure and '\n' in self.got.strip('\n') and len(self.got.strip()) > 3 * (self.inputs() - self.seen):
-            self.known, self.sure = self.got, True          # it was copied whole before his letter came
+            self.known, self.sure, taken = self.got, True, True         # it was copied whole while he typed, and his first letters can be in it already
         with letgo.through():
             while undone <= UNDOS and misses < 25 and time.monotonic() < end:
                 try:
@@ -449,13 +463,17 @@ class Editor:
                     theirs = self.base is not None and text != self.base and text == openfile.on_disk(self.path) and self.foreign()
                     self.mended = self.inputs()
                     if text == self.known or whole or theirs:
+                        taken = taken or bool(whole) and text != self.known         # his first letters stood there already when it was marked
                         self.loose, self.known, self.pasted = False, text, False
-                        return 'old', undone
+                        return ('partly' if undone else 'kept') if taken else 'old', undone
                     if text == self.target and (self.either or not back):
                         self.loose = False
                         return 'new', undone
                     if self.sure and self.inputs() != self.start:       # he typed, and nothing that stood there had to go for it
-                        both = [x for x in (self.known, self.target if self.pasted or self.either else None) if x is not None and grown(text, x)]
+                        ordered = self.piece[1].strip()         # his letter can stand within it, and then it is not what was ordered
+                        whole = self.either or self.pasted and text.count(ordered) >= self.target.count(ordered) and not astray(text, self.known, self.target, self.piece)
+                        # After a paste the text from before cannot stand there whole, unless ours went to another place by his click. That is no letter of his, so it goes out.
+                        both = [x for x in (None if self.pasted else self.known, self.target if whole else None) if x is not None and grown(text, x)]
                         if both:
                             ours = max(both, key=len) is self.target        # the longer one: the change itself can look like something more in the other
                             self.loose = False
@@ -893,7 +911,7 @@ class Editor:
             self.key('ctrl+z', self.opening)
             if self.written() != was:
                 raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
-        self.known, self.sure, self.loose = now, False, False
+        self.known, self.sure, self.loose, self.pasted = now, False, False, False
         self.stored = self.base = self.start = self.mended = None           # that was another request, and he may have saved since
         try:
             with borrow.Clip(self.window) as self.clip:

@@ -92,6 +92,15 @@ class Answers(unittest.TestCase):
         for said, line in ((said, None), ("Rename the variable amount in this function to summe", 7), ("In the function total rename amount to summe", 1)):
             self.assertEqual(applied(codepatch.renamed(part, said, TEXT, line)), whole, said)
         self.assertEqual(codepatch.renamed(part, "Rename amount to summe in subtotal", TEXT), codepatch.BOUNDS)         # it is in another function
+        odd = "class Shop {\n  sum(rows) {\n    const n = rows.length;\n    if (rows.length) {\n      return rows;\n    }\n    return n;\n  }\n}\n\nconst list = (rows) => {\n  return rows;\n};\n"
+        for name, line in (("sum", None), ("list", None), ("this function", 5), ("this function", 12)):
+            a, b = (0, odd.index("const list")) if name == "sum" or line == 5 else (odd.index("const list"), len(odd))
+            first = odd.index("rows", a)
+            part = odd[first - 5:first + 5], odd[first - 5:first + 5].replace("rows", "items"), "Renamed it."
+            got = codepatch.renamed(part, f"Rename rows to items in {name}", odd, line)
+            self.assertEqual(applied(got, odd), odd[:a] + odd[a:b].replace("rows", "items") + odd[b:], (name, line))
+        shell = "total() {\n  local n=1\n}\n:: n\n"
+        self.assertEqual(codepatch.renamed(("local n=1", "local k=1", "x"), "Rename n to k in this function", shell, 4), codepatch.BOUNDS)
         text = "def a(rows):\n    return rows\n"
         got = codepatch.proposal(text, json.dumps(dict(old=text, new=text.replace("rows", "entries"), say="Renamed it.")))
         self.assertEqual(applied(codepatch.renamed(got, "Rename rows to entries in a", text), text), text.replace("rows", "entries"))

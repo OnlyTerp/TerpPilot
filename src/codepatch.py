@@ -114,11 +114,13 @@ def plan(host, request, file, text, guard, *, part=None, near='', **cursor):
     finally:
         host.forget(owner, finished=True)
     guard()
-    return renamed(proposal(text, answer['final'], request, cursor.get('line')), request, text, cursor.get('line'))
+    bounded = isinstance((answered(answer['final']) or {}).get('within'), list)
+    return renamed(proposal(text, answer['final'], request, cursor.get('line')), request, text, cursor.get('line'), bounded)
 
 
-def renamed(edit, request, text, line=None):
-    """He gave both names, so the edit is held to them: nothing else is renamed, and none of its places in that function is forgotten."""
+def renamed(edit, request, text, line=None, bounded=False):
+    """He gave both names, so the edit is held to them: nothing else is renamed, and none of its places in that function is forgotten.
+    bounded: the edit went through function() already."""
     hit = re.match(r'(?i)\W*(?:please )?(?:in (?:this|the) (?:function|method|file) )?(?:(?:in the )?(?:function |method )?\w+ )?rename (?:the )?(?:variable |parameter |argument |name )?`?(\w+)`?(?: in (?:this|the) (?:function|method|file))? to `?(\w+)`?(?=\W|$)', request)
     if not isinstance(edit, tuple) or not hit or not (name := re.compile(rf'(?<!\w){hit[1]}(?!\w)')).search(text):
         return edit
@@ -129,7 +131,10 @@ def renamed(edit, request, text, line=None):
     want = name.sub(hit[2], old)
     if want == old or name.sub(hit[2], new) != want:
         return BOUNDS
-    if (inside := one_function(text, request)) and (head := head_of(text, inside, line)) and (place := function(text, head)):
+    if inside := one_function(text, request):
+        place = (head := head_of(text, inside, line)) and function(text, head)
+        if not place:
+            return (old, want, say) if bounded else BOUNDS
         at -= len(left)
         if not place[0] <= at <= at + len(old.rstrip('\n')) <= place[1]:
             return BOUNDS
@@ -137,14 +142,16 @@ def renamed(edit, request, text, line=None):
     return old, want, say
 
 
-HEAD = re.compile(r'\s*+(?:(?:export|default|async|public|private|protected|internal|static|override|virtual|final|inline|pub|local|const|unsafe)\s+)*(?:def|function|func|fn)\b|\s*+(?=\w)(?!(?:if|for|foreach|while|switch|catch|return|else|elif|using|lock|with|do|new|await)\b)[\w<>\[\],.&*: ]+\s[*&]?\w+\s*\([^;]*\)\s*\{?\s*$')
+HEAD = re.compile(r'\s*+(?:(?:export|default|async|public|private|protected|internal|static|override|virtual|final|inline|pub|local|const|unsafe)\s+)*(?:def|function|func|fn)\b|\s*+(?=\w)(?!(?:if|for|foreach|while|switch|catch|return|else|elif|using|lock|with|do|new|await)\b)[\w<>\[\],.&*: ]+\s[*&]?\w+\s*\([^;]*\)\s*\{?\s*$'
+                  r'|\s*+(?!(?:if|for|foreach|while|switch|catch|using|lock|with)\b)(?:(?:async|static|get|set)\s+)*\w+\s*\([^;]*\)\s*\{\s*$|\s*+(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\([^;]*\)|\w+)\s*=>')
+CALLED = r'(?<!\w){}\s*(?:(?:<[^>\n]*>)?\s*\(|=\s*(?:async\s*)?(?:\([^;\n]*\)|\w+)\s*=>)'
 
 
 def head_of(text, name, line):
     """The line in which this function begins, if there is just one of that name. name: True for the one that the cursor is in."""
     rows, deep = text.split('\n'), lambda x: len(x) - len(x.lstrip())
     if name is not True:
-        found = [x for x in rows if re.search(rf'(?<!\w){name}\s*(?:<[^>]*>)?\s*\(', x) and HEAD.match(x)]
+        found = [x for x in rows if re.search(CALLED.replace('{}', name, 1), x) and HEAD.match(x)]
         return found[0] if len(found) == 1 else None
     if type(line) is not int or not 0 < line <= len(rows):
         return None
@@ -309,7 +316,7 @@ def one_function(text, request):
     if re.search(r'(?i)\b(?:in|inside|within|of) (?:this|that|the) (?:function|method)\b(?! \w+ (?:to|with|by|call|rename)\b)(?! \w+\W*$)', request):
         return True
     named = re.search(r'(?i)\b(?:in|inside|within) (?:the )?(?:function |method )?`?([A-Za-z_]\w*)`?(?: (?:function|method))?\W*(?:$|\b(?:to|with|by|call|rename)\b)', request)
-    return named[1] if named and re.search(rf'(?<!\w){named[1]}\s*(?:<[^>\n]*>)?\s*\(', text) else None
+    return named[1] if named and re.search(CALLED.replace('{}', named[1], 1), text) else None
 
 
 def everywhere(text, old, new, first=0, last=None):
