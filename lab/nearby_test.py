@@ -470,7 +470,7 @@ class Quiet:
 
 
 def page():
-    real, speech.Engine = speech.Engine, Windows; Windows.names = ["Zira", "Mark"]; choices.SERVERS.clear(); usual, choices.SPEECH[:] = choices.SPEECH[:], []; accounts.state = lambda who: "missing"; choices.heard_by = lambda use: True; card, choices.card = choices.card, lambda: [20.5, 24]
+    real, speech.Engine = speech.Engine, Windows; Windows.names = ["Zira", "Mark"]; choices.SERVERS.clear(); usual, choices.SPEECH[:] = choices.SPEECH[:], []; accounts.state = lambda who, **_: "missing"; choices.heard_by = lambda use: True; card, choices.card = choices.card, lambda: [20.5, 24]
     models = dict(data=[dict(id="whisper-1"), dict(id="parakeet"), dict(id="kokoro")]); A = serve(lists={"/v1/models": models, "/v1/audio/voices": dict(voices=["anna", "bert"])}); B = serve(text="hello from B"); a, b = "at " + A.at, "at " + B.at
     now = lambda: parts.read(); put = lambda text: (FILE.write_text(text, "utf-8"), setattr(parts, "NOW", None)); w = Quiet(); p = choices.Choices(w); ask = lambda **d: (p.asked(d), w.last)[1]; use = lambda what, id=a, **d: ask(do="use", what=what, id=id, **d); row = lambda m, what="ears", id=a: next((x for x in m["speech"][what] if x["id"] == id), {}); text = lambda: FILE.read_text("utf-8")
     try:
@@ -520,7 +520,7 @@ def page():
 def window():
     """The real page in front of the real choices. Pictures of it go to the folder in TERPPILOT_PICTURES, if there is one."""
     from playwright.sync_api import sync_playwright
-    real, speech.Engine = speech.Engine, Windows; Windows.names = ["Microsoft Zira - English", "Microsoft Mark - English"]; choices.SERVERS.clear(); usual, choices.SPEECH[:] = choices.SPEECH[:], []; accounts.state = lambda who: "in"; choices.heard_by = lambda use: use != "tiny"; choices.card, card = lambda: [20.5, 24], choices.card
+    real, speech.Engine = speech.Engine, Windows; Windows.names = ["Microsoft Zira - English", "Microsoft Mark - English"]; choices.SERVERS.clear(); usual, choices.SPEECH[:] = choices.SPEECH[:], []; accounts.state = lambda who, **_: "in"; choices.heard_by = lambda use: use != "tiny"; choices.card, card = lambda: [20.5, 24], choices.card
     nasty = '<img src=x onerror="document.title=1">whisper'; long = "Systran/faster-whisper-" + "very-long-" * 17
     A = serve(lists={"/v1/models": dict(data=[dict(id=n) for n in ("whisper-1", "parakeet", nasty, long, "kokoro", "tts-1")]), "/v1/audio/voices": dict(voices=["anna", "bert"])}); B = serve(text="hello from B"); a, b = "at " + A.at, "at " + B.at
     FILE.write_text('[brain]\nuse = "claude"\n[voice]\nuse = "local"\nname = "Mark"\n', "utf-8"); parts.NOW = None; w = Quiet(); p = choices.Choices(w); sent, came = [], [0]; pictures = os.environ.get("TERPPILOT_PICTURES")
@@ -585,13 +585,45 @@ def window():
         # a server with two models: what one of them did says nothing about the other
         A.plan["lists"] = {"/v1/models": dict(data=[dict(id="small"), dict(id="large")])}; k("address brain").fill(A.at); after(lambda: k("address brain").press("Enter")); r = next("brain " + x["id"] for x in w.last["brains"] if x.get("models") == ["small", "large"]); m, take = k("model " + r), k("take " + r)
         after(lambda: k("try " + r).click()); check("Try on one model of a server: it works", "Works." in row(r).inner_text() and take.count() == 1, row(r).inner_text())
-        m.select_option("large"); check("another one is picked: it stays picked, and nothing says that it works", m.input_value() == "large" and "Works" not in row(r).inner_text() and take.count() == 0, row(r).inner_text()); m.select_option("small"); check("  and back: it is true again", "Works." in row(r).inner_text() and take.count() == 1, row(r).inner_text())
-        after(lambda: take.click()); check("it is taken", now()["brain"].get("model") == "small" and take.count() == 0, now()["brain"]); m.select_option("large"); after(lambda: k("try " + r).click()); check("the other one of the server in use: tried, and not taken yet", "Works." in row(r).inner_text() and take.count() == 1 and now()["brain"].get("model") == "small" and asked[-3:] == ["small", "small", "large"], (asked, row(r).inner_text())); after(lambda: take.click()); check("  and now it is", now()["brain"].get("model") == "large" and take.count() == 0, now()["brain"])
-        A.plan["lists"] = {"/v1/models": dict(data=[dict(id="small"), dict(id="tiny")])}; p.asked(dict(do="look")); pump(lambda: "tiny" in m.inner_text()); check("it has left the list of the server: the page still shows the one that would be asked", m.input_value() == "large", (m.input_value(), m.inner_text())); m.select_option("tiny"); after(lambda: row(r).locator("button.use").click()); check("  and a click on the row takes the one that is picked", now()["brain"].get("model") == "tiny", now()["brain"])
+        after(lambda: take.click()); check("it is taken", now()["brain"].get("model") == "small" and take.count() == 0, now()["brain"])
+        start = len(asked)
+        after(lambda: m.select_option("large"))
+        check("selecting a different model runs one trial and switches after it passes",
+              asked[start:] == ["large"] and now()["brain"].get("model") == "large" and take.count() == 0, (asked, row(r).inner_text()))
+        A.plan["lists"] = {"/v1/models": dict(data=[dict(id="small"), dict(id="tiny")])}
+        p.asked(dict(do="look")); pump(lambda: "tiny" in m.inner_text())
+        check("a missing model still names the active choice", m.input_value() == "large", (m.input_value(), m.inner_text()))
+        saved = choices.trial
+        def unavailable(*_): raise choices.No("That model is offline")
+        try:
+            choices.trial = unavailable
+            after(lambda: m.select_option("tiny"))
+            check("the failed selection stays visible without replacing the working model",
+                  now()["brain"].get("model") == "large" and "That model is offline" in row(r).inner_text() and
+                  "In use: large" in row(r).inner_text() and "Works" not in row(r).inner_text() and not take.count(), row(r).inner_text())
+        finally:
+            choices.trial = saved
+        after(lambda: k("try " + r).click())
+        check("Try checks the new model without switching", "Works." in row(r).inner_text() and take.count() == 1 and
+              now()["brain"].get("model") == "large" and asked[-1] == "tiny", (asked, row(r).inner_text()))
+        after(lambda: row(r).locator("button.use").click())
+        check("a card click retries and activates the model that passed", now()["brain"].get("model") == "tiny", now()["brain"])
+        A.plan["lists"] = {"/v1/models": dict(data=[dict(id="small")])}
+        p.asked(dict(do="look")); pump(lambda: m.count() == 1 and m.locator("option").all_inner_texts() == ["tiny", "small"])
+        check("a single alternate model still offers a switch from a missing active choice", m.input_value() == "tiny", (m.input_value(), m.inner_text()))
+        try:
+            choices.trial = unavailable
+            after(lambda: m.select_option("small"))
+            check("a failed single-alternate switch keeps the active choice visible",
+                  now()["brain"].get("model") == "tiny" and "In use: tiny" in row(r).inner_text() and m.input_value() == "small", row(r).inner_text())
+        finally:
+            choices.trial = saved
+        after(lambda: row(r).locator("button.use").click())
+        check("retrying that single alternate model switches to it", now()["brain"].get("model") == "small" and m.count() == 0, now()["brain"])
         held_key, os.environ["OPENROUTER_API_KEY"] = os.environ.get("OPENROUTER_API_KEY"), "nothing"; p.asked(dict(do="look")); r, e = "brain key OPENROUTER_API_KEY", k("model brain key OPENROUTER_API_KEY"); pump(lambda: e.count() == 1)
         e.evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", "some/model"); after(lambda: k("try " + r).click()); check("the name of a model that he types is the one that is asked", asked[-1] == "some/model" and "Works." in row(r).inner_text(), (asked[-1], row(r).inner_text()))
         e.evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", "some/other"); check("  and as soon as he types another, nothing says that it works", "Works" not in row(r).inner_text(), row(r).inner_text()); os.environ.pop("OPENROUTER_API_KEY"); held_key is None or os.environ.update(OPENROUTER_API_KEY=held_key)
-        def fails(*_): raise RuntimeError("no room on the card")
+        def fails(*_): raise choices.No("no room on the card")
         choices.trial = fails; after(lambda: k("try brain claude").click()); check("one that fails says why, and cannot be taken", "no room on the card" in row("brain claude").inner_text() and k("take brain claude").count() == 0 and "Works" not in row("brain claude").inner_text(), row("brain claude").inner_text()); choices.trial = held
         for width in (1400, 860, 720): g.set_viewport_size(dict(width=width, height=900)); g.wait_for_timeout(120); tidy(f"{width} wide"); picture(f"8-{width}")
         check("the page never made a mistake", not wrong, wrong); chrome.close()
