@@ -1342,6 +1342,26 @@ class World(Ground):
                 self.assertEqual(answer.end()[0], "ask")
                 self.assertIn(f'"{limit}"', answer.casefold())
 
+    def test_passive_and_polite_verbs_still_require_the_whole_order(self):
+        for words, change, n in (
+            ("I'd like everything that's loose in City anchored", ("City", "Anchored", True), 2400),
+            ("Would you mind cleaning up the debris under the map", ("loose parts falling under the map", "Removed", True), 9),
+            ("I need every OldTree replaced by a NewTree", ("OldTree", "ReplacedBy", "NewTree"), 36),
+            ("Would you mind making the Shop buttons resemble the selected button", ("Shop", "Look", {"from": "Equip", "what": ["colors"]}), 3),
+            ("I'd like everything that's red in City anchored", ("City", "Anchored", True), 0),
+            ("Would you mind replacing the bent OldTrees with NewTree", ("OldTree", "ReplacedBy", "NewTree"), 0),
+            ("I need the tiny debris under the map deleted", ("loose parts falling under the map", "Removed", True), 0),
+        ):
+            with self.subTest(words=words):
+                before = self.open(sel="button")
+                answer = self.order(words, [["order", words]], (*change, [words]))
+                if not n:
+                    self.untouched(before)
+                    continue
+                after = self.run.state()
+                self.assertEqual(sum(after.get(k) != p for k, p in before.items()), n, answer)
+                self.undone(before)
+
     def test_an_empty_change_list_still_asks_about_the_missing_word(self):
         for label in ("order", "cannot"):
             with self.subTest(label=label):

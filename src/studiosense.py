@@ -33,7 +33,7 @@ TOPICS = (
     (r'\w*signs?', r'spawn\w*|players?', r'big\w*|larg\w*|read\w*|legib\w*|scal\w*|siz\w*|visible|small|tiny|enlarg\w*'),
     (r'arrows?|wayfinding|guid\w+|directions?', r'spawn\w*|players?|find|lost|nobody', r'ground|floor|path|lead\w*|point\w*|arrows?'),
     (r'mobile|phones?|iphones?|small screens?|tablets?', r'\w*(?:window|panel|frame|menu|dialog)s?|shop ui', r'fit\w*|cut\w*|off[ -]?screen|wide|overfl\w*|clip\w*|spill\w*|cramp\w*|resiz\w*|scal\w*|too big|unreachable|tiny'),
-    (r'buttons?|textbuttons?', r'selected|selection|this one|this button|highlighted|picked', r'(?:re)?styl\w*|match\w*|looks?|same|copy|like|consistent|appearance'),
+    (r'buttons?|textbuttons?', r'selected|selection|this one|this button|highlighted|picked', r'(?:re)?styl\w*|match\w*|looks?|same|copy|like|consistent|appearance|resemble'),
     (r'below|underneath|under|beneath|through', r'map|world|baseplate|ground|floor', r'(?:stray|loose|fallen|dropped|random)?[ -]?(?:parts?|debris\d*|pieces|junk|blocks|bricks)|stray stuff', REMOVE),
     (r'anchor\w*', r'unanchored|loose|everything|all|every|whole|entire|bunch|selected|this district', r'under|in|inside|across|within|through|district|building|area|section|folder|group'),
     (r'night(?:time)?|midnight', r'lighting|map|world|place|version|scene', r'clock ?time|brightness|lighting|version|turn|switch|make|feel|chang\w*|dark\w*'),
@@ -71,7 +71,7 @@ ORDER_WORDS = {
     'Anchored': f"anchor anchored anchoring {ALL} {PARTS} inside under within across throughout district folder group area section building model called named make sure get gets set mark as",
     'Removed': f"clean clear tidy remove delete get rid sweep toss purge wipe erase up out away {ALL} {PARTS} {MAP} stray fallen falling fell dropped junk debris trash floor ground baseplate under underneath below beneath have has been down called named",
     'ReplacedBy': f"swap replace switch change turn convert trade exchange substitute put update out into {ALL} {MAP} project across throughout over use instead its version ones tree trees model models instances objects copies copy called named including",
-    'Look': f"make change update give apply copy match matches matching look looks same style restyle styling appearance appear visually use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
+    'Look': f"make change update give apply copy match matches matching resemble look looks same style restyle styling appearance appear visually use take as get have mirror unify {ALL} {MENU} other others rest set across over onto colors colours color colour font corners border size",
     'Fits': FIT, 'ButtonHeight': FIT,
     'Row': "put add place line set up along beside down road street avenue path aisle bridge way walkway corridor evenly spaced space apart both sides side total new copies lamps lamp lights light",
     'Trail': "put add place lay down lead leads leading point pointing guide show find players way path arrows directions along on ground floor spawn towards",
@@ -79,6 +79,11 @@ ORDER_WORDS = {
     'ClockTime': LIGHT, 'Brightness': LIGHT, 'Ambient': LIGHT, 'OutdoorAmbient': LIGHT, 'Visible': LIGHT,
 }
 ORDER_WORDS = {prop: SMALL.union(text.split()) for prop, text in ORDER_WORDS.items()}
+GERUNDS = {verb.removesuffix('e') + 'ing': verb for verb in (
+    'anchor', 'clean', 'tidy', 'clear', 'delete', 'remove', 'replace', 'change',
+    'switch', 'make', 'copy', 'apply', 'match', 'update', 'give', 'style', 'restyle',
+)}
+GERUNDS['swapping'] = 'swap'
 
 # Words that point back and name nothing. A name among them is another thing, and that one is not there.
 BACK = set('the whole entire all of it its them that this these those one ones same just not only but a an and in under full everything district group folder area building section part parts menu window panel sign road street place thing there here again'.split())
@@ -283,6 +288,7 @@ class Reading:
     @staticmethod
     def location(text):
         """Relative clauses describe location; 'that part' points to a selection."""
+        text = re.sub(r"\bthat(?:'s| is| are) (?=(?:loose|unanchored)\b)", '', text)
         return re.sub(r"\b(?:that(?:'s| is| are| sit| sits)|located|sitting|lying) (?=(?:in|inside|within|under|underneath|beneath|below)\b)", '', text)
 
     def scope(self, row, line):
@@ -445,7 +451,7 @@ class Reading:
             if not donor:
                 return text, 'selected'
             # "Make the selected button match ..." is the reverse of copying from it.
-            if not (re.search(r'\b(?:from|as|like|of|match|mirror|to|copy|use|with) (?:the )?$', text[:donor.start()])
+            if not (re.search(r'\b(?:from|as|like|of|match|mirror|resemble|to|copy|use|with) (?:the )?$', text[:donor.start()])
                     or re.search(r'\b(?:give|apply)\b.*\bbuttons\b', text[:donor.start()])
                     or re.match(r' (?:look|style|appearance|colou?rs?)\b.*\b(?:to|onto|on|for|across)\b', text[donor.end():])):
                 return text, donor[0]
@@ -473,7 +479,11 @@ class Reading:
         """A broad plan is safe only when all the words of its own order are accounted for."""
         row, prop, new = self.row(line['thing']), line['property'], line['new']
         text = re.sub(r"'s\b|\b(?:real quick|right now|quick favou?r|you find)\b", '', self.location(' '.join(pieces)))
-        text = re.sub(r'\bwould you mind\b', '', text)
+        text = re.sub(r"\bi'd like\b", '', text)
+        # A gerund in a polite request is the verb. Elsewhere it may qualify the targets.
+        if polite := re.search(r'\bwould you mind (\w+ing)\b', text):
+            if verb := GERUNDS.get(polite[1]):
+                text = text[:polite.start()] + verb + text[polite.end():]
         text = re.sub(r'\bany (?=(?:(?:loose|unanchored|stray|junk|fallen|or) )*(?:parts|pieces)\b)', '', text)
         text = re.sub(r'\b(?:loose or unanchored|unanchored or loose)\b', 'loose', text)
         names = [row['name']]
@@ -493,9 +503,11 @@ class Reading:
                 names.extend(row['path'].split('.')[1:-1])
         elif prop == 'Removed':
             names = {m['name'] for m in row['matches']}
-            text = re.sub(r'\bby deleting it\b|\bthrough (?=the (?:map|floor|ground|baseplate)\b)|\bleftover (?=junk\b)', '', text)
+            text = re.sub(r'\bby deleting it\b|\bthrough (?=the (?:map|floor|ground|baseplate)\b)|\bleftover (?=(?:junk|debris)\b)', '', text)
+            text = re.sub(r'\b(?:deleted|removed|cleared|cleaned up)(?= (?:please|thanks)$|$)', 'remove', text)
         elif prop == 'ReplacedBy':
             replacement = self.row(new)['name']
+            text = re.sub(r'\b(?:replaced|swapped|exchanged|substituted) (?:by|with|for)\b', 'replace with', text)
             # A stored model must be on the replacement side of the request.
             split = re.search(r'\b(?:for|with|into|to|and use|and put in|so it becomes|so they become|in place of)\b', text)
             if not split or not re.search(r'\b(?:swap|replace|switch|change|turn|convert|trade|exchange|substitute|put|update)\b', text[:split.start()]):
