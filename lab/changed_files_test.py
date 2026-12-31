@@ -129,6 +129,19 @@ class Changed(unittest.TestCase):
             for said in ("open the latest page 09", "open page 09"):
                 self.assertIn("page 09.txt", self.find(said, words="page 09")[0], said)
 
+    def test_a_new_line_is_nothing_that_arrived(self):
+        for said in ("Open the newest file, write paid on Friday on a new line at the end and save it as Invoice paid.", "add a new row to the latest file", "give my newest file a new name"):
+            _, s = self.recent(said)
+            self.assertEqual([Path(p).name for p in s.every if "page" in p], self.ORDER, said)
+        self.assertTrue(system.ARRIVED.search("what is new or changed in my documents today"))
+
+    def test_a_folder_by_the_end_of_its_path(self):
+        for name in ("kit/old", "Kit\\Old", "Documents/kit/old", "old"):
+            self.assertEqual([Path(p) for p in self.files.where(name)], [self.docs / "kit" / "old"], name)
+        for name in ("it/old", "kit/new"):
+            with self.assertRaisesRegex(system.Trouble, "do not know a folder"):
+                self.files.where(name)
+
     def test_an_older_list_is_not_offered_and_no_answer(self):
         _, s = self.recent("what are my newest files")
         s.kept, s.clip = dict(layouts={}), Fake(now=("nothing", 0))
@@ -140,6 +153,19 @@ class Changed(unittest.TestCase):
             s.host.terppilot.steps = [dict(do="sys", act="recent")]
             s.host.said = s.host.terppilot.goal = "What was the last thing I saved?"
             self.assertIn("Found files", s.around())           # once this request has looked, the list is its own
+
+    def test_what_is_new_elsewhere_is_no_question_of_dates(self):
+        _, s = self.recent("what are my newest files")
+        opened = []
+        s.open = lambda path, app=None: opened.append(path)
+        for said, his in (("What is new in my mail? Open the file from it", False), ("Read me the latest message and open that file", False), ("what's new on this page", False), ("open the last email", False),
+                          ("What is new?", True), ("open the latest pdf", True), ("open the newest file from my mail", True), ("what\u2019s new in my downloads", True), ("the last file I got by mail", True)):
+            s.host.said = s.host.terppilot.goal = said
+            self.assertEqual(s.wants_newest(), his, said)
+            opened.clear()
+            if not his:
+                s.do_file(dict(do="sys", act="file", n=1, how="open"), None)
+                self.assertEqual(opened, s.every[:1], said)
 
     def test_three_files_are_three(self):
         _, s = self.recent("open my three newest files")

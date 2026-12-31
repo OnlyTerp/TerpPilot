@@ -2,18 +2,32 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
-## 0.5.5
+## 0.5.4.1
+
+A small release: one new request, three things in the settings, and many repairs.
 
 ### New
 
+- **Show me the newest files.** File Explorer opens that folder with the newest on top. Without a folder it looks in all your usual ones and tells you. It goes by when a file was last changed. Try this: "Show me the newest files in Downloads."
 - **Choose the microphone TerpPilot listens to on Windows.** Other apps keep their own. If you unplug it, TerpPilot stops listening until you reconnect it or choose another one; it never switches to a different microphone by itself. Try this: "In Settings under Sound, choose your microphone in Audio input and press Test mic."
 - **Talkback in three steps on Windows.** Off tells you only what came of it, Minimal speaks summaries and findings as it works, Full says every step. Try this: "Talkback to full."
 - **Settings shows at once what becomes of a model choice on Windows.** Under What it runs on, picking another model tries it once first: the row says Checking, then In use, or Check failed and the one that works stays. Try this: "In Settings under What it runs on, choose another model for Planning."
+
+### Fixed
+
+- A piece of what you said no longer ends up as the name of a file, and a file you want copied into another folder is copied: it could be moved. If a code file has more changes after saving than the one you asked for, you hear it, and nothing is put back over your work.
+- On a page that sends money out, a button without a name, or one that only says "Execute", asks first. So does anything but a no to Windows' own security questions. One yes to a payment is one press: it could be a double click.
+- What you change yourself meanwhile in a filled-in PDF form stays. In Google Sheets, 3:30 in the morning no longer counts as 3:30 in the afternoon, and in a filtered Excel table a lost formula is noticed.
+- If you correct yourself, the part of your sentence that has not begun yet is dropped. When it cannot tell whether a learned step went through, it stops and does not press twice.
 
 ### Known gaps
 
 - Test mic listens for three seconds and shows how loud you are, but does not play your voice back.
 - Who had Say every step out loud off now has Talkback Minimal and hears summaries and findings. Choose Off under Settings, What it can do, Talkback to hear only what came of it.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) for more than forty fixes for Windows and the Android preview, and for the choice of microphone, Talkback and the model check in the settings.
 
 ## 0.5.4
 
