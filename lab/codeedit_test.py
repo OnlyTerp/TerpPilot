@@ -68,8 +68,11 @@ class Answers(unittest.TestCase):
 
     def test_a_new_name_for_one_function_never_goes_to_all_of_the_file(self):
         reply = json.dumps(dict(old="amount", new="summe", say="Renamed it.", every=True))
-        for said in ("Rename amount to summe in total", "Rename amount to summe in this function", "In the function subtotal call amount summe"):
-            self.assertEqual(codepatch.proposal(TEXT, reply, said), codepatch.BOUNDS, said)
+        for said, line, start, end in (("Rename amount to summe in total", None, 24, 97), ("Rename amount to summe in this function", 12, 97, 999), ("In the function subtotal call amount summe", 1, 97, 999)):
+            want = TEXT[:start] + TEXT[start:end].replace("amount", "summe") + TEXT[end:]
+            self.assertEqual(applied(codepatch.proposal(TEXT, reply, said, line)), want, said)
+        for said, line in (("Rename amount to summe in this function", 3), ("Rename amount to summe in this function", None)):
+            self.assertEqual(codepatch.proposal(TEXT, reply, said, line), codepatch.BOUNDS, said)
         self.assertIsInstance(codepatch.proposal(TEXT, reply, "Rename amount to summe in this file"), tuple)
 
     def test_the_same_lines_twice(self):
@@ -84,7 +87,11 @@ class Answers(unittest.TestCase):
     def test_both_names_are_his(self):
         said = "Rename amount to summe in total"
         self.assertEqual(codepatch.renamed(("def total(", "def summe(", "Renamed it."), said, TEXT), codepatch.BOUNDS)
-        self.assertEqual(codepatch.renamed(("amount = 0\n    return amount", "summe = 0\n    return amount", "Renamed it."), said, TEXT)[1], "summe = 0\n    return summe")
+        whole = TEXT.replace("amount = sum(items)\n    return amount + FEE", "summe = sum(items)\n    return summe + FEE")
+        part = "amount = sum(items)", "summe = sum(items)", "Renamed it."          # it forgot the other place
+        for said, line in ((said, None), ("Rename the variable amount in this function to summe", 7), ("In the function total rename amount to summe", 1)):
+            self.assertEqual(applied(codepatch.renamed(part, said, TEXT, line)), whole, said)
+        self.assertEqual(codepatch.renamed(part, "Rename amount to summe in subtotal", TEXT), codepatch.BOUNDS)         # it is in another function
         text = "def a(rows):\n    return rows\n"
         got = codepatch.proposal(text, json.dumps(dict(old=text, new=text.replace("rows", "entries"), say="Renamed it.")))
         self.assertEqual(applied(codepatch.renamed(got, "Rename rows to entries in a", text), text), text.replace("rows", "entries"))
