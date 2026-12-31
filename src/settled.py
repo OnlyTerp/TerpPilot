@@ -19,7 +19,7 @@ OUT = {k: re.compile(rf"\b(?:{v})\b") for k, v in OUT.items()}
 LABELS = dict(buy="pay", pay="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
 LEFT = dict(pay="pay for anything", publish="publish anything", push="push anything", merge="merge anything", send="send anything", delete="delete anything", overwrite="replace anything")
 # Steps that change his work: what is done with it afterwards depends on them.
-WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
+WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "props", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
          "mail": {"find", "read"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}

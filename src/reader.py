@@ -23,6 +23,7 @@ import helper
 import gaming
 import native
 import openfile
+import proplist
 import sent
 import spare
 import words
@@ -246,7 +247,7 @@ def ago(seconds):
 
 
 class Reader:
-    DO = {"page", "openfile"}
+    DO = {"page", "openfile", "props"}
     SHORT = '''page: {"do":"page","ask":"how big is the deposit"} answers from ALL of the page, PDF, document or log. {"do":"page","about":"error"} "what is this error", also "sum", "marked", "change" (what is new). Never scroll for an answer. No say.'''
     WHEN = re.compile(r"(?i)\b(?:(?:this|that|the) error|sum\b.*\bup|summar\w+|chang\w+ since|explain\b.*\b(?:marked|selected))\b")          # his words that need all of PROMPT at once
     PROMPT = '''{"do":"page","ask":"how big is the deposit"}    answers from ALL of the page, PDF, document, log or error in this window, and says it itself. "about":"error" for an error and its fix, "sum" to sum it up, "marked" for the marked text, "change" for what is new since he last looked. To work with it, "find":"deposit, rent" instead of ask: you get what stands there, then look. Never scroll or search for an answer. Then done, no "say" and no expect.'''
@@ -547,6 +548,9 @@ class Reader:
         self.outcome, about, ask = "", str(step.get("about") or ""), str(step.get("ask") or self.host.said).strip()
         if window is None:
             raise Trouble("there is no window in front to read")
+        if step["do"] == "props":
+            self.UNSEEN = False
+            return proplist.serve(self.host, step, window)
         if step["do"] == "openfile":
             return self.go_to(step["line"], window) if step.get("line") else self.change_code(window)
         self.turn += 1
@@ -896,6 +900,8 @@ class Reader:
         return 0 < self.fixing == self.turn and bool(FIX.fullmatch(text))
 
     def told(self, step):
+        if step["do"] == "props":
+            return f"{step.get('name')}: {step.get('value')}" if step.get("value") is not None else f"Read {step.get('name')}"
         if step["do"] == "openfile":
             return "Go to the line" if step.get("line") else "Change the open file"
         return dict(error="Read the error", marked="Read what you marked", change="Compared it with your last look", sum="Read all of it").get(step.get("about"), "Read all of it")

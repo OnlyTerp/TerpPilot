@@ -79,7 +79,7 @@ class Gate(unittest.TestCase):
             for act, what in some.items():
                 if what != mandate.LOOK and kind != "agent":
                     with self.subTest(f"{kind} {act}"):
-                        self.assertEqual(self.served(dict(do=kind, act="" if act == "_" else act, words="move this", text="x", keys=[1]), "What does this page say?", True), ([], []))
+                        self.assertEqual(self.served(dict(do=kind, act="" if act == "_" else act, words="move this", text="x", value="x", keys=[1]), "What does this page say?", True), ([], []))
 
     def test_something_else_is_asked_with_all_of_it(self):
         got, asked = self.served(dict(do="engine", act="run", scene="boss"), "Write a poem about rain")

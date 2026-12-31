@@ -12,9 +12,11 @@ import uuid
 from pathlib import Path
 
 import codepatch
+import hisorder
 import native
 import pc
 import privacy
+import proplist
 import reflex
 import servers
 import studiobuild
@@ -382,7 +384,10 @@ class Roblox:
     DO = {"roblox"}
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent (or reflectance); set material to neon; set color to red (one plain color); turn off cast shadow (or on; also massless, can touch); put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
+
+    # Most people have not set up Studio's own connection. Then the sentences above would all end in a refusal
+    ALONE = '''Roblox Studio is in front, and its own connection is not set up. {"do":"roblox","words":"play"} works all the same, and so do: stop the test; group these as Arena; undo; publish. Everything else goes as in any program: the list of properties if it is given to you, the menus, the buttons and what you see in the picture.'''
 
     def __init__(self, host):
         self.host = host
@@ -399,7 +404,12 @@ class Roblox:
             return Spoken(do="roblox", act=data["act"], more=True)
 
     def around(self):
-        return self.SAYS if studio(self.host.desktop.current()) else ""
+        if not studio(self.host.desktop.current()):
+            return ""
+        return self.SAYS if self.server() else self.ALONE
+
+    def server(self):
+        return getattr(self.host.addons.get("servers"), "all", {}).get("roblox")
 
     def told(self, step):
         return "Roblox Studio: " + str(step.get("act") or step.get("words") or "")
@@ -465,16 +475,16 @@ class Roblox:
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
             if (not data or data["act"] in ("build", "adjust", "prove", "edit", "inspect")
-                    or data["act"] == "property" and (data.get("key") not in ("CanCollide", "Transparency") or data["value"] == "half")):
+                    or data["act"] == "property" and "half" in (data.get("properties") or {"": data.get("value")}).values()):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
-            if data["act"] in OWN and not OWN[data["act"]].search(h.order):
+            if data["act"] in OWN and not OWN[data["act"]].search(h.order) or data["act"] == "property" and hisorder.looks(h.order):
                 raise pc.Trouble("he did not ask for that")
             if data.get("key") == "CanCollide" and not data["value"] and re.search(r"(?i)\b(?:back on|collisions? on|turn on|solid)\b", h.order):
                 raise pc.Trouble("he wants collisions on: turn on can collide")
         h.private()
         title = self.front(window)
         act = data["act"]
-        server = getattr(h.addons.get("servers"), "all", {}).get("roblox")
+        server = self.server()
         conn = self.connect(server, window, title) if server and act != "publish" else None
         if not conn:
             if act in KEYS and data.get("name", "Model") == "Model":
@@ -483,7 +493,11 @@ class Roblox:
                 return self.describe(issue, False)
             if act == "edit":
                 raise pc.Unmatched("I cannot edit the script without Studio's local connection.")
-            raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
+            if (said := self.listed(data, window)):
+                return said
+            if act in ("build", "adjust", "prove", "error", "fix"):
+                raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
+            raise pc.Unmatched("Studio's own connection is not set up, so use what is in the window: the list of properties, the menus and the buttons")       # nothing was done yet
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
         if act in ("play", "stop"):
@@ -565,6 +579,27 @@ class Roblox:
                     "spawn": "Added an anchored spawn on the selected part.", "rename": f"Renamed it to {data.get('name')}.",
                     "group": f"Grouped the selection as {data.get('name')}."}[act]
         return said + ' Say "Undo that" to put it back.'
+
+    def listed(self, data, window):
+        """Without the connection: the same from the Properties list in the window. It knows only what is selected."""
+        act, name = data["act"], data.get("name")
+        if act == "values" and not name or act == "inspect":
+            got = {proplist.flat(r.name): r for r in proplist.rows(window)}
+            wanted = [proplist.flat(x) for x in data["keys"].split(",")] if act == "values" else list(got)[:12]
+            if not got or any(x not in got for x in wanted):
+                return ""
+            text = ", ".join(f"{got[x].name} {proplist.told(got[x])}" for x in wanted) + "."
+            return text if text.isprintable() and not PRIVATE.search(text) else ""
+        changes = (data.get("properties") or {data["key"]: data["value"]} if act == "property" else
+                   {"Anchored": act == "anchor"} if act in ("anchor", "unanchor") else {"Name": name} if act == "rename" else {})
+        if not changes or "half" in changes.values():
+            return ""
+        # Material Neon, but #FF0000 is written as three numbers there
+        written = {k: ", ".join(str(int(v[i:i + 2], 16)) for i in (1, 3, 5)) if isinstance(v, str) and re.fullmatch(r"#[0-9A-F]{6}", v) else v for k, v in changes.items()}
+        there = {proplist.flat(r.name): r for r in proplist.rows(window)}
+        if any(proplist.flat(k) not in there for k in written):
+            return ""
+        return " ".join(proplist.serve(self.host, dict(name=k, value=v), window) for k, v in written.items())
 
     def edit(self, conn, window):
         def guard():
