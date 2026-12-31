@@ -49,6 +49,10 @@ KINDS = dict(Size='sign', LetterColor='sign', BoardColor='sign', Fits='menu', Bu
              ReplacedBy='thing group', Row='way', Trail='thing group sign way', ClockTime='lighting', Brightness='lighting', Ambient='lighting', OutdoorAmbient='lighting',
              Visible='lighting', Counts='place')
 COUNTS = dict(parts='parts', loose='loose parts', lights='lights', scripts='scripts', meshes='meshes', mechanisms='constraints and joints')
+# A group operation has no subtraction step. A limit is not a second, optional wish.
+EXCLUSION = re.compile(r"\b(?:but )?(?:except\w*|exclud\w*|apart from|without|omit\w*|skip\w*|spare|avoid\w*|never|not|no other|don't|leave|leaving|untouched|unchanged|stays?|preserve|keep)\b")
+SUBSET = re.compile(r'\b(?:first|last|half|quarter|third|some|few|couple|several|subset|portion|fraction|outside|nearest|closest|farthest|between|at most|at least|no more|less than|more than|limit\w*)\b|%')
+LIMIT = re.compile(r'\b(?:only|just|solely|merely|exactly|single|one|this|that|these|those|selected|selection|picked|highlighted)\b')
 
 # Words that point back and name nothing. A name among them is another thing, and that one is not there.
 BACK = set('the whole entire all of it its them that this these those one ones same just not only but a an and in under full everything district group folder area building section part parts menu window panel sign road street place thing there here again'.split())
@@ -202,7 +206,7 @@ class Reading:
             at = found + len(words_)
             out.append((p[0], words_, p[2] if len(p) > 2 else None))
         rest.append(text[at:])
-        small = set('a an the and or but so then to of in on at it is just please okay ok hey um uh well now also for with that this i you can could would'.split())
+        small = set('a an the and or but so then to of in on at it is please okay ok hey um uh well now also for with i you can could would'.split())
         rest = [r.strip() for r in rest if set(re.findall(r"[\w']+", r)) - small]
         if rest:
             self.wrong.append('no piece covers: ' + '; '.join(rest))
@@ -255,15 +259,14 @@ class Reading:
         # and "parts that fell" do not point to a selected object.
         pointed = re.search(r'(?<!so )\b(?:selected|selection|highlighted|picked|this|that|these|those)\b(?! (?:map|place|world|grove|game|fell|fall|are|have|lie|were)\b)', order)
         every = re.search(r'\b(?:all|every|each)\b(?! (?:the )?(?:rest|other|others)\b)', order)
-        selection_only = bool(pointed or prop == 'ReplacedBy' and selected and not every)
+        extend = re.search(r'\b(?:and|plus|along with) (?:all )?(?:the )?(?:rest|others)\b(?= (?:for|with|to|into)\b|$)', order)
+        include = every and re.search(r'\bincluding (?:the )?(?:selected|picked|highlighted)\b', order)
+        selection_only = bool(not (extend or include) and (pointed or prop == 'ReplacedBy' and selected and not every))
         if selection_only:
-            if not selected or len(selected) > 1 and re.search(r'\b(?:this|that|one)\b', order):
+            singular = re.search(r'\b(?:this|that(?! are\b)|one)\b', order)
+            if not selected or len(selected) > 1 and singular:
                 return 'select the one you mean in Studio'
             keys = selected
-        elif re.search(r"\b(?:except|excluding|apart from|leave out|skip|but not|not (?:those|these|the ones|anything|under|inside|in)|(?:don't|do not) (?:anchor|delete|remove|replace)|leave .+ alone)\b", plain(self.said)):
-            # An exception limits the act itself, even if the brain called it a separate wish.
-            self.ask = 'I cannot leave those out of the group. Which ones should I take? Select them in Studio.'
-            return 'he limited the group'
         if (not selection_only and row.get('count', 1) > len(keys)) or (prop == 'ReplacedBy' and len(keys) > 400):
             count = row.get('total_named', row['count'])
             self.ask = f'There are {count} called {quote(row["name"])}. I left them all alone. Which smaller selection should I take?'
@@ -289,6 +292,14 @@ class Reading:
                     return 'select just the loose parts to remove in Studio'
                 if not selection_only:
                     keys = wanted
+        # Count the objects being changed, not the replacement or a selected container.
+        subject = re.split(r'\b(?:for|with|into|to)\b', order, maxsplit=1)[0] if prop == 'ReplacedBy' else order
+        single = not extend and re.search(r'(?<!every )\b(?:one|single)\b', subject)
+        if single and len(keys) != 1:
+            return 'select one object in Studio'
+        if prop == 'Anchored' and row['class'] in ('Model', 'Folder'):
+            if single or re.search(r'\b(?:this|that|these|those|selected|picked|highlighted) (?:loose |unanchored )?(?:parts?|bricks?|blocks?)\b', order):
+                return 'select the loose part itself in Studio'
         if prop == 'Anchored' and len(keys) != 1:
             self.ask = f'There are {row["count"]} called {quote(row["name"])}. Which one should I take? Select it in Studio.'
             return 'more than one group has that name; select the one you mean'
@@ -372,9 +383,105 @@ class Reading:
         if self.only is not None and effects & set(KEEPS) - self.only:
             return 'he limits the change to ' + ', '.join(sorted(self.only))
 
+    def measured_amounts(self, line):
+        used = amounts(line['new'])
+        if line['property'] in ('Removed', 'ReplacedBy'):
+            used.append(len(self.targets[line['thing']][0]))
+        return used
+
+    def just_selection(self, w, line):
+        """A selection proves only identity, not a further filter on its members."""
+        if not re.search(r'\b(?:selected|picked|highlighted|this|these|those)\b', w):
+            return False
+        prop = line['property']
+        if prop == 'Anchored':
+            return False
+        allowed = set('please only just solely merely exactly all this these those the one of selected picked highlighted selection and in under map loose parts part'.split())
+        if prop == 'ReplacedBy':
+            allowed.update('swap change replace switch turn for to into with out trees tree models model'.split())
+            donor = self.row(line['new'])['name']
+            allowed.update(words(donor))
+            allowed.update(tokens(donor))
+        else:
+            allowed.update('remove delete clean up clear debris fallen junk'.split())
+        row = self.row(line['thing'])
+        allowed.update(words(row['name']))
+        allowed.update(tokens(row['name']))
+        # Counts are checked separately against the real keys, including spoken numbers.
+        subject = EXCLUSION.split(w, maxsplit=1)[0]
+        return all(t in allowed or t.removesuffix('s') in allowed or numbers(t, self.spoken) for t in subject.split())
+
+    def unused_limit(self):
+        """Fail the entire request if a narrowing phrase was lost, even when the rest is possible."""
+        def narrows(w):
+            return LIMIT.search(w) or SUBSET.search(w) or EXCLUSION.search(w) or numbers(w, self.spoken)
+
+        for w in [*self.rest, *(w for w, _ in self.cannot())]:
+            if narrows(w):
+                return w
+        done = [q for line in self.lines for q in self.quotes(line)]
+        for kind, w, _ in self.pieces:
+            if kind == 'order' and narrows(w) and not any(q in w or w in q for q in done):
+                return w
+        for quotes, _ in self.refused:
+            for q in quotes:
+                if q in plain(self.said) and narrows(q) and not any(q in self.quotes(line) for line in self.lines):
+                    return q
+        said = plain(self.said)
+        groups = [line for line in self.lines if line['property'] in ('Removed', 'Anchored', 'ReplacedBy', 'Look', 'Fits', 'ButtonHeight')]
+        if not groups:
+            for kind, w, _ in self.pieces:
+                if kind == 'keep' and narrows(w) and not self.only:
+                    return w
+            return
+        # A reference to the untouched remainder is provable for one exact selection.
+        target = self.targets.get(groups[0]['thing']) if len(self.lines) == 1 else None
+        selected = target and target[1]
+        if cut := EXCLUSION.search(said):
+            rest = said[cut.start():]
+            # Only an explicit complement of this very selection is known to be safe.
+            if not selected or not re.search(r'\b(?:others?|rest|not every one)\b', rest):
+                return rest
+            row = self.row(groups[0]['thing'])
+            allowed = set("but except for never don't change changing touch touching not leave leaving keep skip skipping without no any all every one the of other others rest alone as it is they are unchanged untouched should".split())
+            allowed.update(words(row['name']))
+            if any(word not in allowed and word.removesuffix('s') not in allowed for word in rest.split()):
+                return rest
+        for kind, w, _ in self.pieces:
+            if SUBSET.search(w) or kind in ('about', 'always', 'dropped') and narrows(w):
+                return w
+            if kind == 'keep' and narrows(w) and not EXCLUSION.search(w):
+                if not re.search(r'\b(?:only|solely|just|merely)\b', w):
+                    return w
+            for limit in re.finditer(r'\b(?:only|solely|just|merely)\b', w):
+                # "Just the colours" constrains properties, not which buttons.
+                colors = re.match(r' (?:the )?colou?rs?\b', w[limit.end():]) or re.search(r'\bcolou?rs? $', w[:limit.start()])
+                for line in groups:
+                    if line['property'] == 'Look' and colors and set(line['new']['what']) == {'colors'}:
+                        continue
+                    if selected and self.just_selection(w, line):
+                        continue
+                    if line['property'] == 'Removed' and re.search(r'\b(?:named|called)\b', w) and self.row(line['thing'])['matches']:
+                        continue
+                    return w
+            if kind == 'order':
+                for line in groups:
+                    if not any(q in w or w in q for q in self.quotes(line)):
+                        continue
+                    prop = line['property']
+                    # A number for another line (e.g. ClockTime) cannot cover a group count.
+                    used = self.measured_amounts(line)
+                    if any(n not in used for n in numbers(w, self.spoken)):
+                        return w
+                    if prop in ('Look', 'Fits', 'ButtonHeight'):
+                        if re.search(r'\b(?:one|single|this|that) (?:\w+ )?button\b', w) and not re.search(r'\b(?:all|every|other|rest)\b', w):
+                            return w
+        if getattr(self, 'odd', None) is not None:
+            return next(w for k, w, _ in self.pieces if k == 'order' and self.odd in numbers(w, self.spoken))
+
     def amounts(self):
         """An amount in an order that no line uses was not understood. Two different ones for one line contradict each other."""
-        used = [n for line in self.lines for n in amounts(line.get('new'))]
+        used = [n for line in self.lines for n in self.measured_amounts(line)]
         for kind, w, _ in self.pieces:
             if kind == 'order' and (lost := [n for n in numbers(w, self.spoken) if n not in used]):
                 self.wrong.append(f"no change uses the {lost[0]:g} in \"{w}\". If he took it back or only describes the place, that piece is no order")
@@ -605,6 +712,8 @@ def run(owner, window, conn, spoken):
                 reading = second
         if not reading.job:
             return None
+        if limit := reading.unused_limit():
+            return question(f'I could not apply the limit "{limit}". Nothing changed. Which things should I take?')
         if reading.ask and not reading.lines:
             return question(reading.ask)
         if getattr(reading, 'odd', None) is not None:
@@ -703,6 +812,7 @@ def work(owner, window, conn, reading, guard):
     refused = {'playing': 'Play started. I left the map alone. Stop the test before editing.',
                'local': 'Use an unpublished local copy. Nothing was changed.',
                'busy': 'Studio is recording another edit. Nothing was changed.',
+               'interrupted': 'Play started during the edit. Studio took it back. Stop the test before editing.',
                'failed': 'Studio could not confirm that change and took it back. Check the selection and history before retrying.'}
     # Stop can detach this hand before the transport wakes. The session reads report on Stop.
     previous, pilot.report = getattr(pilot, 'report', ''), uncertain

@@ -1271,6 +1271,93 @@ class World(Ground):
                         self.assertIn(f'{total-1} others called "OldTree"', text)
                 self.undone(before)
 
+    def test_selected_count_and_an_explicit_extension_to_the_rest(self):
+        for picked, target, count in ((1, "the selected OldTree and all the others", 12),
+                                      (2, "these two OldTrees", 2), (3, "all OldTrees that are selected", 3),
+                                      (3, "these two OldTrees", 0)):
+            with self.subTest(target=target, picked=picked):
+                before = self.open(pickedTrees=picked)
+                words = f"Swap {target} for the NewTree"
+                answer = self.order(words, [["order", words]], ("OldTree", "ReplacedBy", "NewTree", [words]))
+                if not count:
+                    self.untouched(before)
+                    continue
+                after = self.run.state()
+                removed = [p for k, p in before.items() if k not in after and p["kind"] == "Model"]
+                self.assertEqual(sorted(p["at"][2] for p in removed), sorted(65-i*10 for i in range(1, count+1)), answer)
+                self.assertIn(f"{count} of 12", self.cards[-1][1])
+                self.undone(before)
+
+    def test_one_is_a_scope_even_if_the_brain_did_not_quote_it(self):
+        cases = [("Swap one OldTree for NewTree", "OldTree", "ReplacedBy", "NewTree"),
+                 ("Delete one of the loose parts under the map", "loose parts falling under the map", "Removed", True),
+                 ("Anchor one loose part in City", "City", "Anchored", True)]
+        for words, name, prop, value in cases:
+            with self.subTest(words=words):
+                before = self.open()
+                answer = self.order(words, [["order", words]], (name, prop, value, [words.partition(" one ")[-1]]))
+                self.untouched(before)
+                self.assertIn("one", answer.casefold())
+
+    def test_a_container_cannot_stand_for_a_subset_of_its_parts(self):
+        for limit in ("the first", "the last", "half of the", "some", "a few", "a couple of",
+                      "one", "a single", "the selected", "only the red"):
+            with self.subTest(limit=limit):
+                before = self.open(sel="district")
+                words = f"Anchor {limit} loose parts in City"
+                answer = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+                self.untouched(before)
+                self.assertIn(limit, answer.casefold())
+
+    def test_only_is_not_a_colour_limit_when_it_narrows_the_buttons(self):
+        before = self.open(sel="button")
+        words = "Make only the red buttons in Shop match the selected one's colors"
+        self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]), only=["colors"])
+        self.untouched(before)
+
+    def test_only_does_not_make_a_partial_selection_the_entire_selection(self):
+        before = self.open(pickedTrees=3)
+        words = "Swap only the tall selected OldTrees for NewTree"
+        answer = self.order(words, [["order", words]], ("OldTree", "ReplacedBy", "NewTree", [words]))
+        self.untouched(before)
+        self.assertIn("tall", answer)
+
+    def test_a_number_from_a_different_change_cannot_cover_a_count(self):
+        before = self.open()
+        anchor, night = "Anchor 8 loose parts in City", "make the map night at ClockTime 8"
+        self.order(anchor + " and " + night, [["order", anchor], ["order", night]],
+                   ("City", "Anchored", True, [anchor]), ("Lighting", "ClockTime", 8, [night]))
+        self.untouched(before)
+
+    def test_unread_and_impossible_limits_block_the_whole_edit(self):
+        order = "Anchor all loose parts in City"
+        for limit, kind in (("except Buildings", "cannot"), ("but not the ones in Buildings", "keep"),
+                            ("without touching Buildings", "about"), ("only the ones outside Buildings", "order"),
+                            ("only this one", "cannot"), ("just three", "cannot"), ("except Buildings", None),
+                            ("only", "order"), ("no more than five", "keep")):
+            with self.subTest(limit=limit, kind=kind):
+                self.cards = []
+                before = self.open()
+                pieces = [["order", order]] + ([[kind, limit]] if kind else [])
+                answer = self.order(order + ", " + limit, pieces, ("City", "Anchored", True, [order]))
+                self.untouched(before)
+                self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+                self.assertIn(limit.casefold(), answer.casefold())
+
+    def test_a_selected_group_does_not_cancel_an_exception(self):
+        before = self.open(sel="district")
+        words = "Anchor selected loose parts in City but not the ones in Buildings"
+        answer = self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+        self.assertIn("buildings", answer.casefold())
+        self.untouched(before)
+
+    def test_button_exceptions_are_not_a_request_for_the_whole_menu(self):
+        before = self.open(sel="button")
+        words = "Make all the buttons in this menu look like the selected one except Close"
+        answer = self.order(words, [["order", words]], ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, [words]))
+        self.assertIn("close", answer.casefold())
+        self.untouched(before)
+
     def test_this_loose_part_cannot_turn_into_its_whole_district(self):
         before = self.open(sel="brick")
         words = "Anchor this loose part in City"
@@ -1401,6 +1488,16 @@ class World(Ground):
                 self.assertIn("undo", report)
                 self.assertEqual(sum(p != before[k] for k, p in self.run.state().items()), 2400)
                 self.undone(before)
+
+    def test_paused_recording_rechecks_play_selection_and_touched_objects(self):
+        for during in ("play", "selection", "edit", "move", "added"):
+            with self.subTest(during=during):
+                before = self.open(during=during, pauseAt=2)
+                words = "Anchor all loose parts in City"
+                with self.assertRaisesRegex(pc.Trouble, "Play" if during == "play" else "took it back"):
+                    self.order(words, [["order", words]], ("City", "Anchored", True, [words]))
+                self.assertEqual(self.run.stats[-1]["pauses"], 2)
+                self.untouched(before)
 
     def test_a_write_that_fails_halfway_leaves_nothing(self):
         before = self.open(failAt=700)

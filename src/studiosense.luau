@@ -453,8 +453,12 @@ end
 
 -- ---- the changes ------------------------------------------------------------------
 if not localEdit() then return 'TP:local' end
-if #selection~=#q.selected then return 'TP:moved' end
-for _,o in selection do if not table.find(q.selected,o:GetDebugId(32)) then return 'TP:moved' end end
+local function sameSelection(current)
+    if #current~=#q.selected then return false end
+    for _,o in current do if not table.find(q.selected,o:GetDebugId(32)) then return false end end
+    return true
+end
+if not sameSelection(selection) then return 'TP:moved' end
 local objects = {}
 for _,root in {workspace,gui,store} do
     for i,o in root:GetDescendants() do
@@ -597,11 +601,14 @@ function handlers.light(l)
     say('Lighting %s %s to %s.',l.property,if type(l.value)=='string' then hex(old) or 'unset' else tostring(round(old)),tostring(l.value))
 end
 
+local anchorGroups = {}
 function handlers.anchor(l)
     local root = pick(l.key)
     if not root then return end
     local fixed, locked, n = 0, 0, #writes
-    for i,p in (if physical(root) then {root} else root:GetDescendants()) do
+    local parts = if physical(root) then {root} else root:GetDescendants()
+    if not physical(root) then anchorGroups[root] = #parts end
+    for i,p in parts do
         if mechanism(p) then return stop(root.Name..' has moving machinery in it. Which part of it stands still?')
         elseif physical(p) then
             if p.Anchored then fixed += 1 elseif p.Locked then locked += 1 else change(p,'Anchored',true) end
@@ -1207,23 +1214,41 @@ end
 for _,row in writes do if row[1][row[2]]~=row[3] then return 'TP:moved' end end
 if running:IsRunning() then return 'TP:playing' end
 if not localEdit() then return 'TP:local' end
-local current = game:GetService('Selection'):Get()
-if #current~=#q.selected then return 'TP:moved' end
-for _,o in current do if not table.find(q.selected,o:GetDebugId(32)) then return 'TP:moved' end end
+if not sameSelection(game:GetService('Selection'):Get()) then return 'TP:moved' end
 local history = game:GetService('ChangeHistoryService')
 local recording = history:TryBeginRecording(q.mark)
 if not recording then return 'TP:busy' end
+local playing = false
 local ok = pcall(function()
-    -- Never yield inside a recording: cancellation at a wait must not leave a partial step.
-    for _,row in writes do
+    -- One history step, even for a whole city. After giving Studio a frame, check
+    -- the completed portion against the new values, and the rest against the old.
+    local removed = {}
+    if #writes>400 then
+        for _,w in writes do
+            if w[2]=='Anchored' then w[5] = w[1].CFrame end
+        end
+    end
+    for i,row in writes do
+        if i>1 and (i-1)%400==0 then
+            task.wait()
+            playing = running:IsRunning()
+            assert(not playing and localEdit() and sameSelection(game:GetService('Selection'):Get()))
+            for o,id in checked do assert(removed[o] or identity(o)==id) end
+            for root,count in anchorGroups do assert(#root:GetDescendants()==count) end
+            for j,w in writes do
+                assert(matches(w[1][w[2]],if j<i then w[4] else w[3]))
+                if w[5] then assert(not w[1].Locked and w[1].CFrame==w[5]) end
+            end
+        end
         assert(row[1][row[2]]==row[3] and identity(row[1])==checked[row[1]])
         field(row[1],row[2],row[4])
+        if row[2]=='Parent' and row[4]==nil then removed[row[1]] = true end
     end
     for _,make in makes do make() end
     for _,row in writes do assert(matches(row[1][row[2]],row[4])) end
 end)
 history:FinishRecording(recording,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
-if not ok then return 'TP:failed' end
+if not ok then return if playing then 'TP:interrupted' else 'TP:failed' end
 local available, mark = history:GetCanUndo()
 if not available or mark~=q.mark then return 'TP:history' end
 return reply({done=true,world=picture(),screens=screens()})

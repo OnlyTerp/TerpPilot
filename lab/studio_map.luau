@@ -296,6 +296,7 @@ for i=1,12 do
     if i%2==0 then tree:PivotTo(tree.WorldPivot*r.CFrame.Angles(0,math.pi,0)) end
     if q.map then tree.WorldPivot*=cf(i%3+1,2,-.5) end
     if q.sel=='tree' and i==8 then selected={tree} end
+    if q.pickedTrees and i<=q.pickedTrees then table.insert(selected,tree) end
 end
 for i=1,q.moreTrees or 0 do model(grove,'OldTree',-120+i%20*4,-120+math.floor(i/20)*4,5) end
 if q.single then selected={part(grove,'OldTree',-65,2,-75,3,6,3)} end
@@ -463,7 +464,25 @@ while true do
                 if k=='Part' then o.Transparency=0;o.Locked=false;o.Anchored=false;o.CanCollide=true;o.CanQuery=true end
                 return o
             end},
-            task={wait=function() stats.yields+=1;checkpoint() end}}
+            task={wait=function()
+                stats.yields+=1
+                if recording then
+                    stats.pauses=(stats.pauses or 0)+1
+                    if stats.pauses==(q.pauseAt or 1) then
+                        if q.during=='play' then services.RunService.IsRunning=function() return true end
+                        elseif q.during=='selection' then selected={sign}
+                        elseif q.during=='edit' then district.Name='Renamed'
+                        elseif q.during=='move' then
+                            local brick=recording[1][1]
+                            brick.CFrame=brick.CFrame+v(5,0,0)
+                        elseif q.during=='added' then
+                            local brick=recording[1][1]:Clone()
+                            brick.Parent=district
+                        end
+                    end
+                end
+                checkpoint()
+            end}}
         local ok,answer=pcall(luau.load(input.code,{environment=env,injectGlobals=true}))
         checkpoint();stats.seconds=os.clock()-start
         write({result=if ok then answer else 'ERROR '..tostring(answer),stats=stats})
