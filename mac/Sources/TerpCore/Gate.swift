@@ -554,7 +554,7 @@ public enum Gate {
     private static let closes = Rule(#"^\W*(?:close|keep)(?: (?:anyway|it|file|tab|window|download))?\W*$"#, .caseInsensitive), lost = Rule(#"\b(?:unsaved|(?:will|may|might) be lost|(?:lose|losing) (?:\w+ ){0,3}(?:changes|work|edits)|(?:harm|damage) your|malware|malicious|dangerous)\b"#, .caseInsensitive)
     // "3 files were deleted" and "Could not install the update" only tell what is over. What is still to come, or asked, does not count as that.
     private static let over = Rule(#"^\W*(?:how to|tip|learn)\b|\b(?:was|were|has been|have been|could ?n(?:o|['’])t|could not|failed|unable)\b"#, .caseInsensitive)
-    private static let ahead = Rule(#"\?|\b(?:will|would|about to|going to|cannot|can['’]t|permanently|undone|recovered|restored|lost|by (?:clicking|continuing|pressing)|if you|continue)\b"#, .caseInsensitive)
+    private static let ahead = Rule(#"\?|\b(?:will|would|about to|going to|cannot|can['’]t|permanently|undone|recovered|restored|lost|by (?:clicking|continuing|pressing)|if you|when you|once|is|are|wants?|needs?|requests?|asks?|allow|click|press|continue)\b"#, .caseInsensitive)
     private static let sentence = Rule(#"[^.!?\n]+[.!?]*"#)
     private static func concern(_ words: String) -> Bool {
         guard concerns(words) else { return false }
@@ -782,7 +782,7 @@ public enum Gate {
         // A shortcut is judged by the menu command behind it: ⇧⌘D sends the mail.
         if !c.mods.isDisjoint(with: [.cmd, .ctrl, .alt]) {
             let path = s.command(c), name = path?.last ?? ""
-            if let path, !undoes(path), path.dropFirst().contains(where: label) { return "\(path.dropFirst().joined(separator: " › ")) (\(keys)) in \(s.app)" + ((sends.has(name) || GermanControls.sends.has(name)) && at?.kind.holdsText == true && !at!.value.isEmpty ? ": “\(whole(s.whole(at!)))”" : "") }
+            if let path, !undoes(path), label(name) || path.dropFirst().contains(where: label) { return "\(path.dropFirst().joined(separator: " › ")) (\(keys)) in \(s.app)" + ((sends.has(name) || GermanControls.sends.has(name)) && at?.kind.holdsText == true && !at!.value.isEmpty ? ": “\(whole(s.whole(at!)))”" : "") }
             if c.key == "q", c.mods.contains(.cmd) {
                 present(.quit(s.app, keys: keys))
                 return "Quit \(s.app) (\(keys))"

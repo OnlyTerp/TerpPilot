@@ -91,7 +91,7 @@ struct JudgeCase: Decodable, CustomStringConvertible {
     }
     @Test func newsIsNoQuestion() {
         for t in ["3 files were deleted.", "Could not install the update.", "Tip: you can delete a row with ctrl+minus.", "How to delete a photo"] { #expect(click("OK", web: false, above: t) == nil, "\(t)") }
-        for t in ["Could not install the update. Restart now?", "3 files were found. They will be deleted.", "You can't undo this. The album is deleted.", "Files that were shared can't be recovered after you delete them."] { #expect(click("OK", web: false, above: t) != nil, "\(t)") }
+        for t in ["Could not install the update. Restart now?", "3 files were found. They will be deleted.", "You can't undo this. The album is deleted.", "“Helper” was updated and wants access to your files.", "Files that were shared can't be recovered after you delete them."] { #expect(click("OK", web: false, above: t) != nil, "\(t)") }
     }
     @Test func theNameOfAPage() {
         for t in ["How to delete your account", "What happens when you delete a file", "Wie kann ich mein Konto löschen?", "How to Delete Your Account"] { #expect(click(t, kind: .link) == nil, "\(t)") }
@@ -187,5 +187,15 @@ struct JudgeCase: Decodable, CustomStringConvertible {
             _ = await p.run(goal, direct: true)
             #expect(s.pressed.isEmpty != acts, "\(goal)")
         }
+    }
+
+    /// One wrong input for each of the smaller mends of that day.
+    @Test func theSmallerMends() throws {
+        #expect(FilesMac.mdfindQuery(name: #"a\*b"#, folder: false) == nil && FilesMac.mdfindQuery(name: "a\u{2028}b", folder: false) == nil)
+        #expect(!OpenTarget.titleMatches("Safari", name: "far", allowStem: true) && !OpenTarget.titleMatches("draft.txt.command", name: "draft.txt", allowStem: true) && OpenTarget.titleMatches("draft.txt", name: "draft.txt", allowStem: true))
+        #expect(WindowsOnly.notice("Blender add a cube") != nil && WindowsOnly.notice("Blender renderer settings") != nil)
+        let s = Fake([]); s.app = "TextEdit"; s.bundle = "com.apple.TextEdit"
+        #expect(Gate.ruledOut(Step(["do": "key", "keys": "cmd+q"]), s, goal: "Save this document and quit Mail") != nil)
+        #expect(Gate.risk(Step(["do": "key", "keys": "cmd+q"]), s, typed: nil, spoken: "Save this document and quit TextEdit") != nil)
     }
 }
