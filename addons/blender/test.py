@@ -647,6 +647,10 @@ said, design = wish("Make a pair of paint brushes", brush, "OK")
 shaft, collar, bristles = design["new"][0]["parts"]
 assert shaft[6:9] == [.04, .02, .5] and collar[9:] == [90, 0, 0] and bristles[9:] == [30, 0, 0]
 assert design["new"][0]["count"] == 2
+lever = dict(new=[dict(name="lever", parts=["bar:beam 8a5a3c 0 0 .4 0 0 .2 .03 .012 .02", "pin:cylinder 555555 0 0 .2 .02 0 .03"])])
+said, design = wish("Make a lever", lever, "OK")
+bar, = design["new"][0]["parts"]
+assert bar[6:9] == [.03, .012, .2] and "pin" in said and said.status == "unsure", "invalid thickness must not discard usable endpoint geometry"
 said, design = wish("Make a paint brush", dict(new=[dict(name="paint brush", parts=["shaft:box 855100 0 0 .1 .02 .02 .2", "bristles:box brown 0 0 .01 .04 .03 .08"])]), "OK")
 assert len(design["new"][0]["parts"]) == 1 and "bristles" in said and said.status == "unsure"
 state["catalog"] = dict(CATALOG, book=dict(kinds=dict(closed=[.24,.32,.08]), colors=["pages"], options=[], opens=True, held=False, base=True))

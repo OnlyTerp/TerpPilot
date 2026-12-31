@@ -21,6 +21,9 @@ def solid(row):
     if angles:
         turns = dict(angle.split('=') for angle in angles.split())
         numbers.extend(float(turns.get(key, 0)) for key in ('rx', 'ry', 'rz'))
+    # Endpoints plus a three-component size. A nonpositive extent rules out center/size/turn.
+    if shape == 'beam' and len(numbers) == 9 and min(numbers[3:6]) <= 0 and min(numbers[6:]) > 0:
+        numbers.pop()                         # endpoints already determine the length
     if shape in LINKS and (len(numbers) == 7 or shape == 'beam' and len(numbers) == 8):
         a, b, width, depth = numbers[:3], numbers[3:6], numbers[6], numbers[-1]
         x, y, z = (end - start for start, end in zip(a, b))
@@ -36,6 +39,8 @@ def solid(row):
             raise ValueError('A solid needs 6 or 9 numbers, a link needs 7: ' + row[:100])
         if label:                             # original unnamed rows already give the bottom
             numbers[2] -= numbers[5] / 2
+    if not all(.002 <= size <= 150 for size in numbers[3:6]) or not all(abs(v) <= 360 for v in numbers):
+        raise ValueError('Check the dimensions in metres: ' + row[:100])
     return label, [shape, color.lower(), moving, *numbers]
 
 
