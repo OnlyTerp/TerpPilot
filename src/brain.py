@@ -37,7 +37,7 @@ import sent
 import small
 import whynot
 from line import Down
-from steps import wording
+from steps import FORMS, short, wording
 
 NOWINDOW = 0x08000000
 DEFAULT, THINKER = parts.MODELS["claude"]      # the user's choice, 2026-12-21. Use full names: the alias "sonnet" gives an older model here.
@@ -1585,6 +1585,10 @@ EASY = re.compile(r"(?:scroll (?:up|down|left|right)(?: (?:a little|one page|hal
                   r"(?:zoom in|zoom out|reset zoom))", re.I)
 
 
+class HelperFailed(line.NoReplay):
+    """A fresh helper failed. The strong conversation is still usable."""
+
+
 class FastPlanner:
     """Opt-in first steps on the configured helper; no hedging or failure fallback.
 
@@ -1602,60 +1606,131 @@ class FastPlanner:
         self.strong = self.active = strong
         self.system, self.setup = system, setup
         self.cut, self.previous, self.task = 0, "", None
+        self._lock = threading.Lock()
         self.cancel = threading.Event()
 
     def __getattr__(self, name):
         return getattr(self.active, name)
 
+    @staticmethod
+    def _current(task, cancel):
+        """Under the receipt lock, verify that this is still the request we started."""
+        if task and (task.over or not sent.BOOK.list or task is not sent.BOOK.list[-1]):
+            cancel.set()
+        return not cancel.is_set()
+
     def ask(self, text, on_text=None, picture=None):
-        self.cancel.clear()
-        with sent.BOOK.lock:
-            task = sent.BOOK.list[-1] if sent.BOOK.list else None
-            goal = task.goal if task and not task.over else ""
-        simple = (task is not self.task and not picture and EASY.fullmatch(goal.strip().rstrip("."))
+        # Reserve the token before waiting for the receipt. Stop never waits for that lock.
+        with self._lock:
+            self.cancel.set()                   # a late answer keeps its own cancelled token
+            self.cancel = cancel = threading.Event()
+            previous, self.previous = self.previous, ""
+        # When both locks are needed take the receipt lock first, and do no model I/O.
+        with sent.BOOK.lock, self._lock:
+            if cancel.is_set():
+                return Timed(None).done()
+            task = sent.BOOK.list[-1] if sent.BOOK.list and not sent.BOOK.list[-1].over else None
+            goal = task.goal if task else ""
+            origin, old = self.task, self.active
+            self.task, self.active = task, self.strong
+            self.cut += 1
+        simple = (task is not origin and not picture and EASY.fullmatch(goal.strip().rstrip("."))
                   and text.startswith("Goal: " + json.dumps(goal, ensure_ascii=False))
                   and not any(mark in text for mark in ("as described before", "Steps that already ran", "\nProblem:", "\n+ ", "\n- ")))
-        self.task = task
-        if self.active is not self.strong:
-            self.active.close()
-            self.active = self.strong
-        if simple:
+        if old is not self.strong:
+            old.close()
+        if not simple:
+            with sent.BOOK.lock:
+                if not self._current(task, cancel):
+                    return Timed(None).done()
+                carry = previous and task and origin in sent.BOOK.list and (
+                    origin is task and not origin.over or origin.over and origin.status in ("done", "answer"))
+            if carry:
+                text = "Previous helper proposal (not proof that any step ran):\n" + previous + "\n\n" + text
+            if cancel.is_set():
+                return Timed(None).done()
+            return self.strong.ask(text, on_text, picture)
+
+        try:
             m = dict(self.setup["helper"], effort="none", sees=False)
             # extra_body can override reasoning_effort in OpenAI-compatible SDKs.
             m["extra"] = {**m.get("extra", {}), "reasoning_effort": "none",
                           "chat_template_kwargs": {**m.get("extra", {}).get("chat_template_kwargs", {}), "enable_thinking": False}}
-            self.active = make("helper", self.system, setup={**self.setup, "helper": m})
-            if isinstance(self.active, OpenBrain):
-                self.active.guess = False       # unsupported non-thinking: fail, never silently enable long thinking
-        elif self.previous:
-            text = "Previous helper proposal (not proof that any step ran):\n" + self.previous + "\n\n" + text
+            helper = make("helper", self.system, setup={**self.setup, "helper": m})
+            if isinstance(helper, OpenBrain):
+                helper.guess = False            # unsupported non-thinking: fail, never silently enable long thinking
+            with sent.BOOK.lock, self._lock:
+                if self._current(task, cancel):
+                    self.active = helper
+            if cancel.is_set():
+                helper.close()
+                return Timed(None).done()
+            # A stream can fail after a complete step. Let the pilot see only a finished reply.
+            result = helper.ask(text, None, picture)
+            if cancel.is_set() or getattr(helper, "dropped", False):
+                return Timed(None).done()
+            reply = result["text"]
+            self._check_reply(reply)
+            proposal = json.dumps(dict(goal=goal, proposal=reply), ensure_ascii=False)
+            if on_text:
+                with sent.BOOK.lock:
+                    if not self._current(task, cancel):
+                        return Timed(None).done()
+                on_text(reply)
+            with sent.BOOK.lock, self._lock:
+                if not self._current(task, cancel):
+                    return Timed(None).done()
+                self.previous = proposal
+            return result
+        except Refused as e:
+            e.helper = True
+            raise
+        except Exception as e:
+            from pilot import PLANNER_CANCELLED, PLANNER_DECLINED
+            if isinstance(e, PLANNER_CANCELLED + PLANNER_DECLINED):
+                raise
+            if cancel.is_set():
+                return Timed(None).done()
+            raise HelperFailed("The fast helper couldn't finish that request. I stopped without trying another model.") from None
+
+    def _check_reply(self, reply):
+        """Do not repair a truncated helper answer by sending it to the strong planner."""
+        body = reply.strip()
+        try:
+            value = json.loads(body)
+            steps = value if isinstance(value, list) else [value]
+        except json.JSONDecodeError:
+            steps = [json.loads(row) if row.startswith("{") else short(row) for row in map(str.strip, body.splitlines()) if row]
+        if not steps:
+            raise ValueError()
+        for step in steps:
+            do = small.sane(small.tidy(step)).get("do")
+            if not isinstance(do, str) or not (re.fullmatch(FORMS, do) or f'"do":"{do}"' in self.system):
+                raise ValueError()
+
+    def _discard(self):
+        with self._lock:
+            self.cancel.set()
             self.previous = ""
-        self.cut += 1
-        if self.cancel.is_set():
-            self.active.drop()
-            return Timed(None).done()
-        # Never retry on a different provider, even before the first token.
-        result = self.active.ask(text, on_text, picture)
-        if simple:
-            self.previous = json.dumps(dict(goal=goal, proposal=result.get("text", "")), ensure_ascii=False)
-        return result
+            return self.active
 
     def drop(self):
-        self.cancel.set()
-        return self.active.drop()
+        return self._discard().drop()
 
     def warm(self, ask=None):
         self.strong.warm(ask) if ask else self.strong.warm()
         return self
 
     def close(self):
-        if self.active is not self.strong:
-            self.active.close()
+        active = self._discard()
+        if active is not self.strong:
+            active.close()
         self.strong.close()
 
     def kill(self):
-        if self.active is not self.strong:
-            self.active.kill()
+        active = self._discard()
+        if active is not self.strong:
+            active.kill()
         self.strong.kill()
 
 
@@ -1663,7 +1738,7 @@ class FastPlanner:
 def one_plan(brain, rules):
     """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
     if isinstance(brain, FastPlanner):
-        brain.previous = ""       # do not append a proposal from an unrelated helper task
+        brain._discard()       # do not append a proposal from an unrelated helper task
         brain = brain.strong
     if isinstance(brain, CodexBrain):
         brain.plan_rules = rules
