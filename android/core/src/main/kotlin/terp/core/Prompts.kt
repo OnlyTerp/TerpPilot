@@ -21,7 +21,7 @@ object Prompts {
         {"do":"scroll","way":"down"} also up, left, right, top, bottom. Optional "id" for a list.
         {"do":"mark","id":5} shows the user where something is.
         {"do":"wait","seconds":2} up to 15.
-        {"do":"tell","say":"..."} speak a finding or summary while continuing to the next part of a multi-part request. Never use it for routine taps or typing.
+        {"do":"tell","say":"..."} give a requested finding as soon as it is available, before moving to the next part of a multi-part request. Continue the task. Never narrate routine taps or typing.
         Only just after see, use one gesture for a control without an id. 0 to 1000 from the upper left. Describe what is there.
         {"do":"point","x":412,"y":230,"on":"the red pencil"} add "how":"hold" for a long press.
         {"do":"swipe","from":[500,800],"to":[500,200],"on":"the map"}

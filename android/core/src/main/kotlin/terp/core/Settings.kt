@@ -26,9 +26,9 @@ class Settings(private val store: Store) {
         val language: String = "",
         val historyDays: Int = 30,
         val welcomed: Boolean = false,
-        val talkback: Talkback = Talkback.MINIMAL,
         // A copy of the quiet defaults must not replace the real settings when the file becomes readable again.
         internal val readFailed: Boolean = false,
+        val talkback: Talkback = Talkback.MINIMAL,
     )
     class Unavailable : Trouble("That could not be saved.")
 
