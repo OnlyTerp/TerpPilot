@@ -88,6 +88,8 @@ def can(step, part=None):
         return "unknown" if ours and do not in BEFORE else None
     act = " ".join(str(step.get("act") or "").replace("_", " ").casefold().split())
     if do in ("roblox", "blender"):
+        if step.get("words") == "export selection for game":           # a copy for his open level. The helper itself does it only when he ordered that
+            return "edit"
         first = (words.clean(str(step.get("words") or "")) or [""])[0]
         return "run" if do == "roblox" and first in ("play", "run", "test", "start") else "export" if do == "blender" and first == "export" else "edit"
     if do == "openfile" and step.get("line"):
