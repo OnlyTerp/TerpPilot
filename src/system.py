@@ -3642,12 +3642,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return None
         given = [*as_table(path), path] if near.startswith("libreoffice") else [path]
         if near.startswith("godot"):
-            root, scene = path if folder else os.path.dirname(path), path.casefold().endswith((".tscn", ".scn"))
-            while scene and not os.path.isfile(os.path.join(root, "project.godot")) and os.path.dirname(root) != root:
-                root = os.path.dirname(root)    # scenes mostly lie in a folder of the project
-            if not os.path.isfile(os.path.join(root, "project.godot")):
+            root = next((str(p) for p in ([Path(path)] if folder else Path(path).parents[:12]) if (p / "project.godot").is_file()), None)
+            if not root:
                 return None
-            given = ["--path", root, "-e", *([path] if scene else [])]
+            given = ["--path", root, "-e"] + [path] * path.casefold().endswith((".tscn", ".scn"))          # a scene lies in a folder of its project
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
@@ -3662,6 +3660,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 and not re.search(r"\b(?:where|location|path|properties|details|metadata|list|copies|duplicates|select|highlight|explorer|don't|not|without)\b"
                                   r"|\bin (?:its|the containing|the parent) folder\b|\bin (?:that|the) folder[.!? ]*$", text))
 
+    def orphan(self, path):
+        """Godot comes without an installer, so Windows does not know whose file its project is and would only ask."""
+        return self.by_app(path, "Godot") if path.casefold().endswith((".godot", ".tscn")) and not registered(path) else None
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
@@ -3674,8 +3676,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
-        elif os.path.basename(path).casefold() == "project.godot":
-            start = self.by_app(path, "Godot") or start             # Godot's setup tells Windows nothing, and Windows would ask him
+        elif own := self.orphan(path):
+            start = own
         exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
         if OFFICE.search(exe) and (told := as_table(path)):
             start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))

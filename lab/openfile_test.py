@@ -224,6 +224,22 @@ class Asked(unittest.TestCase):
         self.assertNotIn('plum', got.text)
         self.assertIn('Terminal: it broke', got.text)
 
+    def test_the_open_tab_of_the_window_itself_is_read(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / 'orders.py'
+            path.write_text('fee = 23\n', 'utf-8')
+            tab = Box(CurrentClassName='tab active selected', FindFirst=lambda deep, what: Box(CurrentName=str(path)))
+            root = Box(FindAll=lambda deep, what: Box(Length=1, GetElement=lambda n: tab))
+            client = Box(CreatePropertyCondition=lambda *what: what, ElementFromHandle=lambda hwnd: root)
+            text = Box(DocumentRange=Box(GetText=lambda most: 'fee = 23\n'))
+            el = Box(GetCurrentPattern=lambda what: Box(QueryInterface=lambda kind: text))
+            row = dict(role='Edit', label='orders.py, Editor Group 1', focused=True, value='fee = 23', el=el)
+            window = Box(app='Code.exe', url=openfile.INSIDE + 'x', body=[row], monaco=lambda r: True, at=dict(window_id=7), title='orders.py - shop - Visual Studio Code')
+            with patch.object(page, 'client', return_value=client):
+                file = openfile.of(window)
+                self.assertEqual((file.path, file.saved, file.text), (str(path), True, 'fee = 23\n'))
+                self.assertIn('orders.py, 1 lines, saved', openfile.note(window))
+
     def test_the_brain_is_told_which_file_and_not_what_is_private(self):
         file = known('fee = 23\n', 'fee = 23\n', line=1)
         window = Box(app='Code.exe', url=openfile.INSIDE + 'x')

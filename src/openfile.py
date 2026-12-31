@@ -253,7 +253,7 @@ def of(window, *, saved_only=False):
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
         client = page.client()
-        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title)
+        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title or "")
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name, mute = its_name(row), False
