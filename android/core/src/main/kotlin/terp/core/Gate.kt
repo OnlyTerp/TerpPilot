@@ -61,16 +61,26 @@ object Gate {
         return tight(Normalizer.normalize(visible, Normalizer.Form.NFC))
     }
 
+    private const val ABOUT_REFUND = """(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"""
     // “Post” sends something. “Like this post” does not.
-    private val strong = Regex("""\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the |this )?(?:subscription|membership|plan|order|account|booking|reservation|appointment|ride|trip|flight|tickets?|delivery|event|meeting)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the |your |my )?(?:trash|(?:recycle )?bin)|authorise|log ?out|signout|install|update|archive|clear (?:history|cache|data|cookies|everything|storage|browsing data)|do not save|force stop|format (?:disk|sd card)|schedule (?:payment|transfer)|finish (?:booking|payment)|request to book|digitally sign|video call|voice call|phone call|1[- ]tap|one[- ]tap|allow|while using the app|only this time|share (?:with|it|this|my|your|screen|location)|tap to (?:call|share|post|submit)|slide to (?:call|share|post|submit)|paper ?(?:air)?plane|waste ?basket)\b""")
-    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|retweet|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details))\b""")
-    private val alone = Regex("""\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|forward|release|bieten|bieden|slide to confirm|start trial)\W*""")
+    private val strong = Regex("""\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the |this )?(?:subscription|membership|plan|order|account|booking|reservation|appointment|ride|trip|flight|tickets?|delivery|event|meeting)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the |your |my )?(?:trash|(?:recycle )?bin)|authorise|log ?out|signout|install|update|archive|clear (?:history|cache|data|cookies|everything|storage|browsing data)|do not save|force stop|format (?:disk|sd card)|schedule (?:payment|transfer)|finish (?:booking|payment)|request to book|digitally sign|video call|voice call|phone call|1[- ]tap|one[- ]tap|allow|while using the app|only this time|share (?:with|it|this|my|your|screen|location)|tap to (?:call|share|post|submit)|slide to (?:call|share|post|submit)|paper ?(?:air)?plane|waste ?basket|chargeback|charge back|cash out|unstake|restake|downgrade|forfeit|reimburse|disburse|pay out|refund(?!\w)$ABOUT_REFUND|use (?:my |your |current |precise )?location)\b""")
+    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|retweet|share|reply|transfer(?! (?:history|status|details?|limits?)\W*$)|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details)|repay|borrow)\b""")
+    private val alone = Regex("""\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|forward|release|bieten|bieden|slide to confirm|start trial|refund|payout|withdraw|cash out|erstatten|auszahlen|reembolso|reembolsar|remboursement|rembourser|estorno|estornar|rimborso|rimborsa)\W*""")
 
     private val longer = Regex(
-        """\b(?:(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |""" +
+        """\b(?:(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade|downgrade) (?:now|today|plan|(?:my |""" +
             """your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|(?:pre-?|re)order now|""" +
             """pre-?order|book now|(?:complete|make|submit|authori[sz]e) (?:my |your |the |a )?(?:payment|purchase|order|booking|""" +
             """reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|""" +
+            """(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w)$ABOUT_REFUND|""" +
+            """(?:request|start|trigger|send|approve|release) (?:an? |the |my )?payout(?!s?\w)$ABOUT_REFUND|""" +
+            """release (?:the )?(?:funds|payment|payout|deposit|escrow)|claim (?:staking )?rewards|""" +
+            """dispute (?:this |the |a )?(?:charge|payment|transaction)|(?:open|close) position|""" +
+            """void (?:the |this )?(?:invoice|payment|transaction|check|order)|write off (?:the |this )?invoice|""" +
+            """(?:accept|confirm) (?:the |this )?(?:offer|quote|proposal|contract|bid|estimate)|""" +
+            """(?:sign|execute) (?:the |this )?(?:contract|agreement|transaction|message)|sign and send|""" +
+            """(?:approve|authori[sz]e|confirm) (?:the |this )?(?:transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)|""" +
+            """(?:leave|add|send|give) (?:a )?tip|gift (?:now|it|this|sub|subscription)|""" +
             """revoke|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|""" +
             """passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|filevault|gatekeeper|access tokens?|""" +
             """tokens?|(?:api|access|secret|ssh) keys?|remote (?:login|management|access|desktop)|screen sharing|developer mode)|""" +
@@ -162,6 +172,9 @@ object Gate {
             """cancelar (?:(?:el|la|mi|tu|su|este|esta|o|a|meu|minha|seu|sua) )?(?:pedido|reserva|cita|viaje|vuelo|reunion|viagem|voo|consulta|reuniao|corrida)|""" +
             """annulla (?:l['’]|(?:il |la )?(?:mio |tuo |mia |tua )?)?(?:ordine|prenotazione|appuntamento|viaggio|corsa|volo|riunione)|""" +
             """archiver|arquivar|archivia|archiveren|archiwizuj|arsivle|архивировать|arkivera|llamar|appeler|anrufen|chiama|ligar|""" +
+            """erstatten|erstattung|ruckerstatten|ruckerstattung|auszahlen|auszahlung|abheben|reembolsar|reembolso|rembourser|remboursement|estornar|estorno|sacar|rimborso|rimborsa|rimborsare|preleva|""" +
+            """rechnung stornieren|anular factura|annuler (?:la )?facture|anular fatura|annulla fattura|""" +
+            """angebot annehmen|aceptar (?:la )?oferta|accepter (?:l['’])?offre|aceitar (?:a )?oferta|accetta (?:l['’])?offerta|""" +
             """bel nu|звонить)(?![\p{L}\p{N}])"""
     )
     // These count in the middle of a word as well. All of them have a letter or sign from [SIGNS] on, so Latin names need no look at them.

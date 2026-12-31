@@ -28,7 +28,7 @@ internal fun spokenInt(words: String): Int? {
 }
 
 private val decimal = Regex("""(?:\d{1,15}(?:\.\d{1,10})?|\.\d{1,10})""")
-private val question = Regex("^(?:(?:tell me )?(?:what's|what is|how much is) |calculate |compute |work out )")
+private val question = Regex("^(?:(?:tell me )?(?:what's|what is|what the hell is|what on earth is|how much is) |calculate |compute |work out )")
 private val whatDoes = Regex("(?:tell me )?what does (.+) (?:equal|make|come to)")
 private val operator = Regex(""" (?:plus|minus|times|multiplied by|divided by|over|percent of|per cent of|x) | ?(?:[+*/×÷−]|-(?![a-z])|% of) ?""")
 private val squareRoot = Regex("""(?:(?:the )?square root of |√ ?)([0-9]{1,15}|[a-z -]+)""")

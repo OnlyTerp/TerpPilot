@@ -61,7 +61,7 @@ object Reflexes {
     private const val RINGER_TARGET = "(?:(?:the |my |this )?(?:phone|device|ringer|ringtone|sound)|it)"
 
     private val fixed = listOf(
-        "stop|cancel|never ?mind|stop (?:that|now|listening)|that's enough" to Move.Stop,
+        "stop|cancel|never ?mind|stop (?:that|now|listening)|that's enough|stop(?: doing)? that(?: shit| crap)?|cut (?:that|it) out|knock (?:that|it) off|quit (?:that|it|that shit)|stop (?:fucking )?everything|hands off(?: my (?:phone|screen))?" to Move.Stop,
         "undo(?: (?:it|that|this|the last (?:action|step)))?|take (?:it|that) back" to Move.Undo,
         "(?:show|give|put)(?: me)?(?: the)? (?:numbers|hints|labels)(?: (?:on|for|over) (?:everything|the screen|the buttons))?|number (?:everything|the buttons)|what can i (?:tap|press|click)|numbers" to Move.Numbers,
         "(?:(?:go|take me|navigate) )?back(?: (?:once|one|(?:a|one) (?:page|step|screen)))?|(?:go )?one (?:screen|step|page) back" to key("back"),
@@ -93,6 +93,8 @@ object Reflexes {
         "scroll right$BIT" to scroll("right"),
         "(?:(?:turn|put|bump) (?:$VOLUME|it) up|(?:turn|pump|bump) up $VOLUME|(?:raise|increase) $VOLUME|volume up|(?:make (?:it|$VOLUME) $LITTLE)?louder)$CHANGE" to phone("louder"),
         "(?:(?:turn|put|bring) (?:$VOLUME|it) down|(?:turn|bring) down $VOLUME|(?:lower|reduce|decrease) $VOLUME|volume down|(?:make (?:it|$VOLUME) $LITTLE)?(?:quieter|softer))$CHANGE" to phone("quieter"),
+        "turn (?:that|this) shit up" to phone("louder"),
+        "turn (?:that|this) shit down" to phone("quieter"),
         "a (?:bit|little(?: bit)?) louder" to phone("louder"),
         "a (?:bit|little(?: bit)?) (?:quieter|softer)" to phone("quieter"),
         "mute(?: (?:it|$VOLUME|the phone))?" to phone("mute"),

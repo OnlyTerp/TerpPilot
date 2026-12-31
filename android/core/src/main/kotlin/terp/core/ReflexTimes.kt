@@ -5,7 +5,7 @@ import java.time.DayOfWeek
 import java.util.Locale
 
 internal object ReflexTimes {
-    private const val BEGIN = "(?:(?:set|start|make|create|add|give me|put on) )?(?:me )?(?:(?:an? (?!minute |hour |second )|the |my ))?"
+    private const val BEGIN = "(?:(?:set|start|make|create|add|give me|gimme|put on) )?(?:me )?(?:(?:an? (?!minute |hour |second )|the |my ))?"
     private const val LABEL = "(?: (?:for|called|named|labelled|labeled) (?:the |my )?([a-z]+(?: [a-z]+)?))?"
     private val timer = Regex(BEGIN + "timer (?:for |of |to )?(.+?)" + LABEL)
     private val lasting = Regex(BEGIN + "(.+?) timer" + LABEL)

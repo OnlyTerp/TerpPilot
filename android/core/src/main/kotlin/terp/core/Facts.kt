@@ -61,7 +61,8 @@ internal object Facts {
             }
             val things = things(deed, body == null)
             val here = heading(deed)
-            val money = if (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS) amounts() else emptyList()
+            val refundOrPayout = deed == Deed.PAY && Deeds.isRefundOrPayout(word)
+            val money = if (!refundOrPayout && (deed == Deed.BUY || deed == Deed.PAY || deed == Deed.BOOK || deed == Deed.PRESS)) amounts() else emptyList()
             val total = Money.one(money)
             val what = written.isNotEmpty() || things.isNotEmpty() || told(Deed.SEND) != null
             val unknown = buildSet {
@@ -263,7 +264,12 @@ internal object Facts {
             }
             // What the user wrote into "Amount".
             val asked = boxes.filter { amount.containsMatchIn(Gate.plain(it.label + " " + it.hint)) }
-            if (asked.isNotEmpty()) return asked.mapNotNull { box -> Money.all(box.value).singleOrNull() ?: Money.number(box.value)?.let { Total(it, "") } }
+            if (asked.isNotEmpty()) {
+                val entered = asked.mapNotNull { box -> Money.all(box.value).singleOrNull() ?: Money.number(box.value)?.let { Total(it, "") } }
+                if (entered.isEmpty()) return emptyList()
+                val others = rows.filter { !it.kind.holdsText }.flatMap { Money.all(it.label + " " + it.value) }
+                return entered + others
+            }
             if (twins) return Money.all(beside(target))
             return rows.filter { !it.kind.holdsText && !extra.containsMatchIn(Gate.plain(it.label)) }.flatMap { Money.all(it.label + " " + it.value) }
         }
