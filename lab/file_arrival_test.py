@@ -14,8 +14,10 @@ from here import ROOT, LAB
 sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
+import exactfile
 import fileproof
 import filework
+import media
 import pc
 import native
 import pickers
@@ -466,6 +468,89 @@ class Arrival(unittest.TestCase):
         self.r.host.approve = lambda *args: True
         part.copy(dict(to='forest.txt'), self.file, self.source)
         self.assertEqual((self.source / 'forest.txt').read_bytes(), b'forest')
+
+    def test_a_wrong_upload_or_save_over_never_reaches_the_chooser_or_card(self):
+        other = self.source / 'needles.txt'
+        other.write_text('wrong')
+        self.s.found = [str(self.file), str(other)]
+        picker = pickers.Pickers(self.r.host)
+        picker.open = lambda *args: self.fail('opened a chooser for the wrong upload')
+        self.r.L.order = self.r.L.spoken = 'Upload pines.txt'
+        with self.assertRaises(pc.Unmatched):
+            picker.file(dict(do='pick', n=2), self.w)
+        for request in ('Replace pines.txt', 'Save needles.txt as pines.txt and replace the old copy',
+                        'Save as needles.txt on my desktop and replace it'):
+            self.r.L.order = self.r.L.spoken = request
+            with self.subTest(request=request), self.assertRaises(pc.Unmatched):
+                exactfile.Exactfile(self.r.host).free(other)
+        self.assertFalse(self.r.asked)
+
+    def test_media_jobs_must_use_the_named_input(self):
+        other = self.source / 'needles.txt'
+        other.write_text('wrong')
+        self.s.found = [str(self.file), str(other)]
+        self.r.host.data = self.desktop
+        part = media.Media(self.r.host)
+        part.job = lambda *args: self.fail('started a job with the wrong input')
+        for act in ('zip', 'copy', 'rename'):
+            self.r.L.order = self.r.L.spoken = f'{act} pines.txt'
+            with self.subTest(act=act), self.assertRaises(pc.Unmatched):
+                getattr(part, 'do_' + act)(dict(file=str(other), name='Result'), self.w)
+        self.assertFalse(self.r.asked)
+        self.assertEqual(other.read_text(), 'wrong')
+
+    def test_a_named_editor_must_be_in_front_before_the_first_key(self):
+        for app, kind in [('notepad.exe', I.Native), ('chrome.exe', I.Page), ('Code.exe', I.Page)]:
+            for goal in ('Add a line to my minutes: Paul to bring the sign.', 'Put Paul into minutes.txt',
+                         'In the minutes document write Paul', 'In notes 2.txt, type Paul',
+                         'Add Paul to the note called Minutes', 'Write Paul in the Minutes tab',
+                         'In Documents/notes.txt type Paul'):
+                w = kind(I.box('Text', focused=True, value='Ines'), app=app, title='*notes.txt - Editor')
+                r = I.Rig(w, [I.into(1, 'Paul')], goal)
+                with self.subTest(app=app, goal=goal):
+                    self.assertEqual(w.rows[1]['value'], 'Ines')
+                    self.assertEqual(r.reply['status'], 'ask', r.reply)
+                    self.assertFalse(r.asked)
+        for goal in ('Type Paul here', 'In this document write Paul', 'Type Paul', 'Type minutes.txt here',
+                     'In notes.txt write Paul', 'Write Paul in the notes document'):
+            w = I.Native(I.box('Text', focused=True), app='notepad.exe', title='*notes.txt - Editor')
+            with self.subTest(goal=goal):
+                I.Rig(w, [I.into(1, 'Paul')], goal)
+                self.assertEqual(w.rows[1]['value'], 'Paul')
+
+    def test_a_tab_name_in_the_step_is_not_the_active_sheet(self):
+        for active, on in [('Ledger', 'Budget'), ('Budget', 'Ledger'), ('Budget', 'Budget')]:
+            writes = []
+            office = Fake(DO={'cells'}, fits=lambda w: True, ask=lambda w, f, *a: f(Fake(sheet=1, title=lambda: active)),
+                          serve=lambda step, w: writes.append(step['on']) or 'Written')
+            w = I.Native(app='excel.exe', title='Accounts.xlsx - Excel')
+            r = I.Rig(w, [], 'hello', parts={'office': office})
+            r.host.office = office
+            r.L.order = r.L.spoken = 'On the Budget sheet put 35 in A1'
+            step = dict(do='cells', on=on, put=[[35]], at='A1')
+            with self.subTest(active=active, on=on):
+                if active == on:
+                    r.L.serve(step, w)
+                    self.assertEqual(writes, ['Budget'])
+                else:
+                    with self.assertRaises(small.Which):
+                        r.L.serve(step, w)
+                    self.assertFalse(writes)
+
+    def test_the_full_name_is_checked_even_with_to_in_the_title(self):
+        for name in ('Back to School.txt', 'School.txt'):
+            w = I.Native(I.box('Text', focused=True), title=f'{name} - Notepad', app='notepad.exe')
+            I.Rig(w, [I.into(1, 'Paul')], 'In Back to School.txt add Paul')
+            self.assertEqual(w.rows[1]['value'], 'Paul' if name.startswith('Back') else '')
+
+    def test_writing_the_minutes_by_path_cannot_change_the_open_notes(self):
+        self.r.host.data = self.source / 'data'
+        part = filework.Filework(self.r.host)
+        self.r.L.order = 'Add a line to my minutes: Paul to bring the sign.'
+        with self.assertRaises(pc.Unmatched):
+            part.put(self.file, self.source, 'forest', 'Paul', b'forest')
+        self.assertFalse(self.r.asked)
+        self.assertEqual(self.file.read_bytes(), b'forest')
 
     def test_results_must_fit_even_when_the_planner_searched_for_too_little(self):
         for name, request in (('Pepper.pdf', 'Copy Salt and Pepper.pdf'), ('invoice 42.pdf', 'Copy invoice 142'),

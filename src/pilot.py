@@ -3926,6 +3926,7 @@ class TerpPilot:
                 self.person_working(window)    # verification itself can block while he edits
                 if pair_ready and not pair_ready(step):
                     raise Halt()
+            fileproof.guard(self.host, "editor", window=window, step=step)
             door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
@@ -4927,6 +4928,7 @@ class TerpPilot:
             else:
                 self.check()
                 pointing.check(self.host, step, window)
+                fileproof.guard(self.host, "editor", window=window, step=step)
                 if doing or step["do"] in ("agent", "timer", "file", "filework", "play", "playit", "pc"):
                     door.before_effect(self)
                 back = call(step, window)

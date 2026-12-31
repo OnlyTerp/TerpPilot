@@ -307,7 +307,8 @@ def fits(text, found, how, places, host):
     # a rename's new name, or a copy's output, is not another source.
     acts = list(ACTION.finditer(text))
     verbs = {'delete': ('delete', 'remove'),
-             'write': ('change', 'edit', 'overwrite', 'replace'), 'open': ('open', 'show')}.get(how, (how,))
+             'save': ('overwrite', 'replace'), 'write': ('change', 'edit', 'overwrite', 'replace'),
+             'open': ('open', 'show')}.get(how, (how,))
     own = [m for m in acts if m[1] in verbs]
     exact = [(a, b, ps) for a, b, ps in explicit if any(m.end() == a for m in own)]
     if exact:
@@ -363,8 +364,107 @@ def fits(text, found, how, places, host):
     return []
 
 
-def guard(host, how, paths, *, folder=None, step=None, output=None, order=None):
+# A document name belongs to the destination of an edit, not to the text
+# being entered ("type minutes.txt here") or a new Save As name.
+EDIT_AT = re.compile(r'\b(?:in|into|on|to|of|edit|update|change|open|overwrite|replace) (?:my |the )?')
+KIND = r'document|file|note|tab|worksheet|sheet|workbook'
+LABEL = re.compile(rf'(?:(?P<kind>{KIND}) (?:named |called |titled )?["\u201c]?(?P<label>[^,:;!?"\u201d]{{1,100}}?)'
+                   rf'(?=$|[,:;!?"\u201d]|\.?$| (?:and|then|to|in|on|with|write|type|put|add|change|append)\b)'
+                   rf'|(?P<name>[\w ._-]{{1,100}}?) (?P<after>{KIND})\b|(?P<plain>minutes|notes)\b(?!\.\w))')
+
+
+def document(text):
+    """A named destination, including a tab or a sheet without an extension."""
+    import files_kept
+    for at in EDIT_AT.finditer(text):
+        tail = text[at.end():].lstrip('"\u201c')
+        # Do not turn "change X in a.txt" into a file named "X in a.txt".
+        # A preposition *inside* the addressed name ("Back to School.txt")
+        # must survive, even if another editor is called "School.txt".
+        if match := files_kept.NAME.match(tail):
+            name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', match[1])
+            if at[0].startswith(('change ', 'replace ', 'update ')) and re.search(r'\b(?:in|on|into) ', name):
+                continue
+            if re.search(r'\b(?:then|and) (?:copy|move|open|save|attach|upload) ', name):
+                continue
+            if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[match.end():]):
+                name = f'{where[1]}/{name}'
+            return 'file', name
+        if m := LABEL.match(tail):
+            name = (m['label'] or m['name'] or m['plain']).strip(' .')
+            if not name or name in ('this', 'that', 'a', 'an', 'new', 'a new', 'current', 'active', 'same', 'open', 'first', 'next', 'last'):
+                continue
+            if EDIT_AT.search(name):
+                continue
+            return m['kind'] or m['after'] or 'document', name
+
+
+def writing(step):
+    do = step['do']
+    if do == 'key':
+        key = str(step.get('keys', '')).casefold()
+        return len(key) == 1 or key in ('ctrl+a', 'ctrl+v', 'ctrl+x', 'ctrl+s', 'ctrl+end', 'ctrl+home', 'shift+insert',
+                                        'enter', 'space', 'backspace', 'delete', 'del', 'tab', 'ctrl+z', 'ctrl+y')
+    if do == 'menu':
+        return bool(re.search(r'\b(?:paste|cut|delete|save|replace|select all)\b', str(step.get('path')), re.I))
+    if do in ('doc', 'cells', 'gdoc', 'gsheet'):
+        return not any(k in step for k in ('read', 'find', 'count', 'sheet'))
+    return do in ('set', 'type') or do == 'openfile' and not step.get('line') or do == 'sys' and step.get('act') == 'paste'
+
+
+def matches_document(want, actual, places):
+    if not actual:
+        return False
+    path = Path(actual)
+    parent, _, name = want.rpartition('/')
+    return name in (path.name.casefold(), path.stem.casefold()) and (
+        not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
+
+
+def editor(host, window, step, target, places):
+    """Check what would receive the edit, not the name in the planner's last look."""
+    import fresh
+    import manyeyes
+    import native
+    import openfile
+    import small
+    kind, want = target
+    title = native.title(window.at['window_id']) if isinstance(window, fresh.Fresh) else window.title
+    actual = manyeyes.document(title or '').strip(' *\u25cf\u2022')
+    office = getattr(host, 'office', None)
+    if kind in ('sheet', 'worksheet') or kind == 'tab' and step['do'] in ('cells', 'gsheet'):
+        if step.get('on') and str(step['on']).casefold() != want:
+            raise small.Which(f'Which sheet should I edit? You named {words.shown(want)}.')
+        if office and office.fits(window):
+            actual = office.ask(window, lambda app: app.title() if hasattr(app, 'sheet') else '', 1.5, True)
+        else:
+            actual = next((r['label'] for r in window.rows.values() if r.get('role') == 'TabItem' and r.get('selected')), '')
+    elif openfile.fits(window):
+        import page
+        box = openfile.box(window)
+        if not box or step['do'] == 'set' and step.get('id') != box['id']:
+            actual = ''
+        else:
+            actual = openfile.its_name(box)
+            if '/' in want:
+                try:
+                    client = page.client()
+                    actual, _ = openfile.tab(client.ElementFromHandle(window.at['window_id']), box['el'], client, title)
+                except (page.comtypes.COMError, ValueError, AttributeError):
+                    actual = ''
+    elif office and office.fits(window):
+        filed = office.filed(window)
+        if filed and filed[0]:
+            actual = filed[0]
+    if not matches_document(want, actual, places):
+        here = f'I have {words.shown(actual)} in front. ' if actual else ''
+        raise small.Which(f'{here}Which {kind} should I edit? Please bring {words.shown(want)} to the front.')
+
+
+def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None, window=None):
     """Check the resolved paths before any effect, even if no Order was recognized."""
+    if how == 'editor' and (window is None or not writing(step)):
+        return
     import pointing
     import small
     job = getattr(host, 'terppilot', None)
@@ -375,7 +475,19 @@ def guard(host, how, paths, *, folder=None, step=None, output=None, order=None):
     system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
     files = getattr(system, 'files', None)
     places = getattr(files, 'places', {})
+    if how == 'editor':
+        if target := document(text):
+            editor(host, window, step, target, places)
+        return
     chosen = list(map(Path, paths))
+    if how == 'save':
+        # In a Save As only the output can be replaced, not the input.
+        if as_ := re.search(r'\b(?:save|export)\b[^,;]*?\bas ', text):
+            text = text[as_.end():]
+        folder = chosen[0].parent
+    if how == 'write' and (target := document(text)) and target[0] not in ('sheet', 'worksheet', 'tab'):
+        if any(not matches_document(target[1], p, places) for p in chosen):
+            raise Unmatched(f'Find the document he named: {words.shown(target[1])}.')
     found = system.whole() if hasattr(system, 'whole') else getattr(system, 'found', ())
     first = list(map(Path, came_from(host, chosen))) if getattr(job, 'file_trail', None) else chosen
     original = {old: p for p, old in zip(chosen, first) if p != old}
