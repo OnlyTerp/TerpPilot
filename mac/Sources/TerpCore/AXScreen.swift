@@ -99,6 +99,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
     @Locked private var heading = ""
     @Locked private(set) var site = ""
     public var title: String { isClosed ? Closed.title : heading }
+    public var projectDirectory: URL? {
+        guard !isClosed, !vault, bundle == "com.apple.Terminal" || bundle == "com.apple.finder",
+              let document = AX.string(window, kAXDocumentAttribute), let directory = URL(string: document), directory.isFileURL else { return nil }
+        return directory
+    }
     public var url: String { isClosed ? "" : site }
     @Locked public private(set) var rows: [Row] = []
     @Locked public private(set) var frame = CGRect.zero

@@ -41,6 +41,7 @@ ADD = [rule(rf"(?:add|put|write|get|stick|throw|pop|chuck|include)(?: down)? (?P
        rule(rf"(?:to|on|in) {LIST}[,:]? (?:add|put|write)(?: down)? (?P<items>.+)")]
 START = rule(rf"(?:make|start|create|begin)(?: me)? an?(?: new)? {NAME} list(?: with|:|,? and (?:add|put)(?: on it)?) (?P<items>.+)")
 MORE = rule(r"add (?P<items>.+)")
+WITHIN = rule(r"\b(?:under|below|beneath|above|after|before|behind|between|at the (?:very )?(?:end|top|bottom|start|beginning))\b")          # "add gate after the fence": a place in the text in front of him
 OFF = rule(rf"(?:take|cross|tick|check|scratch|strike|remove|delete|drop|erase)(?: off| out)? (?P<items>.+?) (?:off|from|out of|on)(?: of)? {LIST}")
 LOOKS = rule(r"(?:check|drop) (?!off\b|out\b).* on (?:my|our|the|that)\b.*")         # "check the price of milk on my list" looks, and "drop milk on my list" adds: neither takes it off
 OFF_IT = [rule(r"(?:take|cross|tick|check|scratch|strike) off (?P<items>.+)"), rule(r"(?:take|cross|tick|check|scratch|strike|remove|delete|drop) (?P<items>.+?)(?: off| from it)")]
@@ -437,7 +438,7 @@ class Lists:
         if len(said) > 1500 or not (near or MENTION.search(said)):
             return None
         text = WISH.sub("", HEAD.sub("", one(said, 1500).replace("’", "'")))
-        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", text)
+        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", TAIL.sub("", text))
         if topic and words.about(topic[1]) and not reflex.JOINED.search(text) and not APPS.search(text):
             step = dict(act="read", list=NOTES, words=topic[1])
         else:
@@ -520,7 +521,7 @@ class Lists:
         if self.recent(AGAIN) == SHOPPING and (m := MORE.fullmatch(text)):
             got = pieces(m["items"], near) or []        # "add bread", right after it. Not "add a row": that is about the window
             other = re.search(r"(?i)\b(?:row|column|cell|caption|subtitle|chart|table|graph|music|sound|voice|effect|filter|layer|border|bold|italic|mode|colou?r|button|section|paragraph|heading|header|footer|footnote|endnote|citation|bibliography|formula|bookmark|extension|window|person|people|member|comment|tab|page|photo|picture|image|friend|note|event|file|folder|filter|link|contact|account|user|song|video|title|text|line|slide|reminder|timer|to|in|on|at|cart|basket|bag|contrast|brightness|shadow|blur|emoji|password|meeting|appointment|me|us|him|her)s?\b", m["items"])
-            if got and not other and not any(len(x.split()) > 4 or words.has_order(x) or DOER.match(x) for x in got):
+            if got and not other and not WITHIN.search(text) and not any(len(x.split()) > 4 or words.has_order(x) or DOER.match(x) for x in got):
                 return dict(act="add", list=near, items=got)
         return None
 

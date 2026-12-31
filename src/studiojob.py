@@ -12,8 +12,12 @@ import studiobuild
 import studiolive
 import studiosense
 from outcome import Outcome
-import studioplace
 import undo
+
+PROJECT = ("Workspace", "ServerScriptService", "ServerStorage", "StarterPlayer", "StarterGui", "StarterPack", "ReplicatedFirst", "ReplicatedStorage", "Lighting", "SoundService", "Teams")
+
+
+studio = studiobuild.studio
 
 
 SEARCH = re.compile(r'\b(find|list|trace|track|locate|check|search|look|show|where|which|what|uses?|references?|every|audit)\b')
@@ -186,8 +190,8 @@ def request(text, sense=True):
 
 def query(conn, act, **fields):
     if act in ('uses', 'locate', 'change', 'verify', 'impact'):
-        fields['services'] = studioplace.PROJECT
-    result = studioplace.studio(conn, 'studiojob', dict(act=act, **fields), 'Server' if act == 'observe' else 'Edit')
+        fields['services'] = PROJECT
+    result = studio(conn, 'studiojob', dict(act=act, **fields), 'Server' if act == 'observe' else 'Edit')
     if act == 'observe':
         return result
     if result == 'local':

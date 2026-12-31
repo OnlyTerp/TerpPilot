@@ -3,13 +3,17 @@
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
     list, read     only look. Never at what holds a key or a password, never at what he has made private
-    change, write  one place, or a new file, in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else, and before
-                   all of a file is replaced, he is asked first, with the lines
+    change, write  one place, or a new file: he is asked every time and sees the lines, also in a file that he named, because to speak of a file is no order to change it.
+    copy           asks as well. What was there is kept in memory, and "undo that" puts it back
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
+import contextlib
+import csv
 import difflib
+import io
+import json
 import os
 import re
 import shlex
@@ -17,28 +21,53 @@ import subprocess
 import time
 from pathlib import Path
 
+import door
 import native
 import outcome
 import privacy
 import settled
+import tidy
 import undo
 from outcome import Outcome
-from pc import Declined, Trouble
+from pc import Declined, Trouble, older
 
 MOST, SHOWN, LISTED = 300_000, 16_000, 90           # bytes of a file that is worked on, letters of it that go to the planner at once, names of a folder
 TEXTS = set("""txt md rst csv tsv json jsonc yaml yml toml ini cfg conf xml html htm css scss less js mjs cjs ts tsx jsx vue svelte py pyi gd tscn tres godot cs lua luau rb go rs java kt swift c h cpp hpp php sql sh ps1 bat cmd
 r pl ics vcf svg srt vtt log tex gitignore gitattributes editorconfig properties gradle cmake make mk shader gdshader glsl""".split())
 RUNS = ("python", "python3", "py", "node", "npm", "git", "pytest", "godot", "blender", "gimp", "soffice")
 APPS = dict(godot=("godot", "*_console.exe"), blender=("blender", "blender.exe"), gimp=("gimp", "gimp-console*.exe"), soffice=("libreoffice", "soffice.com"))         # programs with windows that can also work without one: their name in the Start menu, and what of them prints what it does
+FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception)\b:|ERROR:|Error:)", re.M)          # Blender and others end with 0 all the same
 LIMIT = 150                                         # seconds for a command
-GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
-NOT_GIT = re.compile(r"^(?:-f|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
-SPARED = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not|leave|keep)\s+(?:even\s+)?(?:to\s+)?(?:(?:touch|chang|edit|alter|modif)\w*\s+)?(?P<what>[^.;!?]*)")
+GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
+NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
 
 
-def cut(text):
-    """The words of a name: "shop-page" is "shop page"."""
-    return {w for w in re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())}
+def written(raw):
+    """How the letters of this file are written, so that it is saved the same way, or nothing. Excel's plain CSV and an old Notepad do not use UTF-8."""
+    for code in ("utf-8", older(raw)[1]):
+        with contextlib.suppress(UnicodeError, LookupError):
+            if raw.decode(code).encode(code) == raw:
+                return code
+    return ""
+
+
+def columns(name, old, new):
+    """A table keeps its columns: raises when what stands between them is another sign now, or when a row has more of them than the first one, as with a comma in a text that has no quotes."""
+    ext = name.rpartition(".")[2].casefold()
+    if ext not in ("csv", "tsv") or not new.strip():
+        return
+    def rows(text, by):
+        return [x for x in csv.reader(io.StringIO(text.removeprefix("\ufeff"), None), delimiter=by) if x]
+    was = tidy.mark(old, ext) if old.strip() else tidy.mark(new, ext)
+    try:
+        before, after = rows(old, was), rows(new, was)
+    except csv.Error:
+        return
+    wide = lambda x: next((i for i, row in enumerate(x) if len(row) > len(x[0])), 0)
+    if before and len(before[0]) > 1 and len(after[0]) == 1:
+        raise Trouble(f"the columns of {name} are separated by {json.dumps(was)}. Write it that way")
+    if (i := wide(after)) and not wide(before):
+        raise Trouble(f"row {i + 1} of {name} would have {len(after[i])} columns and the first row has {len(after[0])}. A text with {json.dumps(was)} in it needs double quotes around it")
 
 
 def ago(seconds):
@@ -65,12 +94,14 @@ class Filework:
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge --continue). He sees it and says yes. No pipes, no &&
+{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.printed = "", ""                       # the command that ran last, and what it said if it worked
+        self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
         return None
@@ -171,47 +202,51 @@ After list, read and run write look: the answer comes next turn. change and writ
         raw = path.read_bytes()
         if len(raw) > MOST or b"\0" in raw:
             raise Trouble(f"{path.name} is too long or no text")
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise Trouble(f"{path.name} is not written in UTF-8, so I leave it to its own program") from None
+        code = written(raw)
+        if not code:
+            raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
+        text = raw.decode(code)
         if termflow.private(text):
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
-    def named(self, path, base):
-        """Did he speak of this file or of a folder that it is in? Then the change is his order."""
-        said = cut(self.host.terppilot.goal)
-        at = [path.stem, *(p.name for p in path.parents if base in p.parents), *([] if base in self.roots().values() else [base.name])]
-        return any(own and own <= said for own in map(cut, at)) and not self.spared(path)
-
-    def spared(self, path):
-        """"Don't touch the notes", "leave the old one alone"."""
-        own = cut(path.stem) | cut(path.name)
-        return any(cut(path.stem) and cut(path.stem) <= cut(m["what"]) or path.name.casefold() in m["what"].casefold() for m in SPARED.finditer(self.host.terppilot.goal)) and bool(own)
-
     def lines(self, old, new):
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
-        return "\n".join(x for x in rows if not x.startswith("@@"))[:3000]
+        text = "\n".join(x for x in rows if not x.startswith("@@"))
+        return text if len(text) <= 3000 else f"{text[:3000]}\n... and {len(text) - 3000} more letters that you do not see here"
 
     def put(self, path, base, old, new, had, whole=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
+        columns(path.name, old, new)
+        try:
+            raw = new.encode(written(had) if had else "utf-8")
+        except UnicodeEncodeError as e:
+            raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
+        if base != self.scratch() and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
-        raw = new.encode("utf-8")
+        key = os.path.normcase(path)
+        was, ours = self.first.get(key, (None, None))
+        if had is None or ours != had:
+            was = had
+        elif [x for x in was.splitlines() if x.strip()] == [x for x in raw.splitlines() if x.strip()]:
+            raw = was                           # "no, leave the label out": what was put in is taken out again, and the file is as it was, down to the last blank line
 
         def same():
             pilot.check()
+            door.before_effect(pilot)
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
+        before = undo.mark(path) if had is not None else None
         if had is None:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            door.before_effect(pilot)
+            self.parents(path, base)
+            door.before_effect(pilot)
             with open(path, "xb") as f:
                 f.write(raw)
         else:
@@ -219,22 +254,30 @@ After list, read and run write look: the answer comes next turn. change and writ
             register.replace(path, raw, same)
         if path.read_bytes() != raw:
             raise Trouble(f"I could not write {path.name}")
-        self.seen[os.path.normcase(path)] = raw
+        self.seen[key] = raw
         if base == self.scratch():
             return
+        if was is not None:
+            self.first[key] = was, raw
 
-        def back():
-            if not path.is_file() or path.read_bytes() != raw:
-                raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
-            if had is None:
-                os.remove(path)         # byte for byte what I wrote
-            else:
-                register.replace(path, had, lambda: None)
-        pilot.past.add("files", f"{path.name} as it was" if had is not None else f"the new file {path.name}", back)
+        undo.written(self.host, path, had, f"{path.name} as it was" if had is not None else f"the new file {path.name}", before=before, expected=raw)
+
+    def parents(self, path, base):
+        missing = []
+        for p in path.parents:
+            if p.exists():
+                break
+            missing.append(p)
+        for p in reversed(missing):
+            p.mkdir()
+            if base != self.scratch():
+                undo.folder(self.host, p)
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
         act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
+        if act in ("find", "search") and (system := (getattr(self.host, "addons", None) or {}).get("system")):          # it means the search for files, which is a step of its own
+            return system.serve(dict({k: step[k] for k in ("words", "kind", "in", "when") if step.get(k)} or dict(words=str(step.get("path") or "")), do="sys", act="find"), window)
         do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
             raise Trouble("file has the acts list, read, change, write, copy and run")
@@ -243,6 +286,19 @@ After list, read and run write look: the answer comes next turn. change and writ
             return back if isinstance(back, Outcome) else Outcome("done", back, self.PROOF[act])
         except (OSError, UnicodeError) as e:
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
+
+    def shows(self, steps, text):
+        """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
+        want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "open", "show", "folder"))), {})
+        if last.get("do") == "file" and last.get("act") in ("run", "command") and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
+            return len(want) > 2 and want in " ".join(self.printed[1].split())
+        if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
+            return False
+        try:
+            path, base = self.where(last.get("path"))
+            return base != self.scratch() and want in " ".join(self.text(path)[1].split())
+        except (Trouble, OSError):
+            return False
 
     def list(self, step, path, base):
         import playtest
@@ -298,7 +354,11 @@ After list, read and run write look: the answer comes next turn. change and writ
         had, old = (self.text(path) if path.exists() else (None, ""))
         if had is not None and self.seen.get(os.path.normcase(path)) != had:
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
-        if had == new.encode("utf-8"):
+        if "\r\n" in old:                       # its line ends and the mark at its front stay as they were
+            new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+        if old.startswith("\ufeff"):
+            new = "\ufeff" + new.removeprefix("\ufeff")
+        if had is not None and old == new:
             return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
@@ -310,28 +370,27 @@ After list, read and run write look: the answer comes next turn. change and writ
         given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
         if not given:
             raise Trouble("copy needs to, the path with the new name")
-        if "/" not in given:                    # only a name: beside the old one
-            given = f"{path.parent.as_posix()}/{given}"
-        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        if not re.match(r"[a-zA-Z]:|~", given) and ("/" not in given or given.split("/")[0].casefold() not in self.roots()):
+            # Only a name lies beside the old one. "Workshop/new.docx" for a file in Workshop is that same folder, not one more in it.
+            beside = next((x for x in path.parents if (x / given.split("/")[0]).is_dir()), path.parent) if "/" in given else path.parent
+            given = f"{beside.as_posix()}/{given}"
+        to, root = self.where(given)
         if to.is_dir():
             to = to / path.name
         if to.suffix.casefold() != path.suffix.casefold():
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
-        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} as {to.name}?", str(to)):
+        if not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
-        to.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "rb") as a, open(to, "xb") as b:
-            shutil.copyfileobj(a, b)
-        size, when = to.stat().st_size, to.stat().st_mtime_ns
-
-        def back():
-            if not to.is_file() or (to.stat().st_size, to.stat().st_mtime_ns) != (size, when):
-                raise undo.Left(f"{to.name} was changed since, so I left it")
-            os.remove(to)
-        self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        door.before_effect(self.host.terppilot)
+        self.parents(to, root)
+        with open(path, "rb") as a:
+            door.before_effect(self.host.terppilot)
+            with open(to, "xb") as b:
+                shutil.copyfileobj(a, b)
+        undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
             part.found = [str(to)]
@@ -380,16 +439,29 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def app(self, tool, folder):
         """The installed program itself, never one that lies in the project."""
+        from desktop import command
         name, what = APPS[tool]
         desktop = getattr(self.host, "desktop", None)
         near = desktop and desktop.meant_app(name, apps := desktop.installed())
-        exe = Path(str(apps[near].get("launch_path") or "").strip('"')) if near else None
+        exe = Path(command(apps[near])[0]) if near else None
         if exe is None or exe.suffix.casefold() != ".exe" or not exe.is_file():
             raise RuntimeError(f"{name} is not installed, or Windows does not say where")
         exe = next(iter(sorted(exe.parent.glob(what))), exe).resolve()
         if exe.is_relative_to(folder.resolve()):
             raise RuntimeError(f"that {name} lies in the project itself")
         return str(exe)
+
+    def means(self):
+        """Which programs for such work this PC has. Without them it says "I can't run that from here"."""
+        import shutil
+        desktop = getattr(self.host, "desktop", None)
+        try:
+            apps = desktop.installed() if desktop else {}
+        except Exception:                       # the driver is busy or gone: the commands are known without it
+            apps = {}
+        there = [n for n in ("terminal", "windows powershell", "visual studio code", "cursor", "windsurf", "blender", "gimp", "audacity", "godot", "libreoffice") if apps and desktop.meant_app(n, apps) or n == "windows powershell" and os.name == "nt"]
+        tools = [n for n in ("git", "python", "node", "npm") if shutil.which(n)]
+        return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
 
     def script(self, argv):
         """What the planner itself wrote and is about to run: he sees that too, not only its name."""
@@ -403,7 +475,10 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}?", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
+        irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
+        warning = f" I can't undo git {git}." if irreversible else ""
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")
@@ -417,10 +492,16 @@ After list, read and run write look: the answer comes next turn. change and writ
         finally:
             if not work.over.is_set():
                 work.stop(3)
+            if irreversible:
+                sure = work.how == "ended" and work.code == 0
+                said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
+                undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
+        self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
-        return Outcome("done" if good else "failed", f"{shown[:80]} {'worked' if good else 'did not work'}.", self.PROOF["run"] if good else "", run=(kind, "good" if good else "failed", 0) if kind else None,
-                       brain=f"{shown[:200]} ended with {work.code}{' (it worked)' if good else ' (it did NOT work)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))
+        sore = good and FAULT.search(out)
+        return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
+                       brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if not good else ', but it speaks of an error: read it' if sore else ' (it worked)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))

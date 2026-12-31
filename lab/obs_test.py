@@ -4,6 +4,7 @@
     python lab/obs_test.py short        "clip that" up to the finished vertical video, with ffmpeg and a made-up recording
     python lab/obs_test.py page         the box in the settings, on the hidden desktop: TERPPILOT_LAB=obs python lab/aside.py lab/obs_test.py page
 """
+import testpc; testpc.only()
 import asyncio, base64, hashlib, itertools, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -17,6 +18,10 @@ else:
     from soak_test import app, ask, check, failed, how, later, parts, until
 from aiohttp import WSMsgType, web
 import media, obs, pace, reflex
+# Reserve the unconfigured port too: no fallback probe ever reaches a running OBS.
+unused = socket.socket()
+unused.bind(("127.0.0.1", 0))
+obs.PORT = unused.getsockname()[1]
 PASSWORD, SALT, CHALLENGE = "supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="
 KNOWN = "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4="               # worked out with Node's crypto, not with the code under test
 MADE = Path(tempfile.mkdtemp(prefix="obs-clips-"))
@@ -77,6 +82,8 @@ class Stand:
         out = lambda on, **more: (100, dict(outputActive=on, outputTimecode="00:00:00.000", outputDuration=3_725_000 if on else 0, outputBytes=0, **more))
         late = lambda f, s=.15: self.loop.call_later(s, f)
         def item(): return next((i for i in self.items.get(d.get("sceneName"), []) if i["sceneItemId"] == d.get("sceneItemId")), None)
+        if kind == "GetProfileList": return 100, dict(currentProfileName="Test")
+        if kind == "GetSceneCollectionList": return 100, dict(currentSceneCollectionName="Test")
         if kind == "GetSceneList": return 100, dict(currentProgramSceneName=self.scene, scenes=[dict(sceneIndex=n, sceneName=s) for n, s in enumerate(reversed(self.scenes))])
         if kind == "SetCurrentProgramScene":
             if d["sceneName"] not in self.scenes: return 600, "No source was found by the name of `" + d["sceneName"] + "`."
@@ -234,7 +241,7 @@ def way():
             protected.append(bool(cover.why))
         return await respond(kind, data)
     o.does = watching
-    card, r = asked(s, "go live", False); check("go live asks, with what everybody would see; his no is a no", card == ("Go live in OBS", "Scene: Gaming. Microphone on") and not o.live and "StartStream" not in orders(), (card, r))
+    card, r = asked(s, "go live", False); check("go live asks, with what everybody would see; his no is a no", card == ("Go live in OBS", "Scene: Gaming. Microphone on. Profile: Test. Scene collection: Test.") and not o.live and "StartStream" not in orders(), (card, r))
     card, r = asked(s, "go live", True, lambda: setattr(o, "scene", "Fin 🎬")); check("the scene changed while it asked: that yes was for another one", not o.live and "changed while I asked" in r[1], r); o.scene = "Gaming"
     o.fails = True; card, r = asked(s, "start streaming", True); check("OBS cannot start it: he hears that", not o.live and "not live yet" in r[1], r); o.fails, o.starts = False, 0
     check("private before the first frame, uncovered again on failure", protected == [True] and not cover.why, protected)
@@ -257,7 +264,8 @@ def way():
     check("one he named in his own way does not", not page_wants(dict(act="source", name="webcam", to="hide"), "they still see my face cam on stream, take that away") and o.got, o.got); said("undo that")
     said("mute my mic in obs"); o.got.clear(); how(steps=[dict(do="obs", act="unmute", name="Zweites Mikrofon"), dict(do="answer", say="ok")]); card, r = asked(s, "what does this page say about obs", False); check("he did not say so, though he spoke of muting just before: opening a microphone asks", card and "Unmute Zweites Mikrofon" in card[0] and not o.got, (card, o.got))
     how(steps=[dict(do="obs", act="scene", to="chat & cam"), dict(do="done", say="Switched.")]); r = said("put the one with the chat on in obs"); check("the brain knows the scenes by name and switches", o.scene == "Chat & Cam", r)
-    heard = soak.got("claude")[-1]["what"] + soak.got("claude")[-2]["what"]; check("it was given the steps and the names", '"act":"clip"' in heard and "Starting Soon" in heard, heard[-300:]); check("nothing about OBS goes with other requests", not a.PROMPT and (setattr(s.host, "asked", "open the shop"), setattr(s.terppilot, "spoken", "open the shop"), a.around())[2] == "")
+    heard = "".join(x["what"] for x in soak.got("claude"));          # told once in a conversation, and not again while nothing of it changes
+    check("it was given the steps and the names", '"act":"clip"' in heard and "Starting Soon" in heard, heard[-300:]); check("nothing about OBS goes with other requests", not a.PROMPT and (setattr(s.host, "asked", "open the shop"), setattr(s.terppilot, "spoken", "open the shop"), a.around())[2] == "")
     check("other programs cannot use it", s.outside.barred(dict(do="obs", act="stream", to="start")))
 
     from pilot import GUARDS; check("the button in the window of OBS that ends a stream asks as well", all(GUARDS.search(x) for x in ("Stop Streaming", "End stream")) and not GUARDS.search("How to stop streaming lag"))
@@ -291,7 +299,7 @@ def way():
     o.lag, t = 3, time.perf_counter(); a.around(); first = time.perf_counter() - t; t = time.perf_counter(); a.around(), a.quick("switch to the brb scene"); check("OBS hangs: that holds him up once and briefly, then not again for a minute", first < 2.5 and time.perf_counter() - t < .5, f"{first:.1f} s, then {time.perf_counter() - t:.2f} s"); o.lag, a.shut = 0, 0
     n = o.joined; o.hang_up(); r = said("mute the music on stream"); check("OBS was started again in between: the next request connects anew", o.inputs["Music"][1] and o.joined == n + 1, (r, o.joined - n))
     o.got.clear(); o.break_on = "SetInputMute"; r = said("unmute the music in obs"); check("the line breaks in the middle: one order, and it does not say done", orders() == ["SetInputMute"] and r[0] == "fail" and "stopped answering" in r[1], (r, orders())); o.break_on = ""
-    s.log("said", text=f"the word is {PASSWORD}, really"); logs = "".join(p.read_text("utf-8") for p in soak.OUT.rglob("*") if p.is_file() and p.name != "obs.key"); check("the password is in no log and went to no model", PASSWORD not in logs and "Go live in OBS" in logs)
+    s.log("said", text=f"the word is {PASSWORD}, really"); logs = "".join(p.read_text("utf-8", "replace") for p in soak.OUT.rglob("*") if p.is_file() and p.name != "obs.key"); check("the password is in no log and went to no model", PASSWORD not in logs and "Go live in OBS" in logs)
     s.host.approve, turn = lambda *x: True, itertools.cycle(["Gaming", "Be Right Back"])
     def order(): t = time.perf_counter(); a.serve(dict(do="obs", act="scene", to=next(turn))); return 1000 * (time.perf_counter() - t)
     good, ms = pace.within(100, order); ms.sort(); check("20 orders in a row, each read back, none over 100 ms", good, f"middle {ms[10]:.0f} ms, slowest {ms[-1]:.0f} ms")
@@ -395,6 +403,7 @@ def page():
 
 
 obs.there = lambda: True                    # from here on "OBS" is the stand-in, and only at the port in obs.key
+obs.PORT = 0                                # after Forget, never connect to a real server on 4455
 if __name__ == "__main__" and part == "page": page()
 elif __name__ == "__main__":
     for name, f in {n: globals()[n] for n in ([part] if part else ["wire", "talk", "way", "health", "live", "chapters"])}.items():

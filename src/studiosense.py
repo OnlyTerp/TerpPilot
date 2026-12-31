@@ -17,8 +17,8 @@ import uuid
 import pc
 import privacy
 import reflex
+import studiobuild
 import studiolive
-import studioplace
 import undo
 from outcome import Outcome
 
@@ -351,7 +351,7 @@ def shown(place):
 
 
 def look(conn, said):
-    got = studioplace.studio(conn, 'studiosense', dict(op='look', said=sorted(words(said))))
+    got = studiobuild.studio(conn, 'studiosense', dict(op='look', said=sorted(words(said))))
     if not got.startswith('{'):
         raise pc.Trouble('Studio could not tell me what is in the place. Stop the test and try again.')
     place = json.loads(got)
@@ -405,7 +405,7 @@ def orders(reading):
             out.append(dict(do='anchor', key=key))
         else:
             out.append(dict(do='light', key=key, property=prop, value=new))
-    return out
+    return [{k: v for k, v in x.items() if v is not None} for x in out]
 
 
 def counted(reading):
@@ -566,13 +566,15 @@ def left_out(reading):
 def work(owner, window, conn, reading, guard):
     host = owner.host
     lines, facts, told = orders(reading), counted(reading), left_out(reading)
+    # "This", "these" and "the selected one" were read against what he had selected. Something else selected since is another sentence.
+    held = dict(selected=reading.place['selection'])
     if not lines:
         told += [f'Not done: "{w}".' for w in reading.unmet()]
         return ' '.join([facts, *told, 'Nothing changed.'] if told else [facts])
     studiolive.require_studio(window, host.goal)
     if not reading.place['editable']:
         raise pc.Trouble('Use an unpublished local copy, disconnected from live player data.')
-    got = studioplace.studio(conn, 'studiosense', dict(op='edit', lines=lines))
+    got = studiobuild.studio(conn, 'studiosense', dict(op='edit', lines=lines, **held))
     if got == 'moved':
         return 'moved'
     if got == 'same':
@@ -592,24 +594,26 @@ def work(owner, window, conn, reading, guard):
     if many:
         host.say(f'That changes {many:,} things at once.')
     owner.confirm_target(window, conn, f'Change {many:,} things in {conn.title}' if many else f'Change the map in {conn.title}',
-                         '\n'.join(notes + told + [f'No change of its own for "{w}".' for w in reading.unmet()]) + '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
+                         '\n'.join(notes + [f"All that changes: {before['fields']}."] + told + [f'No change of its own for "{w}".' for w in reading.unmet()]) + '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
     studiolive.require_studio(window, host.goal)
     mark = 'TerpPilot map ' + uuid.uuid4().hex[:12]
-    got = studioplace.studio(conn, 'studiosense', dict(op='edit', lines=lines, expected=before['bound'], mark=mark))
+    got = studiobuild.studio(conn, 'studiosense', dict(op='edit', lines=lines, expected=before['bound'], mark=mark, **held))
     if got == 'moved':
         return 'moved'
     if got == 'history':
         raise pc.Trouble('The map changed but Studio did not confirm an undo step. Check Studio history.')
     if not got.startswith('{'):
         raise pc.Trouble('Studio could not confirm that change and took it back. Check the selection and history before retrying.')
-    undo.note(host, 'other', 'the map edit', lambda: owner.reverse(conn, window, mark), do='roblox')
+    at = getattr(window, 'at', {})
+    undo.note(host, 'other', 'the map edit', lambda: owner.reverse(conn, window, mark, before['changes']), do='roblox', group='scene', place=conn.title, independent=True,
+              receipt=dict(op='studio', hwnd=at['window_id'], pid=at['pid'], title=conn.title, mark=mark, count=before['changes']) if at.get('pid') else None)
     doubt = judged(host, reading, notes, told, before, json.loads(got), guard)
     if doubt and doubt[0]:
         try:
             owner.reverse(conn, window, mark)
         except pc.Declined:
             return Outcome('unsure', ' '.join(notes) + f' I would have taken it back: {doubt[1]}. You said no, so it stays.')
-        again = studioplace.studio(conn, 'studiosense', dict(op='edit', lines=lines))
+        again = studiobuild.studio(conn, 'studiosense', dict(op='edit', lines=lines, **held))
         if not again.startswith('{') or json.loads(again)['bound'] != before['bound']:
             raise pc.Trouble(f'I took it back because {doubt[1]}, but the place is not quite as before. Check Studio history.')
         return Outcome('nothing', f'I did it, looked at it and took it back: {doubt[1]}. How do you want it?')

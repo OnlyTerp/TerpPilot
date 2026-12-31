@@ -172,7 +172,7 @@ def ladder(hwnd, control, check, behind, menu, front):
         routes = routes[2:]
     elif start == "menu" and menu:
         routes = routes[1:]
-    last = None
+    last = gone = None          # gone: it went out this way, and nothing was seen of it
     for route, send_one in routes:
         if not send_one:
             continue
@@ -190,7 +190,8 @@ def ladder(hwnd, control, check, behind, menu, front):
         if not result["ok"]:
             if unsent(result):
                 continue
-            return result
+            return gone or result               # this way was not open, but the one before it was, so "nothing was sent" is not true. What came of it is asked by the proof
+        gone = result
         if result.get("opened") or result.get("menu") or isinstance(result.get("back"), list) and result["back"]:
             saw = True
         else:
@@ -203,35 +204,92 @@ def ladder(hwnd, control, check, behind, menu, front):
             break
     if last is None:
         return None
+    if gone and not last["ok"]:
+        return gone
     return dict(last, ok=False, text="I couldn't see that take effect, so I stopped.", back=None)
 
 
-def choose(me, window, step, check, repeat):
-    """Try the window's own bar first. Never turn an uncertain menu choice into another command."""
+def menu_window(window, before):
+    """One new titled window, not a tooltip, other document, or another program.
+    A Windows file picker can run on a separate thread; GTK may omit the owner."""
+    hwnd = window.at["window_id"]
+    front = u.GetForegroundWindow()
+    new = [(t, h) for h in knobs.tops(window.at["pid"]) if h not in before and h != hwnd
+           and not u.GetWindowLongW(h, -20) & 0x80  # tool windows include GTK's transient tooltip
+           and (native.home(h) == hwnd or native.part_of(h, hwnd)
+                or h == front and native.keep_focus.identity(h) == native.keep_focus.identity(hwnd))
+           and (t := native.title(h))]
+    return new[0] if len(new) == 1 else None
+
+
+def menu_result(window, step, before, check):
+    """A command is not evidence that it opened the dialog. In particular,
+    an error or update window isn't a Replace dialog or the PDF options."""
+    path = step["path"]
+    expected = None
+    if step.get("id") is None and path:
+        if getattr(window, "menu_tab", None):
+            expected = knobs.flat(window.menu_tab)
+        elif knobs.replace_dialog(window, path):
+            expected = "Replace"
+        elif (knobs.bare(knobs.flat(path[-1])) == "export as pdf"
+              and native.kind(window.at["window_id"]) == "SALFRAME"):
+            expected = "PDF Options"
+
+    def look():
+        check()
+        opened = menu_window(window, before)
+        if not expected or opened and knobs.flat(opened[0]) == expected.casefold():
+            return opened
+
+    # A native WM_COMMAND returns before the receiver has even read it.
+    pending = getattr(window, "menu_pending", False) or path and str(path[-1]).endswith(("...", "…"))
+    opened = knobs.until(look, 2 if expected else 1 if pending else 0)
+    if expected and not opened:
+        raise ValueError(f"I tried that once but couldn't see {expected} open. Check the window before trying again.")
+    return opened
+
+
+def choose(me, window, step, check, confirm):
+    """Keep native background commands. Fall through only on definite non-delivery:
+    no amount of waiting or looking at a still picture makes a second Enter safe."""
+    import menukeys
+    import popup
     hwnd, path = window.at["window_id"], step["path"]
-    def native_menu():
-        return me.knob(knobs.menu, window, path, window.rows.get(step.get("id")), check)
-    if (not repeat or not path or step.get("id") is not None or not window.eyes
-            or native.kind(hwnd).startswith((tk.KIND, "SAL")) or not available(hwnd)):
-        return native_menu()
+    painted = (getattr(window, "blind", False) or getattr(window, "canvas", None)) and way(hwnd, "mouse") == "front"
+    if painted and (step.get("id") is not None or getattr(me, "popped", None) == (hwnd, path[0])):
+        return me.knob(popup.choose, me, window, path, step.get("id"), step.get("drops"), None, confirm)
+    result = me.knob(knobs.menu, window, path, window.rows.get(step.get("id")), check)
+    if not result["ok"] or result["back"] is not None:
+        return result
+    if step.get("id") is not None:
+        return dict(result, ok=False, text="I couldn't read that control's menu.")
     identity = native.keep_focus.identity(hwnd)
+    preferred_route = preferred(hwnd, "menu")
+    if preferred_route not in ("keys", "msaa", "front") or me.guest:
+        result = me.menu_driver(window, path, check)
+        if not menukeys.refused(result) or me.guest:
+            return result
+
     def still():
         check()
         if (identity[1] != window.at.get("pid") or native.keep_focus.identity(hwnd) != identity
                 or not available(hwnd)):
             raise ValueError("The window changed, so I stopped.")
-    def own_menu():
-        r = native_menu()
-        if r["ok"] and r["back"] is None:
-            return None
-        return r
-    def real():
-        import popup
-        if not popup.can_open(window, path):
-            return None
-        return me.knob(popup.choose, me, window, path, None, False, still)
-    result = ladder(hwnd, "menu", check, None, own_menu, real)
-    return result if result is not None else dict(ok=True, back=None, text="", ms=0)
+
+    def foreground():
+        still()
+        eyes = getattr(window, "eyes", None)
+        if preferred_route != "front" or not eyes or not popup.can_open(window, path):
+            done = menukeys.choose(me, window, path, still, confirm, preferred_route)
+            if done is not None:
+                return done
+        if eyes and popup.can_open(window, path):
+            done = popup.choose(me, window, path, None, False, still, confirm)
+            remember(hwnd, "menu", "front")
+            return done
+        raise ValueError("I couldn't find a readable menu bar in that window.")
+    return me.knob(foreground)
 
 
 def available(hwnd):
@@ -540,7 +598,7 @@ def idle(check):
 
 
 # ---- the way for one press ----------------------------------------------------------
-def lend(me, window, what, act, keys=False):
+def lend(me, window, what, act, keys=False, *, menu=False):
     """The window comes to the front, act(hand) has his real keyboard and mouse for a moment, and his window and his mouse are back straight after. Never while he types.
     His input stops the action immediately. keys: put the pointer over the intended part first."""
     hwnd, mouse = window.at["window_id"], w.POINT()
@@ -565,7 +623,7 @@ def lend(me, window, what, act, keys=False):
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            with physical.Session(hwnd, me.check, own=own) as hand:
+            with physical.Session(hwnd, me.check, own=own or menu) as hand:
                 if hand.where() != his:
                     raise ValueError("You moved the mouse, so I left it to you.")
                 try:
@@ -605,12 +663,17 @@ def front(me, window, tool, args, verify=None):
             if not tk.on_top(hwnd, point) and not (own and hand.backend.ours(u.GetAncestor(u.WindowFromPoint(w.POINT(*point)), 2))):
                 raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
-            if own:
+            if own and not args.get("field"):
                 hand.move(*point, target=True)
                 hand.pause(.09)
         if own and tool != "fill":
             looks.append(popup.whole(hwnd))
-        if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
+        if tool == "fill" and (field := args.get("field")):
+            import paintbox
+            if not getattr(me, "into", False) or not window.sight.same_target(window, field):
+                raise ValueError("The box changed, so nothing was typed.")
+            progress = paintbox.fill(hand, window, point, field, args["text"])
+        elif tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
             hand.click(*point, count=2)
             hand.pause(.15)
             if not own and not getattr(me, "into", False):
@@ -685,6 +748,8 @@ def quiet_call(me, window, tool, args):
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
+    if tool == "fill" and args.get("field"):
+        return front(me, window, tool, args)
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
         how = None

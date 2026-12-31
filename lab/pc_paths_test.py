@@ -4,6 +4,7 @@
 
 Everything happens in a temporary folder. No model, no network, no window, and nothing on the PC changes.
 """
+import testpc          # also when run as a file
 import contextlib, os, sys, tempfile, time, types, winreg, zipfile
 from pathlib import Path
 
@@ -158,9 +159,12 @@ def lookup(tmp):
               home / "one/two/three/four/deeper.txt", home / ".hidden/missing.txt", home / "AppData/missing.txt",
               opened / "layout.txt", project / "src/spark.py", cloud / "camera/trip.jpg",
               opened / "Invoice 42 draft.txt", home / "Invoice 142 draft.txt",
-              docs / "north/agenda.txt", docs / "south/agenda.txt"):
+              docs / "north/agenda.txt", docs / "south/agenda.txt", docs / "parents_list.csv", docs / "guests.tsv",
+              docs / "notes.md", docs / "contents.json", docs / "invitation.odt", docs / "stock.ods", docs / "game_manager.gd",
+              docs / "advert.png", docs / "round.exe"):
         p.parent.mkdir(exist_ok=True, parents=True)
         p.write_text("practice")
+    (docs / "new project").mkdir()
     files = system.Files(dict(documents=[docs]), used=tmp / "Recent")
     files.nearby = lambda: ([opened], [project], home, [cloud])
     find = lambda *a, **k: files.find(*a, **k, looking=True)
@@ -182,12 +186,44 @@ def lookup(tmp):
         opened_paths = []
         s = system.System.__new__(system.System)
         s.host, s.files, s.open = types.SimpleNamespace(said="open agenda"), files, opened_paths.append
+        for name, kind in (("parents list", "spreadsheet"), ("guests", "spreadsheet"), ("contents", "code"), ("notes", "document"),
+                           ("invitation", "document"), ("stock", "spreadsheet"), ("game manager", "code")):
+            check("by kind: " + name, find(name, kind, "documents")[1] == 1)
+        check("his newest document is no data file of a program", find("contents", "document", "documents")[1] == 0)
+        for name, wanted, actual in (("parents list", "document", "spreadsheet"), ("advert", "document", "picture"),
+                                     ("round", "document", "app"), ("new project", "file", "folder"), ("stock", "folder", "spreadsheet")):
+            try:
+                answer = s.do_find(dict(words=name, kind=wanted, open=True, **{"in": "documents"}), None)
+            except system.Trouble as e:
+                answer = str(e)
+            check("wrong kind reports the actual kind without opening: " + name, actual in answer and len(s.found) == 1 and not opened_paths, answer)
+        check("an attachment search never widens the kind", not files.find("parents list", "document", names_only=True)[0])
         answer = s.do_find(dict(words="agenda", open=True), None)
         check("two namesakes ask with their folders before opening either", not opened_paths and "north" in answer and "south" in answer and "?" in answer, answer)
         s.host.said = "open the newest invoice 42"
         s.do_find(dict(words="invoice 42", open=True), None)
         check("newest cannot turn invoice 42 into 142", opened_paths == [str(opened / "Invoice 42 draft.txt")], opened_paths)
     finally:
+        files.close()
+
+
+def calendars(tmp):
+    """"The calendar files" are files, and what is in them can be found."""
+    import system
+    docs = tmp / "Documents"
+    (docs / "Calendars").mkdir(parents=True)
+    for who, what in (("mia", "Sprint training"), ("tom", "Goalkeeper training")):
+        (docs / f"Calendars/coach_{who}.ics").write_text(f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:{what}\nEND:VEVENT\nEND:VCALENDAR\n")
+    (docs / "Calendars/readme.txt").write_text("one for each coach")
+    (docs / "tom.vcf").write_text("BEGIN:VCARD\nFN:Tom Lind\nEND:VCARD\n")
+    with put(system.tidy, index=lambda *a, **k: []):
+        files = system.Files(dict(documents=[docs]), wait=0, used="nowhere")
+        files.used.all = dict
+        names = lambda *a, **k: sorted(os.path.basename(p) for p, *_ in files.find(*a, **k)[0])
+        for kind in ("calendar", "calendar file", "calendar files", "ics"):
+            check(f"files of the kind {kind}", names("", kind) == ["coach_mia.ics", "coach_tom.ics"], names("", kind))
+        check("an entry in a calendar file", names("goalkeeper") == ["coach_tom.ics"], names("goalkeeper"))
+        check("a card with an address", names("Tom Lind") == ["tom.vcf"], names("Tom Lind"))
         files.close()
 
 
@@ -210,7 +246,7 @@ def zips(tmp):
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     tmp = Path(os.path.realpath(tmp))
-    for n, test in enumerate((linked, moved, carried, alphabets, zips, lookup)):         # linked comes first: workers.py looks where the user folder is when it is loaded
+    for n, test in enumerate((linked, moved, carried, alphabets, zips, lookup, calendars)):         # linked comes first: workers.py looks where the user folder is when it is loaded
         (at := tmp / str(n)).mkdir()
         try:
             test(at)

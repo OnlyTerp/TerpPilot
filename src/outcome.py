@@ -20,6 +20,7 @@ HOW = dict(good="done", failed="failed", late="failed", stopped="failed", empty=
 
 class Outcome(str):
     __slots__ = "status", "proof", "run", "pending", "brain"
+    final = False                               # True where the whole request ends with it, whatever the brain wrote behind it
 
     def __new__(cls, status, words="", proof="", run=None, pending=None, brain=""):
         """run: (what ran, how it went, how many failed) of tests, a build or a command, see settled.py. pending: the one to ask later how it went.

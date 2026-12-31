@@ -2,7 +2,22 @@
 import re
 from dataclasses import dataclass
 
-from studiowish import CLIENT_ONLY, SERVER_ONLY, SERVICES, tokens
+
+SERVICES = set("""Players Workspace Lighting ReplicatedStorage ServerStorage ServerScriptService StarterGui StarterPack StarterPlayer Teams SoundService TextChatService RunService TweenService
+UserInputService ContextActionService CollectionService Debris PathfindingService ProximityPromptService GuiService""".split())
+SERVER_ONLY, CLIENT_ONLY = {"ServerStorage", "ServerScriptService", "OnServerEvent", "OnServerInvoke", "FireClient", "FireAllClients", "InvokeClient"}, {"UserInputService", "ContextActionService", "LocalPlayer", "OnClientEvent", "OnClientInvoke", "FireServer", "InvokeServer", "RenderStepped", "PreRender", "BindToRenderStep", "CurrentCamera"}
+TOKEN = re.compile(r"""--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|0[xX][\da-fA-F_]+|\d[\d_]*(?:\.\d*)?(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|\.\.\.|\.\.=?|[=~<>+\-*/%^]=|::|->|//=?|.|\n""", re.S)
+
+
+def tokens(code):
+    """(text, line) of everything that is no comment and no space."""
+    line, out = 1, []
+    for m in TOKEN.finditer(code):
+        t = m[0]
+        if not t.isspace() and not t.startswith("--"):
+            out.append((t, line))
+        line += t.count("\n")
+    return out
 
 
 NAME = r'[A-Za-z_]\w*'

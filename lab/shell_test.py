@@ -3,6 +3,7 @@ No window, no model, nothing of his: main.js runs in plain node, and shell_stand
 
     python lab/shell_test.py
 """
+import testpc          # also when run as a file
 import asyncio, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 LAB = Path(__file__).resolve().parent
@@ -94,6 +95,27 @@ def keyboard():
     check("nobody answers: the box closes all the same", out.get("front") == 22 and out.get("ms", 999) < 400, out)
 
 
+def board():
+    """The board with his agents: it comes without the keyboard, stays where he puts it, makes room for a film and gives the keyboard back."""
+    start = """x.order({ do: 'open-board' }); const b = x.all.at(-1); out.took = 0; b.focus = () => { out.took++; x.desk.go('board') }; b.show = () => { out.took++ }; b.isFocused = () => x.desk.front === 'board'
+        b.setPosition = (X, Y) => { b.b.x = X; b.b.y = Y }; out.options = [b.o.focusable, b.o.alwaysOnTop, b.o.skipTaskbar]; out.early = b.vis; b.emit('ready-to-show'); x.tell(b, 'size', { w: 400, h: 500 });"""
+    out, _ = play("board", start + "out.shown = b.vis; out.at = b.b; x.tell(b, 'size', { w: 400, h: 300 }); out.less = b.b; x.tell(b, 'size', { w: 800, h: 3000 }); out.big = b.b; out.fronts = x.desk.fronts;"
+                  "x.order({ do: 'close-board' }); await x.later(20); out.closed = b.vis; x.order({ do: 'open-board' }); out.again = b.vis; out.windows = x.all.filter(w => (w.loads[0] || '').includes('/board')).length")
+    check("the board opens without the keyboard, and not before its page is there", out.get("options") == [False, True, True] and out.get("took") == 0 and out.get("fronts") == [] and out.get("early") is False and out.get("shown") is True, out)
+    check("beside the bar, at the right edge, and it grows downwards", (out.get("at"), out.get("less")) == (dict(x=1498, y=22, width=400, height=500), dict(x=1498, y=22, width=400, height=300)), out)
+    check("never higher than the screen", out.get("big", {}).get("height") == 1024 and out["big"]["x"] + 800 <= 1920, out)
+    check("closed and opened again: the same window, at once", out.get("closed") is False and out.get("again") is True and out.get("windows") == 1, out)
+    film = "x.order({ do: 'full', box: { x: 0, y: 0, w: 1920, h: 1080 } });"
+    out, _ = play("board-film", start + film + "out.film = b.vis; x.order({ do: 'full', box: null }); out.over = b.vis;" + film + "x.order({ do: 'open-board' }); out.asked = b.vis; out.quiet = out.took")
+    check("a game begins on its screen: it makes room, and comes back after it. Asked for in the game it is there, without the keyboard", [out.get(k) for k in ("film", "over", "asked", "quiet")] == [False, True, True, 0], out)
+    two = "x.screens([{ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 }, { id: 2, bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, workArea: { x: -1920, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 }]);"
+    drag = "x.S.mouse = { x: 1600, y: 40 }; x.tell(b, 'drag'); x.S.mouse = { x: -900, y: 340 }; await x.later(40); x.tell(b, 'drop'); x.S.mouse = { x: 5, y: 5 }; await x.later(30);"
+    out, now = play("board-second", two + start + drag + "out.at = b.b;" + film + "out.film = b.vis; x.order({ do: 'close-board' }); await x.later(20); x.order({ do: 'open-board' }); out.again = b.b")
+    check("pulled to the second screen it stays there, also beside a game on the first, and the next time", (out.get("at") or {}).get("x", 0) < 0 and out.get("film") is True and out.get("again") == out.get("at") and any("board" in v for v in now.values()), (out, now))
+    out, _ = play("board-keys", start + "const says = on => ipc(on), ipc = on => x.typingIn(b, on); x.order({ do: 'front', window: 21 }); await ipc(true); out.open = [out.took, x.desk.front]; b.setFocusable = on => on || x.desk.go(21); const t = Date.now(); await ipc(false); out.shut = x.desk.front; out.ms = Date.now() - t")
+    check("the key for it takes the keyboard there, and Escape brings it back to his window", out.get("open") == [1, "board"] and out.get("shut") == 21 and out.get("ms", 99) < 50, out)
+
+
 def works_in():
     """Which window gets the keyboard back? By their styles in Windows: 1 the bar, 7 the driver's pointer, 8 one that Windows keeps out of sight, 9 small in the taskbar, 21 and 22 real ones."""
     import app
@@ -106,6 +128,7 @@ def works_in():
         check("the window in front", ask() == 21)
         now.front = 1; check("while the bar has the keyboard: the one he worked in", ask() == 21)
         now.front = 7; check("never the driver's pointer", ask() == 21)
+        me.windows["board"] = 5; now.front = 5; check("while the board has it: the same", ask() == 21); now.front = 7
         now.pile.remove(21); check("that one is closed: the one before", ask() == 22)
         me.session = None; check("still starting: the top one he can write in", ask() == 22)
         now.pile = [1, 7, 8, 9]; check("there is none", ask() is None)
@@ -143,7 +166,7 @@ def stood_still():
     asyncio.run(go()); app.web.WebSocketResponse = real
 
 
-if NODE: held_file(); crashed(); hidden(); keyboard()
+if NODE: held_file(); crashed(); hidden(); keyboard(); board()
 else: print("skip  there is no node here to run main.js in")
 works_in()
 stood_still()

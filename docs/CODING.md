@@ -1,6 +1,6 @@
 # Coding by voice
 
-Two things are here: [the loop](#run-it-fix-it-run-it-again) for your own game, site or program, which is on from the start, and twelve add-ons.
+On from the start: [the loop](#run-it-fix-it-run-it-again) for your own game, site or program, [starting a project](#start-a-project), short reads in [a terminal](#what-asks-first), and [Roblox Studio](#roblox-studio). The rest here is [twelve add-ons](#the-add-ons), off until you switch them on.
 
 ## Run it, fix it, run it again
 
@@ -20,6 +20,18 @@ Your own game, site or program is running, or its editor or terminal is in front
 
 **Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
 
+### Test your own game
+
+Save a small offline game and bring its editor to the front. Try “Play my game and tell me what's broken”, “Can you beat level two?”, “Is it too hard?” or “Try to break the shop”. Check the folder and say yes only for **your own trusted single-player code**. Say “stop”, move the mouse or press a key to take over. TerpPilot stops sending inputs. A command already in Studio or Unity may finish; check Play mode there.
+
+For a Godot 4 GDScript project it starts a separate copy with the editor's engine. For a browser game open its project in your code editor: it needs a standalone `index.html` and local files. It plays in a private, offline Edge or Chrome, not in a signed-in tab. No servers, online games, anti-cheat, external purchases or other players. It checks the project first, but a copy isn't a security sandbox. Don't run downloaded code you don't trust.
+
+It reads controls, tries a route, a loss and a restart, menus, pretend purchases, corners, odd key combinations and standing still. It works best on side-scrollers with named objects and readable labels. It may not see a score drawn only on a canvas, infer unusual controls or reach a later level. A result is an observation, not proof that a jump is impossible or that a game is fun. You get tries, game time and where it died. It only reports faults it saw again on the same inputs.
+
+Say “Show the playtest” for the recording and pictures. In `data/playtest/trial-…/report.json`, each finding has a picture in `first` and `repeat`, the error if there was one, a likely line when available, and `through`: how many recorded steps to play from the start. A step holds the listed keys for that many 60ths of a second. “Replay the playtest” uses that recording on the unchanged project. Within 30 minutes, “Fix what you found” offers the evidence to your coding agent for approval. “Go back” works as above. Old recordings are cleared with old project copies.
+
+Unity's installed editor helper can check two starts and new errors, not control a character. In Roblox Studio, only the unchanged local solo obstacle course TerpPilot built here supports a timed jump test. These checks are narrower than a Godot or browser playthrough.
+
 ### Point at your preview
 
 Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
@@ -30,9 +42,13 @@ Keep one copy of the page open, in front. Name a button (“Make the Join now bu
 
 For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+**What an ordinary run cannot do.** It checks that the program starts, that it stays up for a moment, and new errors it prints. For a playthrough, ask to test your game separately. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
 **What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
+
+## Change a number in the open file
+
+This needs no add-on. With a JSON, Python, Lua, C# or INI file in front in VS Code, say "Set the player speed to 12." Then "No, make that 15." and "Save it." It finds the number by its name, reads the change back and asks when two fit. Nothing is saved until you say so.
 
 ## The add-ons
 
@@ -42,7 +58,7 @@ Twelve add-ons for people who write code. All are off until you switch them on. 
 
 ## Start a project
 
-With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+With Codex installed, or [OMP connected](TEAM.md#omp), try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
 
 **Checked while it is built.** The same yes lets TerpPilot open the finished page in a browser of its own, without your sign-ins, press the one button or key you described, and look at the result. It reaches only that page on this PC. If something is broken, it tells you and sends what it saw to the same chat, at most twice; the third look is the last. This covers one chat until you close TerpPilot, say “stop” or write there yourself. It installs, pushes and publishes nothing, and answers no question of the agent. Say “just build” with your request to leave it out, and “check it yourself” to add it later.
 
@@ -54,7 +70,7 @@ After the answer, a separate yes lets the project's code run on your PC. Only ru
 
 ## Switch them on
 
-Say "open your settings", go to **Add-ons**, and switch on the ones you will use. Each says what it does and what it may do, and asks once more before it goes on. Leave the rest off: every one of them adds about a hundred words to what your brain reads, and a small local model feels that. When an update changes the files of one, it stays off until you switch it on again.
+Say "open your settings", press **Change** beside **Add-ons**, and switch on the ones you will use. Each says what it does and what it may do, and asks once more before it goes on. Leave the rest off: every one of them adds about a hundred words to what your brain reads, and a small local model feels that. When an update changes the files of one, it stays off until you switch it on again.
 
 ## A first ten minutes
 
@@ -88,6 +104,8 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 
 In VS Code and editors based on it, try "Jump to the function load cart" in the current file, or "Go to file src/cart.js". Put the cursor on a name and say "Where is this used?" or "Rename it everywhere to item count". That spells the new name `itemCount` and uses the editor's symbol rename, not a text replacement. Check the name before you say yes. "New terminal here" creates another terminal in the editor.
 
+Questions about the open file and small changes in it need no add-on: "What does this function return?", "Go to the function that archives old entries." VS Code shows other programs only 500 lines of a file at a time. The rest comes from the saved file, and only when the tab names its whole path and what shows stands in that very file, so never from a file of the same name in another folder. With unsaved changes in a longer file you hear that a part came from the saved copy. Nothing is saved unless you ask. Of a private file, such as `.env` or a key file, the text stays on your PC: open it yourself to read it.
+
 "Show me what the agent changed" starts a `review` of saved, uncommitted work. Git cannot tell which edits were yours. "Accept this change" and "Reject this change" need a visible pair of controls for a single edit, and ask first. "Stop the server" uses `ports` to match one web server to the project in the editor title or terminal prompt. If it cannot choose, say the port number.
 
 They go by the window in front: your editor or terminal says which project, file and language is meant. In a terminal only the prompt that waits now counts: if it names no folder, such as after `wsl`, you are asked which project. `git`, `build`, `codefind` and `review` also take a project by its name. With a web page in front, some of these sentences mean the page instead.
@@ -111,10 +129,10 @@ What people write in issues, pull requests and logs is only read to you. It is n
 
 ## What asks first
 
-With a local terminal in front, try "git status", "show the last three commits", "what folder am I in?", "cat README.md" or "npm ls". When it recognizes one safe read, it gives you the answer without typing into the shell. "cd src" changes folders only at a prompt it can check. "Stop it" interrupts the foreground command or stops a task it started there. In a player or a supported game editor it acts on what is playing in front.
+Some of this needs no add-on. With a local terminal in front, try "git status", "show the last three commits", "what folder am I in?", "cat README.md" or "npm ls". When it recognizes one safe read, it gives you the answer without typing into the shell. "cd src" changes folders only at a prompt it can check. "Stop it" interrupts the foreground command or stops a task it started there. In a player or a supported game editor it acts on what is playing in front.
 
 - **Other terminal lines** ask with the whole line, including installs, pushes, deletes, unknown flags and chains of commands. Some it refuses altogether, such as wiping a drive, or running a script straight from the internet.
-- **Project tasks:** if you ask directly for tests, the dev server, a build or lint in the terminal, it can run a matching definition from `package.json`, `pyproject.toml` or a simple `Makefile` without another question. **That runs project code. Only ask in a project you trust.** For a folder cloned or unpacked in the last 24 hours it asks once. Windows cannot always tell a freshly made folder from an unpacked one, so a new local folder can get that question too. Deploys, releases, publishing, pushes, cleanups, resets and migrations still ask, even if it finds them inside a test or build command. If it cannot tell which folder or task you mean, the usual question stays. The `build` add-on still asks with the command and folder.
+- **Project tasks:** if you ask directly for tests, the dev server, a build or lint in the terminal, it can run a matching definition from `package.json`, `pyproject.toml` or a simple `Makefile` without another question, as long as that is just one call of a known tool, such as `vitest`, `pytest`, `eslint .` or `next dev`. A script of your own, a chain of commands, `--fix` and names such as `start:prod` ask. **That runs project code. Only ask in a project you trust.** For a folder cloned or unpacked in the last 24 hours it asks once. Windows cannot always tell a freshly made folder from an unpacked one, so a new local folder can get that question too. Deploys, releases, publishing, pushes, cleanups, resets and migrations still ask, even if it finds them inside a test or build command. If it cannot tell which folder or task you mean, the usual question stays. The `build` add-on still asks with the command and folder.
 - **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along, or can come with what is fetched.
 - **`hub`:** comments, issues, new pull requests, approving, merging, closing, opening again, drafting and publishing a release, a message to your agent, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
 - **Coding agents:** "Tell Codex to explain the failing test" sends your own words to that agent at an empty prompt in front. If an agent asks permission, answer it yourself. Other messages through `pair` still ask before typing and sending.
@@ -140,7 +158,7 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 
 ## Roblox Studio
 
-With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
+This needs no add-on. With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
 
 For edits and script navigation, turn on **Assistant → … → Manage MCP Servers → Enable Studio as MCP server** in [Studio](https://create.roblox.com/docs/studio/mcp). Add this to `data/setup.toml` and restart TerpPilot:
 
@@ -154,6 +172,7 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 
 - Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
 - "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
+- "How big is this?" "What color and material is this part?" "How transparent is this?" "Are these anchored?" "Can players walk through this?" Studio's own values answer. For several parts, or a model, you hear how many have which. Say "the part Lobby Door" for one that is not selected; two of that name stop it. Nothing changes.
 - "Make these neon and anchor them, then turn collisions off." One undo covers all three changes. "Make it half as transparent" halves the current value; "make it half transparent" sets it to 0.5. "Read the properties of this part" reads one selected part.
 - "Insert a folder named Props in Workspace." "Move these into the Props folder." "Where is Lobby Door?" A second match stops the move or lookup. "Insert the Teams service." "Add a PointLight inside this." "Insert a RemoteEvent named Dash in ReplicatedStorage."
 - "Test with two players" asks before launching two simulated clients in an unpublished local copy, not a Team Test. It checks the server for both players and samples Output. If you also ask to check the round, it watches for the server's `Workspace` attribute `RoundState` to go from `Active` to `Ended` during that short sample. Other games and longer rounds need a manual check. Use **End Session** in Studio when finished.
@@ -184,29 +203,12 @@ Say "Undo that" to reverse the request while the edits are still the latest ones
 
 ### Build in a new Baseplate
 
-Say any small part of a game in one sentence. Connect Studio as above, choose a brain, and download the Windows tools from [Luau's releases](https://github.com/luau-lang/luau/releases). Unzip all of them into one folder, set the Windows user environment variable `TERPPILOT_LUAU` to the full path of `luau-analyze.exe` in it, and restart TerpPilot. Without them it builds nothing. A new, empty, unpublished Baseplate is the best place to try. In a place with other things it looks for a free spot, and adds without touching what is there.
+Use a **new, empty, unpublished Baseplate**, with only that Studio window open. Leave Open Cloud permissions off. Connect Studio as above and choose a brain. Download the Windows tools from [Luau's releases](https://github.com/luau-lang/luau/releases), unzip them, set the Windows user environment variable `TERPPILOT_LUAU` to the full path of `luau-analyze.exe`, and restart TerpPilot. Without the checker the build stops.
 
-- Try "I want a blue door that only opens for people with 10 coins, and it should shut again after five seconds." You hear what you will get, and see what is not possible. After your yes it usually takes seconds.
-- There are more than thirty finished blocks: doors, buttons, zones, coins and keys, chests, moving and falling platforms, trampolines, lava, teleporters, checkpoints, spawners, tools, power-ups, talking figures, enemies, pets, shops, a tycoon machine, leaderboards, goals, the screen, menus, teams, day and night, weather, sounds, signs, scenery, cars, sprint and double jump, respawning and saving. Your model chooses them, sets them and links them. It writes no script for that. Each was tried alone and with the others.
-- What no block can do is written as new code by your model. You hear which part that is, on the card and at the end. It fails more often, so try that part yourself.
-- A program on your PC plays all of it in a rehearsal, with a made-up player: it touches, waits, presses, dies and collects. Then it goes into the place: parts in one folder in Workspace, server scripts in ServerScriptService, what only the player sees in StarterPlayerScripts and StarterGui.
-- The scripts are yours, plain Roblox code without a link to TerpPilot. Each says at the top what it does and has its settings there with their limits. `Connections` lists what sets off what: copy a line to link two things yourself. What a player owns is an attribute on him, such as Coins, and stays equal to a leaderstats value of the same name.
-- In a new Baseplate without other scripts it also presses Play, does part of the same there and stops. Keep Studio in front and leave the controls alone. In a place with scripts of your own it does not press Play, and says so.
-- A passing rehearsal also has to fail with the build missing and with the build damaged. A check that passes without the feature proves nothing. The rehearsal isn't Roblox: a friction setting doesn't prove how far you slide on ice, and nobody has driven the car. Listen for "not tried" and check those things yourself in Studio.
-- "Make the door red." "It should stay open longer." Only what you name changes, everything else keeps its place and is tried again. If you moved or repainted that part yourself, it leaves it alone and says so.
-- "Undo that" takes out the whole build, or the last change, in one step. Nothing is saved or published.
-- Not possible: anything with Robux, music, pictures, meshes and animations from the store, and things that happen on certain days. A place for your music is possible, you paste its sound id into it.
-- What leaves your PC: your sentence, the plan, the code of new parts and the names of earlier builds from here go to the brain you chose. Your own scripts and parts do not. What it writes may not use the internet, purchases, saved data, other places or code by number, and is refused if it tries.
-
-One course is ready at once and needs no model: "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." TerpPilot finishes it in Play with real W and Space. "No, make the last two moving platforms and the kill brick lava." "The third jump is too far, fix it." "Prove the obby again."
-
-### Make a small game
-
-In a fresh local Baseplate, try “A tycoon with three upgrades and a shop” or “An obby with checkpoints, coins and a leaderboard.” It is made of the same blocks. A shop is pretend: only play coins, no purchase or product ID.
-
-TerpPilot tries each block and then plays the game through from the beginning, with nothing given to the player: every coin is collected, every jump jumped. Only then it goes into Studio, as one undo step. Press Play yourself. Walk into pickups, jump with the usual controls and tap the prompt or use X on a gamepad at a stand. To replace a whole game, say “Undo that” or start in another empty Baseplate.
-
-Say “and it saves their coins” if progress should last. In Studio it lasts only for that test. If you publish the game yourself, the numbers are kept between visits. If a load fails, players can still play and see a warning, and their saved progress is not overwritten. If the place already has scripts, TerpPilot asks about your save system instead of adding another.
+- Try "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." Listen to the plan. Check the place and approve the build separately from looking. The model gets the plan and a list of permitted calls, not the place or your code. It writes only the connections between parts and fixed server functions. TerpPilot checks the calls and runs Luau's analyzer locally. It doesn't check Roblox API types.
+- Change the plan: "No, make the last two moving platforms and the kill brick lava." Check the revised request before saying yes. In Edit, try "The third jump is too far, fix it." That extends just the third landing towards you. "Prove the obby again" uses Studio's own Play controls, W and Space, then stops the test. Keep Studio in front and leave the controls alone. An unverified finish isn't a pass. If interrupted, check the mode and say "Stop the test" if needed.
+- In **separate fresh places**, try "Build a door with a button", "Add a coin pickup with a counter", "Make a round timer", "Create a shop pad without real purchases" or "Build an NPC that walks a path." Then "Make the button blue", "Make the coin worth five", "Set the round to twenty seconds", "Set the price to ten coins" or "Set the NPC speed to eight". The shop trades pretend coins for a glow in that session only.
+- Each build is one Studio undo, and each later correction is another. "Undo that" only reverses the matching last recorded change. Nothing saves or publishes the place.
 
 ## What leaves your PC
 

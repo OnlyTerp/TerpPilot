@@ -430,6 +430,13 @@ write({})
 while true do
     local input=read();if not input then break end
     if input.state then write({result=snapshot()})
+    elseif input.own then
+        -- An edit of his own: a step in the history that is not ours.
+        local mark=history:TryBeginRecording('his own');sign.Name='Renamed';history:FinishRecording(mark,r.Enum.FinishRecordingOperation.Commit)
+        write({})
+    elseif input.select then
+        for _,o in screen:GetChildren() do if o.Name==input.select then for _,b in o:GetChildren() do if b.Name=='Equip' then selected={b} end end end end
+        write({})
     elseif input.stale then lamp.id='replaced'..tostring(input.stale);write({})
     else
         stats={rays=0,yields=0,peak=0}

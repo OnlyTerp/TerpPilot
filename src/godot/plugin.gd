@@ -112,13 +112,47 @@ func do_run(a: Dictionary) -> Dictionary:
 		EditorInterface.stop_playing_scene()
 		await get_tree().create_timer(0.3).timeout
 	breaks.clear()
+	# Godot's ordinary pre-play autosave also writes unrelated dirty tabs.
+	# Keep the preference unchanged outside the synchronous play call.
+	var settings := EditorInterface.get_editor_settings()
+	var option := "run/auto_save/save_before_running"
+	var separate := settings.has_setting(option) and bool(settings.get_setting(option))
+	if separate:
+		var root := EditorInterface.get_edited_scene_root()
+		var target: String = a.get("scene", "")
+		if target.is_empty() and not a.get("current", false):
+			target = ProjectSettings.get_setting("application/run/main_scene", "")
+			if target.begins_with("uid://"):
+				target = ResourceUID.get_id_path(ResourceUID.text_to_id(target))
+		# Do not rewrite a clean scene just to observe a bug. Script edits
+		# live in CodeEdit rather than the scene's undo history.
+		if not a.get("checked", false) and root and (target.is_empty() or target == root.scene_file_path) and _has_edits(root):
+			var result := do_save_scene({})
+			if result.has("wrong"):
+				return result
+		settings.set_setting(option, false)
 	if a.get("scene", ""):
 		EditorInterface.play_custom_scene(a.scene)
 	elif a.get("current", false):
 		EditorInterface.play_current_scene()
 	else:
 		EditorInterface.play_main_scene()
+	if separate:
+		settings.set_setting(option, true)
 	return {playing = EditorInterface.is_playing_scene()}
+
+
+func _has_edits(root: Node) -> bool:
+	var manager := get_undo_redo()
+	var history := manager.get_history_undo_redo(manager.get_object_history_id(root))
+	if history and (history.has_undo() or history.has_redo()):
+		return true
+	var ed := EditorInterface.get_script_editor()
+	var tab := ed.get_current_editor()
+	if tab and tab.get_base_editor() is CodeEdit:
+		var code: CodeEdit = tab.get_base_editor()
+		return code.get_version() != code.get_saved_version()
+	return false
 
 
 func do_stop(_a: Dictionary) -> Dictionary:
@@ -137,10 +171,13 @@ func _node(path: String) -> Node:
 	return root.get_node_or_null(NodePath(path)) if root else null
 
 
-func _walk(n: Node, root: Node, out: Array) -> void:
-	if out.size() >= MOST:
-		return
+func _describe(n: Node, root: Node) -> Dictionary:
 	var d := {path = str(root.get_path_to(n)), kind = n.get_class(), uid = str(n.get_instance_id())}
+	if n is AnimatedSprite2D or n is AnimatedSprite3D:
+		d.frames = 0
+		if n.sprite_frames:
+			for sort in n.sprite_frames.get_animation_names():
+				d.frames += n.sprite_frames.get_frame_count(sort)
 	if n is Node2D or n is Control or n is Node3D:
 		d.where = _told(n.global_position)
 	if n is Light2D:
@@ -164,7 +201,25 @@ func _walk(n: Node, root: Node, out: Array) -> void:
 	if "shape" in n and "disabled" in n:
 		d.shape = "" if n.shape == null else n.shape.get_class()
 		d.off = n.disabled
-	out.append(d)
+	return d
+
+
+func do_exact(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root or root.scene_file_path != a.scene or not a.name or "*" in a.name or "?" in a.name:
+		return {wrong = "Select the exact node first"}
+	var hits := root.find_children(a.name, "Node", true, true)
+	if root.name == a.name:
+		hits.append(root)
+	if hits.size() != 1 or hits[0].name != a.name:
+		return {wrong = "Select the exact node first"}
+	return _describe(hits[0], root)
+
+
+func _walk(n: Node, root: Node, out: Array) -> void:
+	if out.size() >= MOST:
+		return
+	out.append(_describe(n, root))
 	for c in n.get_children():
 		if c.owner == root or n != root and c.owner == n or c.owner and c.owner.scene_file_path:
 			_walk(c, root, out)
@@ -193,7 +248,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
-	return {scene = root.scene_file_path if root else "", root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
+	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
 		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
@@ -274,10 +329,18 @@ func do_choose(a: Dictionary) -> Dictionary:
 
 
 func do_undo(a: Dictionary) -> Dictionary:
-	var u := get_undo_redo().get_history_undo_redo(int(a.history))
-	if u == null or u.get_version() != int(a.step):
+	var root := EditorInterface.get_edited_scene_root()
+	var h := int(a.history)
+	if h != 0 and (not root or get_undo_redo().get_object_history_id(root) != h):
 		return {left = true}
-	u.undo()
+	var u := get_undo_redo().get_history_undo_redo(h)
+	if u == null or u.get_version() != int(a.step) or not u.undo():
+		return {left = true}
+	if u.get_version() == int(a.step) or not u.has_redo():
+		return {left = true}
+	# Going through the scene history directly bypasses the manager's dirty flag.
+	if h != 0:
+		EditorInterface.mark_scene_as_unsaved()
 	return {left = false}
 
 
@@ -288,10 +351,13 @@ func do_back(a: Dictionary) -> Dictionary:
 		if u and (u.has_redo() if a.get("redo", false) else u.has_undo()):
 			var what := u.get_current_action_name()
 			if a.get("redo", false):
-				u.redo()
+				if not u.redo():
+					return {what = ""}
 				what = u.get_current_action_name()
-			else:
-				u.undo()
+			elif not u.undo():
+				return {what = ""}
+			if h != 0:
+				EditorInterface.mark_scene_as_unsaved()
 			return {what = what}
 	return {what = ""}
 
@@ -344,6 +410,280 @@ func _shape_for(n: Node, wanted: String, flat: bool) -> Resource:
 	return shape
 
 
+func do_animate(a: Dictionary) -> Dictionary:
+	var sheet: Dictionary = a.atlas
+	var tex := load(sheet.path) as Texture2D
+	var cols := int(sheet.columns)
+	var rows := int(sheet.rows)
+	var start := int(sheet.first) - 1
+	var count := int(sheet.count)
+	if tex == null or cols < 1 or rows < 1 or start < 0 or count < 1 or count > mini(cols * rows - start, 1024):
+		return {wrong = "I could not read that sheet and frame count"}
+	if tex.get_width() % cols or tex.get_height() % rows:
+		return {wrong = "the sheet doesn't divide evenly into that grid"}
+	var size := Vector2(tex.get_width(), tex.get_height()) / Vector2(cols, rows)
+	var frames := SpriteFrames.new()
+	var anim := StringName(sheet.animation)
+	var sprite: Node = _node(a.into) if a.get("into", "") else null
+	if a.get("into", ""):
+		if sprite == null or not (sprite is AnimatedSprite2D or sprite is AnimatedSprite3D) or (a.get("uid", "") and str(sprite.get_instance_id()) != a.uid):
+			return {wrong = "that sprite is not there any more"}
+		if sprite.sprite_frames:
+			frames = sprite.sprite_frames.duplicate(true)
+			if frames.has_animation(&"default") and frames.get_frame_count(&"default") == 0:
+				frames.remove_animation(&"default")
+			for gone in [anim, StringName(a.get("instead", ""))]:
+				if frames.has_animation(gone):
+					frames.remove_animation(gone)
+			frames.add_animation(anim)
+	if not frames.has_animation(anim):
+		frames.rename_animation(&"default", anim)
+	frames.set_animation_speed(anim, sheet.fps)
+	frames.set_animation_loop(anim, sheet.loop)
+	var cells: Array = range(start, start + count)
+	if sheet.get("frames", []):
+		cells = sheet.frames.map(func(x): return int(x) - 1)
+	for i in cells:
+		var cell := AtlasTexture.new()
+		cell.atlas = tex
+		cell.region = Rect2(Vector2(i % cols, floori(float(i) / cols)) * size, size)
+		frames.add_frame(anim, cell)
+	if sheet.pingpong and count > 2:
+		for index in range(count - 2, 0, -1):
+			frames.add_frame(anim, frames.get_frame_texture(anim, index))
+		count += count - 2
+	if frames.get_frame_count(anim) != count or frames.get_animation_loop(anim) != sheet.loop or not is_equal_approx(frames.get_animation_speed(anim), sheet.fps):
+		return {wrong = "Godot did not keep the animation settings"}
+	if sprite:
+		var root := EditorInterface.get_edited_scene_root()
+		var u := get_undo_redo()
+		u.create_action("Frames of %s (TerpPilot)" % sprite.name, UndoRedo.MERGE_DISABLE, root)
+		var empty: bool = a.get("start", false) or sprite.sprite_frames == null or str(sprite.autoplay) == "" or not frames.has_animation(sprite.autoplay)
+		for pair in [["sprite_frames", frames]] + ([["animation", anim], ["autoplay", str(anim)]] if empty else []):
+			u.add_do_property(sprite, pair[0], pair[1])
+			u.add_undo_property(sprite, pair[0], sprite.get(pair[0]))
+		u.commit_action()
+		return _with(_after(root), {made = [_name(sprite)]})
+	return do_add({under = a.under, uid = a.uid, kind = "AnimatedSprite2D", name = a.name, frames = frames, animation = anim})
+
+
+# The caller shows this fixed script for approval. Neither a path nor text
+# supplied by the planner is evaluated. The clip name is data on a new node.
+const WALK := """extends Node
+@export var player: NodePath
+@export var clip: StringName
+var held := false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_W and not event.echo:
+		held = event.pressed
+		if not held:
+			get_node(player).stop()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and held:
+		held = false
+		get_node(player).stop()
+
+func _physics_process(_delta: float) -> void:
+	if held and not get_node(player).is_playing():
+		get_node(player).play(clip)
+"""
+
+
+func do_model_setup(_a: Dictionary) -> Dictionary:
+	if not EditorInterface.get_edited_scene_root() is Node3D:
+		return {wrong = "Open the 3D level for this model first"}
+	return {source = WALK}
+
+
+func _player_box(root: Node) -> Variant:
+	for label in ["Player", "Figure", "Hero"]:
+		var n := root.find_child(label, true, false)
+		if n is Node3D:
+			var b = _box(n)
+			if b != null and b.size.y > 0.01:
+				return b
+	return null
+
+
+func _solid(box: AABB) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	var shape := CollisionShape3D.new()
+	shape.name = "Bounds"
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = box.size
+	shape.position = box.get_center()
+	body.add_child(shape)
+	return body
+
+
+func _along(near: Node3D, bounds: AABB, stride: Vector3, i: int, total: int) -> Variant:
+	# Use the path's real length and direction. Leave its walking surface free.
+	var t := (i + 0.5) / total
+	if near is Path3D and near.curve:
+		var length: float = near.curve.get_baked_length()
+		if length <= 0:
+			return null
+		var frame: Transform3D = near.global_transform * near.curve.sample_baked_with_rotation(t * length)
+		var side := Vector3(frame.basis.x.x, 0, frame.basis.x.z).normalized()
+		return frame.origin + side * (1.0 + maxf(stride.x, stride.z) / 2)
+	if bounds.size.x > bounds.size.z:
+		return Vector3(bounds.position.x + bounds.size.x * t, bounds.position.y, bounds.end.z + 0.25 + stride.z / 2)
+	if bounds.size.z > 0:
+		return Vector3(bounds.end.x + 0.25 + stride.x / 2, bounds.position.y, bounds.position.z + bounds.size.z * t)
+	return null
+
+
+func _model(plan: Dictionary, options: Dictionary) -> String:
+	# Work off-tree: a missing clip, bad neighbour or empty mesh must not
+	# leave a half-built body, animation or group in the user's scene.
+	var near := _node(options.beside) if options.beside else null
+	if not plan.under is Node3D or (options.beside and not near is Node3D):
+		return "Use a 3D parent and neighbour for a model"
+	var there = _box(near) if near else null
+	if near and there == null:
+		there = AABB(near.global_position, Vector3.ZERO)
+	var player = _player_box(plan.under) if options.auto or not near else null
+	var factor := 1.0
+	if options.auto:
+		if player != null:
+			factor = player.size.y / 1.8
+		elif near and str(near.name).to_lower() == "house" and there.size.y > 0:
+			factor = there.size.y / 5.0
+	if not near:
+		there = player
+	var boxes := []
+	var stride := Vector3.ZERO
+	plan.owned = []
+	plan.placed = []
+	for i in plan.made.size():
+		var n: Node = plan.made[i]
+		if not n is Node3D:
+			return "The model is not 3D"
+		if options.kit:
+			var parts := n.find_children("*", "MeshInstance3D", true, false)
+			if parts.is_empty() or parts.any(func(m): return m.get_parent() != n or m.skin != null):
+				return "Use a kit of separate, static meshes"
+			var part: MeshInstance3D = parts[i % parts.size()]
+			var piece := MeshInstance3D.new()
+			piece.mesh = part.mesh
+			piece.transform = n.transform * part.transform
+			piece.name = "%s_%03d" % [n.name, i + 1]
+			n.free()
+			plan.made[i] = piece
+			n = piece
+			plan.scene = ""
+		var box = null
+		for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
+			if m is MeshInstance3D and m.mesh:
+				var local := Transform3D.IDENTITY
+				var child: Node = m
+				while child != n:
+					if child is Node3D:
+						local = child.transform * local
+					child = child.get_parent()
+				# glTF skinned vertex positions already include the bind
+				# transform. Applying the skeleton scale again shrinks them.
+				var b: AABB = m.get_aabb() if m.skin else local * m.get_aabb()
+				box = b if box == null else box.merge(b)
+		if box == null:
+			return "The imported model has no visible geometry"
+		if options.solid:
+			if not box.has_volume():
+				return "The model has no volume for collision"
+			var body := _solid(box)
+			n.add_child(body, true)
+			plan.owned.append_array([body, body.get_child(0)])
+		if options.walk:
+			var players := n.find_children("*", "AnimationPlayer", true, false).filter(func(p): return p.has_animation(options.walk))
+			if players.size() != 1:
+				return "I could not find exactly one player for " + str(options.walk)
+			if FileAccess.get_file_as_string(options.control) != WALK:
+				return "The walk control changed after review"
+			var code := ResourceLoader.load(options.control, "GDScript", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+			# A non-tool script is deliberately not runnable inside the editor.
+			if not code or code.get_instance_base_type() != "Node" or code.is_tool():
+				return "Godot could not load the walk control"
+			var control := Node.new()
+			control.name = "WalkInput"
+			n.add_child(control, true)
+			control.set_script(code)
+			control.set("player", control.get_path_to(players[0]))
+			control.set("clip", StringName(options.walk))
+			plan.owned.append(control)
+		n.scale *= factor
+		var world: AABB = plan.under.global_transform * n.transform * box
+		boxes.append(world)
+		stride = stride.max(world.size)
+	var cols := ceili(sqrt(float(boxes.size())))
+	var occupied: Array[AABB] = []
+	for i in boxes.size():
+		var b: AABB = boxes[i]
+		var floor_at := Vector3.ZERO
+		if options.along:
+			var spot = _along(near, there, stride, i, boxes.size())
+			if spot == null:
+				return "Choose a path with a curve or a visible surface"
+			floor_at = spot
+			var space := AABB(floor_at - Vector3(b.size.x, 0, b.size.z) / 2, b.size)
+			for earlier in occupied:
+				if space.intersects(earlier):
+					return "That path is too short for these trees without overlap"
+			occupied.append(space)
+		else:
+			if there != null:
+				floor_at = Vector3(there.end.x + 0.25 + stride.x / 2, there.position.y, there.get_center().z)
+			floor_at += Vector3((i % cols) * (stride.x + 0.25), 0, floori(float(i) / cols) * (stride.z + 0.25))
+		var delta := floor_at - Vector3(b.get_center().x, b.position.y, b.get_center().z)
+		plan.made[i].position += plan.under.global_basis.inverse() * delta
+		plan.placed.append([floor_at.x, floor_at.y, floor_at.z, b.size.x, b.size.y, b.size.z])
+	return ""
+
+
+# A follow-up is for the one model still selected, not a new object
+# with the same name. Keep its foot on the ground and the same gap.
+func do_model_change(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node) as Node3D
+	if not root or not n or root.scene_file_path != a.scene or str(n.get_instance_id()) != a.uid \
+			or EditorInterface.get_selection().get_selected_nodes() != [n] or n.get_parent() != root \
+			or _after(root).step != int(a.step) or _after(root).history != int(a.history):
+		return {wrong = "The scene or selection changed. Select the model and ask again"}
+	var body := n.get_node_or_null("Solid") as StaticBody3D
+	var solid: bool = body != null and body.get_node_or_null("Bounds") is CollisionShape3D and not body.get_node("Bounds").disabled
+	if a.change == "why" or (a.change == "solid" and solid):
+		return _with(_after(root), {solid = solid, changed = false})
+	var u := get_undo_redo()
+	if a.change == "solid":
+		if n.find_children("*", "CollisionObject3D", true, false):
+			return {wrong = "This model already has a physics setup. Check its layers first"}
+		var b = _box(n)
+		if b == null or not b.has_volume():
+			return {wrong = "I could not measure this model"}
+		body = _solid(n.global_transform.affine_inverse() * b)
+		u.create_action("Make solid (TerpPilot)", UndoRedo.MERGE_DISABLE, root)
+		u.add_do_method(n, "add_child", body, true)
+		u.add_do_method(body, "set_owner", root)
+		u.add_do_method(body.get_child(0), "set_owner", root)
+		u.add_do_reference(body)
+		u.add_undo_method(n, "remove_child", body)
+		solid = true
+	elif a.change in ["smaller", "bigger"]:
+		var factor := 0.8 if a.change == "smaller" else 1.25
+		var next := n.transform
+		next.basis = next.basis.scaled(Vector3.ONE * factor)
+		next.origin += root.global_basis.inverse() * Vector3(float(a.width) * (factor - 1.0) / 2, 0, 0)
+		u.create_action("Resize model (TerpPilot)", UndoRedo.MERGE_DISABLE, root)
+		u.add_do_property(n, "transform", next)
+		u.add_undo_property(n, "transform", n.transform)
+	else:
+		return {wrong = "Say smaller, bigger or solid"}
+	u.commit_action()
+	return _with(_after(root), {solid = solid, changed = true})
+
+
 func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 	var made := []
 	var under := _node(a.under)
@@ -360,6 +700,12 @@ func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 		if n == null:
 			continue
 		n.name = a.name
+		if a.has("frames") and n is AnimatedSprite2D:
+			n.sprite_frames = a.frames
+			n.animation = a.animation
+			n.autoplay = a.animation
+			expected.animation = str(a.animation)
+			expected.autoplay = str(a.animation)
 		if a.get("script", ""):
 			n.set_script(load(a.script))
 		if a.get("text", "") and "text" in n:
@@ -410,6 +756,12 @@ func do_add_many(a: Dictionary) -> Dictionary:
 		return {wrong = "ask for between one and 128 nodes"}
 	for group in a.groups:
 		var plan := _prepare_add(root, group)
+		if not plan.has("wrong") and group.has("model"):
+			var problem := _model(plan, group.model)
+			if problem:
+				for item in plan.made:
+					item.free()
+				plan = {wrong = problem}
 		if plan.has("wrong"):
 			for item in made:
 				item.free()
@@ -424,6 +776,8 @@ func do_add_many(a: Dictionary) -> Dictionary:
 			u.add_do_method(n, "set_owner", root)
 			u.add_do_reference(n)
 			u.add_undo_method(plan.under, "remove_child", n)
+		for extra in plan.get("owned", []):
+			u.add_do_method(extra, "set_owner", root)
 	u.commit_action()
 	var groups := []
 	for plan in pending:
@@ -436,9 +790,255 @@ func do_add_many(a: Dictionary) -> Dictionary:
 			if not ok:
 				u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 				return {wrong = "Godot did not keep the requested nodes or settings"}
-		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual})
+		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual, placed = plan.get("placed", []),
+				uid = str(plan.made[0].get_instance_id()) if plan.has("placed") and plan.made.size() == 1 else ""})
 	_choose(made)
 	return _with(_after(root), {groups = groups})
+
+
+func do_signals(a: Dictionary) -> Dictionary:
+	var n := _node(a.node)
+	if n == null:
+		return {wrong = "it is not there any more"}
+	var own := []
+	var others := []
+	var s: Script = n.get_script()
+	if s:
+		own = s.get_script_signal_list().map(func(x): return str(x.name))
+	for x in n.get_signal_list():
+		if not str(x.name) in own:
+			others.append(str(x.name))
+	return {signals = own + others}
+
+
+## A sound, or an animation, each time something happens: a lasting connection, or one small script on the player. One step to undo.
+func do_when(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var from := _node(a.node) if a.get("node", "") else null
+	var under := _node(a.under)
+	var target := _node(a.target) if a.get("target", "") else null
+	if root == null or under == null or (a.get("node", "") and from == null) or (a.get("target", "") and (target == null or str(target.get_instance_id()) != a.uid)):
+		return {wrong = "that node is not there any more"}
+	var fresh := target == null
+	var stream: AudioStream = null
+	if a.streams.size() == 1:
+		stream = load(a.streams[0]) as AudioStream
+	elif a.streams.size() > 1:
+		stream = AudioStreamRandomizer.new()
+		for path in a.streams:
+			var one := load(path) as AudioStream
+			if one == null:
+				return {wrong = "Godot could not read %s" % path}
+			stream.add_stream(-1, one)
+	if a.streams.size() > 0 and stream == null:
+		return {wrong = "Godot could not read that sound"}
+	if a.get("loop") != null and a.streams.size() > 0:
+		for path in a.streams:
+			var why := _loop(path, bool(a.loop))
+			if why:
+				return {wrong = why}
+		if a.streams.size() == 1:
+			stream = load(a.streams[0])
+	if fresh:
+		target = AudioStreamPlayer.new()
+		target.name = a.name
+	var sprite: bool = target is AnimatedSprite2D or target is AnimatedSprite3D or target is AnimationPlayer
+	if sprite:
+		var there: bool = target.has_animation(a.animation) if target is AnimationPlayer else target.sprite_frames != null and target.sprite_frames.has_animation(a.animation)
+		if not there:
+			return {wrong = "%s has no animation %s" % [target.name, a.animation]}
+	var u := get_undo_redo()
+	u.create_action("Sound of %s (TerpPilot)" % target.name, UndoRedo.MERGE_DISABLE, root)
+	if fresh:
+		u.add_do_method(under, "add_child", target, true)
+		u.add_do_method(target, "set_owner", root)
+		u.add_do_reference(target)
+	var sets := []
+	if stream:
+		sets.append(["stream", stream])
+	if a.get("volume") != null and not sprite:
+		sets.append(["volume_db", float(a.volume)])
+	if a.get("start", false):
+		sets.append(["autoplay", true])
+	if a.get("script", ""):
+		var code := load(a.script) as Script
+		if code == null or not code.can_instantiate() and code.get_instance_base_type() != "AudioStreamPlayer":
+			return {wrong = "Godot could not read %s" % a.script}
+		u.add_do_method(target, "set_script", code)
+		u.add_undo_method(target, "set_script", null)
+		var x: Dictionary = a.exports
+		if x.has("when"):
+			sets.append(["body", null, from])
+			sets.append(["when", int(x.when)])
+		if x.has("action"):
+			sets.append(["action", str(x.action)])
+		if x.has("area"):
+			sets.append(["area", null, from])
+			sets.append(["by", str(x.by)])
+	for pair in sets:
+		if pair.size() == 3:
+			u.add_do_method(self, "_point", target, pair[0], pair[2])
+		else:
+			u.add_do_property(target, pair[0], pair[1])
+			if not a.get("script", "") or pair[0] in ["stream", "volume_db"]:
+				u.add_undo_property(target, pair[0], target.get(pair[0]))
+	var call := Callable()
+	if a.get("signal", ""):
+		var args := 0
+		for s in from.get_signal_list():
+			if s.name == a.signal:
+				args = s.args.size()
+		call = Callable(target, "play")
+		if sprite:
+			if args > 0:
+				return {wrong = "%s of %s hands something over, so it needs a script" % [a.signal, from.name]}
+			call = call.bind(StringName(a.animation))
+		elif args > 0:
+			call = call.unbind(args)
+		var there := false                      # only the sound or its level changes
+		for old in from.get_signal_connection_list(a.signal):
+			there = there or old.callable.get_object() == target and old.callable.get_method() == &"play" and not sprite
+		if there:
+			a.signal = ""
+		else:
+			u.add_do_method(from, "connect", a.signal, call, Object.CONNECT_PERSIST)
+			u.add_undo_method(from, "disconnect", a.signal, call)
+	if fresh:
+		u.add_undo_method(under, "remove_child", target)
+	u.commit_action()
+	var ok: bool = target.is_inside_tree() and (not stream or target.stream != null)
+	if a.get("signal", ""):
+		ok = ok and from.is_connected(a.signal, call)
+	if a.get("script", ""):
+		ok = ok and target.get_script() != null
+	if not ok:
+		u.get_history_undo_redo(u.get_object_history_id(root)).undo()
+		return {wrong = "Godot did not keep that; I took it back"}
+	_choose([target])
+	return _with(_after(root), {target = _name(target)})
+
+
+## Takes one connection away again that do_when had made.
+func do_unwire(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var from := _node(a.node)
+	var target := _node(a.target)
+	if from == null or target == null:
+		return {}
+	for old in from.get_signal_connection_list(a.signal):
+		if old.callable.get_object() == target and old.callable.get_method() == &"play":
+			var u := get_undo_redo()
+			u.create_action("Sound of %s (TerpPilot)" % target.name, UndoRedo.MERGE_DISABLE, root)
+			u.add_do_method(from, "disconnect", a.signal, old.callable)
+			u.add_undo_method(from, "connect", a.signal, old.callable, Object.CONNECT_PERSIST)
+			u.commit_action()
+			return _after(root)
+	return {}
+
+
+func _point(target: Node, key: String, to: Node) -> void:
+	target.set(key, target.get_path_to(to))
+
+
+## Whether a sound begins again at its end is a setting of its import.
+func _loop(path: String, on: bool) -> String:
+	var now = load(path)
+	var is_on: bool = now.loop_mode != AudioStreamWAV.LOOP_DISABLED if now is AudioStreamWAV else bool(now.get("loop"))
+	if is_on == on:
+		return ""
+	var card := ConfigFile.new()
+	if card.load(path + ".import") != OK:
+		return "Godot has no import settings for %s" % path.get_file()
+	if now is AudioStreamWAV:
+		card.set_value("params", "edit/loop_mode", 2 if on else 1)
+	else:
+		card.set_value("params", "loop", on)
+	if card.save(path + ".import") != OK:
+		return "I could not change the import settings of %s" % path.get_file()
+	EditorInterface.get_resource_filesystem().reimport_files([path])
+	now = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	is_on = now.loop_mode != AudioStreamWAV.LOOP_DISABLED if now is AudioStreamWAV else bool(now.get("loop"))
+	return "" if is_on == on else "Godot did not keep the loop of %s" % path.get_file()
+
+
+# ---- a model in its place --------------------------------------------------------
+func _box(n: Node) -> Variant:
+	var out = null
+	for m in [n] + n.find_children("*", "VisualInstance3D", true, false):
+		if m is GeometryInstance3D and m.is_inside_tree():
+			var b: AABB = m.global_transform * m.get_aabb()
+			out = b if out == null else out.merge(b)
+	return out
+
+
+func do_settle(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var n := _node(a.node)
+	if n == null or not n is Node3D and (a.size or a.ground):
+		return {wrong = "size and ground are for a 3D model"}
+	if not (n is Node3D or n is Node2D):
+		return {}
+	var was = n.transform
+	if n is Node3D and _box(n) != null:
+		var b: AABB = _box(n)
+		if a.size:
+			var way: String = a.size.keys()[0]
+			var now: float = b.size.y if way == "height" else b.size.x if way == "width" else b.size.z if way == "depth" else max(b.size.x, b.size.y, b.size.z)
+			if now < 0.00001:
+				return {wrong = "the model has no %s" % way}
+			n.scale *= float(a.size[way]) / now
+	var near := _node(a.beside) if a.get("beside", "") else null
+	if a.get("position") != null:
+		if n is Node3D:
+			n.position = Vector3(a.position[0], a.position[1], a.position[2] if a.position.size() > 2 else 0.0)
+		else:
+			n.position = Vector2(a.position[0], a.position[1])
+	elif near and n is Node3D and near is Node3D:
+		var there = _box(near)
+		var mine = _box(n)
+		if there == null:
+			there = AABB(near.global_position, Vector3.ZERO)
+		if mine != null:
+			var gap: float = clampf(maxf(mine.size.x, there.size.x) * 0.15, 0.05, 0.5)
+			# to its right, or to its left if something stands there
+			var best := Vector3.ZERO
+			for side in [1.0, -1.0]:
+				var to := Vector3(there.get_center().x + side * (there.size.x / 2 + gap + mine.size.x / 2), 0, there.get_center().z)
+				best = to - Vector3(mine.get_center().x, 0, mine.get_center().z)
+				var moved := AABB(mine.position + best, mine.size)
+				var free := true
+				for other in root.find_children("*", "GeometryInstance3D", true, false):
+					if other != n and not n.is_ancestor_of(other) and other.is_inside_tree():
+						var o: AABB = other.global_transform * other.get_aabb()
+						if o.size.y > 0.02 and o.intersects(AABB(Vector3(moved.position.x, there.position.y + 0.05, moved.position.z), moved.size)) and o.size.x < 20:
+							free = false
+				if free:
+					break
+			n.global_position += best
+			if not a.ground:
+				n.global_position.y += there.position.y - _box(n).position.y
+	elif near and n is Node2D and near is Node2D:
+		n.global_position = near.global_position + Vector2(48, 0)
+	if a.ground and n is Node3D and _box(n) != null:
+		var level := 0.0
+		if near is Node3D and _box(near) != null:
+			level = _box(near).position.y
+		n.global_position.y += level - _box(n).position.y
+	var now_at = n.transform
+	if now_at != was:
+		n.transform = was
+		var u := get_undo_redo()
+		u.create_action("Place %s (TerpPilot)" % n.name, UndoRedo.MERGE_DISABLE, root)
+		u.add_do_property(n, "transform", now_at)
+		u.add_undo_property(n, "transform", was)
+		u.commit_action()
+	var out := {at = _told(n.global_position)}
+	if near:
+		out.near = str(near.name)
+	if n is Node3D and _box(n) != null:
+		var b: AABB = _box(n)
+		out.box = [b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z]
+	return _with(_after(root), out)
 
 
 func do_rename(a: Dictionary) -> Dictionary:
@@ -560,12 +1160,22 @@ func _editable(n: Node, key: String) -> int:
 func do_change(a: Dictionary) -> Dictionary:
 	var root := EditorInterface.get_edited_scene_root()
 	var pending := []
+	var instances := {}
 	if not root or a.changes.is_empty() or a.changes.size() > 128:
 		return {wrong = "no scene or too many properties"}
 	for edit in a.changes:
 		var n := _node(edit.node)
 		if not n or (n != root and not root.is_ancestor_of(n)) or (edit.get("uid", "") and str(n.get_instance_id()) != edit.uid):
 			return {wrong = "the selected node has changed"}
+		# An override on a child of an instanced scene vanishes on save unless
+		# the edited root marks that instance's children editable.
+		var owner_scene := n.owner
+		while n != root and owner_scene != root:
+			if not owner_scene or owner_scene.scene_file_path.is_empty():
+				return {wrong = "That child does not belong to a saved scene"}
+			if not root.is_editable_instance(owner_scene):
+				instances[owner_scene] = true
+			owner_scene = owner_scene.owner
 		var kind := _editable(n, edit.property)
 		if kind < 0:
 			return {wrong = "%s has no editable %s" % [n.name, edit.property]}
@@ -578,6 +1188,9 @@ func do_change(a: Dictionary) -> Dictionary:
 		pending.append({node = n, property = edit.property, was = was, to = to})
 	var u := get_undo_redo()
 	u.create_action("Set %s (TerpPilot)" % (pending[0].property if pending.size() == 1 else "Inspector values"), UndoRedo.MERGE_DISABLE, root)
+	for instance in instances:
+		u.add_do_method(root, "set_editable_instance", instance, true)
+		u.add_undo_method(root, "set_editable_instance", instance, false)
 	for edit in pending:
 		u.add_do_property(edit.node, edit.property, edit.to)
 		u.add_undo_property(edit.node, edit.property, edit.was)
@@ -698,22 +1311,121 @@ func do_open(a: Dictionary) -> Dictionary:
 	return {file = path}
 
 
-func do_save(_a: Dictionary) -> Dictionary:
+func do_save(a: Dictionary) -> Dictionary:
 	if EditorInterface.get_edited_scene_root() and EditorInterface.get_edited_scene_root().scene_file_path == "":
 		return {wrong = "this scene has no name yet. Press Ctrl+S and give it one"}
+	if a.get("only", false):
+		if EditorInterface.save_scene() != OK:
+			return {wrong = "Godot could not save this scene"}
+		return {scene = EditorInterface.get_edited_scene_root().scene_file_path}
 	EditorInterface.save_all_scenes()
-	return {}
+	var saved := {}
+	for path in EditorInterface.get_open_scenes():
+		if path.begins_with("res://"):
+			saved[path] = FileAccess.get_sha256(path)
+	return {saved = saved}
 
 
-func do_scan(_a: Dictionary) -> Dictionary:
+# Never instantiate a project's scripts to inspect the file. PackedScene stores
+# Node3D position in its transform; properties at their defaults may be omitted.
+func _stored(state: SceneState, path: String, key: String) -> Variant:
+	for i in state.get_node_count():
+		if str(state.get_node_path(i)) != path:
+			continue
+		for j in state.get_node_property_count(i):
+			var prop := state.get_node_property_name(i, j)
+			if prop == key:
+				return _told(state.get_node_property_value(i, j))
+			if prop == &"transform" and key in ["position", "scale"]:
+				var transform = state.get_node_property_value(i, j)
+				if transform is Transform3D:
+					return _told(transform.origin if key == "position" else transform.basis.get_scale())
+		break
+	return null
+
+
+func do_save_checked(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root or not a.scene or root.scene_file_path != a.scene:
+		return {wrong = "The active scene changed before saving"}
+	for edit in a.checks:
+		var n := _node(edit.node)
+		if not n or str(n.get_instance_id()) != edit.uid or not _same(_told(n.get(edit.property)), edit.to):
+			return {wrong = "The edited node or value changed before saving"}
+	if a.script:
+		var doc := do_buffer({})
+		if doc.is_empty() or doc.file != a.script.file or doc.document != a.script.document or doc.text.sha256_text() != a.script.digest:
+			return {wrong = "The reviewed script changed before saving"}
+	var result := do_save_scene(a)
+	if result.has("wrong"):
+		return result
+	if a.script and FileAccess.get_file_as_string(a.script.file).replace("\r\n", "\n").sha256_text() != a.script.digest:
+		return {wrong = "The saved script does not match the reviewed edit"}
+	var disk := ResourceLoader.load(a.scene, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if not disk:
+		return {wrong = "Godot could not reopen the saved scene"}
+	var live: PackedScene
+	for edit in a.checks:
+		var stored = _stored(disk.get_state(), edit.node, edit.property)
+		if stored == null:
+			if not live:
+				live = PackedScene.new()
+				if live.pack(root) != OK:
+					return {wrong = "Godot could not check the saved defaults"}
+			if _stored(live.get_state(), edit.node, edit.property) == null:
+				continue
+		if not _same(stored, edit.to):
+			return {wrong = "%s on %s did not match on disk" % [edit.property, edit.node]}
+	return {scene = a.scene, verified = true}
+
+
+func do_save_scene(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root:
+		return {wrong = "no scene is open"}
+	if root.scene_file_path == "":
+		return {wrong = "this scene has no name yet. Press Ctrl+S and give it one"}
+	# A scene save can also flush open external scripts. Never silently
+	# include another tab's unsaved changes in a scoped save.
+	for tab in EditorInterface.get_script_editor().get_open_script_editors():
+		var code := tab.get_base_editor() as CodeEdit
+		if code and code.get_version() != code.get_saved_version():
+			if not a.get("script") or str(code.get_instance_id()) != a.script.document:
+				return {wrong = "An open script has unsaved work. Save it or set it aside first"}
+	var err := EditorInterface.save_scene()
+	if err != OK:
+		return {wrong = "Godot could not save the scene: " + error_string(err)}
+	return {scene = root.scene_file_path, sha = FileAccess.get_sha256(root.scene_file_path)}
+
+
+func do_scan(a: Dictionary) -> Dictionary:
 	var fs := EditorInterface.get_resource_filesystem()
-	if not fs.is_scanning():
-		fs.scan()
 	var end := Time.get_ticks_msec() + 20000
-	await get_tree().process_frame
 	while fs.is_scanning() and Time.get_ticks_msec() < end:
 		await get_tree().process_frame
-	return {over = not fs.is_scanning()}
+	if fs.is_scanning():
+		return {over = false}
+	fs.scan()
+	var path: String = a.get("wait_for", "")
+	# A completed directory scan can precede the first import by several frames.
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		if fs.is_scanning():
+			continue
+		if not path:
+			return {over = true, imported = true}
+		if not FileAccess.file_exists(path + ".import"):
+			continue
+		if path.get_extension().to_lower() == "glb":
+			# A preset card exists *before* import. ResourceLoader.exists
+			# accepts it even though the imported scene isn't on disk yet.
+			var card := ConfigFile.new()
+			if card.load(path + ".import") != OK or not card.has_section_key("remap", "path") \
+					or not FileAccess.file_exists(card.get_value("remap", "path")):
+				continue
+		if ResourceLoader.exists(path, "" if a.get("any", false) else "PackedScene"):
+			return {over = true, imported = true}
+	return {over = false}
 
 
 var _saved_settings := false

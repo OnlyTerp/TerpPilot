@@ -37,16 +37,18 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("scratch", "scripts it wrote for a longer job", True))
-FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
+FILES.append(("playtest", "local playtest pictures, inputs and errors, backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
 FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phonecrew.json", "which agent replies or stops your phone already requested, as fingerprints", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
 FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
+FILES.append(("undo.db", "recent changes and local copies for undo", True))
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
@@ -745,10 +747,27 @@ class Privacy:
                 part.forget()
         if playtest := self.host.addons.get("playtest"):
             playtest.forget(since)
+        # These backups are not agent jobs. Include earlier sessions even
+        # when the agent loop is off, and never follow a junction out of data.
+        home = data / "playtest"
+        try:
+            if home.is_dir() and not os.lstat(home).st_file_attributes & 0x400:
+                for job in home.glob("job-source-*"):
+                    if re.fullmatch("job-source-[0-9a-f]{32}", job.name) and job.lstat().st_mtime >= since and not self.gone(job):
+                        held.append(job.name)
+        except OSError:
+            held.append("playtest")
         import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
+        import formdata
+        if forms := self.host.addons.get("formfill"):
+            forms.review = None
+        try:
+            formdata.forget(self.host, since)
+        except Trouble:
+            held.append(formdata.PRIVATE)
         try:
             rowbook.forget(data, since)
         except Trouble:
@@ -784,8 +803,10 @@ class Privacy:
             book.forget(since)                  # before the habits below: a long job under way must not write itself down again
         past = s.terppilot.past
         s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
-        with past.lock:
-            past.done = [d for d in past.done if d.at < since]
+        try:
+            past.clear(since)
+        except OSError:
+            held.append("undo.db")
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
         s.last_reply = None
         s.truth = ("", -99.0)
@@ -864,6 +885,7 @@ class Privacy:
         # keep a reference to the discarded conversation just to identify it.
         s.terppilot.forgotten_planner = id(getattr(s.terppilot, "brain", None))
         s.terppilot.shown = s.terppilot.pictured = None
+        s.terppilot.pages_read.clear()
         s.terppilot.read_up = None, 0, set()
         # The next request can run before the cleanup thread. Detach its old
         # conversations now, and only close those captured instances later.

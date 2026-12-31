@@ -279,6 +279,7 @@ def dragged_back(change):
     path = Fake(**vars(os.path))
     path.exists = path.lexists = files.__contains__
     path.realpath, path.getsize, path.isdir = str, lambda p: 10, lambda p: folder
+    path.isfile = lambda p: p in files and not folder
     disk = Fake(path=path, sep=os.sep, scandir=scan, lstat=stat_entry, stat=stat_entry)
     if change == "legacy":
         disk.rename, disk.makedirs = rename, lambda *a, **k: None
@@ -437,6 +438,7 @@ def dragged_forward(change):
     path = Fake(**vars(os.path))
     path.exists = path.lexists = files.__contains__
     path.realpath, path.getsize, path.isdir = str, lambda p: 10, lambda p: False
+    path.isfile = files.__contains__
     disk = Fake(path=path, sep=os.sep)
     with instead((system, "os", disk), (system, "copy_handle", opened), (system, "k", Fake(GetDriveTypeW=lambda root: 3)),
                  (system, "drag_size", lambda h: 10), (system, "drag_rename", rename),
@@ -468,7 +470,7 @@ def grows(far):
         return pour(x, y, stopped)
     def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
-check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
+check("a log that grew during a move is reported, and can still be put back", lambda: (lambda t, *x: "changed size" in t and x == (False, True, 1))(*grows(False)))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
 def contested_move(change):
     root = Path(tempfile.mkdtemp(dir=HOME))
@@ -822,7 +824,7 @@ check("Documents on a server that cannot be reached: the other folders are there
 
 def shown(path, title, calls):
     """Which window it takes for the folder, when File Explorer opens one with this title."""
-    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], front.append
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], lambda h, pid=None: front.append(h) or True
     def info(p, a, out, n, flags): calls.append(p); system.c.cast(out, system.c.POINTER(system.Shown))[0].name = "Dokumente"; return 1
     lib = Fake(ILCreateFromPathW=lambda p: 5, SHOpenFolderAndSelectItems=lambda *a: 0, ILFree=lambda p: None, SHGetFileInfoW=info)
     class Slot: pass
@@ -1418,7 +1420,7 @@ check("search my computer stays local and bounded with the planner offline", loc
 
 def again(title, name="Taxes", program="explorer.exe", app=None):
     """He opens what is open already. Windows brings its window up again, and there is no new one."""
-    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], front.append; "." in name or (HOME / name).mkdir(exist_ok=True)
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], lambda h, pid=None: front.append(h) or True; "." in name or (HOME / name).mkdir(exist_ok=True)
     with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
 check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
 check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])

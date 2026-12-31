@@ -4,6 +4,7 @@ ask Windows. Nothing is downloaded or installed, and nothing outside the temp fo
 
     python lab/pc_inst_test.py            POWERSHELL_EXE names another PowerShell
 """
+import testpc          # also when run as a file
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; sys.stdout.reconfigure(encoding="utf-8")

@@ -64,6 +64,33 @@ def row(goal):
     return m[1].lower() if m else ""
 
 
+ORDER = re.compile(r"(?i)\b(?:sort\w*|alphabetical\w*|alphabet|a(?: to |-)z|z(?: to |-)a|re-?order\w*|re-?arrang\w*|reverse\w*|swap\w*|shuffle\w*|chronological\w*|switch|move|(?:in|into|by|the|another|different|right|new) (?:[\w'-]+ )?order|order (?:the|this|these|them|my|by)|(?:first|last)(?= (?:and|then|to)\b)|upside down)\b")
+
+
+def ordered(goal):
+    """Does he want lines that are there in another order?"""
+    return bool(ORDER.search(goal or ""))
+
+
+def moved(old, new):
+    """The same lines in another order, or nothing if one is missing, new or there more often. Each place keeps its number or dash; a box that is ticked goes with its words."""
+    from collections import Counter
+    words = lambda x: " ".join(bare(x).split())
+    if Counter(map(words, old)) != Counter(map(words, new)):
+        return None
+    has = {}
+    for x in old:
+        has.setdefault(words(x), []).append(x)
+    out = []
+    for place, x in zip(old, new):
+        mine = has[words(x)].pop(0)
+        here, own = sign(place), sign(mine)
+        if bool(here) != bool(own) or here and here[1] != own[1]:
+            return None                         # a point and a line that is none, or a point under a point: that is no matter of the order alone
+        out.append(here[1] + here[2] + (own["tick"] or "") + place[here.end("tick") if here["tick"] else here.end(2):here.end()] + mine[own.end():] if here else mine)
+    return out
+
+
 PROSE = {"md", "markdown", "txt", "text"}
 CODE = set("""py pyw pyi ipynb js jsx ts tsx mjs cjs vue svelte astro html htm css scss sass less json jsonc json5 toml yaml yml ini cfg conf env properties xml svg csv tsv sql graphql proto rs go java kt kts scala groovy gradle dart swift
     c h cc cpp cxx hpp hh m mm cs fs vb fsx csproj sln lua luau gd gdshader tscn tres shader hlsl glsl wgsl rb php pl r jl ex exs erl hs clj ml nim zig sol sh bash zsh fish ps1 psm1 bat cmd tf hcl nix cmake mk lock diff patch""".split())
@@ -125,6 +152,12 @@ def longer(old, new, goal):
     """Is this the point that was there, with more words in it, though he did not speak of that one?"""
     a, b = (" ".join(bare(x).split()).casefold() for x in (old, new))
     return len(b.split()) > len(a.split()) and a in b and not meant(old, goal)
+
+
+def one_more(before, now):
+    """Is this the same text with just one line more, wherever it stands? The marks do not count."""
+    old, new = ([" ".join(bare(x).split()) for x in lines(t)] for t in (before, now))
+    return len(new) == len(old) + 1 and any(new[:i] + new[i + 1:] == old for i in range(len(new)))
 
 
 def amiss(before, now, goal):

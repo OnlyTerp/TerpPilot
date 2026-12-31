@@ -172,6 +172,51 @@ for goal, acts in ((both_fields, put(2, "4")), (both_fields, put(2, "4") + put(5
                    ("Set Seats to 4 and set Note to lavender and press Save", put(2, "4") + put(5, "lavender"))):
     f, r, m = job(goal, acts + '{"do":"look"}', careful=False)
     check("a partial or different result is no proof: " + goal, r["status"] != "done" and len(m.asked) > 1, r)
+for goal, actions in (("Tick Take out the bins", click(3)),
+                      ("Set Seats to 4 and untick Clean the windows", put(2, "4") + click(4)),
+                      ("Tick Take out the bins and set Note to lavender", click(3) + put(5, "lavender"))):
+    f, r, m = job(goal, actions + '{"do":"look"}', careful=False)
+    check("one plan, each change checked: " + goal, len(m.asked) == 1 and r["status"] == "done"
+          and f.v["bins"] == ("bins" in goal) and f.v["windows"] == ("windows" not in goal)
+          and f.v["seats"] == ("4" if "Seats" in goal else "1") and f.v["note"] == ("lavender" if "Note" in goal else "old"), r)
+for goal, actions in (("Tick Take out the bins and save", click(3)),
+                      ("Tick Take out the bins and set Note to lavender", click(3) + put(5, "rose")),
+                      ("Tick Take out the bins and set Note to lavender", click(3)),
+                      ("Tick Take out the bins", click(3) + click(4))):
+    f, r, m = job(goal, actions + '{"do":"look"}', careful=False)
+    check("an extra, wrong or missing change still needs another look: " + goal,
+          r["status"] != "done" and len(m.asked) > 1, r)
+
+class OtherSwitch(Form):
+    def rows(s):
+        rows = super().rows()
+        if s.v["bins"]:
+            rows[3]["label"] = "Clean the kitchen"
+        return rows
+
+f, m = OtherSwitch(), Model(False, click(3) + '{"do":"look"}')
+r = pilot.TerpPilot(f, m, lambda *a: False).run("Tick Take out the bins", pilot.Window(f, 1, 1), 3)
+check("another switch with the old number is not proof", r["status"] != "done" and len(m.asked) > 1, r)
+
+class Opening(Form):
+    opened = False
+    def call(s, what, **k):
+        result = super().call(what, **k)
+        if what == "click":
+            s.opened = True
+        if what == "get_window_state" and s.opened:
+            result["data"]["window_title"] = s.title
+            result["data"]["elements"][9]["selected"] = True
+        return result
+
+for goal, title, proven in (("Open Team", "Team - Desk", True), ("Open Team", "Desk", False),
+                            ("Open Team", "Team roster - Desk", False), ("Open Team and save", "Team - Desk", False)):
+    f, m = Opening(), Model(False, click(9) + '{"do":"look"}')
+    f.title = title
+    r = pilot.TerpPilot(f, m, lambda *a: False).run(goal, pilot.Window(f, 1, 1), 3)
+    check("only a new matching title completes a simple open without another question: " + goal + " / " + title,
+          (len(m.asked) == 1 and r["status"] == "done") if proven else (len(m.asked) > 1 and r["status"] != "done"), r)
+
 class Changing(Form):
     def call(s, what, **k):
         result = super().call(what, **k)
@@ -182,6 +227,9 @@ class Changing(Form):
 f, m = Changing(), Model(False, put(2, "4") + put(5, "lavender") + '{"do":"look"}')
 r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
 check("the second edit undid the first: read both back together", r["status"] != "done" and len(m.asked) > 1, r)
+f, m = Changing(), Model(False, put(2, "4") + put(5, "lavender") + done(id=5, value="lavender"))
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 3)
+check("a planner checking only the last edit cannot excuse the lost first one", r["status"] != "done" and len(m.asked) > 1, r)
 
 class Renamed(Form):
     def rows(s):
@@ -320,6 +368,10 @@ for label in ("Show book titles", "Order updates", "Send a copy"):
     f, r, m = job(goal, click(3) + put(5, "lunch") + end, end, yes=True)
     check(f"the words on a tick are not a press: {label}", f.v["bins"] and f.v["said"] == "Ready" and r["status"] == "unproven" and "did not press Save" in r["say"], r)
 check("after approval for Send a copy it does not ask for another press", len(m.asked) == 1, r)
+f, m, approvals = Form(), Model(False, click(3) + put(5, "lunch") + '{"do":"look"}'), []
+r = pilot.TerpPilot(f, m, lambda *a: approvals.append(a) or False).run("Tick Send a copy and set Note to lunch", pilot.Window(f, 1, 1), 3)
+check("a refused switch stops the entire plan before either change", len(approvals) == 1 and not f.v["bins"]
+      and f.v["note"] == "old" and r["status"] != "done", (r, approvals))
 label = "Show book titles"
 f, r, m = job("Tick Show book titles, set note to lunch and save it.", click(3) + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
 check("it can still save after the tick", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)

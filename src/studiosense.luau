@@ -423,11 +423,15 @@ if q.op=='look' then
     local most, where = 0, nil
     for o,n in loose do if n>most then most,where = n,o end end
     total.most_loose_in = where and {name=where.Name,loose=most}
-    return reply({rows=rows,total=total,selected=#selection,editable=localEdit()})
+    local picked = {}
+    for _,o in selection do table.insert(picked,o:GetDebugId(32)) end
+    return reply({rows=rows,total=total,selection=picked,editable=localEdit()})
 end
 
 -- ---- the changes ------------------------------------------------------------------
 if not localEdit() then return 'TP:local' end
+if #selection~=#q.selected then return 'TP:moved' end
+for _,o in selection do if not table.find(q.selected,o:GetDebugId(32)) then return 'TP:moved' end end
 local objects = {}
 for _,root in {workspace,gui,store} do
     for i,o in root:GetDescendants() do
@@ -439,6 +443,8 @@ objects[light:GetDebugId(32)] = light
 local function identity(o) return o:GetFullName()..'\0'..o.ClassName..'\0'..o:GetDebugId(32) end
 -- Only the digest crosses the review, even for thousands of parts.
 local bound, checked, writes, makes, notes, facts, touched, spots = {}, {}, {}, {}, {}, {}, {}, {}
+local made = {}            -- what appears and what goes, for the card: {words}
+local extra = 0
 local function bind(o, ...)
     local id = checked[o] or identity(o)
     local values = {id}
@@ -757,6 +763,8 @@ function handlers.replace(l)
         breathe()
     end
     for _,p in places do table.insert(bound,tostring(p.pose)) end
+    extra += 2*#places
+    table.insert(made,('%d %s go, %d %s come'):format(#places,all[1].Name,#places,source.Name))
     say('Put %d copies of %s in place of every %s: same spots, same facing, on the ground and anchored. %s in storage is unchanged.',#places,source.Name,all[1].Name,source.Name)
     table.insert(makes,function() for _,p in places do put(source,p.pose,p.parent,p.old) end end)
 end
@@ -904,6 +912,8 @@ function handlers.row(l)
     local left = {}
     if best.why['no ground'] then table.insert(left,'where the road has no ground beside it, such as on a bridge') end
     if best.why.crossing then table.insert(left,'where another road crosses') end
+    extra += #best.list
+    table.insert(made,('%d copies of %s in a new folder %ss'):format(#best.list,source.Name,source.Name))
     say('%d copies of %s stand along %s on %s, spaced evenly, one every %s studs from one end to the other, %d studs off its edge, facing it, each on the ground and anchored.%s None stands in the road, in a crossing or in front of a door or sign. %s in storage is unchanged.',
         #best.list,source.Name,way.Name,if best.sides==2 then 'both sides' else 'one side',if best.high-best.low<.1 then ('%.1f'):format(best.high) else ('%.1f to %.1f'):format(best.low,best.high),4,
         if #left>0 then ' A step is left empty '..table.concat(left,' and ')..'.' else '',source.Name)
@@ -1005,6 +1015,8 @@ function handlers.trail(l)
     local names = {}
     for name in over do table.insert(names,name) end
     table.sort(names)
+    extra += #poses
+    table.insert(made,('%d arrows in a new folder Arrows to %s'):format(#poses,to.Name))
     say('%d arrows lie on the ground from %s to %s, one about every %d studs along a way of %d studs that I checked step by step%s%s%s%s. Each points along the way. They are bright yellow, 3 studs wide, anchored, and nobody trips over them.',
         #poses,from.Name,to.Name,math.floor(length/#poses+.5),length,
         if #names>0 then ' over '..table.concat(names,' and ') else '',
@@ -1097,7 +1109,18 @@ for o in checked do
 end
 local bytes = game:GetService('EncodingService'):ComputeStringHash(table.concat(bound,'\1')..table.concat(notes,'\1'),Enum.HashAlgorithm.Sha256)
 local digest = bytes:gsub('.',function(c) return ('%02x'):format(string.byte(c)) end)
-if not q.expected then return reply({bound=digest,notes=notes,facts=facts,changes=#writes,world=picture(),screens=screens()}) end
+if not q.expected then
+    -- Counted from the writes themselves, so that the card cannot leave one out.
+    local per, order = {}, {}
+    for _,row in writes do
+        local kind = if row[2]=='Parent' then 'removed' else row[2]
+        if not per[kind] then per[kind] = 0;table.insert(order,kind) end
+        per[kind] += 1
+    end
+    table.sort(order)
+    for _,kind in order do table.insert(made,(if kind=='removed' then '%d removed' else kind..' of %d'):format(per[kind])) end
+    return reply({fields=table.concat(made,', '),bound=digest,notes=notes,facts=facts,changes=#writes+extra,world=picture(),screens=screens()})
+end
 if q.expected~=digest then return 'TP:moved' end
 for o,id in checked do
     if identity(o)~=id then return 'TP:moved' end

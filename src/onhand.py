@@ -10,6 +10,7 @@ import proof
 import reflex
 import signals
 import tongue
+import words
 
 ORDER = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick|open(?: up)?|go(?: over| back)? to|take me to|bring me to|get me to|bring up|pull up|show me|switch to|check)(?: on)? (?:the |my |that |this )?(?P<what>.+)")
 PLAYS = re.compile(r"\b(?:play|put on|throw on|watch|listen to|bump|blast)\b", re.I)            # that is for playit.py
@@ -43,6 +44,49 @@ def order(goal):
     if not m or len(said.split()) > 12 or reflex.JOINED.search(said) or reflex.NOT_NOW.match(said) or re.search(r"\b(?:not|don't|dont|never|if|when|until|unless)\b", said):
         return ""
     return KIND.sub("", re.sub(r"^one (?=(?:about|with|called|named|from|on) )", "", m["what"]))         # "the one about lunch"
+
+
+VIEW = re.compile(r"(?:(?:jump(?: over)?|flip|switch (?:me|tabs)) to (?:the )?(.+?)(?: tab)?|"
+                  r"(turn(?:ing)? on|switch(?:ing)? on|flip on|enabl(?:e|ing)|show|make|switch to|toggl(?:e|ing)) (?:the )?(.+?)(?: (view(?: visible)?|option))?)")
+SENSITIVE = re.compile(r"\b(?:send|publish|push|merge|delete|pay|share|forward|person|people|contacts?|members?|users?|permissions?|access|sync|tracking|camera|microphone|security|privacy)\b")
+
+
+def view_order(goal):
+    """A named tab or a view preference, not a general 'enable' command."""
+    said = reflex.plain(goal)
+    if tongue.code != "en" or len(said.split()) > 16 or reflex.JOINED.search(said) or reflex.NOT_NOW.match(said):
+        return
+    if "?" in goal and not re.match(r"(?i)\W*(?:hey\W+)?(?:(?:can|could|would|will) you|mind)\b", goal) and not re.search(r"(?i), would you\?$", goal):
+        return
+    said = re.sub(r"^(?:(?:would you )?mind |go ahead and |let's )| (?:would you|thanks)$", "", said)
+    said = re.sub(r"^get (.+ view) (?:turned|switched) on$", r"turn on \1", said)
+    if not re.search(r"\b(?:not|don't|dont|never|if|when|until|unless|or|later|tomorrow)\b", said):
+        return VIEW.fullmatch(said)
+
+
+def view(order, window, rows):
+    """Use the normal field path: a checked box stays on; a new tick must be read back."""
+    from pilot import acts
+    name = order[1] or order[3]
+    if not order[1] and not (order[4] or "").startswith("view") and not name.endswith((" panel", " board", " viewer", " layout")):
+        return
+    # A log or call history at the end of a view name is a noun. Keep the
+    # complete label for all effect and approval checks, including the click.
+    subject = re.sub(r" (?:log|call history)$", "", name) if order[4] == "view" else name
+    if CARE.search(subject) or SENSITIVE.search(name) or acts(name) or proof.COMMITS.search(name) or signals.CHARGED.search(name):
+        return
+    matches = [r for r in rows if r["role"] != "Text" and " ".join(words.clean(r.get("label") or "")) == name]
+    if len(matches) != 1:
+        return
+    r = matches[0]
+    if r.get("enabled") is False or r.get("seen") or effects.means(r.get("hint")) or advert(window, r) or leads(r.get("value"), name):
+        return
+    if order[1]:
+        if r["role"] == "TabItem" and r.get("selected") is False and reflex.usable(r) and not reflex.tab_matches(name, getattr(window, "tabs", ())):
+            return reflex.Reflex("click", r, r["label"])
+    elif r["role"] == "CheckBox" and not r.get("is_password") and isinstance(r.get("selected"), bool):
+        on = not r["selected"] if order[2].startswith("toggl") else True
+        return reflex.Reflex("field", (r, on), f"{r['label']} is {'on' if on else 'off'}")
 
 
 def hit(goal, window):

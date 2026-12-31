@@ -102,6 +102,10 @@ def bird():
     check("even with Anna's mail on screen ask which Anna", "Anna Berger" in result and "Anna Bergmann" in result and not opened, result)
     result = says(bird.find, {"from": "Anna Bergmann", "words": "docket", "sure": True})
     check("a visible namesake never matches a different person", result.startswith("NO:") and not opened, result)
+    two = mailapp.Bird(Fake(host=Fake(desktop=Fake(front_of=lambda x: opened.append(x["window_id"]))), terppilot=Fake(check=lambda: None))); inbox, own, wanted = dict(window_id=1), dict(window_id=2), Fake(id="7@x.example", subject="Weekly digest", mail=ANNA[1], name=ANNA[0])
+    two.tabs = lambda: iter([(inbox, "list"), (own, "alone")]); two.head = lambda tab: (*OTHER, "Lunch?") if tab == "list" else (*ANNA, "Weekly digest")
+    two.ask_it = lambda *a: None
+    check("a mail that came up in a window of its own is found there", two.show(wanted) == (own, "alone") and opened == [2], opened); opened.clear()
     db.close()
     box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
@@ -138,7 +142,8 @@ class Many(list):
     def GetFirst(s): s.at = 0; return s[0] if s else None
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
-    def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
+    def Remove(s, n): del s[n - 1]
+    def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1)); return s[-1]
 
 
 class Paper:

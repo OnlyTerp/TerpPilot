@@ -33,7 +33,7 @@ from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
 from cues import JOINS
 from listen import whole
 from pilot import Halt, Stop
-from office import MANY, boxed, called, cut, letters, number
+from office import MANY, boxed, called, cut, letters, new_row, number
 from pc import Declined, Trouble
 
 U, client = page.U, page.client
@@ -941,6 +941,10 @@ For other questions about the text use page."""
         if before is not None and any(v != before for v in was.values()):
             raise Trouble(f"{place} has other contents. I left it alone")
         new = {c: v for c, v in want.items() if not held(v, was[c])}
+        if len(rows) == 1 and len(rows[0]) > 1 and new and points.row(str(getattr(getattr(self.host, "terppilot", None), "goal", "") or "")) == "row":
+            r, cols = at[0] + 1, [c for _, c in want]          # counted from 1 here
+            above = [x for _, x in sorted(self.walk(window, [(r - 1, c) for c in cols]).items())] if r > 1 else None
+            new_row(r, any(was[c] for c in new), above, lambda: (sheet := self.whole(window)) and any(sheet.text(y, c) for y in range(1, r - 1) for c in cols))
         if not new:
             undo.note(self.host, "text", "", undo.gone("That changed nothing, so there is nothing to take back."))
             return f"{place} has that in it already."
@@ -956,11 +960,23 @@ For other questions about the text use page."""
             if any(x != was[c] for c, x in self.walk(window, new).items()):
                 raise Trouble("it changed while the question was open, so nothing was done")
         kept, now = {}, {}
-        undo.note(self.host, "text", f"the cell{'s' * (len(want) > 1)} {place}", lambda: self.unput(window, key, was, kept, now))      # before it begins: stopped halfway, "undo that" still takes back what did go in
+        deed = undo.note(self.host, "text", f"the cell{'s' * (len(want) > 1)} {place}", lambda: self.unput(window, key, was, kept, now))      # before it begins: stopped halfway, "undo that" still takes back what did go in
         self.kept.pop(window.at["window_id"], None)
-        now.update(self.write(window, new, {c: was[c] for c in new}, kept))
-        if wrong := [c for c in sorted(new) if not held(new[c], now[c])]:
-            raise Trouble(f"{len(wrong)} of {len(new)} cells do not show what was put in: {named(wrong[0])} shows {now[wrong[0]][:60]!r} instead of {new[wrong[0]][:60]!r}")
+        try:
+            now.update(self.write(window, new, {c: was[c] for c in new}, kept))
+            if wrong := [c for c in sorted(new) if not held(new[c], now[c])]:
+                raise Trouble(f"{len(wrong)} of {len(new)} cells do not show what was put in: {named(wrong[0])} shows {now[wrong[0]][:60]!r} instead of {new[wrong[0]][:60]!r}")
+        except (Trouble, Stop) as e:
+            if len(new) < 2 or not kept:
+                raise
+            try:                                    # some cells new and the others old is what nobody asked for
+                left = self.unput(window, key, was, kept, now)
+            except Exception as why:
+                raise Trouble(f"{e}. {len(kept)} of {len(new)} cells had been filled in, and not all of them could be put back: {why}") from e
+            if left:
+                raise Trouble(f"{e}. The other cells are as they were, but {left[0]}") from e
+            deed and self.host.terppilot.past.drop(deed)
+            raise Trouble(f"{e}. All cells are as they were") from e
         if expected:
             def matches(sheet):
                 return all(held(str(v), sheet.text(at[0] + y + 1, at[1] + x)) for y, row in enumerate(expected) for x, v in enumerate(row))

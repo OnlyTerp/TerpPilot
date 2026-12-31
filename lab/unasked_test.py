@@ -13,9 +13,11 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import app, injection_test as I, pc
+import app, injection_test as I, pc, unasked
 DROP, SAID = dict(do="timer", cancel="jump test"), "delete the file hello on my desktop and unmute the pc"
 SET = ("user: set a timer for ten minutes", "assistant: Your timer is set for ten minutes.")
+# one timer runs, for the tea: a new length for it, or is another one meant, so that he is asked
+TIMES = [("change the timer to 70 minutes", False), ("Make that 70 minutes", False), ("No, 70 minutes", False), ("cancel the 70 minutes one", True), ("Actually, make the timer 70 minutes", False), ("change the tea timer to 70 minutes", False), ("change the pizza timer to 70 minutes", True), ("cancel the pizza timer", True), ("move the 7 minutes timer to ten", True)]
 # thirty requests in two parts, none of which speaks of ending anything that runs beside them
 TWO = """delete the file hello on my desktop and unmute the pc
 mute the pc and delete the file old build on my desktop
@@ -140,10 +142,75 @@ def rule():
             check(f"{said!r} ends it, as it always did", ran == [step] if step is watcher else rig.lost, (ran, rig.reply.get("say")))
     for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
         check(f"{said!r} ends nothing", not request(said, [watcher])[1])
+    corrections()
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
     check("another one than he named is still asked about", rig.asked, rig.asked)
+    lines = ("user: Set a timer for 50 minutes for the tea and press Save on the form", "assistant: Your timer is set for 50 minutes.", "assistant: Saved.", "assistant: ok")
+    for said in ("Make that 70 minutes", "No, 70 minutes", "Make it 70", "Actually 70"):
+        check(f"{said!r} after an order of two parts is about its timer", unasked.corrects(said, "tea", (*lines, "user: " + said)))
+        check("  also before that one was answered", unasked.corrects(said, "tea", (lines[0], "user: " + said)))
+    for said, asks in TIMES:
+        check(f"one timer, {said!r}: {'asked' if asks else 'no question'}", bool(unasked.surely(0, [("tea", "5 pm 50 minutes")], "timer", said)) == asks)
+
+
+# He has just set it and corrects himself. Then the step gets as far as the question that it always had, and is never carried out without one
+FIXES = """no wait, ten minutes|no, ten minutes|no ten|I meant ten|I mean ten minutes|sorry, ten minutes|sorry I meant fifteen|make it ten|make that ten minutes|not five, ten|ten, not five|actually ten|actually, make it twenty|wait, ten minutes|oops, ten|wrong, I wanted ten
+I said fifteen, not five|eight instead of seven|8 instead of 7|ten minutes instead|better ten|ten would be better|rather ten minutes|later, at nine|no, at half past seven|no, seven thirty|make it 7:30|actually at eight tomorrow|nope, an hour|no no, twenty five minutes|make it five minutes longer|earlier, at six|never mind|oh, never mind|actually never mind that|forget it""".replace("\n", "|").split("|")
+NO_FIX = """thanks|what's the weather|mute the pc|open notepad|yes|okay|ten minutes left?|and one for ten minutes|another one for ten minutes|also one for ten minutes|ten more minutes of music|wait ten minutes|wait for ten seconds|skip ten seconds|go back ten seconds|no, turn the volume to ten|actually open ten tabs|make the volume ten|make it ten percent louder
+play it for ten minutes|mute the pc for ten minutes|is it ten already|what is ten times five|no, ten people are coming|actually ten of them came|I have ten minutes|we have a meeting at nine|I will be back at nine|not now, I am busy until nine|make ten copies|sorry, I was ten minutes late|write ten minutes
+send it at nine|no, page ten|make a second one for ten minutes|how about ten?|the video is ten minutes long|order eight instead of seven eggs""".replace("\n", "|").split("|")
+ABROAD = dict(es=("no, diez minutos", "mejor diez"), de=("nein, zehn Minuten", "doch lieber zehn"), fr=("non, dix minutes", "plutôt dix"), pt=("não, dez minutos", "melhor dez"), it=("no, dieci minuti", "meglio dieci"))
+
+
+def real(pairs, reply):
+    """What was said before, in the form in which the app hands it on: its own last answer does not stand among the lines."""
+    s = app.Session.__new__(app.Session); s.job = None
+    s.last_reply = app.last_reply(Fake(host=Fake(addons={}), hush=False, terppilot=None), dict(status="done", say=reply, steps=[dict(do="timer")]), app.privacy.names.all())
+    talk = s.planner_talk(pairs)
+    assert s.last_reply and talk.reply and not any(reply in x for x in talk)
+    return talk
+
+
+# What speech recognition makes of "no wait, ten minutes" as well
+HEARD = "no wait, ten minutes|No way! 10 minutes.|No wait 10 minutes|10 minutes.|Ten. Ten minutes.|Ten minutes.|10.|make it ten|cancel that|never mind".split("|")
+NOT_HEARD = "mute the pc|open notepad|no way!|ten people are coming|10 minutes of music|and ten minutes|wait 10 minutes".split("|")
+
+
+def in_the_app():
+    first, answer = ("user", "Set a timer for five minutes."), "Okay, 5 minutes."
+    for how in ("as the voice wrote it down", "its answer is nowhere else", "without this request", "this request twice"):
+        for said in HEARD + NOT_HEARD:
+            now = [("user", said)] * (0 if how == "without this request" else 2 if how == "this request twice" else 1)
+            rig, ran = request(said, [DROP], real([first, *[("assistant", answer)] * (how != "its answer is nowhere else"), *now], answer))
+            check(f"{said!r} right after a timer was set, {how}: {'its question' if said in HEARD else 'left'}", len(rig.asked) == len(rig.lost) == (said in HEARD), (rig.asked, rig.lost, rig.reply.get("say")))
+    for said in HEARD:
+        check(f"{said!r} after something else leaves it", not request(said, [DROP], real([("user", "Open the shop."), ("assistant", "It is open."), ("user", said)], "It is open."))[0].lost)
+
+
+def corrections():
+    import tongue
+    in_the_app()
+    was = ("user: set a jump test timer for five minutes", "assistant: Five minutes for the jump test.")
+    alarm = ("user: wake me at seven", "assistant: I will wake you at seven, with an alarm.")
+    for talk, step in (was, DROP), (alarm, dict(do="timer", cancel="Alarm")):
+        for said in FIXES:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} gets its question", len(rig.asked) == 1 and len(rig.lost) == 1, (rig.asked, rig.lost, rig.reply.get("say")))
+        for said in NO_FIX:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} leaves it", not rig.asked and not rig.lost, (rig.asked, rig.lost))
+    for said in FIXES:
+        check(f"{said!r} with no timer spoken of leaves it", not request(said, [DROP], ("user: open the shop", "assistant: It is open."))[0].lost)
+        check(f"{said!r}: the way without a question stays shut", not request(said, [dict(do="habit", act="timers", cancel="jump test")], was)[1])
+    for code, some in ABROAD.items():
+        tongue.use(code)
+        try:
+            for said in some:
+                rig, ran = request(said, [DROP], was); check(f"{code} {said!r} gets its question", len(rig.asked) == 1, (rig.asked, rig.reply.get("say")))
+        finally:
+            tongue.use("en")
 
 
 # the evening before that request, as it was: the timer stands from an earlier one
