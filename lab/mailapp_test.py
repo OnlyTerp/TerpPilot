@@ -171,9 +171,17 @@ class Item:
     def Reply(s): return Item(s.world, subject="RE: " + s.Subject, body="\n--\nRobin\n\nFrom: " + s.SenderName, to=[(s.SenderName, s.SenderEmailAddress)])
     def ReplyAll(s): r = s.Reply(); [r.Recipients.append(Fake(Name=n, Address=m, AddressEntry=None, Type=2)) for n, m in s.cc]; return r
     def Forward(s): return Item(s.world, subject="FW: " + s.Subject, body="\nFrom: " + s.SenderName)
-    def Send(s): s.world.sent.append(([r.Address for r in s.Recipients], s.Subject, s.Body)); s.Sent = True; s.world.open = None
+    def Send(s):
+        s.world.sent.append(([r.Address for r in s.Recipients], s.Subject, s.Body))
+        s.Sent, s.world.open = True, None
+        s.world.mine.insert(0, s)
     def Move(s, folder): s.world.moved.append((s.Subject, folder.Name))
     def Save(s): s.world.kept.append(s.Subject)
+
+
+def receipts(world):
+    world.receipts = tempfile.TemporaryDirectory(dir=SCRATCH)
+    return Path(world.receipts.name)
 
 
 def outlook():
@@ -183,13 +191,14 @@ def outlook():
     mine = Many([Item(world, ROBIN, "Re: Hello", "Sure, see you then. Robin", [ANNA], True, 90)]); at = NOW.replace(hour=15)
     meet = Fake(Subject="Budget review", Start=at, End=at + dt.timedelta(hours=1), IsRecurring=False, MeetingStatus=1, Organizer="Robin Vale", Recipients=Many([Fake(Name="Sofia Marsh", Type=1), Fake(Name="Tom Reed", Type=2), Fake(Name="Room 4", Type=3)]), Save=lambda: world.kept.append("meet"), Send=lambda: world.sent.append("meet"))
     theirs = Fake(meet.__dict__, Subject="Planning", MeetingStatus=3, Organizer="Sofia Marsh", Start=at + dt.timedelta(days=1, hours=1), End=at + dt.timedelta(days=1, hours=2)) if sys.version_info >= (3, 13) else Fake(**{**meet.__dict__, "Subject": "Planning", "MeetingStatus": 3, "Organizer": "Sofia Marsh", "Start": at + dt.timedelta(days=1, hours=1), "End": at + dt.timedelta(days=1, hours=2)})
+    world.mine = mine
     folders = {6: inbox, 5: mine, 9: Many([meet, theirs])}
     space = Fake(GetDefaultFolder=lambda n: Fake(Items=folders[n]), GetItemFromID=lambda i: next(x for x in [*inbox, *mine] if x.EntryID == i))
     app = Fake(GetNamespace=lambda n: space, ActiveWindow=lambda: None, ActiveExplorer=lambda: Fake(Selection=world.chosen, ActiveInlineResponse=None), ActiveInspector=lambda: Fake(CurrentItem=world.open) if world.open else None, CreateItem=lambda n: Item(world))
     asked, yes, folder = [], [True], Path(tempfile.mkdtemp(dir=SCRATCH)); (folder / "Invoices").mkdir()
     def approve(what, item="", many=()): asked.append(f"{what} | {item} | {' / '.join(many)}"); return yes[0](what) if callable(yes[0]) else yes[0]
     job = Fake(check=lambda: None, waited=0, report="", window=None); system = Fake(files=Fake(where=lambda n: [folder / n]), found=[], fresh=0)
-    host = Fake(terppilot=job, approve=approve, system=system, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}); real = mailapp.undo.note; mailapp.undo.note = mailweb.undo.note = lambda *a, **k: None
+    host = Fake(data=folder, terppilot=job, approve=approve, system=system, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}); real = mailapp.undo.note; mailapp.undo.note = mailweb.undo.note = lambda *a, **k: None
     web = mailweb.Mailweb(host); web.app.outlook.app = lambda: app; web.app.bird.there = lambda: False; w = Fake(app="OUTLOOK.EXE", at=dict(window_id=1))
     do = lambda **k: says(web.serve, dict(k, do="mail"), w)
     got = do(act="find", **{"from": "Lena", "words": "invoice"}); check("Outlook: the invoice is found and opened", world.shown[-1:] == ["Invoice 2026-118"] and "Lena Hofmann" in got, got)

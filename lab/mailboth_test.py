@@ -5,7 +5,7 @@ On the stand-in for classic Outlook of mailapp_test.py, and on a made-up page. N
 """
 import sys
 from types import SimpleNamespace as Fake
-from mailapp_test import ANNA, LENA, OTHER, ROBIN, Item, Many, says
+from mailapp_test import ANNA, LENA, OTHER, ROBIN, Item, Many, receipts, says
 import mailapp, mailweb
 good = bad = 0
 
@@ -21,10 +21,11 @@ class World:
     def __init__(s, cc=(OTHER,)):
         s.sent, s.moved, s.kept, s.shown, s.open, s.archive, s.asked = [], [], [], [], None, Fake(Name="Archive"), []
         s.inbox = Many([Item(s, ANNA, "Offsite: who is in?", "Hi both, who is in?", [ROBIN], True, 3, cc=list(cc)), Item(s, LENA, "Invoice", "Attached.", [ROBIN], True, 40), Item(s, OTHER, "Contract", "Sign it.", [ROBIN], True, 50)])
-        space = Fake(GetDefaultFolder=lambda n: Fake(Items={6: s.inbox, 5: Many(), 9: Many()}[n]), GetItemFromID=lambda i: next(x for x in s.inbox if x.EntryID == i))
+        s.mine = Many()
+        space = Fake(GetDefaultFolder=lambda n: Fake(Items={6: s.inbox, 5: s.mine, 9: Many()}[n]), GetItemFromID=lambda i: next(x for x in [*s.inbox, *s.mine] if x.EntryID == i))
         app = Fake(GetNamespace=lambda n: space, ActiveWindow=lambda: None, ActiveExplorer=lambda: Fake(Selection=Many([s.inbox[0]]), ActiveInlineResponse=None), ActiveInspector=lambda: Fake(CurrentItem=s.open) if s.open else None, CreateItem=lambda n: Item(s))
         s.window = Fake(app="OUTLOOK.EXE", at=dict(window_id=1)); s.job = Fake(check=lambda: None, waited=0, report="", window=s.window, goal="")
-        s.web = mailweb.Mailweb(Fake(terppilot=s.job, approve=lambda what, item="", many=(): s.asked.append(what) or True, system=None, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}, asked=""))
+        s.web = mailweb.Mailweb(Fake(data=receipts(s), terppilot=s.job, approve=lambda what, item="", many=(): s.asked.append(what) or True, system=None, desktop=Fake(windows=lambda: [dict(app_name="outlook.exe")]), addons={}, asked=""))
         s.web.app.outlook.app, s.web.app.bird.there = (lambda: app), (lambda: False)
     def say(s, goal, **step): s.job.goal = goal; return says(s.web.serve, dict(dict(do="mail", act="reply", text="I'm in.", send=True), **step), s.window)
 
