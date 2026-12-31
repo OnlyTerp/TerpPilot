@@ -42,6 +42,8 @@ class Watch:
 
     def left(self):
         """Seconds for which a call may still be waited for. Nothing while he has not said stop."""
+        if door.left():                         # this hand was left behind, because a side question took too long. That is no stop of his, and the request goes on without it
+            return door.Gone.left()
         if self.since is None:
             if not self.stopped():
                 return None
