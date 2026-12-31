@@ -714,6 +714,7 @@ class Mailweb:
 
     def serve(self, step, window):
         bird, who = self.app.bird, []
+        self.sending_to = []
         bird.at_work = None
         try:
             act = step.get("act")
@@ -723,6 +724,7 @@ class Mailweb:
                 bird.take(bird.whom(step))
             return self.serve_one(step, window)
         except (Trouble, Stop, settled.Unsettled) as e:
+            who = self.sending_to or who
             if who and (act == "send" or step.get("send") is True) and not isinstance(e, pilot.Halt):
                 left = self.mailbag()[1]
                 left[:] = [x for x in left if not any(self.is_him(p, q) for p in who for q in x[0])] + [(who, str(e), not isinstance(e, settled.Unsettled))]
@@ -1146,6 +1148,8 @@ class Mailweb:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text:
             raise Trouble("there is no text in it yet, so I did not send it")
+        self.sending_to = who
+        self.twice(who)
         whole = self.whole
         here = base(window.url)
         place = "gmail" if site(here)[0] == "google" else "outlook"
@@ -1166,6 +1170,8 @@ class Mailweb:
         def button():
             if delivery:
                 delivery.before_send()
+            elif not mailattach.Surface(self, window, None).holds([]):
+                raise Trouble("The draft's files changed. Nothing was sent.")
             fresh = unchanged()
             box = self.editor(fresh)
             rows = fresh.body
@@ -1186,7 +1192,9 @@ class Mailweb:
                     raise Trouble("The draft changed before the question. Nothing was sent.")
                 delivery.approve(True, page_card=(what, subject, unchanged))
             else:
-                self.ask(what, f"Subject: {subject}\nMessage: {text}")
+                to = ", ".join(mailstore.addressed([person])[0] for person in who)
+                listed = "\n".join(mailfiles.attachments(mailfiles.request(self.host)))
+                self.ask(what, f"To (check the draft): {to}\nSubject: {subject}\n{listed}\nMessage: {text}")
         before = self.among_sent(window, sent)
         with ticket.pressing(button) as below:
             window.click(below)

@@ -65,6 +65,7 @@ def carry(step, action):
     if isinstance(step, _Bound) and action is not step:
         action = _Bound(action)
         action.fingerprint = step.fingerprint
+        action.before_press = getattr(step, 'before_press', None)
     return action
 
 
@@ -136,13 +137,11 @@ def unsupported(say, window, receipt, goal=''):
     """A planner's statement, even without a preceding press, is not a receipt.
     "When was this sent?" is about a mail that is there, and "it was sent on Tuesday" no claim of ours."""
     url = getattr(window, 'url', '') or ''
-    if not url and say and native_mail(window) and CLAIM.search(say) and not receipt:
-        import mailfiles
-        if mailfiles.requested(goal):
-            return UNKNOWN
     goal = ' '.join(words.clean(goal))
-    if not url or not say or ASKS.match(goal) and not QUESTION.search(goal) and not SENDS.search(goal):
+    if not say or ASKS.match(goal) and not QUESTION.search(goal) and not SENDS.search(goal):
         return ''
+    if not url:
+        return UNKNOWN if native_mail(window) and CLAIM.search(say) and not receipt else ''
     if CLAIM.search(say):
         import mailweb
         import teamchat

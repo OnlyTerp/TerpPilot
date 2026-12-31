@@ -634,13 +634,13 @@ def _steers(path, root):
     return bool(STEERS.fullmatch(name) or any(AGENTS_OWN.fullmatch(x) or top and re.match(r"\.[A-Za-z]", x) for x in way))
 
 
-def steered(host, path, text, root=None):
+def steered(host, path, text, root=None, *, notice=""):
     """Such a file is written: whoever ordered it, he sees all that will stand in it. Gives whether he was asked."""
     if not steers(path, root):
         return False
     if len(text) > 25000:
         raise pc.Trouble(f"{Path(path).name} is too long to show him all of it, and agents and tools obey that file, so I left it alone")
-    if not host.approve(f"Save it as {Path(path).name} in {Path(path).parent.name}", many=text.splitlines() or [str(path)], literal_lines=True):
+    if not host.approve(f"Save it as {Path(path).name} in {Path(path).parent.name}", many=notice.splitlines() + (text.splitlines() or [str(path)]), literal_lines=True):
         raise pc.Declined("he does not want that file written")
     return True
 

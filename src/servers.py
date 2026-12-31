@@ -572,8 +572,10 @@ class Servers:
             batch = mailfiles.Batch(self.host, step["attach"], who=[("", args["to"])])
             args["attachments"] = batch.payload(fields.get("attachments"))
         elif name.casefold() in drafts or delivery(name, args) == "message" and ("subject" in args or "mail" in name.casefold() or "draft" in name.casefold()):
-            if any(k.casefold() in ("attachments", "attachment", "files", "file", "filepaths", "file_paths") for k in args) or mailfiles.requested(getattr(self.host, "order", "")):
+            if any(k.casefold() in ("attachments", "attachment", "files", "file", "filepaths", "file_paths") for k, _ in toolrisk.boxes_in(args)):
                 raise Trouble("For mail with files, use the mail step with attach and the account name.")
+            if name.casefold() not in drafts and ("draft" in name.casefold() or any(k.casefold() in ("draftid", "draft_id") for k in args)):
+                raise Trouble("I cannot verify the files in that draft. Open it in your mail program before sending.")
         if no := wrong(draft or tool, args):
             raise Trouble(no)
         return self.call(s, run, tool, args, window, check, local=step.get("_local_lookup", False), step=step, batch=batch, draft=draft)
@@ -610,6 +612,8 @@ class Servers:
                 lines = batch.card(args["to"], args["subject"], args["body"])
                 if before:
                     lines.insert(0, before[0])
+            elif name.casefold() in ("create_draft", "create_email_draft", "save_draft") or kind == "message" and ("subject" in args or "mail" in name.casefold() or "draft" in name.casefold()):
+                item += "\n" + "\n".join(mailfiles.attachments(mailfiles.request(self.host)))
             if ticket:
                 what += ticket.warning
             self.host.terppilot.card = dict(what=what, does=does)
@@ -623,13 +627,14 @@ class Servers:
                 self.yes[mark] = time.monotonic() + HOUR
         if gaming.playing_now() and toolrisk.presses(tool, args, s.own):         # looked up now: he may have gone back to his game while the question stood there
             raise Trouble(f"a game is in front, and {name} in {s.name} could press keys or buttons in it, so I left it. Ask me again when you are out of the game")
-        if batch:
+        def upload():
+            nonlocal args
             batch.check()
             if not batch.agrees(args["attachments"], contents=True):
                 raise Trouble("The attachments changed. Nothing was sent.")
+            if s.run is not run or run.stale or known(s, run.tools.get(name)) != mark or draft and known(s, run.tools.get(draft["name"])) != draft_mark:
+                raise Trouble("The account changed before upload. Nothing was sent.")
             if draft:
-                if known(s, run.tools.get(draft["name"])) != draft_mark:
-                    raise Trouble("The account changed before upload. Nothing was sent.")
                 uploaded = run.ask("tools/call", dict(name=draft["name"], arguments=args), CALL, check)
                 saved = uploaded.get("structuredContent")
                 saved = saved.get("message", saved) if isinstance(saved, dict) else None
@@ -644,11 +649,29 @@ class Servers:
                         or gaming.playing_now() and toolrisk.presses(tool, args, s.own)):
                     raise Trouble("I could not send that exact draft. It was left unsent.")
                 batch.check()
+
+        def ready():
+            nonlocal args, batch
+            try:
+                upload()
+            except mailfiles.Changed:
+                batch = batch.refreshed()
+                lines = batch.card(shown["to"], shown["subject"], shown["body"])
+                if "draftId" in args:
+                    lines.insert(0, "I left the earlier draft unsent. This creates a new one.")
+                if self.host.approve("A file changed. " + what, many=lines, literal_lines=True) is not True:
+                    raise pilot.No(what)
+                args = dict(shown, attachments=batch.payload((draft or tool)["inputSchema"]["properties"]["attachments"]))
+                if no := wrong(draft or tool, args):
+                    raise Trouble(no)
+                upload()
+        if batch and not ticket:
+            ready()
         start, end = time.monotonic(), "broke off"
         if why:                             # until it is known how it ended, a second time could be one too many
             self.done[key] = "This was tried already, and it may have worked. Look first.", start
         try:
-            with ticket.pressing() if ticket else nullcontext():
+            with ticket.pressing(ready if batch else None) if ticket else nullcontext():
                 r = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
                 text = answer(r)
                 if batch:

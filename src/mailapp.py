@@ -277,25 +277,16 @@ class Program:
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         self.web.twice(who)
-        whole, files = self.whole, self.files_in
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
         delivery = delivery or mailattach.existing(self.web, step, None, self)
-        if delivery:
-            mailattach.native(self, step, delivery)
-        else:
-            card = draft, whole, files, (more := self.beside())
-            to, all_ = mailstore.addressed(who)
-            self.web.ask(f"Send your email to {to}", all_ + f'"{about or "no subject"}": {whole or text or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files) + "".join(f" ... {x}" for x in more))
-            door.same(card, lambda: (self.draft(), self.whole, self.files_in, self.beside()), "the mail changed while I asked", "it was not sent")
-            self.dispatch(self.arrival((who, about, text)))
+        mailattach.native(self, step, delivery, draft)
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
         return self.web.gone(who)
 
     def arrival(self, draft):
-        """The look that finds this mail among the sent ones afterwards, where that is needed."""
-        return None
+        return mailattach.arrival(mailattach.Surface(self.web, None, self), draft)
 
     def beside(self):
         """What else goes for this draft and is easily overlooked, in words for the card: who gets it unseen, and which of his addresses it goes out from if it is not the usual one."""
@@ -504,7 +495,7 @@ class Classic(Program):
         item = self.writing()
         door.before_effect(self.terppilot)
         item.Send()
-        return size and look and undo.until(look, 18, .5) or ""
+        return look and undo.until(look, 18, .5) or ""
 
     # ---- several
     def away(self, step, verb, place, to):
@@ -1100,9 +1091,6 @@ class Bird(Program):
         self.type(x, root, text, old)
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.web.says("The draft has the new text. It is not sent.")
-
-    def arrival(self, draft):
-        return mailattach.arrival(mailattach.Surface(self.web, None, self), draft)
 
     def dispatch(self, look, size=0):
         """Presses Send and waits for what comes of it. look: finds this very mail in Sent or in the Outbox. size: bytes of its files.

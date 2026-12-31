@@ -235,7 +235,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         text = "\n".join(x for x in rows if not x.startswith("@@"))
         return text if len(text) <= most else f"{text[:most]}\n... and {len(text) - most} more letters that you do not see here"
 
-    def put(self, path, base, old, new, had, whole=False):
+    def put(self, path, base, old, new, had, whole=False, *, replaced=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
@@ -246,8 +246,11 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and not mandate.steered(self.host, path, new, base) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
-            raise Declined("he does not want that file changed")
+        notice = f"This replaces {path}.\n" if whole or replaced else ""
+        if base != self.scratch() and not mandate.steered(self.host, path, new, base, notice=notice):
+            what = f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}"
+            if not self.host.approve(what, notice + self.lines(old, new)):
+                raise Declined("he does not want that file changed")
         pilot.check()
         key = os.path.normcase(path)
         was, ours = self.first.get(key, (None, None))
@@ -377,7 +380,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         after = body.replace(old, new, 1)
         if after == body:
             return Outcome("nothing", f"{path.name} says that already.")
-        self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw)
+        self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw, replaced=old.removeprefix("\ufeff").strip() == body.removeprefix("\ufeff").strip())
         return f"Changed {path.name}, and it says now where that was: {after[max(0, body.index(old) - 60):body.index(old) + len(new) + 60][:900]}"
 
     def write(self, step, path, base):

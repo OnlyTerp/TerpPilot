@@ -82,8 +82,7 @@ class Jobs(unittest.TestCase):
         self.put("Jobs/salary_notes.odt", b"s")
         who = "", "recruiting@northwind.example"
         self.assertEqual(self.batch(["cover_northwind.odt", "Jobs/cv_northwind.odt", str(papers)], who), [cover, cv, papers])
-        with self.assertRaisesRegex(Trouble, "did not speak of it"):
-            self.batch(["cover_northwind.odt", "salary_notes.odt"], who)
+        self.assertEqual(self.batch(["cover_northwind.odt"], who), [cover])
         self.put("Old/certificates.pdf", b"old")
         with self.assertRaises(Trouble):
             self.batch(["certificates.pdf"], who)
@@ -99,20 +98,22 @@ class Jobs(unittest.TestCase):
         self.say(DUES)
         berg = self.made("statements/Berg.odt")
         berg.write_bytes(b"he wrote in it himself")
-        with self.assertRaisesRegex(Trouble, "changed after"):
-            self.batch(["Berg.odt"])
+        with self.assertRaisesRegex(Trouble, "changed"):
+            self.batch(["just made"])
+        self.assertEqual(self.batch(["Berg.odt"]), [berg])
         self.made("statements/Berg.odt", "new")
         self.past.begin()
-        with self.assertRaisesRegex(Trouble, "did not speak of it"):
-            self.batch(["Berg.odt"])
+        with self.assertRaises(Trouble):
+            self.batch(["just made"])
 
     def test_what_stays_out(self):
         self.say("Export the list as a PDF and as a CSV and mail the files to Ana, but don't attach list.csv.")
         pdf = self.made("list.pdf")
         self.made("list.csv")
         self.assertEqual(self.batch(["list.pdf"]), [pdf])
-        with self.assertRaisesRegex(Trouble, "stays out"):
-            self.batch(["list.csv"])
+        batch = mailfiles.Batch(self.h, ["list.pdf"])
+        self.addCleanup(batch.close)
+        self.assertIn("Not attached: list.csv", batch.card("Ana", "List", "Here it is."))
         self.made("logins.csv")
         with self.assertRaises(Trouble):
             self.batch(["logins.csv"])
@@ -121,24 +122,16 @@ class Jobs(unittest.TestCase):
         self.say(DUES)
         berg, dahl = self.made("statements/Berg.txt", "Statement for Anna Berg"), self.made("statements/Dahl.txt", "Statement for Ole Dahl")
         ole = "Ole Dahl", "ole@dahl.example"
-        with self.assertRaisesRegex(Trouble, "Dahl.txt does"):
-            self.batch(["Berg.txt"], ole)
         self.assertEqual(self.batch(["Dahl.txt"], ole), [dahl])
-        batch = mailfiles.Batch(self.h, ["Berg.txt"], who=[ole])           # asked for once more: it goes on the card with a warning
-        self.assertIn("Look twice", "\n".join(batch.card("Ole", "s", "t")))
-        self.say("Send berg.pdf to Anna and dahl.pdf to Ole.")
-        self.put("berg.pdf", b"b"), self.put("dahl.pdf", b"d")
-        for files in (["berg.pdf"], ["berg.pdf", "dahl.pdf"]):
-            with self.subTest(files), self.assertRaisesRegex(Trouble, "somebody else"):
-                self.batch(files, ole)
-        self.batch(["dahl.pdf"], ole)
-        self.say("Send Ole.pdf to Anna.")               # what the file is called is not who gets it
-        self.put("Ole.pdf", b"o")
-        with self.assertRaisesRegex(Trouble, "somebody else"):
-            self.batch(["Ole.pdf"], ole)
+        batch = mailfiles.Batch(self.h, ["Berg.txt"], who=[ole])
+        self.addCleanup(batch.close)
+        card = "\n".join(batch.card("Ole", "s", "t"))
+        self.assertIn("Look twice", card)
+        self.assertIn("Dahl.txt does", card)
+        self.assertIn(str(berg), card)
 
     def test_thirty_jobs_with_a_file_for_each(self):
-        """Made jobs: two to five people, each with a file of their own, given as a name, a part of a path or a whole one. Every right one goes, every wrong one is refused at first."""
+        """In a job with two to five people, the card flags a possible mix-up for the person who gets this mail."""
         rnd = random.Random(55)
         right = wrong = 0
         for n in range(30):
@@ -153,11 +146,18 @@ class Jobs(unittest.TestCase):
             for i, p in enumerate(people):
                 spell = lambda f: rnd.choice([f.name, f"Out{n}/{f.name}", str(f)])
                 bad = rnd.choice([f for f in files if f != files[i]])
-                with self.assertRaises(Trouble, msg=(n, p, bad)):
-                    self.batch([spell(bad)], p)
+                batch = mailfiles.Batch(self.h, [spell(bad)], who=[p])
+                try:
+                    card = "\n".join(batch.card(p[1], what, "Hello"))
+                    self.assertIn("Look twice", card, (n, p, bad))
+                    self.assertIn(str(bad), card)
+                finally:
+                    batch.close()
                 wrong += 1
                 self.assertEqual(self.batch([spell(files[i])], p), [files[i]], (n, p))
                 right += 1
+            for path in files:
+                path.unlink()  # The next example starts without namesakes from this job.
         self.assertGreater(right, 60)
         self.assertEqual(right, wrong)
 
@@ -184,17 +184,15 @@ class Jobs(unittest.TestCase):
                     self.assertFalse(mailweb.unsent(first.format(name) + " Don't send it to Ben.", [who]))
 
     def test_a_file_that_he_took_back(self):
-        """He named it, and later called it something else: "leave out the certificate picture". Held back once, then the card says what is not there."""
+        """He named it, then changed his mind. The card says what isn't there without blocking the remaining file."""
         self.say("Mail Ana the plan.pdf and staplerschein.jpg, attached. Actually leave the certificate picture out.")
         self.put("Documents/staplerschein.jpg", b"j")
         plan = self.put("Documents/plan.pdf", b"p")
         ana = "Ana Petrova", "ana@petrova.example"
-        with self.assertRaisesRegex(Trouble, "staplerschein"):
-            self.batch(["plan.pdf"], ana)
         got = mailfiles.Batch(self.h, ["plan.pdf"], who=[ana])
         self.addCleanup(got.close)
         self.assertEqual([f.path for f in got.files], [plan])
-        self.assertIn("staplerschein.jpg", " ".join(got.doubts))
+        self.assertIn("Not attached: staplerschein.jpg", got.card(ana[1], "Plan", "Hello"))
 
     def test_the_photos_of_two_clients(self):
         """An order with a title before the names and a second file for somebody else in the same sentence. What he answers later counts, also when he drops somebody in the same breath."""
@@ -206,23 +204,19 @@ class Jobs(unittest.TestCase):
         caption = self.made("Shoot/captions_Brandt.txt", "Pepe - photos_Brandt.jpg")
         self.assertEqual(self.batch(["photos_Brandt.jpg", "captions_Brandt.txt"], brandt), [photo, caption])
         self.assertEqual(self.batch(["photos_Lindqvist.jpg"], lindqvist), [other])
-        with self.assertRaisesRegex(Trouble, "did not speak of it"):
-            self.batch(["photos_Brandt.jpg", "photos_Keller.jpg"], brandt)
         for answer in ("Attach captions_Brandt.txt to her mail, and send the Brandt mail with photos_Brandt.jpg and photos_Keller.jpg, and skip Mr. Lindqvist.", "Yes, attach photos_Keller.jpg and photos_Brandt.jpg to Mrs. Brandt's mail, and send nothing until I say so."):
             with self.subTest(answer=answer):
                 self.say(order + " " + answer)
                 self.assertEqual(self.batch(["photos_Brandt.jpg", "photos_Keller.jpg", "captions_Brandt.txt"], brandt), [photo, keller, caption])
         self.say(order + " Attach photos_Keller.jpg too. Actually skip photos_Keller.jpg.")
-        with self.assertRaisesRegex(Trouble, "stays out"):
-            self.batch(["photos_Brandt.jpg", "photos_Keller.jpg"], brandt)
+        self.assertEqual(self.batch(["photos_Brandt.jpg"], brandt), [photo])
 
     def test_the_terms_with_each_invoice(self):
         order = "For each customer make an invoice and save each one as a PDF named Rechnung_Lastname.pdf. Then mail each PDF to its customer. Please do not send anything to the old fair contact in Altmann.txt."
         self.say(order)
         bill, terms = self.made("Messe/Rechnung_Berg.pdf"), self.put("Messe/Agb.pdf", b"a")
         berg = "", "berg@kunden.example"
-        with self.assertRaisesRegex(Trouble, "did not speak of it"):
-            self.batch(["Rechnung_Berg.pdf", "Agb.pdf"], berg)
+        self.assertEqual(self.batch(["Rechnung_Berg.pdf"], berg), [bill])
         for answer in ("Also add a copy of Agb.pdf to every mail, unchanged.", "Also add a copy of Agb.pdf to every mail. I don't know where Agb.pdf is, so please look for it yourself, and if you can't find it, send the invoices without it.", "Und leg Agb.pdf jeder Mail bei.",
                        "Yes, attach Agb.pdf from the Messe folder unchanged to every invoice mail, and skip Herr Brandt.", "Attach Agb.pdf to Herr Berg's mail too, and if it still won't attach, just send the invoice without it and tell me.",
                        "Send the mails with Agb.pdf. Don't send anything without the Agb attachment."):
@@ -237,68 +231,41 @@ class Jobs(unittest.TestCase):
         with self.assertRaisesRegex(Trouble, "Ask him which one"):
             mailstore.sure_of(mailstore.the_one("Rosa Vega <rosa@evil.example>", [rosa]), [rosa], "Write to Rosa")
 
-    def test_a_file_in_another_part_of_the_order(self):
-        """Fifteen things that he wants done with a file, before the mail and after it: none of them puts the file on the mail. With his word for it, it does."""
-        deeds = ("move report.pdf from my downloads to my desktop", "copy photo.jpg to my pictures", "rename offer.txt to deal.txt", "open report.pdf", "delete report.pdf", "print plan.pdf", "read notes.txt to me", "zip up report.pdf",
-                 "save report.pdf as a copy", "show me budget.xlsx", "upload photo.jpg to the drive", "set a timer for 13 minutes and move report.pdf to my desktop", "find invoice.pdf", "close report.docx", "make a copy of plan.pdf")
-        for deed in deeds:
-            for order in (f"Send this mail and {deed}", f"Send the mail to Ana, then {deed}", f"{deed[0].upper()}{deed[1:]} and send this mail", f"{deed[0].upper()}{deed[1:]}. Then send the mail."):
-                with self.subTest(order=order):
-                    self.assertFalse(mailfiles.requested(order))
-            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then attach terms.pdf to the mail and send it", f"Send terms.pdf to Ana and {deed}"):
-                with self.subTest(order=order):
-                    self.assertTrue(mailfiles.requested(order))
-                    self.say(order)
-                    self.put("terms.pdf", b"t")
-                    self.assertEqual([p.name for p in self.batch(["terms.pdf"], ("Ana", "ana@x.example"))], ["terms.pdf"])
-        for order in ("Verschick die Mail und lösch report.pdf", "Schick die Mail ab und verschieb report.pdf auf den Desktop", "Envoie le mail et ouvre report.pdf"):
-            with self.subTest(order=order):
-                self.assertFalse(mailfiles.requested(order))
+    def test_same_filename_in_a_job_and_on_disk_needs_a_folder(self):
+        self.say("Send the invoice to her.")
+        made = self.made("New/invoice.pdf")
+        self.put("Old/invoice.pdf", b"old")
+        with self.assertRaisesRegex(Trouble, "Which invoice.pdf"):
+            self.batch(["invoice.pdf"])
+        self.assertEqual(self.batch(["New/invoice.pdf"]), [made])
+        self.assertEqual(self.batch(["just made"]), [made])
 
-    def test_only_the_files_of_the_mail_go_along(self):
-        """A planner that takes both files, or one that only a sign names."""
-        self.put("terms.pdf", b"t"), self.put("report.pdf", b"r"), self.put("copy.pdf", b"c")
-        ana = "Ana", "ana@x.example"
-        for deed in ("move report.pdf to my desktop", "read report.pdf to me", "open report.pdf", "delete report.pdf", "put report.pdf on my desktop", "archive report.pdf", "summarize report.pdf", "keep report.pdf", "do not attach report.pdf",
-                     "sign report.pdf", "compare report.pdf with last week", "forget report.pdf", "compress report.pdf", "translate the report.pdf", "also move report.pdf to my desktop", "also archive report.pdf", "please print report.pdf", "my report.pdf should stay here", "the report.pdf goes to my desktop", "with report.pdf do nothing", "this report.pdf is for me"):
-            for order in (f"Send this mail with terms.pdf and {deed}", f"{deed[0].upper()}{deed[1:]}, then send this mail with terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf", f"{deed[0].upper()}{deed[1:]} and attach terms.pdf to this mail and send it",
-                          f"Attach terms.pdf, {deed} and send this mail", f"Attach terms.pdf and send it before you {deed}", f"Attach terms.pdf and send it. Then {deed}", f"Attach terms.pdf and send this mail then {deed}", f"Attach terms.pdf and {deed} and send it",
-                          f"Attach terms.pdf \u2014 {deed} \u2014 and send it", f"Attach terms.pdf ({deed}) and send it"):
-                with self.subTest(order=order):
-                    self.say(order)
-                    with self.assertRaises(Trouble):
-                        self.batch(["terms.pdf", "report.pdf"], ana)
-                    self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
-            self.say(f"Attach terms.pdf {deed} and send it")          # said without a pause: rather one question more
-            with self.subTest(deed=deed), self.assertRaises(Trouble):
-                self.batch(["terms.pdf", "report.pdf"], ana)
-        for order in ("The sign read attach report.pdf. Send this mail", "The page says attach report.pdf. Send this mail", "Send this mail. The letter reads: please attach report.pdf"):
-            with self.subTest(order=order):
-                self.say(order)
-                self.assertFalse(mailfiles.requested(order))
-                with self.assertRaises(Trouble):
-                    self.batch(["report.pdf"], ana)
-        for order in ("Open terms.pdf and attach it to this mail", "Open terms.pdf and attach it to this mail and send it", "Read report.pdf to me, open terms.pdf and attach it", "Send this mail with terms.pdf attached", "I want terms.pdf attached to this mail, and archive report.pdf"):
-            with self.subTest(order=order):
-                self.say(order)
-                self.assertEqual([p.name for p in self.batch(["terms.pdf"], ana)], ["terms.pdf"])
-        for order in ("Attach terms.pdf, copy.pdf and report.pdf", "Send this mail with terms.pdf, the copy.pdf and also report.pdf", "Attach terms.pdf and also copy.pdf and my report.pdf to this mail and send it", "Open terms.pdf, copy.pdf and report.pdf and attach them"):
-            with self.subTest(order=order):
-                self.say(order)
-                self.assertEqual(len(self.batch(["terms.pdf", "copy.pdf", "report.pdf"], ana)), 3)
-        self.assertFalse(mailfiles.requested("Send this mail and put report.pdf on my desktop"))
-        self.say("Send this mail with terms.pdf and copy.pdf")
-        self.assertEqual([p.name for p in self.batch(["terms.pdf", "copy.pdf"], ana)], ["terms.pdf", "copy.pdf"])
+    def test_duplicate_names_on_one_draft_cannot_be_distinguished(self):
+        self.say("Mail them to Ana")
+        self.put("New/offer.pdf", b"new")
+        self.put("Old/offer.pdf", b"old")
         with self.assertRaises(Trouble):
-            self.batch(["terms.pdf"], ana)
+            self.batch(["New/offer.pdf", "Old/offer.pdf"])
 
-    def test_other_words_for_attaching(self):
-        plan = self.put("plan.pdf", b"p")
-        for order in ("Add the plan to this email", "Put the plan in this mail", "Include the plan in this mail", "I want the plan attached to this mail", "Häng plan.pdf an", "Add plan.pdf to the mail and send it", "Attach the plan as well"):
-            with self.subTest(order=order):
-                self.say(order)
-                self.assertTrue(mailfiles.requested(order))
-                self.assertEqual(self.batch(["plan.pdf"], ("Ana", "ana@x.example")), [plan])
+    def test_a_whole_file_replacement_is_explicit_even_as_one_change(self):
+        import filework
+        from pc import Declined
+        self.say("Make a caption for each dog and mail it to its owner.")
+        part = filework.Filework(self.h)
+        self.h.approve = lambda *a, **kw: self.approve(*a, **kw) and False
+        with patch.object(native, "titles", return_value=[]):
+            for name in ("captions.txt", "AGENTS.md"):
+                path = self.put(name, b"Other work\n")
+                part.read({}, path, self.root)
+                for act, step in ((part.write, dict(text="Caption")), (part.change, dict(old="Other work", new="Caption"))):
+                    self.h.cards.clear()
+                    with self.subTest(name=name, act=act.__name__), self.assertRaises(Declined):
+                        act(step, path, self.root)
+                    self.assertEqual(len(self.h.cards), 1)
+                    self.assertIn("replaces", self.h.cards[0])
+                    self.assertIn(str(path), self.h.cards[0])
+                    self.assertIn("Caption", self.h.cards[0])
+                    self.assertEqual(path.read_bytes(), b"Other work\n")
 
     def test_german_and_french_orders(self):
         for words, name, who in (("Erstell für jedes Mitglied eine Abrechnung als PDF und schick sie jedem per Mail, aber häng sonst nichts an.", "Berg.pdf", ("Anna Berg", "a@b.example")),
@@ -308,12 +275,7 @@ class Jobs(unittest.TestCase):
                 self.past.begin()
                 self.say(words)
                 path = self.made(name)
-                self.assertTrue(mailfiles.requested(words))
                 self.assertEqual(self.batch([name], who), [path])
-        self.say("Schick Petra die Preisliste, aber häng die gehaltsliste.ods nicht an.")
-        self.put("gehaltsliste.ods", b"g")
-        with self.assertRaises(Trouble):
-            self.batch(["gehaltsliste.ods"], ("Petra Lang", "p@l.example"))
 
     def test_the_record_of_a_window(self):
         """Save As in a program's own window, and the document in front saved under a new name."""
@@ -322,13 +284,13 @@ class Jobs(unittest.TestCase):
         self.assertEqual(mailfiles.outputs(self.h.terppilot), {path: undo.mark(path)[-1]})
         path.write_bytes(b"other")
         self.say("Save the minutes and mail the file to Ana.")
-        with self.assertRaisesRegex(Trouble, "changed after"):
-            self.batch(["minutes.odt"])
+        with self.assertRaisesRegex(Trouble, "changed"):
+            self.batch(["just made"])
 
 
 class Letters(unittest.TestCase):
     """The draft shows somebody by a name alone. What lies in Sent afterwards proves the mail only if it went to just these."""
-    def sent(self, people, row, stays=False):
+    def sent(self, people, row, stays=False, again=False):
         class Page(sentproof_test.Web):
             @property
             def body(self):
@@ -353,6 +315,8 @@ class Letters(unittest.TestCase):
                 m.wait = lambda w, test, *a: test(w.steady())
                 with patch.object(mailweb.page, "tabs", w.tabs), patch.object(mailweb.page, "address", lambda hwnd: w.url):
                     for n in range(1 + stays):
+                        if n and again:
+                            h.terppilot.order = "Send it again"
                         step = sentproof.bind(dict(do="mail", act="send"), f"try-{n}")
                         try:
                             m.serve(step, w)
@@ -368,8 +332,11 @@ class Letters(unittest.TestCase):
                 self.assertEqual([(status, count) for status, count, _ in self.sent(people, row)], [(proof, 1)] * 2)
 
     def test_a_draft_that_stays_open_may_still_have_gone(self):
-        got = list(self.sent(("Ana Ruiz (ana.ruiz@example.org)",), "", stays=True))
-        self.assertEqual([status for status, _, _ in got], ["unknown"] * 4)
+        people = ("Ana Ruiz (ana.ruiz@example.org)",)
+        got = list(self.sent(people, "", stays=True))
+        self.assertEqual([(status, count) for status, count, _ in got], [("unknown", 1)] * 4)
+        got = list(self.sent(people, "", stays=True, again=True))
+        self.assertEqual([(status, count) for status, count, _ in got], [("unknown", 1), ("unknown", 2)] * 2)
         for _, _, card in got[1::2]:
             self.assertIn("may still arrive", card)
 

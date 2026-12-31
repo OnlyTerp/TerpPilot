@@ -3517,13 +3517,13 @@ def mail_files_wait_before_upload():
         path.write_bytes(b'signed')
         h = host(home)
         w, cards = Page(h), []
-        h.order = h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
+        h.order = h.terppilot.goal = h.terppilot.order = f'Read terms.pdf. Attach {path} and send it'
         h.approve = lambda what, item='', many=(), **kw: cards.append(' '.join([what, *many])) or False
         with patch.object(mailweb.page, 'address', lambda hwnd: w.url):
             try:
                 h.addons['mailweb'].serve(dict(do='mail', act='send', attach=[str(path)]), w)
             except pilot.No:
-                return not w.opened and not w.events and len(cards) == 1 and all(x in cards[0] for x in (ADDRESS, SUBJECT, path.name, '6 bytes'))
+                return not w.opened and not w.events and len(cards) == 1 and all(x in cards[0] for x in (ADDRESS, SUBJECT, str(path), '6 bytes', 'and nothing else', 'Not attached: terms.pdf'))
     return False
 
 

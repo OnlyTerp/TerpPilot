@@ -163,7 +163,10 @@ class Surface:
         p = self.program
         if self.bird:
             x, _ = p.writing()
-            self.bucket()[-1].SetFocus()
+            rows = [e for e in self.bucket() if (size := measured(e.CurrentName or '')) and matches([size], [file])]
+            if len(rows) != 1:
+                raise Trouble('I cannot identify the previous attachment. Nothing was sent.')
+            rows[0].SetFocus()
             p.key(x, 'delete')
         elif p:
             some = p.writing().Attachments
@@ -214,6 +217,8 @@ class Delivery:
     def __init__(self, surface, draft, batch, previous=None):
         self.surface, self.draft, self.batch, self.previous = surface, draft, batch, previous
         self.web, self.since = surface.web, time.perf_counter()
+        self.loaded = previous.files[:] if previous else []
+        self.renewed = False
 
     def verify(self, files):
         door.still_wanted(self.web.terppilot, self.since)
@@ -229,43 +234,61 @@ class Delivery:
             raise Trouble('A file is missing, is the wrong size or is still uploading. The draft was not sent.')
 
     def approve(self, send, warning='', *, page_card=None):
+        self.send, self.warning, self.page_card = send, warning, page_card
+        try:
+            self.show()
+        except mailfiles.Changed:
+            self.renew()
+
+    def renew(self):
+        if self.renewed:
+            raise Trouble('The files keep changing. Check them before sending. Nothing was sent.')
+        self.renewed = True
+        self.batch = self.batch.refreshed()
+        self.show()
+
+    def show(self):
         who, subject, text = self.draft
         if not who or not all(m for _, m in who):
             raise Trouble('I need the complete recipient addresses before attaching anything.')
-        old = self.previous.files[:] if self.previous else []
-        self.verify(old)
-        if page_card:
-            what, subject, unchanged = page_card
+        to = ', '.join(mailstore.addressed([person])[0] for person in who)
+        self.verify(self.loaded)
+        if self.page_card:
+            what, subject, unchanged = self.page_card
             unchanged()
-            to = None
         else:
-            to = ', '.join(mailstore.addressed([person])[0] for person in who)
-            what = f'Send your email to {to} with these files' if send else f'Upload files to the draft for {to} only, without sending'
+            what = f'Send your email to {to} with these files' if self.send else f'Upload files to the draft for {to} only, without sending'
         lines = self.batch.card(to, subject, text)
-        if old and self.previous is not self.batch:
-            lines.insert(1 if page_card else 2, 'Replace: ' + ', '.join(f.name for f in old))
-        self.web.ask(what + warning, lines=lines)
-        self.verify(old)
-        if page_card:
+        if self.loaded and self.previous is not self.batch:
+            lines.insert(2, 'Replace: ' + ', '.join(f.name for f in self.loaded))
+        if self.renewed:
+            what = 'A file changed. Upload the new files? ' + what
+        self.web.ask(what + self.warning, lines=lines)
+        self.verify(self.loaded)
+        if self.page_card:
             unchanged()
         if self.previous is not self.batch:
-            while old:
-                self.surface.remove(old.pop())
-                self.ready(old)
-            for i, file in enumerate(self.batch.files):
-                door.still_wanted(self.web.terppilot, self.since)
-                if self.surface.draft() != self.draft or not self.surface.holds(self.batch.files[:i]):
-                    raise Trouble('The draft changed. Ask again before attaching another file.')
-                file.check()
-                if page_card:
+            while self.loaded:
+                self.verify(self.loaded)
+                self.surface.remove(self.loaded[-1])
+                self.loaded.pop()
+                self.ready(self.loaded)
+            for file in self.batch.files:
+                self.verify(self.loaded)
+                if self.page_card:
                     unchanged()
                 self.surface.add(file)
-                self.ready(self.batch.files[:i + 1])
+                self.loaded.append(file)
+                self.ready(self.loaded)
         self.verify(self.batch.files)
         self.web.enclosed = self
 
     def before_send(self):
-        self.verify(self.batch.files)
+        try:
+            self.verify(self.batch.files)
+        except mailfiles.Changed:
+            self.renew()
+            self.verify(self.batch.files)
 
 
 def specs(step):
@@ -279,7 +302,7 @@ def existing(web, step, window, program=None):
     surface = Surface(web, window, program)
     if surface.holds([]):
         previous = web.enclosed
-        if mailfiles.requested(mailfiles.meant(mailfiles.request(web.host), surface.draft()[0])) or previous and previous.surface.place == surface.place and previous.draft == surface.draft():
+        if previous and previous.surface.place == surface.place and previous.draft == surface.draft():
             raise Trouble('The requested files are missing. Use attach on the draft before sending.')
         return None
     return prepare(web, step, window, program)
@@ -291,17 +314,15 @@ def prepare(web, step, window, program=None):
     surface = Surface(web, window, program)
     draft = surface.draft()
     old = previous.batch if previous and previous.surface.place == surface.place and draft == previous.draft and surface.holds(previous.batch.files) else None
-    if not spec and old:
+    if spec is None and old:
         order = mailfiles.request(web.host)
-        if order != old.order and (not mailfiles.sending(order, draft[0]) or mailfiles.requested(order) and not mailfiles.requested(old.order) or mailfiles.CHANGE.search(order[len(old.order):] if order.startswith(old.order) else order)):
-            raise Trouble('Please name which files to attach now.')
+        if order != old.order and not mailfiles.sending(order, draft[0]):
+            raise Trouble('Please say whether to send the draft with these files.')
         old.order = order
         return Delivery(surface, draft, old, old)
-    if old and not mailfiles.CHANGE.search(getattr(web.terppilot, 'order', '')):
-        raise Trouble('The draft already has files. Say which files to replace.')
     if not old and not surface.holds([]):
         raise Trouble('The draft already has attachments I cannot verify. I left it unsent.')
-    return Delivery(surface, draft, mailfiles.Batch(web.host, spec, old, draft[0]), old)
+    return Delivery(surface, draft, mailfiles.Batch(web.host, spec, draft[0]), old)
 
 
 def arrival(surface, draft, files=()):
@@ -312,15 +333,37 @@ def arrival(surface, draft, files=()):
     return lambda: surface.proof(before, draft, files)
 
 
-def native(program, step, delivery):
-    s = delivery.surface
-    who, subject, text = delivery.draft
+def native(program, step, delivery, draft):
+    s = delivery.surface if delivery else Surface(program.web, None, program)
+    who, subject, text = delivery.draft if delivery else draft
     ticket = sentproof.Ticket(program.host, step, 'thunderbird' if s.bird else 'outlook-classic', sorted(m.casefold() for _, m in who), text, subject)
     with ticket.approval():
-        delivery.approve(True, ticket.warning)
+        if delivery:
+            delivery.approve(True, ticket.warning)
+        else:
+            card = draft, program.whole, program.files_in, (more := program.beside())
+            to, all_ = mailstore.addressed(who)
+            listed = '\n'.join(mailfiles.attachments(mailfiles.request(program.host)))
+            program.web.ask(f'Send your email to {to}' + ticket.warning, all_ + f'Subject: {subject or "(none)"}\n{listed}\nMessage: {program.whole or text or "nothing of your own"}' + ''.join(f' ... {x}' for x in more))
     ticket.unknown = sentproof.PRESSED
-    look = arrival(s, (who, subject, program.draft()[2] if s.bird else text), delivery.batch.files)       # what is quoted under his own words looks different once it is sent
-    delivery.before_send()
-    with ticket.pressing():
-        ticket.observed(hashlib.sha256(program.dispatch(look, sum(f.size for f in delivery.batch.files)).encode()).hexdigest())
+    def ready():
+        # The copy in Sent quotes earlier mail differently. Take its baseline before the last draft check.
+        if not delivery:
+            look = program.arrival(draft)
+            door.same(card, lambda: (program.draft(), program.whole, program.files_in, program.beside()), 'the mail changed while I asked', 'it was not sent')
+            if not s.holds([]):
+                raise Trouble('The files changed. I left the draft unsent.')
+            return look
+        proof = (who, subject, program.draft()[2] if s.bird else text)
+        batch = delivery.batch
+        look = arrival(s, proof, batch.files)
+        delivery.before_send()
+        if batch is not delivery.batch:
+            look = arrival(s, proof, delivery.batch.files)
+            delivery.verify(delivery.batch.files)
+        return look
+    with ticket.pressing(ready) as look:
+        seen = program.dispatch(look, sum(f.size for f in delivery.batch.files) if delivery else 0)
+        if seen:
+            ticket.observed(hashlib.sha256(seen.encode()).hexdigest())
     program.web.enclosed = None
