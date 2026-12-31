@@ -10,6 +10,6 @@ license = ["SPDX:Apache-2.0"]
 '''
 
 [files]
-"blender_pilot.py" = "b7b63ef03f821a500b395baba5e3cf16fff5ca48984191931d25ffa3d160d26b"
-"blender_models.py" = "59cd756b8920bbc50b5a1cc1d9d43857e22e0fad3ed7ccd992a6cfb36334565c"
+"blender_pilot.py" = "f4a40e99e4e08fb3141161746f485d1495e348523030597c11a9dc045a754bc3"
+"blender_models.py" = "9eeab99bda979b58ec4c0589f544e9311020c4b1e63f637d23ae8246d928404e"
 "blender_props.py" = "318d0c2dad95095a16099a4fba02277a733fa7d8c6e0a93e8e2f11fd41711c80"

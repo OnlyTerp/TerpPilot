@@ -740,6 +740,7 @@ def assemble(ctx, design, source=None, close=None, made=None, inks=None):
             if root is None:
                 root, base = add(piece.name, mesh, (Matrix.Rotation(turn, 3, 'Z') @ pivot + Vector((x, y, lift))) / unit), pivot
                 root.rotation_euler.z = turn
+                root['terppilot_model'] = spec.get('name') or spec['model']
                 group.append((root, motion))
             else:
                 group.append((add(f'{root.name} {piece.name}'[:60], mesh, (pivot - base) / unit, root), motion))
@@ -1044,11 +1045,11 @@ def textures(meshes):
     return list({n.image for o in meshes for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image})
 
 
-def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color='', hinge=None):
+def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color='', hinge=None, handoff=None):
     """Game props use a ground pivot without moving the source or changing a hinge."""
-    if not engine or not all(o.get('terppilot_set') for o in objects):
+    if not engine or not handoff and not all(o.get('terppilot_set') for o in objects):
         return checked_export(ctx, objects, engine, fmt, publish, out, subfolder=subfolder, color=color, hinge=hinge)
-    from .blender_models import STUD
+    from .blender_models import STUD, transform
     unit = ctx.scene.unit_settings.scale_length
     with studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
@@ -1059,7 +1060,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
             stage.collection.objects.link(part)
             name = re.sub(r'\.\d{3,}', '', obj.name)
             name = re.sub(r'[^\w]+', '_', name).strip('_')[:40] or 'Part'
-            part.name = f'{name}_{i}' + ('-col' if engine == 'godot' and obj.type == 'MESH' else '')
+            part.name = f'{name}_{i}' + ('-col' if engine == 'godot' and not handoff and obj.type == 'MESH' else '')
             part.select_set(True)
             if part.animation_data and (action := part.animation_data.action):
                 clip = re.sub(r'\.\d+$', '', action.name)
@@ -1079,8 +1080,11 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
         frame = bpy.data.objects.new('AssetFrame', None)
         stage.collection.objects.link(frame)
         frame.select_set(True)
-        frame.matrix_world = (Matrix.Rotation(math.pi if engine == 'roblox' else 0, 4, 'Z')
-                              @ Matrix.Scale(unit / STUD if engine == 'roblox' else unit, 4) @ Matrix.Translation(-foot))
+        if handoff:
+            frame.matrix_world = transform(handoff, low, high, unit)
+        else:
+            frame.matrix_world = (Matrix.Rotation(math.pi if engine == 'roblox' else 0, 4, 'Z')
+                                  @ Matrix.Scale(unit / STUD if engine == 'roblox' else unit, 4) @ Matrix.Translation(-foot))
         for part in pieces:
             if not part.parent:
                 part.parent = frame
@@ -1101,7 +1105,11 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
             clip = ''
         stage.frame_set(1)
         pieces.append(frame)
-        return checked_export(ctx, pieces, engine, fmt, publish, out, asset=asset, clip=clip)
+        report = checked_export(ctx, pieces, engine, fmt, publish, out, asset=asset, clip=clip)
+        if handoff:
+            w, d, h = (high - low) * frame.matrix_world.to_scale().x
+            return f'Copy of {asset}, {h:.4g} metres tall, {w:.4g} wide, {d:.4g} deep. Y up, -Z forward, bottom centre. With motion. {report}'
+        return report
 
 
 def checked_export(ctx, objects, engine, fmt, publish, out, *, subfolder='', color='', hinge=None, asset='', clip=''):

@@ -545,15 +545,8 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 	var there = _box(near) if near else null
 	if near and there == null:
 		there = AABB(near.global_position, Vector3.ZERO)
-	var player = _player_box(plan.under) if options.auto or not near else null
-	var factor := 1.0
-	if options.auto:
-		if player != null:
-			factor = player.size.y / 1.8
-		elif near and str(near.name).to_lower() == "house" and there.size.y > 0:
-			factor = there.size.y / 5.0
 	if not near:
-		there = player
+		there = _player_box(plan.under)
 	var boxes := []
 	var stride := Vector3.ZERO
 	plan.owned = []
@@ -613,7 +606,6 @@ func _model(plan: Dictionary, options: Dictionary) -> String:
 			control.set("player", control.get_path_to(players[0]))
 			control.set("clip", StringName(options.walk))
 			plan.owned.append(control)
-		n.scale *= factor
 		var world: AABB = plan.under.global_transform * n.transform * box
 		boxes.append(world)
 		stride = stride.max(world.size)

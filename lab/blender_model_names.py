@@ -31,8 +31,9 @@ def check(home):
 
     def give(words):
         host.order = words
+        before = ctx.object, ctx.selected_objects
         reply = addon.serve(dict(do='blender', words='export selection for game'), window)
-        assert ctx.object == selected and ctx.selected_objects == [selected]
+        assert (ctx.object, ctx.selected_objects) == before
         return reply
 
     other = selected.copy()
@@ -71,6 +72,38 @@ def check(home):
     assert status == 'nothing' and 'taxi' in text.lower() and 'no visible' in text.lower(), text
     assert set(exports.iterdir()) == {path, new}
     print('PASS: hidden meshes excluded, no substitution:', text)
+
+    crate, = bridge.assemble(ctx, dict(items=[dict(model='crate', kind='plain', size=dict(height=.5))]))
+    status, text = give('Now stick that crate in my Godot level next to the house.')
+    assert status == 'done' and '0.5 metres tall' in text, text
+    crate.scale *= 1.5
+    crate.name = 'First Parcel'
+    ctx.view_layer.update()
+    status, text = give('Put First Parcel in my level beside the house.')
+    assert status == 'done' and 'Copy of First-Parcel, 0.75 metres tall' in text, text
+    print('PASS: named prop keeps its measured height before and after a scale and rename')
+
+    mill = bridge.assemble(ctx, dict(items=[dict(model='windmill', action=['spin'])]))
+    status, text = give('Now put the windmill in my Godot level, next to the house.')
+    assert status == 'done' and 'Copy of Windmill,' in text, text
+    raw = next(exports.glob('Windmill-*.glb')).read_bytes()
+    doc = json.loads(raw[20:20 + struct.unpack_from('<I', raw, 12)[0]])
+    assert len([node for node in doc['nodes'] if 'mesh' in node]) == len(mill)
+    assert doc['animations'][0]['channels']
+    print('PASS: the named windmill includes all its parts and motion')
+
+    selected.select_set(False)
+    mill[0].name = 'New Landmark'
+    for obj in mill:
+        obj.select_set(obj == mill[0])
+    ctx.view_layer.objects.active = mill[0]
+    status, text = give('Now put it in my Godot level.')
+    assert status == 'done' and 'With motion.' in text, text
+    raw = next(exports.glob('New-Landmark-*.glb')).read_bytes()
+    doc = json.loads(raw[20:20 + struct.unpack_from('<I', raw, 12)[0]])
+    assert len([node for node in doc['nodes'] if 'mesh' in node]) == len(mill)
+    assert doc['animations'][0]['channels']
+    print('PASS: it includes the renamed root and its moving parts')
 
 
 with tempfile.TemporaryDirectory() as home:
