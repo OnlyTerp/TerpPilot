@@ -918,6 +918,12 @@ def in_a_row(window, text):
     return any(all(level(w, top, end) for w in want) for top, end in {(top, end) for first, top, end in cells if first == want[0]})
 
 
+def complete_controls(window):
+    """Only a full list can show that a control has no twin. A press marks even a full reading old."""
+    return (getattr(window, "read_out", True) and not getattr(window, "partial", False)
+            and not any(getattr(window, "cut", ())))
+
+
 def wording(row):
     """A button's words without its numbers: a like count may move on, "Save draft" may not turn into "Publish"."""
     return row["role"], re.sub(r"\d+", "", row.get("label") or "")
@@ -3105,7 +3111,8 @@ class TerpPilot:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None):
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None,
+            replay_check=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
@@ -3537,7 +3544,7 @@ class TerpPilot:
                 return self.act(given, window, meant, bound=bound, before_typing=before_typing,
                                 before_setting=before_setting, before_press=before_press,
                                 menu_offer=menu_offer, discover=discover, pair_ready=pair_ready,
-                                check_direction=check_direction, terminal_check=terminal_check)
+                                check_direction=check_direction, terminal_check=terminal_check, replay_check=replay_check)
         if do in ("click", "set") and what:     # it can have come up while he was asked
             self.behind(window, step.get("id"))
         if menu_offer:
@@ -3597,6 +3604,8 @@ class TerpPilot:
                 x, y = colour_point(row)
             if gate:
                 step, row = verified(step, row)
+            if replay_check and not replay_check(step):   # verification can read the controls again
+                raise Stop("I couldn't confirm the learned control in the latest reading.")
             if watch and painted and not bare_point and not watch.same_target(window, row):
                 raise Stop("the painted target changed before the press; look again")
             if gate:
@@ -4095,9 +4104,9 @@ class TerpPilot:
             return
         if do in ("key", "menu"):
             name = step["keys"] if do == "key" else " > ".join(step["path"])
-            sure = do == "menu" or hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
+            sure = complete_controls(window) if do == "menu" else hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
             return self.trail.append(dict(do=do, place=place(window), role=do.capitalize(), name=name, on=False, alone=sure and not asked and step.get("id") is None, **(dict(path=step["path"]) if do == "menu" else {})))
-        alone = not asked and sum(wording(x) == wording(row) for x in window.rows.values()) == 1
+        alone = not asked and complete_controls(window) and sum(wording(x) == wording(row) for x in window.rows.values()) == 1
         more = {}
         if do != "click":                       # typing at the cursor is the same as filling the box in, if there was nothing in it
             had = str(row.get("value") or "").strip()
@@ -8316,6 +8325,8 @@ class TerpPilot:
             if do == "key":
                 return dict(do=do, keys=known["name"]), None
             if do == "menu":
+                if not complete_controls(page):
+                    return None
                 bar = [r for r in page.rows.values() if r["role"] == "MenuItem" and knobs.flat(r.get("label")) == knobs.flat(known["path"][0])]
                 return (dict(do=do, path=known["path"]), None) if len(bar) == 1 else None
             at = self.memory.spot(dict(known, name=value) if do == "click" and "blank" in known else known, page)
@@ -8326,6 +8337,10 @@ class TerpPilot:
             elif not known["full"] and str((page.value_of(at[1]) if web() else at[1].get("value")) or "").strip():      # asked of the box itself: a reading can be some seconds old
                 return None                     # something stands in it that was not there before: perhaps he is writing it himself
             return value and (dict(do=do, id=at[0], value=value), at[1])
+
+        def replay_check(step):
+            at = ready(known)
+            return at and at[0] == step
 
         def reads(known, value):
             """What the box says now, if that is it. A choice may be one lamp where he said lamps."""
@@ -8368,7 +8383,8 @@ class TerpPilot:
                 if n + 1 == len(path) and do != "set":
                     last = all(map(page.holds, shows())), times()
                 was, trying = state(), self.memory.told_of(known, step.get("value") or row and row.get("label"))
-                self.act(step, page)
+                self.sent_off = False
+                self.act(step, page, replay_check=replay_check if not web() and do != "key" else None)
                 ran.append(trying)
                 trying = ""
                 self.form.after(step)
@@ -8401,9 +8417,11 @@ class TerpPilot:
             return end("unproven", str(e), quick=False)
         except Exception as e:                  # also a window that went away in the middle: the brain has to hear what was pressed
             self.emit("fault", error=e)
-            self.emit("repair", why=f"the way from last time: {e!r}"[:300])
-            if trying:                          # it may have gone through all the same
-                ran.append(f"{trying} (this one did not go: {str(e)[:160]})")
+            self.emit("repair", why="the way from last time was interrupted")
+            if trying and self.sent_off:
+                self.ahead, self.taken = ran, None
+                self.recollect("went", way, False)
+                return end("unproven", "I couldn't tell whether that step went through. I stopped so I wouldn't do it twice.", quick=False)
         if well:
             self.recollect("went", way, True)
             return end("done", f"Done: {ran[-1][:60]}.{self.twice()}", quick=True, proof=["seen"])
