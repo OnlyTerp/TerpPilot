@@ -398,7 +398,7 @@ def source(words, folder):
         return searching(command, rest, folder)
     if command in ("get-command", "gcm", "where", "which") and (names := [x for x in rest if x.casefold() != "-name"]) and len(names) == 1 and re.fullmatch(r"[A-Za-z][\w+-]*(?:\.exe)?", names[0]) and not PRIVATE.search(names[0]):
         return lambda: [frontterm.inspect(folder, ("where", names[0]))]
-    if command == "test-path" and len(rest) == 1 and re.fullmatch(r"[\w][\w./\\ -]*", rest[0]) and not PRIVATE.search(rest[0]) and ".." not in rest[0]:
+    if command == "test-path" and len(rest) == 1 and (rest[0] in PLAIN or re.fullmatch(r"[\w][\w./\\ -]*", rest[0])) and not PRIVATE.search(rest[0]) and ".." not in rest[0]:
         return lambda: ["True" if exists(folder, rest[0]) else "False"]
     if re.fullmatch(r"[\w./=~ \\-]{1,240}", " ".join(words)) and (known := termflow.read_plan(" ".join(words), folder)) and known.kind == "read":
         return lambda: frontterm.inspect(folder, known.args).splitlines()
