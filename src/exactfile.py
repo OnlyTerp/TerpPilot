@@ -16,6 +16,7 @@ import zipfile
 
 import effects
 import envelope
+import fileproof
 import files_kept
 import mandate
 import native
@@ -566,6 +567,7 @@ file: his own name and ending; without an ending the one of the program he named
         """Nothing of his is replaced unless he said so and says yes to it. Gives what stood there, for undo."""
         if not path.exists():
             return None
+        fileproof.guard(self.host, "save", [path])
         import asking
         if not asking.REPLACES.search(self.host.said or ""):
             raise Trouble(f"there is already a {path.name} in {path.parent.name}, and he did not say to replace it. Ask him: another name, or replace it")

@@ -5855,12 +5855,14 @@ class TerpPilot:
                     # Keep the whole goal for dependencies (e.g. tests before a commit).
                     whole = self.spoken, self.order
                     if not self.guest:
+                        self.file_order = self.order
                         self.spoken = self.order = piece
                     self.agreed.clear()
                     try:
                         done = self.reflex(piece, start, desktop)
                     finally:
                         self.spoken, self.order = whole
+                        self.file_order = ""
                 if done and done["status"] == "done" and second and reflex.HUNT.fullmatch(reflex.plain(piece)):
                     ask, second = second, None          # it searched at once for what this PC heard; "loafy" was "lofi"
                     other = ask()
@@ -6527,9 +6529,11 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
-            if (not self.guest and (status == "done" or status == "answer" and fileproof.CLAIM.search(say or ""))
+            errors = self.file_results.get("file_errors")
+            if (not self.guest and (status == "done" or status == "answer" and (errors or fileproof.CLAIM.search(say or ""))
+                                    or status == "fail" and errors and fileproof.CLAIM.search(say or "") and not DENIES.search(say or ""))
                     and (why := fileproof.missing(self, goal, window))):
-                status, say = "unproven", why
+                status, say = "fail" if status == "fail" else "unproven", why
                 extra.pop("proof", None)
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
@@ -6935,6 +6939,10 @@ class TerpPilot:
                             self.drop()
                             return last_look()
                         if why := recovery.held(step, self):
+                            # An identical step is held here, before the file
+                            # guard can see that its one correction was ignored.
+                            if step.get("do") == "sys" and step.get("act") == "file" and (retry := self.file_results.get("folder_retry")):
+                                raise small.Which(retry[1])
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
