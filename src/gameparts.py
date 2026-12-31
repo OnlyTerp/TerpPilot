@@ -815,14 +815,15 @@ class Parts:
         names = set(made.cut(" ".join(str(row.get(k) or "") for k in ("name", "of", "sheet", "plays", "trigger"))))
         return bool(re.search(r"(?i)\b(?:it|that|this|them|one|instead|rather)\b", more) or {w for w in names if len(w) > 2 and not w.isdigit()} & made.spoken_of(more))
 
-    def fresh_enough(self, request):
-        """He spoke of the size or the colour after this copy came out of Blender: then it is the wrong one. Said once."""
-        leaf = str(request.get("scene") or "").rsplit("/", 1)[-1]
-        row = next((x for x in self.job() if x["kind"] == "file" and x["name"].rsplit("/", 1)[-1] == leaf and x.get("of") and not x["name"].startswith("res://")), None)
+    def fresh_enough(self, kind):
+        """He spoke of the size or the colour after this copy came out of Blender: then it is the wrong one, and a new one is made. With several objects it may be about another of them, so that is said once."""
+        leaf = re.split(r"[\\/]", str(kind or ""))[-1].casefold()
+        out = [x for x in self.job() if x["kind"] == "file" and x.get("of") and not x["name"].startswith("res://")]
+        row = next((x for x in out if x["name"].rsplit("/", 1)[-1].casefold() == leaf), None)
         more = made.since(self.host.terppilot, row) if row and not row.get("told") else ""
         if re.search(r"(?i)\b(?:sizes?|met(?:re|er)s?|cm|tall|wide|high|big\w*|small\w*|large\w*|colou?r\w*|half|double|twice|percent|red|green|blue|yellow|orange|white|black|purple|pink|brown|gr[ae]y|silver|gold)\b", more):
-            row["told"] = True
-            raise Trouble(f"he spoke again after {leaf} came out of Blender: \"{more[-90:]}\". If that is about its size or colour, export it again. Else send the same step")
+            row["told"] = len({x["of"] for x in out}) > 1
+            raise Trouble(f'export it again: he said "{more[:40]}..." after this copy was made. {{"do":"blender","words":"export a copy of {row["of"][:30]} as glb"}}, with the size and colour that hold now')
 
     def changed(self, e, look):
         """The scene differs from its file now. look: from before that. One that nobody had changed since it was opened, or since this program saved it, holds nothing of his that is not stored."""

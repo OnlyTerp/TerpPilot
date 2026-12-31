@@ -1568,10 +1568,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         look = self.look(e)
         if not look["nodes"]:
             raise Trouble("no scene is open to put it in")
+        for s in steps:
+            if s.get("scene"):
+                self.fresh_enough(s.get("kind"))
         plans = [self.plan_add(e, s, look, initial) for s in steps]
         for s, (request, _, _) in zip(steps, plans, strict=True):
             self.spot(s, look, request["scene"] or "")
-        self.fresh_enough(plans[0][0] if len(plans) == 1 else {})
         old = self.older(e, look, plans[0][0]) if len(plans) == 1 and not initial else None
         if old and not self.host.approve(f"Put the new {self.title(old, look)} in place of the older one in {Path(look['scene']).stem or 'this scene'}", f"{Path(old['scene']).name} goes out of this scene. The file stays in the project."):
             raise Declined("I left the older one as it is")

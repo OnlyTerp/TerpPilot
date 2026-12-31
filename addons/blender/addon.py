@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import COLOR, OBJECT, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer, without_places
+from .spoken import COLOR, check_copy, copy_request, hued, of_scene, parse, selection_copy, transfer
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -70,7 +70,7 @@ class Addon:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
-            tail = re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)(?:,(.*))?', words)
+            tail = re.fullmatch(r'(?i)export (?!.*\b(?:as|copy)\b)[\w .-]{1,60} for (?:the |my )?(?:game|level)(?:[:,;](.*))?', words)
             if words == "export selection for game" or tail and (re.search(r'(?i)\b(?:keep\w*|same|own)\b', tail[1] or '') or not re.search(rf'(?i)\b(?:{COLOR})\b', tail[1] or '')):          # whom it is about and how big stands in his words
                 target = transfer(order)
                 if not target:
@@ -87,9 +87,9 @@ class Addon:
                 elif some := whole or near:
                     raise RuntimeError(f'His words fit {", ".join(some[:6])}. For each one he means: export a copy of {some[0]} as glb, with the size and colour he said.')
             named = parse(re.sub(r'\s*\([^()]*\)', '', words)) if not command else None
-            # A new colour, a share of its size, several objects or one that is no word of ours: the hand-off of one selection has no words for these
+            # A copy of an object by its name goes where the hand-off of one selection has no words for it. What walks, comes as a kit or has to block goes by the hand-off
             if named and (named['action'] in ('list', 'inspect') or named['action'] == 'gamecopy' and named.get('name') and (
-                    named['color'] or named['times'] or re.search(r'(?i)\b(?:and|also|both|too|as well)\b', order) or not OBJECT.search(without_places(order.casefold())))):
+                    named['color'] or named['times'] or not re.search(r'(?i)\b(?:kit|trees|pines|oaks|solid|collisions?|colliders?|(?:walk|pass|go) through|block(?:s|ing)? (?:me|him|her|us|people|(?:the )?players?)|w)\b', order))):
                 command = named
             if not command and not copy_request(order) and (
                     transfer(order) and not (parse(order) or job(order))

@@ -287,6 +287,20 @@ class End(Case):
         self.assertEqual(second("Put the barrel by the door"), ["A"])                           # the planner's second try
         self.assertEqual(second("Put a barrel by the door and a barrel by the window", half=True), ["A"])          # that one had failed
 
+    def test_a_copy_from_before_his_last_word_about_its_size_does_not_go_in(self):
+        eng, pilot = self.parts("Put the yeti into my game, two metres tall")
+        eng.job().note("file", "Yeti-1a2b3c.glb", path="x", of="Yeti")
+        eng.fresh_enough("Yeti-1a2b3c.glb")
+        pilot.goal += " Actually forget the two metres, keep it at the size it has in Blender."
+        for kind in ("Yeti-1a2b3c.glb", "res://models/Yeti-1a2b3c.glb"):
+            with self.assertRaisesRegex(Trouble, "export a copy of Yeti as glb") as why:
+                eng.fresh_enough(kind)
+            self.assertLessEqual(len(str(why.exception)), 200)
+        eng.job().note("file", "Yeti-4d5e6f.glb", path="x", of="Yeti")
+        eng.fresh_enough("Yeti-4d5e6f.glb")
+        pilot.goal += " And play the music."
+        eng.fresh_enough("Yeti-4d5e6f.glb")
+
     def test_nothing_of_his_is_saved_along(self):
         eng, pilot = self.parts("Put the teddy from Blender into my game scene")
         pilot.order, pilot.host = pilot.goal, eng.host
