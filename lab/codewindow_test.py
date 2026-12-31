@@ -317,12 +317,12 @@ class Fallback(unittest.TestCase):
         for goal in ('Change small to none.', 'Change "all" to "none".'):
             _, result = self.run_order(goal, intent=intent, shown=text, answer=answer)
             self.assertEqual(result['status'], 'ask')
-        writes = []
-        _, result = self.run_order('Replace every occurrence of "all" with "none".',
-                                   intent=intent, shown=text, answer=answer, approve=lambda *a: True,
-                                   write=lambda a, b: writes.append(b) is None)
-        self.assertEqual(result['status'], 'done')
-        self.assertEqual(writes, [text.replace('"all"', '"none"')])
+        for goal in ('Replace every occurrence of "all" with "none".', 'In this file, every spot that says all needs to say none instead, yeah.', 'Wherever it says all, put none.'):
+            writes = []
+            _, result = self.run_order(goal, intent=intent.replace('"scope":"all"', '"scope":"the word"'), shown=text, answer=answer, approve=lambda *a: True,
+                                       write=lambda a, b: writes.append(b) is None)
+            self.assertEqual(result['status'], 'done')
+            self.assertEqual(writes, [text.replace('"all"', '"none"')])
 
     def test_explicit_global_pair_needs_no_second_model_guess(self):
         text = 'key = "sunset"\nother = "sunset"\n'

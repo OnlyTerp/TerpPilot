@@ -164,7 +164,7 @@ def global_scope(goal, scope):
     words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
     if re.search(r"\b(?:except|leave|skip|not|exclude|excluding|but|don['’]?t)\b", words):
         return False
-    if re.search(r'\b(?:all|both|every|each) (?:occurrences?|instances?|matches|copies|places)\b', words):
+    if re.search(r'\b(?:all|both|every|each)(?: of)?(?: the| these| those)?(?: single)? (?:occurrences?|instances?|match(?:es)?|cop(?:y|ies)|places?|spots?|mentions?|uses?)\b|\b(?:everywhere|wherever|throughout)\b', words):
         return True
     return (isinstance(scope, str) and re.search(r'\b(?:all|every|everywhere|each|both|wherever|throughout|across|globally|whole|entire)\b', scope.casefold())
             and re.search(rf'(?<!\w){re.escape(scope.casefold())}(?!\w)', words))
