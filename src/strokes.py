@@ -2372,6 +2372,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if hasattr(window, "his") and any(window.his(r) for r in there) or act == "hold" and robot(window):         # "Press and hold to confirm that you are human"
             raise Trouble(HIS)
         asked, what = act != "hover" and self.asked(window, spot, spot), None
+        self.once = act == "double" and bool(asked) and bool(row) and row["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink")       # his yes was for one payment, not for two
         if act == "double" and not asked and (what := self.opens(window, there)):
             if not self.ask(what, "A double click opens it"):
                 raise Declined("he did not say yes, so nothing was opened")
@@ -2441,12 +2442,13 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if going is not None:
                 return going
         elif act == "double" and not page:      # the first click only selects or takes the keyboard. What counts is what the second one does
-            pen.press(x, y)
-            time.sleep(.05)
-            same = self.unchanged(window)
-            pen.press(x, y, after=1)
+            if not self.once:
+                pen.press(x, y)
+                time.sleep(.05)
+                same = self.unchanged(window)
+            pen.press(x, y, after=0 if self.once else 1)
         else:
-            pen.press(x, y, "middle" if act == "middle" else "left", 2 if act == "double" else 1)
+            pen.press(x, y, "middle" if act == "middle" else "left", 2 if act == "double" and not self.once else 1)
             time.sleep(.12)
             if act == "middle" and page:        # on plain text it makes the page scroll with the mouse, and the next press would only end that. Any key does too, in Firefox only Escape
                 if not pages.fox(pen.hwnd):
@@ -2456,7 +2458,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if tabs() == open_ and (still := same()) and tabs() == open_:       # a new tab can take most of a second
             if still == "itself":               # a ring around it, or what it was pressed for
                 return f"I {dict(middle='middle-clicked', hold='held')[act]} {name}. Only {name} itself looks different now, nothing else changed"
-            raise Trouble(f"I {dict(double='double-clicked', middle='middle-clicked', hold='held')[act]} {name}, but nothing in the window changed")
+            raise Trouble(f"I {dict(double='pressed' if self.once else 'double-clicked', middle='middle-clicked', hold='held')[act]} {name}, but nothing in the window changed")
 
     # ---- held down
     def seconds(self, step):
