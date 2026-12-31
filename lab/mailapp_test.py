@@ -7,6 +7,7 @@ from here import LAB, ROOT, SCRATCH
 import datetime as dt, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import mailapp, mailstore, mailweb, pilot
 from pc import Trouble
@@ -106,6 +107,11 @@ def bird():
     two.tabs = lambda: iter([(inbox, "list"), (own, "alone")]); two.head = lambda tab: (*OTHER, "Lunch?") if tab == "list" else (*ANNA, "Weekly digest")
     two.ask_it = lambda *a: None
     check("a mail that came up in a window of its own is found there", two.show(wanted) == (own, "alone") and opened == [2], opened); opened.clear()
+    two.windows, two.root, two.part = lambda: [inbox, own, dict(window_id=3)], lambda x: x["window_id"], lambda root, name: root > 1
+    with patch.object(mailapp.native, "u", Fake(GetForegroundWindow=lambda: 9)):         # the bar with the question, or the window for choosing a file
+        two.web.terppilot.window = Fake(at=dict(window_id=3)); check("two mails are being written: the one that is worked in", two.writing()[1] == 3)
+        two.web.terppilot.window = Fake(at=dict(window_id=1)); got = says(lambda: two.writing()); check("and from the list it is not certain which", got.startswith("NO:") and "several" in got, got)
+    with patch.object(mailapp.native, "u", Fake(GetForegroundWindow=lambda: 2)): check("the one in front of him goes first", two.writing()[1] == 2)
     db.close()
     box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
