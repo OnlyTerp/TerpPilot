@@ -118,6 +118,7 @@ words = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám
 more = { "bẩy" = 7, "một chục" = 10, "mười nhăm" = 15, "mười bẩy" = 17, "hai chục" = 20, "hai mươi mốt" = 21, "hai mươi hai" = 22, "hai mươi ba" = 23, "hai mươi bốn" = 24, "hai mươi tư" = 24, "hai mươi lăm" = 25, "hai mươi nhăm" = 25, "hai mươi sáu" = 26, "hai mươi bảy" = 27, "hai mươi bẩy" = 27, "hai mươi tám" = 28, "hai mươi chín" = 29, "ba mươi" = 30, "ba mươi mốt" = 31, "ba mươi hai" = 32, "ba mươi ba" = 33, "ba mươi bốn" = 34, "ba mươi tư" = 34, "ba mươi lăm" = 35, "ba mươi nhăm" = 35, "ba mươi sáu" = 36, "ba mươi bảy" = 37, "ba mươi bẩy" = 37, "ba mươi tám" = 38, "ba mươi chín" = 39, "bốn mươi" = 40, "bốn mươi mốt" = 41, "bốn mươi hai" = 42, "bốn mươi ba" = 43, "bốn mươi bốn" = 44, "bốn mươi tư" = 44, "bốn mươi lăm" = 45, "bốn mươi nhăm" = 45, "bốn mươi sáu" = 46, "bốn mươi bảy" = 47, "bốn mươi bẩy" = 47, "bốn mươi tám" = 48, "bốn mươi chín" = 49, "năm mươi" = 50, "năm mươi mốt" = 51, "năm mươi hai" = 52, "năm mươi ba" = 53, "năm mươi bốn" = 54, "năm mươi tư" = 54, "năm mươi lăm" = 55, "năm mươi nhăm" = 55, "năm mươi sáu" = 56, "năm mươi bảy" = 57, "năm mươi bẩy" = 57, "năm mươi tám" = 58, "năm mươi chín" = 59, "sáu mươi" = 60, "sáu mươi mốt" = 61, "sáu mươi hai" = 62, "sáu mươi ba" = 63, "sáu mươi bốn" = 64, "sáu mươi tư" = 64, "sáu mươi lăm" = 65, "sáu mươi nhăm" = 65, "sáu mươi sáu" = 66, "sáu mươi bảy" = 67, "sáu mươi bẩy" = 67, "sáu mươi tám" = 68, "sáu mươi chín" = 69, "bảy mươi" = 70, "bẩy mươi" = 70, "bảy mươi mốt" = 71, "bẩy mươi mốt" = 71, "bảy mươi hai" = 72, "bẩy mươi hai" = 72, "bảy mươi ba" = 73, "bẩy mươi ba" = 73, "bảy mươi bốn" = 74, "bảy mươi tư" = 74, "bẩy mươi bốn" = 74, "bẩy mươi tư" = 74, "bảy mươi lăm" = 75, "bảy mươi nhăm" = 75, "bẩy mươi lăm" = 75, "bẩy mươi nhăm" = 75, "bảy mươi sáu" = 76, "bẩy mươi sáu" = 76, "bảy mươi bảy" = 77, "bảy mươi bẩy" = 77, "bẩy mươi bảy" = 77, "bẩy mươi bẩy" = 77, "bảy mươi tám" = 78, "bẩy mươi tám" = 78, "bảy mươi chín" = 79, "bẩy mươi chín" = 79, "tám mươi" = 80, "tám mươi mốt" = 81, "tám mươi hai" = 82, "tám mươi ba" = 83, "tám mươi bốn" = 84, "tám mươi tư" = 84, "tám mươi lăm" = 85, "tám mươi nhăm" = 85, "tám mươi sáu" = 86, "tám mươi bảy" = 87, "tám mươi bẩy" = 87, "tám mươi tám" = 88, "tám mươi chín" = 89, "chín mươi" = 90, "chín mươi mốt" = 91, "chín mươi hai" = 92, "chín mươi ba" = 93, "chín mươi bốn" = 94, "chín mươi tư" = 94, "chín mươi lăm" = 95, "chín mươi nhăm" = 95, "chín mươi sáu" = 96, "chín mươi bảy" = 97, "chín mươi bẩy" = 97, "chín mươi tám" = 98, "chín mươi chín" = 99, "một trăm" = 100, "trăm" = 100 }
 
 [vi.do]
+"make me a small game" = ["(làm|tạo) cho tôi một trò chơi (nhỏ|đơn giản)"]
 "change {x} to {words} in this text" = ["(đổi|thay|thay đổi|sửa) {x} (thành|sang) {words} trong văn bản này"]
 "replace {x} with {words}" = ["(thay|thay thế|đổi|sửa) {x} (bằng|thành) {words}"]
 "press enter" = ["(nhấn|bấm|ấn) [phím ]enter"]
@@ -295,6 +296,7 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Trò chơi của bạn đây. Nhấn phím cách hoặc bấm chuột để chơi. Muốn đổi, hãy nói chẳng hạn “làm các ngôi sao nhanh hơn”."
 "I can't take this back." = "Việc này tôi không thể hoàn tác."
 "Should I save it under another name?" = "Lưu dưới tên khác nhé?"
 "Which name should I use?" = "Dùng tên nào?"
@@ -702,6 +704,10 @@ blank = "chỗ trống"
 "I could not see whether the step before that worked" = "Tôi không thấy được bước trước có thành công không"
 
 [vi.cards]
+"The page and your words go to {}" = "Trang và lời của bạn được gửi đến {}"
+"Nothing leaves this PC" = "Không có gì rời khỏi máy tính này"
+"Make a small game in a new folder and start it in your browser" = "Đặt một trò chơi nhỏ vào thư mục mới và mở nó trong trình duyệt"
+"It is ready-made. Nothing leaves this PC." = "Trò chơi đã làm sẵn. Không có gì rời khỏi máy tính này."
 "Play {} on W in {}" = "Phát {} bằng phím W trong {}"
 "Discard unsaved changes and restore the version on disk" = "Bỏ các thay đổi chưa lưu và khôi phục bản trên ổ đĩa"
 "Create {} beside {}" = "Tạo {} bên cạnh {}"
@@ -1405,6 +1411,8 @@ example = "Ví dụ: {}. Hoặc hỏi tôi làm được gì."
 easy = "Một việc dễ để bắt đầu: “{}”."
 
 [vi.hello.try]
+"open Notepad" = "mở Notepad"
+"make me a small game" = "làm cho tôi một trò chơi nhỏ"
 "open YouTube" = "mở YouTube"
 "play the second video" = "mở video thứ hai"
 "search for lofi beats" = "tìm lofi trên mạng"

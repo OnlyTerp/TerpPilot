@@ -124,6 +124,27 @@ class Arrival(unittest.TestCase):
             self.assertEqual(fileproof.request(said).to, to)
         self.assertEqual(fileproof.request('Rename a.txt in the Winter folder in my documents to b.txt').to, 'b.txt')
 
+    def test_direct_move_into_a_named_new_folder_can_be_undone(self):
+        self.w.app = 'notepad.exe'
+        reply = self.quick('Move pines.txt from my downloads to the Winter folder on my desktop')
+        folder = self.desktop / 'Winter'
+        self.assertEqual((reply['status'], reply['calls'], self.w.did), ('done', 0, []), reply)
+        self.assertEqual((folder / self.file.name).read_bytes(), b'forest')
+        self.assertFalse(self.file.exists())
+        self.s.do_put_back(reply['steps'][0], self.w)
+        self.assertEqual(self.file.read_bytes(), b'forest')
+        self.assertFalse(folder.exists())
+
+    def test_direct_copy_cannot_create_a_different_folder(self):
+        order = 'Copy pines.txt from my downloads to the Winter folder on my desktop'
+        self.r.L.order = self.r.L.spoken = order
+        step = system.ExplorerFiles.request(None, order, self.s.files)
+        step.to = 'Desktop/Other'
+        with self.assertRaises(system.Trouble):
+            self.s.do_explorer(step, self.w)
+        self.assertEqual(list(self.desktop.iterdir()), [])
+        self.assertEqual(self.file.read_bytes(), b'forest')
+
     def test_a_place_without_how_is_never_an_open(self):
         self.r.L.order = self.r.L.spoken = 'Move pines.txt to the desktop'
         with patch.object(self.s, 'open') as opened:

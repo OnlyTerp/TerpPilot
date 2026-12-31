@@ -32,6 +32,21 @@ def tool(name):
     return ''
 
 
+def godot():
+    """His Godot 4: on the PATH, the one that runs, or the single file that he downloaded and never installed."""
+    if exe := tool('godot') or tool('godot4'):
+        return exe
+    for p in psutil.process_iter(['name', 'exe']):
+        if re.match(r'(?i)godot(?!.*_v?3\.)', p.info['name'] or '') and p.info['exe']:
+            return p.info['exe']
+    for place in ('Downloads', 'Desktop', 'Documents'):
+        with suppress(OSError):
+            found = [f for f in (*(Path.home() / place).glob('Godot_v4*.exe'), *(Path.home() / place).glob('Godot_v4*/Godot_v4*.exe')) if f.is_file() and local(f) and 'console' not in f.name]
+            if found:
+                return str(max(found, key=lambda f: f.stat().st_mtime))
+    return ''
+
+
 class BadStart(pc.Trouble):
     """A fault in the delivered project, not a refusal or missing tool."""
 
@@ -221,10 +236,10 @@ def plan(folder, private=lambda folder: False):
     def run(kind, *command, scripts=()):
         return Plan(file, kind, command, (info.st_ino, info.st_size, info.st_mtime_ns), scripts)
     if file.name == 'project.godot':
-        godot = tool('godot') or tool('godot4')
-        if not godot:
+        exe = godot()
+        if not exe:
             raise missing('Godot')
-        return run('Godot game', godot, '--path', str(root))
+        return run('Godot game', exe, '--path', str(root))
     if file.suffix == '.py':
         python = root / '.venv' / 'Scripts' / 'python.exe'
         exe = str(python) if python.is_file() and python.resolve().is_relative_to(root) else tool('python')
@@ -303,8 +318,8 @@ def home_page(port):
         connection.close()
 
 
-def static(root):
-    """Only public web assets, no folder listings, config files or links out of the project."""
+def static(root, alone=False):
+    """Only public web assets, no folder listings, config files or links out of the project. alone: the page may not reach the internet either."""
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import unquote, urlsplit
 
@@ -324,6 +339,12 @@ def static(root):
                 return self.send_error(404)
             return super().send_head()
 
+        def end_headers(self):
+            self.send_header('Cache-Control', 'no-store')
+            if alone:
+                self.send_header('Content-Security-Policy', "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'none'")
+            super().end_headers()
+
         def log_message(self, *args):
             pass
 
@@ -333,8 +354,8 @@ def static(root):
 
 
 class Preview:
-    def __init__(self, plan):
-        self.plan = plan
+    def __init__(self, plan, alone=False):
+        self.plan, self.alone = plan, alone
         self.window = self.server = self.running = self.output = None
         self.loop = self.place = None
         self.port = 0
@@ -368,7 +389,7 @@ class Preview:
 
     def launch(self):
         if not self.plan.command:
-            self.server = static(self.plan.file.parent)
+            self.server = static(self.plan.file.parent, self.alone)
             self.port = self.server.server_port
             return
         import playtest

@@ -281,6 +281,15 @@ sys.exit(int(len(said[min(n, len(said) - 1)]) > 1))
     check("  doctor.py knows what comes first: that one is shown, once", code == 1 and "Settings, Voice" in after and "Correct data/setup.toml" in after and "runtime" not in after and "Do this first" not in said and "open a new window" not in said, said)
     said, code, _ = ends(driver, args=("-Keep", "-Yes"))
     check("  with -Yes it never goes round in circles", code == 1 and said.count("Health check") == 1 and "[Y/n]" not in said, said)
+    # somebody new whose model does not answer yet: Enter there used to ask the same for ever, and TerpPilot never started
+    silent, script = ("FIX   Brain, qwen: LM Studio does not answer. Is it running?", "      Start its server"), looks.replace('print("    FIX   Signed in to Claude\\n          Run start.cmd")\n', "")
+    assert script != looks
+    for name, what, goes in (("only the model", silent, True), ("a voice as well", silent + sound, False)):
+        fresh = tree(f"no model yet, {name}", first)
+        (fresh / "src/doctor.py").write_text(script.replace("said = {}", f"said = {(what,)!r}"), "utf-8")
+        said, code, _ = setup(fresh, *LOCAL, answers="n\n" * 6)
+        check(f"  somebody new, missing is {name}: " + ("it starts all the same, and says what is missing" if goes else "that is asked for first"),
+              ("Ready." in said and "Is that done?" not in said and "Start its server" in said and "looks for it by itself" in said) if goes else ("Is that done?" in said and "Ready." not in said), said)
 
 
 def cut_off():
