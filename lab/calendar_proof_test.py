@@ -36,6 +36,9 @@ class Program:
     def there(s): return True
     def calendar_shows(s): return False
     def about(s, goal, now): return ""
+    def meant(s, goal): return True
+    def private(s): return False
+    def named(s, goal): return []
     def serve(s, step, window):
         if step["act"] == "find": s.web.outcome = 'I opened it: "Lunch on Friday?" from Maya Lind'; return s.web.outcome
         if step["act"] == "send": s.sent.append(1); return s.web.says("Sent to Maya Lind.")
