@@ -135,6 +135,15 @@ def of(what, label="", rows=(), title="Practice", typed="", around="", dialog=Fa
     row = B(label); return dict(effects.card(what, row, [*rows, row], title, typed, around, dialog, more.pop("do", "click"), label, **more), item=item, who=who)
 own = lambda what, item="", who="", **more: dict(dict(what=what, item=item, who=who) | ({} if who else effects.own(what)), **more)
 mail = lambda to, body, **more: of(f'Send: "{body}"', "Send", [E("To", to), E("Subject", "Lunch"), E("Body", body)], "Inbox - Mail", "Body", **more)
+def lines_seen():
+    """What mailweb.py cuts out of the page: the lines above the text of a draft."""
+    import base64, io
+    from PIL import ImageDraw
+    im = Image.new("RGB", (900, 192), "white"); d = ImageDraw.Draw(im); d.text((20, 20), "To  Ada Finch  +3 more", fill="black"); d.text((20, 90), "Subject  Salaries 2027", fill="black"); out = io.BytesIO(); im.save(out, "JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+LINES = lines_seen()
 CARDS = [       # (name, the message to the bar, the headline)
     ("send", mail("ada@practice.test", "Hi Ada, noon at the usual place? I will bring the drawings and the two samples."), "Send to ada@practice.test?"),
     ("send-many", mail("ada@practice.test; ben@practice.test; cy@practice.test; dee@practice.test", "Noon?"), "Send to ada@practice.test and 3 others?"),
@@ -162,6 +171,7 @@ CARDS = [       # (name, the message to the bar, the headline)
     ("unsure", of("Press OK: Are you sure?", "OK", title="Practice"), "Press OK?"), ("guest", of("Delete order", "Delete order", title="Order Desk", who="Codex on the second workstation"), "Codex on the second workstation: Delete order?"),
     ("own-bin", own("Move 37 things to the Recycle Bin", ", ".join(f"holiday-photo-{i:03}.jpeg" for i in range(37))), None), ("own-chat", own(f'Send "{LONG}" to Billing in Codex', "Billing"), "Send this to Billing in Codex?"), ("own-rename", own("Rename 12 files", "\n".join(f"IMG_{i}.jpg becomes holiday-{i}.jpg" for i in range(12))), "Rename 12 files?"),
     ("own-command", own("Let Research run this on your PC, with internet", "npm install --save-dev some-package && node scripts/build.js --output C:" + "/very/long/path" * 6 + " && rm -rf old", code=True), "Let Research run this on your PC, with internet?"),
+    ("own-lines-seen", dict(own('Send your email to Ada Finch (ada@work.example)', 'I could not read all receivers. "Salaries 2027": Ada gets 5200.'), picture=LINES), None),
     ("own-list", own('Press "Unsubscribe" on each of these 30', "\n".join(f"{k}. Shop number {k} sends you mail" for k in range(1, 31)), many=True), None), ("add-on", own("Send a nice greeting", "", "The add-on Lights"), "The add-on Lights: Send a nice greeting?")]
 
 
@@ -176,6 +186,7 @@ def looks(scales):
                 time.sleep(.3); seen = bar.card(); at = bar.js("""(()=>{const f=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},c=f($('cap')),y=f($('yes')),n=f($('no')),over=e=>e.scrollWidth-e.clientWidth;
                     return {cap:c,yes:y,no:n,wide:Math.max(over($('yes')),over($('no')),over($('item')),over($('line')),...[...document.querySelectorAll('#line div')].map(over)),inside:n[0]>=c[0]+8&&y[2]<=c[2]-8&&y[3]<=c[3]&&n[2]<=y[0],top:c[1],same:y[1]===n[1]&&y[3]-y[1]===44,h:innerHeight}})()""")
                 fits = at["wide"] <= 1 and at["inside"] and at["same"] and at["top"] >= 0
+                if m.get("picture"): check(f"{scale}: {name}, the picture is there and as wide as the box", bar.js("(()=>{const g=$('item').querySelector('img');return !!g&&g.naturalWidth===900&&g.getBoundingClientRect().width<=$('item').clientWidth})()"))
                 check(f"{scale}: {name}", fits and seen["open"] and (head is None or seen["head"] == head) and seen["shown"].replace(" ", "") == seen["head"].replace(" ", ""), (seen, at, head))
                 bar_test.ask(bar.server, window="capsule", picture=str(OUT / "x.png")); shots.append((name, Image.open(OUT / "x.png").convert("RGBA").copy())); bar.server.push(t="held", yes=False); time.sleep(.05)
             bar_looks.sheet(shots, float(scale), OUT / f"cards-{scale}.png")
