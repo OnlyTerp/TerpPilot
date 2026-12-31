@@ -42,10 +42,10 @@ class Answers(unittest.TestCase):
         for within in ([6, 8], ["def total(items):", "    return amount"], ["def total(rows):", "    return amount + FEE"], ["", ""], ["def total(items):"], "def total(items):", ["def total(items):", "def total(items):"]):
             with self.subTest(within=within):
                 self.assertEqual(answer("amount", "summe", every=True, within=within), codepatch.BOUNDS)
-        twice = "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, n):\n        return n\n"
+        twice = "class One:\n    def go(self, n):\n        return n\n\nclass Two:\n    def go(self, n):\n        return n\n"
         self.assertEqual(answer("n", "k", twice, every=True, within=["    def go(self, n):", "        return n"]), codepatch.BOUNDS)
-        got = answer("n", "k", twice, every=True, within=["class B:\n    def go(self, n):", "        return n"])
-        self.assertEqual(applied(got, twice), "class A:\n    def go(self, n):\n        return n\n\nclass B:\n    def go(self, k):\n        return k\n")
+        got = answer("n", "k", twice, every=True, within=["class Two:\n    def go(self, n):", "        return n"])
+        self.assertEqual(applied(got, twice), "class One:\n    def go(self, n):\n        return n\n\nclass Two:\n    def go(self, k):\n        return k\n")
 
     def test_an_answer_that_thinks_aloud(self):
         edit = json.dumps(dict(old="FEE = 6", new="FEE = 8", say="Changed it."))
@@ -56,7 +56,7 @@ class Answers(unittest.TestCase):
 
     def test_the_ends_of_functions(self):
         """In six languages, each with a neighbour that has the same names and the same last line."""
-        for one in ("def {}(\n    n,\n):\n    if n:\n        return 0\n\n    return n", "function {}(n) {{\n  if (n) {{\n    return 0;\n  }}\n  return n;\n}}", "static int {}(int n)\n{{\n    return n;\n}}",
+        for one in ("def {}(\n    n,\n):\n    if (n):\n        return 0\n\n    return n", "function {}(n) {{\n  if (n) {{\n    return 0;\n  }}\n  return n;\n}}", "static int {}(int n)\n{{\n    return n;\n}}",
                     "func {}(n int) int {{\n\treturn n\n}}", "local function {}(n)\n  if n then\n    return 0\n  end\n  return n\nend", "fn {}(n: i32) -> i32 {{\n    n\n}}"):
             a, b, c = (one.format(x) for x in ("first", "second", "third"))
             text = f"{a}\n\n{b}\n{c}\n"
