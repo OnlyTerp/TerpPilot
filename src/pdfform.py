@@ -133,8 +133,9 @@ def ink(path):
 class Copy:
     """A copy that was saved: from which PDF, with what in it, and how the file was when it was left."""
 
-    def __init__(self, raw, folder, stem, answers=None, signs=None, stamp=None):
+    def __init__(self, raw, folder, stem, answers=None, signs=None, stamp=None, saved_digest=None):
         self.raw, self.folder, self.stem, self.answers, self.signs, self.stamp, self.at = raw, folder, stem, answers or {}, signs or {}, stamp, time.time()
+        self.saved_digest = saved_digest        # of the filled-in file on disk. raw is the original form
 
 
 class Pdfform:
@@ -254,9 +255,10 @@ class Pdfform:
     def start(self, path):
         """What to go on from: our own copy, so that a second sentence adds to the first, or a form as it lies there."""
         copy = self.copies.get(key(path))
-        if copy and os.path.exists(path) and stamp(path) == copy.stamp:
+        raw = self.raw(path)
+        if copy and stamp(path) == copy.stamp and digest(raw) == copy.saved_digest:
             return copy
-        return Copy(self.raw(path), os.path.dirname(path), COPY.sub("", os.path.splitext(os.path.basename(path))[0]))
+        return Copy(raw, os.path.dirname(path), COPY.sub("", os.path.splitext(os.path.basename(path))[0]))
 
     def read(self, copy, signs=False):
         """The form. What its maker or somebody's signature forbids stays forbidden."""
@@ -405,10 +407,20 @@ class Pdfform:
                 raise Trouble(f"{b.label or 'a blank'} did not come out right, so I saved nothing")
 
     # ---- the copy ----------------------------------------------------------------------------------
+    def current(self, path, copy):
+        """Only the bytes we left there may be replaced or kept for undo."""
+        try:
+            raw = self.raw(path)
+        except Trouble:
+            raw = None
+        if raw is None or digest(raw) != copy.saved_digest:
+            raise Trouble("The PDF changed or I cannot read it, so I saved nothing. Reopen the updated file and try again")
+        return raw
+
     def save(self, path, copy, raw, answers, signs):
         """Our own copy is brought up to date, everything else becomes a new file. Gives the file, and where that is in words."""
         ours, why = copy is self.copies.get(key(path)), "it cannot be saved there"
-        old = self.raw(path) if ours else b""
+        old = self.current(path, copy) if ours else b""
         files, here = self.system().files if "system" in self.host.addons else None, key(copy.folder + "\\")
         spots = [copy.folder, *map(str, files.places.get("documents", []) if files else [])]
         # opened straight out of a mail or a zip: that folder is hidden, and Windows clears it
@@ -418,14 +430,25 @@ class Pdfform:
             try:
                 with open(temp, "xb") as f:
                     f.write(raw)
+
+                def put():
+                    if copy.saved_digest is not None:   # again after every wait, even when a viewer forces a new name
+                        self.current(path, copy)
+                    if ours:
+                        os.replace(temp, path)
+                    else:
+                        os.rename(temp, dest)           # fails when somebody took the name in between, never replaces anything
+
                 try:
                     if ours:
-                        patient(lambda: os.replace(temp, path), .5)
+                        patient(put, .5)
                 except PermissionError:         # the program that shows it holds it open
                     ours = False
                 if not ours:
                     dest = tidy.free(os.path.join(folder, f"{copy.stem} (filled).pdf"))
-                    patient(lambda: os.rename(temp, dest))       # it fails when somebody took the name in between, and never replaces anything
+                    if key(dest) == key(path):          # the input itself disappeared while we were filling it in
+                        raise Trouble("The PDF disappeared, so I saved nothing. Reopen the updated file and try again")
+                    patient(put)
                 break
             except OSError as e:
                 why = barred(e, temp) or e.strerror
@@ -437,16 +460,20 @@ class Pdfform:
         if self.raw(dest) != raw:
             raise Trouble(f"{os.path.basename(dest)} did not arrive on the disk as it should")
         self.copies.pop(key(dest), None)
-        new = self.copies[key(dest)] = Copy(copy.raw, os.path.dirname(dest), copy.stem, answers, signs, stamp(dest))
+        new = self.copies[key(dest)] = Copy(copy.raw, os.path.dirname(dest), copy.stem, answers, signs, stamp(dest), digest(raw))
         self.last = dest
         for p in list(self.copies)[:-6]:        # the last few are enough, and each holds its whole form
             del self.copies[p]
         if dest == path:
             def back():
                 undo.his_order(self.host, f"Take back the last change in {os.path.basename(dest)}")
+                changed = undo.Left(f"{os.path.basename(dest)} has changed since, so I left it.")
                 if not os.path.exists(dest) or stamp(dest) != new.stamp:
-                    raise undo.Left(f"{os.path.basename(dest)} has changed since, so I left it.")
+                    raise changed
                 with open(dest, "r+b") as f:
+                    if digest(f.read()) != new.saved_digest:
+                        raise changed
+                    f.seek(0)
                     f.write(old)
                     f.truncate()
                 os.utime(dest, ns=(copy.stamp[1],) * 2)

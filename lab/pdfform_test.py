@@ -7,6 +7,7 @@
 import io, json, os, shutil, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
 PART = sys.argv[1:] or ["facts", "paper", "form", "sign", "bad", "app"]
 if "app" in PART: import forget_test                            # it puts its stand-ins in place before the app is loaded
@@ -143,6 +144,54 @@ TWELVE = {"1a First name and middle initial": ("Ada B.", "Ada B. Lovelace"), "La
 RIGHT = {k: v[0].replace("-", "") if "Social" in k else v[0] for k, v in TWELVE.items()}
 
 
+def external_edits():
+    r = Room("edits"); p = r.put("Lease.pdf", made.rental()); copy = p.with_name("Lease (filled).pdf")
+    r.brain.say = {"City": ("Oslo", "city Oslo")}; r.says("city Oslo", r.front(p))
+    saved, stamp, done = copy.read_bytes(), pdfform.stamp(copy), list(r.l.past.done)
+    r.brain.say = {"City": ("Rome", "city Rome")}; ask = r.brain.ask
+
+    def put(data, when=stamp[1]):
+        copy.write_bytes(data)
+        os.utime(copy, ns=(when, when))
+
+    def interrupted(what, change, expected):
+        def during(text):
+            reply = ask(text)
+            change()
+            return reply
+        with patch.object(r.brain, "ask", during):
+            no = refused(r.says, "city Rome", r.front(copy))
+        left = copy.read_bytes() if copy.exists() else None
+        check(what + ": reopen it, no save or undo", no.startswith("Trouble:") and "reopen" in no.lower() and left == expected
+              and not r.l.report and not r.turned and r.opened == [str(copy)] and r.l.past.done == done
+              and set(r.home.rglob("*.pdf")) == ({p, copy} if expected is not None else {p}) and not list(r.home.rglob("*.tmp")), no)
+        put(saved)
+
+    larger, same = saved + b"\n% another edit\n", saved.replace(b"\n", b"\r", 1)
+    interrupted("the copy changes during the question", lambda: copy.write_bytes(larger), larger)
+    interrupted("the size and date stay the same during the question", lambda: put(same), same)
+    interrupted("the copy disappears during the question", copy.unlink, None)
+    with patch.dict(r.p.copies, clear=True):
+        interrupted("the reopened copy disappears and its own name is now free", copy.unlink, None)
+    with patch.object(pdfform.tidy, "away", return_value=False) as away:
+        interrupted("the copy becomes unreadable", lambda: setattr(away, "side_effect", PermissionError), saved)
+
+    def held(*a):
+        put(same)
+        raise PermissionError(13, "used by another process")
+    with patch.object(os, "replace", side_effect=held) as replace:
+        interrupted("the copy changes while Windows holds it open", lambda: None, same)
+        check("the retry stops before another replacement", replace.call_count == 1, replace.call_count)
+
+    say = r.says("city Rome", r.front(copy))
+    check("an unchanged copy still updates in place", "I changed City" in say and r.reads(copy, p.read_bytes())["City"] == "Rome" and len(r.l.past.done) == len(done) + 1, say)
+    changed = copy.read_bytes().replace(b"\n", b"\r", 1)
+    put(changed, copy.stat().st_mtime_ns)
+    r.l.spoken = "undo that"; ok, say = undo.take(r.l, dict(do="undo"))
+    check("undo leaves an edit of the same size and date alone", not ok and "changed since" in say and copy.read_bytes() == changed, say)
+    check("reopening reads the edited file even with the same size and date", r.p.start(str(copy)).raw == changed)
+
+
 def form():
     r = Room("form"); r.notes += ME; p = r.put("Withholding 2026.pdf", made.tax()); was, when = p.read_bytes(), p.stat().st_mtime_ns; w = r.front(p); r.brain.say = {**TWELVE, "1c": ("2", "married and we file jointly")}
     ask = r.host.quick("fill in this form for me please", w); check("asked in plain words with the form in front: no planner needed", ask == dict(do="pdf", act="fill", more=True), ask)
@@ -160,6 +209,7 @@ def form():
     r.brain.say = {"Daytime phone": ("", "take my phone out")}; r.says("take my phone out", w2); check("he can have a blank emptied", r.reads(copy, was)["Daytime phone"] == "", r.reads(copy, was))
     copy.write_bytes(copy.read_bytes() + b"\n% changed by somebody\n"); r.brain.say = {"City or town": ("Alameda", "city is Alameda")}; before = copy.read_bytes(); r.says("the city is Alameda", w2)
     check("a copy that somebody changed since is not touched: there is a new one", copy.read_bytes() == before and p.with_name("Withholding 2026 (filled) (2).pdf").exists(), os.listdir(p.parent))
+    external_edits()
     # made up, and not his to say
     r = Room("lies"); p = r.put("Rental application.pdf", made.rental()); was = p.read_bytes(); w = r.front(p); r.notes += ["My name is Ada Lovelace"]; me = "My name is Ada Lovelace"
     r.brain.say = {"Full name of the applicant": ("Ada Lovelace", me), "City": ("Springfield", "I live in Springfield"), "Date of birth": ("01/01/1980", "Ada Lovelace"), "ZIP code": ("9411099", "9411099"), "I declare that all of this is true and complete": (True, "Ada Lovelace"), "Phone": ("911", ""),
