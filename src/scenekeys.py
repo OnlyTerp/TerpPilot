@@ -18,7 +18,10 @@ PADS = {f"numpad{n}": 96 + n for n in range(10)} | {"numpadperiod": 110, "numpad
 NEVER = {("alt", "p"), ("shift", "f4"), ("ctrl", "v"), ("ctrl", "q"), ("ctrl", "o"), ("ctrl", "n"), ("ctrl", "s"), ("ctrl", "shift", "s"), ("ctrl", "c"), ("alt", "f4"), ("shift", "f11"), ("ctrl", "shift", "alt", "c"), ("f12",), ("ctrl", "f12")}
 # What F3 can find by its name and is not for a scene
 FILES = re.compile(r"(?i)\b(?:save|open|revert|recover|quit|scripts?|python|console|text|install|link|append|import|export|preferences|factory|new|file|external|pack|purge|online|url|web|reload|add-?ons?|drivers?)\b")
-TAKES_AWAY = re.compile(r"(?i)\b(?:delet\w+|remov\w+|get rid|clear|clean|trash|erase|scrap|ditch|drop|kill|lose|take\b.*\b(?:out|away)|throw|gone|l\u00f6sch\w*|entfern\w*|weg|borr\w+|elimin\w+|quita\w*)\b")
+TAKES_AWAY = re.compile(r"(?i)\b(?:delet\w+|remov\w+|get(?:s|ting)? rid|clear|clean|trash|erase|scrap|ditch|drop|kill|lose|take\b.*\b(?:out|away)|throw|gone|l\u00f6sch\w*|entfern\w*|weg|borr\w+|elimin\w+|quita\w*)\b")
+
+
+MAIN = re.compile(r" - Blender \d")            # "(Unsaved) - Blender 4.5.3 LTS". The windows for files and settings are called otherwise
 
 
 def fits(window):
@@ -32,10 +35,11 @@ def note(window):
     return ('\nBlender draws its window itself: set, type, key and menu do not reach it. Do what a person does with the keyboard, the whole row in one step: {"do":"scene","keys":"s z 2 enter"}. '
             'It is about what is selected, and the pointer goes over the scene by itself. Rows that are right:\n'
             'g x 3 enter (move 3 on x; - before a number is the other way); s 0.5 enter; s z 2 enter; r z 45 enter; shift+d x 3 enter (a copy, 3 to the right); f2 "Table" enter (name); x enter (delete); '
-            'shift+a "cone" enter (add a mesh, light or camera by its name); f3 "shade smooth" enter (any command by its English name in the menus, when no key is known); tab (edit mode and back); a (all), alt+a (none); '
-            'h (hide), alt+h (show all), numpad/ (only the selected, and back); ctrl+2 (subdivision surface, level 2); ctrl+a s (apply scale); shift+z (wireframe and back); numpad1 (front), numpad3 (right), numpad7 (top), numpad0 (camera), numpad5 (perspective); '
+            'shift+a "cone" enter (add a mesh, light or camera by its full name: "uv sphere", "point"); f3 "shade smooth" enter (any command by its English name in the menus, when no key is known); tab (edit mode and back); a (all), alt+a (none); '
+            'h (hide), alt+h (show all), numpad/ (only the selected, and back); ctrl+2 (subdivision surface, level 2); ctrl+a s (apply scale); f3 "bevel" enter (a modifier by its own name, also "solidify", "mirror"); f3 "track to" enter (the first selected looks at the last one); ctrl+p enter (the last selected becomes the parent); shift+z (wireframe and back); numpad1 (front), numpad3 (right), numpad7 (top), numpad0 (camera), numpad5 (perspective); '
             'n (side panel), space (play and stop), shift+left (first frame), ctrl+z (undo).\n'
             'Something else than what is selected: first click its name in the list at the top right, then the row in the next answer. A number in a panel: {"do":"scene","id":12,"keys":"ctrl+a 200 enter"} with the number of its box, or "at":[412,300] in the picture; the box is double-clicked first. '
+            'A tab, an eye or another small picture without words, which click refuses: {"do":"scene","id":12,"click":"the wrench tab"}, also with "at"; keys may follow, and "with":"ctrl" adds a name of the list to what is selected. Never send him to click it himself before you tried that. '
             'After each row look at the picture. When it shows what he wanted, end with done and no expect: the picture cannot be checked for words.')
 
 
@@ -62,7 +66,7 @@ def read(text):
     return out
 
 
-VIEWS = {"n", "t", "home", "z"} | {f"shift+{x}" for x in ("z", "left", "right")}
+VIEWS = {"n", "t", "home", "z", "space"} | {f"shift+{x}" for x in ("z", "left", "right")}
 
 
 def only_shows(step):
@@ -71,8 +75,10 @@ def only_shows(step):
     return bool(words) and step.get("id") is None and step.get("at") is None and all(x in VIEWS or x in PADS or x == "numpad/" for x in words)
 
 
-def asks(row, order):
-    """What to ask him before, or nothing."""
+def asks(row, order, spot=""):
+    """What to ask him before, or nothing. spot: what is pressed first, as the brain calls it and as it reads there."""
+    if spot and (FILES.search(spot) or TAKES_AWAY.search(spot) and not TAKES_AWAY.search(order)):
+        return f"Press {spot} in Blender"
     named = [x for kind, x in row if kind == "text"]
     if any(FILES.search(x) for x in named) and ("keys", (frozenset(), "f3")) in row:
         return f"Run {', '.join(named)} in Blender"
@@ -87,11 +93,20 @@ def serve(host, step, window):
     import physical
     if not fits(window):
         raise pc.Trouble("scene works only in Blender, while it is in front")
-    row, me, hwnd = read(step.get("keys")), host.terppilot, window.at["window_id"]
-    if (what := asks(row, host.order or host.goal or "")) and host.approve(what, str(step.get("keys"))) is not True:
+    named = " ".join(str(step.get("click") or "").split())[:80]
+    aimed = step.get("id") is not None or step.get("at") is not None
+    if named and not aimed:
+        raise pc.Trouble('say where it is, with its number "id" or its place "at" in the picture')
+    row, me, hwnd = read(step.get("keys")) if step.get("keys") or not named else [], host.terppilot, window.at["window_id"]
+    reads = ""
+    if named:
+        if not MAIN.search(native.title(hwnd)):
+            raise pc.Trouble("that is not the window with the scene but one for files or settings. He presses it there himself")
+        reads = str((getattr(window, "painted", {}) or {}).get(step.get("id"), {}).get("label") or "")
+    if (what := asks(row, host.order or host.goal or "", f"{named} {reads}".strip())) and host.approve(what, str(step.get("keys") or "")) is not True:
         raise pc.Declined("he said no, so nothing was pressed")
     spot = None
-    if step.get("id") is not None or step.get("at") is not None:
+    if aimed:
         import sight
         try:
             box = window.sight.spot(dict(target="the box", id=step.get("id"), at=step.get("at")), window.painted, window.eyes)["box"]
@@ -108,7 +123,14 @@ def serve(host, step, window):
     try:
         with physical.Session(hwnd, me.check) as hand:
             if spot:
-                hand.click(*spot, count=2)
+                held = [chords.HELD[x][0] for x in (step.get("with"),) if x in ("ctrl", "shift")]
+                for code in held:
+                    hand.key(code)
+                try:
+                    hand.click(*spot, count=1 if named else 2)
+                finally:
+                    for code in held:
+                        hand.key(code, False)
                 hand.pause(.15)
             elif not over_scene(hwnd):
                 hand.move(*middle(hwnd), True)
@@ -126,9 +148,16 @@ def serve(host, step, window):
         raise pc.Trouble(f"{e}. Some of the keys may have arrived. Look before going on")
     except ValueError as e:
         raise pc.Trouble(str(e))
-    saw = watch.saw(1.5)
-    return (f"Pressed {step.get('keys')}. " + ("Nothing in the picture changed, so it did not work, or it does not show" if saw is False else "The picture changed") +
+    saw = SAW[hwnd] = watch.saw(1.5)
+    return (f"Pressed {' and then '.join(x for x in (named, str(step.get('keys') or '')) if x)}. " + ("Nothing in the picture changed, so it did not work, or it does not show" if saw is False else "The picture changed") +
             ". Look at it now: is it what he wanted? A menu or a box that is still open has to be ended with enter or escape.")
+
+
+SAW = {}            # by window: did the picture change after the last row of keys?
+
+
+def changed(window):
+    return fits(window) and SAW.get(window.at["window_id"]) is not False
 
 
 def middle(hwnd):

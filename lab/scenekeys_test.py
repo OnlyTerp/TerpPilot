@@ -35,6 +35,7 @@ class Rows(unittest.TestCase):
         asks = lambda row, order: scenekeys.asks(scenekeys.read(row), order)
         self.assertFalse(asks('s 2 enter', 'make it bigger'))
         self.assertFalse(asks('x enter', 'delete the lamp'))
+        self.assertFalse(asks('x enter', 'tidy up by getting rid of that lamp'))
         self.assertTrue(asks('x enter', 'make it bigger'))
         self.assertTrue(asks('delete', 'make it red'))
         self.assertTrue(asks('f3 "delete" enter', 'what is this?'))
@@ -42,8 +43,20 @@ class Rows(unittest.TestCase):
         for name in ('save as', 'run script', 'install from disk', 'quit blender', 'Revert'):
             self.assertTrue(asks(f'f3 "{name}" enter', 'do something nice'), name)
 
+    def test_a_picture_that_is_pressed(self):
+        self.assertFalse(scenekeys.asks([], 'open the modifiers', 'the wrench tab'))
+        self.assertTrue(scenekeys.asks([], 'make it red', 'the cross that removes the modifier'))
+        self.assertFalse(scenekeys.asks([], 'get rid of that modifier', 'the cross that removes the modifier'))
+        self.assertTrue(scenekeys.asks([], 'make it red', 'the red box Save Preferences'))              # what stands there counts too
+        window = Box(at=dict(window_id=1), painted={3: dict(label='')})
+        host = Box(order='show the modifiers', goal='', terppilot=None, approve=lambda *a: self.fail('asked'))
+        with patch.object(scenekeys, 'fits', return_value=True):
+            for step, title in ((dict(click='the wrench tab'), '(Unsaved) - Blender 4.5.3 LTS'), (dict(click='the box', id=3), 'Blender Preferences'), (dict(click='Open', id=3), 'Blender File View')):
+                with patch.object(scenekeys.native, 'title', return_value=title), self.assertRaises(pc.Trouble):
+                    scenekeys.serve(host, step, window)
+
     def test_what_only_shows(self):
-        for row in ('shift+z', 'numpad7', 'numpad0', 'n'):
+        for row in ('shift+z', 'numpad7', 'numpad0', 'n', 'space'):
             self.assertTrue(scenekeys.only_shows(dict(keys=row)), row)
         for row in ('', 's 2 enter', 'x enter', 'shift+z x enter', 'tab', 'h', 'f3 "delete" enter'):
             self.assertFalse(scenekeys.only_shows(dict(keys=row)), row)

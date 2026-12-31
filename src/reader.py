@@ -911,7 +911,7 @@ class Reader:
         if step["do"] == "props":
             return f"{step.get('name')}: {step.get('value')}" if step.get("value") is not None else f"Read {step.get('name')}"
         if step["do"] == "scene":
-            return f"Keys in Blender: {step.get('keys')}"
+            return f"Pressed {step['click']}" if step.get("click") and not step.get("keys") else f"Keys in Blender: {step.get('keys')}"
         if step["do"] == "openfile":
             return "Go to the line" if step.get("line") else "Change the open file"
         return dict(error="Read the error", marked="Read what you marked", change="Compared it with your last look", sum="Read all of it").get(step.get("about"), "Read all of it")
