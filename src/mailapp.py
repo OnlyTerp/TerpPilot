@@ -581,6 +581,16 @@ class Classic(Program):
         return self.web.moved_it(title, start, end, new, until, others if tell else [], now)
 
 
+# Thunderbird's own words for a mail that no server took: it could not get to one, or was turned down there. As it says them in English, German, French, Spanish, Italian and Dutch
+REFUSED = re.compile(r"(?is)\bserver(?: di posta)? (?:responded|antwortete|ha risposto)\b|\bmailserver antwoordde\b|\bserver antwoordde\b|\bserveur[\w -]{0,20} [aà] répondu\b|\bservidor(?: de correo)? respondió\b"
+                     r"|\bconnecting to outgoing server\b.{0,120}? failed\b|\bverbindungsaufbau mit dem smtp-server\b.{0,120}? fehlgeschlagen\b|\bconnexion au serveur sortant\b.{0,120}? a échoué\b|\bha fallado la conexión al servidor de salida\b"
+                     r"|\bconnessione al server in uscita\b.{0,120}? non è riuscita\b|\bverbinden met uitgaande\b.{0,120}? is mislukt\b"
+                     r"|\boutgoing server \(smtp\) \S+ is unknown\b|\bsmtp-server \S+ ist unbekannt\b|\bserveur sortant \(smtp\).{0,80}? est inconnu\b|\bservidor de salida \(smtp\) \S+ es desconocido\b|\bin uscita \(smtp\) \S+ sconosciuto\b|\bserver \S+ is onbekend\b"
+                     r"|\bunable to authenticate to outgoing\b|\bkann nicht authentifiziert werden\b|\bimpossible de s['’]authentifier sur le serveur sortant\b|\bno se puede identificar al servidor de salida\b|\bautenticazione non riuscita col server\b|\bkan niet authenticeren bij uitgaande\b")
+# Broken off on the way, or gone and only the copy is missing: then nobody knows
+MAYBE = re.compile(r"(?i)\bcop(?:y|ied|ie|ia)\b|kopie|copiado|transa[ck]|trasmissione|time[d ]*-?out|\bexpiré|\bcaducado|\bscaduta|\bverlopen|\b(?:was|been) sent\b|\bwurde (?!nicht )(?:\w+ ){0,3}gesendet|(?<!n['’]a pas )\bété envoyé")
+
+
 class Bird(Program):
     """Thunderbird 140 and later. It describes its windows to Windows by the names its parts have in its own source, in every language: #hdrArchiveButton, #msgSubject, .pill-label."""
     NAME, EXE = "Thunderbird", {"thunderbird.exe"}
@@ -944,18 +954,18 @@ class Bird(Program):
             raise Trouble(f"{len(some) or 'no'} open drafts go to {everybody([(p.name or p.mail, p.mail) for p in who])}")
         self.at_work = some[0][0]["window_id"]
 
+    def upfront(self):
+        """Before a mail is begun: a window that Thunderbird opens behind another program stays empty for whoever reads it, also when it comes to the front later."""
+        some = self.windows()
+        if some and native.u.GetForegroundWindow() not in {x["window_id"] for x in some}:
+            with contextlib.suppress(Trouble, Stop):
+                self.host.desktop.front_of(some[0])
+
     def begun(self, had, wait=20.0):
-        """The window for a mail that has just opened, once it is ready. One that comes up behind another program is brought to the front: as long as nothing of it shows, Thunderbird says that all in it is out of sight.
-        A slow PC shows it long before it can be written in, and another mail begun meanwhile would only make that worse."""
+        """The window for a mail that has just opened, once it is ready. A slow PC shows it long before it can be written in, and another mail begun meanwhile would only make that worse."""
         new = lambda: [(x, r) for x in self.windows() if x["window_id"] not in had and (r := self.root(x))]
-        first = None
         def ready():
-            nonlocal first
             for x, r in new():
-                first = first or time.perf_counter()
-                if time.perf_counter() - first > 1 and native.u.GetForegroundWindow() != x["window_id"]:
-                    with contextlib.suppress(Trouble, Stop):
-                        self.host.desktop.front_of(x)
                 if self.part(r, "msgSubject") and self.paper(r) and self.seen(self.part(r, "msgIdentity")) and self.says(self.part(r, "msgIdentity")):
                     return x, r
         got = self.until(ready, wait) or self.until(new, .1) and self.until(ready, 40)
@@ -1030,6 +1040,7 @@ class Bird(Program):
         e = next((e for id in button if self.seen(e := self.part(tab, id))), None)
         if not e:
             raise Trouble("there is no such button over this mail" + (". Probably only one person is in it" if "hdrReplyAllButton" in button else ""))
+        self.upfront()
         if e.GetCurrentPattern(10000):
             self.push(e)
         else:                                   # Reply All has a menu of its own, and only its key begins the mail
@@ -1057,6 +1068,7 @@ class Bird(Program):
                 self.at_work = self.newest = left[0]["window_id"]
                 self.ours = text
                 return self.written(step, self.draft())
+        self.upfront()
         self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
         x, root = self.begun(had)
         self.ours = text
@@ -1094,7 +1106,7 @@ class Bird(Program):
 
     def dispatch(self, look, size=0):
         """Presses Send and waits for what comes of it. look: finds this very mail in Sent or in the Outbox. size: bytes of its files.
-        Three ends: it lies there, and its number is given back; it did not go out (NotSent): Thunderbird says so, and it lies nowhere; or nobody can tell (Unsettled), and then nothing is sent once more."""
+        Three ends: it lies there, and its number is given back; it did not go out (NotSent): Thunderbird says that no server took it, and it lies nowhere; or nobody can tell (Unsettled), and then nothing is sent once more."""
         x, root = self.writing()
         button = self.part(root, "button-send")
         self.push_aside(button)                 # it only comes back once a question of Thunderbird's own is answered
@@ -1112,7 +1124,7 @@ class Bird(Program):
                     free = now                  # it is still sending
                 if asks:
                     said, choice = asks
-                    if len(choice) != 1:        # sent, but no copy kept: "try again?" So it is not certain
+                    if len(choice) != 1 or not REFUSED.search(said) or MAYBE.search(said):          # sent, but no copy kept, or something else altogether: left for him
                         break
                 if now - free > (2 if asks else 4):
                     if got := self.until(look, 3):
@@ -1124,6 +1136,8 @@ class Bird(Program):
             elif now - closed > 20:
                 break
             time.sleep(.25)
+        if got := self.until(look, 2):
+            return got
         raise settled.Unsettled("unproven", sentproof.PRESSED + (f' Thunderbird says: "{agenda.title(said, 160)}"' if said else ""))
 
     def asks(self, x):

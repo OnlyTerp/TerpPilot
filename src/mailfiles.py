@@ -57,6 +57,13 @@ FILES_WORD = re.compile(r"(?i)\b(?:files?|documents?|pdfs?|copy|copies|attachmen
 ELSE = re.compile(r"(?i)\s*(?:(?:anything|nothing|any|sonst|rien) )?(?:else|more|other|sonst|weiter\w*|andere\w*|d['’]autres?|autre\w*)\b")
 
 
+TITLE = r"(?:Mrs?|Ms|Miss|Dr|Prof|Frau|Fr|Herrn?|Hr|Mme|Mlle|Monsieur|Madame)"
+# Inside one part: "attach plan.pdf and skip Ben" is two things. "If it won't attach" and "nothing without the plan" rule nothing out
+CUT = re.compile(r"(?i),? (?:(?:and|but|then|und|aber|dann|et|mais|puis) )?(?=(?:skip|leave|forget|exclude|omit|drop|lass\w*|vergiss|oublie\w*|laisse\w*)\b)|,? (?:and|but|und|aber|et|mais) (?=(?:don['’]?t|do not|not|never|without|nicht|keine?[nmrs]?|ohne|sans|ne|n['’]\w+)\b)")
+OUT = re.compile(r"(?i)\bleave\b.*\bout\b|\b(?:omit|drop)\b|\blass\w*\b.*\bweg\b|\boublie\w*|\blaisse\w*\b.*\bde côté\b")
+UNLESS = re.compile(r"(?i)\b(?:if|when|in case|falls|wenn|si)\b[^,.;!?]{0,80}?(?:\b(?:won|can|couldn|doesn|didn|isn)['’]?t|\b(?:cannot|not|nicht|pas))\b[^,.;!?]*(?:,[^.;!?]*\b(?:without|ohne|sans)\b[^.;!?]*|,)?|\b(?:don['’]?t|do not|never|nothing|nichts?|keine?[nmrs]?|ne|rien)\b[^,.;!?]*\b(?:without|ohne|sans)\b[^,.;!?]*")
+
+
 def meant(order, people):
     """The order without the sentences that are about somebody else's mail. people: who this mail goes to, (name, address) each."""
     here = {w for some in people for x in some for w in re.findall(r"\w+", str(x or "").casefold())}
@@ -75,7 +82,7 @@ def request(host):
     now = getattr(job, 'order', '') or getattr(host, 'order', '')
     whole = getattr(getattr(getattr(job, 'ledger', None), 'job', None), 'goal', '') or ''
     own, mark, rest = now.partition(' user: ')
-    return whole + mark + rest if own and own in whole else now
+    return re.sub(rf"\b({TITLE})\. (?=[A-Z])", r"\1 ", whole + mark + rest if own and own in whole else now)         # the point of "Mr." ends nothing
 
 
 def names(who, common=False):
@@ -301,8 +308,7 @@ class Batch:
     def chosen(self, specs, previous):
         here = names(self.who)
         for spec in specs if here and isinstance(specs, list) else ():
-            of = [self.owner(self.order, hit) for hit in FILE.finditer(self.order) if isinstance(spec, str) and hit[0].casefold() == Path(spec).name.casefold()]
-            if of and all(x and not x & here for x in of):
+            if isinstance(spec, str) and self.elses(Path(spec).name, here):
                 raise Trouble(f'By his words {Path(spec).name} is for somebody else, not for {" or ".join(n or m for n, m in self.who)}')
         try:
             got = self.resolve(specs, previous)
@@ -327,12 +333,13 @@ class Batch:
         for part in PARTS.split(self.order.split(' user: ')[0]):
             if HEARSAY.search(part):
                 continue
-            if NEGATIVE.search(part) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
-                yield '', part
-                continue
-            part = instructions(part)
-            if some := [m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:
-                yield part[min(some):] if SEND.search(part) else part, ''
+            for part in CUT.split(UNLESS.sub(' ', part)):
+                if (NEGATIVE.search(part) or OUT.search(part)) and (ATTACH.search(part) or SEND.search(part) or FILES_WORD.search(part) or FILE.search(part)):
+                    yield '', part
+                    continue
+                part = instructions(part)
+                if some := [m.start() for m in (SEND.search(part), ATTACH.search(part)) if m]:
+                    yield part[min(some):] if SEND.search(part) else part, ''
 
     def of_job(self, specs, no):
         """The files of a whole job. It made them itself because he ordered it, so "mail each one to its company" is about them and needs no name; or his words describe one that lies there, as "the certificates PDF". Anything else is his to say."""
@@ -341,7 +348,7 @@ class Batch:
         if getattr(self.job, 'guest', None) or not specs or len(specs) > 20 or not all(isinstance(x, str) and x.strip() for x in specs) or any(SELECTED.fullmatch(x.strip()) or LATEST.fullmatch(x.strip()) for x in specs):
             return None
         said = list(self.parts())
-        wants, barred = ' . '.join(a for a, _ in said if a), ' . '.join(b for _, b in said if b)
+        wants = ' . '.join(a for a, _ in said if a)
         if not wants:
             return None
         made, still, out = [p for p in outputs(self.job) if p.is_file()], self.made(), []
@@ -360,17 +367,17 @@ class Batch:
             mine = [p for p in made if same(p)]
             if len(mine) > 1:
                 raise Trouble(f'Which {name}? ' + '; '.join(map(str, mine[:4])))
-            if mine and mine[0] in still and ours and not private(mine[0].name) and not self.barred(mine[0], barred):
+            if mine and mine[0] in still and ours and not private(mine[0].name) and not self.barred(mine[0], said):
                 out.append(mine[0])
                 continue
             found = mine or [p for p in self.find(Path(name).name) if same(p)]
             if len(found) != 1:
                 raise Trouble(f'Which {name}? ' + '; '.join(map(str, found[:4])) if found else f'{name} is missing. The draft was not sent.')
             path = found[0]
-            if not self.barred(path, barred) and self.named(path, wants, change):
+            if not self.barred(path, said) and self.named(path, wants, change):
                 out.append(path)
                 continue
-            why = 'he said that it stays out' if self.barred(path, barred) else 'it was changed after this job made it, and he did not name it' if mine and mine[0] not in still else 'he did not speak of it'
+            why = 'he said that it stays out' if self.barred(path, said) else 'it was changed after this job made it, and he did not name it' if mine and mine[0] not in still else 'he did not speak of it'
             raise Trouble(f'{path.name} in {path.parent.name} does not go along: {why}. Ask him by its name whether it should')
         if len(set(out)) != len(out):
             return None
@@ -385,10 +392,16 @@ class Batch:
         return words_(making) & words_(wants) - set('their there these those which about after every other email mails please should would could'.split())
 
     @staticmethod
-    def barred(path, words_):
-        """Does he name it where he says what stays out?"""
+    def barred(path, said):
+        """Does he name it where he says what stays out, and not once more after that where he says what goes along?"""
         flat = lambda t: ' '.join(re.findall(r'[^\W_]+', t.casefold()))
-        return bool(exact(words_, path.name)) or bool(flat(path.stem)) and f" {flat(path.stem)} " in f" {flat(FILE.sub(' ', words_))} "
+        out = False
+        for wants, not_ in said:
+            if exact(wants, path.name):
+                out = False
+            elif not_ and (exact(not_, path.name) or flat(path.stem) and f" {flat(path.stem)} " in f" {flat(FILE.sub(' ', not_))} "):
+                out = True
+        return out
 
     def named(self, path, wants, change):
         """Is it this file that his words for the mail describe? By its whole name; or by every word of it, when no other file has them too."""
@@ -422,15 +435,22 @@ class Batch:
         for hit in FILE.finditer(wants):
             if re.search(r'(?i)\b(?:like|such as|as in|e\.?g\.?|named|called|wie|comme|zum beispiel|par exemple)\W+$', wants[:hit.start()]) or any(exact(hit[0], p.name) for p in out):
                 continue
-            if not (to := self.owner(wants, hit)) or not here or here & to:
+            if not here or not self.elses(hit[0], here):
                 gone.append(hit[0])
         return gone
 
+    def elses(self, name, here):
+        """Is it for somebody else, each time he speaks of it? One with the name of him who gets this mail in it is not."""
+        of = [self.owner(self.order, hit) for hit in FILE.finditer(self.order) if hit[0].casefold() == name.casefold()]
+        return bool(of) and not here & set(re.findall(r'[^\W_]+', name.casefold())) and all(x and not x & here for x in of)
+
     @staticmethod
     def owner(wants, hit):
-        """The name of the one that he wants this file sent to: "Anna a.pdf and Bob b.pdf", "a.pdf and c.pdf to Anna"."""
-        before = re.search(r"([A-Z][\w'-]+) (?:(?:the|her|his|die|das|den|le|la) )?$", wants[:hit.start()])
-        to = before if before and not (SEND.search(before[1]) or ATTACH.search(before[1])) else re.match(r"(?:[^.;!?]|\.(?=\w))*? (?:to|an|à|for|für|pour) ((?:[A-Z][\w'-]+ ?)+)", wants[hit.end():])
+        """The name of the one that he wants this file sent to: "Anna a.pdf and Bob b.pdf", "a.pdf and c.pdf to Anna", "for Mr Dahl, attach d.pdf"."""
+        left = re.split(r"[.!?;]\s", wants[:hit.start()])[-1]
+        before = re.search(r"([A-Z][\w'-]+) (?:(?:the|her|his|die|das|den|le|la) )?$", left)
+        first = re.match(rf"(?:(?:And|Then|Und|Et) )?(?:[Tt]o|[Ff]or|[Aa]n|[Ff]ür|À|à|[Pp]our) (?:{TITLE} )?((?:[A-Z][\w'-]+ ?)+), ", left)
+        to = before if before and not (SEND.search(before[1]) or ATTACH.search(before[1])) else first or re.match(rf"(?:,? (?:(?:and|und|et|the|die|le|la|attached|as|an?|attachment|by|per|mail|files?) )*(?:{FILE.pattern[4:]})?)*? ?(?:to|an|à|for|für|pour) (?:{TITLE} )?((?:[A-Z][\w'-]+ ?)+)", wants[hit.end():])
         return names([(to[1],)]) if to else set()
 
     def fits(self, path):

@@ -122,6 +122,8 @@ def the_one(name, people):
     """The one person he means, or it says why that is not clear. Nobody is ever guessed."""
     if (m := re.fullmatch(r"\s*<?([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>?\s*", name)):
         return next((p for p in people if p.mail.casefold() == m[1].casefold()), Person("", m[1]))
+    if (m := re.fullmatch(r"\s*\"?([^<>@\"]+?)\"?\s*[<(]([^\s<>()@]+@[^\s<>()@]+\.[^\s<>()@]+)[>)]\s*", name)):          # "Mrs. Brandt <brandt@...>"
+        return next((p for p in people if p.mail.casefold() == m[2].casefold()), Person(m[1], m[2]))
     got = {p.mail.casefold(): p for p in reversed(people) if fits(name, p)}
     if len(got) == 1:
         return next(iter(got.values()))

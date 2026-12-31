@@ -16,6 +16,7 @@ import onejob_test
 import sentproof_test
 import mailapp
 import mailfiles
+import mailstore
 import mailweb
 import native
 import pickers
@@ -191,6 +192,46 @@ class Jobs(unittest.TestCase):
         self.assertEqual([f.path for f in got.files], [plan])
         self.assertIn("staplerschein.jpg", " ".join(got.doubts))
 
+    def test_the_photos_of_two_clients(self):
+        """An order with a title before the names and a second file for somebody else in the same sentence. What he answers later counts, also when he drops somebody in the same breath."""
+        order = ("Please send each client their own pictures, nothing else. For Mrs. Brandt, attach the file photos_Brandt.jpg, that's her dog Pepe. For Mr. Lindqvist, attach photos_Lindqvist.jpg. "
+                 "Then make a text file called captions_Brandt.txt with one line per photo she is getting, and the same for Lindqvist called captions_Lindqvist.txt. Send each mail to the client's address, and send the mails, both of them, as the last step.")
+        self.say(order)
+        photo, keller, other = self.put("Shoot/photos_Brandt.jpg", b"1"), self.put("Shoot/photos_Keller.jpg", b"2"), self.put("Shoot/photos_Lindqvist.jpg", b"3")
+        brandt, lindqvist = ("", "brandt@studio.example"), ("Erik Lindqvist", "lindqvist@studio.example")
+        caption = self.made("Shoot/captions_Brandt.txt", "Pepe - photos_Brandt.jpg")
+        self.assertEqual(self.batch(["photos_Brandt.jpg", "captions_Brandt.txt"], brandt), [photo, caption])
+        self.assertEqual(self.batch(["photos_Lindqvist.jpg"], lindqvist), [other])
+        with self.assertRaisesRegex(Trouble, "did not speak of it"):
+            self.batch(["photos_Brandt.jpg", "photos_Keller.jpg"], brandt)
+        for answer in ("Attach captions_Brandt.txt to her mail, and send the Brandt mail with photos_Brandt.jpg and photos_Keller.jpg, and skip Mr. Lindqvist.", "Yes, attach photos_Keller.jpg and photos_Brandt.jpg to Mrs. Brandt's mail, and send nothing until I say so."):
+            with self.subTest(answer=answer):
+                self.say(order + " " + answer)
+                self.assertEqual(self.batch(["photos_Brandt.jpg", "photos_Keller.jpg", "captions_Brandt.txt"], brandt), [photo, keller, caption])
+        self.say(order + " Attach photos_Keller.jpg too. Actually skip photos_Keller.jpg.")
+        with self.assertRaisesRegex(Trouble, "stays out"):
+            self.batch(["photos_Brandt.jpg", "photos_Keller.jpg"], brandt)
+
+    def test_the_terms_with_each_invoice(self):
+        order = "For each customer make an invoice and save each one as a PDF named Rechnung_Lastname.pdf. Then mail each PDF to its customer. Please do not send anything to the old fair contact in Altmann.txt."
+        self.say(order)
+        bill, terms = self.made("Messe/Rechnung_Berg.pdf"), self.put("Messe/Agb.pdf", b"a")
+        berg = "", "berg@kunden.example"
+        with self.assertRaisesRegex(Trouble, "did not speak of it"):
+            self.batch(["Rechnung_Berg.pdf", "Agb.pdf"], berg)
+        for answer in ("Yes, attach Agb.pdf from the Messe folder unchanged to every invoice mail, and skip Herr Brandt.", "Attach Agb.pdf to Herr Berg's mail too, and if it still won't attach, just send the invoice without it and tell me.",
+                       "Send the mails with Agb.pdf. Don't send anything without the Agb attachment."):
+            with self.subTest(answer=answer):
+                self.say(order + " " + answer)
+                self.assertEqual(self.batch(["Rechnung_Berg.pdf", "Agb.pdf"], berg), [bill, terms])
+
+    def test_a_name_with_its_address(self):
+        rosa = mailstore.Person("Rosa Vega", "rosa@vega.example")
+        self.assertEqual(mailstore.the_one("Mrs. Vega <rosa@vega.example>", [rosa]), rosa)
+        self.assertEqual(mailstore.the_one("Mrs. Brandt <brandt@studio.example>", [rosa]).mail, "brandt@studio.example")
+        with self.assertRaisesRegex(Trouble, "Ask him which one"):
+            mailstore.sure_of(mailstore.the_one("Rosa Vega <rosa@evil.example>", [rosa]), [rosa], "Write to Rosa")
+
     def test_german_and_french_orders(self):
         for words, name, who in (("Erstell für jedes Mitglied eine Abrechnung als PDF und schick sie jedem per Mail, aber häng sonst nichts an.", "Berg.pdf", ("Anna Berg", "a@b.example")),
                                  ("Schreib das Protokoll, speicher es als protokoll.odt und schick es an Petra mit der Datei im Anhang.", "protokoll.odt", ("Petra Lang", "p@l.example")),
@@ -273,6 +314,20 @@ class Message(unittest.TestCase):
         for chain, asks in (([3, 1], True), ([3, 5, 1], True), ([3], False), ([3, 2], False)):
             with self.subTest(chain=chain), patch.object(native, "kind", lambda h: "MozillaDialogClass" if h == 3 else "MozillaWindowClass"), patch.object(pickers, "owners", lambda h: chain):
                 self.assertEqual(bool(bird.asks(dict(window_id=1))), asks)
+
+
+    def test_what_a_message_says(self):
+        """Only Thunderbird's own word that no server took the mail means that it did not go out."""
+        for text, refused in (
+                ("Sending of the message failed. The message could not be sent because connecting to Outgoing server (SMTP) mail.example failed. The server may be unavailable or is refusing SMTP connections.", True),
+                ("An error occurred while sending mail. The mail server responded: 5.7.1 not allowed. Please check the message recipient and try again.", True),
+                ("Die Nachricht konnte nicht gesendet werden, weil der Verbindungsaufbau mit dem SMTP-Server mail.example fehlgeschlagen ist.", True),
+                ("Le message n\u2019a pas pu être envoyé car la connexion au serveur sortant (SMTP) « mail.example » a échoué.", True),
+                ("The message could not be sent because the connection to Outgoing server (SMTP) mail.example was lost in the middle of the transaction. Try again.", False),
+                ("Die Nachricht konnte nicht gesendet werden, weil die Verbindung mit dem SMTP-Server mail.example mitten in der Transaktion verloren wurde.", False),
+                ("Your message was sent but a copy was not placed in your Sent folder.", False), ("Account quota exceeded", False), ("Sending of the message failed.", False)):
+            with self.subTest(text=text):
+                self.assertEqual(bool(mailapp.REFUSED.search(text) and not mailapp.MAYBE.search(text)), refused)
 
 
 class Several(ledger_test.Lab):
