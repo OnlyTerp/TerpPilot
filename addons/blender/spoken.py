@@ -72,7 +72,9 @@ SHADES = {k: tuple(int(v[i:i + 2], 16) / 255 for i in (0, 2, 4)) for k, v in dic
     forest='2a5e33', emerald='2bab66', jade='3fa57a', mint='a3e6c4', lime='9fdb33', teal='1f8080', turquoise='3fc9bf', aqua='4fd6d6', cyan='33cce0', sky='87c9f0', navy='1f2e66', indigo='46339e', cobalt='2450ad',
     slate='5a6673', charcoal='383c42', graphite='43474d', stone='9b968c', ash='b3b1ab', steel='7d8a99', lavender='b8a3e0', violet='8a4fd9', lilac='c8a6db', plum='7d3a6b', magenta='d92ea6', maroon='6e1f2a',
     burgundy='751f33', crimson='c21f3a', scarlet='e0301e', rose='e0607e', chocolate='5c3a21', walnut='5e4027', oak='a67c4a', wood='8f6238', wooden='8f6238', terracotta='c96a4a', clay='b07a5e', brick='a3452e').items()}
-CHANGED = dict(dark=.6, darker=.6, deep=.7, light=1.35, lighter=1.35, pale=1.5, bright=1.2)
+CHANGED = dict(dark=.6, darker=.6, deep=.7, deeper=.7, bright=1.2, brighter=1.2)
+PALER = dict(light=.25, lighter=.25, pale=.45, paler=.45)           # how far towards white. Times 1.5 made sand plain white
+FACTORS = {r'half': .5, r'(?:a|one) third': 1 / 3, r'(?:a|one) quarter': .25, r'two[ -]thirds': 2 / 3, r'three[ -]quarters': .75, r'double|twice': 2, r'triple|three times': 3}
 PLAIN = set('warm cool soft rich muted dusty matte plain solid color colour colored coloured kind sort like of a an the in and with weathered old bluish greenish reddish natural'.split())
 MIND = re.compile(r"(?i)\b(?:no|not|actually|instead|rather|wait|sorry|scratch|i mean|on second thought|make (?:it|that))\b")
 
@@ -85,18 +87,20 @@ def shade(phrase, loose=False):
     """The colour these words mean: (red, green, blue) in light, as Blender counts it. Nothing if a word of them is unknown, or with loose if all are. A number such as #8a6a3a is that colour."""
     if m := re.search(r'#([0-9a-f]{6})\b', phrase.casefold()):
         return linear([int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4)])
-    some, change = [], 1
+    some, change, white = [], 1, 0
     for word in re.findall(r'[a-z]+', phrase.casefold()):
         if word in SHADES:
             some.append(SHADES[word])
         elif word in CHANGED:
             change *= CHANGED[word]
+        elif word in PALER:
+            white = max(white, PALER[word])
         elif word not in PLAIN and not loose:
             return None
     if not some:
         return None
     rgb = [min(1, sum(c) / len(some) * change + max(0, change - 1) * .3) for c in zip(*some)]
-    return linear(rgb)
+    return linear([c + (1 - c) * white for c in rgb])
 
 
 def hued(phrase, order):
@@ -104,7 +108,7 @@ def hued(phrase, order):
     if m := re.search(r'#[0-9a-f]{6}\b', phrase.casefold()):
         return re.findall(r'#[0-9a-f]{6}\b', order.casefold())[-1:] == [m[0]]
     order = re.sub(r'\b(?:rather than|instead of|in place of) (?:[a-z]+ ){0,2}?(?:' + '|'.join(SHADES) + r')\b', ' ', order.casefold())          # "dark green rather than red" names one colour
-    said, want = re.findall(r'[a-z]+', order), re.findall(r'[a-z]+', phrase.casefold())
+    said, want = ([re.sub(r'^(dark|light|bright|deep|pale)e?r$', r'\1', w) for w in re.findall(r'[a-z]+', t)] for t in (order, phrase.casefold()))
     spots = [i for i in range(len(said)) if said[i] in want and said[i] in SHADES]
     if not want or any(w not in said for w in want) or not spots:
         return False
@@ -134,7 +138,8 @@ def check_copy(order, command):
             raise RuntimeError('He gave no such size. Use the size he said, leave it out to keep the size it has, or ask him how big it should be.')
         if command.get('axis', 'height') == 'height' and command['value'] != sizes[-1] and len(set(sizes)) > 1 and MIND.search(text):
             raise RuntimeError('He changed the size. Use the last one he said.')
-    if command.get('times') and not re.search(rf'(?<![\w.]){command["times"]:g}(?![\w.])|\b(?:half|double|twice|percent)\b|%', text):
+    said = [v for k, v in FACTORS.items() if re.search(rf'\b(?:{k})\b', order.lower())] + [float(m[1]) / (100 if m[2] else 1) for m in re.finditer(rf'(?<![\w.-])({N}) ?(%|percent\b)?', text)]
+    if command.get('times') and not any(abs(command['times'] - x) < .01 * x for x in said):
         raise RuntimeError('He gave no such factor. Leave the size out to keep the one it has, or ask him.')
     if command['color'] and not hued(command['color'], text):
         raise RuntimeError('Use the colour he said last, in his own words, or leave it out to keep the one it has.')
@@ -144,6 +149,8 @@ def check_copy(order, command):
 
 def game_copy(raw):
     """export a [colour] copy [of Name] [1.8 m tall | 0.9 m wide | 0.5 times its size] as glb [in Folder]"""
+    for k, v in FACTORS.items():                # "a third of its size", "half its size"
+        raw = re.sub(rf"(?i) (?:{k}) (?:of )?(?:its |the |the original )?size\b", f" {v:.4f} times its size", raw)
     raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
     m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
                      rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'

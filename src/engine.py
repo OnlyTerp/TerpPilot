@@ -688,8 +688,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             e = self.now or e
         back = outcome.together(out, self.PROOF)
         step["came"] = str(back)
+        act = some[-1].get("act")
+        if e.engine == "godot" and self.it and self.it[0] != NEW and act in ("add", "animate", "when", "set", "size", "move"):
+            self.job().last = self.it[0], {"add": str(some[-1].get("kind") or ""), "animate": "AnimatedSprite2D", "when": "AudioStreamPlayer"}.get(act, self.sort)
         return back
 
+    sort = ""                                   # what kind of node the last change was about
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
 
@@ -1118,7 +1122,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if move or s["act"] == "size":
                 s.update(on=s["of"], of="position" if move else "scale")
             hits = self.place(e, s, look)
-            self.it = [n["path"] for n, _, _ in hits]
+            self.it, self.sort = [n["path"] for n, _, _ in hits], hits[0][0].get("kind", "") if hits else ""
             for n, p, part in hits:
                 path, prop = n["path"], p["name"]
                 key = (path, prop)
@@ -1197,7 +1201,19 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def do_set(self, e, s):
         return self.saved(e, s) if s.get("file") else self.change(e, [s])
 
-    do_size = do_move = do_set
+    def do_size(self, e, s):
+        """A model that stands on the floor stays on it when it gets another size."""
+        if not s.get("stands"):
+            return self.change(e, [s])
+        was = e.ask("settle", node=s["of"], size={}, ground=False, beside="", position=None)
+        said = self.change(e, [s])
+        if not was.get("box"):
+            return said
+        now = e.ask("settle", node=s["of"], size={}, ground=abs(was["box"][1]) < .02, beside="", position=None)
+        self.keep(e, now, "its place")
+        return f"{s['of'].rsplit('/', 1)[-1]} is {figure(round(now['box'][4], 2))} m tall now, it was {figure(round(was['box'][4], 2))}."
+
+    do_move = do_set
 
     def do_get(self, e, s):
         if s.get("file"):

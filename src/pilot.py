@@ -83,6 +83,7 @@ import settled
 import sentproof
 import signals
 import small
+import taste
 import tastes
 import terminal
 import tongue
@@ -5138,6 +5139,7 @@ class TerpPilot:
             return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
+        made.over(self)
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.doubt = self.idle = self.inner = self.hazy = None
         self.proven = []
@@ -5441,6 +5443,8 @@ class TerpPilot:
             nonlocal second
             if source or local and horizon.watching(goal) or reflex.several(goal, desktop):
                 return None                     # do not execute the first half before noticing the other window
+            if not (self.shy or self.guest or self.open) and taste.step(made.before(self), goal, self.window):
+                return self.reflex(goal, start, desktop)          # "hm, that looks way too big, honestly" is one remark, whatever stands around it
             told, armed = len(already), getattr(getattr(self.host, "teach", None), "armed", None)
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
@@ -6129,6 +6133,8 @@ class TerpPilot:
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
             say = with_receipts(status, say, extra)
+            if status == "done" and not self.guest:
+                say = taste.answered(goal, say)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 
@@ -8321,7 +8327,7 @@ class TerpPilot:
         try:
             self.check()
             back = None if self.guest else self.past.meant(reflex.plain(goal), goal) or undo.asked(reflex.plain(goal))        # what is on the list is his, also what a program did
-            extra = sure or (self.host.quick(goal, page) if self.host and not back else None)
+            extra = sure or (taste.step(made.before(self), goal, page) or self.host.quick(goal, page) if self.host and not back else None)
             if isinstance(extra, daywords.Pick) and extra.back:
                 back = extra.back
             if back and self.shy:

@@ -170,6 +170,15 @@ class Copies(unittest.TestCase):
             with self.subTest(said=said):
                 spoken.check_copy(said, spoken.parse("export a copy of Vase about 1.5 meters tall as glb"))
         spoken.check_copy("the vase into the scene, 2 metres tall. Actually 1.5 metres instead of 2 metres", spoken.parse("export a copy of Vase 1.5 meters tall as glb"))
+        third = "Drop the bird from Blender into the zoo scene, half the size. Actually, a third of the Blender size, and a darker bronze"
+        for words in ("0.333 times its size", "a third of its size"):
+            command = spoken.parse(f"export a dark bronze copy of Bird {words} as glb")
+            spoken.check_copy(third, command)
+            self.assertAlmostEqual(command["times"], 1 / 3, delta=.001)
+        with self.assertRaises(RuntimeError):
+            spoken.check_copy(third, spoken.parse("export a copy of Bird 0.4 times its size as glb"))
+        r, g, b = spoken.shade("pale sandy")
+        self.assertTrue(.95 > r > g > b > .3, (r, g, b))         # and not white
         late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
         self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
 

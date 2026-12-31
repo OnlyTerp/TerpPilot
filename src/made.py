@@ -58,6 +58,7 @@ def opened(names, other=False, goal=""):
 class Made(list):
     """The things of one job, in the order in which they came."""
     sent = False                        # was the planner sent from a script to the step of Blender already
+    last = None                         # the node the last change was about, and its kind
     unsaved = ""                        # the scene that was changed and not saved since
 
     def note(self, kind, name, **facts):
@@ -92,6 +93,34 @@ def of(pilot):
     return pilot.made
 
 
+class Before:
+    """The last thing the job before this one did: what "that" is when he says "that looks too big"."""
+    def __init__(self, step, node, kind):
+        self.do, self.node, self.kind = step.get("do"), node, kind
+        self.words = str(step.get("words") or "")
+        self.at = time.monotonic()
+        self.brief = " ".join(str(step.get("came") or {k: v for k, v in step.items() if k in ("do", "act", "words", "of", "on", "to", "name", "kind", "value", "text")}).split())[:300]
+
+
+LOOKS_ONLY = {"look", "scroll", "more", "peek", "window", "tab", "say", "plan", "sys", "web", "undo"}
+KEEPS_ONLY = {"save", "run", "stop", "get", "find", "list", "read", "uses", "layers", "error", "selected"}
+
+
+def over(pilot):
+    """A new request begins, and the steps of the one before are still there. One that only looked, asked or saved leaves "that" as it was."""
+    if pilot.guest:
+        return
+    did = [s for s in getattr(pilot, "steps", None) or () if s.get("do") not in LOOKS_ONLY and s.get("act") not in KEEPS_ONLY and not re.match(r"(?i)\s*(?:list|check)\b", str(s.get("words") or ""))]
+    if did:
+        last = getattr(of(pilot), "last", None) if did[-1].get("do") == "engine" else None
+        pilot.lastly = Before(did[-1], *(last or ("", "")))
+
+
+def before(pilot):
+    was = getattr(pilot, "lastly", None)
+    return was if was and time.monotonic() - was.at < 900 and not pilot.guest else None
+
+
 def begin(pilot, goes_on, goal="", window=None):
     if not goes_on or not isinstance(getattr(pilot, "made", None), Made):
         pilot.made = Made()
@@ -122,7 +151,8 @@ def told(pilot):
     """For the planner, with every question of the job."""
     some = of(pilot)
     if not some:
-        return ""
+        import taste
+        return taste.planner(getattr(pilot, "goal", ""), (was := before(pilot)) and was.brief) if not pilot.steps else ""
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
     loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")
     tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and crosses(getattr(pilot, "goal", "")) else ""
