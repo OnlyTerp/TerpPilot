@@ -70,6 +70,7 @@ def masks():
         P = bare(value_of=lambda r: at[0], pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), aim=lambda r, spot=None: el, elsewhere=lambda r: False, got_it=lambda r: False, tap=lambda *_: None, chord=lambda keys: at.__setitem__(0, ""), chars=lambda x, sure=False, stay=None: (typed.append(x), at.__setitem__(0, shape(x))))
         return P, row(1, "Edit", "Phone", first, el=el), typed
     page.knobs.page_put, was = lambda *_: False, page.knobs.page_put
+    page.kinds.drawn = lambda *_: False         # none of these boxes is an editor with lists drawn in it
     try:
         P, r, typed = box(lambda x: f"({x[:3]}) {x[3:6]}-{x[6:]}"); got = said(lambda: P.set(r, "5551234567")); check("a phone number that the box puts in brackets is set, and typed once", not got and typed == ["5551234567"], (got, typed))
         P, r, typed = box(lambda x: f"{x[:-2]}.{x[-2:]}"); got = said(lambda: P.set(r, "1250")); check("a box that makes 12.50 of 1250 is not called right", "12.50" in got, got)

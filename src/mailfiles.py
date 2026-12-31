@@ -44,6 +44,21 @@ def instructions(order):
     return ' '.join(CONTENT.split(part, 1)[0] for part in parts)
 
 
+OTHER = re.compile(r"\b(?:to|for) ([A-Z][\w'-]+)|\b([A-Z][\w'-]+) (?:wants?|needs?|asked)\b")
+
+
+def meant(order, people):
+    """The order without the sentences that are about somebody else's mail. people: who this mail goes to, (name, address) each."""
+    here = {w for some in people for x in some for w in re.findall(r"\w+", str(x or "").casefold())}
+    def elsewhere(part):
+        named = {next(filter(None, m)).casefold().removesuffix("'s") for m in OTHER.findall(part)}
+        return named and not here & {w.casefold() for w in re.findall(r"\w+", part) if w[0].isupper()}
+    own, mark, rest = order.partition(" user: ")
+    if not here:
+        return order
+    return " ".join(p for p in re.split(r"(?<=[.!?])\s+", own) if not elsewhere(p)) + mark + rest
+
+
 def requested(order):
     own = instructions(order.split(' user: ')[0])
     action = SEND.search(own)

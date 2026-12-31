@@ -5,7 +5,6 @@ Blender's operator history owns undo, including edits to unsaved scenes.
 """
 from array import array
 import base64
-import contextlib
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
