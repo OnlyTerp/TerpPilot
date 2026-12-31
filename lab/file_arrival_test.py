@@ -559,6 +559,17 @@ class Arrival(unittest.TestCase):
                 self.execute(goal, I.sys_('file', how='copy', n=1), dict(do='done', say='Copied.'))
                 self.assertEqual((target / self.file.name).read_bytes(), b'forest')
 
+    def test_a_spoken_separator_does_not_let_the_parent_replace_the_child(self):
+        for slash in (' slash ', ' forward slash ', ' backslash ', ' / ', ' /', '/ ', ' \\ ', ' \\', '\\ '):
+            goal = f'Copy pines.txt to desktop{slash}Trips'
+            with self.subTest(slash=slash):
+                self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop'))
+                self.assertFalse(self.dest.exists())
+                self.execute(goal, I.sys_('file', how='copy', n=1, to='Desktop/Trips'))
+                copy = self.desktop / 'Trips' / self.file.name
+                self.assertEqual(copy.read_bytes(), b'forest')
+                copy.unlink()
+
     def test_a_shorter_folder_is_not_the_destination_even_when_it_exists(self):
         for name in ('Cut and Paste', 'Save and Close', 'Copy then Move', 'Draft and Send', 'Research and Save Notes', 'Back to School'):
             short, whole = self.source / name.split()[0], self.source / name

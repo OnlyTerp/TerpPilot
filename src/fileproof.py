@@ -71,6 +71,15 @@ def path_of(text):
     return text if not m or words.has_order(m[1] or m[2]) else f"{m[3]}/{(m[1] or m[2]).strip(chr(34))}"
 
 
+def spoken_path(text):
+    """The same separators for inferring a destination and checking a supplied one."""
+    if re.match(rf'(?i)(?:{USUAL}) *[/\\]', text):
+        return re.sub(r' *[/\\] *', '/', text)
+    if re.match(rf'(?i)(?:{USUAL}) (?:forward |back ?)?slash ', text):
+        return re.sub(r'(?i) (?:forward |back ?)?slash ', '/', text)
+    return text
+
+
 def literal(raw):
     if (m := re.fullmatch(rf'(?i)(.+? (?:to|into|onto|in|on)) ({WITHIN.pattern[4:]})', raw)) and not re.match(rf'(?i){START}rename\b', raw):
         raw = f'{m[1]} my {path_of(m[2])}'
@@ -109,8 +118,7 @@ def literal(raw):
         to = ''
     if how != 'rename' and not Path(to).is_absolute() and not to.startswith('"'):
         to = re.sub(r'(?i) folder$', '', to)
-        if re.match(rf'(?i)(?:{USUAL}) (?:forward |back)?slash ', to):
-            to = re.sub(r'(?i) (?:forward |back)?slash ', '/', to)
+        to = spoken_path(to)
     return Order(how, what, to.strip(' "'))
 
 
@@ -606,6 +614,8 @@ def check_target(text, folder, files, spans, chosen, output, results):
     tail = text[min(starts):] if starts else text
     for m in re.finditer(r'\b(to|onto|into|on|in|under|as) (?:the |my )?(?:a )?(?:new )?(?:folder (?:called |named )?|den ordner )?["\']?', tail):
         rest = tail[m.end():]
+        if not m[0].endswith(('"', "'")):
+            rest = spoken_path(rest)
         if output and m[1] in ('to', 'as'):
             names = [f'{a}/{output.name.casefold()}' for a in aliases]
             if folder == chosen[0].parent:
