@@ -444,6 +444,26 @@ class Arrival(unittest.TestCase):
         self.execute('Copy pines from Downloads to Desktop', dict(step, n=2))
         self.assertEqual(self.dest.read_bytes(), b'forest')
 
+    def test_choice_belongs_to_the_last_request_and_keeps_the_shown_order(self):
+        other = self.source / 'Archive' / self.file.name
+        other.parent.mkdir()
+        other.write_bytes(b'other')
+        old = self.source / 'earlier.txt'
+        old.write_bytes(b'old')
+        self.s.found = [str(old), str(self.file), str(other)]
+        host = self.r.host
+        with self.assertRaises(small.Which) as q:
+            fileproof.guard(host, 'delete', [other], order='Delete pines.txt')
+        self.assertIn(f'1. {self.file} or 2. {other}', str(q.exception))
+        order = 'The second one user: Move earlier.txt to Old user: Delete pines.txt user: Yes'
+        for wrong in (old, self.file):
+            with self.assertRaises(pc.Unmatched):
+                fileproof.guard(host, 'delete', [wrong], order=order)
+        fileproof.guard(host, 'delete', [other], order=order)
+        other.write_bytes(b'new contents')
+        with self.assertRaises(pc.Unmatched):
+            fileproof.guard(host, 'delete', [other], order=order)
+
     def test_description_constrains_open_delete_and_rename_before_their_cards(self):
         other = self.source / 'June invoice.txt'
         other.write_bytes(b'invoice')

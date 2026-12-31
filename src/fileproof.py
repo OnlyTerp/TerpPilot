@@ -284,6 +284,29 @@ def folder_names(folder, places):
             yield (Path(name) / folder.relative_to(roots[0])).as_posix()
 
 
+ANSWER = re.compile(r'(?i)(?:yes|ok(?:ay)?|both|(?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|other|newest|one|two|three|four|[1-8])(?: one| file| folder)?(?: in .+)?)(?:,? please)?[.! ]*')
+
+
+def answered(host, answer, group):
+    """Apply a reply to the namesakes in the question, not to all search results."""
+    import pointing
+    label = re.sub(r'^(?:the )?one in ', '', answer)
+    label = re.sub(r',? please$', '', label.rstrip('.! '))
+    names = tuple(str(p) for p in group[:8])
+    shown = pointing.current(host)
+    if shown and shown.kind == 'files' and set(names) == {p for p, _ in shown.keys}:
+        paths = [Path(p) for p, _ in shown.keys]
+        if any(not was or pointing.stamp(p) != was for p, was in shown.keys):
+            raise Unmatched('That file list changed. Find the file again.')
+    else:
+        paths = group[:8]
+        shown = pointing.Shown('files', names, (), 0)
+    hits = pointing.resolve(shown, label, tuple(range(len(paths))))
+    if hits and len(hits) == 1:
+        return [paths[hits[0]]]
+    return group
+
+
 def pointed(host, text, found):
     import pointing
     shown = pointing.current(host)
@@ -332,6 +355,8 @@ def fits(text, found, how, places, host):
         return [(0, 0, [])]
     if p := pointed(host, text, found):
         return [(0, 0, [p])]
+    if NUMBER.fullmatch(text):
+        raise Unmatched('I need the file list you chose from. Find the file again.')
     if MANY.search(text) or RECENT.search(text):
         import system
         kind = re.search(r'\b(?:all|both|every|each|latest|newest|most recent) (?:of )?(?:the |my )?(\w+)', text)
@@ -484,10 +509,12 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     job = getattr(host, 'terppilot', None)
     raw = order if order is not None else getattr(job, 'file_order', '') or getattr(host, 'order', '') or getattr(job, 'order', '')
     current, _, previous = raw.partition(' user: ')
-    # An answer to a choice narrows the prior request. It does not turn
-    # the other files, or a different destination, into acceptable choices.
-    if previous and re.fullmatch(r'(?i)(?:yes|ok(?:ay)?|both|(?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|other|newest)(?: one)?)[.! ]*', current.strip()):
-        current = previous.partition(' user: ')[0]
+    # words.order puts earlier turns in chronological order after the reply.
+    # Only the last request can be narrowed by an answer to this question.
+    answer = ''
+    if previous and not words.has_order(current):
+        answer = current.strip().casefold()
+        current = next((line for line in reversed(previous.split(' user: ')) if not ANSWER.fullmatch(line.strip())), current)
     text = ' '.join(current.casefold().replace('\\', '/').split())
     if not text:
         return
@@ -526,9 +553,15 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     if original:
         spans = [(a, b, list(dict.fromkeys(original.get(p, p) for p in ps))) for a, b, ps in spans]
     if spans and not (isinstance(step, pointing.Pick) and step.token is not None):
-        for _, _, group in spans:
+        for i, (a, b, group) in enumerate(spans):
             if len(group) > 1 and not (MANY.search(text) and set(group) <= set(chosen)):
-                raise small.Which('Which file? ' + choices(group))
+                if answer:
+                    group = answered(host, answer, group)
+                    if len(group) == 1:
+                        spans[i] = a, b, group
+                        continue
+                pointing.files(host, group)
+                raise small.Which('Which file? ' + choices(group) + '?')
         allowed = list(dict.fromkeys(p for _, _, group in spans for p in group))
         if any(p not in allowed and old not in allowed for p, old in zip(chosen, first)):
             raise Unmatched('That is not the file you named. ' + ('Use ' + choices(allowed) if allowed else 'Find it by its full name and folder.'))
