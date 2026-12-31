@@ -14,6 +14,7 @@ import bugcause
 import bugmate
 import bugrun
 import codeapps
+import codefacts
 import codevalue
 import diffread
 import frontterm
@@ -48,9 +49,15 @@ def request(goal):
             return 'task', (task[1] or '').lower()
     names = list(dict.fromkeys(FILE.findall(words)))
     text = ' '.join(LIMIT.sub('', FILE.sub('@', words)).strip(' .,').split())
-    if NO.search(text) or '@' in words or re.search(r'\.\.[/\\]|[/\\]{2}|:\\', words):
+    if '@' in words or re.search(r'\.\.[/\\]|[/\\]{2}|:\\', words):
         return None
     name = names[0].replace('\\', '/') if len(names) == 1 else ''
+    if (name or not names and 'readme' in text.lower()) and not LIMIT.search(words):
+        question = re.sub(r'(?i)^(?:(?:can|could|would) u )?(?:tell me )?', '', text)
+        if not NO.search(question) and (detail := codefacts.question(question, name)):
+            return 'detail', detail
+    if NO.search(text):
+        return None
     if re.fullmatch(r"(?i)(?:which|what) (?:project|project folder|repo|repository) (?:is (?:open|in front|this)|am i in|are we in)", text):
         return 'folder', ''
     if READ.fullmatch(text) or re.fullmatch(r'(?i)(?:read|show me) (?:the |my )?unsaved text(?: aloud)?', text):
@@ -67,6 +74,8 @@ def request(goal):
         return 'merge', name
     if re.fullmatch(r'(?i)(?:run|execute|test|check|re-?run) (?:@|(?:the |my |this )?(?:project |unit )?tests?(?: here| in this project)?)', text):
         return 'run', name
+    if name.lower().endswith('.txt') and re.match(r'(?i)make (?:(?:a |the )?(?:new )?(?:text )?file (?:called |named )?)?@ (?:with|containing|that says|and put)\b', text):
+        return None  # A new text file belongs to the file planner, not a repair of existing code.
     if re.match(r'(?i)(?:fix|repair|correct|solve|patch|debug|resolve|make)\b', text) and (name or re.search(r'(?i)\b(?:failing tests?|tests? (?:pass|green)|test failure)\b', text)):
         return 'fix', name
     if re.match(r'(?i)(?:add|write|create|implement|define|insert)\b', text) and re.search(r'(?i)\b(?:function|method|helper|def)\b|\w+\(', text):
@@ -304,7 +313,11 @@ def handle(actor, window, goal, start):
     chosen = request(codeapps.local(app, goal) if app in codeapps.APPS else goal)
     if not chosen or getattr(actor, 'guest', None):
         return None
-    action, name = chosen
+    action, target = chosen
+    detail = target if action == 'detail' else None
+    name = detail.name if detail else target
+    if detail:
+        action = 'read'
     if action == 'task' and app not in codeapps.APPS:
         return None
     if app in codeapps.APPS and action in ('value', 'function', 'fix'):
@@ -409,6 +422,10 @@ def handle(actor, window, goal, start):
             text = editor.read_buffer() if live else source.text
             if termflow.private(text):
                 raise Uncertain('This file may contain private information.')
+            if detail:
+                text = codefacts.answer(detail, text)
+                if not text:
+                    return None
             return result('answer', f'{name}: ' + frontterm.report(text))
         if dirty and action in ('merge', 'restore', 'run', 'fix'):
             raise Uncertain('That file has unsaved changes. Please save it before a disk check or Git operation.')

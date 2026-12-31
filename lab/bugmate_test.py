@@ -581,6 +581,81 @@ class Repair(unittest.TestCase):
         self.assertIn('return n * 3', self.ask('Read utils/helpers.py aloud')['say'])
         self.assertFalse(self.cards)
 
+    def test_named_file_questions_read_only_the_requested_part(self):
+        settings = self.root / 'build.json'
+        settings.write_text('{"name": "bridge", "scripts": {"check": "node lint.js"}, "other": "ignore me"}')
+        self.path.write_text('def ship(): return 3\n\ndef delivery_fee(miles): return 2 * miles\n')
+        with patch.object(frontterm, 'directory', return_value=self.root):
+            scripts = self.ask('Could you list the scripts in build.json?')
+            self.assertEqual('answer', scripts['status'])
+            self.assertIn('node lint.js', scripts['say'])
+            self.assertNotIn('ignore me', scripts['say'])
+            fee = self.ask('Which function in order.py computes the delivery fee?')
+            self.assertIn('delivery_fee', fee['say'])
+            self.assertNotIn('ship', fee['say'])
+        self.assertEqual([], self.cards)
+        self.assertFalse((self.root / 'lint.js').exists())
+
+    def test_project_question_does_not_read_another_file_or_run_a_script(self):
+        (self.root / 'app.json').write_text('{"scripts": {"start": "node launch.js"}, "password":"not for sharing"}')
+        with patch.object(frontterm, 'directory', return_value=self.root):
+            for words in ('List the scripts in app.json', 'List the scripts in ../build.json',
+                          'Tell Claude what order.py does', 'What does order.py do and then run it?',
+                          'What does order.py do compared with second.py?'):
+                result = self.ask(words)
+                self.assertNotIn('launch.js', result['say'])
+                self.assertNotIn('ttoal', result['say'])
+                self.assertNotEqual('done', result['status'])
+        self.assertFalse(self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_file_question_uses_the_buffer_and_rejects_private_text(self):
+        self.w.rows = {}
+        self.path = self.root / 'theme.json'
+        self.path.write_text('{"name":"on disk"}')
+        editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: '{"name":"in progress"}')
+        with patch('codewindow.Editor', return_value=editor):
+            result = self.ask('What is the name in theme.json?')
+            self.assertIn('in progress', result['say'])
+            self.assertNotIn('on disk', result['say'])
+            editor.read_buffer = lambda: '{"name":"sapphire", "secret":"hide"}'
+            self.assertNotIn('sapphire', self.ask('What is the name in theme.json?')['say'])
+        self.assertEqual('{"name":"on disk"}', self.path.read_text())
+        self.assertFalse(self.cards)
+
+    def test_read_only_declarations_and_named_script(self):
+        (self.root / 'build.json').write_text('{"scripts":{"lint":"check --fast","start":"other"}}')
+        self.path.write_text('from decimal import Decimal\nclass Tax:\n    def rate(self): return 7\n'
+                             'def test_percent():\n    assert Tax().rate() == 7\n')
+        with patch.object(frontterm, 'directory', return_value=self.root):
+            for goal, expected in (('Show the lint script in build.json', 'check --fast'),
+                                   ('What does order.py import?', 'from decimal import Decimal'),
+                                   ('What methods does the Tax class in order.py have?', 'rate'),
+                                   ('What does the assertion in order.py check?', 'Tax().rate() == 7')):
+                with self.subTest(goal=goal):
+                    result = self.ask(goal)
+                    self.assertIn(expected, result['say'])
+                    self.assertNotIn('other', result['say'])
+        self.assertFalse(self.cards)
+
+    def test_script_lookup_rejects_duplicate_or_missing_keys(self):
+        path = self.root / 'build.json'
+        with patch.object(frontterm, 'directory', return_value=self.root):
+            for body in ('{"scripts":{"lint":"first","lint":"second"}}', '{"scripts":{"start":"first"}}'):
+                path.write_text(body)
+                result = self.ask('Show the lint script in build.json')
+                self.assertNotIn('first', result['say'])
+                self.assertNotIn('second', result['say'])
+        self.assertFalse(self.cards)
+
+    def test_make_a_named_text_file_is_not_a_request_to_repair_code(self):
+        with patch.object(frontterm, 'directory', return_value=self.root):
+            result = self.ask('Make a new file named plans.txt containing three dates')
+        self.assertNotIn('Which source file', result['say'])
+        self.assertFalse(self.cards)
+        self.assertFalse((self.root / 'plans.txt').exists())
+        self.assertEqual(self.old, self.path.read_bytes())
+
     def test_reject_extra_actions_and_stale_source(self):
         for words in ('Tell Codex to fix order.py', 'Change retries in order.py to 7, then publish it',
                       'Do not edit order.py', 'Read ../order.py', 'Fix order.py and push'):
@@ -989,6 +1064,20 @@ class Repair(unittest.TestCase):
         self.actor.past.jobs()[0][0].back()
         self.assertEqual('retries = 2\n', self.path.read_text())
         self.assertEqual('changed by test', extra.read_text())
+
+    def test_named_exception_must_match_the_diagnostic_and_file(self):
+        self.prompt = 'PS C:\\work> '
+        self.display()
+        self.enterContext(patch.object(frontterm, 'directory', return_value=self.root))
+        for goal in ('Explain the NameError from the last run', 'Which line in order.py raised this NameError?'):
+            result = self.ask(goal)
+            self.assertIn('ttoal', result['say'])
+            self.assertIn('line 2', result['say'])
+        for goal in ('Explain the SyntaxError from the last run', 'Which line in tax.py raised this NameError?',
+                     'Explain the NameError and run the program', 'Ask Claude to explain this NameError'):
+            self.assertNotIn('ttoal', self.ask(goal)['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
 
     def test_question_uses_the_terminal_not_the_picture(self):
         result = self.ask('What does this error mean?')

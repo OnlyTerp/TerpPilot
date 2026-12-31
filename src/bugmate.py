@@ -370,10 +370,18 @@ def plain(goal):
     return ' '.join(re.sub('[^a-z0-9 ]', ' ', goal.lower().replace("'", '').replace('’', '')).split())
 
 
+NAMED_ERROR = re.compile(
+    rf'{LEAD}(?:{EXPLAIN} |what (?:does |caused |is )?|(?:which|what) line (?:in (?P<file>[\w.-]+) )?(?:raised|caused|threw|triggered) )'
+    r'(?:(?:the|this|that|my|last) )*(?P<kind>[a-z_]\w*(?:error|exception))'
+    r'(?: mean| (?:from|in|on) (?:my|the) (?:last|previous) (?:run|command|test))?', re.I)
+
+
 def handle(actor, window, goal, start):
     if len(goal) > 500:
         return None
     text = plain(goal)
+    if named := NAMED_ERROR.fullmatch(goal.strip().rstrip(' .?!')):
+        return work(actor, window, text, False, start, goal, named=named)
     free = conversational(text)
     fixing = FIX.fullmatch(text) or EXTRA_FIX.fullmatch(text) or free == 'fix'
     if not fixing and (not (ASK.fullmatch(text) or EXTRA_ASK.fullmatch(text) or free == 'explain') or re.fullmatch(rf'{LEAD}what(?:s| is| was) (?:this|that|it)', text)):
@@ -382,7 +390,7 @@ def handle(actor, window, goal, start):
     return work(actor, window, text, bool(fixing), start, goal)
 
 
-def work(actor, window, text, fixing, start, goal=""):
+def work(actor, window, text, fixing, start, goal="", *, named=None):
     """goal: his whole request, where it came here without a brain. Then it can also be about the tests of a whole project."""
     hwnd = window.at['window_id']
     previous = getattr(actor, 'error_seen', None)
@@ -419,6 +427,9 @@ def work(actor, window, text, fixing, start, goal=""):
         front()
         source = Source.load(seen)
         fault = seen.fault.at_source(source.text.splitlines()) if source else seen.fault
+        if named and (fault.kind.casefold() != named['kind'].casefold() or
+                      named['file'] and (not source or source.path.name.casefold() != named['file'].casefold())):
+            return None
         line = fault.line
         where = f'{source.path.relative_to(seen.folder)}, line {line}' if source else f'Line {line} (file not verified)'
         cause = f'{where}: {fault.cause()}.'
