@@ -172,26 +172,40 @@ def look(folder, args):
     repo = next((p for p in (folder, *folder.parents) if (p / '.git').exists()), None)
     if not repo:
         raise RuntimeError('There is no Git repository here.')
-    look = lent('repo', 'look')
+    look_ = lent('repo', 'look')
     with tempfile.TemporaryDirectory() as scratch:
-        g = look.Git(scratch)
-        exe = look.find()
+        g = look_.Git(scratch)
+        exe = look_.find()
         if not exe or Path(exe).resolve().is_relative_to(repo):
             raise RuntimeError('I could not find Git outside the project.')
         g.ready()
-        look.guard(str(repo), g.halt)
+        look_.guard(str(repo), g.halt)
         off, _ = g.settings(str(repo))
         if args[0] == 'config':
             off = {}
         if '--' in args:                        # Git is asked from the top of the project, and he may stand below it
             at = args.index('--') + 1
             args = [*args[:at], *((folder / x).relative_to(repo).as_posix() for x in args[at:])]
-        text, _ = g.ask(str(repo), args, off)
+        try:
+            text, _ = g.ask(str(repo), args, off)
+        except look_.Cannot:
+            if args[0] != 'config':
+                raise
+            return [f'{args[-1]} is not set.']
     return text.splitlines() or [{'diff': 'No differences.', 'stash': 'Nothing is stashed.', 'status': 'Nothing is changed.', 'tag': 'There are no tags.',
                                   'remote': 'There is no remote.', 'grep': 'No line has that in it.'}.get(args[0], 'Git returned no lines.')]
 
 
 ONLY_TYPED = re.compile(r"(?i)\b(?:don'?t|do not|without) (?:run|press|enter|execut|send|hit)|\b(?:just|only) (?:type|write|put)\b|^(?:please )?(?:type|write|put)\b(?!.*\b(?:enter|return|run|execute|send|go|show|see|tell|read)\b)")
+
+
+def folder_of(window):
+    """The folder of the empty prompt in front, or nothing."""
+    try:
+        bound = session(window) or twins(window)
+        return directory(window, bound) if bound else None
+    except (OSError, ValueError, psutil.Error):
+        return None
 
 
 def twins(window):
@@ -227,7 +241,7 @@ def reads(pilot, window, line):
         pilot.check()
         if native.u.GetForegroundWindow() != hwnd or (session(window) or twins(window)) != bound or directory(window, bound) != folder:
             return None
-        return None if any(private(text) for _, text in said) else said
+        return None if any(private(re.sub(r'(?<=\w)\.git(?!\S)', '', text)) for _, text in said) else said          # shop.git at the end of an address is no folder of Git's own
     except (OSError, ValueError, psutil.Error, RuntimeError):
         return None                             # it could not be worked out, so he is asked and the terminal does it
 

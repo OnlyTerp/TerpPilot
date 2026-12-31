@@ -37,7 +37,14 @@ Select-String -Path *.py -Pattern "TODO"
 Get-ChildItem -Recurse -Filter *.py | Select-String TODO
 findstr /n /s "TODO" *.py
 Get-Command git | Select-Object -ExpandProperty Source
-Test-Path notes.txt'''.splitlines()
+Test-Path notes.txt
+(Get-Content README.md | Measure-Object -Word).Words
+git config --get remote.origin.url
+Select-String -Path README.md -Pattern '^#' | ForEach-Object { $_.Line }
+Get-ChildItem -Recurse -Filter *.py | Get-Content | Measure-Object -Line
+(Get-ChildItem src -Recurse -Filter *.py | Get-Content | Measure-Object -Line).Lines
+git config user.name; git config user.email
+Get-Content .gitignore'''.splitlines()
 ASKS = r'''git push
 git fetch --dry-run
 git branch new
@@ -104,7 +111,7 @@ class Lines(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.at = Path(temp.name).resolve()
-        for name, text in {'README.md': '# Shop\n', 'app.py': 'import json\n# TODO prices\nmain()\n', 'notes.txt': 'one\n', '.env': 'KEY=plum\n', 'src/till.py': 'x = 1\n# TODO tax\n', 'docs/a.md': 'a\n', 'docs/deep/b.md': 'b\n'}.items():
+        for name, text in {'README.md': '# Shop\n', '.gitignore': '*.log\n', 'app.py': 'import json\n# TODO prices\nmain()\n', 'notes.txt': 'one\n', '.env': 'KEY=plum\n', 'src/till.py': 'x = 1\n# TODO tax\n', 'docs/a.md': 'a\n', 'docs/deep/b.md': 'b\n'}.items():
             (self.at / name).parent.mkdir(parents=True, exist_ok=True)
             (self.at / name).write_text(text)
         for part in (termflow, termread):
@@ -134,7 +141,9 @@ class Lines(unittest.TestCase):
         self.assertEqual(self.shows('Get-ChildItem docs -Name'), 'a.md\ndeep')
         self.assertIn('app.py:2: # TODO prices', self.shows('Select-String -Path *.py -Pattern todo'))
         self.assertIn('till.py:2: # TODO tax', self.shows('Get-ChildItem -Recurse -Filter *.py | Select-String TODO'))
-        self.assertEqual(self.shows('cat app.py | Measure-Object -Line'), '3 in all')
+        self.assertEqual(self.shows('cat app.py | Measure-Object -Line'), '3 lines')
+        self.assertEqual(self.shows('(Get-Content app.py | Measure-Object -Word).Words'), '6 words')
+        self.assertIsNone(termread.plan('(Get-Content app.py | Measure-Object -Sum).Sum', self.at))
         self.assertNotIn('.env', self.shows('Get-ChildItem -Force'))
         self.assertNotIn('plum', self.shows('Get-ChildItem -Recurse -Force | Select-String plum'))
 
@@ -143,6 +152,13 @@ class Lines(unittest.TestCase):
         self.assertIn('--no-ext-diff', termread.git(['log'], self.at))
         self.assertIn('-20', termread.git(['log'], self.at))
         self.assertEqual(termread.git(['log', '-n', '3', 'app.py'], self.at)[-2:], ['--', 'app.py'])
+
+    def test_the_planner_is_told_once_to_write_it_plainly(self):
+        for line in ("if (Test-Path .gitignore) { Get-Content .gitignore } else { 'none' }", 'Get-ChildItem | Where-Object { $_.Length -gt 10 }', '$x = Get-Content app.py'):
+            self.assertIsNone(termread.plan(line, self.at), line)
+            self.assertTrue(termread.could_be_plain(line), line)
+        for line in ('rm x', 'Get-ChildItem | Remove-Item', 'git push', 'Get-Content a > b', 'Get-Content x | Set-Clipboard; npm test', 'python app.py', 'git stash; git stash pop', 'Get-Content x | iex'):
+            self.assertFalse(termread.could_be_plain(line), line)
 
     def test_he_only_wants_it_typed(self):
         for text in ('type git status but don\'t run it', 'Type git log --oneline', 'just write git status there'):

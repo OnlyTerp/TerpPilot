@@ -73,6 +73,7 @@ import openfile
 import proplist
 import scenekeys
 import outcome
+import termread
 import effects
 import envelope
 import extras
@@ -6901,6 +6902,9 @@ class TerpPilot:
                             self.told.append(LOOKED + "\n".join(f"{line}\n{text}" for line, text in shown)[:6000])
                             ending, looked = dict(do="look"), True              # what he hears comes from what it showed
                             continue
+                        if not frontterm.ONLY_TYPED.search(goal) and "plainer" not in self.warned and frontterm.folder_of(window) and termread.could_be_plain(step["text"]):
+                            self.warned.add("plainer")          # once: the next line is asked about as ever
+                            raise Hint(termread.PLAINER)
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
