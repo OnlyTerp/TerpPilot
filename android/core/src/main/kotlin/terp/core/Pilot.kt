@@ -126,6 +126,26 @@ class Pilot(
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
 
+    /** Keep even an unreadable form out of conversation, speech and history. */
+    private suspend fun checkForm(whySubmit: Boolean): Nothing {
+        val answer = try {
+            val page = look().seen ?: throw Trouble(Line(Line.Key.CANNOT_READ_SCREEN))
+            val text = if (page.partial) says(Line(Line.Key.GATE_PARTIAL_WINDOW)) else FormCheck.answer(page, whySubmit)
+            if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+            text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Halt) {
+            throw e
+        } catch (e: Exception) {
+            // A failed read can also put a private value in the error's arguments.
+            val line = (e as? Trouble)?.line?.takeIf { it.key is Line.Key && it.args.isEmpty() }
+                ?: Line(Line.Key.CANNOT_READ_SCREEN)
+            throw LocalReply(Status.FAIL, says(line), english = "")
+        }
+        throw LocalReply(Status.ANSWER, answer, english = "")
+    }
+
     private inner class Request(val goal: String, talk: List<String>) {
         val recent = talk.takeLast(8).filterNot(::containsSecret).map { it.cut(400) }
         val later = Later(goal)
@@ -313,6 +333,10 @@ class Pilot(
             }
             val asked = which?.takeIf { it.epoch == stops.get() }
             which = null
+            when (request.removeSuffix("?").lowercase()) {
+                "which required fields are empty" -> checkForm(whySubmit = false)
+                "why is submit disabled" -> checkForm(whySubmit = true)
+            }
             if (asked != null && now() < asked.until) {
                 val installed = runInterruptible { phone.apps() }
                 asked.question.answer(goal, installed)?.let { move ->
@@ -1616,5 +1640,53 @@ class Pilot(
         /** Their reply is what was read back. */
         val checked = adjustable + setOf("play", "pause")
         val phoneActions = checked + setOf("next", "previous", "screenshot", "lock", "battery")
+    }
+}
+
+/** The snapshot has no form ids. Only associate controls with a single button below them. */
+private object FormCheck {
+    private val required = Regex("""(?i)^\*|^(?:required|mandatory): |(?:\*|\((?:required|mandatory)\)|\[(?:required|mandatory)]|(?:^|, )(?:required|mandatory))$""")
+    private val optional = Regex("""(?i)\b(?:optional|not required|not mandatory|if applicable)\b""")
+    private val consent = Regex("""(?i)\b(?:agree|accept|consent|acknowledge|terms|conditions|privacy policy)\b""")
+    private val shortLabel = Regex("""\p{L}[\p{L}\p{M} &'’/-]{0,47}(?: [0-9])?""")
+    private val navigation = setOf("back", "cancel", "close")
+
+    fun answer(page: Seen, whySubmit: Boolean): String {
+        val unclear = "I can't tell which form to check."
+        if (page.dialog != null || page.hidden > 0) return unclear
+        val button = page.rows.singleOrNull { it.kind == Kind.BUTTON && it.label.flat.lowercase() !in navigation }
+            ?: return unclear
+        val last = page.rows.indexOfLast { it.kind.holdsText || it.kind == Kind.CHECKBOX }
+        if (button.secret || last !in 0 until page.rows.indexOf(button)) return unclear
+        if (whySubmit && (button.enabled || button.label.flat.lowercase() !in setOf("submit", "submit form")))
+            return "I can't see a disabled Submit button."
+
+        // A label can repeat the contents of another box. Never use Row.name (it can be a value),
+        // hints, or numbers that could be a code identified elsewhere on the page.
+        val values = page.rows.map { it.value.flat }.filter { it.isNotEmpty() }
+        val missing = mutableListOf<String>()
+        var hidden = false
+        for (row in page.rows) {
+            if (!row.enabled || row.secret) continue
+            val checkbox = row.kind == Kind.CHECKBOX
+            if (checkbox) {
+                if (row.selected != false || !consent.containsMatchIn(row.label)) continue
+            } else if (!row.kind.holdsText || row.value.isNotBlank()) continue
+            val label = row.label.flat.removeSuffix(":").trimEnd()
+            val hint = row.hint.flat
+            if (optional.containsMatchIn("$label $hint") ||
+                !required.containsMatchIn(label) && !required.containsMatchIn(hint)) continue
+            val name = Describe.hideCodes(required.replace(label, "").trim())
+            if (!shortLabel.matches(name) || containsSecret(name) || values.any { name.contains(it, ignoreCase = true) }) {
+                hidden = true
+                continue
+            }
+            missing += if (checkbox) "$name (unchecked)" else "$name (empty)"
+        }
+        if (missing.isEmpty()) return if (whySubmit) "I can't tell why Submit is disabled."
+            else "I can't identify any empty fields or unchecked boxes marked as required."
+        val lead = if (whySubmit) "These required items may be keeping Submit disabled." else "These required items are incomplete."
+        val note = if (hidden) "\nI couldn't safely show every label." else ""
+        return lead + "\n" + missing.joinToString("\n") + note
     }
 }
