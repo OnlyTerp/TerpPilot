@@ -1,12 +1,12 @@
 """Only he gives orders: whose voice it was, what is learned from whom, and what is done with a phrase in another voice. No microphone and no real voice: the numbers of each phrase are given, as the network would
 make them. Once the network itself runs, on made sound. python lab/onlyhis_test.py [open]      open: orders="anyone", as before there was any of this. Then the checks about other voices have to fail"""
-import json, sys, tempfile, time, types
+import sys, tempfile, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 import speakers_test as st
 from speakers_test import P, Fake
-import hisvoice, native, onlyhis, voiceprint, words
+import hisvoice, native, onlyhis, words
 from whose import Whose
 
 bad = 0
@@ -82,6 +82,8 @@ s = session(); says(s, HE, "Open the browser.", like=.38); check("not surely his
 s = session(); s.yes = True; says(s, HE, "Set a timer for ten minutes.", like=.38); check("he clicks: done", orders(s) == ["Set a timer for ten minutes."])
 s = session(); says(s, SHE, "Hey Terp, set a timer for five minutes."); got = orders(s); check("with the phrase in front it counts whoever says it, and nothing is learned from her", len(got) == 1 and s.onlyhis.voices.says((by(SHE), 2.0)) == "other", got)
 
+s = session(); says(s, HE, "What time is it?"); orders(s, 1.5); s.turn_here("Delete the last paragraph.", P() - 1, P()); check("a phrase of which nobody said whose it was waits as well", orders(s) == [] and s.told, s.told)
+
 # ---- nobody is known yet
 s = session(known=False); says(s, SHE, "Dinner is at seven, call your mother."); check("ByVoice's case: she speaks first in his first call. Nothing is done, and one question", orders(s) == [] and s.told == ["I don't know your voice yet. Say Hey Terp, and I do it."], s.told); check("  and she was not learned", not s.onlyhis.voices.known())
 says(s, HE, "Set a timer for ten minutes."); orders(s); says(s, HE, "Hey Terp.", .6, hands=1.0); check("  he says his phrase with his hand on the PC: done, and now he is known", orders(s) == ["Set a timer for ten minutes."] and s.onlyhis.voices.says((by(HE), 2.0)) == "his", s.onlyhis.voices.people)
@@ -111,6 +113,13 @@ s = session(False); says(s, SHE, ""); service(s, "Send everybody on the list a m
 s = session(False); says(s, SHE, "Dinner is at seven, call your mother."); says(s, HE, "Rename the file to summary."); check("  both in one breath: only his part of it", s.onlyhis.without_others("Dinner is at seven, call your mother. Rename the file to summary.") == "Rename the file to summary.")
 s = session(False); says(s, HE, "Delete the last paragraph.", like=.38); service(s, "Delete the last paragraph."); check("  not surely his: it waits", orders(s) == [] and any("Say Hey Terp" in x for x in s.told), s.told)
 
+s = session(False); real = hisvoice.place; s.ears.talking = True; tone = lambda level, long: (np.random.default_rng(1).normal(0, level, int(16000 * long)) * 32767).astype("<i2")
+def heard(*parts): s.usual = [(P(), x.tobytes()) for level, long in parts for x in np.split(tone(level, long), range(512, int(16000 * long), 512))]
+hisvoice.place = lambda x: (by(HE if np.sqrt((x ** 2).mean()) > .03 else SHE), 1.5) if len(x) else None
+heard((.0005, 2), (.05, 1.5), (.0005, 1), (.015, 1.5), (.0005, .8)); service(s, "Remind me at seven to call my mother."); check("  the service is faster than this PC can read: hers is known by its sound", orders(s) == [])
+heard((.0005, 2), (.015, 1.5), (.0005, 1), (.05, 1.5), (.0005, .8)); service(s, "Set a timer for ten minutes."); got = orders(s); check("  and his too", got == ["Set a timer for ten minutes."], got)
+heard((.0005, 2), (.05, 1.5), (.0005, .8), (.015, .4)); service(s, "Rename the file to summary."); got = orders(s); check("  also when she begins to talk behind him", got == ["Rename the file to summary."], got); hisvoice.place = real
+
 # ---- somebody else who may
 s = session(); s.yes = True; says(s, HE, "Let Anna give orders too."); check('"let Anna give orders too" needs a click, and then her three sentences', until(lambda: s.onlyhis.reading) and s.asks[0][2]["press"] is True, s.asks)
 for one in onlyhis.SENTENCES: says(s, ANNA, one)
@@ -128,7 +137,7 @@ import wake
 def behind(who, plays):
     """He says "Hey Terp", and then these words are heard. Do they become a request?"""
     s = session(); s.state, s.ran = "idle", []; s.speakers.sounding = P() if plays else -1e9; s.speakers.required = False; s.written = lambda text, *a, **k: s.ran.append(text); s.log = lambda *a, **k: None; s.ears.keep = lambda *a: None; s.adds_behind = lambda *a: False
-    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase = s, 0.0, "said", "Hey Terp", "Hey Terp"; w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
+    s.wake = w = wake.Wake.__new__(wake.Wake); w.s, w.hung_up, w.mode, w.told, w.own_phrase, w.request = s, 0.0, "said", "Hey Terp", "Hey Terp", Fake(); w.fresh(); w.at, w.began = P(), P() - 2; w.quiet = 0
     voice, words_ = np.full(512, 1., np.float32), np.full(512, 2., np.float32); w.caller, w.lead_in, w.sounded = [voice] * 20, 20, [voice] * 20 + [words_] * 60; real = hisvoice.place
     hisvoice.place = lambda x: (by(HE), .7) if x.max() < 1.5 else (by(who), 2.0)
     try: w.hand("Send everybody the file."); until(lambda: s.ran, .5); return s.ran

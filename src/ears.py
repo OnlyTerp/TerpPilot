@@ -679,10 +679,13 @@ class Ears:
                 else:
                     closer = max(0, closer - 2)
                 if closer > 8:                  # somebody much closer talks now, longer than a cough: that one counts, not what was going on behind
-                    phrase = phrase[max(0, first - 5):]
+                    front, phrase = phrase[:max(0, first - 5)], phrase[max(0, first - 5):]
                     if first_read:              # these words waited for a soft ending. They were his, and are not lost over it
                         self.level = usual(levels)
-                        tell(self.heard, first_read, began, at - len(phrase) * FRAME / RATE)
+                        until = at - len(phrase) * FRAME / RATE
+                        if self.whose and front:
+                            tell(self.whose.heard, front, first_read, began, until, self.level)
+                        tell(self.heard, first_read, began, until)
                     loud, text, began, top, levels, closer = closer, "", at - (len(phrase) - 4) * FRAME / RATE, 0.0, [], 0
                     burst, near_at, beside, first_read = 0, -99, 0.0, ""
                     self.spoke = loud
@@ -775,7 +778,10 @@ class Ears:
                     if first_read:                          # it was read before his voice became soft, and now with what came after that
                         alone = words_in(np.concatenate(phrase[split:]), self.names) if anew > 1 and self.whole else ""
                         if alone and (not text or turns.apart(text, alone)):       # a stop, a no or a yes stays one, and nothing that was heard is lost: these are two phrases, as they would be without the wait
-                            tell(self.heard, first_read, began, at - (len(phrase) - split) * FRAME / RATE)
+                            until = at - (len(phrase) - split) * FRAME / RATE
+                            if self.whose:
+                                tell(self.whose.heard, phrase[:split], first_read, began, until, usual(levels) if levels else top)
+                            tell(self.heard, first_read, began, until)
                             phrase, text, began = phrase[split:], alone, at - (len(phrase) - split) * FRAME / RATE
                             first_read, burst, near_at, closer = "", 0, -99, 0         # these were counted from the beginning, and that is gone now
                         text = text or first_read
