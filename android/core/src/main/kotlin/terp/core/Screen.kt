@@ -121,6 +121,8 @@ interface Screen {
     fun type(text: String)
     /** Moves what can be scrolled. [row]: the list to move, or whatever is biggest. */
     fun scroll(way: Way, row: Row? = null)
+    /** Dismisses a card (such as an app in Recents) by swiping it away. */
+    fun dismiss(row: Row) { throw Trouble(Line(Line.Key.COULD_NOT_DO)) }
     fun key(key: PhoneKey)
     /** A finger on a place, for what no control stands for. */
     fun tap(x: Int, y: Int, long: Boolean = false)

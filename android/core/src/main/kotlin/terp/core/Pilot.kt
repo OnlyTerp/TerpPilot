@@ -969,6 +969,7 @@ class Pilot(
                             "set" -> screen.set(target!!, step.need("value", empty = true), step.bool("add"))
                             "type" -> screen.type(step.need("text"))
                             "scroll" -> screen.scroll(Way.of(step.need("way"))!!, target)
+                            "dismiss" -> screen.dismiss(target!!)
                             "key" -> screen.key(PhoneKey.of(step.need("keys"))!!)
                             "point" -> screen.tap(spot!!.first, spot.second, step.string("how") == "hold")
                             "swipe" -> {
@@ -1468,7 +1469,10 @@ class Pilot(
                 if ("how" in raw && need("how") !in travelModes) invalid()
             }
             "dial" -> need("number")
-            "settings" -> need("page", true)
+            "settings" -> {
+                need("page", true)
+                if ("app" in raw) need("app")
+            }
             "private" -> if (!bool("list")) need("name") else if (bool("off")) invalid()
             "remember", "forget" -> need("note")
             "routine" -> {
@@ -1498,7 +1502,7 @@ class Pilot(
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()
             }
-            "click", "hold", "mark", "undo" -> Unit
+            "click", "hold", "mark", "dismiss", "undo" -> Unit
             else -> invalid()
         }
         Unit
@@ -1585,7 +1589,7 @@ class Pilot(
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
         val presses = setOf("click", "hold")
         val gestures = setOf("point", "swipe")
-        val byNumber = presses + setOf("set", "mark")
+        val byNumber = presses + setOf("set", "mark", "dismiss")
         val actions = byNumber + gestures + setOf("scroll", "type", "key")
         /** Where another time on the page can mean another table or another train. */
         val priced = setOf(Asked.Deed.BOOK, Asked.Deed.BUY, Asked.Deed.PAY)

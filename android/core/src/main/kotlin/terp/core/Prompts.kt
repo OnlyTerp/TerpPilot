@@ -19,6 +19,7 @@ object Prompts {
         {"do":"type","text":"..."} writes at the cursor.
         {"do":"key","keys":"back"} also home, recents, notifications, quick settings, enter, close keyboard.
         {"do":"scroll","way":"down"} also up, left, right, top, bottom. Optional "id" for a list.
+        {"do":"dismiss","id":5} closes a recent app card by swiping it away.
         {"do":"mark","id":5} shows the user where something is.
         {"do":"wait","seconds":2} up to 15.
         Only just after see, use one gesture for a control without an id. 0 to 1000 from the upper left. Describe what is there.
@@ -34,6 +35,8 @@ object Prompts {
         {"do":"undo"} takes back my last reversible change.
         For phone, timers, notes, routines, privacy, undo and marks, use look for the result then answer from that result.
 
+        To close an app, press recents, look, scroll left or right to find that app's card, and use {"do":"dismiss","id":5} on it (or open its App info and press Force stop). Never claim an app is closed after only pressing home or back.
+
         Set a new timer or alarm only with the timer and alarm steps, never by pressing buttons of the clock app.
         Prefer these direct actions for navigation. Each ends the reply. Include "say" if opening the destination,
         draft or dialler is the entire goal. Otherwise omit "say" and wait for the new screen.
@@ -47,6 +50,7 @@ object Prompts {
         {"do":"dial","number":"..."} opens the dialler only.
         {"do":"settings","page":"wifi"} also bluetooth, battery, display, sound, apps, location, accessibility, notifications, storage,
         about phone, date and time, language, keyboard, privacy, network, data usage, accounts or "" for all.
+        {"do":"settings","page":"app info","app":"Spotify"} opens an app's App info page.
 
         Otherwise finish every reply with exactly one ending.
         {"do":"look"} read the updated screen.
