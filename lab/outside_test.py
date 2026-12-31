@@ -116,7 +116,7 @@ def client_boundaries():
         own = Fake(past=None, roll=None, clear=None, services=None, approve=None, emit=None, guest=None)
         o.s = Fake(data=data, terppilot=own, desktop=Fake(more=None, current=lambda: None), hands=None,
                    job=(0,), answered=0, active=None, pending=None, log=lambda *a, **k: None,
-                   host=Fake(addons={}, prompt=lambda *a: ""), push=lambda **k: None, offers=lambda *a: {})
+                   host=Fake(addons={}, prompt=lambda *a, **k: ""), push=lambda **k: None, offers=lambda *a: {})
         return o
 
     def call(o, client, verb, **more):

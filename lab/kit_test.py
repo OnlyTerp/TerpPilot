@@ -306,7 +306,7 @@ def told():
     brain.make = lambda role, system: seen.append(system) or Fake(warm=lambda text: Fake(ask=lambda text: dict(text='{"do":"coin2"}'), kill=lambda: None))
     try: x = extras.load(kit.practice.Host(), "coin2", ()); return kit.score(x, kit.taken()[1], [dict(say="flip a coin", do="coin2")], 1), seen[0]
     finally: brain.make = make
-r, w = told(); check("it is scored with all that the planner is told in the program", r[1] and all("- " + line in w for need, line in host.FITS if need in host.ADDONS) and "coin2" in w, (r, w[-600:]))
+r, w = told(); check("it is scored with all that the planner is told in the program", r[1] and all("- " + line in w for need, line in host.FITS if need in host.ADDONS and need not in host.IN_SHORT) and "coin2" in w, (r, w[-600:]))
 
 # the score: a planner that writes as real ones do, the short form and the slips with it
 import brain
