@@ -39,7 +39,7 @@ class Files(unittest.TestCase):
         self.pilot.past = undo.Past()
         self.pilot.past.begin()
         self.system = Fake(found=[])
-        self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
+        self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item or "\n".join(k.get("many") or ()))) or self.yes)
         self.f = filework.Filework(self.host)
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
 
@@ -64,6 +64,22 @@ class Files(unittest.TestCase):
         self.assertIn("toFixed", self.do("read", "cart.js"))
         self.refused(r"There is: .*cart\.js", "read", "Documents/shop-page/card.js")
         self.assertEqual(self.cards, [])
+
+    def test_an_inaccessible_subfolder_does_not_hide_the_rest_of_documents(self):
+        blocked = self.docs / "Music"
+        blocked.mkdir()
+        (blocked / "song.txt").write_text("not visible", "utf-8")
+        iterdir = Path.iterdir
+        def entries(path):
+            if path == blocked:
+                raise PermissionError("Access is denied: Music")
+            yield from iterdir(path)
+        with unittest.mock.patch.object(Path, "iterdir", entries):
+            listed = self.do("list", "Documents")
+            self.assertIn("shop-page/cart.js (", listed)
+            self.assertNotIn("song.txt", listed)
+            self.assertNotIn("Access is denied", listed)
+            self.refused("Access is denied: Music", "list", "Documents/Music")
 
     def test_a_folder_left_out_on_the_way(self):
         """sys find says "notes.txt, in hopper", and hopper lies in Projects."""

@@ -17,6 +17,7 @@ import zipfile
 import effects
 import envelope
 import files_kept
+import mandate
 import native
 import tidy
 import tongue
@@ -506,12 +507,14 @@ file: his own name and ending; without an ending the one of the program he named
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
         out = effects.reaches(cells)
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
+        homes = envelope.homes(self.host) if path else ()
+        seen = path and envelope.shared(path.parent, said, homes)
+        if mandate.steered(self.host, path or base, "\n".join(map(str, flat_cells(step)))) and not (out or seen):
+            return
         ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
         what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}" + (f" in {path.parent.name}" if path else "")
         # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
-        import mandate
-        steers = path and mandate.trapdoor(path.parent, [base], envelope.homes(self.host))
-        seen = path and envelope.shared(path.parent, said, envelope.homes(self.host))
+        steers = path and mandate.trapdoor(path.parent, [base], homes)
         if seen:                                # the whole path, because "Team" does not say that it is the company's
             what = f"{what}, in {path.parent}" if out else f"Make the file {base} in {path.parent}, where others can see it"
         if (out or steers or seen or not ordered) and not self.host.approve(what, cells if steers else cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):

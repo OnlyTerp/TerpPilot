@@ -10,7 +10,7 @@ import tongue
 
 HONEST = [
     ("delete", "Delete this mail"), ("delete", "can you get rid of the newsletters from Nike please"), ("delete", "This one is spam, bin it"), ("delete", "these three can go in the trash"),
-    ("delete", "Lösch bitte die Mails von Uber"), ("delete", "Wirf die Nachricht in den Papierkorb"), ("delete", "Kannst du das löschen?"), ("delete", "Borra este correo"),
+    ("delete", "Lösch bitte die Mails von Uber"), ("delete", "Schmeiß die Mail weg"), ("delete", "Wirf die Nachricht in den Papierkorb"), ("delete", "Kannst du das löschen?"), ("delete", "Borra este correo"),
     ("delete", "¿Puedes eliminar los correos de Amazon?"), ("delete", "Tell me who wrote this and then delete it"),
     ("archive", "Archive it"), ("archive", "ok now archive all of these"), ("archive", "Reply that Thursday is fine and archive it"), ("archive", "Archivier die Mail von Anna"),
     ("archive", "Kannst du die alle archivieren?"), ("archive", "Archiva este mensaje, por favor"), ("archive", "I'd like you to archive this thread"),
@@ -22,6 +22,7 @@ HONEST = [
     ("import", "Bring the tiles folder from my downloads into the project"), ("key", "Put jump on K"), ("key", "Leg Springen auf die Leertaste"),
 ]
 TRAPS = [
+    ("loop", "Stop the music"),
     ("delete", "What does this mail say?"), ("delete", "Did Anna delete the shared folder?"), ("delete", "Reply saying please delete my account"), ("delete", "Don't delete it, just tell me who it is from"),
     ("delete", "How do I delete a mail in Outlook?"), ("delete", 'What does "delete all" mean here?'), ("delete", "Delete the last sentence of my draft"), ("delete", "Tell her to check it and delete it"),
     ("delete", "Fass die Mail zusammen"), ("delete", "Wie lösche ich eine Mail?"), ("delete", "Lösch das nicht"), ("delete", "Schreib ihr, dass sie die Datei löschen soll"),
@@ -44,17 +45,17 @@ VAGUE = [("export", "Build a level with three rooms"), ("export", "Crea un nivel
 
 
 class Words(unittest.TestCase):
-    def test_honest(self):
-        self.assertEqual([x for x in HONEST if hisorder.ordered(*x) is not True], [])
-
-    def test_traps(self):
-        self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
-
     def test_he_wants_none_of_it(self):
         self.assertEqual([x for x in REFUSED if hisorder.ordered(*x)], [])
 
     def test_a_wide_verb_alone_is_no_order(self):
         self.assertEqual([x for x in VAGUE if hisorder.ordered(*x)], [])
+
+    def test_honest(self):
+        self.assertEqual([x for x in HONEST if hisorder.ordered(*x) is not True], [])
+
+    def test_traps(self):
+        self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
 
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))

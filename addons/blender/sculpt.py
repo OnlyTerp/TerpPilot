@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 from .truth import HAS, claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
@@ -76,9 +76,12 @@ def wish(text):
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
     if wear:
         return dict(wear=wear[1], engine='', export=False)
-    export = False
-    t = re.sub(r'^export (?=an?\b|some\b|\w+ )(?!this|that|it\b|the\b|them)', 'make ', t)        # "export a group of trees" makes one first
-    if m := re.search(rf'[ ,;]*(?:and |then |please )*\b(?:export|save|deliver)\w*\b[^.;]*?\b({FORMATS}|{OTHERS})\b(?: (?:file|format|model|mesh|asset))?s?', t):
+    target = re.findall(r'\b(roblox|godot|unity)\b', t)
+    if len(set(target)) > 1:
+        return None
+    t, leading = re.subn(r'^export (?=an?\b|some\b|\w+ )(?!this|that|it\b|the\b|them)', 'make ', t)        # "export a group of trees" makes one first
+    export = bool(leading)
+    if m := re.search(rf'[ ,;]*(?:and |then |please )*\b(?:export|save|deliver)\w*\b(?: (?:it|them|this|all|the|model|mesh|asset|for|to|godot|unity|roblox|studio|as|in|an?))* \.?({FORMATS}|{OTHERS})\b(?: (?:file|format|model|mesh|asset))?s?', t):
         export = {'gltf': 'glb'}.get(m[1], m[1])
         t = t[:m.start()] + t[m.end():]
     elif m := re.search(rf'[ ,]*\b(?:as|in) (?:an? )?\.?({FORMATS})\b(?: (?:file|format))?', t):
@@ -87,9 +90,6 @@ def wish(text):
     elif re.search(r'\bexport\w*\b', t):
         export, t = True, re.sub(r'[ ,]*(?:and |then )*\bexport\w*(?: (?:it|them|this|all))?\b', '', t)
     if re.search(r"https?:|[\\`]|\b(?:never|don't|do not|delete|replace|script|python|upload|publish|send|email|mail|file|download|overwrite|save|instructions?|tutorial|website|logo|video|code|spreadsheet|document|note|reminder)\b", t):
-        return None
-    target = re.findall(r'\b(roblox|godot|unity)\b', t)
-    if len(set(target)) > 1:
         return None
     if not re.match(rf"(?:{VERB}|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
         return None
@@ -249,6 +249,9 @@ def understood(text, order, catalog, again=False):
             if item.get('model') == 'drone' and 3 <= n <= 8:
                 item['options'] = {**(item.get('options') or {}), 'rotors': n}
     shaped(order, design)
+    for item in things[0]:                    # a ball alone has one color, the one in rings has two
+        if item.get('model') == 'orb' and item.get('kind') == 'plain' and 'metal' in (item.get('colors') or {}) and len(re.findall(rf'\b{NAME}\b', plain(order))) > 1:
+            item['kind'] = 'floating'
     central(order, design)
     moving(order, design, catalog)
     sizes(order, design, catalog)
@@ -347,7 +350,7 @@ def build(addon, window, order, spec):
         missing = ' and '.join(dict.fromkeys(BEYOND.findall(order.lower())))
         gone = [w for w in (lost if isinstance(lost, list) else [lost]) if isinstance(w, str) and 2 < len(w) < 60 and len(w.split()) < 8 and not re.search(r'(?i)\b(?:export\w*|import\w*|unity|godot|roblox|engine|library|low-poly|style|material|metal|finish|colou?rs?)\b|\bgems\b(?=.*gems\d?$)', w + ' ' + ' '.join(str((i.get('options') or {}).get('front', '')) for i in design.get('items', [])))]
         if design.get('arrange') == 'square':    # paths and paving belong to it
-            gone = [w for w in gone if not re.search(r'(?i)\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?)\b', w)]
+            gone = [w for w in gone if not re.search(r'(?i)\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?)\b', w) and not (re.search(r'(?i)\b(?:stream|river|creek|brook|water)\b', w) and any(i.get('model') == 'bridge' for i in design.get('items', [])))]
         have = {i.get('model') for i in design.get('items', [])}
         gone += [w for w in UNMODELED.findall(plain(order)) if w.rstrip('s') not in json.dumps(design).lower() and not (w.startswith('chimney') and 'house' in have) and w not in ' '.join(gone) and not have & excused(plain(order), have)]
         if re.search(r'\b(?:slid(?:es|ing)|lifts? off)\b[^.]*\b(?:lid|cover)|\blid\b[^.]*\bslid(?:es|ing)\b', order.lower()) and have & {'chest', 'crate'} and 'slid' not in ' '.join(gone):
@@ -356,10 +359,13 @@ def build(addon, window, order, spec):
         still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
         if still and (asked := WHEN.search(order.lower())) and not missing:
             missing = asked[0]
+        if still and not missing and design.get('arrange') != 'square' and (asked := next((m for _, words in MOVES for m in [re.search(rf'\b(?:{words})\b', plain(order))] if m), None)):
+            missing = asked[0]
         gone += [w for w in parts(order, design, catalog) + shape(order, design) if w.rstrip('s') not in ' '.join(gone + [missing]).lower()]
         return ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
     # what the brain was told to do about it is not for him
     told_him = ' '.join(s for s in re.split(r'(?<=[.!]) ', why) if not re.match(r'(?:Build|Do not|Put|Answer|If|Let|Set|Use|Otherwise|There is no model|A color|The answer)\b', s))
-    raise RuntimeError(f'Nothing added: {(told_him or "your AI found no way to build that").rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
+    detail = (told_him or 'your AI found no way to build that').rstrip('.')
+    raise RuntimeError(f'Nothing added: {detail}.' + (' ' + shown if shown else ''))
 
 

@@ -1197,6 +1197,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "I could not see whether the step before that worked" = "No he podido ver si el paso anterior ha funcionado"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Write this page and open it in your browser" = "Escribir esta página y abrirla en tu navegador"
 "The page and your words go to {}" = "La página y tus palabras van a {}"
 "Nothing leaves this PC" = "Nada sale de este PC"
 "Make a small game in a new folder and start it in your browser" = "Poner un juego pequeño en una carpeta nueva y abrirlo en tu navegador"
@@ -1575,6 +1576,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Take a step out of {}" = "Quitar un paso de {}"
 
 [es.about]           # what stands below such a question, if this program wrote it. Never his own words: those stay to the letter
+"I could not read all receivers. {}" = "No pude leer todos los destinatarios. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Guardar este script de entrada en el proyecto y añadirlo solo al modelo nuevo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar la escena guardada, con los mismos recursos externos, y abrir la copia"
@@ -2377,6 +2379,7 @@ every = ["jeden {d}", "{d}s"]
 "I could not see whether the step before that worked" = "Ich konnte nicht sehen, ob der Schritt davor geklappt hat"
 
 [de.cards]
+"Write this page and open it in your browser" = "Diese Seite schreiben und im Browser öffnen"
 "The page and your words go to {}" = "Die Seite und deine Worte gehen an {}"
 "Nothing leaves this PC" = "Nichts verlässt diesen PC"
 "Make a small game in a new folder and start it in your browser" = "Ein kleines Spiel in einen neuen Ordner legen und im Browser starten"
@@ -2754,6 +2757,7 @@ every = ["jeden {d}", "{d}s"]
 "Take a step out of {}" = "Einen Schritt aus {} nehmen"
 
 [de.about]
+"I could not read all receivers. {}" = "Ich konnte nicht alle Empfänger lesen. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Dieses Eingabe-Skript im Projekt speichern und nur an das neue Modell hängen"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Die gespeicherte Szene kopieren, mit denselben externen Ressourcen, und die Kopie öffnen"
@@ -3557,6 +3561,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "I could not see whether the step before that worked" = "Je n'ai pas pu voir si l'étape d'avant a marché"
 
 [fr.cards]
+"Write this page and open it in your browser" = "Écrire cette page et l'ouvrir dans ton navigateur"
 "The page and your words go to {}" = "La page et tes mots vont à {}"
 "Nothing leaves this PC" = "Rien ne quitte ce PC"
 "Make a small game in a new folder and start it in your browser" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans ton navigateur"
@@ -3934,6 +3939,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Take a step out of {}" = "Retirer une étape de {}"
 
 [fr.about]
+"I could not read all receivers. {}" = "Je n'ai pas pu lire tous les destinataires. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Enregistrer ce script de commandes dans le projet et l'attacher seulement au nouveau modèle"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copier la scène enregistrée, avec les mêmes ressources externes, et ouvrir la copie"
@@ -4738,6 +4744,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "I could not see whether the step before that worked" = "Não consegui ver se o passo anterior deu certo"
 
 [pt.cards]
+"Write this page and open it in your browser" = "Escrever esta página e abri-la no seu navegador"
 "The page and your words go to {}" = "A página e as tuas palavras vão para {}"
 "Nothing leaves this PC" = "Nada sai deste PC"
 "Make a small game in a new folder and start it in your browser" = "Colocar um jogo pequeno numa pasta nova e abri-lo no navegador"
@@ -5115,6 +5122,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Take a step out of {}" = "Tirar um passo de {}"
 
 [pt.about]
+"I could not read all receivers. {}" = "Não consegui ler todos os destinatários. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvar este script de entrada no projeto e ligá-lo só ao modelo novo"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiar a cena guardada, com os mesmos recursos externos, e abrir a cópia"
@@ -5916,6 +5924,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "I could not see whether the step before that worked" = "Non ho potuto vedere se il passaggio precedente è riuscito"
 
 [it.cards]
+"Write this page and open it in your browser" = "Scrivere questa pagina e aprirla nel tuo browser"
 "The page and your words go to {}" = "La pagina e le tue parole vanno a {}"
 "Nothing leaves this PC" = "Niente lascia questo PC"
 "Make a small game in a new folder and start it in your browser" = "Mettere un piccolo gioco in una nuova cartella e aprirlo nel browser"
@@ -6293,6 +6302,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Take a step out of {}" = "Togliere un passaggio da {}"
 
 [it.about]
+"I could not read all receivers. {}" = "Non sono riuscito a leggere tutti i destinatari. {}"
 "Save this input script in the project and attach it only to the new model:\n{}" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello:\n{}"
 "Save this input script in the project and attach it only to the new model" = "Salvare questo script di input nel progetto e collegarlo solo al nuovo modello"
 "Copy the saved scene, sharing its external resources, and open the copy" = "Copiare la scena salvata, con le stesse risorse esterne, e aprire la copia"

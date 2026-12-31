@@ -1,4 +1,5 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import importlib.util
 import json
 import os
 import sys
@@ -16,6 +17,70 @@ other = SimpleNamespace(app="notepad.exe", at=dict(pid=30, window_id=82))
 seen = []
 
 
+def file_changes():
+    """Blender loads a startup file before the first timer tick. File loads drop nonpersistent timers."""
+    timers = {}
+
+    def schedule(job, persistent=False):
+        assert job not in timers, "a second helper for the same mailbox"
+        timers[job] = persistent
+
+    hooks = SimpleNamespace(persistent=lambda fn: fn, load_pre=[], load_post=[], undo_pre=[], redo_pre=[], depsgraph_update_post=[])
+    app = SimpleNamespace(handlers=hooks, timers=SimpleNamespace(register=schedule, unregister=timers.pop, is_registered=timers.__contains__))
+    operators = set()
+    bpy = SimpleNamespace(app=app, context=SimpleNamespace(preferences=SimpleNamespace(addons={})), types=SimpleNamespace(Operator=object),
+                          utils=SimpleNamespace(register_class=operators.add, unregister_class=operators.remove))
+    path = Path(__file__).resolve().parents[2] / "kit" / "blender_pilot.py"
+    spec = importlib.util.spec_from_file_location("helper", path, submodule_search_locations=[])
+    bridge = importlib.util.module_from_spec(spec)
+    bridge.blender_props = None
+    modules = {"bpy": bpy, "bpy.app.handlers": hooks, "bmesh": SimpleNamespace(), "bpy_extras": SimpleNamespace(view3d_utils=None),
+               "mathutils": SimpleNamespace(Euler=None, Matrix=None, Vector=None), "numpy": SimpleNamespace(), "helper": bridge}
+
+    def load_file():
+        for fn in hooks.load_pre:
+            fn(None)
+        for fn, keep in list(timers.items()):
+            if not keep:
+                del timers[fn]
+        for fn in hooks.load_post:
+            fn(None)
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp), patch.dict(sys.modules, modules):
+        spec.loader.exec_module(bridge)
+        bridge.register()
+        load_file()
+        for job in list(timers):
+            if job() is None:
+                del timers[job]
+        marker = bridge.slot / "version"
+        assert marker.is_file(), "opening a .blend at startup lost the helper's ready signal"
+        assert list(timers) == [bridge.tick]
+        for reset in (False, True):
+            bridge.group["mark"] = "old"
+            pending = bridge.slot / "request"
+            pending.write_bytes(b"old scene")
+            if reset:
+                timers.clear()
+            load_file()
+            assert not pending.exists() and not bridge.group
+            assert list(timers) == [bridge.tick], "new or reverted file lost the mailbox"
+        for hooks_before in (hooks.undo_pre, hooks.redo_pre):
+            bridge.group["mark"] = "old"
+            for fn in hooks_before:
+                fn(None)
+            assert not bridge.group and list(timers) == [bridge.tick]
+        for _ in range(2):
+            bridge.unregister()
+            load_file()
+            assert not marker.exists() and not timers and not operators
+            bridge.register()
+        bridge.unregister()
+
+
+file_changes()
+
+
 def exchange(at, command):
     assert at == window.at
     seen.append(command)
@@ -30,6 +95,34 @@ with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA
         assert e.untouched, e
     else:
         raise AssertionError("it has no helper to do that with")
+
+
+def after_typing():
+    """The desktop remembers Blender even while the bar still owns the keyboard."""
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+        slot = Path(tmp) / "TerpPilot" / "Blender" / str(window.at["pid"])
+        slot.mkdir(parents=True)
+        pending = slot / "request"
+        desktop = SimpleNamespace(front=window.at["window_id"], actual=None)
+        desktop.look = lambda: desktop.actual
+        sent = []
+
+        def respond(seconds):
+            if pending.exists():
+                request = json.loads(pending.read_text("utf-8"))
+                pending.unlink()
+                sent.append((desktop.actual, request["command"]))
+                (slot / (request["id"] + ".reply")).write_text('{"say":"done"}', "utf-8")
+            desktop.actual = desktop.front
+            return False
+
+        command = dict(action="add", shape="cone")
+        with patch.object(host, "desktop", desktop, create=True), patch.object(addon.real.halt, "wait", respond):
+            addon.real.exchange(window.at, command)
+        assert sent == [(window.at["window_id"], command)], "sent the edit while the bar still had focus"
+
+
+after_typing()
 addon.real.exchange = exchange
 
 
@@ -235,7 +328,8 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
+CATALOG = dict(bridge=dict(kinds=dict(stone=[2, 4, 1.4]), colors=["stone"], options=[], opens=False, held=False),
+               statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
                axe=dict(kinds=dict(single=[.42, .08, .95], double=[.62, .08, 1.05]), colors=["blade", "handle"], options=["jewel"], opens=False, held=True),
                drone=dict(kinds=dict(quad=[.7, .7, .22]), colors=["body"], options=["rotors"], opens=False, held=False),
                tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
@@ -255,7 +349,7 @@ for phrase in ("a low-poly tree set for my game", "a treasure chest that opens",
 for phrase in ("I need to rename the tree", "I want the sword red", "build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
-for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you maybe build a rusty submarine", "Okay well uhm please create a little garden gnome with a red hat", "I was wondering if you could sculpt an old typewriter", "Make three broken umbrellas"):
+for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you maybe build a rusty submarine", "Okay well uhm please create a little garden gnome with a red hat", "I was wondering if you could sculpt an old typewriter", "Make three broken umbrellas", "Could you craft a chest with a hinged lid and carved panels, and export it for Godot?", "I want a curved scimitar in pale gold, which rotates like a pendulum, for Roblox", "My Godot dungeon needs a stone chest with a gem on the front, then export it as OBJ"):
     assert addon.quick(phrase, window), phrase
 for phrase in ("Make a new material", "Create a camera", "Build a render preview", "Make a backup copy", "Make a bit more room", "Create a bevel on this edge", "Design a new texture", "Make a little bigger circle", "I need a break", "I want a coffee"):
     assert not addon.quick(phrase, window), phrase
@@ -311,6 +405,15 @@ said, design = wish("Blender, build a treasure chest that opens 110 degrees for 
 assert said == "Added 1 object. The picture is Preview-1.png in TerpPilot Exports." and not host.asked and pictures == [None]
 assert design["items"] == [dict(model="chest", action=["open"], degrees=110)] and seen[-1] == dict(action="install", ticket="scene", export="glb")
 assert addon.way_back(dict(do="blender")) == dict(do="blender", mark="one")
+for request, target, fmt in (("Build a chest and export it for Unity as an FBX", "unity", "fbx"),
+                             ("Please export a group of four oak trees for Godot", "godot", True),
+                             ("Make a chest and export it for Roblox Studio as a .glb", "roblox", "glb"),
+                             ("Make a chest for Roblox", "roblox", False)):
+    wish(request, one(model="tree", kind="oak", count=4) if "oak" in request else one(model="chest"))
+    assert next(cmd["engine"] for cmd in reversed(seen) if cmd["action"] == "draft") == target
+    assert seen[-1]["export"] == fmt
+for request in ("Make a chest and export to Unity as FBX for Godot", "Make a chest and export then upload a GLB"):
+    assert not addon.quick(request, window), request
 
 # A color belongs to the part he named, the other part keeps its own
 grove = "Please create a grove of five oak trees in Unity, wide canopies, bark in deep brown, each roughly five meters tall"
@@ -439,6 +542,12 @@ state["made"] = []
 well = dict(items=[dict(model="well")], new=[dict(name="bucket", parts=["box 804020 0 0 0 1 .6 .5"])])
 said, design = wish("A small wooden well with a rope and bucket for Godot", well)
 assert "new" not in design and not host.asked, "the well has a bucket already"
+said, design = wish("An ornate treasure chest with a domed lid that rises when triggered", one(model="chest"))
+assert design["items"][0]["action"] == ["open"]
+said, _ = wish("A treasure chest that hops and tumbles", one(model="chest"))
+assert "I left out" in said or "spin" in str(seen), said
+said, _ = wish("A village square with a stone bridge over a stream", dict(items=[dict(model="bridge")], arrange="square", missing=["a stream under the bridge"]))
+assert "stream" not in said, said
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
@@ -486,7 +595,7 @@ assert "see pictures" in said and "install" not in [c["action"] for c in seen]
 # Every other end is a plain sentence
 state["problems"] = ["too heavy"] * 3
 said, _ = wish("Build an oak tree", *[one(model="tree")] * 3)
-assert said == "Nothing added: too heavy. There is no picture, because it could not be built."
+assert said == "Nothing added: too heavy."
 said, _ = wish("Build an oak tree and save it as STL")
 assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
 said, _ = wish("Build a robot for Godot", "run python", "no", "never")

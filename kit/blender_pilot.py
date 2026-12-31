@@ -691,6 +691,7 @@ def animate(spec, group, tall, unit):
     for obj, _ in group:
         if obj.animation_data and obj.animation_data.action:
             obj.animation_data.action.name = ' and '.join(spec['action']).title()
+            obj['terppilot_loop'] = all(a in ('spin', 'hover', 'sway') or a == 'swing' and not held for a in spec['action'])
 
 
 def assemble(ctx, design, source=None, close=None, made=None, inks=None):
@@ -742,6 +743,8 @@ def assemble(ctx, design, source=None, close=None, made=None, inks=None):
                 group.append((root, motion))
             else:
                 group.append((add(f'{root.name} {piece.name}'[:60], mesh, (pivot - base) / unit, root), motion))
+        if lift and 'host' not in spec:
+            root['terppilot_lift'] = lift
         if 'host' in spec:                    # what stands on something moves with it
             carrier = roots[spec['host']]
             ctx.view_layer.update()
@@ -862,13 +865,15 @@ def audit(ctx, objects, engine):
         count = triangles(mesh)
         total += count
         require(count <= LIMITS[engine], f'{obj.name} has {count:,} triangles, over the {LIMITS[engine]:,} for one mesh.')
+        if engine == 'roblox':
+            require(len(mesh.materials) <= 1, f'{obj.name} needs one material at most for Roblox; combine its colors on one sheet.')
         if obj.data.name not in seen:
             seen.add(obj.data.name)
             try:
                 check_mesh(mesh)
             except ValueError as exc:
                 raise ValueError(f'{obj.name}: {exc}') from exc
-    require(total <= SCENE, f'{total:,} triangles, over the {SCENE:,} for one scene. Use fewer things.')
+    require(total <= SCENE, f'{total:,} triangles, over the {SCENE:,} for one scene; use fewer things.')
     points = corners(objects, graph)
     low, high = measured(objects, graph)
     dimensions = (high - low) * ctx.scene.unit_settings.scale_length
@@ -1040,31 +1045,101 @@ def textures(meshes):
 
 
 def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color='', hinge=None):
+    """Game props use a ground pivot without moving the source or changing a hinge."""
+    if not engine or not all(o.get('terppilot_set') for o in objects):
+        return checked_export(ctx, objects, engine, fmt, publish, out, subfolder=subfolder, color=color, hinge=hinge)
+    from .blender_models import STUD
+    unit = ctx.scene.unit_settings.scale_length
+    with studio(ctx) as stage:
+        stage.unit_settings.scale_length = 1
+        stage.render.fps, stage.render.fps_base = 24, 1
+        copies, motions = {}, {}
+        for i, obj in enumerate(objects, 1):
+            part = copies[obj] = obj.copy()
+            stage.collection.objects.link(part)
+            name = re.sub(r'\.\d{3,}', '', obj.name)
+            name = re.sub(r'[^\w]+', '_', name).strip('_')[:40] or 'Part'
+            part.name = f'{name}_{i}' + ('-col' if engine == 'godot' and obj.type == 'MESH' else '')
+            part.select_set(True)
+            if part.animation_data and (action := part.animation_data.action):
+                clip = re.sub(r'\.\d+$', '', action.name)
+                if engine == 'godot' and part.get('terppilot_loop'):
+                    clip += '-loop'
+                motions[part] = clip
+        for original, part in copies.items():
+            require(not original.parent or original.parent in copies, 'The asset has a parent outside the selection.')
+            part.parent = copies.get(original.parent)
+        stage.frame_set(1)
+        pieces = list(copies.values())
+        ctx.view_layer.objects.active = pieces[0]
+        low, high = measured(pieces, ctx.evaluated_depsgraph_get())
+        foot = (low + high) / 2
+        foot.z = low.z - min(o.get('terppilot_lift', 0) for o in pieces if not o.parent) / unit
+        # Blender -Y becomes model front +Z in Godot and Unity; Studio faces -Z.
+        frame = bpy.data.objects.new('AssetFrame', None)
+        stage.collection.objects.link(frame)
+        frame.select_set(True)
+        frame.matrix_world = (Matrix.Rotation(math.pi if engine == 'roblox' else 0, 4, 'Z')
+                              @ Matrix.Scale(unit / STUD if engine == 'roblox' else unit, 4) @ Matrix.Translation(-foot))
+        for part in pieces:
+            if not part.parent:
+                part.parent = frame
+        clips = list(dict.fromkeys(motions.values()))
+        clip = ' And '.join(clips)
+        asset = title(objects)
+        stage.name = clip if fmt == 'fbx' and clip else asset + 'Asset'
+        if motions:
+            stage.frame_end = round(max(o.animation_data.action.frame_range[1] for o in motions))
+        if fmt == 'glb' and engine == 'godot' and len(clips) > 1:
+            # Keep one-shots independent of looping actions on other parts.
+            for part, name in motions.items():
+                data = part.animation_data
+                action, data.action = data.action, None
+                track = data.nla_tracks.new()
+                track.name = name
+                track.strips.new(name, 1, action)
+            clip = ''
+        stage.frame_set(1)
+        pieces.append(frame)
+        return checked_export(ctx, pieces, engine, fmt, publish, out, asset=asset, clip=clip)
+
+
+def checked_export(ctx, objects, engine, fmt, publish, out, *, subfolder='', color='', hinge=None, asset='', clip=''):
     """Writes the file, opens it again in an empty scene and compares. Only then it gets its name."""
     require(fmt in ('fbx', 'glb', 'obj'), 'Choose FBX, GLB or OBJ.')
     meshes = [obj for obj in objects if obj.type == 'MESH']
-    animated = fmt != 'obj' and any(o.animation_data and o.animation_data.action for o in objects)
+    animated = fmt != 'obj' and any(o.animation_data and (o.animation_data.action or o.animation_data.nla_tracks) for o in objects)
+    name = asset or title(objects)
     count, unit = sum(triangles(o.data) for o in meshes), ctx.scene.unit_settings.scale_length
     low, high = measured(meshes, ctx.evaluated_depsgraph_get())
     folder = exports() if publish else None
     with tempfile.TemporaryDirectory(dir=folder) as temp:
-        path = Path(temp) / f'{out.stem if out else title(objects)}.{fmt}'
+        path = Path(temp) / f'{out.stem if out else name}.{fmt}'
         images = textures(meshes)
-        if fmt == 'obj':                      # the colors lie beside it, an OBJ holds none
-            for i, img in enumerate(images):
-                img.filepath_raw, img.file_format = str(path.with_name(f'{path.stem}{i or ""}.png')), 'PNG'
-                img.save()
         if fmt == 'fbx':
             result = bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, object_types={'MESH', 'EMPTY'},
                                               bake_anim=animated, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
                                               use_mesh_modifiers=True, path_mode='COPY', embed_textures=True, apply_scale_options='FBX_SCALE_UNITS',
-                                              axis_up='Y', axis_forward='Z' if engine == 'roblox' else '-Z')
+                                              axis_up='Y', axis_forward='-Z', use_triangles=True)
         elif fmt == 'obj':
-            result = bpy.ops.wm.obj_export(filepath=str(path), export_selected_objects=True, apply_modifiers=True, path_mode='COPY',
-                                           export_triangulated_mesh=False, forward_axis='NEGATIVE_Z', up_axis='Y')
+            # The MTL must name the copies beside the OBJ, not the source images.
+            originals = [(img, img.filepath_raw, img.file_format) for img in images]
+            try:
+                for i, img in enumerate(images):
+                    img.filepath_raw, img.file_format = str(path.with_name(f'{path.stem}{i or ""}.png')), 'PNG'
+                    img.save(filepath=img.filepath_raw, save_copy=True)
+                result = bpy.ops.wm.obj_export(filepath=str(path), export_selected_objects=True, apply_modifiers=True, path_mode='STRIP',
+                                               export_triangulated_mesh=engine == 'roblox', forward_axis='NEGATIVE_Z', up_axis='Y')
+            finally:
+                for img, source, kind in originals:
+                    img.filepath_raw, img.file_format = source, kind
         else:
+            options = {}
+            if animated and asset:
+                options = dict(export_anim_slide_to_zero=True, export_animation_mode='ACTIVE_ACTIONS' if clip else 'NLA_TRACKS',
+                               export_nla_strips_merged_animation_name=clip)
             result = bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, use_active_scene=True,
-                                               export_apply=True, export_animations=animated, export_yup=True)
+                                               export_apply=True, export_animations=animated, export_yup=True, **options)
         require('FINISHED' in result, 'The game export did not finish.')
         with studio(ctx) as reopened:
             if fmt == 'fbx':
@@ -1078,10 +1153,11 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                     all(o.data.polygons for o in copies) and (all(o.data.uv_layers and o.data.materials for o in copies) or not all(o.data.uv_layers and o.data.materials for o in meshes)),
                     'The exported meshes or UVs did not reopen correctly.')
             require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
-            reopened.frame_set(hinge['start'] if hinge else 1)
+            # Generated glTF clips start at zero, not Blender's frame one.
+            reopened.frame_set(hinge['start'] if hinge else 0 if asset and fmt == 'glb' else 1)
             ctx.view_layer.update()
             a, b = measured(copies, ctx.evaluated_depsgraph_get())
-            require(max(abs(x - y) for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)) <= .01 * (high - low).length * unit + .002,
+            require(all(abs(x - y) <= .01 * y + .000001 for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)),
                     f'The exported {fmt.upper()} has another size: {tuple(round(v, 3) for v in b - a)} for {tuple(round(v, 3) for v in high - low)}.')
             if color:
                 copy, = copies
@@ -1099,7 +1175,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
             for part in Path(temp).iterdir():
                 shutil.copyfile(part, out if part == path else out.parent / part.name)
         if folder:
-            final = folder / f'{title(objects)}-{secrets.token_hex(3)}{"" if fmt == "obj" else "." + fmt}'
+            final = folder / f'{name}-{secrets.token_hex(3)}{"" if fmt == "obj" else "." + fmt}'
             if subfolder:
                 final = folder / subfolder / final.name
                 require(not os.path.lexists(final.parent), 'That folder already exists. Choose a new one.')
@@ -1117,7 +1193,9 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                 os.link(path, final)          # exclusive, never overwrite an existing file
             shown = final.relative_to(folder).as_posix()
             still = ' OBJ files carry no motion.' if fmt == 'obj' and any(o.animation_data for o in objects) else ''
-            return f'Saved and reopened {shown} in TerpPilot Exports.{still}'
+            units = ' Import in studs without merging meshes.' if asset and engine == 'roblox' else ''
+            collision = ' In Godot add collision to the OBJ, or export GLB for automatic collision.' if asset and engine == 'godot' and fmt == 'obj' else ''
+            return f'Saved and reopened {shown} in TerpPilot Exports.{still}{units}{collision}'
         return f'Test {fmt.upper()} reopened.'
 
 
@@ -1488,20 +1566,30 @@ def alone():
     (slot / 'version').write_text('0.5.2', encoding='ascii')
 
 
+@persistent
+def loaded(*args):
+    clear_file()
+    timers = bpy.app.timers
+    if not timers.is_registered(tick):
+        timers.register(tick, persistent=True)
+    # A startup .blend can load before the one-shot callback runs. Only
+    # after registration may we switch off a previous helper and signal ready.
+    if not timers.is_registered(alone) and not (slot / 'version').exists():
+        timers.register(alone, persistent=True)
+
+
 def register():
     global slot
     slot = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(os.getpid())
     slot.mkdir(parents=True, exist_ok=True)
     (slot / 'version').unlink(missing_ok=True)
-    clear_file()
     bpy.utils.register_class(VoiceEdit)
     bpy.app.handlers.depsgraph_update_post.append(changed)
     for hooks in (bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
         hooks.append(forget)
-    for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
-        hooks.append(clear_file)
-    bpy.app.timers.register(tick, persistent=True)
-    bpy.app.timers.register(alone)            # nothing can be switched off while this one is being switched on
+    bpy.app.handlers.load_pre.append(clear_file)
+    bpy.app.handlers.load_post.append(loaded)
+    loaded()
 
 
 def unregister():
@@ -1511,8 +1599,8 @@ def unregister():
             bpy.app.timers.unregister(job)
     for hooks in (bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
         hooks.remove(forget)
-    for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
-        hooks.remove(clear_file)
+    bpy.app.handlers.load_pre.remove(clear_file)
+    bpy.app.handlers.load_post.remove(loaded)
     bpy.app.handlers.depsgraph_update_post.remove(changed)
     bpy.utils.unregister_class(VoiceEdit)
     clear_file()

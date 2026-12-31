@@ -17,6 +17,7 @@ import effects
 import envelope
 import fileproof
 import knobs
+import mandate
 import native
 import page
 import pointing
@@ -670,6 +671,7 @@ More: a folder, several or found files, move a download.'''
             raise Declined("the user said no, so nothing was saved. Ask him for the folder")
         if end and (end[0].casefold() in system.RUNS or c.WinDLL("shlwapi").AssocIsDangerous(w.LPCWSTR(end[0]))) and not self.host.approve(f"Save {name}", "A file of this kind is a program"):
             raise Declined("the user said no, so it was not saved")
+        mandate.steered(self.host, at / name if at else name, "")
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
             return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")
