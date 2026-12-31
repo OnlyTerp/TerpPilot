@@ -67,7 +67,9 @@ public struct FilesKnack: Knack {
     private static let bareHere = Rule("(?:make|create|add)(?: me)? (?:an? |another )?(?:new |empty )*folder \(inHere)"), hereNamed = Rule("(?:(?:make|create|add|set up)(?: me)? (?:an? |another )?(?:new |empty )*|new )folder \(inHere) (?:called|named|with the name|and (?:call|name) it) (.+)")
     private static let countHere = Rule("(?:(?:tell me )?how many \(countItems) (?:are(?: there)?|(?:do )?i have)|count (?:the )?\(countItems)) (?:in (?:this|the current|the open) (?:folder|window)|(?:in )?here)")
     private static let pointer = Rule(#"^(?:this|that|these|those|it|them|everything|all|both|an?|new|another|its|his|her|their)\b"#)
-    private static func item(_ said: String?, _ text: String) -> String? { said.map { drift.replace($0, "") }.flatMap { pointer.has($0) ? nil : name($0, text) } }
+    private static func item(_ said: String?, _ text: String, place: Bool = false) -> String? { said.map { drift.replace($0, "") }.flatMap { pointer.has($0) || !place && kindOnly.has($0) ? nil : name($0, text) } }
+    /// "The old dmg files" are a kind, and no name.
+    private static let kindOnly = Rule(#"\b(?:files|folders|items|things|installers|pictures|photos|images|videos|movies|songs|documents|docs|pdfs|screenshots|downloads|archives|zips|dmgs)$"#)
     private static let drift = Rule(#"(?: (?:over|out|away|down|up|across|right|straight|back|just))+$"#)
     private static func isFile(_ name: String) -> Bool { known.contains((name as NSString).pathExtension.lowercased()) }
 
@@ -176,7 +178,7 @@ public struct FilesKnack: Knack {
         if let m = Self.bareFolder.full(said) { return step("folder", ["where": m[1]]) }
         if let m = Self.hereNamed.full(said) { return Self.name(m[1], text).map { step("folder", ["where": "here", "name": $0]) } }
         if Self.bareHere.full(said) != nil { return step("folder", ["where": "here"]) }
-        if let m = Self.moveOne.full(said), let to = Self.item(m[5], text) {
+        if let m = Self.moveOne.full(said), let to = Self.item(m[5], text, place: true) {
             let one = m[3].flatMap { Self.item($0, text) }, these = said.contains(" into ") && m[3].map { Rule(Self.any).full($0) != nil } ?? false
             if m[6] != nil && (one != nil || these) || one.map(Self.isFile) == true { return step(m[1] == "copy" ? "copy" : "move", ["item": one, "to": to]) }
         }

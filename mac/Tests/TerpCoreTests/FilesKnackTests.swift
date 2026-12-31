@@ -591,7 +591,7 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         ("Make a new folder in here called Receipts 2026", ["act": "folder", "where": "here", "name": "Receipts 2026"]), ("How many files are in this folder?", ["act": "count", "where": "here"]), ("move this into the Taxes folder", ["act": "move", "to": "Taxes"]),
         ("Move old-notes.txt over to my Documents folder", ["act": "move", "item": "old-notes.txt", "to": "Documents"]), ("copy plan.txt onto my desktop", ["act": "copy", "item": "plan.txt", "to": "desktop"]), ("Move draft.txt and photo.png to the Trash", ["act": "trash", "item": "draft.txt and photo.png"]),
     ]) func byName(_ t: String, _ want: [String: String]) { #expect(files(t) == want) }
-    @Test(arguments: ["delete Ada", "move the cursor to the end", "rename the layer to background", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
+    @Test(arguments: ["delete Ada", "move the cursor to the end", "rename the layer to background", "move the old dmg files to the trash", "put my old photos in the trash", "put it into words", "move everything into Taxes", "delete everything", "move the meeting to Friday", "put the window into full screen", "rename it"])
     func noFileIsNamed(_ t: String) { #expect(files(t) == nil) }
 
     @Test func namedThingsAreShownThenMovedAndComeBack() throws {
