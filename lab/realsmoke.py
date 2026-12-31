@@ -40,7 +40,7 @@ PROGRAMS = {
     "LibreOffice": lambda: first(r"%ProgramFiles%\LibreOffice\program\soffice.exe"),
     "VS Code": lambda: first(r"%ProgramFiles%\Microsoft VS Code\Code.exe", r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"),
     "Godot": lambda: first(os.environ.get("GODOT") or "-", r"C:\gym\godot\Godot_v4*win64.exe", r"C:\godot\Godot_v4*win64.exe"),
-    "Blender": lambda: first(os.environ.get("BLENDER") or "-", r"C:\gym\blender\blender.exe", r"%ProgramFiles%\Blender Foundation\Blender *\blender.exe"),
+    "Blender": lambda: first(os.environ.get("BLENDER") or "-", r"C:\gym\blender\blender.exe", r"C:\blender\blender.exe", r"%ProgramFiles%\Blender Foundation\Blender *\blender.exe"),
     "Thunderbird": lambda: first(r"%ProgramFiles%\Mozilla Thunderbird\thunderbird.exe"),
     "Chrome": lambda: first(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
 }

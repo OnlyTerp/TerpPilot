@@ -1,0 +1,89 @@
+name: real acts in real programs
+# About 40 real acts with recorded answers in the place of the model: lab/realsmoke.py. By hand, for any commit that is on GitHub:
+#   gh workflow run realsmoke.yml --ref BRANCH -f sha=COMMIT
+# realsmoke.py comes from BRANCH, the program from COMMIT, so an old version can be tried as well.
+on:
+  push:
+    branches: ['omp/next-realsmoke']
+    paths: ['lab/realsmoke.py', '.github/realsmoke*', '.github/workflows/realsmoke.yml']
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to test. Empty for the branch itself
+        required: false
+        default: ''
+      parts:
+        description: The parts, as a list in JSON
+        required: false
+        default: '["files", "office", "code", "game", "web"]'
+      more:
+        description: More words for realsmoke.py, such as --nobody
+        required: false
+        default: ''
+run-name: real acts ${{ inputs.sha || github.sha }} ${{ inputs.more }}
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  CUA_TELEMETRY_ENABLED: 'false'
+  CUA_DRIVER_RS_TELEMETRY_ENABLED: 'false'
+jobs:
+  acts:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts || '["files", "office", "code", "game", "web"]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: tools
+      - uses: actions/checkout@v5
+        with:
+          path: tree
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: '**/requirements.txt'
+      - run: pip install -q -r tree/lab/requirements.txt
+      - name: Cua Driver, as this version has it
+        shell: powershell
+        run: .\tree\.github\install-driver.ps1
+      - name: The programs
+        shell: powershell
+        run: .\tools\.github\realsmoke-programs.ps1 -Part ${{ matrix.part }}
+      - name: A screen as on a desk
+        shell: powershell
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: ${{ matrix.part }}
+        shell: powershell
+        env:
+          MORE: ${{ inputs.more }}
+        run: |
+          .\tools\.github\realsmoke-run.ps1 -Python (Get-Command python).Source -Line "$pwd\tools\lab\realsmoke.py ${{ matrix.part }} --tree $pwd\tree --out $pwd\seen $env:MORE"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: acts-${{ matrix.part }}
+          path: seen/
+          if-no-files-found: ignore
+  table:
+    needs: acts
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: all
+          merge-multiple: true
+      - name: The table
+        run: |
+          python lab/realsmoke.py table --out all | tee table.txt
+          (echo '```'; cat table.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"
