@@ -120,13 +120,36 @@ def plan(host, request, file, text, guard, *, part=None, near='', **cursor):
 
 
 NAMES = 'Which name do you mean, and what is it to be called?'
-LEAD = r'(?i)\W*(?:(?:please|now|and|ok|okay|(?:can|could|would|will) you|just)\W+)*(?:(?:in|inside) (?:(?:the|this) )?(?:(?:function|method|file|class|script) )?(?:[\w.]+)?\W+)?(?:please )?'
+LEAD = (r'(?i)\W*(?:(?:please|now|and|ok|okay|(?:can|could|would|will) you|just)\W+)*'
+        r'(?:(?:in|inside|within) (?:(?:the|this) )?(?:(?:function|method|file|class|script) )?(?:[\w.]+(?: (?:function|method|file|class|script))?)?\W+)?(?:please )?')
 KIND = r'(?:(?:the|this|that|my) )?(?:(?:variable|parameter|argument|function|method|name|class|constant|field|property) )?'
-RENAMES = re.compile(LEAD + r'(?:rename|(?:change|set) the name of|give\b.* (?:the|a new) name)\b')
-CALLS = re.compile(LEAD + r'(?:call|name) ' + KIND + r'`?(\w+)`? `?(?!(?:at|in|from|after|before|when|with|for|on|to|and|if|once|twice|here|there)\b)(\w+)`?(?: instead| now| (?:in|inside) .*)*\W*$')
-TO = re.compile(LEAD + r'(?:rename|(?:change|set) the name of) ' + KIND + r'`?(\w+)`?(?: (?:in|inside) (?:(?:the|this) )?(?:(?:function|method|file) ?)?\w*?)? (?:to|as|into) `?(\w+)`?(?=\W|$)')
+RENAMES = re.compile(r'(?i)(?<!\w)(?:(?P<before>\w+)\W+)?(?:rename|(?:change|set) the name of|give\b[^.;]*? (?:the|a new) name)\b')
+NOUN = frozenset('the a an this that my called named of is for call handle on in to from'.split())         # "the rename button" is no order to rename
+CALLS = re.compile(LEAD + r'(?:call|name) ' + KIND + r'`?(\w+)`? `?(?!(?:at|in|from|after|before|when|with|for|on|to|and|if|once|twice|here|there|again|first|last|later|too|also|instead|now|\w+ly)\b)(\w+)`?'
+                   r'(?: instead| now| (?:in|inside|within) .*)*\W*$')
+TO = re.compile(r'(?i)(?:rename|(?:change|set) the name of) ' + KIND + r'`?(\w+)`?(?: (?:in|inside|within) (?:(?:the|this) )?(?:(?:function|method|file) ?)?\w*?(?: (?:function|method))?)? (?:to|as|into) `?(\w+)`?(?=\W|$)')
 POINTS = frozenset('it this that these those them function method variable parameter argument class constant field property name'.split())
+SMALL = frozenset('in inside within for of on at to as into and then now please instead everywhere throughout across the a an this that with by from'.split())
 squash = lambda x: re.sub(r'[\W_]+', '', x).casefold()
+
+
+def renames(request):
+    """Does he order a new name for something? Where that begins, or nothing."""
+    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request) if (m['before'] or '').casefold() not in NOUN), None)
+
+
+def uttered(name, words, first=False):
+    """Did he say this name, in one word or in several? Whole words only. first: right at the beginning of these."""
+    want, words = squash(name), re.findall(r'\w+', words)
+    for i in range(1 if first else len(words)):
+        run = ''
+        for j in range(i, len(words)):
+            run += squash(words[j])
+            if run == want and (i == j or words[i].casefold() not in SMALL and words[j].casefold() not in SMALL):
+                return True
+            if not want.startswith(run):
+                break
+    return False
 
 
 def swapped(old, new):
@@ -139,25 +162,26 @@ def swapped(old, new):
 def renamed(edit, request, text, line=None, bounded=False):
     """An order that gives something a new name may do just that: one word of the file becomes another one, and he said both. Else he is asked, and nothing is written.
     None of its places in the function that he named is forgotten. bounded: the edit went through function() already."""
-    call = CALLS.match(request)
-    if not isinstance(edit, tuple) or not call and not RENAMES.match(request):
+    call, begins = CALLS.match(request), renames(request)
+    if not isinstance(edit, tuple) or not call and begins is None:
         return NAMES if edit is None and call and re.search(rf'(?<!\w){call[1]}(?!\w)', text) else edit
     old, new, say = edit
     at = text.find(old)                         # its ends can stand within a word: rows and entries end with the same letter
     left, right = re.search(r'\w*$', text[:at])[0], re.match(r'\w*', text[at + len(old):])[0]
     old, new = left + old + right, left + new + right
     at -= len(left)
-    pair, hit, said = swapped(old, new), call or TO.match(request), squash(request)
-    if not pair or squash(pair[1]) not in said:
+    pair, hit, inside = swapped(old, new), call or TO.match(request, begins), one_function(text, request)
+    said = re.sub(rf'(?i)\W+(?:in|inside|within) (?:the )?(?:function |method )?`?{inside}\b.*$', '', request) if isinstance(inside, str) and hit and hit.end(2) < len(request) else request       # "to total in cart": the name ends before the place
+    if not pair or not uttered(pair[1], said[hit.start(2):] if hit else said, bool(hit)):
         return NAMES
     named = hit and hit[1].casefold() not in POINTS
     if named and re.search(rf'(?<!\w){hit[1]}(?!\w)', text):
-        if pair != (hit[1], hit[2]) and (pair[0] != hit[1] or squash(pair[1]) == squash(hit[2]) or not squash(request[hit.start(2):]).startswith(squash(pair[1]))):         # "whole sum" can be whole_sum
+        if pair[0] != hit[1] or pair[1] != hit[2] and squash(pair[1]) == squash(hit[2]):
             return NAMES
-    elif squash(pair[0]) not in said and (named or not re.search(rf'(?i)\b(?:{"|".join(POINTS)}|here)\b', request)):
+    elif not uttered(pair[0], request) and (named or not re.search(rf'(?i)\b(?:{"|".join(POINTS)}|here)\b', request)):
         return NAMES
     name = re.compile(rf'(?<!\w){pair[0]}(?!\w)')
-    if inside := one_function(text, request):
+    if inside:
         place = (head := head_of(text, inside, line)) and function(text, head)
         if not place:
             return (old, name.sub(pair[1], old), say) if bounded else BOUNDS

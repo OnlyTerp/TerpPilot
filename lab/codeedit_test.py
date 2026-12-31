@@ -121,7 +121,13 @@ class Answers(unittest.TestCase):
         self.assertEqual(codepatch.renamed(("def total(", "def whole_sum(", "x"), "Rename total to whole sum", TEXT)[1][:14], "def whole_sum(")        # said, not typed
         self.assertEqual(codepatch.renamed(("def total(", "def whole(", "x"), "Change the name of this function to whole", TEXT, 7)[1][:10], "def whole(")
         self.assertEqual(codepatch.renamed(A, "Rename the sum to summe", TEXT, 7), codepatch.NAMES)      # no such name was said
-        for said in ("Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
+        def reply(said, old, new):
+            return codepatch.renamed(("amount = sum(items)", f"amount = sum(items)".replace(old, new), "x"), said, TEXT, 7)
+        for said, new in (("Rename amount to summe", "sum_"), ("Rename amount to summe in total", "summe_in"), ("Rename amount to summe", "summ"), ("In the total function, rename amount to summe", "summe2"), ("Within total rename amount to summe", "summe2"), ("Rename it to summe in total", "summe_in_total")):
+            self.assertEqual(reply(said, "amount", new), codepatch.NAMES, (said, new))
+        for said in ("Within total rename amount to summe", "In the total function, rename amount to summe", "Please, in total, rename amount to summe", "Within the function total call amount summe"):
+            self.assertEqual(applied(reply(said, "amount", "summe")), W, said)
+        for said in ("Call total recursively", "Call total again", "Call total asynchronously", "Add a rename button", "Fix the rename function", "Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
             self.assertEqual(codepatch.renamed(half, said, TEXT, 7), half, said)
 
     def test_the_lines_of_a_question_are_counted_here(self):
