@@ -2376,16 +2376,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return doc, "$" + ref[1], "$" + new[0]
 
         doc, old, new = correction(pc.Unmatched)
-        if h.approve(f"Change {doc['file']}, line {doc['line']}", f"Replace {old} with {new} in the open script") is not True:
-            raise Declined("I left the script alone.")
-        if correction(Trouble) != (doc, old, new):
-            raise Trouble("The scene or script changed. I left it alone.")
-        guard()
-        editor("patch", before=doc, old=old, new=new)
-        guard()
-        after = editor("buffer")
-        if not after or after["document"] != doc["document"] or after["file"] != doc["file"] or after["text"] != doc["text"].replace(old, new):
-            raise Trouble("I could not verify the node path change in the script")
+        codepatch.patch_script(h, guard, editor, doc, old, new, lambda: correction(Trouble))
         return f"Changed {old} to {new} in the open script. Not saved or tested yet."
 
     def do_agent(self, e, s):

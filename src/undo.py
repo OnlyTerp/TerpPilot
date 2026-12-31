@@ -1297,7 +1297,7 @@ class Whole:
 
     def __init__(self, me, step, window):
         row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
-        self.old = None
+        self.old = self.begun = None
         if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
             return
         from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
@@ -1306,6 +1306,27 @@ class Whole:
         old = full(window, row)
         if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
             self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
+
+    def begins(self):
+        """Right before the first letter of ours goes in. Until then, whatever changes in that box is his doing."""
+        if self.old is not None and self.begun is None:
+            self.begun = self.inputs()
+
+    def covered(self):
+        """Our text is in. Did he type meanwhile, and nothing of it stands there now?"""
+        return self.old is not None and self.begun is not None and self.inputs() != self.begun and not self.his(self.now())
+
+    def inputs(self):
+        watch = getattr(self.me, "activity", None)
+        return watch.mark(self.window.at["window_id"])[0] if watch else 0
+
+    def his_cut(self, now):
+        """Did he take something out meanwhile? Then only words of the old text stand there, in their old order, and he has used the window. Our own half-written text can look the same, so nobody can tell."""
+        if now is None or self.inputs() == self.begun:
+            return False
+        words, old = (re.findall(r"\S+", x or "") for x in (now, self.old))
+        left = iter(old)
+        return len(words) < len(old) and all(w in left for w in words)
 
     def now(self):
         try:
@@ -1322,6 +1343,13 @@ class Whole:
         same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
         drop = lambda: deed and self.me.past.drop(deed)
         me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
+        if self.begun is None:                  # nothing of ours went in, so there is nothing to take back
+            drop()
+            return ""
+        with letgo.finish():
+            self.unmark()
+        if not stopped:
+            self.rests()
         with letgo.finish():
             if same():
                 drop()
@@ -1330,8 +1358,11 @@ class Whole:
                 return ""
             if deed and deed.settle:
                 deed.settle()
-            if self.his(self.now()):
+            wiped = self.wiped(self.now())
+            if not wiped and self.his(self.now()):
                 return half                     # he wrote there meanwhile, and that is not for us to take away
+            if not wiped and self.his_cut(self.now()):
+                return "He used this box while the new text was going in, so it was left as it is now. Tell him to look at it"
             me.past.busy, me.halted = True, False
             try:
                 for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
@@ -1339,12 +1370,42 @@ class Whole:
                         way and way()
                     if until(same, 1.5):
                         drop()
-                        return "His text is back as it was"
+                        if wiped:
+                            return "His text is back as it was. What he typed just then is gone, so he has to type it again"
+                        return "His text is back as it was" if self.inputs() == self.begun else "The text from before is back. What he changed in it meanwhile is not, so tell him that"
             finally:
                 me.past.busy = False
                 if stopped:                     # and a stop of his meanwhile counts as well
                     me.halted = True
         return half
+
+    def unmark(self):
+        """All of it can still be marked, and then his next letter takes the place of the whole text."""
+        try:
+            pattern = self.window.rows[self.id]["el"].GetCurrentPattern(10014) if hasattr(self.window, "tap") else None
+            if pattern:
+                import page
+                pattern = pattern.QueryInterface(page.U.IUIAutomationTextPattern)
+                marks = pattern.GetSelection()
+                for i in range(marks.Length):
+                    if (mark := marks.GetElement(i)).GetText(2):
+                        mark.MoveEndpointByRange(0, mark, 1)
+                        mark.Select()
+        except Exception:                       # it has no text of that kind, or is gone
+            pass
+
+    def rests(self, most=10):
+        """What he types into the box is not over yet."""
+        import activity
+        watch, end = getattr(self.me, "activity", None), time.monotonic() + most
+        while watch and time.perf_counter() - watch.mark(self.window.at["window_id"])[1] < activity.QUIET and time.monotonic() < end:
+            time.sleep(.05)
+
+    def wiped(self, now):
+        """Did a letter of his take the place of all of it, because it was marked just then? Then only what he typed since stands there, and nothing of the old text or of ours."""
+        typed = self.inputs() - self.begun
+        rows = {x.strip() for x in f"{self.old}\n{self.new()}".split("\n") if len(x.strip()) > 3}
+        return bool(now is not None and 0 < typed and len(now.strip()) <= 3 * typed and not any(x.strip() in rows for x in now.split("\n")))
 
     def his(self, now):
         """Are there words in it that are neither of the old text nor of the new one? The last of ours can be cut short."""

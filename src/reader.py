@@ -302,6 +302,8 @@ class Reader:
     def code(got, window, whole=True):
         """The open file of a code editor as it is, with its line numbers: the window has only a part of a longer one, and without the spaces in front of its lines.
         whole: False leaves it as the window has it, and only takes out what is private."""
+        if openfile.protected(window):
+            raise Trouble("A private file is visible. Close it before sharing this window.")
         file = openfile.of(window)
         if file and file.private:
             if file.row.get("focused"):
@@ -437,6 +439,8 @@ class Reader:
 
     def marked(self, window):
         """The text he has marked. In a PDF only the innermost document knows about it."""
+        if openfile.protected(window):
+            raise Trouble("A private file is visible. Close it before sharing this window.")
         text = self.host.system.selected(window) if "system" in self.host.addons else ""
         if not text.strip() and hasattr(window, "tap") and window.doc:
             try:
@@ -582,6 +586,8 @@ class Reader:
         file = openfile.of(window.read()) if openfile.fits(window) else None
         if not file:
             raise Trouble("openfile works only in the file that is open in VS Code")
+        if file.private or openfile.protected(window):
+            raise Trouble("I cannot use a private file.")
         if isinstance(line, bool) or not str(line).isdigit() or not 0 < int(line) <= (file.text.count("\n") + 1 if file.whole else 10 ** 6):
             raise Trouble("there is no such line in this file")
         self.UNSEEN = False
@@ -598,7 +604,6 @@ class Reader:
         status, say, _ = editor.change() or ("fail", "his words fit no single place in this file, or the cursor is not in it. Ask him what to change, or say that it was not done", 0)
         if status != "done":
             raise Trouble(f"it needs an answer from him first: {say}" if status == "ask" else say)
-        undo.note(self.host, "other", f"the edit in {editor.path}", editor.back)
         return say
 
     @staticmethod

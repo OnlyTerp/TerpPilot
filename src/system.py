@@ -3257,6 +3257,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     # ---- clipboard ------------------------------------------------------------
     def selected(self, window):
         """The selected text in a window, read in the background."""
+        if openfile.protected(window):
+            raise Trouble("that is a private file, so I do not read it")
         a = page.client()
         if shut := gaming.closed(window.at["window_id"]):
             raise Trouble(shut)
@@ -3302,7 +3304,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"there is no control with id {id}")
         if row.get("is_password"):
             raise Trouble("that is a password box, so I do not read it")
-        if hasattr(window, "tap") and openfile.hides(window, row):
+        if openfile.protected(window) or hasattr(window, "tap") and openfile.hides(window, row):
             raise Trouble("that is a private file, so I do not read it")
         return (row.get("el") is not None and page.written(row["el"])) or str(row.get("value") or row.get("label") or "")
 

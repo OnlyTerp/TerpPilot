@@ -604,6 +604,28 @@ class Repair(unittest.TestCase):
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
 
+    def test_named_dirty_edit_and_undo_both_review_the_live_buffer(self):
+        from codewindow import Editor
+        self.w.rows = {}
+        self.w.title = '● order.py - project - Visual Studio Code'
+        editor = object.__new__(Editor)
+        editor.path, editor.dirty = str(self.path), True
+        current = ['retries = 3\n# pending\n']
+        def write(before, after):
+            self.assertEqual(before, current[0])
+            current[0] = after
+            return True
+        editor.read_buffer, editor.write_buffer = lambda: current[0], write
+        self.actor.approve = lambda *card: self.cards.append(card) is None
+        with patch('codewindow.Editor', return_value=editor):
+            self.assertEqual('done', self.ask('Change retries in order.py to 8')['status'])
+            self.assertEqual(current[0], 'retries = 8\n# pending\n')
+            self.actor.past.jobs()[0][0].back()
+        self.assertEqual(current[0], 'retries = 3\n# pending\n')
+        self.assertEqual(self.old, self.path.read_bytes())
+        self.assertIn('+retries = 8', self.cards[0][1])
+        self.assertIn('+retries = 3', self.cards[1][1])
+
     def test_unsaved_forks_and_non_workbench(self):
         self.w.rows = {}
         editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
@@ -805,6 +827,97 @@ class Repair(unittest.TestCase):
             result = self.actor.run(order, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: []),
                                     late=late and (lambda: late(order)))
             return result, path.read_bytes(), prompts, run.call_count
+
+    def test_one_project_diff_covers_all_named_files_and_nothing_else(self):
+        import json
+        self.w.rows = {}
+        other = self.root / 'other.py'
+        other.write_bytes(b'total = 7\n')
+        goal = 'Change total to 9 in order.py and other.py in this project.'
+        editor = Fake(path=str(self.path), dirty=False)
+        def ask(prompt, before):
+            before()
+            return dict(final=json.dumps([dict(old='total = 7', new='total = 9')] * 2))
+        host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={})
+        def approve(question, detail):
+            self.cards.append((question, detail))
+            return True
+        self.actor.approve = approve
+        with patch.object(self.actor, 'host', host), patch('codewindow.Editor', return_value=editor), \
+                patch('workers.place', side_effect=lambda n: self.root / n):
+            editor.dirty = True
+            self.assertNotEqual(self.ask(goal)['status'], 'done')
+            self.assertEqual(self.path.read_bytes(), self.old)
+            self.assertFalse(self.cards)
+            editor.dirty = False
+            self.assertEqual(self.ask(goal)['status'], 'done')
+        self.assertEqual(self.path.read_bytes(), self.old.replace(b'7', b'9'))
+        self.assertEqual(other.read_bytes(), b'total = 9\n')
+        self.assertEqual([d.count('@@ -') for _, d in self.cards], [0, 2])
+
+    def test_words_that_only_stress_a_project_edit_do_not_stop_it_and_every_place_is_changed(self):
+        import json
+        self.w.rows = {}
+        texts = {'menu.py': 'def show(x):\n    return x\n\nprint(show(1))\n', 'widget.py': 'from menu import show\n'}
+        spoken = ('Rename show to display in menu.py and widget.py, imports as well, and I mean the files, not a demo.',
+                  'So show is a bad name, it needs to be display. Imports too. That is Menu.py and widget.py.',
+                  'Rename show to display in menu.py and widget.py because show means something else, imports too.')
+        both = dict(edits=[dict(old='def show(', new='def display('), dict(old='print(show(', new='print(display(')])
+        for goal, kind, first, status in ((spoken[1], dict(kind='edit'), both, 'done'), (spoken[0], dict(kind='edit'), 'talk', 'done'), (spoken[0], dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), (spoken[1], {}, both, None), (spoken[2], dict(kind='edit'), both, 'done')):
+            with self.subTest(kind=kind, first=first):
+                for name, text in texts.items():
+                    (self.root / name).write_text(text, newline='\n')
+                prompts, self.cards = [], []
+                def ask(prompt, before):
+                    before()
+                    prompts.append(prompt)
+                    if first == 'talk' and len(prompts) == 2:
+                        return dict(final='Two files, so: ' + json.dumps([dict(old='x', new='y')] * 2))
+                    return dict(final=json.dumps(kind if len(prompts) == 1 else [both if first == 'talk' else first, dict(old='import show', new='import display')]))
+                host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={})
+                self.actor.approve = lambda question, detail: self.cards.append((question, detail)) is None
+                self.actor.window = self.w
+                with patch.object(self.actor, 'host', host), patch('codewindow.Editor', return_value=Fake(path=str(self.path), dirty=False)), \
+                        patch('workers.place', side_effect=lambda n: self.root / n):
+                    import codejob
+                    import time
+                    result = codejob.handle(self.actor, goal, time.perf_counter(), None, lambda: '', edits='because' in goal)
+                self.assertNotIn('return x', prompts[0])
+                self.assertEqual(result and result['status'], status, result)
+                now = {name: (self.root / name).read_text() for name in texts}
+                self.assertEqual(now, {n: t.replace('show', 'display') for n, t in texts.items()} if status == 'done' else texts)
+
+    def test_this_script_in_godot_is_the_live_one_when_its_helper_answers(self):
+        import selfcode
+        window = Fake(app='Godot_v4.8.exe', at=dict(window_id=1, pid=1), title='panel.gd - Godot Engine')
+        goal = 'Replace every occurrence of Waiting in this script with Paused, would you?'
+        for step, handed in ((dict(do='engine', act='edit'), True), (None, False)):
+            actor = Fake(guest=None, host=Fake(addons=dict(engine=Fake(quick=lambda text, w: step))), check=lambda: None, steps=[],
+                         said_more=lambda: False, person_working=lambda w: None)
+            with patch.object(selfcode, 'project', side_effect=selfcode.Uncertain('reached')) as project, \
+                    patch.object(selfcode.native.u, 'GetForegroundWindow', return_value=1), patch.object(selfcode.gaming, 'closed', return_value=False):
+                selfcode.handle(actor, window, goal, 0)
+            self.assertEqual(project.called, not handed)
+
+    def test_dirty_sibling_tab_prevents_the_project_share_card(self):
+        self.w.rows = {}
+        self.w.body = [dict(role='TabItem', label='other.py', el=Fake(CurrentClassName='tab dirty'))]
+        (self.root / 'other.py').write_text('total = 7\n')
+        editor = Fake(path=str(self.path), dirty=False)
+        with patch('codewindow.Editor', return_value=editor):
+            result = self.ask('Change total to 9 in order.py and other.py in this project.')
+        self.assertIn('unsaved', result['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(self.path.read_bytes(), self.old)
+
+    def test_multi_file_orders_are_not_questions_or_permissions_to_run_code(self):
+        from codejob import compound
+        for text in ('What if I change a.py and b.py in this project?',
+                     'Do not replace x in a.py or b.py here.',
+                     'Rename x to y in a.py and b.py here and push.',
+                     'Explain how to change x in a.py and b.py here.',
+                     'Change x in a.py and credentials.json here.'):
+            self.assertIsNone(compound(text), text)
 
     def test_named_check_failure_is_the_evidence_for_one_more_edit(self):
         wrong = {'old': 'm // 30', 'new': 'm // 90'}
