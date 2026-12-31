@@ -785,6 +785,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                         details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
                     nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
+                if (look.get("key_location") and re.search(r"(?i)(?:shift|ctrl|control|alt)\b", order)
+                        and re.search(r"(?i)\b(?:left|right|[lr](?=shift|ctrl|control|alt))", order)):
+                    out.append("This helper distinguishes left and right Shift, Ctrl and Alt. Give the plain key name. "
+                               "It applies the side from his order and checks the result. Report only the side he asked for.")
+                    mentioned = f" {flat(order)} "
+                    bindings = {a: keys for a, keys in look["actions"].items() if f" {flat(a)} " in mentioned}
+                    if bindings:
+                        out.append("Current bindings (data, [] means unbound): " + json.dumps(bindings))
             except Trouble:
                 return self.FREE
         elif not self.offered(e).exists():
