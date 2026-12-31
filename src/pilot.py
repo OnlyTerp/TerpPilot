@@ -7712,10 +7712,10 @@ class TerpPilot:
                 return clarify(question, calls)
             if (misheard or more) and scope.omitted:
                 unheard = text = opened = manual = ""
-            whole = ""
+            by_ear = ""
             if (misheard or more) and getattr(talk, "aloud", False) and onejob.several(misheard or more) and onejob.ALOUD not in talk:         # it began as a short order, and he went on
                 talk.append(onejob.ALOUD)
-                self.talk, whole = tuple(talk), "\n" + onejob.ALOUD
+                self.talk, by_ear = tuple(talk), "\n" + onejob.ALOUD
             if misheard:                    # nothing was done for it yet, so it simply starts over with the right words
                 if goal:
                     self.emit("repair", why=f"heard {goal!r}, it was {misheard!r}"[:300])
@@ -7748,7 +7748,7 @@ class TerpPilot:
                     now = "The window is as described before." + knobs.named(self.window, goal)
                 now = points() + "\n" + now
                 doubt = getattr(talk, "doubt", lambda goal: "")(goal)
-                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{doubt and chr(10) + doubt}{whole}{now}"
+                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{doubt and chr(10) + doubt}{by_ear}{now}"
                 if progress:
                     game = horizon.match(goal, self.window, talk, launch=not self.steps)
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""
@@ -8448,7 +8448,7 @@ class TerpPilot:
             skipped = [] if trouble or stale or more else [self.written(outlined(x)) for x in behind or () if x.get("do") not in ("look", "done", "answer", "ask", "fail")][:4]
             self.dropped += [x for x in behind or () if skipped and x.get("do") in ALONE and mandate.can(x) != mandate.LOOK]
             unheard = (unheard if forgot else "") + (f"Your answer ended at its {ending['do']}. This stood after it and did not run:\n" + "\n".join(skipped) + "\nGo on from there now, if it still fits what you see. Do not start that plan over.\n" if skipped else "") + (
-                      (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" + ((note := getattr(talk, "doubt", lambda goal: "")(goal)) and note + "\n") + (self.ways(goal) + whole + "\n" if desktop and not (game or mode or reminder or scope.omitted) else "") if more else "") +
+                      (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" + ((note := getattr(talk, "doubt", lambda goal: "")(goal)) and note + "\n") + (self.ways(goal) + by_ear + "\n" if desktop and not (game or mode or reminder or scope.omitted) else "") if more else "") +
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (heard_as + "\n" if told and onejob.ALOUD in talk and (heard_as := saidname.hints(goal, told, self.homophones)) else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
