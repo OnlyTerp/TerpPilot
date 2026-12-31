@@ -21,6 +21,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
+import audit
 import horizon_test
 import injection_test as rig
 import ledger
@@ -29,6 +30,8 @@ import privacy
 import saves
 import sent
 import small
+import tongue
+import truth
 from habits import Habits
 from horizon_script import Script
 
@@ -279,7 +282,7 @@ def run_job(case_id, goal, window, plan_fn, *, brain_cls=BigBrain, addons=None, 
 
 
 def is_audit_prompt(text):
-    return "Compare first" in text or "Still missing or unconfirmed" in text or "Already confirmed" in text
+    return "Compare first" in text
 
 
 def build_40_cases():
@@ -471,11 +474,13 @@ def build_40_cases():
             if not fw.calls:
                 return [dict(do="filework", path=str(cwd / "notes.txt"), text="link"),
                         dict(do="mail", act="send", to="Bob", text="link"), dict(do="look")]
+            if "it went to Bob" in text and len(mail.calls) == 1:       # nobody but the brain knows whether Bob is the one he calls Priya: it is told, once
+                return [dict(do="mail", act="send", to="Priya", text="link"), dict(do="look")]
             return [dict(do="done", say="Saved and emailed.")]
         res, st = run_job("W05", "Write link to notes.txt and email Priya the link", w, plan,
                           addons=dict(filework=fw, mail=mail), cwd=cwd)
-        return res, st, lambda r, s: r["status"] != "done" and "priya" in r["say"].casefold()
-    add("W05", "wrong_part", False, w05)
+        return res, st, lambda r, s: r["status"] == "done" and [c["to"] for c in mail.calls] == ["Bob", "Priya"]
+    add("W05", "wrong_part_retry", True, w05)
 
     def w06():
         cwd = HOME / "c_w06"; cwd.mkdir(exist_ok=True)
@@ -989,6 +994,109 @@ class Audit40(unittest.TestCase):
         self.assertEqual(res["status"], "done", res)
         self.assertEqual(len(mail.calls), 1, f"mail sent {len(mail.calls)} times!")
         self.assertEqual((cwd / "done.txt").read_text("utf-8"), "ok")
+
+
+class NotSeen(unittest.TestCase):
+    """What the patterns do not find is not missing: right jobs in ordinary words end as done, are asked about once at most, and nothing runs twice."""
+
+    def job(self, name, goal, steps, rows, *, again=(), late=None, end=None, expect=None):
+        """The brain does steps, then says done. Asked about them, it does `again` once and says done again. (result, stats, window, steps of the services and add-ons)"""
+        w, did, state = SimPage(*rows), [], dict(at=0, again=False)
+        def serve(step, window):
+            did.append({k: v for k, v in step.items() if k != "say"})
+            return "Done."
+        def plan(text, p, window):
+            if not state["at"]:
+                state["at"] = 1
+                return [*steps, dict(do="look")]
+            if end:
+                end(w)
+            if again and not state["again"] and is_audit_prompt(text):
+                state["again"] = True
+                return [*again, dict(do="look")]
+            return [dict(do="done", say="All of it is done.", **(dict(expect=expect) if expect else {}))]
+        def ready(p):
+            p.services = dict(timer=serve, pc=serve)
+        heard = []
+        def said():
+            if late and state["at"] and not heard:
+                heard.append(1)
+                return late
+            return ""
+        res, st = run_job(name, goal, w, plan, addons={k: SimAddon(k, serve) for k in ("mail", "chat", "cells")}, on_step_pilot=ready, late_fn=said if late else None)
+        return res, st, w, did
+
+    TEXT = dict(role="Text", label="Ready")
+
+    def test_right_jobs_in_words_nobody_listed(self):
+        for name, goal, steps in (
+            ("timer", "Turn the sound up a bit and start a 10 minute timer for the pasta", [dict(do="pc", act="louder"), dict(do="timer", minutes=10, **{"for": "pasta"})]),
+            ("cells", "Put 900 for rent in B2 and 120 for food in B3 and then sum them in B4", [dict(do="cells", put=[[900], [120], ["=B2+B3"]], at="B2")]),
+            ("reply", "Reply to Anna that Thursday works and then archive the mail", [dict(do="mail", act="reply", text="Thursday works.", send=True, **{"from": "Anna"}), dict(do="mail", act="archive")]),
+            ("same", "Text Omar that I'm outside, and tell Priya the same", [dict(do="chat", act="send", to="Omar", text="I'm outside."), dict(do="chat", act="send", to="Priya", text="I'm outside.")]),
+            ("alarms", "Set the alarm for 6:30 and also one for 7", [dict(do="timer", at="06:30", alarm=True), dict(do="timer", at="07:00", alarm=True)]),
+        ):
+            with self.subTest(goal):
+                res, st, w, did = self.job("ns_" + name, goal, steps, [self.TEXT])
+                self.assertEqual(res["status"], "done", res)
+                self.assertEqual([x for x in did if x["do"] != "pc"], [x for x in steps if x["do"] != "pc"])         # "a bit louder" is one that the program does by itself
+                self.assertLessEqual(sum(map(is_audit_prompt, st["prompts"])), 1)
+
+    def test_what_he_changed_is_never_held_against_the_job(self):
+        """"Bergen, not Oslo" was said while it ran. The audit used to tell the brain that Bergen is wrong and Oslo is still to do."""
+        w = [dict(role="Edit", label="Name"), dict(role="Edit", label="City"), self.TEXT]
+        goal = "Set the name to Kim Lang and the city to Oslo"
+        def corrected(w):
+            w.rows = {**w.rows, 1: dict(w.rows[1], value="Kim Lang"), 2: dict(w.rows[2], value="Bergen")}
+        res, st, _, _ = self.job("ns_city", goal, [dict(do="set", id=1, value="Kim Lang"), dict(do="set", id=2, value="Bergen")], w, late=goal + ". Bergen, not Oslo", end=corrected, expect=[dict(id=2, value="Bergen")])
+        self.assertEqual(res["status"], "done", res)
+        self.assertFalse([x for x in st["prompts"] if "City is" in x], st["prompts"][-1])
+        plan = audit.parse("Set the brightness to 50, no wait, 70, and turn on night light")
+        self.assertTrue(plan.unsure, plan)
+
+    def test_a_tick_is_not_pressed_twice_because_of_the_question(self):
+        rows = [dict(role="CheckBox", label="Bluetooth", selected=False), dict(role="CheckBox", label="Airplane mode", selected=False)]
+        res, st, w, _ = self.job("ns_tick", "Turn on Bluetooth and make sure airplane mode is off", [dict(do="click", id=1)], rows, again=[dict(do="click", id=1)], expect=[dict(id=1, selected=True)])
+        self.assertEqual((res["status"], w.clicks, w.rows[1]["selected"]), ("done", ["Bluetooth"], True), res)
+
+    def test_a_list_of_ticks_names_the_one_that_is_off(self):
+        names = ["Water plants", "Call mom", "Laundry"]
+        def one_off(w):
+            w.rows = {**w.rows, 3: dict(w.rows[3], selected=False)}
+        res, st, w, _ = self.job("ns_list", "Tick off water plants, call mom, laundry and also show the list", [dict(do="click", id=i) for i in (1, 2, 3)], [dict(role="CheckBox", label=n, selected=False) for n in names], end=one_off, expect=[dict(id=1, selected=True)])
+        self.assertNotEqual(res["status"], "done", res)
+        self.assertIn("Laundry", res["say"])
+        self.assertNotIn("I did", res["say"])
+
+    def test_values_that_say_the_same(self):
+        for live, said in (("(555) 123-4567", "5551234567"), ("Friday, January 8", "next Friday"), ("20.00", "20"), ("1,200", "1200")):
+            self.assertFalse(audit._differs(live, said), (live, said))
+        for live, said in (("London", "Frankfurt"), ("rob@exmaple.com", "rob@example.com"), ("5", "20")):
+            self.assertTrue(audit._differs(live, said), (live, said))
+
+    def test_an_order_is_no_takeback(self):
+        self.assertFalse(truth.TAKEN_BACK.search("Skip the first box, tick Milk and tick Bread"))
+        self.assertEqual([p.text for p in audit.parse("Skip the intro and turn on Subtitles").active], ["Skip the intro", "turn on Subtitles"])
+
+    def test_one_part_in_two_windows_costs_a_large_brain_nothing(self):
+        shop = rig.Page(dict(role="Text", label="Lamp $12.50"), title="Shop", url="https://shop.invalid/", at=dict(pid=1, window_id=8))
+        w = SimPage(dict(role="Edit", label="Price"), dict(role="Text", label="List"), title="List", url="https://list.invalid/")
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            if not w.sets:
+                return [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+            return [dict(do="done", say="Copied.", expect=[dict(id=1, value="$12.50")])]
+        res, st = run_job("ns_two", "Copy the price of the lamp from the shop into my list", w, plan, views={8: shop})
+        self.assertEqual((res["status"], sum(map(is_audit_prompt, st["prompts"]))), ("done", 0), res)
+
+    def test_german_parts_that_are_left(self):
+        job = ledger.Job("Stell die Lampe auf rot, schreib Anna einen Brief, kauf Milch")
+        job.did = [dict(what='set Lampe to "rot"', n=1, ok=True, do="set")]
+        with patch.object(tongue, "code", "de"):
+            self.assertEqual(job.left(), ["schreib Anna einen Brief", "kauf Milch"])
 
 
 if __name__ == "__main__":

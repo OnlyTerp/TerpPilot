@@ -2,12 +2,16 @@
 
 Extends Job.left() (ledger.py) and REVIEW (pilot.py): parses every part the user
 asked for — including mid-job corrections (replacing only what they correct) and
-take-backs (dropping what the user cancelled) — and verifies each active part
-against durable host state:
+take-backs (dropping what the user cancelled) — and looks for each active part
+in durable host state:
   1. a saved file's content or modified time (exact paths only, never a disk walk)
   2. a window's real state (live controls, earlier seen pages, checked pre-commit steps)
   3. a receipt of a send (add-on receipt / confirmed commit, never sending twice)
   4. git state (HEAD commit, branch, upstream ref, or verified git step receipt)
+
+A part comes out as True (seen), False (something was seen that speaks against it) or None (nothing seen).
+The parts are cut out of his sentence by patterns, so None says more about the patterns than about the job:
+the brain is asked once, and what it says then counts. Only False keeps a job from being called done.
 
 Single-part uncorrected requests skip this in microseconds (zero extra brain calls).
 """
@@ -108,6 +112,14 @@ GENERIC_VAL = re.compile(r"(?i)^(?:their\s+values?|the\s+values?|them|it|everyth
 NOT_RECIPIENT = {"it", "this", "that", "them", "the", "my", "me", "us", "a", "an", "file", "form", "page", "changes", "summary", "link", "update", "report", "notes"}
 NON_ACTION = re.compile(r"(?i)^\W*(?:please|thanks|thank\s+you|ok(?:ay)?|yes|yeah|sure|alright)\W*$")
 PREAMBLE_COLON = re.compile(r"^[^:\n]{2,60}:\s+")
+ORDER = re.compile(r"(?i)^\W*(?:please\s+)?(?:skip|cancel)\b")
+STARTS = re.compile(rf"(?i)^\W*(?:(?:and|also|then|please|plus)\s+)*{ACTION_LEAD}\b")
+MENDED = re.compile(r"(?i),\s*(?:no|wait|sorry|actually|i\s+mean|or\s+rather|make\s+(?:that|it))\b|,\s*not\s+\S")
+SENDS_FIRST = re.compile(r"(?i)^\W*(?:please\s+)?(?:send|e-?mail|message|text|dm|reply|forward|post|publish|submit)\b")
+RINGS = re.compile(r"(?i)\b(?:timer|alarm|reminder|remind)\b")
+VAGUE = re.compile(r"(?i)\b(?:to(?:day|night|morrow)|next|this|that|last|same|half|twice|double|more|less|one|my|his|her|their|our|its|now|noon|midnight|days?|weeks?|months?|"
+                   r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\b|\d\s*[ap]\.?m\b")
+FIXED = {"set", "timer", "pc", "remember", "mail", "chat", "event", "list", "cells", "doc", "filework", "git", "open", "window", "tab", "go", "look", "scroll", "more", "peek", "answer"}         # steps whose own words say all that they can have done
 FILE_DOS = {"filework", "openfile", "doc", "cells", "sys", "pick", "editor", "exactfile", "gdoc", "gsheet", "pdf"}
 SEND_DOS = {"mail", "chat", "event", "agent", "tool"}
 READ_ACTS = {"", "status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}
@@ -129,6 +141,7 @@ class Part:
 class Plan:
     parts: list
     revised: bool = False
+    unsure: bool = False        # he changed something, and nobody here knows which part he meant
 
     @property
     def active(self):
@@ -137,7 +150,7 @@ class Plan:
     @property
     def multi(self):
         real = [p for p in self.active if not p.way]
-        return len(real) > 1 or self.revised
+        return len(real) > 1 or self.revised or self.unsure
 
 
 def _strip_quotes(s):
@@ -415,19 +428,25 @@ def parse(goal, revisions=(), barred=()):
     if tongue.code != "en":
         return Plan(parts=[Part(text=goal, kind="action", target=goal)] if goal else [], revised=False)
 
-    parts, revised = [], False
+    parts, revised, unsure = [], False, False
 
     def feed(chunk, is_delta=False):
-        nonlocal revised
+        nonlocal revised, unsure
         for clause in _split_clauses(chunk):
-            if tb := TAKEBACK.match(clause):
+            order = not is_delta and ORDER.match(clause)           # "skip the intro", "cancel the call with Tom": something to do
+            if not order and (tb := TAKEBACK.match(clause)):
                 if _apply_takeback(parts, tb[1]):
                     revised = True
+                else:
+                    unsure = unsure or is_delta
                 continue
             if CORRECTION.search(clause) or (is_delta and words.corrects(clause)):
                 if _apply_correction(parts, clause):
                     revised = True
                     continue
+                unsure = True
+            elif is_delta and not STARTS.match(clause) or MENDED.search(clause):
+                unsure = True           # "one o'clock is better", "Bergen, not Oslo", "to 50, no wait, 70"
             parts.append(_classify(clause))
 
     feed(revs[0], is_delta=False)
@@ -467,7 +486,7 @@ def parse(goal, revisions=(), barred=()):
         elif p.kind == "action" and truth.WAY.match(p.text) and not truth.ACT.search(p.text):
             p.way = True
 
-    return Plan(parts=parts, revised=revised)
+    return Plan(parts=parts, revised=revised, unsure=unsure)
 
 
 # ---- durable host-state verification ---------------------------------------
@@ -594,6 +613,23 @@ def _find_repo(pilot):
     return None
 
 
+def _could(pilot, kinds, act=""):
+    """Is there a step that may have done it? A press, a key or typed words may have done anything."""
+    return any(s.get("do") not in FIXED or s.get("do") in kinds and (not act or str(s.get("act") or "").casefold() == act) for s in pilot.steps)
+
+
+def _refused(press):
+    """The bad news that came up after the last press. What else came up says nothing against it."""
+    return press.no if press and press.no and proof.bad(press.no) else ""
+
+
+def _differs(live, wanted):
+    """Is this surely another value than the one he said? He says "tomorrow" and "the same as mine", and a phone number stands there with its own marks."""
+    wanted, live = str(wanted), str(live)
+    bare = lambda x: re.sub(r"[\W_]+", "", x.casefold())
+    return not (VAGUE.search(wanted) or proof.same_value(wanted, live) or bare(wanted) == bare(live))
+
+
 def _check_field(part, job, pilot, pages):
     window = pilot.window
     rows = (window.rows if window else {}) or {}
@@ -611,9 +647,11 @@ def _check_field(part, job, pilot, pages):
             prior = [e for e in job.did[:commit_at] if e.get("box") and _label_matches(e["box"], part.target)]
             if prior and prior[-1]["ok"] and _entry_matches_value(prior[-1], part.value, job):
                 return True, "", True
+        if live and not _differs(live, part.value):
+            return None, "", True
         if live:
             return False, f'{r["label"]} is {privacy.scrub(live)!r}, not {privacy.scrub(str(part.value))!r}', True
-        return False, f'{r["label"]} is still empty', True
+        return (None if VAGUE.search(str(part.value)) else False), f'{r["label"]} is still empty', True
 
     # Control not in the current window (e.g. switched windows): check Job.did & pages
     for e in reversed(job.did):
@@ -622,14 +660,14 @@ def _check_field(part, job, pilot, pages):
                 if _entry_matches_value(e, part.value, job):
                     return True, "", True
                 quoted = _entry_quoted_value(e)
-                if quoted is not None:
+                if quoted is not None and _differs(quoted, part.value):
                     return False, f'{part.target} was set to {privacy.scrub(quoted)!r}, not {privacy.scrub(str(part.value))!r}', True
     # Check seen pages
     for page in pages.pages.values():
         for name, text in page.items():
             if _label_matches(name.strip('"'), part.target) and _values_match(text.partition(" = ")[2].strip('"'), part.value):
                 return True, "", True
-    return False, f"no evidence for {part.text}", True
+    return None, f"no evidence for {part.text}", True
 
 
 def _entry_quoted_value(entry):
@@ -647,6 +685,13 @@ def _entry_matches_value(entry, expected, job):
 def _check_toggle(part, job, pilot):
     window = pilot.window
     rows = (window.rows if window else {}) or {}
+    if re.search(r"(?i),|\band\b", part.target):          # "tick milk, eggs and bread": each one that shows
+        named = [r for r in rows.values() if r.get("selected") is not None and r.get("role") in ("CheckBox", "RadioButton") and len(r.get("label") or "") > 2
+                 and re.search(rf"(?<!\w){re.escape(r['label'].casefold())}(?!\w)", part.target.casefold())]
+        wrong = [r["label"] for r in named if bool(r["selected"]) != bool(part.value)]
+        if wrong:
+            return False, f'{", ".join(wrong)} {"is" if len(wrong) == 1 else "are"} {"off" if part.value else "on"}', True
+        return (True if named else None), "", True
     matches = [r for r in rows.values()
                if r.get("selected") is not None and r.get("role") in ("CheckBox", "RadioButton", "Button")
                and _label_matches(r.get("label"), part.target)]
@@ -655,6 +700,8 @@ def _check_toggle(part, job, pilot):
         want = bool(part.value)
         if bool(r["selected"]) == want:
             return True, "", True
+        if not set(truth.core(part.target)) <= set(truth.core(r["label"])):
+            return None, "", True               # only a part of what he named
         return False, f'{r["label"]} is {"on" if r["selected"] else "off"}, expected {"on" if want else "off"}', True
 
     # Not in current window: check Job.did for checked toggle step
@@ -665,7 +712,7 @@ def _check_toggle(part, job, pilot):
             return False, f'{part.target} is {"on" if e["on"] else "off"}', True
         if e["ok"] and truth.core(part.target) and set(truth.core(part.target)) <= set(truth.roots(e["what"])):
             return True, "", True
-    return False, f"no evidence for {part.text}", True
+    return None, f"no evidence for {part.text}", True
 
 
 def _check_file(part, job, pilot, saves_list):
@@ -693,13 +740,15 @@ def _check_file(part, job, pilot, saves_list):
             if not _values_match(text, part.value):
                 # Also check direct substring match in file text
                 if str(part.value).casefold() not in text.casefold():
+                    if len(str(part.value).split()) > 1 and not re.search(rf"[\"'\u201c]{re.escape(str(part.value))}[\"'\u201d]", part.text):
+                        return None, f"nothing shows whether {part.target} has it", True          # "a line saying call the plumber" does not stand there like that
                     return False, f'{part.target} does not contain {privacy.scrub(str(part.value))!r}', True
             if not fresh and part.revised:
                 return False, f"{part.target} was not updated after the correction", True
             return True, "", True
         if fresh:
             return True, "", True
-        return False, f"{part.target} was not modified", True
+        return None, f"{part.target} was not modified", True
 
     # No exact path resolved on disk (DoneEach rule: not found is not missing if a file step succeeded)
     if file_steps:
@@ -709,12 +758,12 @@ def _check_file(part, job, pilot, saves_list):
         if part.value:
             last_text = " ".join(str(file_steps[-1].get(k) or "") for k in ("text", "content", "add", "to", "value"))
             if last_text and not _values_match(last_text, part.value) and str(part.value).casefold() not in last_text.casefold():
-                return False, f'{part.target} did not get {privacy.scrub(str(part.value))!r}', True
+                return (None if len(str(part.value).split()) > 1 else False), f'{part.target} did not get {privacy.scrub(str(part.value))!r}', True
         return True, "", True
 
     if any(s.state == "yes" for s in saves_list) and not part.value:
         return True, "", True
-    return False, f"no evidence for {part.target}", True
+    return None, f"no evidence for {part.target}", True
 
 
 def _check_save(part, job, pilot, saves_list):
@@ -736,7 +785,7 @@ def _check_save(part, job, pilot, saves_list):
         if e["do"] in FILE_DOS and e["ok"]:
             return True, "", True
         if re.search(r"(?i)\b(?:save|ctrl\s*\+\s*s)\b", e["what"]):
-            if e["ok"] and not (pilot.pressed and pilot.pressed.no):
+            if e["ok"] and not _refused(pilot.pressed):
                 return True, "", True
             return False, "nothing confirmed the save worked", True
 
@@ -745,7 +794,8 @@ def _check_save(part, job, pilot, saves_list):
     if win_file and os.path.isfile(win_file) and os.stat(win_file).st_mtime >= job.created - 2.0:
         return True, "", True
 
-    return False, "not saved yet", True
+    button = any(r.get("role") == "Button" and (r.get("label") or "").casefold() == "save" and r.get("enabled") is not False for r in ((pilot.window.rows if pilot.window else {}) or {}).values())
+    return (False if button and not _could(pilot, FILE_DOS) else None), "not saved yet", True
 
 
 def _check_send(part, job, pilot, told):
@@ -757,7 +807,7 @@ def _check_send(part, job, pilot, told):
             return False, doubt.say or f"could not confirm {part.text}", False
         want_who = part.target if part.target and part.target != "send" else ""
         for s in reversed(send_steps):
-            fields = " ".join(str(s.get(k) or "") for k in ("to", "for", "recipient", "person", "channel", "chat", "title", "name", "text"))
+            fields = " ".join(str(s.get(k) or "") for k in ("to", "from", "for", "tell", "recipient", "person", "channel", "chat", "title", "name", "text"))
             if want_who:
                 if want_who.casefold() in fields.casefold():
                     return True, "", True
@@ -766,12 +816,14 @@ def _check_send(part, job, pilot, told):
         if want_who:
             # Sent to someone else (e.g. old recipient before correction, or wrong person):
             # safe_to_retry=True for the NEW recipient; the old recipient is locked in job.sent!
-            return False, f"no send receipt for {want_who}", True
+            went = " ".join(json.dumps(s, ensure_ascii=False) for s in send_steps).casefold()
+            whom = next((str(s[k]) for s in reversed(send_steps) for k in ("to", "for", "recipient", "person", "channel") if s.get(k)), "")
+            return (False if any(str(x).casefold() in went for x in part.old_values) else None), f"it went to {privacy.scrub(whom)[:60]}" if whom else f"no send receipt for {want_who}", True
 
     # 2. Check UI Send / Submit / Post / Reply / Confirm button
     press = pilot.pressed
-    if press and press.no and SEND_VERB.search(press.name or ""):
-        return False, f"{press.name} failed: {press.no}", False
+    if (no := _refused(press)) and SEND_VERB.search(press.name or ""):
+        return False, f"{press.name} failed: {no}", False
 
     # Look in job.sent and job.did for a UI commit step
     ui_sends = [e for e in job.did if e.get("go") and e["do"] not in SEND_DOS and not re.search(r"(?i)\bsave\b", e["what"])]
@@ -782,12 +834,14 @@ def _check_send(part, job, pilot, told):
             press.idle or press.nothing(pilot.window) or (press.old and not press.right and press.stays(pilot.window))
         )
         sent_ok = any(x.get("sure") is True for x in job.sent)
-        if sent_ok and not no_receipt and not (press and press.no):
+        if sent_ok and not no_receipt and not _refused(press):
             return True, "", True
+        if not no_receipt and not _refused(press) and not any(x.get("sure") is False for x in job.sent):
+            return None, "", False
         # Already clicked/dispatched without confirmation: NEVER send twice!
         return False, f"pressed {ui_sends[-1]['what'].removeprefix('pressed ')}, but got no receipt", False
 
-    return False, f"no receipt for {part.text}", True
+    return (False if SENDS_FIRST.match(part.text) and not _could(pilot, SEND_DOS) else None), f"no receipt for {part.text}", True
 
 
 def _check_git(part, job, pilot, repo_info):
@@ -805,7 +859,7 @@ def _check_git(part, job, pilot, repo_info):
                 return True, "", True
             if part.value:
                 return False, f'git branch is {repo_info["branch"]!r}, not {part.value!r}', True
-            return bool(git_steps), "" if git_steps else "no git branch change", True
+            return bool(git_steps) or None, "" if git_steps else "no git branch change", True
         if op == "commit":
             head_moved = bool(job.git_head and repo_info["head"] and repo_info["head"] != job.git_head)
             fresh_commit = repo_info["commit_ts"] >= job.created - 2.0 and any(str(s.get("act") or "").casefold() == "commit" for s in git_steps)
@@ -813,20 +867,22 @@ def _check_git(part, job, pilot, repo_info):
                 if part.value and part.value.casefold() not in repo_info["commit_msg"].casefold():
                     return False, f'commit message is {repo_info["commit_msg"]!r}, not {part.value!r}', True
                 return True, "", True
-            return False, "changes are not committed in git", True
+            return (None if _could(pilot, {"git"}, "commit") else False), "changes are not committed in git", True
         if op == "push":
             pushed_step = any(str(s.get("act") or "").casefold() == "push" for s in git_steps)
             synced = bool(repo_info["head"] and repo_info["upstream"] and repo_info["head"] == repo_info["upstream"])
             if pushed_step and synced:
                 return True, "", True
             if not pushed_step:
-                return False, "not pushed to remote", True
+                return (None if _could(pilot, {"git"}, "push") else False), "not pushed to remote", True
             return False, "local branch is still ahead of remote", False
 
     # Fallback when no local repo path is attached: rely on verified git add-on step
     if any(str(s.get("act") or "").casefold() in (op, "switch", "new") if op == "branch" else str(s.get("act") or "").casefold() == op for s in git_steps):
         return True, "", True
-    return False, f"no git {op} recorded", True
+    # He has no git step in this program: it is typed into a terminal, or pressed in an editor
+    seen = _check_action(part, job, pilot, ())
+    return seen if seen[0] is not None else ((None if _could(pilot, {"git"}, op) else False), f"no git {op} recorded", True)
 
 
 def _check_open(part, job, pilot, pages):
@@ -844,7 +900,8 @@ def _check_open(part, job, pilot, pages):
     for e in job.did:
         if e["do"] in ("open", "window", "tab", "go") and e["ok"] and (want & set(truth.roots(e["what"]))):
             return True, "", True
-    return False, f"did not open {part.target}", True
+    seen = _check_action(part, job, pilot, ())             # "start a timer" opens nothing
+    return seen if seen[0] is not None else (None, f"nothing shows that {part.target} was opened", True)
 
 
 def _check_action(part, job, pilot, told):
@@ -867,14 +924,16 @@ def _check_action(part, job, pilot, told):
                 elif isinstance(s.get(k), list):
                     step_roots |= set(truth.roots(" ".join(map(str, s[k]))))
         if cores & step_roots:
-            if pilot.pressed and pilot.pressed.no and (cores & set(truth.roots(pilot.pressed.name or ""))):
-                return False, pilot.pressed.no, True
+            if (no := _refused(pilot.pressed)) and (cores & set(truth.roots(pilot.pressed.name or ""))):
+                return False, no, True
             doubt = getattr(pilot, "doubt", None)
             if doubt and doubt.name[0] == e["do"]:
                 return False, doubt.say or f"could not confirm {part.text}", True
             # If this part was revised, ensure the old superseded value wasn't the only thing applied
             if part.revised and part.value and not _values_match(e["what"], part.value):
                 continue
+            if part.revised and any(_values_match(json.dumps(pilot.steps[idx], ensure_ascii=False), x) for x in part.old_values) and idx < len(pilot.steps) and not _values_match(json.dumps(pilot.steps[idx], ensure_ascii=False), part.value or part.target):
+                return False, f"that was done with {privacy.scrub(str(part.old_values[-1]))}, before he changed it", True
             return True, "", True
     # Also check add-on receipts in told
     # Collective form-fill action ("Fill in all 24 fields of the form with their values")
@@ -884,18 +943,20 @@ def _check_action(part, job, pilot, told):
         joined = " ".join(map(str, told))
         if cores & set(truth.roots(joined)):
             return True, "", True
-    return False, f"no step ran for {part.text}", True
+    if RINGS.search(part.text) and not _could(pilot, {"timer", "event"}):
+        return False, "no timer was set", True
+    return None, f"no step ran for {part.text}", True
 
 
 def verify(plan, job, pilot, pages, ending=None):
     """Verify every active part of plan against durable host state.
-    Returns (confirmed_parts, open_items) where each open_item is (part, detail, safe_to_retry)."""
+    Returns (confirmed, against, unseen): parts, and twice a list of (part, detail, safe_to_retry)."""
     saves_list = list((getattr(pilot, "saves", None) or {}).values())
     told = [*(getattr(pilot, "came", None) or ()), *(getattr(pilot, "told", None) or ())]
     repo = _find_repo(pilot) if any(p.kind == "git" for p in plan.active) else None
     repo_info = _git_info(repo) if repo else None
 
-    confirmed, open_items = [], []
+    confirmed, against, unseen = [], [], []
     for part in plan.active:
         if part.kind == "field":
             ok, detail, safe = _check_field(part, job, pilot, pages)
@@ -917,49 +978,31 @@ def verify(plan, job, pilot, pages, ending=None):
         if ok:
             confirmed.append(part)
         else:
-            open_items.append((part, detail, safe))
+            (against if ok is False and not plan.unsure else unseen).append((part, detail, safe))
 
-    return confirmed, open_items
+    return confirmed, against, unseen
 
 
 def _short_part(part):
     return privacy.scrub(part.text[:80].strip(" .!?"))
 
 
-def build_prompt(review_text, confirmed, open_items, *, doubtful=(), left_open=(), window_text="", record_text=""):
-    """Build ONE unified audit retry prompt extending REVIEW."""
+def build_prompt(review_text, against=(), unseen=(), *, doubtful=(), left_open=(), window_text="", record_text=""):
+    """Build ONE unified audit question extending REVIEW. What was seen is said as it is. What was not seen is a question: the brain knows what its steps did, and these patterns do not."""
     pieces = [review_text]
-    if confirmed:
-        done_names = [_short_part(p) for p in confirmed if not p.way]
-        if done_names:
-            pieces.append("Already confirmed (do not repeat or send again): " + json.dumps(done_names, ensure_ascii=False))
-    if open_items:
-        missing_desc = [f"{_short_part(p)} ({detail})" if detail else _short_part(p) for p, detail, _ in open_items]
-        pieces.append("Still missing or unconfirmed — do ONLY this: " + json.dumps(missing_desc, ensure_ascii=False))
+    if against:
+        pieces.append("This does not agree with what he asked for: " + json.dumps([f"{_short_part(p)} ({detail})" for p, detail, _ in against], ensure_ascii=False))
+    if unseen:
+        pieces.append("Nothing this program saw speaks of these words of his: " + json.dumps([_short_part(p) + (f" ({detail})" if detail.startswith("it went to ") else "") for p, detail, _ in unseen], ensure_ascii=False) +
+                      ". It may be done all the same, have been so before, or be one that he took back. Do it only if it is really missing, and repeat no step that ran. If nothing is missing, end the same way again")
     if doubtful:
         pieces.append("The amounts of these rows were on no page of that place that this program has read, so look each of them up there: " + json.dumps(doubtful, ensure_ascii=False))
     if left_open:
         pieces.append("In your last comparison this was still open: " + " ".join(left_open))
-    out = ". ".join(pieces)
-    if window_text:
-        out += window_text
-    if record_text:
-        out += record_text
-    return out
+    return ". ".join(pieces) + window_text + record_text
 
 
-def report(confirmed, open_items):
-    """Format an honest non-done answer naming what was done and what could not be confirmed."""
-    done_names = [_short_part(p) for p in confirmed if not p.way]
-    open_names = [f"{_short_part(p)} ({detail})" if detail and not detail.startswith("no ") else _short_part(p) for p, detail, _ in open_items]
-
-    def join_list(items):
-        if not items:
-            return ""
-        if len(items) == 1:
-            return items[0]
-        return ", ".join(items[:-1]) + " and " + items[-1]
-
-    front = f"I did {join_list(done_names)}. " if done_names else ""
-    back = f"I could not confirm {join_list(open_names)}." if open_names else "I could not confirm all parts of the request."
-    return privacy.scrub((front + back).strip())
+def report(against):
+    """What he is told of the parts that something speaks against. What else was done is not listed: a word in common with a step is no proof."""
+    names = [f"{_short_part(p)} ({detail})" if detail and not detail.startswith("no ") else _short_part(p) for p, detail, _ in against]
+    return privacy.scrub("I could not confirm " + (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + ".")

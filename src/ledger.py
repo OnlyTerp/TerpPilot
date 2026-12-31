@@ -25,6 +25,7 @@ import effects
 import privacy
 import proof
 import sent
+import small
 import tongue
 import truth
 import words
@@ -34,6 +35,8 @@ KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of 
 NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
+TWICE = {"click", "point", "menu", "key", "type", "pc"}
+SAVES = re.compile(r"(?i)\bsave\b|ctrl\s*\+\s*s\b")
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
 
@@ -201,6 +204,7 @@ class Job:
         self.turns, self.seen, self.coming = 0, 0, {}
         self.private, self.kept, self.why = privacy.secret(goal), False, ""
         self.revisions, self.audited, self.locked_sent, self.git_head = [goal], 0, 0, None
+        self.wrong = ""                         # what the audit saw that speaks against a part: only that may be pressed once more, see before
 
     def revise(self, goal):
         """Record a mid-job addition or correction without losing earlier parts."""
@@ -314,16 +318,12 @@ class Job:
                 x["sure"] = bool(moved) and not (pressed and pressed.no)
 
     # ---- what the brain is told ------------------------------------------------
-    def left(self, pilot=None, pages=None, ending=None):
-        """The parts of his request without checked evidence. With host state (pilot, pages), checks durable evidence;
-        without them, checks active parsed parts (honouring corrections and take-backs) against checked steps."""
-        plan = audit.parse(self.goal, self.revisions, barred=pilot.bars.said if pilot is not None else ())
-        if pilot is not None and pages is not None:
-            _, open_items = audit.verify(plan, self, pilot, pages, ending)
-            return [short(p.text, 120) for p, _, _ in open_items][:8]
+    def left(self):
+        """The parts of his request that no checked step speaks of. Only a guess by the words, and that is how it is told."""
         have = {r for e in self.did if e["ok"] for r in truth.roots(e["what"])}
-        parts = [p.text for p in plan.active if not p.way and truth.core(p.text)]
-        return [short(p, 120) for p in parts if not set(truth.core(p)) & have][:8]
+        parts = [p.text for p in audit.parse(self.goal, self.revisions).active if not p.way] if tongue.code == "en" else [
+            p.strip(" .!?") for x in truth.NEXT.split(self.goal) for p in truth.CLAUSES.split(x) if p]
+        return [short(p, 120) for p in parts if truth.core(p) and not set(truth.core(p)) & have][:8]
 
     def told(self, first, calls):
         """first: this is the first question since he said go on."""
@@ -491,6 +491,11 @@ class Ledger:
                 return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
             job.sent = (job.sent + [sending])[-400:]
+        elif job.audited and step["do"] in TWICE and (row or {}).get("role") not in ("ListItem", "TabItem", "Hyperlink") and (name := label(step, row) or step["do"]).casefold() not in job.wrong:
+            e = job.entry(step, row)            # a tick, "next song" or a typed line is the opposite or too much when it is done twice
+            if (again := "twice " + e["what"]) not in job.warned and not SAVES.search(e["what"]) and any((x["do"], x["what"], x.get("mark")) == (e["do"], e["what"], e.get("mark")) for x in job.did):
+                job.warned.add(again)
+                return f"{json.dumps(privacy.scrub(name)[:80], ensure_ascii=False)} was done in this job already. If that was enough, end now. If it is really needed once more, write the step again"
         job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
         if sending and job.long:
             self.write(True)
@@ -545,25 +550,21 @@ class Ledger:
         if not plan.multi and not multi_window:
             return None
 
-        confirmed, open_items = audit.verify(plan, job, p, pages, ending) if plan.multi else ([], [])
-        if open_items:
-            if job.audited == 0 and can_retry and any(safe for _, _, safe in open_items):
-                job.audited += 1
-                job.locked_sent = max(job.locked_sent, len(job.sent))
-                reviews.append(len(p.steps))
-                new_doubt = doubted()
-                prompt = audit.build_prompt(
-                    review_text, confirmed, open_items,
-                    doubtful=new_doubt, left_open=left_open,
-                    window_text=whole_texts(p.window), record_text=self.record(),
-                )
-                return ("retry", prompt, left_open, new_doubt, True)
-            return ("unproven", audit.report(confirmed, open_items))
+        confirmed, against, unseen = audit.verify(plan, job, p, pages, ending) if plan.multi else ([], [], [])
+        if job.audited == 0 and can_retry and (unseen or any(safe for _, _, safe in against)):
+            job.audited, job.wrong = 1, " ".join(f"{x.text} {detail}" for x, detail, _ in against).casefold()
+            job.locked_sent = max(job.locked_sent, len(job.sent))
+            reviews.append(len(p.steps))
+            new_doubt = doubted()
+            return ("retry", audit.build_prompt(review_text, against, unseen, doubtful=new_doubt, left_open=left_open, window_text=whole_texts(p.window), record_text=self.record()), left_open, new_doubt, True)
+        if against:
+            return ("unproven", audit.report(against))
+        # Parts that nothing speaks of were asked about once, and the brain stands by it: it knows what its steps did.
 
-        # All active parts confirmed (or single-part cross-window copy): run the unified REVIEW check for every brain.
+        # The comparison of work across windows, for the brains that need it: it costs a question.
         # Only run cross-window REVIEW when this isn't already a fully verified multi-part job whose last step merely switched windows.
-        switched_done = bool(plan.multi and confirmed and p.steps and p.steps[-1]["do"] in ("window", "open", "tab", "go"))
-        if multi_window and not switched_done and can_retry and len(reviews) < (4 if left_open or doubtful else 2):
+        switched_done = bool(plan.multi and confirmed and not unseen and p.steps and p.steps[-1]["do"] in ("window", "open", "tab", "go"))
+        if multi_window and small.quick(p.brain) and not switched_done and can_retry and len(reviews) < (4 if left_open or doubtful else 2):
             need = ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open
                     if reviews and (left_open or doubtful)
                     else sum(s["do"] not in going_reading for s in p.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))
@@ -572,7 +573,7 @@ class Ledger:
                 job.locked_sent = max(job.locked_sent, len(job.sent))
                 cur_doubt = doubted()
                 prompt = audit.build_prompt(
-                    review_text, [], [],
+                    review_text,
                     doubtful=cur_doubt, left_open=left_open,
                     window_text=whole_texts(p.window), record_text=self.record(),
                 )

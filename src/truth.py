@@ -45,7 +45,7 @@ ACT = re.compile(r"(?i)\b(?:save|export|print|send|close|copy|delete|remove|rena
 # Done twice is worse than not all of it done, so after one of these the brain is not sent back to the window.
 ONCE = re.compile(r"(?i)^(?:pressed|chose) (?!.*\bsave\b).*\b(?:add|create|send|submit|post|publish|book|order|pay|buy|confirm|register|sign up|upload|import|insert|duplicate|delete|remove|invite|reply|share)\b")
 # "Tick lunch. No, the parking space": nobody can tell from the names what still holds
-TAKEN_BACK = re.compile(r"(?i)\bno(?:pe)?\s*,|\bno,? (?:i|not|the|that|this|it)\b|\b(?:wait|sorry|actually|i meant?|never\s*mind|skip|leave\s+out|forget\s+about)\b")
+TAKEN_BACK = re.compile(r"(?i)\bno(?:pe)?\s*,|\bno,? (?:i|not|the|that|this|it)\b|\b(?:wait|sorry|actually|i meant?|never\s*mind|leave\s+out|forget\s+about)\b")
 CLOCK = re.compile(r"(?i)\d\s*[ap]\.?m\b|\bo['\u2019]?clock\b")
 # "without breakfast and cot" is one clause, "the bins are out and the windows aren't clean" is two
 CLAUSES = re.compile(r"(?i)[,.;!?]\s+|[.!?]$|\b(?:then|but)\b|\band\b(?=[^,.;]*\b(?:(?:un)?(?:tick|check|mark)|select|turn|switch|enable|disable|show|hide|set|put|with|without|is|are|was|\w+n['\u2019]t)\b)")
