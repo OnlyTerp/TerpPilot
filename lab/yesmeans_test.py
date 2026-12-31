@@ -539,6 +539,17 @@ class Website(Case):
         w.editor, w.value, w.more = lambda p: aside[-1], lambda p, r: r["value"], Fake(book={})
         self.assertEqual([n for n, _ in w.draft(Fake(body=aside, title="", url="", value_of=lambda r: r["value"]))[0]], ["Ada Finch"])          # the list of mails beside the draft
         who(ada)
+        # An answer under the mail itself, as Gmail shows it, each line close on the next: nobody of all that gets it
+        above = ["from:(Rosa) keys", "Inbox 8 unread", "Sent", "Family", "Keys", "Rosa Vega <rosa@vega.example>", "to me", ("Button", "Reply"), "I put your keys under the green pot.", "Or write to bob@stranger.example if the pot is gone again, he has the other ones."]
+        for extra in ((), ("Tom Reed",), ("Tom Reed", "all-staff"), ("+3 more",)):
+            rows = [dict(row(n, *(x if isinstance(x, tuple) else ("Text", x))), at=(0, n * 21, 300, n * 21 + 20)) for n, x in enumerate([*above, "Rosa Vega (rosa@vega.example)", *extra, ("Button", "Cc"), ("Button", "Bcc"), ("Edit", "Message Body", "Thanks!")], 1)]
+            w = self.part(Page(False))
+            w.editor, w.value, w.more = lambda p: rows[-1], lambda p, r: r["value"] or r["label"], Fake(book={})
+            others, _ = w.named(Fake(), rows[:-1], None)
+            self.assertEqual(others, list(extra))
+            w.subject = lambda p: "Keys"
+            got = w.draft(Fake(body=rows, title="Keys", url="", value_of=lambda r: r["value"]))[0]
+            self.assertEqual(got, [("Rosa Vega", "rosa@vega.example"), *((x, "") for x in extra)])          # and not the address in the text of that mail
         self.assertTrue(self.read_all)
         for unclear in ("No messages matched your search.", "Friends of the Harbor e.V."):          # a list of mails or a real group: the card says that it is not sure
             self.assertEqual(who(ada, unclear), ["Ada Finch"])
@@ -640,7 +651,7 @@ class FileWindow(Case):
         return Fake(rows=rows, at=dict(window_id=7), title=title)
 
     def asks(self, step, name="Salary.csv", first="Documents", shows=None, said="Make me a table with my salary, 5200, and save it as Salary.csv", **more):
-        homes = dict(documents=[Path("C:/Users/Ada/Documents")], desktop=[Path("C:/Users/Ada/Desktop")])
+        homes = dict(documents=[Path("C:/Users/you/Documents")], desktop=[Path("C:/Users/you/Desktop")])
         me = Fake(saving={}, guest=None, order=said, spoken=said, host=Fake(system=Fake(files=Fake(places=homes))))
         with patch.object(pilot.native, "kind", lambda h: ""), patch.object(pilot.native, "title", lambda h: "Save As"), patch.dict(os.environ, PUBLIC="C:" + r"\Users\Public"), \
                 patch.object(envelope, "removable", lambda folder: str(folder).replace("\\", "/").upper().startswith((DRIVE, "//"))):
@@ -652,7 +663,7 @@ class FileWindow(Case):
         for name, shows, folder in ((team + r"\Salary.csv", None, team), (public + r"\Documents\Salary.csv", None, public + r"\Documents"), (public + r"\Salary.csv", None, public), (r"\\evil.example\share\Salary.csv", None, r"\\evil.example\share"), (team.replace("\\", "/") + "/Salary.csv", None, team),
                                     (f'"{team}\\Salary.csv"', None, team), (r"%PUBLIC%\Salary.csv", None, public), (DRIVE + "Salary.csv", None, DRIVE + "\\"), (r"..\..\Public\Salary.csv", None, public), (public + r"\Documents\..\Salary.csv", None, public), ("file:///" + public.replace("\\", "/") + "/Salary.csv", None, public),
                                     ("Salary.csv", team, team), ("Salary.csv", public + r"\Desktop", public + r"\Desktop"), ("Salary.csv", f"Team ({DRIVE})", DRIVE + "\\"), ("Salary.csv", "Public Documents", public), ("Salary.csv", r"plans (\\server)", r"\\server\plans"), ("Salary.csv", "Öffentliche Dokumente", public),
-                                    (r"2027\Salary.csv", team, team + r"\2027"), ("C:" + r"\Users\Ada\OneDrive\Shared with everyone\Salary.csv", None, "C:" + r"\Users\Ada\OneDrive\Shared with everyone"), ("G:" + r"\Shared drives\Board\Salary.csv", None, "G:" + r"\Shared drives\Board"), ("Salary", team, team)):
+                                    (r"2027\Salary.csv", team, team + r"\2027"), ("C:" + r"\Users\you\OneDrive\Shared with everyone\Salary.csv", None, "C:" + r"\Users\you\OneDrive\Shared with everyone"), ("G:" + r"\Shared drives\Board\Salary.csv", None, "G:" + r"\Shared drives\Board"), ("Salary", team, team)):
             for step in (self.CLICK, self.ENTER, dict(do="key", keys="Return"), dict(do="key", keys="alt+s")):
                 with self.subTest(name=name, shows=shows, step=step):
                     what = self.asks(step, name, shows=shows)
@@ -665,7 +676,7 @@ class FileWindow(Case):
 
     def test_no_new_question(self):
         """His own folders, the one that the window came up with, the one that he named, and every press that saves nothing."""
-        ada, team = "C:" + r"\Users\Ada", DRIVE + r"\Team"
+        ada, team = "C:" + r"\Users\you", DRIVE + r"\Team"
         table = "Make me a table with my salary, 5200, and save it as Salary.csv"
         for n, (step, more) in enumerate(((self.CLICK, {}), (self.ENTER, {}), (self.CLICK, dict(name=ada + r"\Documents\Salary.csv")), (self.CLICK, dict(name=ada + r"\Documents\2027\Salary.csv")), (self.CLICK, dict(shows="Desktop")), (self.CLICK, dict(shows=ada + r"\Projects")), (self.CLICK, dict(shows="Something else")),
                                           (self.CLICK, dict(first=team)), (self.ENTER, dict(first=team)), (self.CLICK, dict(first=team, name=team + r"\Salary.csv")), (self.CLICK, dict(first=team, shows="Documents")), (self.CLICK, dict(first=f"Team ({DRIVE})", name=DRIVE + r"\Salary.csv")),
@@ -684,7 +695,7 @@ class FileWindow(Case):
     def test_the_whole_way(self):
         """The planner is asked before the press, and after a no nothing is pressed."""
         import injection_test as rig
-        for to, asks in ((DRIVE + r"\Team\Salary.csv", True), ("C:" + r"\Users\Ada2\Salary.csv", False)):
+        for to, asks in ((DRIVE + r"\Team\Salary.csv", True), ("C:" + r"\Users\you\Salary.csv", False)):
             w = rig.Native(rig.box("File name:", value="Salary.csv", focused=True), rig.button("Save"), title="Save As")
             with patch.object(envelope, "removable", lambda folder: str(folder).upper().startswith(DRIVE)):
                 r = rig.Rig(w, [dict(do="set", id=1, value=to), dict(do="click", id=2)], "Make me a table with my salary, 5200, and save it as Salary.csv")

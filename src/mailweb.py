@@ -524,6 +524,14 @@ def rsvp(row, window):
     return f'{VERBS[act]} the invitation to "{agenda.title(about, 60) or "this event"}" and tell {who}'
 
 
+def to_line(r, text):
+    """Does this belong to the lines for who gets a draft: their name, their box, or addresses with nothing but names beside them? "Or write to bob@home.example if ..." in the text of a mail does not."""
+    if FIELD.fullmatch(text) or r["role"] in ("Edit", "ComboBox", "Document") and FIELD.fullmatch(r["label"] or ""):
+        return True
+    bare = [x for x in re.findall(r"([^<>()@;,:]*) (?=[\w.+'-]+@)", text) if any(w[:1].islower() and w not in ("de", "van", "von", "der", "la", "di", "bin", "al", "to", "cc", "bcc", "an") for w in x.split())]
+    return bool(mailstore.PEOPLE.search(text)) and not bare and all(len(x.split()) < 6 for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", text)))
+
+
 class Mailweb:
     DO = {"mail", "event"}
     PROOF = "the mail or the calendar was read again"
@@ -953,21 +961,24 @@ class Mailweb:
         """Who gets it besides those with an address: ([what the page shows of them], is that all). rows: what stands over the text, about: the row of the subject.
         An answer to several shows some by their names alone, a group by one word, and those that find no room as "+3 more". What cannot be read as a person stands there as it is."""
         rows = [(r, words.shown(str((self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")).strip()) for r in rows]
-        near, typed = [], ("Edit", "ComboBox", "Document")
+        near, typed, line = [], ("Edit", "ComboBox", "Document"), to_line
         for r, text in reversed(rows):          # the lines right over the text, as long as each follows close on the next, and from there up no more: that is the mail he answers
             if r["id"] == about or r["role"] in ("Header", "DataItem", "CheckBox"):
                 if r["id"] == about:
                     near = []                   # what stands between the subject and the text is neither
                     continue
                 break
+            if own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")):
+                break                           # over it stands the mail that he answers
             if not text:
                 continue
-            anchored = any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near)
+            anchored = any(line(x, t) for x, t in near)
             if anchored and min(x["at"][1] for x, _ in near) - r["at"][3] > .8 * max(12, near[0][0]["at"][3] - near[0][0]["at"][1]):
                 break
             near.insert(0, (r, text))
-        while near and not any(mailstore.PEOPLE.search(t) or FIELD.fullmatch(t) or x["role"] in typed and FIELD.fullmatch(x["label"] or "") for x, t in near):
-            near.pop()
+        first = next((r["at"] for r, text in near if line(r, text)), None)
+        while near and (not first or not line(*near[0]) and (near[0][0]["at"][3] <= first[1] or near[0][0]["at"][1] >= first[3])):
+            near.pop(0)                         # what stands over the first of these lines is the text of the mail that he answers
         out, whole = [], True
         for r, text in near:
             if MORE_OF.search(text) and len(text) < 40:
@@ -1003,7 +1014,7 @@ class Mailweb:
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about, subject = text, r["id"]
-            elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
+            elif (found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]) and to_line(r, text):
                 who = found + who
                 who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
