@@ -423,8 +423,8 @@ class Batch:
                     return False
         return True
 
-    def card(self, who, subject, text):
-        lines = ['To: ' + who, 'Subject: ' + (subject or '(none)'), *attachments(self.order, self.files),
+    def card(self, who, subject, text, *, receivers=''):
+        lines = [receivers or 'To: ' + who, 'Subject: ' + (subject or '(none)'), *attachments(self.order, self.files),
                  *('Look twice: ' + x for x in self.doubts), 'Message: ' + text]
         if sum(len(line) + 1 for line in lines if not line.startswith('Not attached: ')) > 30001:
             raise Trouble('I cannot show the whole email and all files for approval. Nothing was sent.')

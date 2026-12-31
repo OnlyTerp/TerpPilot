@@ -111,6 +111,23 @@ class MailFiles(unittest.TestCase):
         for expected in (ADDRESS, SUBJECT, 'plan.pdf (8 bytes)', str(other), str(self.report), 'and nothing else'):
             self.assertIn(expected, self.h.cards[0])
 
+    def test_visually_empty_reply_does_not_upload_or_send(self):
+        for blank in ('', ' \n ', '\u200b', '\u200d\u2066\u2069', '\u2800'):
+            with self.subTest(body=blank):
+                self.page = Page(self.h)
+                self.page.all_of = lambda r: blank if r['id'] == 'editor' else self.page.value_of(r)
+                with self.assertRaisesRegex(Trouble, 'no text'):
+                    self.order('Send this mail with report.pdf', ['report.pdf'])
+                self.assertEqual(self.page.events, [])
+
+    def test_edited_reply_is_called_out_before_the_file_is_uploaded(self):
+        self.web.ours = self.page.at['window_id'], 'Thursday at eight works.'
+        self.order('Send this mail with report.pdf', ['report.pdf'])
+        self.assertIn('The draft changed', self.h.cards[0])
+        self.assertIn(TEXT, self.h.cards[0])
+        self.assertNotIn('Thursday at eight works.', self.h.cards[0])
+        self.assertEqual(self.page.events, ['card', 'upload', 'send'])
+
     def test_send_controls_show_what_is_not_attached(self):
         for client in ('thunderbird.exe', 'outlook.exe', 'olk.exe', 'chrome.exe'):
             for press in (dict(do='click'), dict(do='key', keys='ctrl+enter'), dict(do='key', keys='alt+s'),

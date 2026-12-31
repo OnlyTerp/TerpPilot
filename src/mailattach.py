@@ -253,17 +253,18 @@ class Delivery:
             raise Trouble('I need the complete recipient addresses before attaching anything.')
         to = ', '.join(mailstore.addressed([person])[0] for person in who)
         self.verify(self.loaded)
+        picture = ''
         if self.page_card:
-            what, subject, unchanged = self.page_card
+            what, subject, unchanged, note, picture = self.page_card
             unchanged()
         else:
             what = f'Send your email to {to} with these files' if self.send else f'Upload files to the draft for {to} only, without sending'
-        lines = self.batch.card(to, subject, text)
+        lines = self.batch.card(to, subject, text, receivers=note if picture else '')
         if self.loaded and self.previous is not self.batch:
             lines.insert(2, 'Replace: ' + ', '.join(f.name for f in self.loaded))
         if self.renewed:
             what = 'A file changed. Upload the new files? ' + what
-        self.web.ask(what + self.warning, lines=lines)
+        self.web.ask(what + self.warning, lines=lines, **(dict(picture=picture) if picture else {}))
         self.verify(self.loaded)
         if self.page_card:
             unchanged()

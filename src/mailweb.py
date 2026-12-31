@@ -1175,7 +1175,7 @@ class Mailweb:
         who, about, text = draft = self.draft(now)
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
-        if not text:
+        if not words.plain(text).strip():
             raise Trouble("there is no text in it yet, so I did not send it")
         self.sending_to = who
         self.twice(who)
@@ -1206,13 +1206,7 @@ class Mailweb:
                 delivery.before_send()
             elif not mailattach.Surface(self, window, None).holds([]):
                 raise Trouble("The draft's files changed. Nothing was sent.")
-            fresh = unchanged()
-            box = self.editor(fresh)
-            rows = fresh.body
-            start = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-            choices = [r for r in rows[start:] if own(r) and SEND.match(r["label"] or "")]
-            if not choices and self.new_outlook(fresh):
-                choices = buttons(SEND, fresh)
+            choices = self.send_buttons(unchanged())
             if len(choices) != 1:
                 raise Trouble("I cannot identify one Send button, so it was not sent.")
             door.still_wanted(self.terppilot, ticket.since)
@@ -1225,16 +1219,18 @@ class Mailweb:
             else:
                 what = "First upload these files, then press Send" if delivery and delivery.previous is not delivery.batch else "Press Send"
                 what += " on this page? Check all recipients in the open draft."
-                note = tongue.about("I could not read all receivers. Look at the picture before you say yes") + "."
+                note = tongue.about("I could not read all receivers. Look at the picture before you say yes") + ".\n"
+                note += ", ".join(mailstore.addressed([person])[0] for person in who) + ", …"
+            if self.ours and self.ours[0] == window.at["window_id"] and self.ours[1].strip() != text:
+                what = "The draft changed. Check the message. " + what
             what += ticket.warning
             if delivery:
                 if delivery.draft != draft:
                     raise Trouble("The draft changed before the question. Nothing was sent.")
                 delivery.approve(True, page_card=(what, subject, unchanged, note, picture))
             else:
-                to = ", ".join(mailstore.addressed([person])[0] for person in who)
-                listed = "\n".join(mailfiles.attachments(mailfiles.request(self.host)))
-                self.ask(what, f"To (check the draft): {to}\nSubject: {subject}\n{listed}\nMessage: {text}")
+                listed = mailfiles.attachments(mailfiles.request(self.host))
+                self.ask(what, "\n".join(filter(None, (note.strip(), f"Subject: {subject}", *listed, f"Message: {text}"))), picture=picture)
         before = self.among_sent(window, sent)
         with ticket.pressing(button) as below:
             window.click(below)
