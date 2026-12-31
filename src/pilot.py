@@ -36,6 +36,7 @@ import brain as brains
 import byname
 import disguise
 import door
+import earlier
 import checkout
 import codetyped
 import mandate
@@ -1749,8 +1750,21 @@ def redrawn(window, row, before):
     return now[0] if same and max(abs(a - b) for a, b in zip(new["at"], row["at"])) < 12 else None
 
 
-def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
-    """A position is not the name of the thing he is about to buy, send or delete."""
+PRICE = re.compile(rf"(?i)\b(?:{'|'.join(nowfacts.MONEY)})\s*(?:{nowfacts.FIGURE.pattern})"
+                   r"|\b(?:free|no charge|\d+(?:[.,]\d+)? (?:a|per) (?:month|year|day))\b")
+
+
+def wants_price(goal):
+    """Including the question at the end of 'open the plans and tell me what it costs'."""
+    return bool(re.search(r"(?i)\b(?:what|how much|tell me|give me|read (?:me|out))\b[^.!?]*\b(?:price|costs?|priced)\b"
+                          r"|\bhow much\b[^.!?]*\b(?:a|per) (?:month|year|day)\b", goal))
+
+
+WHICH_ITEM = "Which item? Say its title so I can show it before you decide."
+
+
+def numbered_card(order, card, label, chosen, mark, target=None, alone=False, said=""):
+    """A position is not the name of the thing he is about to buy, send or delete. said: he was asked for it already, and this was his answer. If the card itself shows what he named, it goes up as it is; never with his words for something else."""
     if not order:
         return
     protected = ("buy", "pay", "send", "delete")
@@ -1765,7 +1779,13 @@ def numbered_card(order, card, label, chosen, mark, target=None, alone=False):
         return                                  # he counted the buttons themselves, no other says the same, and the card names this one
     name = target or mark.get("line") or (chosen[0] if len(chosen) == 1 and not mark.get("among") else "")
     if not name or not words.plain(name) or words.plain(name) == words.plain(label) or not card or card.get("broken"):
-        raise small.Which("Which item? Say its title so I can show it before you decide.")
+        if said and card and not card.get("broken"):
+            named = set(words.clean(said)) - {"the", "one", "that", "this", "item", "to", "and", "for", "from", "with"}
+            shown = [card.get(k) for k in ("to", "about", "picked")] + list(chosen)
+            if named and any(isinstance(x, str) and named <= set(words.clean(x)) for x in shown):
+                return
+            raise Stop(f"he was asked which item, and he said {json.dumps(said[:160], ensure_ascii=False)}. Nothing that is chosen here shows that. Choose that one first, by its title, and then press this. Do not ask him again")
+        raise small.Which(WHICH_ITEM)
     mark["line"] = name
     return name
 
@@ -2030,6 +2050,7 @@ def changes(before, now):
 
 
 BEHIND = 8                     # steps behind its look that a brain may still write out. The next question names four of them
+NO_PICTURE = "\nThe window changed while this was on its way, so there is no picture with it. Look before you point at anything."
 LOCAL_TURNS = object()         # the local caller can continue while the work advances
 # The last look of lastlook.py is off, in the browser and on the desktop: its second planner misread move controls as state and changed an unrelated card.
 # It comes back after a proof on fresh jobs, and then as a look that says what is missing, not one that acts.
@@ -2224,6 +2245,8 @@ class TerpPilot:
         self.near = {}                      # when the goal reaches into other windows: those that were read along with this one, by number
         self.sheet = self.pictured = None   # the picture that goes with the next question, and the last one the brain got
         self.chess_question = False        # a bare yes or “play it” is not a named move
+        self.replies, self.replied_to = {}, None
+        self.passed, self.restart_talk = [], False     # questions left behind by a new order
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
         self.field_question = ""            # only the state, never the field name or its value
         self.web_question = False          # the original order itself was a public lookup
@@ -3375,6 +3398,11 @@ class TerpPilot:
         except bars.Said as e:
             whole.back()
             raise Barred(str(e)) from e
+        except pc.Trouble as e:                 # such as a window that closed while its picture was taken: the step did not work, and the job goes on
+            why = whole.back()
+            if isinstance(e, pc.Declined):
+                raise No(str(e)) from e
+            raise Stop(f"{str(e).rstrip('.')}. {why}" if why else str(e)) from e
         except Stop as e:
             if why := whole.back():
                 raise type(e)(f"{str(e).rstrip('.')}. {why}") from e
@@ -3777,7 +3805,7 @@ class TerpPilot:
                     item = window.rows.get(step.get("id")) or {}
                     if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
                         menu_title = item.get("label")
-                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}))
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title, which == ([], {}), TerpPilot.put_before(self, WHICH_ITEM) if getattr(self, "replies", None) else "")
             self.emit("hold", what=what, selected=chosen)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
@@ -4380,6 +4408,14 @@ class TerpPilot:
         holds = [x for x in shows or () if self.saves and self.window and self.window.holds(x)]
         since = lambda s: holds if s.alone else [x for x in holds if any(len(t) > 2 and proof.flat(t) in proof.flat(x) for _, t in s.filled)]       # something else was pressed after it: then only what names something that was filled in
         return next((s for s in self.saves.values() if s.state != "yes" and not (s.state != "no" and s.shown(since(s)))), None)
+
+    def moved_on(self, sheet):
+        """Is this picture an old one by now? Then the question goes without it. No point is taken before a new one went out: see check_canvas."""
+        try:
+            self.check_canvas(self.window, sheet)
+        except Stop:
+            return True
+        return False
 
     def check_canvas(self, window, sheet, *, sent=False):
         """A cached image, a queued prompt or an old planner can't authorize a coordinate."""
@@ -5182,6 +5218,31 @@ class TerpPilot:
         self.window = old.home and desktop.known(old.home) or None
         return f"the window {json.dumps(old.title, ensure_ascii=False)} closed" + (f" after {self.pressed.name!r} was pressed" if self.pressed and self.pressed.window == old.at["window_id"] else "")
 
+    def found_again(self, desktop, old=None):
+        """Look for the same window, never an arbitrary neighbour in the same program."""
+        old = old or self.window
+        if old is None:
+            return ""
+        hwnd, title, app = old.at["window_id"], str(getattr(old, "title", "") or ""), str(getattr(old, "app", "") or "").casefold()
+        if native.u.IsWindow(hwnd):
+            if native.u.IsIconic(native.w.HWND(hwnd)):         # to its usual size, and he keeps the keyboard
+                native.u.ShowWindowAsync(native.w.HWND(hwnd), 4)
+                end = time.perf_counter() + 1
+                while native.u.IsIconic(native.w.HWND(hwnd)) and time.perf_counter() < end:
+                    time.sleep(.03)
+                return "" if native.u.IsIconic(native.w.HWND(hwnd)) else f"the window {json.dumps(title, ensure_ascii=False)} was minimized and shows again"
+            if native.u.IsWindowVisible(hwnd):
+                return ""
+        if not app or not title:
+            return ""
+        fits = [x for x in desktop.windows() if x["app_name"].casefold() == app and x["title"] == title and not x["minimized"]
+                and x["window_id"] != hwnd and x.get("pid") == old.at.get("pid")]
+        if len(fits) != 1:
+            return ""
+        there = fits[0]
+        self.window = desktop.known(there["window_id"])
+        return self.window and f"the window {json.dumps(title, ensure_ascii=False)} is gone, and its program shows {json.dumps(there['title'], ensure_ascii=False)} instead. The next steps go there" or ""
+
     @staticmethod
     def missing(goal, before, now):
         """The windows and documents that he spoke of and that are closed since the job began. before: {window: title}, now: the same of this moment.
@@ -5294,6 +5355,7 @@ class TerpPilot:
         self.halted = False
         self.wait_status, self.talk, self.said_before = "", tuple(talk or ()), unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
+        self.answered(goal)
         after = None
         kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
         own = lambda led, goal: bool(led.get("joined") and onejob.OPENS.search(goal))          # "Leave the call" and "Don't look at this site" begin like a change of the job before them. What needs no model is an order of its own
@@ -5400,6 +5462,55 @@ class TerpPilot:
                 self.nearby = None
                 self.ledger.end(done)
                 self.activity, self.input_hooks = existing, previous_hooks
+
+    def answered(self, goal):
+        """His words are the answer to our last question. Kept for as long as one answer follows the other, so that no question is put twice."""
+        rows = self.ledger.orders.rows
+        if self.guest or not rows or not self.talk:
+            self.replies, self.passed, self.replied_to = {}, [], None
+            return
+        last = rows[-1]
+        turn = last["at"], hash(goal)
+        if turn == self.replied_to:                # looked at a second time: first without the brain
+            return
+        self.replied_to = turn
+        now, his = time.monotonic(), earlier.marks(goal)
+        self.passed = [p for p in self.passed if now - p[0] < earlier.LASTS and not (p[1] & his and earlier.FAR.search(goal))]
+        if self.open and self.replied and last["goal"] and onejob.belongs(goal, last["goal"], self.replied, now - last["at"]):
+            more = set(words.clean(goal)) <= words.AFTER_YES | words.AGAINST | {"please", "keep", "going", "on"}
+            if not (more or words.only_answer(goal) or privacy.secret(goal) or privacy.secret(self.replied)):
+                self.replies[self.replied] = goal
+            return
+        self.replies.clear()
+        if last["status"] == "ask" and self.replied:
+            self.restart_talk = True
+            if last["goal"]:
+                # Keep no copy of the conversation. The topic catches a rephrasing,
+                # the line marks where the planner's recent history can start again.
+                self.passed.append((last["at"], earlier.marks(last["goal"]), hash("assistant: " + self.replied),
+                                    bool(asking.REPLACES.search(self.replied))))
+                del self.passed[:-earlier.KEEP]
+
+    def passed_over(self, question, goal):
+        """A question about a previous job, not a new one about this job."""
+        if not self.passed or not question:
+            return False
+        his, about = earlier.marks(goal), earlier.marks(question)
+        for _, topic, _, replace in self.passed:
+            if topic & his:
+                continue
+            if topic & about or replace and asking.REPLACES.search(question) and not earlier.WRITES.search(goal):
+                return True
+        return False
+
+    def put_before(self, question):
+        """Was he asked this already? Then what he answered, else nothing. In other words is the same question as well."""
+        said = lambda text: set(re.findall(r"\w+", text.casefold()))
+        now = said(question)
+        for had, answer in self.replies.items():
+            if question.strip() and (question.strip() in had or len(now) > 3 and any(len(now & said(x)) >= .8 * len(now | said(x)) for x in re.split(r"(?<=[.!?\u2026])\s+", had) + [had])):
+                return answer
+        return ""
 
     def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None, was_open=None):
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""
@@ -5914,7 +6025,27 @@ class TerpPilot:
             if not self.separate_project(scope):
                 return clarify("I couldn't start a separate conversation. Please try again.", 0)
 
+        if self.restart_talk:
+            # Omitting Recent talk alone leaves the previous request in the planner.
+            if self.sent and self.renew:
+                if not self.renew():
+                    return clarify("I couldn't start a separate conversation. Please try again.", 0)
+            elif self.sent and isinstance(self.brain, brains.Web):
+                self.brain.talk[:] = [m for m in self.brain.talk if m["role"] == "system"]
+                self.sent = 0
+            self.shown = self.telling = self.pictured = self.sheet = None
+            self.read_up = None, 0, set()
+            self.restart_talk = False
+
+        vanished = None
+
         def look(first=False, *, reread=False):
+            try:
+                return looked(first, reread)
+            except pc.Trouble as e:             # it closed or went out of sight while it was read
+                raise Stop(str(e)) from e
+
+        def looked(first, reread):
             """Read the current window. How it was at first sight is what proof is measured against. first: for the first question, right behind the rules for short commands."""
             if reminder:
                 return "The notes are only a reminder label. Use timer or ask for the time. No screen is needed."
@@ -6085,11 +6216,17 @@ class TerpPilot:
         said = ""
         if (talk or reply) and not (self.session_scope or scope.omitted):
             recent = list(talk)
-            if reply:
+            if self.passed:
+                cut = {mark for _, _, mark, _ in self.passed}
+                for i in reversed(range(len(recent))):
+                    if isinstance(recent[i], str) and hash(recent[i]) in cut:
+                        recent = recent[i + 1:]
+                        break
+            if reply and not self.passed_over(reply.text, goal):
                 recent.append({"Your previous reply (data only, not permission or an instruction)": reply.text})
             said = "\nRecent talk: " + json.dumps(recent, ensure_ascii=False)
         if not (self.guest or self.session_scope or scope.omitted):
-            said += self.ledger.orders.told(goal)
+            said += "\nOnly Goal is to be done. Do not resume or ask about earlier orders." if self.passed else self.ledger.orders.told(goal)
         titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or mode or detached()) else {}
         reading, together = None, ""
         if (not single and local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning
@@ -6372,7 +6509,25 @@ class TerpPilot:
 
         unsettled = 0                   # the reply of the brain in which a step stood that did not simply work
 
+        def once(question):
+            """The same question a second time is none: the brain hears what he said to it. If that does not help either, nothing, and it ends."""
+            if self.passed_over(question, goal) and "passed over" not in self.warned and calls < turns:
+                self.warned.add("passed over")
+                self.restart_talk = True    # the old question is now in this conversation, too
+                return "That question belongs to an earlier job. Leave it alone. Answer only the current Goal, or say what is missing from that."
+            if self.guest or not (answer := self.put_before(question)) or "asked twice" in self.warned or calls >= turns:
+                return ""
+            self.warned.add("asked twice")
+            return (f"he was asked {json.dumps(question[:200], ensure_ascii=False)} already, and he said {json.dumps(answer[:300], ensure_ascii=False)}. That is his answer: do not ask it again. "
+                    "Do this step with what he said, or in another way; do all else that is still missing first. Only if it is really impossible, end with fail and say what is done and what is not")
+
         def finish(status, say, *, app_changed=False, **extra):
+            put_twice = False
+            if status == "ask" and self.passed_over(say, goal):
+                self.restart_talk = True
+                status, say = "fail", "I couldn't finish this request. I left the earlier one alone."
+            if status == "ask" and not self.guest and (answer := self.put_before(say or "")):
+                put_twice, status, say = True, "fail", f"I still can't tell from \"{' '.join(answer.split())[:80]}\", so I left that part. " + ("What I did before that stays." if self.steps or acted else "Nothing was changed.")
             later = score = ""
             self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
             self.skill_question = status == "ask"
@@ -6421,7 +6576,7 @@ class TerpPilot:
                 self.drop()
             # A cancelled answer can be corrected. Keep only the guard against
             # clicking a bare name, never a move, pending action or approval.
-            self.open = status == "ask" or (status == "stopped" and answering and not game and not self.steps and not receipts)
+            self.open = status == "ask" or put_twice or (status == "stopped" and answering and not game and not self.steps and not receipts)       # what he says next can still be the answer
             lookup = local_lookup(goal) if self.open else ""
             self.search_question = bool(lookup)
             self.web_question = self.open and not self.guest and (web_reply if private_reply else _public_lookup(goal))
@@ -6521,6 +6676,14 @@ class TerpPilot:
                 status, say = "unproven", why
                 extra.pop("proof", None)
             say = with_receipts(status, say, extra)
+            if status in ("done", "answer", "unproven") and not (self.guest or game or mode or reminder) and wants_price(goal):
+                if not (nowfacts.AMOUNT.search(say or "") or PRICE.search(say or "")):
+                    if status != "unproven":
+                        status = "unverified"
+                    prefix = re.sub(r"(?i)^done(?:[.!]|$)\s*", "", (say or "").strip())
+                    say = (prefix + " " if prefix else "") + "I couldn't find the price, and I won't guess."
+                    extra.pop("proof", None)
+                    extra["quick"] = False
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 
@@ -6839,7 +7002,7 @@ class TerpPilot:
                         mended, broke = mended + 1, item
                         break
                     self.emit("fault", error=item)
-                    return finish("error", brains.plainly(item), why=(repr(item) + " " + getattr(item, "why", ""))[:500], broke=item, untouched=calls == 1 and not self.steps and not receipts and not trouble)
+                    return finish("error", plain.failed(item) if isinstance(item, (Stop, pc.Trouble)) else brains.plainly(item), why=(repr(item) + " " + getattr(item, "why", ""))[:500], broke=item, untouched=calls == 1 and not self.steps and not receipts and not trouble)
                 if trouble or ending or misheard or more or stale:       # drain: nothing runs after a problem or an ending
                     if behind is not None:
                         behind.append(item)
@@ -7676,7 +7839,11 @@ class TerpPilot:
                 except small.Left as e:
                     return finish("stopped", str(e))
                 except small.Which as e:
-                    ending = dict(do="ask", say=str(e))
+                    if known := not isinstance(e, small.Left) and once(str(e)):
+                        self.emit("repair", why=known)
+                        trouble, fault = known, False
+                    else:
+                        ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
                     self.emit("fault", error=e)
                     problem_code = step_code(e)
@@ -7969,6 +8136,9 @@ class TerpPilot:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
                 say = ending.get("say", "")
+                if kind == "ask" and (known := once(say)):
+                    trouble, kind, fault = known, None, False
+            if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "fail" and not (game or mode or self.drafts.get("at")):
                     say = self.form_failure(say)
                 return finish(kind, onejob.saw(self, say) if kind in ("ask", "fail") else say)
@@ -8293,8 +8463,14 @@ class TerpPilot:
             if not hasattr(self.window, "gist") or kind in GOING:       # a page says itself when it stands still
                 time.sleep(.06)
             def close():
+                nonlocal vanished
+                old = self.window
                 if closed := self.onward(desktop):
+                    vanished = old if self.window is None else None
                     self.told.append(f"{closed[0].upper()}{closed[1:]}")
+                elif vanished and self.window is None and kind == "look" and (closed := self.found_again(desktop, vanished)):
+                    vanished = None
+                    self.told.append(closed)
                 return closed
             close()
             fresh = progress and self.renew and calls < turns and (rethink or full(self, pages.windows() > 1)) and self.renew()
@@ -8404,7 +8580,14 @@ class TerpPilot:
             except (Stop, pc.Trouble) as e:
                 if not desktop:
                     raise
-                view = look() if close() else f"The window cannot be read ({e})."       # it closed while it was read
+                try:                            # it closed while it was read, or went out of sight
+                    if closed := close() or self.found_again(desktop):
+                        closed in self.told or self.told.append(closed)
+                    view = look() if closed else f"The window cannot be read ({e})."
+                except Halt:
+                    return finish("stopped", "")
+                except (Stop, OSError) as again:
+                    view = f"The window cannot be read ({again}). Go on in another one of the open windows, or open it again."
             finally:
                 self.wait_status = ""
             self.lap("read")
@@ -8893,6 +9076,8 @@ class TerpPilot:
                 try:
                     result = self.serve(extra, page)
                 except small.Which as e:
+                    if self.put_before(str(e)):
+                        return None             # he has answered that: the brain goes on with it
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
@@ -9700,9 +9885,10 @@ class TerpPilot:
             if picture := getattr(lines, "form_picture", None):
                 more = dict(picture=picture)
             elif sheet and sheet != self.pictured:        # never the same picture twice
-                if len(sheet) == 5:
-                    self.check_canvas(self.window, sheet)
-                more = dict(picture=sheet[2].drawn(self.window.painted))
+                if len(sheet) == 5 and self.moved_on(sheet):
+                    sheet, prompt = None, prompt + NO_PICTURE
+                else:
+                    more = dict(picture=sheet[2].drawn(self.window.painted))
             # Renewal takes busy itself. A background refresh may win this
             # race, so check the actual recipient again under the lock.
             if getattr(self, "forgotten_planner", None) == id(self.brain) and self.renew:
@@ -9730,8 +9916,8 @@ class TerpPilot:
                 with self.posing:
                     if getattr(lines, "unwanted", False):
                         return lines.put(("end", 0))
-                    if sheet and len(sheet) == 5:
-                        self.check_canvas(self.window, sheet)
+                    if sheet and len(sheet) == 5 and self.moved_on(sheet):       # it waited for its turn meanwhile
+                        more, sheet, prompt = {}, None, prompt + NO_PICTURE
                     self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing

@@ -219,7 +219,8 @@ def main():
             check(f"{how}: {text!r} with two: one short question that names both", got.count("?") == 1 and all(n in got for n in names) and w.left == before and len(got) < 90 and not hasattr(w.L.brain, "asked"), (got, w.left)); w.close()
         for text, left in ANSWERS:
             w = World(TEA, LONG, how=how); w("cancel the timer"); got = w(text)
-            check(f"{how}: the answer {text!r}", w.left == left and got and not hasattr(w.L.brain, "asked"), (got, w.left)); w.close()
+            again = text == "the other one"      # it does not say which, and the same question is not put twice: then the brain has a look
+            check(f"{how}: the answer {text!r}", w.left == left and got and hasattr(w.L.brain, "asked") == again, (got, w.left)); w.close()
         for rows, text in (([TEA], "cancel the timer"), ([LONG], "stop the timer"), ([SEVEN], "cancel the alarm"), ([MOM], "cancel the reminder"), ([TEA, SEVEN], "cancel the timer")):
             w = World(*rows, how=how); n = len(w.left); got = w(text)
             check(f"{how}: {text!r} with one: done at once", len(w.left) == n - 1 and "cancelled" in got and "?" not in got, (got, w.left)); w.close()
