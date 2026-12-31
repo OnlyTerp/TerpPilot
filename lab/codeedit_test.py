@@ -127,6 +127,10 @@ class Answers(unittest.TestCase):
             self.assertEqual(reply(said, "amount", new), codepatch.NAMES, (said, new))
         for said in ("Within total rename amount to summe", "In the total function, rename amount to summe", "Please, in total, rename amount to summe", "Within the function total call amount summe"):
             self.assertEqual(applied(reply(said, "amount", "summe")), W, said)
+        tiny = "def a(n):\n    return n\n\ndef b(n):\n    return n + 1\n"
+        for said in ("in the function a rename n to k", "In a rename n to k", "Within a, rename n to k", "In function a call n k instead", "rename n to k in a"):
+            self.assertEqual(applied(codepatch.renamed(("def a(n)", "def a(k)", "x"), said, tiny, 1), tiny), tiny.replace("a(n):\n    return n", "a(k):\n    return k"), said)
+            self.assertIsInstance(codepatch.renamed(("n + 1", "k + 1", "x"), said, tiny, 5), str, said)
         for said in ("Call total recursively", "Call total again", "Call total asynchronously", "Add a rename button", "Fix the rename function", "Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
             self.assertEqual(codepatch.renamed(half, said, TEXT, 7), half, said)
 

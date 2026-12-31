@@ -135,7 +135,8 @@ squash = lambda x: re.sub(r'[\W_]+', '', x).casefold()
 
 def renames(request):
     """Does he order a new name for something? Where that begins, or nothing."""
-    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request) if (m['before'] or '').casefold() not in NOUN), None)
+    return next((m.start() + len(m[0]) - len(re.sub(r'^\w+\W+', '', m[0])) if m['before'] else m.start() for m in RENAMES.finditer(request)
+                 if (m['before'] or '').casefold() not in NOUN or re.search(r'(?i)\b(?:function|method|in|inside|within)\W+$', request[:m.start()]) and m['before'].casefold() != 'the'), None)          # a function can be called a
 
 
 def uttered(name, words, first=False):
