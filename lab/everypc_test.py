@@ -301,6 +301,7 @@ def dragged_back(change):
         assert step["book"] == one["id"] and one["did"] == rows
         if change == "legacy":
             assert "move_ids" not in one
+            del one["marks"]                    # nor had they these
         elif change == "bin parent":
             assert s.returned(one) == ([], [], 1) and one["did"] == rows[:1] and not restored
             parents[archive] = b"reused"
@@ -1349,7 +1350,7 @@ def local_filenames():
         def first(piece, *args):
             pieces.append(piece)
             if piece == "Open Notepad":
-                return dict(status="done", quick=True)
+                return dict(status="done", say="Opened Notepad.", quick=True)
             assert piece.startswith("search ")
             return run_piece(piece, *args)
         with patch.object(job, "reflex", first):
@@ -1556,7 +1557,7 @@ def rename_folder_dot():
 def rename_asks():
     d = Path(tempfile.mkdtemp(dir=HOME)); f = d / "report.pdf"; f.write_text("x"); folder = d / "Draft"; folder.mkdir()
     s = mine(save=lambda: None)
-    s.host.approve = lambda what, item="": (s.host.asked.append(what), False)[1]
+    s.host.approve = lambda what, item="", **k: (s.host.asked.append(what), False)[1]
     for path, order, target, must_ask in (
         (f, "rename a report to plan b", "plan a", True),
         (f, "rename a report to plan b", "plan report", True),
@@ -1591,7 +1592,7 @@ def rename_asks_after_earlier_talk():
     """The running program keeps his earlier requests behind the current one. A name from one of those is not what he says now."""
     d = Path(tempfile.mkdtemp(dir=HOME)); f = d / "report.pdf"; f.write_text("x")
     s = mine(save=lambda: None)
-    s.host.approve = lambda what, item="": (s.host.asked.append(what), False)[1]
+    s.host.approve = lambda what, item="", **k: (s.host.asked.append(what), False)[1]
     for before, order, target, must_ask in (
         ("Rename the draft to plan b", "Rename the report to plan a", "plan b", True),
         ("Open a new tab", "Rename the report to plan b", "plan a", True),

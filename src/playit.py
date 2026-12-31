@@ -465,6 +465,7 @@ class Playit:
 
     def __init__(self, host):
         self.host, self.where, self.outcome, self.said, self.last, self.choice, self.window = host, "", "", [], None, None, None
+        self.put = None                         # the choice he had at the end of the last request
 
     # ---- his words --------------------------------------------------------------
     @staticmethod
@@ -599,6 +600,9 @@ class Playit:
 
     # ---- what was named last ------------------------------------------------------
     def noted(self, goal, r):
+        if self.choice is self.put:             # he asked for something else since, so "the second one" is none of these
+            self.choice = None
+        self.put = self.choice
         if (say := str((r or {}).get("say") or "").strip()) and r.get("status") in ("done", "answer", "ask"):
             self.said = [*self.said[-3:], (time.time(), say, self.place(getattr(self.host.terppilot, "window", None)))]
 

@@ -15,6 +15,7 @@ sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
 import fileproof
+import mandate
 import pc
 import native
 import pickers
@@ -123,6 +124,27 @@ class Arrival(unittest.TestCase):
         for said, to in (('Move crew.txt to the Salt and Pepper folder in my documents', 'documents/Salt and Pepper'), ('Copy crew.txt to the Winter folder', 'Winter'), ('Copy a.txt to a new folder called Old Letters in my documents', 'documents/Old Letters')):
             self.assertEqual(fileproof.request(said).to, to)
         self.assertEqual(fileproof.request('Rename a.txt in the Winter folder in my documents to b.txt').to, 'b.txt')
+
+    def test_direct_move_into_a_named_new_folder_can_be_undone(self):
+        self.w.app = 'notepad.exe'
+        reply = self.quick('Move pines.txt from my downloads to the Winter folder on my desktop')
+        folder = self.desktop / 'Winter'
+        self.assertEqual((reply['status'], reply['calls'], self.w.did), ('done', 0, []), reply)
+        self.assertEqual((folder / self.file.name).read_bytes(), b'forest')
+        self.assertFalse(self.file.exists())
+        self.s.do_put_back(reply['steps'][0], self.w)
+        self.assertEqual(self.file.read_bytes(), b'forest')
+        self.assertFalse(folder.exists())
+
+    def test_direct_copy_cannot_create_a_different_folder(self):
+        order = 'Copy pines.txt from my downloads to the Winter folder on my desktop'
+        self.r.L.order = self.r.L.spoken = order
+        step = system.ExplorerFiles.request(None, order, self.s.files)
+        step.to = 'Desktop/Other'
+        with self.assertRaises(system.Trouble):
+            self.s.do_explorer(step, self.w)
+        self.assertEqual(list(self.desktop.iterdir()), [])
+        self.assertEqual(self.file.read_bytes(), b'forest')
 
     def test_a_place_without_how_is_never_an_open(self):
         self.r.L.order = self.r.L.spoken = 'Move pines.txt to the desktop'
@@ -373,7 +395,7 @@ class Arrival(unittest.TestCase):
         part = Fake(DO={'board'}, outcome='', unproven='', serve=complete)
         for app, kind in [('chrome.exe', I.Page), ('notepad.exe', I.Native)]:
             for goal in goals:
-                with self.subTest(app=app, goal=goal):
+                with self.subTest(app=app, goal=goal), patch.dict(mandate.TABLE, board={'*': 'edit'}):
                     window = kind(I.item('Pending'), app=app)
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
@@ -455,8 +477,9 @@ class Arrival(unittest.TestCase):
         def another_app(step, window):
             self.dest.unlink()
         self.r.host.addons['board'] = Fake(DO={'board'}, outcome='', unproven='', serve=another_app)
-        reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
-                             dict(do='board'), dict(do='done', say='Copied it.'))
+        with patch.dict(mandate.TABLE, board={'*': 'edit'}):
+            reply = self.execute('Copy pines.txt to Desktop', I.sys_('file', how='copy', to='Desktop'),
+                                 dict(do='board'), dict(do='done', say='Copied it.'))
         self.assertNotIn(reply['status'], ('done', 'answer'), reply)
         self.assertFalse(self.dest.exists())
         self.assertTrue(self.file.exists())
@@ -586,6 +609,34 @@ class SeveralParts(unittest.TestCase):
                 self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"), said)
                 self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures"), said)
                 self.assertFalse(self.tried(said, "copy", "report.pdf", "Desktop"), said)
+
+    def test_move_between_a_form_and_a_list(self):
+        milk = "and add milk to my shopping list"
+        orders = [f"{start} move report.pdf to my desktop {milk}" for start in (
+            "In the City box put Rome, then", "In the shop put Rome into the City box, then",
+            "In this form change the City to Rome, then", "In the shop change the total to 5, then",
+            "On this page change the City to Rome and")]
+        move = "then move report.pdf from my downloads to my desktop"
+        orders.append(f"In this form put Rome into the City box, {move} {milk}")
+        for start in ("Once you have put Rome into the City box", "When Rome is in the City box",
+                      "After that", "With this form open, put Rome into the City box"):
+            orders.extend(f"{start}, {move} {end}" for end in (milk, "then add call Ana to my to-do list"))
+        for said in orders:
+            with self.subTest(said=said):
+                self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop"))
+                self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"))
+                self.assertFalse(self.tried(said, "move", "report.pdf", "shopping list"))
+
+    def test_joins_in_file_and_folder_names(self):
+        for name in ("Salt and Pepper", "Back to School", "Now then Later", "Arts and Crafts", "Road to Rome"):
+            for file, folder in ((name + ".pdf", "Desktop"), ("report.pdf", name)):
+                target = f'"{folder}"' if " to " in folder else folder
+                move = f"move {file} to {target}"
+                for said in (move, f"In this form change the City to Rome, then {move} and add milk to my shopping list"):
+                    with self.subTest(said=said):
+                        self.assertTrue(self.tried(said, "move", file, folder))
+                        self.assertFalse(self.tried(said, "move", "other.pdf", folder))
+                        self.assertFalse(self.tried(said, "move", file, "Pictures"))
 
     def test_two_files_do_not_change_places(self):
         said = "Move report.pdf from my downloads to my desktop and then move photo.jpg from my downloads to my pictures"

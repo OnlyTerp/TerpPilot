@@ -115,8 +115,8 @@ FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|windo
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|where (?:do|can) i (?:press|click|find|get to)|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
 # "Where's the sort button, I want the highest first": he asks where. What it is for is no order to do it
 GO_ON = re.compile(r"(?:^|[.!?;] )(?:(?:now|next|then),? )?(?:click|press|open|pick|choose|select|type) ", re.I)       # in the last line: something still to do
-HERE = re.compile(r"\b(?:button|toolbar|icon|menu|tab|thing)$")
-WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab|thing)),? (?:i|so|because|cause|to) .+$")
+HERE = re.compile(r"\b(?:button|toolbar|icon|menu|tab)$|(?<!\bthat )(?<!\bthe )(?<!\bthis )(?<!\bmy )\bthing$")
+WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab|(?<!that )(?<!the )(?<!this )(?<!my )thing)),? (?:i(?= (?:want|wanna|need|have|had to|would|gotta|got|cant|can|cannot|must|should|dont|do|am|keep|think|wish|like)\b)|im|id|ive|so|because|cause|to) .+$")       # "that thing I saved yesterday" is no button
 KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
 BY_KEYS = re.compile(rf" (?P<how>{KEYS})$")                       # "show me how to turn on dark mode with the keyboard"
 FIRST_KEYS = re.compile(rf"^({SOFT}(?:show|teach|guide|walk) me) (?P<how>{KEYS}) (?=how |to |through )")
@@ -1683,7 +1683,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             return None
         if WHATS.match(text):                   # with the mouse on a control. "What is this" alone can be about anything
             return dict(do="guide", what=True) if CONTROL.search(text) and self.over_window(window) else None
-        if ADRIFT.match(text):
+        if ADRIFT.match(text) and not (hasattr(window, "tap") and text.casefold().rstrip(" ?.!").endswith("where am i")):       # on a page headings.py tells him where he is in it
             return dict(do="guide", lost=True)
         if (m := next((m for x in SLOW if (m := x.match(text))), None)) and not SHOW.match(text):         # "walk me through it step by step": he does it himself
             goal = SHOW.sub(r"\1", m["goal"])

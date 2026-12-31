@@ -1090,6 +1090,331 @@ class Voice(Ground):
 
 
 @unittest.skipUnless(shutil.which("lune"), "requires Lune")
+class World(Ground):
+    """Map and menu jobs. The brain is scripted here, also where it is wrong; the ground, the review and the undo are the real commands on a stand-in."""
+    def open(self, **options):
+        import studio_map
+        self.yes, self.told, self.look, self.same = True, [], dict(missing=[], extra=[], sure=True), dict(ordered=[1, 2, 3], spoiled=None)
+        self.run = studio_map.place(Studio, **options)
+        self.addCleanup(self.run.close)
+        self.host.addons["servers"].all["roblox"] = self.run
+        self.host.say = self.told.append
+        self.host.forget = lambda owner, finished=False: None
+        self.enterContext(patch("studiolive.psutil.Process", return_value=Box(cmdline=lambda: [])))
+        return self.run.state()
+
+    def order(self, words, pieces, *changes, **more):
+        """changes: (name of the thing, property, value, his words). A value names things as well; ids come from what the brain is shown."""
+        self.prompts = []
+
+        def ask(text, before=None, picture=None):
+            before()
+            self.prompts.append((text, picture))
+            data = json.loads(text[text.rindex('\n{"said"') + 1:])
+            if "place" not in data:
+                return dict(final=json.dumps(self.same if "plan" in data else self.look))
+            ids = {r["name"]: r["id"] for r in reversed(data["place"])} | {b["name"]: b["id"] for r in data["place"] for b in r.get("buttons", ()) if b.get("selected")}
+            ids |= {r["name"]: r["id"] for r in data["place"] if r["kind"] == "way" and r.get("picked")}
+
+            def known(v):
+                return {k: known(x) for k, x in v.items()} if isinstance(v, dict) else ids.get(v, v) if isinstance(v, str) else v
+            rows = [dict(thing=ids.get(name, name), property=prop, new=known(new), words=said) for name, prop, new, said in changes]
+            return dict(final=json.dumps(dict(job=True, pieces=pieces, only=None, changes=rows, untrue=[], ask=None) | more))
+        self.host.brain = lambda kind, whose=None: Box(ask=ask)
+        return self.say(words)
+
+    def undone(self, before):
+        self.assertEqual(len(self.run.history), 1)
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(self.run.state(), before)
+        self.assertFalse(self.run.history)
+
+    def untouched(self, before):
+        self.assertFalse(self.run.history)
+        self.assertEqual(self.run.state(), before)
+
+    def lamps(self, n, said="exactly {n}", **options):
+        before = self.open(sel="road", **options)
+        said = said.format(n=n)
+        answer = self.order(f"Put street lamps along the selected road, I was thinking 40, no, {said}",
+                            [["order", "Put street lamps along the selected road,"], ["dropped", "I was thinking 40, no,"], ["order", said]],
+                            ("Aisle" if options.get("map") == "shop" else "Road", "Row", dict(model="StreetLamp", count=n), ["Put street lamps along the selected road,", said]))
+        return before, answer
+
+    def test_rows_stand_on_the_ground_beside_bent_and_crossed_roads(self):
+        for place, n in (("hills", 11), ("city", 8), ("shop", 8)):
+            with self.subTest(place=place):
+                before, _ = self.lamps(n, map=place)
+                after = self.run.state()
+                stems = [p for k, p in after.items() if k not in before and p["path"].endswith(".Stem")]
+                self.assertEqual(len(stems), n)
+                cells = next((p["cells"] for p in before.values() if p["kind"] == "Terrain"), [])
+                for stem in stems:
+                    x, y, z = stem["at"]
+                    foot = y - stem["size"][1] / 2
+                    floors = [t for a, t, b, wet in cells if not wet and abs(a - x) <= 4 and abs(b - z) <= 4]
+                    floors += [p["at"][1] + p["size"][1] / 2 for p in before.values() if p["kind"] == "Part" and p["solid"] and p["path"].startswith("Workspace.")
+                               and abs(p["at"][0] - x) <= p["size"][0] / 2 and abs(p["at"][2] - z) <= p["size"][2] / 2]
+                    self.assertTrue(any(abs(foot - t) < .01 for t in floors), stem)
+                    for road in (p for p in before.values() if p["path"].endswith((".Road", ".Aisle")) and p["kind"] == "Part"):
+                        self.assertFalse(abs(road["at"][0] - x) < road["size"][0] / 2 and abs(road["at"][2] - z) < road["size"][2] / 2, "in the road")
+                for side in (True, False):
+                    row = sorted(p["at"][2] for p in stems if (p["dir"][0] > 0) == side)
+                    gaps = [b - a for a, b in zip(row, row[1:])]
+                    if place != "hills" and gaps:
+                        self.assertLess(max(gaps) - min(gaps), 3, "uneven")
+                self.assertEqual({k: after[k] for k in before}, before)
+                self.undone(before)
+
+    def test_too_many_for_the_road_is_a_question_with_the_number_that_fits(self):
+        before, answer = self.lamps(38, map="hills")
+        self.assertEqual(answer.end()[0], "ask")
+        self.assertRegex(answer, r"38 do not fit .* Shall I take \d+\?")
+        self.untouched(before)
+
+    def test_an_amount_he_took_back_or_never_said_is_refused(self):
+        for wrong in (40, 12):
+            before = self.open(sel="road", map="city")
+            answer = self.order("Put street lamps along the selected road, I was thinking 40, no, make it 8",
+                                [["order", "Put street lamps along the selected road,"], ["dropped", "I was thinking 40, no,"], ["order", "make it 8"]],
+                                ("Road", "Row", dict(model="StreetLamp", count=wrong), ["make it 8"]))
+            self.assertEqual(answer.end()[0], "ask")
+            self.assertIn("refused_last_time", self.prompts[1][0])
+            self.untouched(before)
+
+    def arrows(self, **options):
+        before = self.open(goal="Depot", **options)
+        answer = self.order("Players never find the Depot from spawn, put arrows on the ground that lead there",
+                            [["about", "Players never find the Depot from spawn,"], ["order", "put arrows on the ground that lead there"]],
+                            ("Depot", "Trail", {"from": "Spawn", "along": None}, ["put arrows on the ground that lead there"]))
+        return before, answer, [p for k, p in self.run.state().items() if k not in before and p["kind"] == "Part"]
+
+    def test_arrows_follow_a_way_that_can_be_walked(self):
+        for place, height in (("hills", 7), ("city", 0), ("sky", 82), ("shop", 12)):
+            with self.subTest(place=place):
+                before, _, arrows = self.arrows(map=place)
+                self.assertGreater(len(arrows), 12)
+                self.assertTrue(all(p["anchor"] and not p["solid"] for p in arrows))
+                self.assertAlmostEqual(max(p["at"][1] for p in arrows), height, delta=2.1)
+                if place == "shop":             # the stairs begin at z 9, and nobody gets onto them from the side
+                    low = [p["at"] for p in arrows if p["at"][1] < 1]
+                    foot = min(low, key=lambda at: abs(at[0] - 24) + abs(at[2] - 9))
+                    self.assertGreater(foot[2], 8)
+                for pad in (p for p in before.values() if p["kind"] == "Part" and not p["anchor"] and p["path"].endswith("Model.Part") and p["size"][0] == 16):
+                    self.assertFalse([p for p in arrows if abs(p["at"][0] - pad["at"][0]) < 8 and abs(p["at"][2] - pad["at"][2]) < 6], "on a moving platform")
+                self.undone(before)
+
+    def test_no_way_to_walk_means_no_arrows(self):
+        before, answer, arrows = self.arrows(map="sky", void=True)
+        self.assertEqual((answer.end()[0], arrows), ("ask", []))
+        self.untouched(before)
+
+    def test_only_the_menu_he_means_and_only_what_he_wants_changed(self):
+        words = "Make every button in this menu match the selected one, just the colours"
+        pieces = [["order", "Make every button in this menu match the selected one,"], ["keep", "just the colours", ["other things"]]]
+        for menu, what, good in (("Shop", ["colors"], True), ("Neighbor", ["colors"], False), ("Shop", ["colors", "font"], False)):
+            with self.subTest(menu=menu, what=what):
+                before = self.open(sel="button", neighbor=True)
+                answer = self.order(words, pieces, (menu, "Look", {"from": "Equip", "what": what}, [pieces[0][1]]), only=["colors"])
+                if not good:
+                    self.assertEqual(answer.end()[0], "ask")
+                    self.untouched(before)
+                    continue
+                changed = {p["path"] for k, p in self.run.state().items() if before[k] != p}
+                self.assertEqual(changed, {f"StarterGui.HUD.Shop.{b}" for b in ("Browse", "Details", "Close")})
+                self.undone(before)
+
+    def test_bigger_does_not_recolour(self):
+        words = "The Lobby sign needs to be way bigger so people can read it from spawn. Just scale it up."
+        pieces = [["order", "The Lobby sign needs to be way bigger so people can read it from spawn."], ["order", "Just scale it up."]]
+        for place in ("city", "sky"):
+            before = self.open(map=place)
+            answer = self.order(words, pieces, ("LobbySign", "Size", "readable", [p[1] for p in pieces]), ("LobbySign", "LetterColor", "#ffffff", [pieces[0][1]]), only=["size"])
+            after = self.run.state()
+            label = next(k for k, p in after.items() if p["kind"] == "TextLabel")
+            self.assertEqual((after[label]["fg"], after[label]["bg"], after[label]["text"]), (before[label]["fg"], before[label]["bg"], before[label]["text"]))
+            sign = next(p for p in after.values() if p["path"] == "Workspace.LobbySign")
+            self.assertGreater(sign["size"][1], 2)
+            self.assertGreaterEqual(sign["at"][1] - sign["size"][1] / 2, 75.2 if place == "sky" else 5.5)
+            self.assertIn("faint", answer)
+            self.undone(before)
+
+    def test_a_district_he_took_back_is_no_fallback(self):
+        words = "Anchor every loose part under Port. Wait, not Port, do Beach instead"
+        pieces = [["order", "Anchor every loose part"], ["dropped", "under Port. Wait, not Port,"], ["order", "do Beach instead"]]
+        for means in (None, "Beach", "do Beach instead"):
+            before = self.open(district="Port")
+            change = ("Port", "Anchored", True, ["Anchor every loose part", "do Beach instead"])
+            self.order(words, pieces, change)
+            self.untouched(before)
+            ask = self.host.brain("fast").ask
+            self.host.brain = lambda kind, whose=None, ask=ask: Box(ask=lambda text, **kw: dict(final=ask(text, **kw)["final"].replace('"new": true', f'"means": {json.dumps(means)}, "new": true')))
+            answer = self.say(words)
+            self.assertEqual(getattr(answer, "end", lambda: ["done"])()[0], "ask", answer)
+            self.untouched(before)
+
+    def test_thousands_are_counted_before_the_yes_and_a_no_changes_nothing(self):
+        before = self.open(district="Port")
+        call = ("Anchor all the loose parts under Port", [["order", "Anchor all the loose parts under Port"]], ("Port", "Anchored", True, ["Anchor all the loose parts under Port"]))
+        self.host.approve = lambda what, item="": self.cards.append((what, item)) or not what.startswith("Change")
+        with self.assertRaises(pc.Declined):
+            self.order(*call)
+        self.assertEqual(self.cards[-1][0], "Change 2,400 things in Obby Rush")
+        self.untouched(before)
+        self.host.approve = self.approve
+        self.order(*call)
+        after = self.run.state()
+        self.assertEqual(after, {k: dict(p, anchor=True) if p["path"].startswith("Workspace.Port.") and p["kind"] == "Part" else p for k, p in before.items()})
+        self.undone(before)
+
+    def test_a_write_that_fails_halfway_leaves_nothing(self):
+        before = self.open(failAt=700)
+        with self.assertRaisesRegex(pc.Trouble, "took it back"):
+            self.order("Anchor everything in City", [["order", "Anchor everything in City"]], ("City", "Anchored", True, ["Anchor everything in City"]))
+        self.untouched(before)
+
+    def test_what_another_person_changes_meanwhile_is_looked_at_again(self):
+        self.open(sel="road", map="city")
+        left = [1, 1]
+
+        def meanwhile(what, item=""):
+            if what.startswith("Change") and left:
+                left.pop()
+                self.run.send(dict(stale=str(len(left))))
+            return True
+        self.host.approve = meanwhile
+        call = ("Put 8 street lamps along this road", [["order", "Put 8 street lamps along this road"]], ("Road", "Row", dict(model="StreetLamp", count=8), ["Put 8 street lamps along this road"]))
+        with self.assertRaisesRegex(pc.Trouble, "keeps changing"):
+            self.order(*call)
+        self.assertIn("Something changed in the place meanwhile. I look again.", self.told)
+        self.assertFalse(self.run.history)
+        before = self.run.state()
+        self.order(*call)
+        self.assertEqual(sum(p["path"].endswith("StreetLamp") and p["path"].startswith("Workspace.") for p in self.run.state().values()), 8)
+        self.undone(before)
+
+    def test_the_last_look_takes_back_only_what_is_surely_wrong(self):
+        words = "Make the map night, ClockTime 21"
+        pieces = [["order", "Make the map night,"], ["order", "ClockTime 21"]]
+        for look, kept in ((dict(extra=[[1, "you asked for noon"]], missing=[], sure=True), False), (dict(extra=[[1, "maybe"]], missing=[], sure=False), True),
+                           (dict(extra=[[7, "a bar in the picture"]], missing=[], sure=True), True), (dict(extra=[], missing=[["Make the map night,", "too bright"]], sure=True), True)):
+            with self.subTest(look=look):
+                before = self.open()
+                self.look = look
+                answer = self.order(words, pieces, ("Lighting", "ClockTime", 21, [p[1] for p in pieces]))
+                if kept:
+                    self.assertEqual("not sure about" in answer, look != dict(extra=[[7, "a bar in the picture"]], missing=[], sure=True))
+                    self.undone(before)
+                else:
+                    self.assertIn("took it back", answer)
+                    self.untouched(before)
+
+    def test_what_is_left_out_is_said(self):
+        self.open(sel="button")
+        answer = self.order("Give every button here the look and the hover animation of the selected one",
+                            [["order", "Give every button here the look"], ["cannot", "and the hover animation", "that is in the scripts"], ["order", "of the selected one"]],
+                            ("Shop", "Look", {"from": "Equip", "what": ["colors"]}, ["Give every button here the look", "of the selected one"]))
+        self.assertIn('Not done: "the hover animation", that is in the scripts.', answer)
+
+    def test_the_nearest_act_is_not_his_act(self):
+        self.open(sel="road", map="city")
+        words = "Move the 8 street lamps along the road further out"
+        for same, said in ((dict(ordered=[], spoiled=None), "did not ask for"), ({}, "did not ask for"), (dict(ordered=[1], spoiled="further out"), '"further out" is not possible')):
+            before = self.run.state()
+            real, self.cards = self.say, []
+
+            def say(text):
+                self.same = same
+                return real(text)
+            with patch.object(self, "say", say):
+                answer = self.order(words, [["order", words]], ("Road", "Row", dict(model="StreetLamp", count=8), [words]))
+            self.assertIn(said, answer)
+            self.assertFalse([c for c in self.cards if c[0].startswith("Change")])
+            self.untouched(before)
+
+    def test_counting_changes_nothing_and_adds_no_guess(self):
+        before = self.open(map="hills")
+        words = "Why does the map lag? Just the numbers, how many parts and lights"
+        answer = self.order(words, [["about", "Why does the map lag?"], ["order", "Just the numbers, how many parts and lights"]],
+                            ("place", "Counts", ["parts", "lights"], ["Just the numbers, how many parts and lights"]))
+        self.assertEqual(answer, "Workspace has 3,960 parts and 24 lights.")
+        self.untouched(before)
+
+    def test_published_places_and_scripted_models_stay_as_they_are(self):
+        for options in (dict(live=True), dict(scripted=True), dict(map="sky", flood=True, ledge=True)):
+            with self.subTest(options=options):
+                try:
+                    if "map" in options:
+                        before = self.open(**options)
+                        said = "Swap every OldTree for the NewTree"
+                        answer = self.order(said, [["order", said]], ("OldTree", "ReplacedBy", "NewTree", [said]))
+                        self.assertIn("firm ground", answer)
+                    else:
+                        before = self.lamps(8, **options)[0]
+                except pc.Trouble as e:
+                    self.assertIn("unpublished", str(e))
+                    before = self.run.state()
+                self.untouched(before)
+
+    def test_no_job_for_the_map_goes_the_way_it_went_before(self):
+        self.open()
+        with self.assertRaises(pc.Unmatched):       # the planner goes on, as if nobody had looked
+            self.order("Make a sign players can read that grows big when they touch it", [], job=False)
+        # With a way of its own from before it takes that one, here "play".
+        with patch("studiojob.request", side_effect=lambda text, sense=True: dict(act="job", kind="sense") if sense else None):
+            self.assertEqual(self.order("play", [], job=False), "The test started.")
+        self.assertFalse(self.run.history)
+
+    def test_the_undo_is_the_receipt_the_others_leave_and_never_takes_his_own_edit(self):
+        before = self.open()
+        self.order("Make the map night, ClockTime 21", [["order", "Make the map night, ClockTime 21"]], ("Lighting", "ClockTime", 21, ["Make the map night, ClockTime 21"]))
+        deed = self.owner.past.done[-1]
+        self.assertEqual({k: deed.receipt[k] for k in ("op", "hwnd", "pid", "title", "count")}, dict(op="studio", hwnd=45, pid=32, title="Obby Rush", count=1))
+        self.run.send(dict(own=True))               # he renames something himself, the newest step of the history is his
+        self.host.order = self.host.goal = "undo that"
+        with self.assertRaises(pc.Trouble):
+            deed.back()
+        light = next(p for p in self.run.state().values() if p["kind"] == "Lighting")
+        self.assertEqual(light["clock"], 21)
+        self.assertEqual(before.keys(), self.run.state().keys())
+
+    def test_another_selection_while_the_card_is_open_is_read_again(self):
+        self.open(sel="button", neighbor=True)
+        told = []
+
+        def approve(what, item=""):
+            told.append((what, item))
+            if what.startswith("Change") and len([t for t in told if t[0].startswith("Change")]) == 1:
+                self.run.send(dict(select="Neighbor"))
+            return True
+        self.host.approve = approve
+        words = "Make these buttons look like the selected one"
+        menus = iter(("Shop", "Neighbor"))
+
+        def plan(text, before=None, picture=None):
+            before()
+            data = json.loads(text[text.rindex('\n{"said"') + 1:])
+            if "place" not in data:
+                return dict(final=json.dumps(self.look))
+            menu = next(r for r in data["place"] if r["kind"] == "menu" and any(b.get("selected") for b in r["buttons"]))
+            self.assertEqual(menu["name"], next(menus))
+            button = next(b["id"] for b in menu["buttons"] if b.get("selected"))
+            return dict(final=json.dumps(dict(job=True, pieces=[["order", words]], changes=[dict(thing=menu["id"], property="Look", new={"from": button, "what": ["colors"]}, words=[words])])))
+        self.host.brain = lambda kind, whose=None: Box(ask=plan)
+        self.say(words)
+        cards = [item for what, item in told if what.startswith("Change")]
+        self.assertIn("in Shop look alike", cards[0])
+        self.assertIn("in Neighbor look alike", cards[1])
+
+    def test_the_card_names_every_kind_of_change(self):
+        self.open(broken=True)
+        words = "The Shop window is cut off on phones, fit it"
+        self.order(words, [["order", words]], ("Shop", "Fits", True, [words]))
+        card = next(item for what, item in self.cards if what.startswith("Change"))
+        self.assertIn("All that changes: Position of 4, Size of 5.", card)
+
+
 class BuildingFromBlocksIsNotHere(Ground):
     """The free builder that chose finished blocks waits outside of this tree. No sentence, no plan and no setting leads to it."""
     WISHES = ("Build a tycoon with three upgrades and a shop", "I want a blue door that only opens for people with 10 coins",
@@ -1112,9 +1437,10 @@ class BuildingFromBlocksIsNotHere(Ground):
                 self.part.serve(dict(do="roblox", act="wish", words=words), self.window)
         self.assertFalse(self.run.writes)
 
-    def test_maps_are_no_job_of_the_studio_part(self):
+    def test_maps_are_read_with_the_place_in_view_and_by_no_list_of_words(self):
         for words in ("Anchor everything unanchored under Harbor", "Why does this map lag?"):
-            self.assertNotEqual((studiojob.request(words) or {}).get("kind"), "map", words)
+            self.assertEqual(studiojob.request(words), dict(act="job", kind="sense"), words)
+            self.assertIsNone(studiojob.request(words, sense=False), words)
 
     def test_nothing_of_it_is_loaded_or_lies_there(self):
         source = Path(studiobuild.__file__).parent

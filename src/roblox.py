@@ -327,8 +327,9 @@ def value_answer(reply):
     return " ".join(out)
 
 
-def request(text):
-    return studiobuild.request(text) or studiojob.request(text) or short(text)
+def request(text, sense=True):
+    """sense: also what studiosense.py has to look at first. Without it a sentence goes the way it went before."""
+    return studiobuild.request(text) or studiojob.request(text, sense) or short(text)
 
 
 def short(text):
@@ -579,9 +580,9 @@ class Roblox:
             return data["act"] in ("build", "adjust", "prove", "settings", "group", "repair", "job", "multiplayer") or "properties" in data
         return False
 
-    def asked(self, text):
+    def asked(self, text, sense=True):
         """What he wants here."""
-        return request(reflex.smooth(text))
+        return request(reflex.smooth(text), sense)
 
     def quick(self, text, window):
         if studio(window):
@@ -819,7 +820,7 @@ class Roblox:
         if not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
             raise pc.Trouble("Ask directly with Roblox Studio in front.")
         if isinstance(step, Spoken):
-            data = self.asked(h.goal)
+            data = self.asked(h.goal, not step.get("plain"))
             if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
@@ -892,7 +893,13 @@ class Roblox:
         if act in ("job", "multiplayer"):
             if act == "multiplayer":
                 return self.multiplayer(window, conn, data.get("watch_round", False))
-            return studiojob.run(self, window, conn, **data)
+            said = studiojob.run(self, window, conn, **data)
+            if said is not None:
+                return said
+            # Read with the place in view, it was no job for the map or the menus. Then it goes the way it always went.
+            if data := self.asked(h.goal, sense=False):
+                return self.serve(Spoken(do="roblox", act=data["act"], more=True, plain=True), window)
+            raise pc.Unmatched("That is no job for the map or the menus of this place.")
         if act in ("where", "inspect"):
             self.front(window, title)
             answer = conn.execute(**data)

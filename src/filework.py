@@ -17,11 +17,13 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import time
 from pathlib import Path
 
 import door
+import mandate
 import native
 import outcome
 import privacy
@@ -244,7 +246,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
+        if base != self.scratch() and not mandate.steered(self.host, path, new, base) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         key = os.path.normcase(path)
@@ -327,12 +329,27 @@ After list, read and run write look: the answer comes next turn. change and writ
         out, left = [], [(path, 0)]
         while left and len(out) < LISTED:
             at, deep = left.pop(0)
-            for x in sorted(at.iterdir(), key=lambda x: (x.is_dir(), x.name.casefold())):
-                if x.name == ".git" or x.is_symlink() or playtest.SECRET.search(str(x)) or privacy.names.hides("", x.name):
-                    continue
+            entries = []
+            try:
+                for x in at.iterdir():
+                    if x.name == ".git" or playtest.SECRET.search(str(x)) or privacy.names.hides("", x.name):
+                        continue
+                    try:
+                        info = x.lstat()
+                    except OSError:
+                        continue
+                    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == 0xA0000003:  # Windows junctions such as Documents/My Music
+                        continue
+                    entries.append((stat.S_ISDIR(info.st_mode), x, info))
+            except OSError:
+                if not deep:                    # this is the folder he actually asked for
+                    raise
+                continue
+            entries.sort(key=lambda row: (row[0], row[1].name.casefold()))
+            for folder, x, info in entries:
                 name = x.relative_to(path).as_posix()
-                out.append(name + "/" if x.is_dir() else f"{name} ({x.stat().st_size} bytes, {ago(time.time() - x.stat().st_mtime)})")
-                if x.is_dir() and deep < 2 and x.name not in playtest.SKIP:
+                out.append(name + "/" if folder else f"{name} ({info.st_size} bytes, {ago(time.time() - info.st_mtime)})")
+                if folder and deep < 2 and x.name not in playtest.SKIP:
                     left.append((x, deep + 1))
         git = " It is a git repository." if (path / ".git").exists() else ""
         return f"In {path}: " + (", ".join(out[:LISTED]) + (" and more" if len(out) > LISTED else "") or "nothing") + "." + git
@@ -401,7 +418,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
-        if not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
+        if not mandate.arrives(self.host, path, to) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
         door.before_effect(self.host.terppilot)

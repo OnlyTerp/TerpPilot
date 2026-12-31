@@ -28,7 +28,7 @@ class Addon:
     DO = {"blender"}
     PROOF = "Blender answered"
     PROMPT = '''
-    {"do":"blender","words":"move this up 2 meters"} In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
+    {"do":"blender","words":"move this up 2 meters"}  In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
     Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
     Existing model or kit, even "park the taxi beside the house", "ten trees along the path", "mage walks on W": {"do":"blender","words":"export selection for game"}. It finds a named model, or takes the selection for "this". No select or scale step. Roblox ends at the checked file. For his open Godot level then engine's act "place_model". It finds landmark, size, collision and W, places and saves. Don't ask side or distance.
@@ -137,9 +137,15 @@ class Addon:
         if not slot.is_dir():
             raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
         hwnd = int(at['window_id'])
-        until, desktop = time.monotonic() + 1, getattr(self.host, 'desktop', None)
-        while desktop and desktop.front != hwnd and time.monotonic() < until and not self.halt.wait(.02):
-            pass                                # after a yes by key the bar is still on its way out of the front
+        # front remembers his target while he types. Blender checks the
+        # actual foreground, so don't post the request until both agree.
+        until, desktop = time.monotonic() + 3, getattr(self.host, 'desktop', None)
+        while desktop and (desktop.look() != hwnd or desktop.front != hwnd):
+            left = until - time.monotonic()
+            if left <= 0:
+                raise RuntimeError('Keep Blender in front. I did not send the edit.')
+            if self.halt.wait(min(.02, left)):
+                raise RuntimeError('Stopped before sending the Blender request.')
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
