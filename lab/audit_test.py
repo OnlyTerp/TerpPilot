@@ -1059,13 +1059,22 @@ class NotSeen(unittest.TestCase):
         res, st, w, _ = self.job("ns_tick", "Turn on Bluetooth and make sure airplane mode is off", [dict(do="click", id=1)], rows, again=[dict(do="click", id=1)], expect=[dict(id=1, selected=True)])
         self.assertEqual((res["status"], w.clicks, w.rows[1]["selected"]), ("done", ["Bluetooth"], True), res)
 
+    def test_an_order_or_a_moved_file_does_not_happen_twice(self):
+        song = dict(do="pc", act="next")
+        res, st, w, did = self.job("ns_song", "Get me past this tune and then tell me what the weather does", [song], [self.TEXT], again=[song])
+        self.assertEqual((res["status"], did.count(song)), ("done", 1), (res, did))
+        rows = [dict(role="Button", label="Place order"), self.TEXT]
+        res, st, w, _ = self.job("ns_order", "Place the order and then wish my mum a good night", [dict(do="click", id=1)], rows, again=[dict(do="click", id=1)], end=lambda w: w.rows.update({2: dict(w.rows[2], label="Thank you")}), expect=[dict(shows="Thank you")])
+        self.assertEqual(w.clicks, ["Place order"], res)
+
     def test_a_list_of_ticks_names_the_one_that_is_off(self):
         names = ["Water plants", "Call mom", "Laundry"]
         def one_off(w):
             w.rows = {**w.rows, 3: dict(w.rows[3], selected=False)}
-        res, st, w, _ = self.job("ns_list", "Tick off water plants, call mom, laundry and also show the list", [dict(do="click", id=i) for i in (1, 2, 3)], [dict(role="CheckBox", label=n, selected=False) for n in names], end=one_off, expect=[dict(id=1, selected=True)])
+        res, st, w, _ = self.job("ns_list", "Tick off water plants, call mom, laundry and also show the list", [dict(do="click", id=i) for i in (1, 2, 3)], [dict(role="CheckBox", label=n, selected=False) for n in names], end=one_off, expect=[dict(id=1, selected=True)], again=[dict(do="click", id=1)])
         self.assertNotEqual(res["status"], "done", res)
         self.assertIn("Laundry", res["say"])
+        self.assertEqual(w.clicks, names)               # only Laundry may be pressed once more
         self.assertNotIn("I did", res["say"])
 
     def test_values_that_say_the_same(self):

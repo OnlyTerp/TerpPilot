@@ -35,7 +35,8 @@ KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of 
 NONE = {"look", "scroll", "more"}
 SENDS = {"agent", "timer", "remember", "mail", "event", "chat", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
 READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell", "missed"}
-TWICE = {"click", "point", "menu", "key", "type", "pc"}
+BYHAND = {"click", "point", "menu", "key", "type"}
+AGAIN = {"set", "cells", "window", "open", "tab", "go"} | NONE          # twice is the same as once
 SAVES = re.compile(r"(?i)\bsave\b|ctrl\s*\+\s*s\b")
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
@@ -491,9 +492,11 @@ class Ledger:
                 return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
             job.sent = (job.sent + [sending])[-400:]
-        elif job.audited and step["do"] in TWICE and (row or {}).get("role") not in ("ListItem", "TabItem", "Hyperlink") and (name := label(step, row) or step["do"]).casefold() not in job.wrong:
+        elif job.audited and step["do"] not in AGAIN and (row or {}).get("role") not in ("ListItem", "TabItem", "Hyperlink") and (name := label(step, row) or step["do"]).casefold() not in job.wrong:
             e = job.entry(step, row)            # a tick, "next song" or a typed line is the opposite or too much when it is done twice
-            if (again := "twice " + e["what"]) not in job.warned and not SAVES.search(e["what"]) and any((x["do"], x["what"], x.get("mark")) == (e["do"], e["what"], e.get("mark")) for x in job.did):
+            bare = lambda s: {k: v for k, v in s.items() if k not in ("ms", "say")}
+            ran = any((x["do"], x["what"], x.get("mark")) == (e["do"], e["what"], e.get("mark")) for x in job.did) if step["do"] in BYHAND else any(bare(s) == bare(step) for s in p.steps)
+            if ran and (again := "twice " + e["what"]) not in job.warned and not SAVES.search(e["what"]):
                 job.warned.add(again)
                 return f"{json.dumps(privacy.scrub(name)[:80], ensure_ascii=False)} was done in this job already. If that was enough, end now. If it is really needed once more, write the step again"
         job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
@@ -552,7 +555,7 @@ class Ledger:
 
         confirmed, against, unseen = audit.verify(plan, job, p, pages, ending) if plan.multi else ([], [], [])
         if job.audited == 0 and can_retry and (unseen or any(safe for _, _, safe in against)):
-            job.audited, job.wrong = 1, " ".join(f"{x.text} {detail}" for x, detail, _ in against).casefold()
+            job.audited, job.wrong = 1, " ".join(detail for _, detail, _ in against).casefold()
             job.locked_sent = max(job.locked_sent, len(job.sent))
             reviews.append(len(p.steps))
             new_doubt = doubted()
