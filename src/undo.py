@@ -1148,9 +1148,11 @@ class Whole:
         return half
 
     def his(self, now):
-        """Are there words in it that are neither of the old text nor of the new one? The last of ours can be cut short."""
+        """Are there words in it that are neither of the old text nor of the new one? Of ours one can be cut short, or stand right against one of the old text."""
         ours = {w.casefold() for w in re.findall(r"\w+", f"{self.old} {self.new()}")}
-        return [w for w in re.findall(r"\w+", now or "") if w.casefold() not in ours and not any(x.startswith(w.casefold()) for x in ours)]
+        piece = lambda w: any(x.startswith(w) or x.endswith(w) for x in ours)
+        joined_ = lambda w: any(w[:i] in ours and piece(w[i:]) or piece(w[:i]) and w[i:] in ours for i in range(1, len(w)))
+        return [w for w in map(str.casefold, re.findall(r"\w+", now or "")) if not piece(w) and not joined_(w)]
 
     def new(self):
         value = self.step.get("value")

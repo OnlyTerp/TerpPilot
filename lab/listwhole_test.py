@@ -76,6 +76,9 @@ def plain():
     check("a tick goes with its words", m(["- [x] b", "- [ ] a"], ["a", "b"]) == ["- [ ] a", "- [x] b"], m(["- [x] b", "- [ ] a"], ["a", "b"]))
     check("one line is missing, new, or there twice: no", [m(["a", "b"], x) for x in (["a"], ["a", "c"], ["a", "a"], ["a", "b", "b"])] == [None] * 4)
     check("a point under a point: no", m(["- a", "  - b"], ["b", "a"]) is None)
+    w = undo.Whole.__new__(undo.Whole); w.old, w.step = "Shopping\n- butter\n- \u82f9\u679c", dict(value="Shopping\n- \u82f9\u679c\n- butter")
+    check("half written: ours, also cut short or right against an old word", not any(map(w.his, ("Shopping\n- \u82f9\u679c\n- but", "Shopping\n- butter\n- \u82f9\u679cShopping\n- \u82f9", "Shop"))), [w.his(x) for x in ("Shopping\n- butter\n- \u82f9\u679cShopping\n- \u82f9",)])
+    check("  and a word he typed is his", all(map(w.his, ("Shopping\n- butter\n- honey", "Shopping and more\n- but", "Shopping\n- butterscotch"))), [w.his(x) for x in ("Shopping\n- butter\n- honey", "Shopping and more\n- but", "Shopping\n- butterscotch")])
     kinds, worst = {"old": 0, "new": 0}, []
     for seed in range(500):
         x = made(seed); drawn = range(len(x.before), len(x.before) + len(x.rows)) if x.kind == "drawn" else ()
