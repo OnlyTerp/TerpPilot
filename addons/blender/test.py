@@ -235,7 +235,8 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
+CATALOG = dict(bridge=dict(kinds=dict(stone=[2, 4, 1.4]), colors=["stone"], options=[], opens=False, held=False),
+               statue=dict(kinds=dict(knight=[1, 1, 3]), colors=["stone"], options=[], opens=False, held=False),
                axe=dict(kinds=dict(single=[.42, .08, .95], double=[.62, .08, 1.05]), colors=["blade", "handle"], options=["jewel"], opens=False, held=True),
                drone=dict(kinds=dict(quad=[.7, .7, .22]), colors=["body"], options=["rotors"], opens=False, held=False),
                tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
@@ -255,7 +256,7 @@ for phrase in ("a low-poly tree set for my game", "a treasure chest that opens",
 for phrase in ("I need to rename the tree", "I want the sword red", "build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
-for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you maybe build a rusty submarine", "Okay well uhm please create a little garden gnome with a red hat", "I was wondering if you could sculpt an old typewriter", "Make three broken umbrellas"):
+for phrase in ("Uh, can you model a wooden barrel for me", "Um, so, could you maybe build a rusty submarine", "Okay well uhm please create a little garden gnome with a red hat", "I was wondering if you could sculpt an old typewriter", "Make three broken umbrellas", "Could you craft a chest with a hinged lid and carved panels, and export it for Godot?", "I want a curved scimitar in pale gold, which rotates like a pendulum, for Roblox", "My Godot dungeon needs a stone chest with a gem on the front, then export it as OBJ"):
     assert addon.quick(phrase, window), phrase
 for phrase in ("Make a new material", "Create a camera", "Build a render preview", "Make a backup copy", "Make a bit more room", "Create a bevel on this edge", "Design a new texture", "Make a little bigger circle", "I need a break", "I want a coffee"):
     assert not addon.quick(phrase, window), phrase
@@ -439,6 +440,12 @@ state["made"] = []
 well = dict(items=[dict(model="well")], new=[dict(name="bucket", parts=["box 804020 0 0 0 1 .6 .5"])])
 said, design = wish("A small wooden well with a rope and bucket for Godot", well)
 assert "new" not in design and not host.asked, "the well has a bucket already"
+said, design = wish("An ornate treasure chest with a domed lid that rises when triggered", one(model="chest"))
+assert design["items"][0]["action"] == ["open"]
+said, _ = wish("A treasure chest that hops and tumbles", one(model="chest"))
+assert "I left out" in said or "spin" in str(seen), said
+said, _ = wish("A village square with a stone bridge over a stream", dict(items=[dict(model="bridge")], arrange="square", missing=["a stream under the bridge"]))
+assert "stream" not in said, said
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
