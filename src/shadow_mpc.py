@@ -26,15 +26,12 @@ Key capabilities unified in one <5 ms/tick engine:
 from __future__ import annotations
 
 import math
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-
-_BOUNDS_CTX = threading.local()
 
 
 def _fit_irls(X: np.ndarray, Y: np.ndarray, *, iters: int = 8) -> np.ndarray:
@@ -76,25 +73,18 @@ def _estimate_state_vel(
     H: float,
     *,
     jitter_px: float = 0.0,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Low-variance noise-adaptive `(x_now, v_mid, lag_s)` estimation for N entities `(T, N, 2)`.
-
-    Returns the latest position `x_now`, low-variance window-midpoint velocity `v_mid`, and exact
-    per-entity midpoint lag `lag_s = ((m-1)/2) * dt` so each theory can propagate `v_mid -> v_now`
-    by `lag_s` under its own dynamics (zero acceleration lag AND 14x lower jitter variance).
-    """
+) -> tuple[np.ndarray, np.ndarray]:
+    """Noise-adaptive position & velocity estimation at the latest frame for N entities `(T, N, 2)`."""
     T, N, _ = X.shape
     if T < 2:
-        return X[-1].copy(), np.zeros((N, 2), dtype=np.float64), np.zeros(N, dtype=np.float64)
+        return X[-1].copy(), np.zeros((N, 2), dtype=np.float64)
     L = np.array([W, H], dtype=np.float64)
-    win = 11 if jitter_px > 1.0 else 7
+    win = 9 if jitter_px > 1.0 else 5
     win = min(win, T)
     x_out = np.empty((N, 2), dtype=np.float64)
     v_out = np.zeros((N, 2), dtype=np.float64)
-    lag_out = np.zeros(N, dtype=np.float64)
     jump_thr = max(25.0, min(W, H) * 0.085)
     wrap_thr = L - max(45.0, min(W, H) * 0.14)
-    edge_m = max(16.0, min(W, H) * 0.045)
     for i in range(N):
         q = X[-win:, i].astype(np.float64, copy=True)
         d = np.diff(q, axis=0)
@@ -104,34 +94,22 @@ def _estimate_state_vel(
         far = np.nonzero(np.abs(d2).max(axis=1) > jump_thr)[0]
         if len(far):
             q = q[far[-1] + 1 :]
-        if len(q) >= 3:
-            dq = np.diff(q, axis=0)
-            rev = ((dq[:-1] * dq[1:]) < 0.0) & (
-                (q[1:-1] < edge_m) | (q[1:-1] > (L[None, :] - edge_m))
-            )
-            b_idx = np.nonzero(rev.any(axis=1))[0]
-            if len(b_idx):
-                q = q[b_idx[-1] + 1 :]
         m = len(q)
         if m >= 3:
             k = np.arange(m, dtype=np.float64) - (m - 1) * 0.5
             mid = q.mean(axis=0)
             sl = (k[:, None] * q).sum(axis=0) / max(1e-9, float((k * k).sum()))
-            # Latest point: use raw observation when low-jitter, denoised trend when shaky
-            x_est = q[-1] if jitter_px <= 0.5 else (mid + sl * ((m - 1) * 0.5))
+            x_est = mid + sl * ((m - 1) * 0.5)
             v_est = sl / dt
             x_out[i] = np.where((x_est < 0.0) | (x_est > L), np.mod(x_est, L), x_est)
             v_out[i] = v_est
-            lag_out[i] = ((m - 1) * 0.5) * dt
         elif m == 2:
             x_out[i] = np.mod(q[-1], L)
             v_out[i] = (q[-1] - q[-2]) / dt
-            lag_out[i] = 0.5 * dt
         else:
             x_out[i] = X[-1, i]
             v_out[i] = 0.0
-            lag_out[i] = 0.0
-    return x_out, v_out, lag_out
+    return x_out, v_out
 
 
 def apply_bounds_and_walls(
@@ -145,7 +123,6 @@ def apply_bounds_and_walls(
     wall_mask: np.ndarray | None = None,
     wall_scale: float = 1.0,
     x_prev: np.ndarray | None = None,
-    bounds: tuple[float, float, float, float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Apply outer boundary laws (bounce/wrap/stop/none) + optional internal binary `wall_mask` collisions."""
     L = np.array([W, H], dtype=np.float64)
@@ -153,11 +130,10 @@ def apply_bounds_and_walls(
     x_out = x.copy()
     v_out = v.copy()
 
-    eff_bounds = bounds if bounds is not None else getattr(_BOUNDS_CTX, "bounds", None)
     for a in range(2):
         em = edge_mode[a]
-        lo = eff_bounds[a] if eff_bounds is not None else margin
-        hi = eff_bounds[2 + a] if eff_bounds is not None else (L[a] - margin)
+        lo = margin
+        hi = L[a] - margin
         if em == "wrap":
             x_out[..., a] = np.mod(x_out[..., a], L[a])
         elif em == "bounce":
@@ -166,8 +142,6 @@ def apply_bounds_and_walls(
             hit |= low_hit | high_hit
             e = float(restitution[a])
             v_out[..., a] = np.where(low_hit, np.abs(v_out[..., a]) * e, np.where(high_hit, -np.abs(v_out[..., a]) * e, v_out[..., a]))
-            # Mirror overshoot back inside boundary (physically accurate on coarse multi-tick steps!)
-            x_out[..., a] = np.where(low_hit, lo + (lo - x_out[..., a]) * e, np.where(high_hit, hi - (x_out[..., a] - hi) * e, x_out[..., a]))
             x_out[..., a] = np.clip(x_out[..., a], lo, hi)
         elif em == "stop":
             low_hit = x_out[..., a] < lo
@@ -549,25 +523,18 @@ class BaseTheory:
         raise NotImplementedError
 
 
-def _detect_entity_edges(
-    X: np.ndarray,
-    W: float,
-    H: float,
-) -> tuple[tuple[str, str], np.ndarray, tuple[float, float, float, float]]:
-    """Detect bounce/wrap/free edge modes, restitution, and observed wall bounds directly from `(T, N, 2)` tracks."""
+def _detect_entity_edges(X: np.ndarray, W: float, H: float) -> tuple[tuple[str, str], np.ndarray]:
+    """Detect bounce vs wrap vs free edge modes directly from entity tracks `(T, N, 2)`."""
     L = np.array([W, H], dtype=np.float64)
     wrap_thr = L - max(45.0, min(W, H) * 0.14)
-    edge_m = max(24.0, min(W, H) * 0.075)
+    edge_m = max(18.0, min(W, H) * 0.05)
     d = np.diff(X, axis=0)
     modes = ["none", "none"]
     rest = np.array([1.0, 1.0], dtype=np.float64)
-    lo_b = [10.0, 10.0]
-    hi_b = [W - 10.0, H - 10.0]
     for a in range(2):
         wraps = int(np.sum((np.abs(d[:, :, a]) > wrap_thr[a]) & (np.abs(d[:, :, 1 - a]) < 25.0)))
         if wraps >= 1:
             modes[a] = "wrap"
-            lo_b[a], hi_b[a] = 0.0, float(L[a])
             continue
         near_lo = X[1:-1, :, a] < edge_m
         near_hi = X[1:-1, :, a] > L[a] - edge_m
@@ -576,31 +543,14 @@ def _detect_entity_edges(
         flip_lo = near_lo & (v_pre < -0.5) & (v_post > 0.5)
         flip_hi = near_hi & (v_pre > 0.5) & (v_post < -0.5)
         flips = flip_lo | flip_hi
-        if int(flips.sum()) >= 2:
+        if int(flips.sum()) >= 1:
             modes[a] = "bounce"
-            # Measure restitution 2 frames away from bounce frame to avoid partial-tick truncation bias
-            if len(d) >= 5:
-                fl_mid = flips[1:-1]
-                v_before = d[:-3, :, a]
-                v_after = d[3:, :, a]
-                ok_r = fl_mid & (np.abs(v_before) > 0.8) & (np.abs(v_after) > 0.3)
-                if int(ok_r.sum()) >= 1:
-                    ratios = np.abs(v_after[ok_r]) / np.abs(v_before[ok_r])
-                    rest[a] = float(np.clip(np.median(ratios), 0.35, 1.0))
-                else:
-                    ratios = np.abs(v_post[flips]) / np.maximum(np.abs(v_pre[flips]), 1e-3)
-                    rest[a] = float(np.clip(np.median(ratios), 0.35, 1.0))
-            else:
-                ratios = np.abs(v_post[flips]) / np.maximum(np.abs(v_pre[flips]), 1e-3)
-                rest[a] = float(np.clip(np.median(ratios), 0.35, 1.0))
-            if int(flip_lo.sum()) >= 1:
-                lo_b[a] = float(np.clip(np.median(X[1:-1, :, a][flip_lo]), 2.0, edge_m))
-            if int(flip_hi.sum()) >= 1:
-                hi_b[a] = float(np.clip(np.median(X[1:-1, :, a][flip_hi]), L[a] - edge_m, L[a] - 2.0))
+            ratios = np.abs(v_post[flips]) / np.maximum(np.abs(v_pre[flips]), 1e-3)
+            rest[a] = float(np.clip(np.median(ratios), 0.3, 1.05))
         else:
             if float(X[:, :, a].min()) >= 0.0 and float(X[:, :, a].max()) <= L[a]:
                 modes[a] = "bounce"
-    return (modes[0], modes[1]), rest, (lo_b[0], lo_b[1], hi_b[0], hi_b[1])
+    return (modes[0], modes[1]), rest
 
 
 def _extract_vel_samples(
@@ -676,21 +626,16 @@ class AffineTheory(BaseTheory):
             scale = (1.0 - d_s) / max(1e-6, 1.0 - d_tick) if abs(1.0 - d_tick) > 1e-3 else float(stride)
             p[a] = float(np.clip(d_tick, 0.5, 1.0))
             p[2 + a] = float(np.clip((b[1] / scale) / dt, -900.0, 900.0))
-        # Include 0-parameter straight-line candidate alongside fitted drag/accel so constant-velocity worlds have 0 noise bias
-        return np.vstack([np.array([[1.0, 1.0, 0.0, 0.0]], dtype=np.float64), p[None, :]])
+        return p[None, :]
 
     def step(self, x, v, me, p, W, H, t, dt, edge_mode=("bounce", "bounce"), restitution=None, wall_mask=None, wall_scale=1.0):
         rest = np.ones(2) if restitution is None else restitution
-        drag = np.clip(np.stack([p[:, 0], p[:, 1]], axis=-1)[:, None, :], 1e-3, 1.0)
+        drag = np.stack([p[:, 0], p[:, 1]], axis=-1)[:, None, :]
         acc = np.stack([p[:, 2], p[:, 3]], axis=-1)[:, None, :]
-        n_sub = max(1e-3, dt * 60.0)
-        d_eff = np.power(drag, n_sub)
-        # Exact discrete geometric integral of constant acceleration under per-tick drag
-        acc_scale = np.where(np.abs(1.0 - drag) > 1e-3, (1.0 - d_eff) / np.maximum(1e-6, 1.0 - drag), n_sub) / 60.0
-        v_n = v * d_eff + acc * acc_scale
-        v_mid = 0.5 * (v + v_n)
+        d_eff = np.power(np.clip(drag, 1e-3, 1.0), dt * 60.0)
+        v_n = v * d_eff + acc * dt
         xp = x.copy()
-        x_n, v_n, _ = apply_bounds_and_walls(x + v_mid * dt, v_n, W, H, edge_mode, rest, wall_mask=wall_mask, wall_scale=wall_scale, x_prev=xp)
+        x_n, v_n, _ = apply_bounds_and_walls(x + v_n * dt, v_n, W, H, edge_mode, rest, wall_mask=wall_mask, wall_scale=wall_scale, x_prev=xp)
         return x_n, v_n
 
 
@@ -951,7 +896,6 @@ class ShadowParliament:
 
         self.edge_mode: tuple[str, str] = ("bounce", "bounce")
         self.restitution = np.array([1.0, 1.0], dtype=np.float64)
-        self.bounds: tuple[float, float, float, float] = (10.0, 10.0, self.W - 10.0, self.H - 10.0)
         self.jitter_px = 0.0
         self.line_err = 99.0
         self.best_err = 99.0
@@ -1052,21 +996,16 @@ class ShadowParliament:
         x = np.broadcast_to(x0[None, :, :], (M, x0.shape[0], 2)).copy()
         v = np.broadcast_to(v0[None, :, :], (M, v0.shape[0], 2)).copy()
         out = np.empty((n_steps, M, x0.shape[0], 2), dtype=np.float64)
-        prev_b = getattr(_BOUNDS_CTX, "bounds", None)
-        _BOUNDS_CTX.bounds = self.bounds
-        try:
-            with np.errstate(all="ignore"):
-                for j in range(n_steps):
-                    m_j = me_seq[j][None, :, :] if me_seq.ndim == 3 else np.broadcast_to(me_seq[None, None, :], x.shape)
-                    tj = t0 + j * dt_step
-                    x, v = th.step(
-                        x, v, m_j, p, self.W, self.H, tj, dt_step,
-                        edge_mode=self.edge_mode, restitution=self.restitution,
-                        wall_mask=wall_mask, wall_scale=wall_scale,
-                    )
-                    out[j] = x
-        finally:
-            _BOUNDS_CTX.bounds = prev_b
+        with np.errstate(all="ignore"):
+            for j in range(n_steps):
+                m_j = me_seq[j][None, :, :] if me_seq.ndim == 3 else np.broadcast_to(me_seq[None, None, :], x.shape)
+                tj = t0 + j * dt_step
+                x, v = th.step(
+                    x, v, m_j, p, self.W, self.H, tj, dt_step,
+                    edge_mode=self.edge_mode, restitution=self.restitution,
+                    wall_mask=wall_mask, wall_scale=wall_scale,
+                )
+                out[j] = x
         return np.nan_to_num(out, nan=1e4, posinf=1e4, neginf=-1e4)
 
     def sit(
@@ -1089,7 +1028,7 @@ class ShadowParliament:
         if X_rec.shape[0] < 12 or X_rec.shape[1] == 0:
             return
         self.jitter_px = _estimate_jitter(X_rec)
-        self.edge_mode, self.restitution, self.bounds = _detect_entity_edges(X_rec, self.W, self.H)
+        self.edge_mode, self.restitution = _detect_entity_edges(X_rec, self.W, self.H)
 
         jump_thr = max(25.0, min(self.W, self.H) * 0.085)
         recent_far = float((np.abs(np.diff(X_rec[-26:], axis=0)).max(axis=2) > jump_thr).mean())
@@ -1102,21 +1041,7 @@ class ShadowParliament:
         stride = 3 if X_rec.shape[0] >= 36 else 2
         horizon_ticks = min(24, max(12, (X_rec.shape[0] - 10) // 2))
         horizon_ticks = (horizon_ticks // stride) * stride
-        # Strict chronological holdout when enough history exists: fit analytic models on the earlier 65%,
-        # score strictly on the unseen future 35%, then refit winning parameters on 100% of recent data!
-        if len(X_rec) >= 84:
-            split_k = int(len(X_rec) * 0.65)
-            X_fit, me_fit = X_rec[:split_k], me_rec[:split_k]
-            X_val, me_val = X_rec[split_k - 6 :], me_rec[split_k - 6 :]
-            val_offset = t_offset + (split_k - 6)
-        else:
-            X_fit, me_fit = X_rec, me_rec
-            X_val, me_val = X_rec, me_rec
-            val_offset = t_offset
-
-        seg = self._sample_segments(X_val, me_val, n_seg=12, horizon_ticks=horizon_ticks, stride=stride, t_offset_ticks=val_offset)
-        if seg is None:
-            seg = self._sample_segments(X_rec, me_rec, n_seg=12, horizon_ticks=horizon_ticks, stride=stride, t_offset_ticks=t_offset)
+        seg = self._sample_segments(X_rec, me_rec, n_seg=10, horizon_ticks=horizon_ticks, stride=stride, t_offset_ticks=t_offset)
         if seg is None:
             self.regime_shift = self._prev_best_err < 16.0
             self.confident = False
@@ -1134,22 +1059,15 @@ class ShadowParliament:
         self.line_err = el if self.line_err > 90.0 else 0.55 * self.line_err + 0.45 * el
 
         for idx, th in enumerate(self.theories):
-            # Occam / MDL complexity penalty: non-analytic switching theories need clear evidence over affine
-            # so a long-period particle cannot win a tie by staying inactive during the validation window!
-            if idx == 0:
-                mdl_px = 0.0
-            elif isinstance(th, PeriodicGateTheory):
-                mdl_px = 1.6
-            else:
-                mdl_px = 0.35 + 0.10 * max(0, len(th.low) - 3)
             if th.analytic:
                 try:
-                    p_fit = th.fit_analytic(X_fit, me_fit, self.W, self.H, self.dt, self.edge_mode, self.restitution)
+                    p_fit = th.fit_analytic(X_rec, me_rec, self.W, self.H, self.dt, self.edge_mode, self.restitution)
                 except Exception:
                     p_fit = None
                 if p_fit is None or not np.isfinite(p_fit).all():
                     self.errors[idx] = np.array([99.0], dtype=np.float64)
                     continue
+                self.params[idx] = p_fit
                 f = self._rollout_theory(th, p_fit, x0, v0, me_seq, t0, n_steps, dt_step, wall_mask, wall_scale)
                 d = np.abs(f - see[:, None, :, :])
                 d = np.minimum(d, np.abs(L - d))
@@ -1157,16 +1075,8 @@ class ShadowParliament:
                 k_trim = max(3, int(e.shape[1] * 0.8))
                 e_m = np.sort(e, axis=1)[:, :k_trim].mean(axis=1)
                 best_j = int(np.argmin(e_m))
-                e_val = float(e_m[best_j]) + mdl_px
-                # Refit on full recent window for sharpest live prediction after honest holdout scoring
-                try:
-                    p_full = th.fit_analytic(X_rec, me_rec, self.W, self.H, self.dt, self.edge_mode, self.restitution)
-                except Exception:
-                    p_full = None
-                if p_full is not None and len(p_full) > best_j and np.isfinite(p_full[best_j]).all():
-                    self.params[idx] = p_full[best_j : best_j + 1]
-                else:
-                    self.params[idx] = p_fit[best_j : best_j + 1]
+                e_val = float(e_m[best_j])
+                self.params[idx] = p_fit[best_j : best_j + 1]
                 old = float(self.errors[idx][0])
                 self.errors[idx][0] = e_val if old > 90.0 else 0.45 * old + 0.55 * e_val
             else:
@@ -1200,7 +1110,7 @@ class ShadowParliament:
                     d = np.minimum(d, np.abs(L - d))
                     e = np.minimum(np.hypot(d[..., 0], d[..., 1]), 70.0).mean(axis=0)
                     k_trim = max(3, int(e.shape[1] * 0.8))
-                    e_m = np.sort(e, axis=1)[:, :k_trim].mean(axis=1) + mdl_px
+                    e_m = np.sort(e, axis=1)[:, :k_trim].mean(axis=1)
                     old_e = self.errors[idx]
                     blended = np.where(old_e > 90.0, e_m, 0.45 * old_e + 0.55 * e_m)
                     best_idx = np.argsort(blended)[:6]
@@ -1243,18 +1153,16 @@ class ShadowParliament:
         wall_scale: float = 1.0,
     ) -> tuple[np.ndarray, np.ndarray, list[str]]:
         """Return top-K weighted future trajectories `(F (K, H, N, 2), weights (K,), names)`."""
-        x_now, v_mid, lag_s = _estimate_state_vel(X, self.dt, self.W, self.H, jitter_px=self.jitter_px)
-        paused_mask = np.zeros(X.shape[1], dtype=bool)
+        x_now, v_now = _estimate_state_vel(X, self.dt, self.W, self.H, jitter_px=self.jitter_px)
         if X.shape[0] >= 20:
-            sp_now = np.hypot(v_mid[:, 0], v_mid[:, 1])
+            sp_now = np.hypot(v_now[:, 0], v_now[:, 1])
             for i in range(X.shape[1]):
                 if sp_now[i] < 12.0:
                     dp = np.diff(X[-20:, i], axis=0) / self.dt
                     sp = np.hypot(dp[:, 0], dp[:, 1])
                     ok = np.nonzero((sp > 20.0) & (sp < 1200.0))[0]
                     if len(ok):
-                        v_mid[i] = dp[ok[-1]]
-                        paused_mask[i] = True
+                        v_now[i] = dp[ok[-1]]
 
         cands: list[tuple[float, int, int]] = []
         for i, (th, errs) in enumerate(zip(self.theories, self.errors)):
@@ -1265,7 +1173,7 @@ class ShadowParliament:
         cands.sort(key=lambda c: c[0])
         if not cands:
             dt_s = step_mult * self.dt
-            f0 = self._rollout_theory(self.theories[0], np.array([[1.0, 1.0, 0.0, 0.0]]), x_now, v_mid, me_now, t_now, horizon_steps, dt_s, wall_mask, wall_scale)[:, 0]
+            f0 = self._rollout_theory(self.theories[0], np.array([[1.0, 1.0, 0.0, 0.0]]), x_now, v_now, me_now, t_now, horizon_steps, dt_s, wall_mask, wall_scale)[:, 0]
             return f0[None], np.array([1.0]), ["straight_line"]
 
         low_e = cands[0][0]
@@ -1273,7 +1181,6 @@ class ShadowParliament:
         if not picked:
             picked = [cands[0]]
         dt_s = step_mult * self.dt
-        med_lag = float(np.median(lag_s[~paused_mask])) if (~paused_mask).any() else 0.0
         futures, weights, names = [], [], []
         for err_val, ti, pi in picked:
             th = self.theories[ti]
@@ -1281,23 +1188,7 @@ class ShadowParliament:
             if p_slot is None:
                 continue
             p_row = p_slot[pi : pi + 1]
-            # Propagate midpoint velocity v_mid -> v_now under this theory's own dynamics (eliminates acceleration lag!)
-            v_init = v_mid
-            if med_lag > 1e-4 and not isinstance(th, PeriodicGateTheory):
-                try:
-                    x_b = x_now[None, :, :]
-                    v_b = v_mid[None, :, :]
-                    m_b = np.broadcast_to(me_now[None, None, :], x_b.shape)
-                    _, v_adv = th.step(
-                        x_b, v_b, m_b, p_row, self.W, self.H, max(0.0, t_now - med_lag), med_lag,
-                        edge_mode=self.edge_mode, restitution=self.restitution,
-                        wall_mask=wall_mask, wall_scale=wall_scale,
-                    )
-                    if np.isfinite(v_adv).all():
-                        v_init = np.where(paused_mask[:, None], v_mid, v_adv[0])
-                except Exception:
-                    v_init = v_mid
-            f = self._rollout_theory(th, p_row, x_now, v_init, me_now, t_now, horizon_steps, dt_s, wall_mask, wall_scale)[:, 0]
+            f = self._rollout_theory(th, p_row, x_now, v_now, me_now, t_now, horizon_steps, dt_s, wall_mask, wall_scale)[:, 0]
             futures.append(f)
             weights.append(math.exp(-(err_val - low_e) / 2.5))
             names.append(th.name)
