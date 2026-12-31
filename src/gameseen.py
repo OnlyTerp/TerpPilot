@@ -420,14 +420,16 @@ def look(order, wanted, plan, proof, ask, picture=None, missing=(), doubted=(), 
             except (ValueError, RuntimeError, OSError):
                 pass                        # nobody answers, or nothing that can be read: these stay open
     for w in left:
-        if w.state != YES and not change and (gone := gamesure.rest(w.words, plan, proof)):
-            # A missing action is not a missing object. Keep the verb if the
-            # short name would only name the thing we know is there.
-            w.name = LEAD.sub('', w.words) if ' ' not in gone and w.words.casefold().startswith(gone + ' ') else gone
-        elif w.state != YES and gamesure.proven(w.name, plan, proof):
-            w.name = LEAD.sub('', w.words)
-    for w in [w for w in left if w.state == OPEN][1:]:
-        w.state, w.proof = NO, 'nobody could find it'          # one doubt is honest, a list of them helps nobody
+        if w.state == YES and w.shaky:
+            w.state = OPEN
+        if w.state != YES and not change:
+            # A reader may miss a deed involving something we saw. The
+            # unproved part is a question, not proof that the thing is absent.
+            if gone := gamesure.rest(w.words, plan, proof):
+                words = LEAD.sub('', w.words)
+                w.state, w.name = OPEN, words if words.casefold().startswith(gone + ' ') else gone
+            elif gamesure.proven(w.name, plan, proof):
+                w.state, w.name = OPEN, LEAD.sub('', w.words)
     return wanted
 
 
@@ -462,5 +464,5 @@ def told(title, wanted, extra=(), change=False, substitutes=()):
     if out:
         text += f' Not in it: {listed(out)}.'
     if has(OPEN):
-        text += f' Not sure: {listed(has(OPEN))}. I did not see that in the test.'
+        text += f' I could not verify: {listed(has(OPEN))}.'
     return text

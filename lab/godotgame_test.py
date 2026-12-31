@@ -656,10 +656,20 @@ class Seen(unittest.TestCase):
         self.assertFalse(gamesure.proven('pushes leaves to build a bridge', board, p))
         self.assertEqual(gamesure.rest('pushes leaves to build a bridge', board, p), 'bridge')
 
-    def test_one_doubt_at_most(self):
+    def test_a_silent_reader_cannot_prove_that_something_is_missing(self):
         plan = gameplan.compile({'kind': 'platformer'}, 'x')
         got = gameseen.look('x', [gameseen.Want(w, w) for w in ('a purple comet', 'an old song', 'a riddle')], plan, proof(plan), lambda *a: 'I do not know.')
-        self.assertEqual([w.state for w in got], ['open', 'no', 'no'])
+        self.assertEqual([w.state for w in got], ['open', 'open', 'open'])
+        self.assertNotIn('Not in it:', gameseen.told('X', got))
+
+    def test_a_readers_no_does_not_erase_a_visible_figure(self):
+        plan = gameplan.compile({'kind': 'racing', 'things': [{'is': 'hazard', 'name': 'pine tree'}]}, 'a race past pine trees')
+        p = proof(plan, cast={'hazard|pine tree|tree|green': dict(many=2)})
+        words = 'races past pine trees'
+        got = gameseen.look(words, [gameseen.Want(words, 'trees')], plan, p, lambda text, picture: reader(text, no=('trees',)))
+        self.assertNotIn('Not in it:', gameseen.told('X', got))
+        self.assertIn(words, gameseen.told('X', got))
+        self.assertNotIn('ready', gameseen.told('X', got))
 
 
 class Parts(unittest.TestCase):
