@@ -30,6 +30,10 @@ class IUnknown(c.c_void_p):
 class IDispatch(IUnknown): _iid_ = GUID("{00020400-0000-0000-C000-000000000046}")
 
 
+class BSTR(c.c_wchar_p):
+    """A string as one COM object hands it to another. Only the look of it: nothing here ever has or makes one, as that asks Windows."""
+
+
 class COMObject:
     _com_interfaces_ = []
     def QueryInterface(self, *a, **k): raise windows.needs(f"{type(self).__name__}, given to Windows")
