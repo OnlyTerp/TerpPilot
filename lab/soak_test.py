@@ -326,7 +326,9 @@ def over():
     try: put([note("post", asks=1), note("after"), end]); r = given_up("post it", 1); s.answer(True, "too late"); time.sleep(1)
     finally: threading.Event.wait = w
     check("nobody answered: it is a no, and a late yes does nothing", "post" not in did and told == [did], (r, told, did))
-    put([note(f"{i}", holds=.7) for i in range(4)] + [end]); r = ask(s, "four slow steps", 1.5); check("what gets on step by step is not cut off", r[0] == "answer" and len(did) == 4, (r, did))
+    # Name 2 here too: without that it belongs only to the cancelled "one and two".
+    put([note(f"{i}", holds=.7) for i in range(4)] + [end]); r = ask(s, "four slow steps: 0, 1, 2, 3", 1.5)
+    check("what gets on step by step is not cut off", r[0] == "answer" and did == ["0", "1", "2", "3"], (r, did))
     put([note("first", holds=1.4), end]); a = later(s, "the first"); until(lambda: did); how(steps=[note("second", holds=1.4), end]); r = ask(s, "the second", 2); a(); check("a long wait in line is not held against it once it has begun", r[0] == "answer" and did == ["first", "second"], (r, did))
     seen.clear(); put([note("post", stops=1, asks=1), end]); r = ask(s, "post it", 5); check("stopped just before it asks: the question does not come up any more", r[0] == "stopped" and r[2] < 2 and "post" not in did and not s.pending and not [m for m in seen if m["t"] == "hold"], (r, did))
     net.off(); how(steps=[note("later"), end], claude="offline"); did.clear(); seen.clear(); a = later(s, "wait for the internet", 11); until(lambda: any("cannot be reached" in x for x in texts("step")), 20); time.sleep(6); how(steps=[note("later"), end]); net.on(); r = a(20)
