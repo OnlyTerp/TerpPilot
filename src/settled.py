@@ -254,8 +254,8 @@ def before(me, step, window, what=""):
                 runs.clear()
     if getattr(me, "doubt", None):
         me.doubt.before(step, window, what, me.steps, me.goal)
-    elif said := unseen(me, window, step):
-        if left := next((x for k, x in LEFT.items() if k in outward(step, window, what)), ""):
+    elif left := next((x for k, x in LEFT.items() if k in outward(step, window, what)), ""):
+        if said := unseen(me, window, step):    # only where something hangs on it: it reads the window again and again, and the driver forgets the numbers this step was written with
             raise Unsettled("unproven", f"{said.rstrip()} So I did not {left}. Say it again if you still want that.")
 
 
