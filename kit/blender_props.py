@@ -2757,8 +2757,8 @@ def drone(p, s):
     t.loft([[(x * b * k * .8, y * b * k, z * h) for x, y in ((-1, -.6), (-.6, -1), (.6, -1), (1, -.6), (1, .6), (.6, 1), (-.6, 1), (-1, .6))] for k, z in ((.6, .22), (1, .36), (1, .58), (.62, .78))], [dim(shell, .12), shell, lit(shell, .15)])
     t.lathe([(.4 * b, 0), (.4 * b, .2 * b), (.3 * b, .28 * b)], dark, (0, -b * .9, .46 * h), 10, (90, 0, 0))
     t.lathe([(.28 * b, .22 * b), (0, .36 * b)], glow, (0, -b * .9, .46 * h), 10, (90, 0, 0))
-    for i in range(4):
-        a = TAU * (i + .5) / 4
+    for i in range(int(s.rotors)):
+        a = TAU * (i + .5) / s.rotors - (0 if s.rotors % 2 == 0 else math.pi / 2 + math.pi / s.rotors)
         cs, sn = math.cos(a), math.sin(a)
         far = .38 * w * 1.0
         t.tube([(cs * b * .5, sn * b * .5, .52 * h), (cs * far * .97, sn * far * .97, .62 * h)], [.05 * w, .032 * w], lit(shell, .06), 6)
@@ -2998,7 +2998,7 @@ def kinds(make, colors, **each):
                     extra={a: b for a, b in v[1].items() if a not in colors}) for k, v in each.items()}
 
 
-OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, runes=False, frozen=False, twisted=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
+OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, runes=False, rotors=4, frozen=False, twisted=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
                palette=('e8577a', 'f4f0e6', '8a6be0', 'f0a13a'))
 MODELS = dict(
     tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34', flower='e8577a'),
@@ -3085,7 +3085,7 @@ OPENS = ('chest', 'crate', 'barrel', 'book', 'house', 'windmill', 'clocktower', 
 WHOLE = ('house', 'windmill', 'clocktower', 'cart', 'stall')
 SCENERY = ('cobble', 'grass', 'sand', 'snow', 'stone', 'none')
 SWITCHES = dict(tree=('snow', 'twisted'), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow', 'front', 'moss'), fence=('gate',), sword=('jewel', 'blade', 'hooked', 'runes'),
-                axe=('jewel',), hammer=('jewel', 'runes'), key=('jewel',), shield=('design',), potion=('label',), cart=('load',), planter=('one_color',))
+                axe=('jewel',), hammer=('jewel', 'runes'), key=('jewel',), shield=('design',), potion=('label',), drone=('rotors',), cart=('load',), planter=('one_color',))
 
 
 def catalog():

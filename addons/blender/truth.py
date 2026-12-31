@@ -2,7 +2,7 @@
 then it is held against what was really built and measured. What does not fit is told to him."""
 import re
 
-from .order import COLORS, NUMBER, PARTS, SNOWY, THINGS, code, counted, linked, plain, said
+from .order import COLORS, NUMBER, PARTS, SNOWY, THINGS, code, counted, family, linked, plain, said
 from .spoken import UNIT, distance
 
 LENGTH = rf'({NUMBER}) ?({UNIT})\b'
@@ -94,7 +94,7 @@ def subject(claim, design):
     items, new = design.get('items', []), design.get('new', [])
     what = claim.get('about_what')
     if whole := claim.get('whole'):           # the first thing he named that is there: "a sword with a crystal in it, one meter long"
-        flat = design.get('arrange') == 'square' and claim['sides'][0] in ('width', 'long', None) and any(m == 'place' for m, _ in whole)
+        flat = design.get('arrange') == 'square' and claim['sides'][0] in ('width', 'long', 'depth' if claim.get('second') else None, None) and any(m == 'place' for m, _ in whole)
         there = {i.get('model') for i in items}
         what, claim = 'place' if flat else next((m for m, _ in whole if m in there), what), dict(claim, noun=next((w for m, w in whole if m in there), claim.get('noun')))
     if what == 'piece' and claim.get('noun', '').startswith(('handle', 'shaft', 'pole')) and len(items) == 1 and items[0].get('model') in ('axe', 'hammer', 'torch', 'staff', 'scythe'):
@@ -102,7 +102,9 @@ def subject(claim, design):
     if what == 'place' and design.get('arrange') == 'square':
         return 'place'
     if what == 'blade':
-        return [i for i in items if i.get('model') == 'sword'] and 'blade'
+        if any(i.get('model') == 'sword' for i in items):
+            return 'blade'
+        return items if len(items) == 1 and items[0].get('model') in ('axe', 'hammer', 'scythe', 'spear') else None      # "an axe with a blade one meter long"
     if what == 'piece':
         return None
     found = [i for i in items if i.get('model') == what]
@@ -256,6 +258,26 @@ def parts(order, design, catalog):
     return list(dict.fromkeys(out))
 
 
+# How many there are of what he may count
+OWN = dict(drone=('rotors?|propellers?', 4), cart=('wheels?', 2), table=('legs?', 4), chair=('legs?', 4), windmill=('sails?|blades?', 4), fountain=('tiers?', 3))
+# Shapes that a model has or has not. Every other one is told
+SHAPES = dict(platform='round circular disc disk', table='round circular', shield='round circular oval', lantern='hexagonal', drone='round', well='round circular', fountain='round circular', orb='round spherical sphere', scroll='rectangular',
+              chest='rectangular square', crate='square rectangular cubic', block='square cubic', gazebo='hexagonal octagonal round', pond='round oval', coin='round circular', key='round', clocktower='square')
+
+
+def shape(order, design):
+    """A hexagonal slab that is none, a disc that is a square."""
+    text, out = plain(order), []
+    items = design.get('items', [])
+    if len(items) != 1 or design.get('new') or items[0].get('model') in ('tree', 'bush', 'rock', 'house'):
+        return []
+    has = SHAPES.get(items[0].get('model'), '').split()
+    for m in re.finditer(r'\b(hexagonal|octagonal|triangular|oval|spherical|cubic|cylindrical|conical|heart shaped|star shaped|(?:flat )?dis[ck]\b|round(?= (?:prop|body|base|platform|table|shield))|(?<!village )(?<!town )(?<!market )square(?= (?:prop|body|base|platform|slab|table))|(?<=meters )square\b)', text):
+        if not set(m[0].replace('disk', 'disc').split()) & set(has):
+            out.append(m[0] if m[0] != 'square' else 'square shape')
+    return list(dict.fromkeys(out))
+
+
 ADJECTIVE = dict(width='wide', depth='deep', height='high')
 
 
@@ -269,8 +291,8 @@ def near(got, want, about=False):
 
 def painted(right, colors, share):
     """True if that color, a bit lighter or darker, covers at least that share of the faces."""
-    r = bytes.fromhex(right[:6])
-    return sum(part for c, part in colors.items() if sum((a - b) ** 2 for a, b in zip(r, bytes.fromhex(c[:6]))) ** .5 < 75) > share
+    r, hue = bytes.fromhex(right[:6]), family(right)
+    return sum(part for c, part in colors.items() if hue not in ('dark', 'gray', 'white', 'brown') and family(c) == hue or sum((a - b) ** 2 for a, b in zip(r, bytes.fromhex(c[:6]))) ** .5 < 75) > share
 
 
 def proof(order, design, catalog, made, wide, gap):
@@ -332,8 +354,8 @@ def proof(order, design, catalog, made, wide, gap):
                     elif wrong := next((g for g in got if not near(g, values[0], about)), None):
                         out.append(f'the {name} is {short(wrong)} m {ADJECTIVE[side]}, not {short(values[0])}')
     if m := re.search(rf'\b({NUMBER}) ?degrees?\b', text):
-        turned = [t['degrees'] for t in made if t.get('degrees') and t['item'] is not None]
-        if turned and abs(max(turned) - float(m[1])) > 2:
+        turned = [d for t in made if t['item'] is not None for d in t.get('degrees') or ()]
+        if turned and all(abs(d - float(m[1])) > 2 for d in turned):
             out.append(f'it turns {max(turned):.0f} degrees, not {float(m[1]):g}')
         elif not turned:
             out.append(f'nothing turns {float(m[1]):g} degrees')
@@ -343,6 +365,12 @@ def proof(order, design, catalog, made, wide, gap):
         if told and got and got != told and model not in ('gem', 'coin', 'key', 'crown'):
             word = re.search(rf'\b(?:{words})\b', text)[0]
             out.append(f'there {"are" if got > 1 else "is"} {got} {word}, not {told}')
+    for thing in design.get('items', []):
+        words, there = OWN.get(thing.get('model'), ('(?!)', 0))
+        if thing.get('model') == 'drone':
+            there = 0 if thing.get('kind') == 'dome' else (thing.get('options') or {}).get('rotors', 4)
+        if (told := counted(text, words)) and told != there:
+            out.append(f'there are {there} {re.search(words, text)[0]}, not {told}')
     if n := next((counted(text, r'(?:gems?|gemstones?|jewels?)') for i in design.get('items', []) if i.get('model') == 'chest' and str((i.get('options') or {}).get('front', '')).startswith('gems')), None):
         got = int(str(next(i for i in design['items'] if i.get('model') == 'chest')['options']['front'])[4:] or 3)
         if got != n:
@@ -350,7 +378,12 @@ def proof(order, design, catalog, made, wide, gap):
     if not design.get('mood'):                # a night or a snow scene tints everything
         checks = [(item, .1 if ps[0] in ('wood', 'stone', 'walls', 'blade') else 0, right, words) for item, ps, right, words in material(order, design, catalog)]
         checks += [(item, 0, code(words), f'{words} {p}') for p, words in linked(order).items() for item in design.get('items', []) if p in catalog.get(item.get('model'), {}).get('colors', []) and p not in ('glow', 'gem')]
+        if len(design.get('items', [])) == 1 and not design.get('new'):
+            from .order import HUE, NAME
+            loose = [c for c in dict.fromkeys(m[0] for m in re.finditer(rf'\b{NAME}\b', re.sub(r'\b(?:tops?|tips?)\b', '', text))) if c not in linked(order).values() and not any(c in w for *_, w in checks) and c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey', 'silver', 'copper', 'brass', 'sky')]
+            checks += [(design['items'][0], .02, code(c), c) for c in loose if not re.search(rf'\b(?:{HUE}) {c}\b', text)]
         for item, share, right, words in checks:
-            if of(item) and not any(painted(right, m['colors'], share) for m in of(item)) and not (SNOWY.search(text) and right[:2] > 'd0'):
+            same = [i for i, _, _, w in checks if w == words]          # gold trim on the chest, not on the pedestal too
+            if of(item) and not any(painted(right, m['colors'], share) for i in same for m in of(i)) and not (SNOWY.search(text) and right[:2] > 'd0'):
                 out.append(f'no {words} on the {item["model"]}')
     return list(dict.fromkeys(out))

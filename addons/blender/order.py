@@ -129,7 +129,7 @@ def paint(order, design, catalog):
 def plain(order):
     """His sentence with digits, and Roblox studs in metres."""
     order = re.sub(r'(?i)\b(?:oak|pine|birch|fir|willow|cypress|palm|maple)[ -](?=(?:brown|green|wood\w*|planks?|boards?|timber|colou?r\w*|tones?|stain\w*|finish|panels?|staves|barrels?|chests?|crates?|tables?|bench\w*)\b)', 'wooden ', order)
-    order = re.sub(r'(?i)\b(?:one|two|three|four|double|\d)(?=[ -](?:handed|sided|headed|stor(?:e?y|ied)|tier(?:ed)?|wheel(?:ed)?|legged|person)\b)', 'multi', order)
+    order = re.sub(r'(?i)\b(?:one|two|three|four|\d)(?=[ -](?:handed|sided|headed|stor(?:e?y|ied)|tier(?:ed)?|wheel(?:ed)?|legged|person)\b)', 'multi', order)
     order = re.sub(rf'(?i)\b(?:{THING_})[ -](?=(?:generators?|racks?|machines?|dispensers?|emitters?|projectors?|shrines?|altars?)\b)', '', order)
     order = re.sub(r'(?i)\b(turn\w*|spin\w*|rotat\w*|slowly|place|gently|glow\w*) (?:just )?like (?:an? |the )[^,.;]*', r'\1', order)      # "turns like a showcase pedestal"
     text = re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower())
@@ -153,7 +153,7 @@ def whole(order, design, catalog):
     if len(items) == 1 and not design.get('new') and (pair := re.search(rf'\b({NAME})s? and ({NAME})s?\b(?! (?:wood\w*|stone|leather|striped?)\b)', text)):
         codes = [code(c) for c in pair.groups()]
         parts, have = catalog.get(items[0].get('model'), {}).get('colors', []), dict(items[0].get('colors') or {})
-        there = {family(c) for v in have.values() for c in (v if isinstance(v, list) else [v])}
+        there = {family(c) for v in ([have.get('leaves', [])] if items[0].get('kind') == 'cactus' else have.values()) for c in (v if isinstance(v, list) else [v])}
         lost = [c for c in codes if family(c) not in there]
         several = items[0].get('count', 1) > 1 and isinstance(have.get(parts[0] if parts else ''), str)
         odd = several and items[0].get('model') == 'tree' and family(have.get('bark') or '7b4f34') in ('teal', 'green', 'blue', 'purple', 'pink')
@@ -169,14 +169,14 @@ def whole(order, design, catalog):
     others = '|'.join(words for part, words in PARTS if part not in catalog.get(items[0].get('model') if items else '', {}).get('colors', []))
     nouns = rf"(?:{others})|tops?|tips?|caps?|peaks?|{UNMODELED.pattern}"     # "blue floating runes" under a cart is no blue cart
     loose = [c for c in loose if not re.search(rf'\b{c} (?:[a-z-]+ )?(?:{nouns})\b', text)]
-    loose = [c for c in loose if c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey')]
+    loose = [c for c in loose if c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey', 'sky')]
     if len(items) != 1 or design.get('new') or len(set(loose)) != 1:
         return
     main = catalog.get(items[0].get('model'), {}).get('colors', [None])[0]
     have = items[0].get('colors') or {}
     right = code(loose[0])
     noun = dict(THINGS).get(items[0].get('model'))
-    if main and noun and main not in linked(order) and re.search(rf'\b{loose[0]} (?:[a-z-]+ ){{0,2}}(?:{noun})\b', text):
+    if main and noun and main not in linked(order) and re.search(rf'\b{loose[0]} (?:[a-z-]+ ){{0,2}}(?:{noun}|tones?|colou?rs?|finish|paint|palette|hues?)\b', text):
         now = have.get(main)                  # "a bronze treasure chest" is bronze itself, not only its bands
         if not isinstance(now, str) or family(now) != family(right) or right[6:] and not now[6:]:
             items[0]['colors'] = {**have, main: right}
@@ -193,12 +193,12 @@ def counted(text, words):
     return None
 
 
-MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark')
+MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark|dusk|twilight|nightfall')
 # A kind he named by its own word
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
 KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
-             bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
+             bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'(?:double|twin|dual|multi) (?:bladed?|headed|sided|edged)'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
 def named(order, design):
@@ -206,7 +206,12 @@ def named(order, design):
     text = plain(order)
     if design.get('mood') and not re.search(rf"\b(?:{MOODS.get(design['mood'], '(?!)')})\b", text):
         del design['mood']
+    asked = [mood for mood, words in MOODS.items() if re.search(rf'\b(?:{words})\b', text)]
+    if design.get('arrange') == 'square' and asked in (['night'], ['snow']):
+        design['mood'] = asked[0]             # a place at dusk is dark, also when the brain forgot it
     for item in design.get('items', []):
+        if item.get('model') == 'chest' and item.get('kind') == 'stone' and not re.search(r'\b(?:stone|rock|marble|granite|moss\w*|slate)\b', text):
+            item['kind'] = 'wood'
         if item.get('model') == 'lantern' and item.get('kind') == 'post' and design.get('arrange') != 'square' and not re.search(r'\b(?:posts?|poles?|street|lamps?|lampposts?)\b', text):
             item['kind'] = 'hand'
             item.pop('size', None)
@@ -218,7 +223,7 @@ def named(order, design):
                 if not item['colors']:
                     del item['colors']
         if item.get('model') == 'axe':
-            if item.get('kind') == 'double' and not re.search(r'\b(?:double|twin|dual|both|2|battle ?axe|labrys)\b', text):
+            if item.get('kind') == 'double' and not re.search(r'\b(?:double|twin|dual|both|multi|2|battle ?axe|labrys)\b', text):
                 item['kind'] = 'single'
                 item.pop('size', None)
             if not re.search(r'\b(?:gem\w*|jewel\w*|crystal\w*|magic\w*|enchant\w*|ornate)\b', text):
@@ -228,6 +233,8 @@ def named(order, design):
         if item.get('model') == 'sword' and item.get('kind') in ONLY and not re.search(rf"\b(?:{ONLY[item['kind']]})\b", text):
             item['kind'] = 'broad' if re.search(r'\b(?:short|great|broad|bastard) ?swords?\b', text) else 'long'      # a dagger only if he says so
             item.pop('size', None)
+        if item.get('model') == 'sword' and not item.get('kind') and re.search(r'\b(?:short|great|broad|bastard) ?swords?\b', text):
+            item['kind'] = 'broad'
         if item.get('count', 1) != 1 and item.get('model') in ALONE and re.search(rf"\ban? (?:(?!row|set|pair|group|ring|line)[a-z]+ ){{0,3}}?(?:{dict(THINGS)[item['model']]})\b(?<!s)", text) and counted(text, dict(THINGS)[item['model']]) is None:
             item['count'] = 1
         fits = [k for k, words in KINDS.get(item.get('model'), {}).items() if re.search(rf'\b(?:{words})\b', text)]
@@ -242,7 +249,7 @@ def named(order, design):
                 item.setdefault('options', {})['hooked'] = True
 
 
-BUILD = dict(chunky=r'chunky|stubby|squat|stocky|stout|hefty|bulky|fat', slender=r'slender|slim|skinny|thin|spindly|lanky|willowy')
+BUILD = dict(chunky=r'chunky|stubby|squat|stocky|stout|hefty|bulky|fat', slender=r'slender|slim|skinny|narrow|thin|spindly|lanky|willowy')
 
 
 def shaped(order, design):
@@ -251,6 +258,8 @@ def shaped(order, design):
     for item in design.get('items', []):      # "rune etched", "mossy stone": no color, but something on it
         if re.search(r'\b(?:runes?|runic)\b', text) and (item.get('model') == 'sword' and item.get('kind', 'long') in ('long', 'broad', 'dagger') or item.get('model') == 'hammer' and item.get('kind', 'war') == 'war'):
             item['options'] = {**(item.get('options') or {}), 'runes': True}
+        if item.get('model') == 'chest' and (m := re.search(r'\b(star|moon|cross) (?:pattern|emblem|motif|symbol|crest|shape|design)', text)):
+            item['options'] = {**(item.get('options') or {}), 'front': m[1]}
         if item.get('model') == 'chest' and re.search(r'\b(?:mossy (?:stone|rock|old|ancient|wooden)|moss covered|overgrown|with moss)\b', text):
             item['options'] = {**(item.get('options') or {}), 'moss': True}
     if design.get('arrange') == 'square' and not design.get('walls') and re.search(r'\b(?:clay|adobe|mud ?brick|sandstone)\b', text):
@@ -389,6 +398,8 @@ def lacking(answer, design, catalog, order):
             continue
         if (things := {model for *_, model, _ in said(phrase)}) and things <= have and not re.search(r'\b(?:more|second|third|another|\d)\b', phrase):
             continue
+        if re.search(r'\b(?:motion|animation|movement|rotat\w*|spin\w*|swing\w*)\b', phrase) and any(i.get('action') for i in design.get('items', []) + design.get('new', [])):
+            continue                          # it moves, and moving has seen to how
         out.append(phrase)
     return out
 
@@ -412,7 +423,7 @@ def told(design, catalog):
         if item.get('build'):
             parts.append(item['build'])
         parts.append('with ' + ' '.join(catalog.get(item.get('model'), {}).get('colors', [])))
-        parts.append({'willow': 'drooping branches', 'shard': 'crystal'}.get(item.get('kind'), {'chest': 'hinged lid, bands, lock, gold coins inside', 'crate': 'lid', 'lantern': 'glass', 'drone': 'rotors', 'sword': 'crossguard, hilt, arc', 'house': 'chimney, windows, cozy'}.get(item.get('model'), '')))
+        parts.append({'willow': 'drooping branches', 'shard': 'crystal'}.get(item.get('kind'), {'chest': 'hinged lid, bands, lock, studs, rivets, gold coins inside', 'tree': 'rounded canopy, canopies, crown, trunk, branches, foliage', 'crate': 'lid', 'lantern': 'glass', 'drone': 'rotors', 'sword': 'crossguard, hilt, arc', 'house': 'chimney, windows, cozy'}.get(item.get('model'), '')))
         if item.get('on'):
             parts.append('on top of ' + ('everything else' if item['on'] == 'all' else item['on']))
         if item.get('action'):

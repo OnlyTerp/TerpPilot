@@ -229,7 +229,9 @@ else:
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
+CATALOG = dict(axe=dict(kinds=dict(single=[.42, .08, .95], double=[.62, .08, 1.05]), colors=["blade", "handle"], options=["jewel"], opens=False, held=True),
+               drone=dict(kinds=dict(quad=[.7, .7, .22]), colors=["body"], options=["rotors"], opens=False, held=False),
+               tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
                chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock", "gem"], options=["loot", "front"], opens=True, held=False),
                sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel", "runes"], opens=False, held=True),
                lantern=dict(kinds=dict(hand=[.2, .2, .4]), colors=["light"], options=[], opens=False, held=False),
@@ -401,6 +403,16 @@ said, design = wish("Make a pine tree which is around 3.8 metres tall for Roblox
 assert design["items"][0]["size"] == dict(height=3.8)
 said, design = wish("A treasure chest with a lid that slides up", one(model="chest"))
 assert design["items"][0]["action"] == ["open"] and "it opens on its hinge" in said
+said, design = wish("A fantasy axe with a double-headed silver blade about 1 meter long", one(model="axe", kind="double"))
+assert design["items"][0]["kind"] == "double" and design["items"][0]["size"] == dict(height=1), design
+state["made"] = [dict(item=0, model="drone", size=[.7, .7, .2], colors={"e5792c": 1})]
+said, design = wish("A hover drone prop, a hexagonal body with twelve rotors, bright orange", one(model="drone"))
+assert "there are 4 rotors, not 12" in said and "Not in it: hexagonal." in said, said
+said, _ = wish("A hover drone prop in bright purple", one(model="drone"))
+assert "no bright purple on the drone" in said, "measured on the faces, not in the design"
+state["made"] = []
+said, design = wish("A village square at dusk with a well", dict(items=[dict(model="well")], arrange="square"))
+assert design["mood"] == "night"
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))

@@ -5,7 +5,6 @@ Blender's operator history owns undo, including edits to unsaved scenes.
 """
 from array import array
 import base64
-import contextlib
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
@@ -556,6 +555,8 @@ def validate_design(design, engine):
         for key, value in options.items():
             if key == 'blade':
                 numeric(value, .05, 5, 'blade')
+            elif key == 'rotors':
+                require(type(value) is int and 3 <= value <= 8, 'rotors is 3 to 8.')
             else:
                 require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'gems1', 'gems2', 'gems4', 'gems5', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
         acting(item, name)
@@ -795,9 +796,9 @@ def facts(made, unit, palette):
                 if curve.data_path == 'location' and curve.array_index == 2 and max(values) - min(values) > 1e-6:
                     first = values[0]
                     fact['travel'] = (max(values) - (first if 'thrust' in spec['action'] else min(values))) * unit
-                if curve.data_path == 'rotation_euler' and set(spec['action']) & {'open', 'swing'}:
+                if curve.data_path == 'rotation_euler' and set(spec['action']) & {'open', 'swing', 'spin'}:
                     far = abs(values[-1] - values[0]) if 'open' in spec['action'] else max(abs(v - values[0]) for v in values)
-                    fact['degrees'] = max(fact.get('degrees', 0), math.degrees(far))
+                    fact.setdefault('degrees', []).append(math.degrees(far))
         out.append(fact)
     return out
 

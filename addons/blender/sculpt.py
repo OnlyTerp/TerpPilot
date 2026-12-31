@@ -2,9 +2,9 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
-from .truth import claims, made_of, parts, proof, sizes
+from .truth import claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
 FORMATS = r'fbx|glb|gltf|obj'
 OTHERS = r'stl|dae|usd[acz]?|blend|3ds|ply|abc|collada'
@@ -143,7 +143,7 @@ def tidy(thing, allowed, model=None):
                 colors[part] = codes if len(codes) > 1 else codes[0]
         said = thing.pop('options', None) or {}
         said = {k: True for k in said if isinstance(k, str)} if isinstance(said, list) else said if isinstance(said, dict) else {}
-        options = {k: v for k, v in said.items() if k in model['options'] and (type(v) is bool) == (k not in ('design', 'load', 'blade', 'front'))}
+        options = {k: v for k, v in said.items() if k in model['options'] and (type(v) is bool) == (k not in ('design', 'load', 'blade', 'front', 'rotors'))}
         thing.update({k: v for k, v in (('colors', colors), ('options', options)) if v})
 
 
@@ -167,6 +167,7 @@ def understood(text, order, catalog, again=False):
         if own:
             design['items'] = [i for i in design['items'] if i not in own]
             design['new'] = [*(design.get('new') or []), *own]
+    design.pop('decline', None)
     things = design.get('items', []), design.get('new', [])
     if not all(isinstance(q, list) and all(isinstance(i, dict) for i in q) for q in things) or not any(things):
         raise ValueError('Put at least one thing into items or new. The answer was empty.')
@@ -192,6 +193,8 @@ def understood(text, order, catalog, again=False):
         if item.get('model') not in catalog:
             raise ValueError(f'There is no model {item.get("model")!r}, so it cannot be in items. Build it from solids under new, with a name and parts. If there are several, give that entry a count.')
         tidy(item, ITEM, catalog.get(item.get('model')))
+        if item.get('kind') not in catalog[item['model']]['kinds']:
+            item.pop('kind', None)
     for new in things[1]:
         turned = re.search(r'"motion": ?(\[[^\]]*\])', ' '.join(map(str, new.get('parts') or [])))
         tidy(new, NEW)
@@ -217,6 +220,10 @@ def understood(text, order, catalog, again=False):
                          and any(w.rstrip('s') in order.lower() for w in re.findall(r'[a-z]{3,}', str(n.get('name', '')).lower())[-1:])]
         if not design['new']:
             del design['new']
+    there = {i.get('model') for i in things[0]}
+    for item in things[0]:
+        if item.get('on') not in (None, 'all', *there):
+            del item['on']
     subject(order, design, catalog, again)
     check(order, design, catalog, again)
     if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement) (?:\w+ ){0,2}(?:square|plaza|cent(?:er|re)|market\w*|scene)\b|\ban? (?:[\w-]+ ){0,3}(?:village|hamlet|town|settlement)\b', order, re.I):
@@ -224,6 +231,10 @@ def understood(text, order, catalog, again=False):
     paint(order, design, catalog)
     whole(order, design, catalog)
     made_of(order, design, catalog)
+    if n := counted(plain(order), r'(?:rotors?|propellers?)'):
+        for item in things[0]:
+            if item.get('model') == 'drone' and 3 <= n <= 8:
+                item['options'] = {**(item.get('options') or {}), 'rotors': n}
     shaped(order, design)
     central(order, design)
     moving(order, design, catalog)
@@ -273,6 +284,10 @@ def build(addon, window, order, spec):
                             '.\nKeep the models that are there. Add what the library or new can do and answer with the whole JSON object. If it cannot be done, give the same answer again.')
                 continue
             drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
+            spoken_for = any(c['role'] == 'size' and subject_of(c, design) == 'place' for c in claims(order))      # he said how large the place is
+            while str(drafted.get('problem')).startswith('No free place') and not spoken_for and (design.get('across') or 24) < 60:
+                design['across'] = round((design.get('across') or 22) * 1.25)
+                drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             if drafted.get('problem') and not left and design.get('items') and design.get('new'):
                 lost = [*(lost if isinstance(lost, list) else [lost]), *(str(n['name']) for n in design.pop('new'))]
                 drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])     # what the library has, without what does not hold
@@ -282,7 +297,7 @@ def build(addon, window, order, spec):
                 raise RuntimeError('Blender still has the old TerpPilot add-on. ' + addon.setup())
             wrong = proof(order, design, catalog, drafted['made'], drafted['wide'], drafted['near'])
             for _ in range(3):                # houses that had to shrink: the place grows, if he did not say how large it is
-                if not wrong or design.get('arrange') != 'square' or any('place is' in w for w in wrong) or design.get('across') and re.search(r'\b(?:across|square|plaza|village)\b', order.lower()) and design['across'] in [v for c in claims(order) for v in c['values']]:
+                if not wrong or design.get('arrange') != 'square' or spoken_for:
                     break
                 tried = dict(design, across=min(200, drafted['wide'] * 1.3))
                 again = send('draft', ticket=ticket, design=tried, engine=spec['engine'])
@@ -328,7 +343,7 @@ def build(addon, window, order, spec):
         still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
         if still and (asked := WHEN.search(order.lower())) and not missing:
             missing = asked[0]
-        gone += [w for w in parts(order, design, catalog) if w.rstrip('s') not in ' '.join(gone + [missing]).lower()]
+        gone += [w for w in parts(order, design, catalog) + shape(order, design) if w.rstrip('s') not in ' '.join(gone + [missing]).lower()]
         return ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
     # what the brain was told to do about it is not for him
     told_him = ' '.join(s for s in re.split(r'(?<=[.!]) ', why) if not re.match(r'(?:Build|Do not|Put|Answer|If|Let|Set|Use|Otherwise|There is no model|A color|The answer)\b', s))
