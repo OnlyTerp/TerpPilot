@@ -578,6 +578,15 @@ class Fallback(unittest.TestCase):
         self.assertIn('4501: var fee = 2', prompts[0])
         self.assertLess(len(prompts[0]), 60000)
 
+    def test_a_script_order_that_was_not_understood_at_first_is_asked_for_by_place(self):
+        text = 'var caption = "Waiting"\nfunc banner():\n\treturn "Waiting"\npri'
+        for second, got in (('{"old":"var caption = \\"Waiting\\"","new":"var caption = \\"Opened\\""}', text.replace('Waiting', 'Opened', 1)), ('{"old":"\\"Waiting\\"","new":"\\"Opened\\""}', 'ask'), ('{}', None)):
+            replies, prompts = iter(('{}', second)), []
+            host = Box(brain=lambda *a, **kw: Box(ask=lambda q, before: prompts.append(q) or dict(final=next(replies))), forget=lambda *a, **kw: None)
+            edit = codepatch.plan(host, 'Change just the caption variable in this script from Waiting to Opened.', 'res://a.gd', text, lambda: None, line=4, selection='')
+            self.assertEqual('ask' if isinstance(edit, str) else edit and text.replace(*edit[:2]), got)
+            self.assertIn('4: pri', prompts[1])
+
     def test_every_occurrence_in_a_script_is_one_reviewed_span(self):
         text = 'var a = "Waiting"\nvar b = 1\n# Waiting\n'
         reply = '{"old":"Waiting","new":"Paused","all":true,"say":"Replaced Waiting with Paused."}'

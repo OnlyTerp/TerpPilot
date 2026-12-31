@@ -167,6 +167,20 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
         import codeintent
         if every := everywhere(text, codeintent.proposal(answer)):
             return every if codeintent.global_scope(request, None) else None
+        if edit := proposal(text, answer):
+            return edit
+        # That it is an order was settled before anything was sent. Asked only for the place and the
+        # words, a model often finds in a long or half typed script what it did not see at first.
+        kind = 'all' if codeintent.global_scope(request, None) else 'one'
+        rows = [f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1)] if shown is text else None
+        reply, _ = codeintent.exact(host, codeintent.PROMPT + codeintent.OUTPUT[kind], request, file, '\n'.join(rows) if rows and len(text) < MOST - 12 * len(rows) else shown,
+                                    guard, kind=kind, target=request, **cursor)
+        change = dict(codeintent.proposal(reply), say=f'Changed {os.path.basename(file)}.')
+        if kind == 'all':
+            return everywhere(text, dict(change, all=True))
+        if isinstance(change.get('old'), str) and isinstance(change.get('new'), str):
+            change['new'] = codeintent.replacement(change['old'], change['new'])
+        return proposal(text, json.dumps(change))
     return proposal(text, answer, numbered=bool(linked_scene)) if calls else None
 
 
