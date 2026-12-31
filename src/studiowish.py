@@ -237,28 +237,6 @@ No other text. Never leave out a part of what he said, and never make a fair che
 
 {language}'''
 
-CHANGE = '''This part of a Roblox game stands in his place. He said at first: {wish}
-Its demands, numbered:
-{demands}
-
-Its code:
-{code}
-
-Now he says: {words}
-Change only what he names and keep everything else exactly as it is: same names, places, sizes, colours, texts and behaviour.
-
-Answer in exactly this form, no other text:
-SAY one short plain line to him: what changes
-NAMES the things that this touches, with commas (the instance names)
-DEMAND 2 "his new words, copied" | what has to be true now
-  steps and checks as in the others
-(A number replaces that demand. DEMAND new "..." | ... adds one. DROP 3 takes one away. Leave out all demands that stay as they are. A changed number, colour or time in an old demand has to be replaced there.)
-=== build
-(only the sections that change, each one complete)
-
-{language}'''
-
-
 @dataclass(frozen=True)
 class Demand:
     quote: str
@@ -1190,62 +1168,3 @@ def write(ask, wish, outline="", others=(), origin=(0, 0, 0), rounds=2, news=lam
         if grade(now) >= grade(best):
             best = now
     return replace(best, asked=asked)
-
-
-def mend(ask, made, others=(), origin=(0, 0, 0)):
-    """One more try with failures that only showed in Studio."""
-    reply = ask(AGAIN.format(faults=told(made), demands=listed(made.wish.demands), code=shown(made.parts), rules=RULES, how=HOW, hints=hints(made.wish)))
-    new = sections(reply)
-    return checked(made.wish, merged(made.parts, new), others, origin) if new else None
-
-
-def changed(ask, old, text, others, strayed, rounds=2):
-    """The next version of a build, with only what he named different. Gives it and the names, or None."""
-    demands, best, names = old.wish.demands, None, []
-    prompt = CHANGE.format(wish=old.wish.text, demands=listed(demands), code=shown(old.parts), words=text, language=GRAMMAR)
-    reply, asked = ask(prompt), 0
-    while True:
-        asked += 1
-        wish, names_, wrong = amended(best.wish if best else old.wish, reply, text)
-        names = names_ or names
-        new = sections(reply)
-        now = checked(wish, merged(best.parts if best else old.parts, new), others, old.origin)
-        if now.tree and (extra := strayed(old.tree, now.tree, names)):
-            wrong.append("he did not name these, so they have to stay exactly as they were: " + ", ".join(extra[:8]))
-        now = replace(now, faults=now.faults + tuple(wrong), asked=asked)
-        if best is None or grade(now) >= grade(best):
-            best = now
-        if not any(now.verdicts) and not now.faults or asked > rounds:
-            break
-        reply = ask(prompt + "\n\nYour answer was tried. Now the code is:\n" + shown(now.parts) + "\n\nand this is wrong:\n" + told(now) + "\nAnswer again in the same form, with only the sections and demands that still have to change.")
-    if any("did not name" in f for f in best.faults) or any(best.verdicts):
-        return None, names
-    return best, names
-
-
-def amended(wish, reply, text):
-    """The list after a correction: his new words replace what they are about, all other demands stay and are checked again."""
-    head = reply.split("===")[0].replace("**", "")
-    names = [n.strip() for m in re.findall(r"(?m)^\s*NAMES[:\s]\s*(.+)", head) for n in m.split(",")]
-    say = re.search(r"(?m)^\s*SAY[:\s]\s*(.+)", head)
-    demands, wrong, more = dict(enumerate(wish.demands, 1)), [], []
-    for n in re.findall(r"(?m)^\s*DROP\s+(\d+)", head):
-        demands.pop(int(n), None)
-    for m in re.finditer(r"(?ms)^\s*(DEMAND\s.*?)(?=^\s*DEMAND\s|^\s*DROP\s|\Z)", head):
-        first, *rows = [x for x in m[1].splitlines() if x.strip() and not x.strip().startswith("```")]
-        if h := HEAD.fullmatch(first):
-            d, bad = demand(h[2] or text, h[3], rows)
-            wrong += bad
-            if h[1] and h[1].isdigit() and int(h[1]) in demands:
-                demands[int(h[1])] = d
-            else:
-                more.append(d)
-    out = replace(wish, say=say[1].strip()[:300] if say else text, demands=(*demands.values(), *more), left=())
-    said = " ".join(" ".join(d.steps) + " " + d.want for d in out.demands).lower()
-    for n in numbers(text):
-        if n not in numbers(said):
-            wrong.append(f"he said {n:g}, and no demand has it")
-    for c in COLORS:
-        if re.search(rf"\b{c}\b", text.lower()) and c not in said:
-            wrong.append(f"he said {c}, and no demand checks it")
-    return out, names, wrong

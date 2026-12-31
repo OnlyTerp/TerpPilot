@@ -1230,7 +1230,6 @@ class StudioSelection(unittest.TestCase):
             subprocess.run([shutil.which("luau"), str(path)], check=True, cwd=folder, timeout=10)
 
 
-NONE = ['{"name": "New", "blocks": [], "links": [], "code": [], "cannot": []}'] * 2          # no block fits, asked twice: then it is new code
 LIST = """NAME Coin Door
 SAY A blue door that opens for players with 10 coins and shuts again after five seconds.
 DEMAND "a blue door that only opens for people with 10 coins" | Door is a blue solid door; touching it with fewer than 10 Coins does nothing
@@ -1274,6 +1273,30 @@ door.Touched:Connect(function(hit)
     busy = false
 end)"""
 WISH = "I want a blue door that only opens for people with 10 coins and it should shut again after five seconds"
+PLAYS = """NAME Coin Door
+SAY A blue door that opens for players with 10 coins and shuts again after five seconds.
+THINGS
+Door | a blue solid door 24 studs in front of the spawn. Touching it with 10 Coins opens it for five seconds
+Coins | a number in the leaderstats of each player
+MUST
+1. With 10 coins the door opens when he touches it.
+2. It shuts again after five seconds.
+NOT
+1. With fewer than 10 coins it stays shut.
+=== play
+must("the door is blue", function() return color("Door", "blue") end)
+me:give("Coins", 9)
+me:touch("Door")
+stays("it stays shut for nine coins", function() return pos("Door").Y < 6 end, 1)
+me:leave()
+me:give("Coins", 10)
+me:touch("Door")
+must("it opens for ten coins", function() return pos("Door").Y > 14 end)
+wait(3)
+must("it is still open", function() return pos("Door").Y > 14 end, 1)
+must("it shuts again", function() return pos("Door").Y < 6 end, 4)"""
+YES = 'PIECE "a blue door" | 0.5\nVERDICT YES'
+FOUND = "MUST 1 | YES | 2\nMUST 2 | YES | 7\nNOT 1 | YES | 1\nPLAY | OK"
 
 
 def grown(tree):
@@ -1344,18 +1367,11 @@ DEMAND "slide a little less so the precision jumps are fair" | stops after relea
   me.y stays 0''')
         made = studiowish.Made(wish, verdicts=("", ""))
         self.assertFalse(made.done)
-        self.assertIn("not tried", studioplace.report(made).lower())
-        self.assertNotIn("Both things", studioplace.report(made, ["", ""]))
+        self.assertIn("sliding distance", " ".join(wish.untried))
 
     def test_bad_check_is_not_silently_dropped(self):
         wish, _ = studiowish.listen(lambda _: 'NAME Lamp\nDEMAND "a pulsing lamp" | lamp pulses\n Lamp.there is yes\n Lamp.pulses is yes', "a pulsing lamp")
         self.assertFalse(studiowish.Made(wish, verdicts=("",)).done)
-
-    def test_partial_play_does_not_say_everything_worked(self):
-        made = studiowish.Made(studiowish.understood(WISH, LIST)[0], verdicts=("", ""))
-        said = studioplace.report(made, ["", None])
-        self.assertNotIn("Both things", said)
-        self.assertIn("not tried", said.lower())
 
     def test_the_allow_list(self):
         for kind, code, word in (("server", 'game:GetService("HttpService"):GetAsync("x")', "HttpService"), ("server", 'local s = "Http" .. "Service" game:GetService(s)', "service"), ("server", 'game:GetService("MarketplaceService"):PromptPurchase(p, 1)', "MarketplaceService"), ("server", 'local s = game:GetService("DataStoreService")', "DataStoreService"),
@@ -1451,11 +1467,12 @@ class Whole(Ground):
 
     BLOCK = ("door", "CoinDoor", WISH, dict(color="blue", needs="Coins", amount=10, seconds=5))
 
-    def test_blocks_for_one_sentence_one_card_one_undo_and_a_correction(self):
+    @patch("studioblocks.requested", return_value=True)               # finished blocks are for whole games
+    def test_blocks_for_one_sentence_one_card_one_undo_and_a_correction(self, _):
         self.answers = [self.plan(self.BLOCK), "PLAY it opens.\nOK"]
         said = self.say(WISH)
         self.assertIn("All of it works", said)
-        self.assertIn("Studio's Play too", said)
+        self.assertIn("not in Studio yet", said)
         self.assertEqual((len(self.asked), len(self.run.edits), self.run.playing), (2, 1, False))
         self.assertIn("Build Coin Door in Obby Rush", self.cards[-1][0])
         self.assertIn("10 Coins", self.cards[-1][1])
@@ -1474,7 +1491,8 @@ class Whole(Ground):
             self.assertEqual(len(self.run.edits), left)
         self.assertEqual(self.part.placed, [])
 
-    def test_a_no_puts_nothing_in_and_what_is_missing_stands_on_the_card(self):
+    @patch("studioblocks.requested", return_value=True)               # finished blocks are for whole games
+    def test_a_no_puts_nothing_in_and_what_is_missing_stands_on_the_card(self, _):
         self.answers = [self.plan(self.BLOCK), 'MISSING "after five seconds" | it stays open', "1. NO", self.plan(self.BLOCK), 'MISSING "after five seconds" | it stays open', "1. NO"]
         self.host.approve = lambda what, item="": self.cards.append((what, item)) or "Build" not in what
         with self.assertRaises(pc.Declined):
@@ -1505,88 +1523,61 @@ class Whole(Ground):
             self.say("make a game where players collect gems to open a vault and it saves their gems")
         self.assertEqual(self.run.edits, [])
 
-    def test_new_code_beside_blocks_is_named_as_such(self):
-        plan = json.loads(self.plan(("pickup", "Coin", "a coin", dict(count=1)), name="Coins"))
-        plan["code"] = [[WISH, "a blue door for 10 coins"]]
-        self.answers = [json.dumps(plan), "1. NO", "OK", LIST, DOOR]
-        said = self.say(WISH + " and a coin to pick up")
-        self.assertIn("New code, no finished block", said)
-        self.assertIn("New code", self.cards[-1][1])
-        self.assertEqual({x["name"] for x in self.tree() if x["class"] == "Folder" and x["up"] == [["Workspace", 1]]}, {"Coins", "Coin Door"})
-        self.assertEqual(len(self.run.edits), 1)
-
-    def test_one_sentence_two_questions_one_undo(self):
-        self.answers = [*NONE, LIST, DOOR]
+    def test_one_sentence_three_questions_one_undo(self):
+        self.answers = [PLAYS, DOOR, YES]
         said = self.say(WISH)
-        self.assertIn("Both things you asked for work", said)
-        self.assertIn("Studio's Play", said)
-        self.assertRegex(said, "Both things you asked for work, tried in Studio.s Play")
-        self.assertEqual((len(self.asked), len(self.run.edits), self.run.playing), (4, 1, False))
+        self.assertIn("It works: played in a rehearsal", said)
+        self.assertIn("Look at the colours, the sound and the feel yourself", said)          # what no log can show is his to judge
+        self.assertEqual((len(self.asked), len(self.run.edits), self.run.playing), (3, 1, False))
         self.assertEqual(self.said, ["A blue door that opens for players with 10 coins and shuts again after five seconds."])
         self.assertIn("Build Coin Door in Obby Rush", self.cards[-1][0])
+        self.assertIn("It shuts again after five seconds", self.cards[-1][1])
+        self.assertNotIn("=== play", self.asked[2])                            # the second reader knows his sentence and the log, not the script
+        self.assertIn(WISH, self.asked[2])
         self.host.order = self.host.goal = "undo that"
         self.owner.past.done[-1].back()
         self.assertEqual((self.run.edits, self.part.placed), ([], []))
 
-    def test_what_fails_only_in_play_is_said_and_goes_back_once(self):
-        waits = LIST.replace("  Door.color is blue\n", "  wait 1\n  Door.color is blue\n")       # a wait in Studio gives a number back, which is no failure
-        self.answers = [*NONE, waits, DOOR]
-        self.assertIn("Studio's Play", self.say(WISH))
-        self.assertEqual(len(self.asked), 4)
-        self.setUp()
-        self.answers = [*NONE, LIST, DOOR, DOOR.replace("rgb(255, 210, 90)", "rgb(255, 200, 90)")]
-        real, once = studioplace.played, []
-        with patch("studioplace.played", side_effect=lambda *a: once.append(1) or (["", '"Door.open is yes" failed: it was no, then no'] if len(once) == 1 else real(*a))):
-            said = self.say(WISH)
-        self.assertIn("in Studio's Play:", self.asked[-1])
-        self.assertIn("Both things", said)
-        self.assertEqual((len(self.asked), len(self.run.edits)), (5, 1))        # the first version is out again, so one undo is enough
-
-    def test_a_word_left_over_is_not_done(self):
-        self.answers = [*NONE, LIST, LIST, DOOR]
-        said = self.say(WISH.rstrip(".") + ", but only every Sunday.")
-        self.assertIn("I did not check: sunday", said)
-        self.assertNotRegex(said, "All|Both|It works")
-
-    def test_made_up_players_are_not_his_players(self):
-        self.answers = [*NONE, LIST.replace(" | ", " | with six local sample players: ", 1), DOOR]
-        said = self.say(WISH)
-        self.assertIn("made-up players", said)
-        self.assertNotRegex(said, "All|Both|It works")
-
     def test_no_yes_no_code_and_nothing_put_in(self):
-        self.answers = [*NONE, LIST, DOOR]
+        self.answers = [PLAYS]
         self.host.approve = lambda what, item="": self.cards.append((what, item)) or "Build" not in what
         with self.assertRaises(pc.Declined):
             self.say(WISH)
-        self.assertEqual((len(self.asked), self.run.edits), (3, []))
+        self.assertEqual((len(self.asked), self.run.edits), (1, []))
 
     def test_a_broken_build_goes_back_with_the_failure_and_is_never_called_done(self):
         bad = DOOR.replace("task.wait(5)", "task.wait(500)")
-        self.answers = [*NONE, LIST, bad, "FAIR 2", DOOR]
-        self.assertIn("Both things", self.say(WISH))
-        self.assertIn('Door.open is no" failed', self.asked[4])
-        self.assertIn('Door.open is no" failed', self.asked[5])
+        missed = FOUND.replace("MUST 2 | YES | 7", "MUST 2 | NO | it never shuts")
+        self.answers = [PLAYS, bad, missed, DOOR, YES]
+        self.assertIn("It works", self.say(WISH))
+        self.assertIn('"it shuts again" failed', self.asked[3])
+        self.assertIn("it never shuts", self.asked[3])
         self.setUp()
-        self.answers = [*NONE, LIST, bad, "FAIR 2", bad, bad, bad]
+        self.answers = [PLAYS, bad, *[missed, bad] * 5, missed] * 2
         said = self.say(WISH)
-        self.assertIn("1 of 2 things", said)
-        self.assertIn("Not right yet", said)
-        self.assertNotRegex(said, "All|Both|It works")
-        self.assertNotIn("Both", said)
+        self.assertIn("It is not finished: it shuts again", said)
+        self.assertNotIn("It works", said)
+        self.setUp()                                                          # everything passes, and the second reader says no: that is no "works" either
+        no = 'PIECE "x" | 1\nVERDICT NO | the door is a wall'
+        self.answers = [PLAYS, DOOR, *[no, DOOR] * 5, no] * 2
+        said = self.say(WISH)
+        self.assertIn("It is not finished: the door is a wall", said)
+        self.assertNotIn("It works", said)
 
-    def test_a_correction_changes_only_what_he_named(self):
-        self.answers = [*NONE, LIST, DOOR]
+    RED = PLAYS.replace("SAY A blue", "SAY A red").replace("NAME Coin Door\n", "").replace("the door is blue", "the door is red").replace('"blue"', '"red"').replace("a blue solid", "a red solid").replace("THINGS", "NAMES Door\nTHINGS", 1)
+
+    def test_a_correction_changes_only_what_he_named_and_the_old_play_is_played_again(self):
+        self.answers = [PLAYS, DOOR, YES]
         self.say(WISH)
         before = {x["name"]: x for x in self.tree()}
         moved = DOOR.replace("rgb(40, 90, 230)", "rgb(230, 40, 40)").split("=== server")[0]
-        listed = 'SAY The door is red now.\nNAMES Door\nDEMAND 1 "a red door" | Door is red; fewer than 10 Coins do nothing\n  Door.color is red\n  set Coins to 9\n  touch Door\n  Door.open stays no\n'
         # it moves the lamp as well: that goes back, and only the door arrives
-        self.answers = [listed + moved.replace("v3(0, 11, -24)", "v3(0, 12, -24)"), moved]
+        self.answers = [self.RED + "\n" + moved.replace("v3(0, 11, -24)", "v3(0, 12, -24)"), self.RED + "\n" + moved, YES]
         said = self.say("make the door red")
-        self.assertIn("did not name", self.asked[-1])
-        self.assertIn("Lamp", self.asked[-1])
-        self.assertIn("work", said)
+        self.assertIn("did not name", self.asked[-2])
+        self.assertIn("Lamp", self.asked[-2])
+        self.assertIn("It works", said)
+        self.assertIn("No longer so: the door is blue", self.cards[-1][1])      # the play that came with the wish stays with the build
         after = {x["name"]: x for x in self.tree()}
         self.assertEqual([n for n in after if after[n] != before[n]], ["Door"])
         self.assertEqual(len(self.run.edits), 2)
@@ -1597,17 +1588,17 @@ class Whole(Ground):
         self.assertEqual({x["name"]: x for x in self.tree()}, before)
 
     def test_a_part_he_changed_by_hand_is_left_alone(self):
-        self.answers = [*NONE, LIST, DOOR]
+        self.answers = [PLAYS, DOOR, YES]
         self.say(WISH)
         self.run.edits.append("workspace['Coin Door'].Door.Color = Color3.new(1, 1, 0) return 'TP:built:hand'")
-        self.answers = [DOOR.replace("rgb(40, 90, 230)", "rgb(230, 40, 40)").split("=== server")[0].replace("=== build", 'SAY Red.\nNAMES Door\nDEMAND 1 "red" | red\n  Door.color is red\n  set Coins to 9\n  touch Door\n  Door.open stays no\n=== build')]
+        self.answers = [self.RED + "\n" + DOOR.replace("rgb(40, 90, 230)", "rgb(230, 40, 40)").split("=== server")[0], YES]
         with self.assertRaisesRegex(pc.Trouble, "changed that part"):
             self.say("make the door red")
         self.assertEqual(len(self.run.edits), 2)
 
-    def test_a_place_with_his_own_scripts_is_not_played_and_gets_a_free_spot(self):
+    def test_a_place_with_his_own_scripts_gets_a_free_spot(self):
         self.run.before = "local s = Instance.new('Script') s.Name = 'Mine' s.Parent = game:GetService('ServerScriptService') local p = Instance.new('Part') p.Size = Vector3.new(30, 30, 30) p.Position = Vector3.new(0, 15, -20) p.Anchored = true p.Parent = workspace"
-        self.answers = [*NONE, LIST, DOOR]
+        self.answers = [PLAYS, DOOR, YES]
         said = self.say(WISH)
         self.assertIn("not in Studio yet", said)
         self.assertNotIn("start_stop_play", self.run.calls)
@@ -1620,7 +1611,7 @@ class Whole(Ground):
         self.assertFalse(self.asked or self.run.edits)
 
     def test_the_planner_only_points_at_his_own_sentence(self):
-        self.answers = [*NONE, LIST, LIST, DOOR]       # the first list does not cover all his words, so it is asked for again
+        self.answers = [PLAYS, DOOR, YES]
         self.host.goal = self.host.order = self.owner.goal = "a door like that over there please, blue, ten coins"
         self.owner.past.begin()
         self.part.serve(dict(do="roblox", words="build it"), self.window)

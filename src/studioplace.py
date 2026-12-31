@@ -213,38 +213,6 @@ def join(rows):
     return rows[0] if len(rows) == 1 else ", ".join(rows[:-1]) + " and " + rows[-1] if rows else ""
 
 
-def report(made, live=None):
-    """What is there and what is not, in his own words. Nothing counts that was not seen to work."""
-    wish, live = made.wish, live or [None] * len(made.wish.demands)
-    bad = [d for d, v, seen in zip(wish.demands, made.verdicts, live) if v or seen]
-    tried = sum(1 for v in live if v is not None)
-    n, good = len(wish.demands), len(wish.demands) - len(bad)
-    where = "in Studio's Play" if tried == n and n else f"in a rehearsal on this PC, {tried} of them in Studio's Play too" if tried else "in a rehearsal on this PC, not in Studio yet: press Play to see it"
-    if bad:
-        status = f"{good} of {n} things you asked for work"
-    elif not made.done or tried < n:
-        status = f"{good} rehearsal checks passed"
-    else:
-        status = "Both things you asked for work" if n == 2 else f"All {n} things you asked for work" if n > 1 else "It works"
-    said = [f"{wish.name} is in the place. {status}, tried {where}."]
-    untried = list(wish.untried) + [f'"{d.quote}" in Studio' for d, seen in zip(wish.demands, live) if seen is None]
-    if untried:
-        said.append("Not tried: " + join(untried) + ".")
-    if any(live):
-        said.append('For a script error in Output, keep Studio in front and say "Fix that error".')
-    if bad:
-        said.append("Not right yet: " + join([f'"{d.quote}"' if d.quote else d.want for d in bad]) + ".")
-    if made.faults:
-        said.append("Also wrong: " + join(made.faults[:2]) + ".")
-    if wish.missing:
-        said.append("Not possible here: " + join([f'"{q}" ({why.rstrip(".")})' for q, why in wish.missing]) + ".")
-    if wish.invented:
-        said.append("It only shows made-up players or scores so far, not the real ones: " + "; ".join(wish.invented[:3]) + ".")
-    if wish.left:
-        said.append("I did not check: " + ", ".join(wish.left[:6]) + ".")
-    return " ".join(said)
-
-
 # ---- one wish, one change -------------------------------------------------------------------
 def asker(owner):
     """A conversation of its own for each build, so that an old one neither slows it down nor leaks into it."""
@@ -265,10 +233,6 @@ def confirm(owner, window, conn, question, wish, extra):
     owner.host.say(wish.say)
     rows = [wish.say, *(f'Not possible here: {q}. {why}' for q, why in wish.missing), extra]
     owner.confirm_target(window, conn, question, " ".join(rows))
-
-
-def failures(made, live):
-    return replace(made, verdicts=tuple(v or (f"in Studio's Play: {seen}" if seen else "") for v, seen in zip(made.verdicts, live)))
 
 
 def build(owner, window, conn, text):
@@ -305,10 +269,10 @@ def from_proof(owner, window, conn, text, here):
 
 def from_blocks(owner, window, conn, text, here):
     """A whole small game: finished blocks, chosen and set by the model, and new code only for the rest. None: no block fits any of it."""
-    game, names = studioblocks.requested(text), [p.made.wish.name for p in here]
+    names = [p.made.wish.name for p in here]
     spot = survey(conn, names)
     ask, lines = asker(owner), outline(here)
-    plan, _ = studioblocks.planned(ask, text, lines, game)
+    plan, _ = studioblocks.planned(ask, text, lines, True)
     if not plan or not plan.uses:
         return None
     taken = {x.casefold() for x in spot["taken"]} | {u.name.casefold() for u in plan.uses}
@@ -321,14 +285,14 @@ def from_blocks(owner, window, conn, text, here):
     reach = studioblocks.laid(plan)[1]
     if reach > 40:
         spot = survey(conn, names, reach)
-    if game and tuple(spot["origin"]) != (0, 0, 0):
+    if tuple(spot["origin"]) != (0, 0, 0):
         raise pc.Trouble("A whole game needs a Baseplate with room around the spawn. Open a fresh one. Nothing changed.")
-    extra = [f'New code, no finished block: "{q}".' for q, _ in plan.code] + [f'Not in it: "{q}".' for q in plan.left]
+    extra = [f'Not in it: "{q}".' for q in plan.left]
     if any(u.kind == "shop" for u in plan.uses):
         extra.append("The shop takes the game's own play money only.")
     if saving:
         extra.append("Players' numbers are kept between visits once you publish the game. In Studio nothing is kept.")
-    extra.append("It goes in as one undo step" + (", then I try it in Play and stop." if spot["alone"] and not game else ".") + " Nothing is saved or published.")
+    extra.append("It goes in as one undo step. Nothing is saved or published.")
     wish = studiowish.Wish(text, plan.name, studioblocks.said(plan), plan.cannot)
     confirm(owner, window, conn, f"Build {plan.name} in {conn.title}", wish, " ".join(extra))
     others, origin = [p.made.tree for p in here], tuple(spot["origin"])
@@ -337,18 +301,10 @@ def from_blocks(owner, window, conn, text, here):
         raise pc.Trouble("I could not get it to work in the rehearsal, so I put nothing in: " + (studiowish.told(made).splitlines() if made else ["no answer"])[0].strip("- ")[:200])
     fresh = [[*x["up"], [x["name"], 1]] for x in made.tree if x["op"] == "new" and not isinstance(x["up"], int)]
     mark = put(owner, window, conn, list(made.tree), fresh, clean=saving)
-    live = None
-    if spot["alone"] and not game:
-        try:
-            live = played(owner, window, conn, made.wish.demands, 60)
-        except pc.Declined:
-            raise
-        except pc.Trouble as e:
-            owner.host.say(f"I could not try it in Play. {e}")
     before = list(owner.placed)
     owner.placed = before + [Placed(conn.id, made, mark, spot["alone"])]
     noted(owner, window, conn, mark, before, plan.name)
-    return studioblocks.report(made, live) + ' Say "Undo that" to take it all out.'
+    return studioblocks.report(made) + ' Say "Undo that" to take it all out.'
 
 
 def noted(owner, window, conn, mark, before, name):
@@ -356,26 +312,6 @@ def noted(owner, window, conn, mark, before, name):
         owner.reverse(conn, window, mark)
         owner.placed = before
     undo.note(owner.host, "other", f"{name} in {conn.title}", back, do="roblox")
-
-
-def proved(owner, window, conn, ask, made, mark, others, origin, fresh, lines):
-    """Plays it in Studio. What fails only there goes back once, and the better version takes the place of the first, still one undo step."""
-    try:
-        live = played(owner, window, conn, made.wish.demands)
-    except pc.Declined:
-        raise
-    except pc.Trouble as e:
-        owner.host.say(f"I could not try it in Play. {e}")
-        return None, made, mark
-    worse = failures(made, live)
-    if any(live) and not any(made.verdicts):
-        new = studiowish.mend(ask, worse, others, origin)
-        if new and new.done >= made.done and not any(new.verdicts):
-            owner.confirm_target(window, conn)
-            owner.done(conn.execute(act="undo", mark=mark))
-            made, mark = new, put(owner, window, conn, list(new.tree), fresh)
-            live = played(owner, window, conn, made.wish.demands)
-    return live, made, mark
 
 
 def change(owner, window, conn, text):
@@ -391,7 +327,7 @@ def change(owner, window, conn, text):
     if old.made.proof:
         made, names, lost = studioproof.changed(ask, old.made, text, others, strayed)
     else:
-        made, names = studioblocks.changed(ask, old.made, text, others) if old.made.plan else studiowish.changed(ask, old.made, text, others, strayed)
+        made, names = studioblocks.changed(ask, old.made, text, others)
     if not made or not made.tree:
         raise pc.Trouble("I could not get that change to work, so I left it as it was.")
     ops, _ = difference(old.made.tree, made.tree)
@@ -399,21 +335,15 @@ def change(owner, window, conn, text):
         return "That is how it is already."
     confirm(owner, window, conn, f"Change {old.made.wish.name} in {conn.title}", made.wish, f"Only this changes: {', '.join(names) or 'how it behaves'}." + (f" No longer so: {join(lost[:3])}." if lost else "") + " One undo step.")
     mark = put(owner, window, conn, ops)
-    live = None
-    if old.alone and not made.proof:
-        try:
-            live = None if made.plan and made.plan.game else played(owner, window, conn, made.wish.demands, 60 if made.plan else 150)
-        except pc.Trouble as e:
-            owner.host.say(f"I could not try it in Play. {e}")
     before = list(owner.placed)
     owner.placed = [replace(p, made=made, mark=mark) if p is old else p for p in before]
     noted(owner, window, conn, mark, before, "the change to " + old.made.wish.name)
-    return (studioproof.report(made.proof) if made.proof else (studioblocks.report if made.plan else report)(made, live)) + ' Say "Undo that" to put it back.'
+    return (studioproof.report(made.proof) if made.proof else studioblocks.report(made)) + ' Say "Undo that" to put it back.'
 
 
 def names_of(placed):
     w = placed.made.wish
-    found = {x["name"] for x in placed.made.tree if x["op"] == "new"} | {w.name} | {m for d in w.demands for m in re.findall(r"\b([A-Z][A-Za-z]+)\d*\b", " ".join(d.steps))}
+    found = {x["name"] for x in placed.made.tree if x["op"] == "new"} | {w.name} | ({n for n, _ in placed.made.proof.proof.things} if placed.made.proof else set()) | {m for d in w.demands for m in re.findall(r"\b([A-Z][A-Za-z]+)\d*\b", " ".join(d.steps))}
     return {p for n in found for p in re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n).casefold()) if len(p) > 2} | {x for x in studiowish.words(w.text) if x not in studiowish.SOFT}
 
 
