@@ -1352,6 +1352,13 @@ class World(Ground):
             self.assertIn("except close", answer.casefold())
             self.untouched(before)
 
+    def test_a_limit_ending_in_stays_includes_the_protected_name(self):
+        before = self.open()
+        words = "Clean up the debris under the map, only Debris7 stays"
+        answer = self.order(words, [["order", words]], ("loose parts falling under the map", "Removed", True, [words]))
+        self.assertIn("debris7", answer.casefold())
+        self.untouched(before)
+
     def test_one_button_is_not_permission_to_change_the_menu(self):
         for target in ("one of the Shop buttons", "a single button in Shop", "this Shop button"):
             with self.subTest(target=target):

@@ -447,9 +447,11 @@ class Reading:
             rest = said[cut.start():]
             if cut[0] in ('stay', 'stays', 'untouched', 'unchanged'):
                 # "All other trees stay": include the subject, and keep any later limits.
+                rest = said
                 for kind, w, _ in self.pieces:
-                    if kind == 'keep' and said.find(w) <= cut.start() < said.find(w) + len(w):
-                        rest = said[said.index(w):]
+                    start = said.index(w)
+                    if kind == 'keep' and start <= cut.start() < start + len(w):
+                        rest = said[start:]
                         break
             # Only an explicit complement of this very selection is known to be safe.
             if not selected or not re.search(r'\b(?:others?|rest|not every one)\b', rest):
