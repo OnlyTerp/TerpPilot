@@ -8,10 +8,9 @@ A name is looked for only where he speaks of something that has to be there: "op
 stays as it was heard. What does not sound like exactly one of them stays as well: a wrong name is worse than a misspelled one. Two that fit alike are told to him, see Settled.
 Nothing leaves this PC here: only the names he said himself get another spelling.
 """
+import functools
 import os
 import re
-import threading
-import time
 from pathlib import Path
 
 import likely
@@ -21,6 +20,7 @@ MOST = 1500             # names of one place
 LONGEST = 7             # words that a name can be said with
 # How far from it a name may sound: where it has to be there, after "open" with all of the folder known, where it may be something else, and with an underscore in it but nothing that says what it is
 MUST, NEARLY, MAY, MARKED = .34, .27, .2, .12
+PART = .55              # the same for one word of a name that has to be there
 APART = .09             # so much farther away the second one has to be
 SIGNS = {"underscore": "_", "underscores": "_", "dash": "-", "hyphen": "-", "dot": ".", "slash": "/"}
 DIGITS = dict(zip("zero one two three four five six seven eight nine ten eleven twelve".split(), "0 1 2 3 4 5 6 7 8 9 10 11 12".split()))
@@ -36,7 +36,7 @@ THERE = re.compile(rf"(?:^|\b)(?P<verb>open(?: up)?|close|rename|delete|remove|d
 KIND_FIRST = re.compile(rf"\b(?:{THING}) $", re.I)
 KIND_NEXT = re.compile(rf"^ (?P<kind>{THING})\b", re.I)
 # ... and in front of one that he gives. "Rename x to", "a file called", "save it as"
-NEW = re.compile(r"\b(?:called|named|titled|labell?ed)(?: it)? $|\b(?:renam\w*|chang\w*|turn\w*|convert\w*|set)\b[^.;?!]*\b(?:to|into)(?: be)?(?: the| a| an)? $|\b(?:save|store|export|write|keep|copy)\b[^.;?!]*\b(?:as|to)(?: a| the)?(?: new)?(?: file)? $|\b(?:call|name) (?:it|this|that|them|the \w+) $|"
+NEW = re.compile(r"\b(?:called|named|titled|labell?ed)(?: it)? (?:(?!and |then )\w+ ){0,4}$|\brename\b[^.;?!]*\bto (?:(?!and |then )[\w-]+ ){0,4}$|\b(?:renam\w*|chang\w*|turn\w*|convert\w*|set)\b[^.;?!]*\b(?:to|into)(?: be)?(?: the| a| an)? $|\b(?:save|store|export|write|keep|copy)\b[^.;?!]*\b(?:as|to)(?: a| the)?(?: new)?(?: file)? $|\b(?:call|name) (?:it|this|that|them|the \w+) $|"
                  r"\b(?:add|create|make|write|start|give me)\b[^.;?!]*\b(?:a|an|another|new)\b(?![^.;?!]*\b(?:above|below|before|after|to|in|into|for|of|inside|under) $)[^.;?!]*$|\bnew (?:\w+ ){0,2}$|\bsay(?:s|ing)? $|\bwith (?:the )?(?:message|text|words)\b[^.;?!]*$|\bmessage,? $|\bsearch(?: the \w+)? for $|\bgoogle $", re.I)
 FOLDERS = re.compile(r"\b(?:move|copy|put|drag|save|send|export)\b[^.;?!]*\b(?:to|into|in)(?: (?:the|my))?(?: folder| directory)? $", re.I)      # "move it into quotes": that folder is there
 PEOPLE = re.compile(r"\b(?:message|text|call|ring|e-?mail|tell|ask|write to|reply to|answer|chats? with|send(?: \w+){0,4}(?: to)?|to|with)(?: the)?(?: (?:chat|client|customer|contact))? $", re.I)
@@ -229,7 +229,7 @@ def best_run(text, place, judge, at):
         for _, _, i, j, far, name, other, limit in sorted(tries, key=lambda t: t[:2]):
             run = text[i:j]
             new = written(run, name)
-            if far > (.08 if len(name.bits) > 1 else 0) and judge and not sounds_right(judge, text, i, j, run, name, limit):
+            if far > (.08 if len(name.bits) > 1 else .02 if limit == MUST else 0) and judge and not sounds_right(judge, text, i, j, run, name, limit):
                 continue
             return i, j, name, new, other
     return None
@@ -241,6 +241,11 @@ THINGS = re.compile(THING)
 def figures(bits):
     """2023 is never nearly 2024, and "take 1" no "take 2"."""
     return [b for b in bits if b.isdigit()]
+
+
+@functools.lru_cache(2048)
+def part(heard, there):
+    return float(likely.Sounds([there]).near(likely.sound(heard))[0])
 
 
 def fits(run, before, after, place):
@@ -265,10 +270,10 @@ def fits(run, before, after, place):
         names = sorted(same, key=lambda n: (slot[0].index(n.kind) if slot else 0, not n.sure))
         other = next((n for n in names[1:] if n.text != names[0].text and n.kind == names[0].kind), None)
         return 0.0 if names[0].sure or len(said) > 1 else .15, names[0], other, 0
-    if new or place.flats.get(flat) or all(b in PLAIN or b in words.SMALL or b in likely.FIXED for b in said):
+    if new or any(slot is None or n.kind in slot[0] for n in place.flats.get(flat, ())) or all(b in PLAIN or b in words.SMALL or b in likely.FIXED for b in said):
         return None
     small = said[0] in words.SMALL or said[-1] in words.SMALL
-    limit = MARKED if slot is None else MUST if (slot[1] or end and slot[1] is not None) and place.whole else NEARLY if place.whole and "folder" in slot[0] else MAY
+    limit = MARKED if slot is None else MUST if slot[1] and place.whole else NEARLY if place.whole and slot[1] is not None and (end or "folder" in slot[0]) else MAY
     if (slot is None or slot[1] is None) and not marked and len(said) < 2:
         return None
     if slot is None and not marked:
@@ -284,6 +289,8 @@ def fits(run, before, after, place):
     first, name = rows[0]
     if small and (first > .08 or len(name.bits) < 2) or any(THINGS.fullmatch(said[k]) and name.bits[k] != said[k] for k in (0, -1)):
         return None                             # "the file tax 2024" is about tax 2024
+    if len(said) == len(name.bits) > 1 and any(a != b and part(a, b) > (PART if slot and slot[1] else MUST) for a, b in zip(said, name.bits)):
+        return None                             # "price tools" is not price_rules, however much of it is the same
     other = next((n for d, n in rows[1:] if n.flat != name.flat and d < first + APART), None)
     return max(first, .001), name, other, limit
 
