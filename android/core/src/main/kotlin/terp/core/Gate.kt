@@ -525,17 +525,16 @@ object Gate {
     }
 
     private val copyLink = setOf("copy link", "copy url")
-    /** Copying a YouTube link inside YouTube's own share sheet sends nothing outside the phone. */
-    private fun copyShareLink(step: Step, r: Row, s: Screen, name: String): Boolean {
-        if (step.act != "click" || s.pack != "com.google.android.youtube" || s.partial || s.url.isNotBlank() ||
-            r.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !r.enabled || r.selected != null || r.holds ||
-            r.web || r.secret || r.url.isNotBlank() || name !in copyLink ||
-            s.rows.any { it.secret || it.web || it.url.isNotBlank() }) return false
-        val dialog = s.dialog ?: return false
+    /** Copying a YouTube link inside YouTube's own share sheet sends nothing outside the phone, but it replaces the clipboard. */
+    private fun copyShareLink(page: Seen, target: Row): Boolean {
+        if (page.pack != "com.google.android.youtube" || page.partial || page.hidden != 0 || page.url.isNotBlank() ||
+            target.kind !in setOf(Kind.BUTTON, Kind.ROW, Kind.MENU) || !target.enabled || target.selected != null || target.holds ||
+            target.web || target.secret || target.url.isNotBlank() || plain(title(target)) !in copyLink ||
+            page.rows.any { it.secret || it.web || it.url.isNotBlank() }) return false
+        val dialog = page.dialog ?: return false
         if (dialog.none { it.isNotBlank() }) return false
         if (dialog.any { line -> val p = plain(line); money.containsMatchIn(p) || payment.containsMatchIn(p) || Facts.cannotUndo(p) }) return false
         val labels = dialog.mapIndexed { i, line -> Row(i, Kind.TEXT, line) }
-        val page = Seen.read(s, 0, 0)
         return Describe.complaint(page.copy(rows = emptyList(), dialog = null), page.copy(rows = page.rows + labels, dialog = null)) == null
     }
 
@@ -564,7 +563,7 @@ object Gate {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || shareSheet || forceStopConfirm || copyLink || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -581,6 +580,9 @@ object Gate {
         if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
             asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
             forceStopConfirm(page, target)) return asked.copy(forceStopConfirm = true)
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && !asked.forever &&
+            copyShareLink(page, target)) return asked.copy(copyLink = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -687,7 +689,6 @@ object Gate {
         if (onward && (pack.endsWith(".emergency") || pack.endsWith(".safetyassurance"))) return ask()
         if (pack.endsWith(".routines") && (name == "play" || onward || unknown(r))) return ask()
         if (leads(step, r, s, name)) return null
-        if (copyShareLink(step, r, s, name)) return null
         if (s.pack == "com.google.android.youtube" && s.dialog != null && name in copyLink) return ask()
         if (settings(s) && (r.selected != null || onward || guards.containsMatchIn(name))) return ask()
         if (pack.endsWith(".systemui") && (choice || quick.containsMatchIn("$name $id ${plain(s.title)}") || unknown(r))) return ask()
@@ -1309,9 +1310,7 @@ object Gate {
                 }
                 if (r?.secret == true) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
                 if (step.act == "paste") {
-                    if (own(s) || r == null || !r.kind.holdsText)
-                        return question(s, Line(Line.Key.GATE_TYPE, "clipboard", place(s)), Event.Hold.Action.TYPE, typed)
-                    return null
+                    return question(s, Line(Line.Key.GATE_PASTE, place(s)), Event.Hold.Action.TYPE, typed)
                 }
                 if (step.act == "dismiss") {
                     if (r == null) return question(s, Line(Line.Key.GATE_USE_UNIDENTIFIED, place(s)), Event.Hold.Action.NONE, typed)

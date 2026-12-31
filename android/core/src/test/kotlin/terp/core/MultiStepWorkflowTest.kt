@@ -230,6 +230,13 @@ class MultiStepWorkflowTest {
         assertNotNull(ownPrompt)
         assertTrue("clipboard" in ownPrompt!!.render(Line::toString))
 
+        // Paste into an ordinary field is also approval-gated: the clipboard can be private.
+        val ordinaryPhone = FakePhone(listOf(Row(1, Kind.FIELD, "Title")), "Notes", "example.notes")
+        ordinaryPhone.focus = 1
+        val ordinaryPrompt = Gate.riskPrompt(Step("do" to "paste", "id" to 1), ordinaryPhone)
+        assertNotNull(ordinaryPrompt)
+        assertTrue("clipboard" in ordinaryPrompt!!.render(Line::toString))
+
         // forbiddenChange blocks paste into protected field
         val notePhone = FakePhone(listOf(Row(1, Kind.FIELD, "Title")), "Notes", "example.notes")
         notePhone.focus = 1
@@ -276,7 +283,7 @@ class MultiStepWorkflowTest {
             "YouTube",
             "com.google.android.youtube"
         ).apply { dialog = listOf("Share", "Copy link", "Quick Share", "WhatsApp") }
-        assertNull(Gate.riskPrompt(Step("do" to "click", "id" to 1), ytShareSheet))
+        assertNotNull(Gate.riskPrompt(Step("do" to "click", "id" to 1), ytShareSheet))
         assertNotNull(Gate.riskPrompt(Step("do" to "click", "id" to 2), ytShareSheet))
         assertNotNull(Gate.riskPrompt(Step("do" to "click", "id" to 3), ytShareSheet))
         ytShareSheet.dialog = listOf("Could not copy")
