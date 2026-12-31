@@ -133,6 +133,8 @@ class Pilot(
         val known = linkedSetOf<String>().apply { addAll(recent) }
         /** What the phone was asked to do, for the brain. The lines say what came of it. */
         val performed = mutableListOf<String>()
+        val toldFindings = mutableListOf<String>()
+        val toldMid = mutableSetOf<String>()
         val englishLines = mutableListOf<String>()
         val shownLines = mutableListOf<String>()
         val englishResults = mutableListOf<String>()
@@ -822,6 +824,17 @@ class Pilot(
                 undo()
                 return
             }
+            if (step.act == "tell") {
+                val text = step.need("say").trim().take(280)
+                val key = text.lowercase().replace(Regex("\\s+"), " ")
+                val page = shown ?: try { look(metadataOnly = true).seen } catch (_: Exception) { null }
+                val blocked = page != null && (page.hidden > 0 || page.rows.any { it.secret })
+                if (!blocked && !containsSecret(text) && toldMid.add(key)) {
+                    emit(Event.Told(text))
+                    toldFindings.add(text)
+                }
+                return
+            }
             val screenAction = step.act in actions
             val privateList = step.act == "private" && step.bool("list")
             val privateResult = privateList || step.act == "app" && step.string("kind") == "notes"
@@ -1161,6 +1174,7 @@ class Pilot(
             known.add(facts)
             if (facts.isNotBlank()) append("\nFacts ").append(facts.json)
             if (performed.isNotEmpty()) append("\nAlready performed, do not repeat ").append(performed.joinToString { it.json })
+            if (toldFindings.isNotEmpty()) append("\nAlready told the user ").append(toldFindings.joinToString { it.json })
             if (englishResults.isNotEmpty()) append("\nResults ").append(englishResults.joinToString { it.json })
         }
 
@@ -1494,6 +1508,7 @@ class Pilot(
             "type" -> need("text")
             "scroll" -> Way.of(need("way")) ?: invalid()
             "wait" -> if ((double("seconds") ?: invalid()) < 0) invalid()
+            "tell" -> need("say")
             "point", "swipe" -> {
                 need("on")
                 if ("how" in raw && string("how") !in setOf("hold", "click")) invalid()

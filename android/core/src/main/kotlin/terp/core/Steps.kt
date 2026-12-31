@@ -311,7 +311,7 @@ fun Step.toldLine(name: String? = null): Line {
         "look" -> Line(Line.Key.STEP_READ_SCREEN)
         "see" -> Line(Line.Key.STEP_LOOKED_PICTURE)
         "done" -> Line(Line.Key.STEP_FINISHED)
-        "answer" -> Line(Line.Key.STEP_ANSWERED)
+        "answer", "tell" -> Line(Line.Key.STEP_ANSWERED)
         "think" -> Line(Line.Key.STEP_THOUGHT)
         "ask" -> Line(Line.Key.STEP_ASKED)
         "fail" -> Line(Line.Key.STEP_FAILED)

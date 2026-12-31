@@ -395,6 +395,7 @@ class Session(
             is Event.Did -> event.what
             is Event.Mark -> event.name
             is Event.Said -> event.sentence
+            is Event.Told -> event.text
             else -> null
         }
         if (words != null && containsSecret(words)) {
@@ -402,7 +403,12 @@ class Session(
             return
         }
         state = when (event) {
-            is Event.Did -> state.copy(steps = (state.steps + event).takeLast(8), touch = null)
+            is Event.Did -> {
+                if (preferences.talkback == Settings.Talkback.FULL && event.ok && event.what.isNotBlank() && event.act != "tell") {
+                    speak(event.what)
+                }
+                state.copy(steps = (state.steps + event).takeLast(8), touch = null)
+            }
             is Event.Touch -> state.copy(touch = event)
             is Event.Mark -> state.copy(mark = event)
             Event.Unmark -> state.copy(mark = null)
@@ -413,6 +419,12 @@ class Session(
             is Event.Said -> {
                 speak(event.sentence)
                 state.copy(answer = (state.answer + " " + event.sentence).trim())
+            }
+            is Event.Told -> {
+                if (preferences.talkback != Settings.Talkback.OFF && event.text.isNotBlank()) {
+                    speak(event.text)
+                }
+                state.copy(steps = (state.steps + Event.Did(event.text, true, 0, "tell")).takeLast(8))
             }
             Event.Released -> state.copy(touch = null)
             Event.Thinking, is Event.Hold, is Event.Repair -> state

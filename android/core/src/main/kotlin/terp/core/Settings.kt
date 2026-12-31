@@ -7,6 +7,7 @@ import terp.core.brains.AddressBrain
 /** What the user chose. A key is never in here: only [Keys] has it. */
 class Settings(private val store: Store) {
     enum class BrainKind { NONE, ADDRESS, ANTHROPIC, CHATGPT }
+    enum class Talkback { OFF, MINIMAL, FULL }
     data class All(
         val brain: BrainKind = BrainKind.NONE,
         /** Of a server that speaks like OpenAI's: "http://192.168.1.20:8080/v1". */
@@ -25,6 +26,7 @@ class Settings(private val store: Store) {
         val language: String = "",
         val historyDays: Int = 30,
         val welcomed: Boolean = false,
+        val talkback: Talkback = Talkback.MINIMAL,
         // A copy of the quiet defaults must not replace the real settings when the file becomes readable again.
         internal val readFailed: Boolean = false,
     )
@@ -55,6 +57,7 @@ class Settings(private val store: Store) {
                 model = text("model", usual.model), sees = flag("sees", usual.sees), pictures = flag("pictures", usual.pictures),
                 nearEars = flag("nearEars", usual.nearEars), earsAddress = text("earsAddress", usual.earsAddress),
                 voiceAddress = text("voiceAddress", usual.voiceAddress), speaks = flag("speaks", usual.speaks),
+                talkback = Talkback.valueOf(text("talkback", usual.talkback.name)),
                 language = text("language", usual.language),
                 historyDays = row["historyDays"]?.jsonPrimitive?.int?.coerceAtLeast(0) ?: usual.historyDays,
                 welcomed = flag("welcomed", usual.welcomed)
@@ -92,6 +95,7 @@ class Settings(private val store: Store) {
                 put("earsAddress", earsAddress)
                 put("voiceAddress", voiceAddress)
                 put("speaks", speaks)
+                put("talkback", talkback.name)
                 put("language", language)
                 put("historyDays", days)
                 put("welcomed", welcomed)
