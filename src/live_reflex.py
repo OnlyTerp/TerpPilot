@@ -716,7 +716,7 @@ class ClaudeStreamSession:
         self.usage_file = Path(usage_file) if usage_file else None
         self.shared_stats = shared_stats
         self._proc: subprocess.Popen[str] | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._cum_cost = 0.0
         self._start()
 
@@ -1343,6 +1343,7 @@ Available `api` methods:
    - Read the ENTIRE goal carefully — honor every constraint ("keep X untouched", "leave no order working", "both X and Y", exact deadlines).
    - Use `diff = api.dom_diff(prev, d)` (or `api.wait_event`) in every polling loop. NEVER discard `diff["new_lines"]` just because they don't match one single-line regex (like `user : text`) or lack an adjacent button — multi-line cards, held/review items, banners, alerts, and notifications often span multiple lines without colons and may require opening a secondary view/drawer/panel to act on! Always evaluate the joined `diff["new_lines"]` block (plus `diff["new_alerts"]` and `diff["new_elements"]`): if a relevant/matching item appears and no direct button exists on the current view, call `api.escalate(f"matched item needs another view: ...")` IMMEDIATELY so you can open the right panel/view and act before the deadline!
    - Use plain regex/numeric checks when conditions are unambiguous; call `api.judge(...)` ONLY on real natural-language content (never on bare timestamps, clocks, or counters!).
+   - Before submitting a new order, booking, or request that has a target total/quantity or a "leave no pending/working X" requirement, ALWAYS check existing/pending/open tabs or queues FIRST so you account for or cancel pre-existing items instead of over-ordering.
    - Before choosing a workaround (like creating a separate record/item), ALWAYS check all available buttons, tabs, menus, and existing rows on the current item first — most apps have a built-in action right on the main record.
    - After any critical click/submit, re-read `api.dom()` to confirm the state changed and check for validation errors or unexpected dialogs before continuing.
 3. **Real-Time Interactive Canvas / Simulation / Game Tasks:**
