@@ -18,11 +18,16 @@ final class Game: NSView {
         setAccessibilityElement(false); start(); w.orderFront(nil); w.makeFirstResponder(self)
         // This program may press nothing on this Mac, so what the hands send comes straight here.
         Fingers.post = { e in
-            let e = e.copy()!
-            if [.keyDown, .keyUp].contains(e.type) { let c = UInt16(e.getIntegerValueField(.keyboardEventKeycode)), again = e.getIntegerValueField(.keyboardEventAutorepeat) != 0; here { e.type == .keyDown ? self.key(c, again) : self.up(c) }; return }
+            guard let e = e.copy() else { print("Cannot copy practice input"); exit(1) }
+            if [.keyDown, .keyUp].contains(e.type) {
+                guard let c = UInt16(exactly: e.getIntegerValueField(.keyboardEventKeycode)) else { print("Invalid practice key"); exit(1) }
+                let again = e.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                here { e.type == .keyDown ? self.key(c, again) : self.up(c) }; return
+            }
             let p = e.location
             here {
-                let at = self.convert(self.window!.convertPoint(fromScreen: NSPoint(x: p.x, y: NSScreen.screens[0].frame.height - p.y)), from: nil)
+                guard let window = self.window, let screen = NSScreen.screens.first else { print("Practice window disappeared"); exit(1) }
+                let at = self.convert(window.convertPoint(fromScreen: NSPoint(x: p.x, y: screen.frame.height - p.y)), from: nil)
                 switch e.type { case .leftMouseDown: self.down(at); case .leftMouseDragged: if let g = self.grip { self.card = NSPoint(x: at.x - g.x, y: at.y - g.y); self.needsDisplay = true }; case .leftMouseUp: self.drop(); default: break }
             }
         }

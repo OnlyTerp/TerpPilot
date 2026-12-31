@@ -108,6 +108,8 @@ public protocol Screen: AnyObject {
     var app: String { get }
     var bundle: String { get }
     var title: String { get }
+    /// Local directory represented by the foreground window. Never inferred from the title.
+    var projectDirectory: URL? { get }
     var url: String { get }
     var key: Int { get }
     var rows: [Row] { get }
@@ -118,6 +120,15 @@ public protocol Screen: AnyObject {
     var currentPage: String { get }
     func read() throws
     func press(_ row: Row) throws
+    /// What a double click does in the Finder.
+    func open(_ row: Row) throws
+    /// How often these words stand in the text with the cursor, and other words in their place. Gives the way back.
+    func finds(_ words: String) -> Int
+    func swap(_ from: String, _ to: String, all: Bool) throws -> () throws -> Void
+    /// Selects them there.
+    func mark(_ words: String) throws
+    /// The file that this window shows, if the app tells.
+    var document: URL? { get }
     func set(_ row: Row, _ value: String, add: Bool) throws
     func type(_ text: String) throws
     func key(_ combo: String) throws
@@ -178,6 +189,12 @@ public protocol Screen: AnyObject {
 }
 
 public extension Screen {
+    var projectDirectory: URL? { nil }
+    func open(_ row: Row) throws { try press(row) }
+    func finds(_ words: String) -> Int { 0 }
+    func mark(_ words: String) throws { throw Pass() }
+    var document: URL? { nil }
+    func swap(_ from: String, _ to: String, all: Bool) throws -> () throws -> Void { throw Pass() }
     var host: String { isBrowser ? Shut.site(url) : "" }
     var currentPage: String { isBrowser ? url : "" }
     func whole(_ row: Row) -> String { row.value }

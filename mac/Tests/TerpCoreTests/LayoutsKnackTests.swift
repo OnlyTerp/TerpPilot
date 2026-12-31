@@ -10,7 +10,7 @@ private let laptop = LayoutsScreen(name: "Built-in Display", whole: box(0, 0, 15
 private let desk = LayoutsScreen(name: "Studio", whole: box(1500, -400, 2560, 1440), free: box(1500, -375, 2560, 1415))
 private let above = LayoutsScreen(name: "TV", whole: box(0, -1080, 1920, 1080), free: box(0, -1080, 1920, 1080))
 
-private final class LayoutsFakeRoom: LayoutsRoom, @unchecked Sendable {
+final class LayoutsFakeRoom: LayoutsRoom, @unchecked Sendable {
     var all = [laptop], open: [LayoutsWindow] = [], installed: [String: [LayoutsWindow]] = [:], least: [Int: CGSize] = [:], fixed: Set<Int> = [], slow = 0
     var did: [String] = [], coming: [(Int, LayoutsWindow)] = [], ticks = 0, onWait: (LayoutsFakeRoom) -> Void = { _ in }
     func screens() -> [LayoutsScreen] { all }

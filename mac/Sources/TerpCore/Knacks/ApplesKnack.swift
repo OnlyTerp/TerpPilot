@@ -15,6 +15,12 @@ struct ApplesKnack: Knack {
 
     func asked(_ said: String, _ text: String) -> [String: String]? { Self.heard(said, text, Date(), Calendar(identifier: .gregorian)) }
 
+    /// "Add a reminder for tomorrow at nine to call the dentist", said with the Reminders app in front, is one for that app. Without an exact day and time Terp keeps it.
+    static func inFront(_ k: [String: String]) -> [String: String] {
+        guard k["do"] == "alarm", k["kind"] == "reminder", k["days"] == nil, k["every"] == nil, k["cancel"] == nil, let at = k["at"], let on = k["on"], let what = k["for"].map({ Rule("^to ").replace($0, "") }), !what.isEmpty else { return k }
+        return ["do": "reminders", "how": "add", "text": what.capital, "due": on + " " + at]
+    }
+
     private static let own = "(?:(?:my|the|our|apple|apple's) )*"
     /// Reminders itself, "my house reminders", or "my house list in Reminders". Two groups: the name of the list.
     private static let place = own + "(?:reminders(?: app| list)?+|reminder list|([\\w']+(?: [\\w']+)?) reminders(?: list)?+|([\\w']+(?: [\\w']+){0,2}) list (?:in|on) " + own + "reminders(?: app)?+)"
@@ -56,8 +62,8 @@ struct ApplesKnack: Knack {
             else {
                 guard !pointing.has(x) else { return nil }
                 if due == nil { (x, due) = ApplesWhen.cut(x, now, c) }
-                guard !Words.itself(x) else { return nil }
-                out["text"] = raw(x, text).capital
+                guard let title = entryTitle(x), !Words.itself(title) else { return nil }
+                out["text"] = raw(title, text).capital
             }
             if !l.name.isEmpty { out["list"] = l.name }
             if let due { out["due"] = due.text }
@@ -100,9 +106,56 @@ struct ApplesKnack: Knack {
         return out
     }
 
-    private static let inNotes = "(?: (?:in|on|into) " + own + "notes(?: app)?+)", says = "(?:that says|which says|saying|that reads|with the (?:text|words)|and write)"
-    private static let newNote = Rule("(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?note(?:" + inNotes + "()(?: (?:called|named|titled) (.+?))?| (?:called|named|titled) (.+?)" + inNotes + ")(?: " + says + " (.+))?")
-    private static let quickNote = Rule("(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?note" + inNotes + " (?!(?:called|named|titled|that|which|saying|with|about|and)\\b)(.+)")
+    private static let inNotes = "(?: (?:in|on|into) " + own + "notes(?: app)?+)", says = "(?:that says|which says|saying|that reads|with the (?:text|words)|and write|(?:and |with )?(?:the )?(?:body text|body|text|content)(?: is| should be| of)?|(?:and )?(?:in the body (?:write|put)|put in the body))"
+    private static let creating = #"(?:(?:make|create|write|start|add|take|save|give|open|put|set up)(?: me)? (?:an? )?(?:(?:new|fresh|empty|blank) )*|(?:new|fresh|empty|blank) (?:empty |blank )?)"#
+    private static let appleFirst = #"(?:(?:in|using|on|with) (?:the |my )?|(?:open|launch) (?:the )?)?apple notes(?: app)? (?:(?:and |then |and then )?(?:please )?)"#
+    // Separate the destination and the title instruction before trying a
+    // free-form body. “Title it …” is not something to write into the note.
+    private static let named = #"(?:and )?(?:called|named|titled|entitled|with (?:the |a )?(?:exact )?(?:title|name)(?: of)?|(?:name|title|call) (?:it|the note|this note)|(?:the |its )?(?:title|name)(?: should be| must be| is| set to)?)(?: exactly)?"#
+    private static let emptyBody = #" (?:and )?(?:(?:with )?(?:no|without|without any) (?:other |additional |extra |body |a )?(?:body|text|content|contents|description)(?: in (?:it|the body))?|with (?:an empty|a blank) (?:body|text|content)|(?:leave|keep|leaving|keeping) (?:the |its )?(?:body(?: text)?|content|rest(?: of (?:it|the note))?|note|it) (?:entirely |completely |otherwise )?(?:empty|blank)|(?:with )?nothing (?:else|in it|in the body|inside|written in it)(?: yet)?|(?:don't|do not) (?:write|add|put) (?:anything|any text)(?: in (?:it|the body))?|(?:with )?(?:just|only) the title|title only|(?:otherwise )?(?:empty|blank))"#
+    private static let explicitNote = #"(?:(?:\#(appleFirst)\#(creating)note)|\#(creating)(?:apple note|apple notes note|note\#(inNotes)))"#
+    private static let nameFirst = Rule(#"\#(explicitNote) \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    private static let nameLast = Rule(#"\#(creating)note \#(named) (.+?)(?:\#(emptyBody))?\#(inNotes)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    /// With a name of its own it is a note in the app, and nothing for Terp to remember.
+    private static let plainlyNamed = Rule(#"(?!open|give)\#(creating)note \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    private static let bodyOnly = Rule(#"\#(explicitNote) \#(says) (.+)"#)
+    private static let extraInstruction = Rule(#"\b(?:or|but|and (?:change|rename|replace|share|leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
+    private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
+    private static let quickNote = Rule(#"\#(creating)note\#(inNotes) (?!(?:called|named|titled|entitled|that|which|saying|with|about|and|then|but|no|without|leave|keep|don't|do not|(?:the |its )?(?:title|name|call))\b)(.+)"#)
+    private static let creation = Rule(#"\#(explicitNote)(?: .*)?|\#(creating)note .+\#(inNotes)(?: .*)?"#)
+
+    // Destinations and actions aren't content. These services can't choose a
+    // Notes folder or pin an item. Never substitute the default destination.
+    private static let destination = Rule(#"\b(?:(?:in|into|under|to) (?:the |my |a )?(?:folder|[\w']+(?: [\w']+)? folder)|(?:pin|unpin) (?:it|this|that|the (?:note|reminder|event))|(?:make|keep) it pinned)\b"#)
+    private static let entryRequest = Rule(#"(?:(?:in|on|using|open) (?:the |my )?(?:apple )?(?:notes|reminders|calendar)(?: app)? (?:and )?)?(?:make|create|write|start|add|take|save|give|open|put|schedule|enter|book|new|append) .+"#)
+    static func unsupportedDestination(_ said: String) -> Bool {
+        guard said.contains("note") || said.contains("reminder") || said.contains("calendar"),
+              destination.has(said), entryRequest.full(said) != nil else { return false }
+        // In “open Notes and count … in my desktop folder” the folder
+        // belongs to a separate local count, not to an entry being created.
+        let parts = Reflexes.parts(said)
+        if parts.count == 2, ["open notes", "open reminders", "open calendar"].contains(parts[0]),
+           FilesKnack.isCount(Knacks.asked(parts[1])) { return false }
+        return true
+    }
+
+    private static let nameMarker = Rule(#"^(?:(?:an? |the |my )?(?:new )?(?:reminder|event|appointment|meeting|entry) )?\#(named) "#)
+    private static let noBody = Rule(#"\#(emptyBody)$"#)
+    private static let instruction = Rule(#"\b(?:(?:title|name|call) (?:it|the note|the event|the reminder)|(?:no|without|leave|keep) (?:the )?(?:body|text|content)|(?:and |with )?(?:the )?body(?: text)?(?: is| should be)?|(?:and|then) (?:pin|unpin|share|publish|send) it)\b"#)
+
+    /// Reminders and events already have separate parsers for lists and times.
+    /// Strip field markers only from the part they identified as a title.
+    static func entryTitle(_ fields: String) -> String? {
+        let title = noBody.replace(nameMarker.replace(fields, ""), "")
+        guard !title.isEmpty, !instruction.has(title), !destination.has(title), !nameMarker.has(title) else { return nil }
+        return title
+    }
+
+    static func needsNoteDetails(_ text: String) -> Bool {
+        guard text.localizedCaseInsensitiveContains("note") else { return false }
+        let said = Reflexes.plain(text)
+        return creation.full(said) != nil && notes(said, text) == nil
+    }
     private static let called = "(?:(?:my|the|our) ([\\w']+(?: [\\w']+){0,4}?) notes?+|(?:my|the|a) note (?:called|named|titled) ([\\w']+(?: [\\w']+){0,4}?))"
     private static let addNote = Rule("(?:add|append|put|write|save) (.+) (?:to|in|into|on|onto|at the end of|to the end of) " + called + "(" + inNotes + ")?+")
     private static let noteAdd = Rule("(?:add|append|write|put)(?: this)? (?:to|in|into|on|onto) (?:my|the|our) ([\\w']+(?: [\\w']+){0,4}?) note(" + inNotes + ")?+ (.+)")
@@ -111,17 +164,23 @@ struct ApplesKnack: Knack {
     private static let noWords = Rule(#"^(?:an?|the|this|that|my|these|those|some) (?:new )?(?:\w+ )?(?:picture|photo|image|screenshot|link|table|file|attachment|heading|title|button|page|tab|checkbox|checklist|comment|line|tag|video|recording|drawing|sketch|email|mail|message|article|reminder|address|url|list)\b"#)
 
     private static func notes(_ said: String, _ text: String) -> [String: String]? {
-        if let m = newNote.full(said) {
-            let name = m[2] ?? m[3] ?? "", body = m[4] ?? ""
-            guard !(name + body).isEmpty, !goesOn.has(name + " " + body), name.split(separator: " ").count <= 8, !Rule(#"\b(?:that|which|saying)\b"#).has(name), !pointing.has(name) else { return nil }
+        guard !destination.has(said) else { return nil }
+        let title = nameFirst.full(said) ?? nameLast.full(said) ?? plainlyNamed.full(said)
+        if let m = title ?? bodyOnly.full(said) {
+            let name = title?[1] ?? "", body = m[title == nil ? 1 : 2] ?? ""
+            guard !(name + body).isEmpty, !also.has(said), !goesOn.has(said), !instruction.has(body),
+                  name.split(separator: " ").count <= 8, !extraInstruction.has(name), !pointing.has(name) else { return nil }
             var out = ["do": "notes", "how": "new"]
-            if !name.isEmpty { out["name"] = raw(name, text).capital }
+            if !name.isEmpty { out["name"] = raw(name, text).trimmingCharacters(in: CharacterSet(charactersIn: "'’?")).capital }
             if !body.isEmpty { if chosen.full(body) != nil { out["selection"] = "yes" } else if Words.itself(body) { return nil } else { out["text"] = raw(body, text, end: true).capital } }
             return out
         }
-        if let m = quickNote.full(said), let body = m[1] { return goesOn.has(body) || Words.itself(body) ? nil : ["do": "notes", "how": "new", "text": raw(body, text, end: true).capital] }
+        if let m = quickNote.full(said), let body = m[1] {
+            guard !goesOn.has(body), !also.has(body), !instruction.has(body), !Words.itself(body) else { return nil }
+            return ["do": "notes", "how": "new", "text": raw(body, text, end: true).capital]
+        }
         func add(_ x: String, _ name: String, _ named: Bool, end: Bool) -> [String: String]? {
-            guard !anyNote.has(name), !goesOn.has(said), !empty.contains(x) else { return nil }
+            guard !anyNote.has(name), !goesOn.has(said), !empty.contains(x), !instruction.has(x) else { return nil }
             var out = ["do": "notes", "how": "add", "name": raw(name, text)]
             if chosen.full(x) != nil { out["selection"] = "yes" }
             else if pointing.has(x) || noWords.has(x) { return nil }
@@ -187,7 +246,10 @@ struct ApplesKnack: Knack {
         case ("reminders", "done"): return "Checked off “\(text)”"
         case ("reminders", _): return "Read Reminders"
         case (_, "add"): return "Added to the note “\(name)”"
-        default: return "Made a note" + (name.isEmpty ? "" : " called “\(name)”")
+        default:
+            let title = name.isEmpty ? "" : " called “\(name)”"
+            let body = step.string("text").map { " Text: “\(CalendarKnack.shown($0))”." } ?? ""
+            return "Made a note\(title) in Notes." + body
         }
     }
 
@@ -274,8 +336,11 @@ struct ApplesKnack: Knack {
                 let back = Self.lines(try ApplesMac.notes(["new", Self.page(name, text)], m.stopped), 2), id = back[0]
                 guard id.hasPrefix("x-coredata") else { throw Unsure("Notes did not say whether it made the note. Please look there") }
                 m.keep { _ = try ApplesMac.notes(["drop", id]) }
-                guard Self.holds(back[1], name + " " + text) else { throw Unsure("I made the note, but not all of it is in there. Please look at it") }
-                return "Made the note" + (name.isEmpty ? " in Notes." : " “\(name)” in Notes.")
+                let firstLine = back[1].prefix { !$0.isNewline }
+                guard name.isEmpty || String(firstLine).flat == name, Self.holds(back[1], name + " " + text) else {
+                    throw Unsure("I made a note, but I couldn't verify its title and text. Please look at it in Notes")
+                }
+                return told(step)
             }
             #endif
             throw Trouble("Notes only works on a Mac")
@@ -298,7 +363,9 @@ struct ApplesKnack: Knack {
                         guard Self.lines(try ApplesMac.notes(["read", id]), 3)[2] == now else { throw Trouble("that note was changed since, so I left it as it is") }
                         _ = try ApplesMac.notes(["put", id, was[2]])
                     }
-                    guard Self.holds(Self.bare(now), text) else { throw Unsure("I added to “\(all[i].name)”, but not all of it is in there. Please look at it") }
+                    guard Self.holds(Self.bare(now), Self.bare(was[2]) + " " + text) else {
+                        throw Unsure("I couldn't verify the change to “\(all[i].name)”. Please look at it in Notes")
+                    }
                     return "Added it to the note “\(all[i].name.cut(80))”." + (all[i].shared ? " Others see it too, because that note is shared." : "")
                 }
             }
@@ -378,7 +445,9 @@ struct ApplesKnack: Knack {
     static func bare(_ html: String) -> String {
         Rule("<[^>]*>").replace(html, " ").replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
     }
-    static func holds(_ whole: String, _ part: String) -> Bool { let p = Words.joined(part); return p.isEmpty || Words.joined(whole).contains(p) }
+    /// Ignore whitespace from Notes' formatting, not punctuation, extra text,
+    /// truncation or a pre-existing occurrence of the words to append.
+    static func holds(_ whole: String, _ expected: String) -> Bool { whole.flat == expected.flat }
 
     private static let parts = Rule(#"<(?:img|object|table|video|audio)\b|<ul(?:\s*>| (?![^>]*dash))"#, .caseInsensitive)
     /// Notes gives a note as simple HTML and takes it back like that. Pictures, tables and the ticks of a checklist would not survive it.

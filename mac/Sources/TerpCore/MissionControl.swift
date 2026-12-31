@@ -71,7 +71,8 @@ enum MissionControl {
         label(title: AX.string(tile, kAXTitleAttribute), description: AX.string(tile, kAXDescriptionAttribute))
     }
 
-    static func select(_ request: NamedSpace, check: () throws -> Void) throws {
+    static func select(_ request: NamedSpace, permitted: Bool, check: () throws -> Void) throws {
+        guard permitted else { throw Trouble("Switching Spaces needs Accessibility access.") }
         try check()
         let before = request.other ? visibleLayout() : nil
         if tiles().isEmpty {

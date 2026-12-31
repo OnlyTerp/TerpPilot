@@ -45,6 +45,19 @@ public enum Reflexes {
     private static let thanks = Rule(#"(?: (?:please|for me|now|right now|real quick|quickly|thanks|thank you|terp ?pilot|terp))+$"#)
     /// Without the politeness, but still with where: "on this page" is no politeness.
     static func civil(_ text: String) -> String { withoutTrailingCourtesy(start.replace(Words.joined(text), "")) }
+
+    // A spoken restart is not part of the task. The caller must recognize
+    // the replacement as a complete local command before using it.
+    private static let restart = Rule(#"\b(?:(?:scratch|cancel|forget|skip|disregard) that|never ?mind(?: that)?)\s*[,.:;!—-]\s*"#, .caseInsensitive)
+    private static let startOver = Rule(#"^(?:open|close|start|launch|ask|run|play|kick off|build|render|archive|export|show|check|add|pop|make|create|give|press|click|pause|resume|read|tile|maximize|minimize|minimise|maximise|snap|move|put|pull|push|count|switch)\b"#)
+    private static let restricted = Rule(#"\b(?:if|unless|until|don't|do not|never (?!mind)|type|write|dictate|paste|quote|message saying|says|called|named|titled)\b"#, .caseInsensitive)
+    static func revised(_ text: String) -> String? {
+        guard let match = restart.all(text).last, !text.contains(where: { "\"“”‘`|\n".contains($0) }) else { return nil }
+        let first = String(text[..<match.range.lowerBound])
+        guard startOver.has(civil(first)), !restricted.has(first) else { return nil }
+        let replacement = String(text[match.range.upperBound...])
+        return replacement.isEmpty ? nil : replacement
+    }
     static func withoutTrailingCourtesy(_ joined: String) -> String { thanks.replace(joined, "") }
 
     // Match the whole request, including where to show it. plain() would
@@ -626,6 +639,10 @@ public enum Reflexes {
         credential.has(value) || ListsWords.isSecret(value) || SnippetsKnack.secret(value) != nil
     }
 
+    // An unparsed Apple Notes destination must not silently become a fact
+    // in the assistant's own memory.
+    private static let noteDestination = Rule(#"\b(?:in|into|on|using) (?:the |my )?(?:apple )?notes\b"#)
+
     /// "Remember that ..." and "when I say ..., do ...": both have a fixed shape, so they need no model. Only for finished sentences.
     public static func kept(_ text: String) -> Step? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -639,7 +656,8 @@ public enum Reflexes {
             let goals = between.split(rest).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return goals.isEmpty ? nil : Step(["do": "routine", "name": name, "goals": goals])
         }
-        if !t.contains("?"), Knacks.asked(t) == nil, parts(t).count == 1, let n = note.full(t)?[1] { return Step(["do": "remember", "note": n.capital]) }
+        if !t.contains("?"), let n = note.full(t)?[1], !noteDestination.has(Words.joined(n)),
+           Knacks.asked(t) == nil, parts(t).count == 1 { return Step(["do": "remember", "note": n.capital]) }
         return nil
     }
 
@@ -895,7 +913,8 @@ public enum Reflexes {
         if gridding.full(said) != nil { return screen == nil ? nil : .grid }
         if ["grid", "the grid"].contains(said), screen != nil, named("grid", look()) == nil, screen.flatMap({ menuMatch("grid", $0) }) == nil { return .grid }          // many apps have a button of that name
         if enough2.full(said) != nil { return .unwatch }
-        if let k = Knacks.asked(text) { return .step(k) }
+        if let w = Wording.heard(text), let s = screen, !s.isClosed, s.selection == nil, s.finds(w.from) > 0 { return .step(["do": "swap", "from": w.from, "to": w.to, "all": w.all ? "yes" : ""]) }
+        if let k = Knacks.asked(text) { return .step(screen?.bundle == "com.apple.reminders" ? ApplesKnack.inFront(k) : k) }
         if aloud.full(said) != nil { return screen?.selection == nil ? nil : .aloud }
         if screen != nil, let e = toEdge(text) { return .scroll(e) }
         if screen != nil, let (what, up) = seek(text) { return .seek(what, up) }
@@ -914,14 +933,28 @@ public enum Reflexes {
         if let m = hunt.full(said) { return hunting(m, text, screen, look) }
         if let (seconds, what) = clock(said) { return .step(["do": "timer", "seconds": String(seconds), "for": what]) }
         if screen != nil, rolls(said) { return .roll(Rule(#"\bup\b"#).has(said) ? "up" : "down", said.contains("slow")) }
-        if w.count > 9 || joinedUp.has(said) { return nil }
-        if paces.full(said) != nil { return rolling ? .pace(!said.contains("slow")) : nil }
-        for (rule, what) in fixed where rule.full(said) != nil {
-            if what == pc("play"), songQuotes.has(text) { return nil }
-            if case .page = what, screen?.isBrowser != true { return screen.flatMap { menuMatch(said, $0) } }
-            if case .scroll(let way) = what { return screen == nil ? nil : rolling && ["up", "down"].contains(way) ? .roll(way, false) : what }
-            return what
+        let short = w.count <= 9 && !joinedUp.has(said)
+        if short {
+            if paces.full(said) != nil { return rolling ? .pace(!said.contains("slow")) : nil }
+            for (rule, what) in fixed where rule.full(said) != nil {
+                if what == pc("play"), songQuotes.has(text) { return nil }
+                if case .page = what, screen?.isBrowser != true { return screen.flatMap { menuMatch(said, $0) } }
+                if case .scroll(let way) = what { return screen == nil ? nil : rolling && ["up", "down"].contains(way) ? .roll(way, false) : what }
+                return what
+            }
         }
+        // Exact commands such as “take that back” own their meaning even
+        // in a browser, before the more flexible page navigation vocabulary.
+        if tail.isEmpty, screen != nil {
+            switch WordSense.match(text, [.undo, .back, .up, .down]) {
+            case "undo": return .step(["do": "undo"])
+            case "back" where screen?.isBrowser == true: return .page("back")
+            case "up": return .scroll("up")
+            case "down": return .scroll("down")
+            default: break
+            }
+        }
+        guard short else { return nil }
         if let l = level.full(said)?.first, let n = number(l) { return .step(["do": "pc", "act": "volume", "to": String(n)]) }
         if !said.utf8.allSatisfy({ $0 < 128 }) { said = shortened(text, matchingName: true).0 }
         if let want = point.full(said)?[1] {

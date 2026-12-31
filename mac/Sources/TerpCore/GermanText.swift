@@ -199,12 +199,17 @@ public enum GermanText {
         case "Log out of this Mac": return "Von diesem Mac abmelden"
         case "Empty the Trash. What is in it is gone for good": return "Den Papierkorb leeren. Der Inhalt ist dann endgültig weg"
         case "Turn off Wi-Fi": return "WLAN ausschalten"
+        case "Turn on Wi-Fi": return "WLAN einschalten"
         case "Put this Mac to sleep": return "Diesen Mac in den Ruhezustand versetzen"
         default: break
         }
         let run = "Run this command:\n", prints = "\n\(Gate.printed)"
         if text.hasPrefix(run), text.hasSuffix(prints) {
             return "Diesen Befehl ausführen:\n\(text.dropFirst(run.count).dropLast(prints.count))\n(Die Ausgabe geht an dein Modell.)"
+        }
+        let there = "Run this command in "
+        if text.hasPrefix(there), text.hasSuffix(prints), let end = text.range(of: ":\n") {
+            return "Diesen Befehl in \(text[text.index(text.startIndex, offsetBy: there.count)..<end.lowerBound]) ausführen:\n\(text[end.upperBound...].dropLast(prints.count))\n(Die Ausgabe geht an dein Modell.)"
         }
         let play = "Play in ", moves = ". I then make moves there without asking before each one"
         if text.hasPrefix(play), text.hasSuffix(moves) {

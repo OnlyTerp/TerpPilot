@@ -31,16 +31,23 @@ struct BrowsingKnack: Knack {
     private static let joinedUp = Rule(#"\b(?:and|then|but)\b"#)
     private static let half: Set<String> = ["the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "um", "uh", "it", "this", "that"]
     private static let plainly: [(Rule, String)] = [
-        (Rule(#"how many(?: browser)? tabs (?:(?:do|have) i (?:have|got)(?: open)?|are (?:there|open|there open)|(?:do i have|i have) open|are open)(?: (?:here|in this window|in this browser))?|count (?:my|the)(?: open)? tabs"#), "count tabs"),
+        (Rule(#"(?:(?:tell me |show me |count )?how many (?:open )?(?:browser )?tabs(?: (?:do i (?:currently )?have|have i got|i (?:currently )?have|i've got|are there|are|there are)(?: (?:currently |still )?open)?| does (?:this|the current) (?:browser )?window have(?: open)?)?|count (?:up )?(?:(?:all|of|my|the|open|browser|current) )*tabs(?: (?:currently )?open)?|(?:(?:what's|whats|what is|give me|tell me|show me) )?(?:(?:my|the|current|total|open|browser) )*(?:tab count|number of (?:open )?tabs))(?: (?:here|(?:in|for|on|of) (?:this|the current|my current|the active|the front|this current|the foreground|my active|this active|the frontmost) (?:browser )?(?:window|browser)(?: in front| i'm in| i'm using| i'm looking at)?))?|(?:the |my )?(?:open )?(?:browser )?tabs (?:in|on) (?:this|the current|the active) (?:browser )?window how many"#), "count tabs"),
         (Rule(#"(?:re ?open|open|restore|bring back|get back)(?: up)? (?:the|that|my)(?: last| recently| just)? closed tab(?: again)?|re ?open (?:the|that|my)(?: last)? tab|bring (?:the|that|my) closed tab back|(?:re ?open|bring back|restore) the tab i (?:just )?closed|undo (?:the )?close tab"#), "reopen tab"),
         (Rule(#"(?:(?:open|start|launch|give me|get me|make)(?: up)?(?: me)? )?(?:(?:a|an|another) )?(?:new )?(?:private|incognito|in ?private)(?: browsing| browser)? (?:window|tab|mode)|(?:go|start) (?:incognito|private browsing)"#), "private window"),
         (Rule(#"copy (?:the |this )?(?:link|url|address|web address) (?:of|to|for|from) (?:the |this )(?:current )?(?:web ?)?(?:page|site|website|tab|article|video)|copy (?:the |this )(?:(?:current|page|page's|site|site's|tab's) )?(?:url|web address)|copy (?:the |this )(?:page|page's|site|site's|tab's) (?:link|address)"#), "copy address"),
         (Rule(#"(?:bookmark|favou?rite) (?:this|it|that|the page)(?: (?:web ?)?(?:page|site|website|tab|article))?|(?:add|save) (?:this|it|that|the page)(?: (?:web ?)?(?:page|site|website|tab|article))? (?:to|as|in) (?:a |my |the )?(?:bookmarks?|favou?rites?)"#), "bookmark")]
 
+    // The remaining forms qualify the front window more precisely than the shared choice.
+    static let tabCount = WordSense("tabkeeper", ["count the tabs here", "how many tabs do I have open", "give me the total tab count", "what is the number of tabs", "tell me how many tabs there are", "how many tabs are up"],
+        ignore: "the a me here now right currently open up there are in on for of my this just only active current frontmost front foreground browser window total all please",
+        omit: #"in front of me|(?:that )?(?:i'm|i am) (?:in|looking at|using|working in)|(?:that is|that's|which is) in front|(?:do )?i have|i've got|have i got"#,
+        groups: [("count", "count up|count|how many|number|tally"), ("show", "give|tell|show|what is|what's|get|read"), ("tabs", "tabs?")])
     func asked(_ said: String, _ text: String) -> [String: String]? {
         // "No cookies" is only "cookies" in `said`.
-        guard Self.hint.has(said), said.count < 90 else { return nil }
+        guard Self.hint.has(said) else { return nil }
         func go(_ act: String) -> [String: String] { ["do": "browse", "act": act] }
+        if said.contains("tab"), WordSense.match(text, [.tabkeeper, Self.tabCount]) != nil { return go("count tabs") }
+        guard said.count < 90 else { return nil }
         if Self.refuse.full(said) != nil || said.hasPrefix("cookie") && Self.noCookies.full(Words.joined(text)) != nil { return go("no cookies") }
         if Self.popup.full(said) != nil { return go("close popup") }
         if let z = Self.zooms.first(where: { $0.0.full(said) != nil }) { return go(z.1) }
@@ -82,10 +89,9 @@ struct BrowsingKnack: Knack {
         case "close popup": return try Self.close(s, m)
         case "tab": return try Self.go(to: step.string("text") ?? "", s, m)
         case "count tabs":
-            try s.read(); if s.partial { try s.readAll() }
-            let n = s.tabs.count
-            // Safari hides the tab bar when there is only one.
-            return n == 0 ? "I see no tab bar here, so it is probably just this one." : n == 1 ? "Just this one tab." : "I count \(n) tabs in this window."
+            let n = try s.readTabs(retryAll: true).count
+            guard n > 0 else { throw Trouble("I can't see the tab bar, so I can't count the tabs") }
+            return n == 1 ? "Just this one tab." : "I count \(n) tabs in this window."
         case "reopen tab":
             try s.read()
             let before = s.tabs.count, title = s.title
