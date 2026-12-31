@@ -296,6 +296,12 @@ def receivers():
     for how, rows in {"collapsed": [A, "+3 more"], "collapsed, a button": [[A, ("Button", "+3 more")]], "3 others": [A, "and 3 others"], "in German": [A, "3 weitere"], "one that is too long": [A, "and everybody else who was ever asked about anything of this kind in the last nine years"]}.items():
         got = go(*rows); check(f"not all of them can be read, {how}: he is told", isinstance(got, tuple) and got[1].startswith("I could not read all receivers. ") and (how == "one that is too long" or "3" in " ".join(got)), got)
     got = go("Ada Finch <ada@work.example>", "to me", "Can you check this?", "Cheers", "Ada", "gap", [A, ("Button", "Type of response"), ("Button", "Cc"), ("Button", "Bcc")], subject=False); check("the mail that he answers is no list of receivers", isinstance(got, tuple) and got[0] == "Send your email to Ada Finch (ada@work.example)", got)
+    # An answer under the mail itself, as the pages show it: each line close on the next, the search box, the folders, the sender and the text over it
+    page_ = [("Edit", "Search mail", "from:(Rosa) keys"), ("Text", "Inbox 8 unread"), "Sent", "Family", "Keys", "Rosa Vega <rosa@vega.example>", "to me", ("Button", "Reply"), "I put your keys under the green pot.", "Or write to bob@stranger.example if the pot is gone again, he has the other ones."]
+    for how, more in {"one alone": [], "a name beside": [B], "a name and a group": [B, G]}.items():
+        got = go(*page_, [A, *more, ("Button", "Cc"), ("Button", "Bcc")], subject=False); text = " ".join(got) if isinstance(got, tuple) else got
+        check(f"an answer under the mail itself, {how}: only those on its own line get it", isinstance(got, tuple) and all(x in text for x in more) and not any(x in text for x in ("Rosa", "Inbox", "Sent,", "Family", "Keys", "to me", "green pot", "stranger")), got)
+    many_ = mailstore.everybody([(f"Ada{i}", f"ada{i}@work.example") for i in range(9)]); check("nine people are no things", many_ == "Ada0, Ada1 and 7 more people", many_)
     got = go("To", B); check("nobody with an address: not sent", isinstance(got, str) and "cannot read who" in got, got)
 
 
