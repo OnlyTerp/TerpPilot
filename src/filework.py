@@ -133,6 +133,7 @@ A long file comes in parts: each says how much is missing and gives the step for
         self.clean = set()                          # the texts in which nothing private was found, by length and hash
         self.parts = {}                             # of a file that was read: its bytes, how long its text is, and which letters of it the brain has had
         self.host, self.seen, self.made = host, {}, None         # what was read of a file, so that nothing is written over something nobody has looked at; what the jobs made, see ownwork.py
+        self.had, self.began = [], 0                # what read and count gave since the last step that did something, and when that one began
         self.printed = "", ""                       # the command that ran last, and what it said if it worked
         self.wrote = {}                             # what was written here and he has not seen whole: his next yes to a command is for that too
         self.agreed = {}                            # scripts of its own as he said yes to them
@@ -426,7 +427,12 @@ A long file comes in parts: each says how much is missing and gives the step for
         if not do:
             raise Trouble("file has the acts list, read, count, change, write, copy, remove and run")
         try:
-            back = do(step, *self.where(step.get("path")))
+            path, base = self.where(step.get("path"))
+            if act not in ("list", "read", "count"):
+                self.had, self.began = [], time.time()
+            back = do(step, path, base)
+            if act in ("read", "count"):
+                self.had = [*self.had[-9:], (path, str(back))]
             return back if isinstance(back, Outcome) else Outcome("done", back, self.PROOF[act])
         except (OSError, UnicodeError) as e:
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
@@ -434,7 +440,13 @@ A long file comes in parts: each says how much is missing and gives the step for
     def shows(self, steps, text):
         """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
         want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "count", "sum", "total", "open", "show", "folder"))), {})
-        if last.get("do") == "file" and last.get("act") in ("run", "command") and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
+        ran = last.get("do") == "file" and last.get("act") in ("run", "command")
+        if want and (ran or not last):          # what was read or counted since: for a question that is the answer, and after a command it is the file that came of it, not one from before
+            looked = sum(s.get("do") == "file" and s.get("act") in ("read", "open", "show", "count", "sum", "total", "find", "search") for s in steps)
+            for path, text in self.had[-looked:] if looked else []:
+                if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", " ".join(text.split())) and (not ran or path.exists() and path.stat().st_mtime >= self.began - 2):
+                    return True
+        if ran and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
             return len(want) > 2 and want in " ".join(self.printed[1].split())
         if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
             return False

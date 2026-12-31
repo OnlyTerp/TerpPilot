@@ -412,10 +412,12 @@ class Lines:
         full = [(n, x) for n, x in enumerate(self.lines, 1) if x.strip()]
         rows = [(n, x) for n, x in full if all(f.casefold() in x.casefold() for f in find) and not any(f in x.casefold() for f in without)]
         out = [f"Counted over all of {self.name}{self.more}: {len(self.lines):,} lines, {len(full):,} of them not empty."]
-        words = [re.compile(rf"(?<!\w){re.escape(f)}(?!\w)") for f in find if re.search(r"\w", f)]
-        strict = [(n, x) for n, x in rows if all(w.search(x) for w in words)]
         # "INFO warned nobody" is no WARN: where the two differ, each number below comes for both, or nobody can tell them apart
-        sets = [("", rows)] if not strict or len(strict) == len(rows) else [(f"In the {len(strict):,} lines with {' and '.join(map(repr, find))} as a word of its own, written just like that: ", strict), (f"In all {len(rows):,} lines, also inside of other words: ", rows)]
+        for how, flags in ((", written just like that", 0), ("", re.I)):
+            words = [re.compile(rf"(?<!\w){re.escape(f)}(?!\w)", flags) for f in find if re.search(r"\w", f)]
+            if strict := [(n, x) for n, x in rows if all(w.search(x) for w in words)]:
+                break
+        sets = [("", rows)] if not strict or len(strict) == len(rows) else [(f"In the {len(strict):,} lines with {' and '.join(map(repr, find))} as a word of its own{how}: ", strict), (f"In all {len(rows):,} lines, also inside of other words: ", rows)]
         if find or without:
             out.append(f"{len(rows):,} lines have {' and '.join(map(repr, find)) or 'something'} in them{' and not ' + ' or '.join(map(repr, without)) if without else ''}, large and small letters alike.")
             for f in find:
