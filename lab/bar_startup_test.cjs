@@ -178,6 +178,22 @@ test('what he writes while a question is open goes to the job and never answers 
   press('y', 'ask', { altKey: true })
   assert.deepEqual(b.sent('answer'), [{ t: 'answer', yes: true, of: 7 }])
 })
+test('after such words the box is closed, so the next question gets its keys as ever', () => {
+  const b = bar('none')
+  b.push({ t: 'job', text: 'Make names.csv and total.txt' })
+  b.run('write(true)')
+  b.push({ t: 'hold', what: 'Save it as names.csv in Press', of: 7 })
+  b.run('aim(true)')
+  b.$('box').value = 'put Bo into names.csv'
+  b.events.keydown({ target: b.$('ask'), code: 'Enter', key: 'Enter', preventDefault: noop })
+  b.events.keyup({ code: 'Enter' })
+  assert.deepEqual(b.sent('type'), [{ t: 'type', text: 'put Bo into names.csv' }])
+  b.push({ t: 'held', yes: true })
+  assert.equal(b.$('type').hidden, true)
+  b.push({ t: 'hold', what: 'Save it as total.txt in Press', of: 8 })
+  b.run('byKey()')
+  assert.equal(b.run('keys'), true)
+})
 test('a question that comes up in the middle of a word keeps the word', () => {
   const b = bar('none')
   b.push({ t: 'job', text: 'Make names.csv' })

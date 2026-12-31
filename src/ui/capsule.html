@@ -776,7 +776,7 @@ $('type').onsubmit=e=>{
 const stops=()=>[...document.querySelectorAll('button,input,textarea,#talk,#told,#line,#sub,#item,#bell')].filter(x=>x.offsetParent&&!x.disabled&&(x.tabIndex>=0||x.scrollHeight>x.clientHeight&&getComputedStyle(x).overflowY==='auto'));
 /* What he writes while a question is open never answers it: it goes to the job, and the question stays. Yes and no are Alt + Y and Alt + N, as ever. */
 function wordsUnder(on,v){noting=on;if(on){paint();return $('box').focus()}
- if(v&&ws?.readyState===1){$('box').value=draft='';drafts();send({t:'type',text:v});keepIt(v);wrote=v;aim(false);return back()}
+ if(v&&ws?.readyState===1){$('box').value=draft='';drafts();send({t:'type',text:v});keepIt(v);wrote=v;typing=false;aim(false);return back()}
  aim(true)}
 let keys=false,hand=false,asking=0,past=[],at=0,draft='',seeded=false,wanted='',wrote='',mine=false,answer=null,late=null,leaving=0,gone=false;const down=new Set(),has=()=>document.hasFocus()&&!gone,tooSoon=()=>now()-asking<700;
 function keepIt(t){if(/(?:webcals?|https?):\S*(?:\.ics\b|\/ical\/|\/published\/2\/)/i.test(t))return at=past.length;past=past.filter(x=>x!==t).slice(-49);past.push(t);at=past.length}
