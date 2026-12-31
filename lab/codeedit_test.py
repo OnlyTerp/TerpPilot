@@ -132,11 +132,13 @@ class Answers(unittest.TestCase):
             self.assertEqual(applied(codepatch.renamed(("def a(n)", "def a(k)", "x"), said, tiny, 1), tiny), tiny.replace("a(n):\n    return n", "a(k):\n    return k"), said)
             self.assertIsInstance(codepatch.renamed(("n + 1", "k + 1", "x"), said, tiny, 5), str, said)
         part = "amount = sum(items)", "summe = sum(items)", "x"           # he names no place: the function that the cursor is in, or he is asked
-        self.assertEqual(applied(codepatch.renamed(part, "Call amount summe instead", TEXT, 7)), W)
-        for line in (3, 12, None):
-            self.assertEqual(codepatch.renamed(part, "Call amount summe instead", TEXT, line), codepatch.NAMES, line)
-        calls = "def a(n):\n    return n\n\nprint(a(1), a(2))\n"
-        self.assertEqual(applied(codepatch.renamed(("def a(", "def go(", "x"), "Rename a to go", calls, 1), calls), "def go(n):\n    return n\n\nprint(go(1), go(2))\n")
+        both = "amount = sum(items)\n    return amount", "summe = sum(items)\n    return summe", "x"
+        self.assertEqual(applied(codepatch.renamed(both, "Call amount summe instead", TEXT, 7)), W)
+        for edit, line in ((part, 7), (both, 3), (both, 12), (both, None)):
+            self.assertEqual(codepatch.renamed(edit, "Call amount summe instead", TEXT, line), codepatch.NAMES, line)
+        calls = "def save(n):\n    return n\n\nsave(4)\nstore.save('save')\n"           # another thing of the same name stays
+        edit = "def save(n):\n    return n\n\nsave(4)\n", "def persist(n):\n    return n\n\npersist(4)\n", "x"
+        self.assertEqual(applied(codepatch.renamed(edit, "Rename the function save to persist", calls, 1), calls), edit[1] + "store.save('save')\n")
         for said in ("Call total recursively", "Call total again", "Call total asynchronously", "Add a rename button", "Fix the rename function", "Call save after the push", "Call total twice", "Add a function called half_price", "Call total from subtotal", "Make total call subtotal", "Replace all FEE with COST"):
             self.assertEqual(codepatch.renamed(half, said, TEXT, 7), half, said)
 
