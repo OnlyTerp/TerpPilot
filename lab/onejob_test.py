@@ -180,17 +180,6 @@ class Goes(ledger_test.Lab):
         b.new_order(13, order)
         self.assertFalse(b.holds(milk, city, order))
 
-    def test_save_one_but_close_the_other_without_saving(self):
-        for goal in ("Save the report then close the other tab without saving",
-                     "Save the report and discard changes to my notes",
-                     "Save the report and do not save the invoice"):
-            with self.subTest(goal=goal):
-                self.assertFalse(pilot.saves.unsaved(goal, "Report - Writer"))
-                self.assertTrue(pilot.saves.unsaved(goal, "Invoice - Writer"))
-        for goal in ("Save the report then don't save the report", "Close report.pdf without saving",
-                     "Change the report then close without saving", "Save the report then discard the changes"):
-            self.assertTrue(pilot.saves.unsaved(goal, "Report - Writer"))
-
     def test_a_question_about_the_jump_names_only_what_is_still_on_disk(self):
         import tempfile
         from pathlib import Path
@@ -232,20 +221,22 @@ class Goes(ledger_test.Lab):
             finally:
                 timers.close()
 
-    def test_discarding_an_edit_is_not_a_request_to_save_the_source(self):
-        w = Form(fields=dict(Total="1"))
-        def plan(text, p):
-            if w.sets:
-                return [dict(do="ask", say="How should I close this window?")]
-            return [dict(do="set", id=1, value="5"), dict(do="look")]
-        p = self.start(w, plan)
-        p.live_task = app.LiveTask(1)
-        def save(actor, window, goal, start):
-            actor.approve("Save the changed source")
-            return dict(status="done", say="Saved.", calls=0, steps=[])
-        with patch("bugmate.handle", save):
-            self.say(p, "Change the total to 5 in cart.js, close the file and discard changes", w)
-        self.assertEqual((self.asked, w.sets), ([], [("Total", "5")]))
+    def test_after_a_send_veto_the_second_shortcut_still_runs(self):
+        class Mail:
+            def serve(self, step, window):
+                p.bars.forbid({"send"}, set(), "Don't send it", 1)
+                raise pilot.pc.Declined("he said no")
+        w, mail, timers = Form(), Mail(), []
+        p = self.start(w, lambda text, p: [dict(do="fail", say="Unexpected planner call.")])
+        p.host.owner = lambda do: mail if do == "mail" else None
+        p.host.quick = lambda text, window: dict(do="mail", act="send") if "send" in text.casefold() else None
+        def timer(step, window):
+            timers.append(step.get("minutes", 0) * 60 + step.get("seconds", 0))
+            return Outcome("done", "Okay, 14 minutes.", "timer file")
+        p.services["timer"] = timer
+        answer = self.say(p, "Send this mail and set a timer for 14 minutes", w)
+        self.assertEqual(timers, [840], answer)
+        self.assertIn("didn't send", answer["say"])
 
     def test_a_shortcut_reports_only_the_parts_public_receipt(self):
         class Mail:

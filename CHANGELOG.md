@@ -84,7 +84,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
-- When you say “Stop” and give a new order, a slow connection no longer loses the new order or runs it twice. Type “Don't send it” at the mail card to leave that part out. “Close without saving” keeps changes off disk.
+- When you say “Stop” and give a new order, a slow connection no longer loses the new order or runs it twice. Type “Don't send it” at the mail card to leave that part out and keep the rest of the order.
 - A file can go straight into a folder you name even if it has to be made first. Try this: "Move crew.txt from my desktop to the Winter folder in my documents." Then "Undo that."
 - The board gives way to the keys you chose for calling, typing, dictating or answering. On a web page, "Where am I?" tells you the heading again.
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.

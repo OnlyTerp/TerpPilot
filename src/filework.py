@@ -27,7 +27,6 @@ import mandate
 import native
 import outcome
 import privacy
-import saves
 import settled
 import tidy
 import undo
@@ -240,8 +239,6 @@ After list, read and run write look: the answer comes next turn. change and writ
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
-        if base != self.scratch() and saves.unsaved(pilot.goal, path.name):
-            raise Trouble("He asked to close without saving. Change only the open document, not the file on disk.")
         columns(path.name, old, new)
         try:
             raw = new.encode(written(had) if had else "utf-8")

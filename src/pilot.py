@@ -3505,8 +3505,6 @@ class TerpPilot:
         if do == "drag" and step.get("select") and not self.guest and (box := whichpara.boxed(window)) and (why := whichpara.wrong(self.goal, whichpara.split(box["value"]), str(step["select"]))):
             raise Hint(why[0].upper() + why[1:] + ". Mark that one.")
         keeps = self.keeps(step, window, meant)
-        if keeps and saves.unsaved(self.goal, window.title, current=window.title == getattr(self, "first_title", None)):
-            raise Hint("He asked to close without saving. Leave the file on disk alone.")
         paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
         if paper_save and not saves.requested(self.order or self.goal):
             raise Hint("The user did not ask to save. Leave the file on disk alone. Check the edit in the open document and report only what changed there.")
@@ -4921,8 +4919,6 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing, unwanted)
-        if "save" in doing and step["do"] == "file" and saves.unsaved(self.goal, os.path.basename(str(step.get("path") or ""))):
-            raise Hint("He asked to close without saving. Edit only in the window, then discard the changes.")
         card = given and mandate.asks(self, step, extra, window)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
@@ -5414,7 +5410,6 @@ class TerpPilot:
 
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
-        self.first_title = getattr(given[1], "title", "") if len(given) > 1 else ""
         self.started_at = time.time()
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
@@ -5778,9 +5773,7 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
-            # The project shortcuts write directly to disk. And cutting off
-            # "then discard the changes" would make that look like his wish.
-            if onejob.qualified(goal) or saves.unsaved(goal):
+            if onejob.qualified(goal):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
@@ -5889,7 +5882,7 @@ class TerpPilot:
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
-            heard, proofs = [], []
+            heard, proofs, skipped = [], [], 0
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at and late and not self.guest and (order := fileproof.request(piece)) and order.how in ("copy", "move"):
                     # Two local transfers can finish before the bar has even
@@ -5939,6 +5932,10 @@ class TerpPilot:
                 if done["status"] == "stopped":
                     return done
                 if at < len(pieces) - 1:
+                    if done.get("left_out"):     # his explicit veto, not a failed step or an unanswered card
+                        skipped += 1
+                        heard.append(done["say"])
+                        continue
                     # quick=False also means "say this aloud", not "stop".
                     # Only a verified end lets the next command start.
                     if not (done["status"] == "done" and (done.get("proof") or done.get("quick") or self.idle is not was)):
@@ -5952,7 +5949,7 @@ class TerpPilot:
                     return dict(done, quick=False, say=" ".join([*heard, done["say"]]))
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
-            if len(already) == told or len(already) - told != len(pieces):
+            if len(already) - told + skipped != len(pieces):
                 return None
             if done["status"] == "done" and (over := settled.ends(self, "done", True)):
                 done.update(status=over[0], say=over[1], quick=False)
@@ -8973,7 +8970,7 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except Barred:
-                    return end("declined", "Okay, I left that out.", left_out=True)
+                    return end("declined", "I didn't send it." if isinstance(extra, dict) and extra.get("do") == "mail" else "Okay, I left that out.", left_out=True)
                 except (Stop, pc.Trouble) as e:
                     if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not getattr(e, "untouched", False) or self.waited > asked and not pc.goes_on(e)
                             or self.past.count != changed or self.told or not unmatched(e, extra)):
