@@ -121,7 +121,7 @@ def payload(step, window):
     if do in ("set", "type"):
         was = str((row or {}).get("value") or "") if do == "set" else ""
         now = step.get("value", step.get("text"))
-        return (marks(now) - marks(was)) or (marks(was) - marks(now) if not step.get("add") else set()) if isinstance(now, (str, int, float)) and not isinstance(now, bool) else set()
+        return (marks(now) - marks(was)) or ({"-" + x for x in marks(was) - marks(now)} if not step.get("add") else set()) if isinstance(now, (str, int, float)) and not isinstance(now, bool) else set()
     if do == "file" and step.get("act") == "change":
         return marks(step.get("new")) ^ marks(step.get("old"))
     if do in ("click", "point", "menu"):
