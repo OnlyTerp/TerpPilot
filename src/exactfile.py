@@ -427,7 +427,10 @@ def keep(app, h, path, copy):
     import office
     end = files_kept.ending(path)
     if native.kind(h) == "SALFRAME":
-        made = office.late.Dispatch(office.pythoncom.CoCreateInstance(office.LIBRE, None, office.pythoncom.CLSCTX_LOCAL_SERVER, office.pythoncom.IID_IDispatch))
+        try:
+            made = office.soffice(h)
+        except LookupError as e:
+            raise Trouble(str(e)) from None
         every = made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
         doc = None
         while every.hasMoreElements() and doc is None:
