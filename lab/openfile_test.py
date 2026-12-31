@@ -56,8 +56,25 @@ class Known(unittest.TestCase):
         for label in ('orders.py', r'\\server\shop\orders.py \u2022 Modified', '//server/shop/orders.py', '', None):
             self.assertEqual(openfile.there(label), '')
 
+    def test_split_private_editor_never_enters_window_text_or_the_reader(self):
+        private = dict(role='Edit', label='credentials.json', value='plum-Kettle', el=None)
+        public = dict(role='Edit', label='cart.py', value='total = 1', focused=True)
+        w = Box(app='code.exe', title='cart.py - Project - Visual Studio Code',
+                url=openfile.INSIDE, monaco=lambda row: True, body=[public, private])
+        with patch.object(page, 'written', return_value='plum-Kettle'):
+            rows = openfile.without(w, w.body)
+            self.assertNotIn('plum-Kettle', str(rows))
+            got = reader.Read(text='total = 1\nplum-Kettle')
+            with patch.object(openfile, 'of', return_value=known('total = 1', 'total = 1')):
+                with self.assertRaises(pc.Trouble):
+                    reader.Reader.code(got, w)
+
+    def test_private_native_file_does_not_go_in_a_picture(self):
+        for title in ('*C:\\work\\.env - Notepad++', 'credentials.json* - Microsoft Visual Studio'):
+            self.assertTrue(openfile.shows_private(title))
+
     def test_private_files(self):
-        for name in ('.env', '.env.local', 'id_rsa', 'server.pem', 'credentials.json'):
+        for name in ('.env', '.env.local', 'id_rsa', 'server.pem', 'credentials.json', '.npmrc', 'api_key.py', r'C:\.ssh\config'):
             self.assertTrue(openfile.private(name), name)
             window = Box(app='Code.exe', url=openfile.INSIDE + 'x', monaco=lambda r: True)
             self.assertTrue(openfile.hides(window, dict(role='Edit', label=name + ', Editor Group 1')))
@@ -71,6 +88,93 @@ class Known(unittest.TestCase):
         with patch.object(page, 'written', lambda el, most=0: 'MODE=on\nDB_PASSWORD=plum-Kettle\n'):
             self.assertEqual(openfile.without(Box(app='Code.exe', url=openfile.INSIDE + 'x', monaco=lambda r: True), [row, words, near]), [row, near])
         self.assertFalse(openfile.hides(Box(app='chrome.exe', url='https://x.example'), dict(role='Edit', label='.env')))
+
+
+class Silent(unittest.TestCase):
+    """VS Code as it is installed: no code for other programs, and the box says that it is not accessible."""
+    def tree(self, path, title, *between, dirty=False, group=True):
+        def node(name, kind, up=None):
+            return Box(CurrentName=name, CurrentClassName=kind, CurrentIsPassword=False, up=up)
+        el = None
+        for kind in ('workbench', 'part editor', *(('editor-group-container active',) if group else ()), 'split-view-view visible', 'editor-instance', *(between or ('monaco-editor no-user-select',)), 'overflow-guard', 'native-edit-context'):
+            el = node('The editor is not accessible at this time. To enable screen reader optimized mode, use Shift+Alt+F1', kind, el)
+        tab = node('', 'tab tab-actions-right active selected' + (' dirty' if dirty else ''))
+        tab.FindFirst = lambda *a: Box(CurrentName=str(path))
+        root = Box(FindAll=lambda *a: Box(Length=1, GetElement=lambda i: tab), FindFirst=lambda *a: el)
+        client = Box(CreatePropertyCondition=lambda *a: a, RawViewWalker=Box(GetParentElement=lambda e: e.up), ElementFromHandle=lambda h: root,
+                     CompareElements=lambda a, b: a is b)
+        pattern = Box(DocumentRange=Box(GetText=lambda n: el.CurrentName))
+        el.GetCurrentPattern = lambda n: Box(QueryInterface=lambda t: pattern)
+        row = dict(role='Edit', label=el.CurrentName, focused=True, el=el, value='')
+        return Box(app='Code.exe', title=title, url=openfile.INSIDE, at=dict(window_id=1), body=[row, dict(role='Button', label='Ln 3, Col 1')],
+                   monaco=lambda r: True, cursor=lambda: row, marked=lambda r: ('',)), client
+
+    def test_the_place_of_the_box_and_the_title_name_the_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'orders.py'
+            path.write_text('fee = 23\n')
+            for title, between, known_ in (('orders.py - shop - Visual Studio Code', (), True), ('orders.py (Working Tree) - shop - Visual Studio Code', (), False),
+                                           ('bills.py - shop - Visual Studio Code', (), False), ('orders.py - shop - Visual Studio Code', ('monaco-editor', 'zone-widget', 'monaco-editor'), False),
+                                           ('orders.py - shop - Visual Studio Code', ('monaco-diff-editor', 'monaco-editor'), False)):
+                w, client = self.tree(path, title, *between)
+                with patch.object(page, 'client', lambda: client), self.subTest(title=title, between=between):
+                    file = openfile.of(w)
+                    self.assertEqual(file and (file.path, file.silent), (str(path), True) if known_ else None)
+                    if known_:
+                        self.assertEqual((file.text, file.whole, file.line), ('fee = 23\n', True, 3))
+
+    def test_its_box_is_too_small_for_the_list_and_is_found_by_the_keyboard(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'orders.py'
+            path.write_text('fee = 23\n')
+            w, client = self.tree(path, 'orders.py - shop - Visual Studio Code', group=False)     # as 1.151 tells it
+            chat = dict(w.body[0], focused=False, el=Box(CurrentClassName='native-edit-context', CurrentIsPassword=False, up=None, GetCurrentPattern=w.body[0]['el'].GetCurrentPattern))
+            w.body, w.cursor = [chat, *w.body[1:]], lambda: None        # the only one that is listed is that of the chat
+            with patch.object(page, 'client', lambda: client):
+                self.assertEqual((openfile.of(w).path, openfile.of(w).text), (str(path), 'fee = 23\n'))
+                self.assertTrue(openfile.script_input(w, dict(do='type', text='fee = 1')))
+                self.assertTrue(openfile.script_input(w, dict(do='set', id=1, value='fee = 1')))
+                w.body.append(dict(role='Button', label='Run', focused=True))
+                self.assertIsNone(openfile.of(w))
+
+    def test_a_page_never_writes_into_a_code_file_by_itself(self):
+        w, keys = object.__new__(type('Editor', (page.Page,), dict(fox=False))), []
+        w.app, w.url, w.options, w.body, w.rows, w.at = 'Code.exe', openfile.INSIDE, {}, [], {}, dict(window_id=1)
+        w.monaco, w.lines, w.apart, w.chord = lambda r: True, lambda r: True, lambda: False, lambda *a, **k: keys.append(a)
+        with patch.object(page.knobs, 'page_put', lambda *a: False), self.assertRaisesRegex(page.Stop, 'reviewed change'):
+            page.Page.set.__wrapped__.__wrapped__(w, dict(id=1, role='Edit', label='orders.py', web=True, value='fee = 23'), 'fee = 1')
+        self.assertEqual(keys, [])
+
+    def test_in_a_split_window_the_tab_above_the_editor_is_its_own(self):
+        rect = lambda *r: Box(CurrentBoundingRectangle=Box(**dict(zip(('left', 'top', 'right', 'bottom'), r))))
+        left, right, below = rect(0, 30, 120, 60), rect(500, 30, 620, 60), rect(500, 400, 620, 430)
+        self.assertEqual(openfile.over(rect(0, 60, 499, 800), [left, right, below]), [left])
+        self.assertEqual(openfile.over(rect(500, 60, 999, 399), [left, right, below]), [right])
+        self.assertEqual(openfile.over(rect(500, 430, 999, 800), [left, right, below]), [below])
+        self.assertEqual(openfile.over(rect(1000, 60, 1400, 800), [left, right, below]), [])
+
+    def test_what_is_not_saved_is_copied_and_never_taken_from_the_disk(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'orders.py'
+            path.write_text('fee = 23\n')
+            w, client = self.tree(path, '\u25cf orders.py - shop - Visual Studio Code', dirty=True)
+            shown = []
+            editor = Box(window=w, path=str(path), dirty=True, guard=lambda: None, read_buffer=lambda: 'fee = 99\n', marked=lambda: 'fee', show=shown.append)
+            with patch.object(page, 'client', lambda: client):
+                self.assertFalse(openfile.of(w).whole)
+                file = openfile.snapshot(editor)
+            self.assertEqual((file.text, file.saved, file.whole, file.selection, shown), ('fee = 99\n', False, True, 'fee', [3]))
+
+    def test_the_writer_holds_on_to_that_box(self):
+        import codewindow
+        path = Path.cwd() / 'shop' / 'orders.py'
+        w, client = self.tree(path, 'orders.py - shop - Visual Studio Code')
+        ed = object.__new__(codewindow.Editor)
+        ed.window, ed.uia, ed.root, ed.focus, ed.path = w, client, client.ElementFromHandle(1), None, str(path)
+        w.body[0]['el'].CurrentControlType = 50004
+        self.assertIs(ed.focused(), w.body[0]['el'])
+        ed.silent, w.title = None, 'chat.py - shop - Visual Studio Code'
+        self.assertIsNone(ed.focused())
 
 
 class Asked(unittest.TestCase):

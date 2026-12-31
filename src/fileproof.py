@@ -452,20 +452,38 @@ def fits(text, found, how, places, host, chosen):
 
 # A document name belongs to the destination of an edit, not to the text
 # being entered ("type minutes.txt here") or a new Save As name.
-EDIT_AT = re.compile(r'\b(?:in|into|on|to|of|edit|update|change|open|overwrite|replace) (?:my |the )?')
+EDIT_AT = re.compile(r'\b(?:in|inside|into|on|onto|to|of|edit|update|change|open|overwrite|replace|^for) '
+                     r'(?:the (?:start|end|top|bottom|beginning) of |(?:a |the )(?:new |first |last )?line (?:in|of) )?'
+                     r'(?:(?:my |the )(?:(?:open|current|active) )?)?')
 KIND = r'document|file|note|tab|worksheet|sheet|workbook'
 LABEL = re.compile(rf'(?:(?P<kind>{KIND}) (?:named |called |titled )?["\u201c]?(?P<label>[^,:;!?"\u201d]{{1,100}}?)'
                    rf'(?=$|[,:;!?"\u201d]|\.?$| (?:and|then|to|in|on|with|write|type|put|add|change|append)\b)'
                    rf'|(?P<name>[\w ._-]{{1,100}}?) (?P<after>{KIND})\b|(?P<plain>minutes|notes)\b(?!\.\w))')
 
 
-def document(text):
+DISK_ACTION = r'(?:rename|move|copy|delete|remove|shift|upload|attach|save|export|put a copy of)'
+EDIT_BOUNDARY = re.compile(rf'(?:[.,;] *(?:(?:and|then) )*| (?:and then|then|and) )'
+                           rf'(?=(?:please )?(?:{DISK_ACTION}|write|type|put|append|add|change|edit|update|replace|in|on)\b)')
+
+
+def document(text, visible=''):
     """A named destination, including a tab or a sheet without an extension."""
+    # The target of "rename a.txt to b.txt" isn't where the typing goes,
+    # regardless of which comes first. Keep joins inside a file name.
+    if re.search(rf'\b{DISK_ACTION}\b', text):
+        text = ', '.join(part for part in EDIT_BOUNDARY.split(text)
+                         if not re.match(rf'{START}{DISK_ACTION}\b', part))
     import files_kept
     targets, indirect, end = [], [], 0
+    # A filename can be the heading of the instruction, not its content.
+    if (heading := re.match(r'("[^"]+"|[^\s:]+):\s+', text)) and files_kept.NAME.fullmatch(heading[1].strip('"')):
+        targets.append(('file', heading[1].strip('"')))
+        end = heading.end()
     for at in EDIT_AT.finditer(text):
         if at.start() < end:
             continue
+        if at[0].startswith('to ') and re.search(r'\b(?:reply|respond) $', text[:at.start()]):
+            continue  # A subject or recipient is not the document being edited.
         tail = text[at.end():].lstrip('"\u201c')
         # A file opened or read as the source is not the destination of
         # "put the first line of a.txt into b.txt".
@@ -474,15 +492,31 @@ def document(text):
         # A preposition *inside* the addressed name ("Back to School.txt")
         # must survive, even if another editor is called "School.txt".
         if match := files_kept.NAME.match(tail):
-            name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', match[1])
-            if at[0].startswith(('change ', 'replace ', 'update ')) and re.search(r'\b(?:in|on|into) ', name):
-                continue
+            # NAME can stop at the first extension in "notes.txt.md".
+            stop = match.end()
+            if more := re.match(r'(?:\.[\w-]+)+', tail[stop:]):
+                stop += more.end()
+            name = re.sub(rf'^(?:{KIND}) (?:called |named |titled )?', '', tail[match.start(1):stop])
+            if re.search(r'\b(?:in|inside|on|into|onto) ', name):
+                if at[0].startswith(('change ', 'replace ', 'update ')):
+                    continue
+                # In "change X to Y in file" and "I need you to write Y
+                # in file", "to" does not introduce the filename.
+                if at[0] == 'to ' and (re.match(r'(?:put|type|write|enter|add|insert|append) ', name)
+                                       or re.search(r'\b(?:change|replace|update) [^,;:]+$', text[:at.start()])):
+                    continue
             if re.search(r'\b(?:then|and) (?:copy|move|open|save|attach|upload) ', name):
                 continue
-            if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[match.end():]):
+            # "My" and "The" can be part of the literal title as well as
+            # introductory words. Do not shorten a visible exact match.
+            if visible and at[0].endswith((' my ', ' the ')) and name == text[at.end():at.end() + stop]:
+                whole = at[0].split()[-1] + ' ' + name
+                if whole == document_title(visible).casefold():
+                    name = whole
+            if where := re.match(rf'["\u201d]? (?:in|on|from) (?:my |the )?({USUAL})\b', tail[stop:]):
                 name = f'{where[1]}/{name}'
             group.append(('file', name))
-            end = len(text) - len(tail) + match.end()
+            end = len(text) - len(tail) + stop
         elif m := LABEL.match(tail):
             name = (m['label'] or m['name'] or m['plain']).strip(' .')
             if not name or name in ('this', 'that', 'a', 'an', 'new', 'a new', 'current', 'active', 'same', 'open', 'first', 'next', 'last'):
@@ -499,17 +533,123 @@ def document(text):
     return targets or indirect
 
 
+def writing(step):
+    do = step['do']
+    if do == 'key':
+        key = str(step.get('keys', '')).casefold()
+        return len(key) == 1 or key in ('ctrl+a', 'ctrl+v', 'ctrl+x', 'ctrl+s', 'ctrl+end', 'ctrl+home', 'shift+insert',
+                                        'enter', 'space', 'backspace', 'delete', 'del', 'tab', 'ctrl+z', 'ctrl+y')
+    if do == 'menu':
+        return bool(re.search(r'\b(?:paste|cut|delete|save|replace|select all)\b', str(step.get('path')), re.I))
+    if do in ('doc', 'cells', 'gdoc', 'gsheet'):
+        return not any(k in step for k in ('read', 'find', 'count', 'sheet'))
+    return do in ('set', 'type') or do == 'openfile' and not step.get('line') or do == 'sys' and step.get('act') == 'paste'
+
+
 def matches_document(want, actual, places):
     if not actual:
         return False
     path = Path(actual)
     parent, _, name = want.rpartition('/')
-    return name in (path.name.casefold(), path.stem.casefold()) and (
-        not parent or any(parent == label.casefold() for label in folder_names(path.parent, places)))
+    if name != path.name.casefold() and (name != path.stem.casefold() or Path(name).suffix):
+        return False
+    return not parent or any(parent == label.casefold() for label in folder_names(path.parent, places))
 
 
-def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None):
+def document_title(title):
+    """A dash before the extension belongs to the file, not to the app suffix."""
+    import files_kept
+    import manyeyes
+    title = (title or '').strip(' *\u25cf\u2022')
+    for separator in re.finditer(r'\s+[-–—|·:]\s+|$', title):
+        if files_kept.NAME.fullmatch(title, 0, separator.start()):
+            return title[:separator.start()]
+    return manyeyes.document(title)
+
+
+def other_document(system, files, places, name):
+    """Evidence for a plain name: a window, a real search result or a file on disk."""
+    if not system or getattr(getattr(system.host, 'terppilot', None), 'guest', None):
+        return False
+    if any(matches_document(name, document_title(title), places) for _, _, _, title in system.windows()):
+        return True
+    if any(matches_document(name, p, places) and os.path.isfile(p) for p in system.whole()):
+        return True
+    if not hasattr(files, 'disk_names'):
+        return False
+    roots = [p for k in ('documents', 'desktop', 'downloads', 'projects', 'onedrive') for p in places.get(k, ())]
+    leaf = name.rsplit('/', 1)[-1]
+    rows, _ = files.disk_names(roots, lambda n: n == leaf or n.startswith(leaf + '.'), time.perf_counter() + .4)
+    return any(ext != 'folder' and matches_document(name, Path(d, n), places) for d, n, ext, *_ in rows)
+
+
+def editor(host, window, step, targets, system, files, places):
+    """Check what would receive the edit, not the name in the planner's last look."""
+    import fresh
+    import native
+    import openfile
+    import small
+    import files_kept
+    kind, want = targets[0]
+    title = native.title(window.at['window_id']) if isinstance(window, fresh.Fresh) else window.title
+    actual = document_title(title)
+    office = getattr(host, 'office', None)
+    paper = office and office.fits(window)
+    code = openfile.fits(window)
+    if not (code or paper or (getattr(window, 'app', '') or '').casefold() in ('notepad.exe', 'wordpad.exe')):
+        if not files_kept.NAME.fullmatch(actual):
+            return
+        # "In Notes" can address a field. "In notes.txt" names a document,
+        # even when the planner picked a form field in the wrong window.
+        row = window.rows.get(step.get('id')) if step['do'] == 'set' else next(
+            (r for r in window.rows.values() if r.get('focused')), None)
+        if row and row.get('role') == 'Edit' and not any(files_kept.NAME.match(name) for _, name in targets):
+            label = (row.get('label') or '').strip().casefold()
+            if label and label != actual.casefold() and not re.search(r'\b(?:editor|document)\b|^text(?: area)?$', label):
+                return
+    if kind in ('sheet', 'worksheet') or kind == 'tab' and step['do'] in ('cells', 'gsheet'):
+        if paper:
+            sheet = office.ask(window, lambda app: (app.title(), app.names()) if hasattr(app, 'sheet') else None, 1.5, True)
+            if not sheet:
+                return
+            actual, names = sheet
+        else:
+            tabs = [r for r in window.rows.values() if r.get('role') == 'TabItem']
+            actual = next((r['label'] for r in tabs if r.get('selected')), '')
+            names = [r['label'] for r in tabs]
+        if want in map(str.casefold, names) and (actual.casefold() != want or str(step.get('on') or want).casefold() != want):
+            raise small.Which(f'Which sheet should I edit? You named {words.shown(want)}.')
+        return
+    if code:
+        import page
+        box = openfile.box(window)
+        if not box or step['do'] == 'set' and step.get('id') != box['id']:
+            actual = ''
+        else:
+            actual = openfile.its_name(box)
+            if any('/' in name for _, name in targets):
+                try:
+                    client = page.client()
+                    actual, _ = openfile.tab(client.ElementFromHandle(window.at['window_id']), box['el'], client, title)
+                except (page.comtypes.COMError, ValueError, AttributeError):
+                    actual = ''
+    elif paper:
+        filed = office.filed(window)
+        if filed and filed[0]:
+            actual = filed[0]
+    if any(matches_document(name, actual, places) for _, name in targets):
+        return
+    here = words.shown(Path(actual).name) if actual else 'the current document'
+    if other_document(system, files, places, want):
+        raise small.Which(f'I have {here} in front. Please bring {words.shown(want)} to the front. Which {kind} should I edit?')
+    if files_kept.NAME.match(want):
+        raise small.Which(f"I couldn't find {words.shown(want)}. Should I write in {here} or make a new file?")
+
+
+def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=None, window=None):
     """Check the resolved paths before any effect, even if no Order was recognized."""
+    if how == 'editor' and (window is None or not writing(step)):
+        return
     import pointing
     import small
     job = getattr(host, 'terppilot', None)
@@ -527,13 +667,17 @@ def guard(host, how, paths=(), *, folder=None, step=None, output=None, order=Non
     system = getattr(host, 'system', None) or (getattr(host, 'addons', None) or {}).get('system')
     files = getattr(system, 'files', None)
     places = getattr(files, 'places', {})
+    if how == 'editor':
+        if target := document(text, getattr(window, 'title', '')):
+            editor(host, window, step, target, system, files, places)
+        return
     chosen = list(map(Path, paths))
     if how == 'save':
         # In a Save As only the output can be replaced, not the input.
         if as_ := re.search(r'\b(?:save|export)\b[^,;]*?\bas ', text):
             text = text[as_.end():]
         folder = chosen[0].parent
-    if how == 'write' and (targets := [name for kind, name in document(text) if kind not in ('sheet', 'worksheet', 'tab')]):
+    if how == 'write' and (targets := [name for kind, name in document(text, chosen[0].name) if kind not in ('sheet', 'worksheet', 'tab')]):
         if any(not any(matches_document(name, p, places) for name in targets) for p in chosen):
             raise Unmatched(f'Find the document he named: {words.shown(targets[0])}.')
     found = system.whole() if hasattr(system, 'whole') else getattr(system, 'found', ())

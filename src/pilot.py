@@ -48,6 +48,7 @@ import deaf
 import handover
 import heed
 import held
+import hisorder
 import horizon
 import quick_turn
 import inorder
@@ -2244,6 +2245,7 @@ class TerpPilot:
         self.sheet = self.pictured = None   # the picture that goes with the next question, and the last one the brain got
         self.chess_question = False        # a bare yes or “play it” is not a named move
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
+        self.over_his = ""
         self.field_question = ""            # only the state, never the field name or its value
         self.web_question = False          # the original order itself was a public lookup
         self.answer_terms = set()          # only until the job ends
@@ -3367,6 +3369,7 @@ class TerpPilot:
             self.check()
             time.sleep(.05)
         self.check()
+        mark = watcher.mark(hwnd)               # what he typed while this waited is seen now as well, and stops nothing a second time
         window.read()
         self.check()
         self.waited += time.perf_counter() - began
@@ -3388,20 +3391,29 @@ class TerpPilot:
 
     def act(self, step, window, *args, **more):
         """One step in a window. However it ends, nothing of it is on its way any more after that."""
-        outer, whole = self.bars.leaving, undo.Whole(self, step, window)
+        outer, whole, around = self.bars.leaving, undo.Whole(self, step, window), getattr(self, "whole", None)
+        self.whole = whole
         try:
-            return TerpPilot._act(self, step, window, *args, **more)
+            result = TerpPilot._act(self, step, window, *args, **more)
+            if whole.covered():
+                self.over_his = "You used that window while I was writing. If you typed there just then, look whether it is still there."
+            return result
         except bars.Said as e:
             whole.back()
             raise Barred(str(e)) from e
         except Stop as e:
             if why := whole.back():
-                raise type(e)(f"{str(e).rstrip('.')}. {why}") from e
+                if getattr(e, "left", False):   # he hears this one himself
+                    why = {"His text is back as it was": "Your text is back as it was", "His text is back as it was. What he typed just then is gone, so he has to type it again": "Your text is back as it was. What you typed just then is gone, so type it again",
+                           "The text from before is back. What he changed in it meanwhile is not, so tell him that": "The text from before is back. What you changed in it meanwhile is not"}.get(
+                        why, "Look at the text there: it is not as it was")
+                e.args = (f"{str(e).rstrip('.')}. {why}", *e.args[1:])        # the same one: some carry more than their words
             raise
         except BaseException:
             whole.back()
             raise
         finally:
+            self.whole = around
             if self.bars.leaving is not outer:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
@@ -3410,6 +3422,13 @@ class TerpPilot:
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
+        script = (step["do"] in ("type", "set") or pastes(step, window)) and openfile.script_input(window, step)
+        if script:
+            if isinstance(step.get("text"), Flow):
+                step = dict(step, text=step["text"].whole(self.check))
+            if (step["do"] != "type" or self.guest or openfile.protected(window)
+                    or not openfile.dictated(self.goal, str(step["text"]))):
+                raise Stop("Use a reviewed change in the open file, not automatic typing.")
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
         if step["do"] == "menu" and hasattr(window, "tap"):
@@ -3970,10 +3989,13 @@ class TerpPilot:
                 step, row = verified(step, row)
             if watch and painted and not bare_point and not watch.same_target(window, row):
                 raise Stop("the painted target changed before the press; look again")
+            fileproof.guard(self.host, "editor", window=window, step=step)
             if gate:
                 self.person_working(window)    # verification itself can block while he edits
                 if pair_ready and not pair_ready(step):
                     raise Halt()
+            if do == "type" and (script != openfile.script_input(window, step) or script and openfile.protected(window)):
+                raise Stop("The editor changed before I could type.")
             door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save, unwanted)
         except BaseException:
@@ -4099,6 +4121,7 @@ class TerpPilot:
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
+            self.writing()
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.put(step, window, text)
@@ -4738,8 +4761,14 @@ class TerpPilot:
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text=str(e))
         return dict(r, ms=round(1000 * (time.perf_counter() - start), 1))
 
+    def writing(self):
+        """What stands in a box of his changes from here on, see undo.Whole."""
+        if whole := getattr(self, "whole", None):
+            whole.begins()
+
     def put(self, step, window, text):
         self.check()
+        self.writing()
         return self.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{step['id']}", value=text)
 
     def menu_driver(self, window, path, check):
@@ -4803,6 +4832,7 @@ class TerpPilot:
                 def check():
                     self.check()
                     self.first = self.first or round(1000 * (time.perf_counter() - self.began - self.waited))
+                self.writing()
                 window.pour(row, flow, do == "type" or step.get("add"), do == "type", check)
             elif do == "click":
                 door.before_effect(self)
@@ -4811,6 +4841,7 @@ class TerpPilot:
                 else:
                     window.click(row)
             elif do == "set":
+                self.writing()
                 (window.add if step.get("add") else window.set)(row, str(step["value"]))
             elif do == "type":
                 had = window.value_of(row) if row else ""
@@ -4965,6 +4996,7 @@ class TerpPilot:
             else:
                 self.check()
                 pointing.check(self.host, step, window)
+                fileproof.guard(self.host, "editor", window=window, step=step)
                 if doing or step["do"] in ("agent", "timer", "file", "filework", "play", "playit", "pc"):
                     door.before_effect(self)
                 back = call(step, window)
@@ -5553,6 +5585,7 @@ class TerpPilot:
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
+        self.over_his = ""                      # what he has to hear when a text of ours went over letters of his
         self.dropped = []                   # what of ALONE stood behind a question or a look, and has not run since
         self.order = "" if self.guest else words.order(goal, talk)
         self.file_results, self.file_trail = {}, {}
@@ -5776,6 +5809,21 @@ class TerpPilot:
             self.rest = goal, rest
             return rest
 
+        def in_code(goal):
+            """One order for the file in the editor in front, however many clauses it has."""
+            app = (getattr(self.window, "app", "") or "").casefold()
+            if app not in codeapps.APPS:
+                import codepatch
+                name = "engine" if app.startswith("godot") else "roblox" if app.startswith("robloxstudio") else ""
+                addon = (getattr(self.host, "addons", None) or {}).get(name) if name and not quick and codepatch.script(goal) else None
+                step = addon.quick(goal, self.window) if addon else None
+                return isinstance(step, dict) and step.get("act") == "edit"         # its own script editor, by the helper in there
+            import codeintent
+            action = deskwork.intent(app, goal)
+            if app in codeapps.MONACO and not (quick or getattr(self.window, "url", "")) and hasattr(self.window, "tap"):
+                self.window.read()              # before that nobody knows that it is the editor and no page in it
+            return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.owns(self.window, goal, action))
+
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
             if lost_origin():
@@ -5783,14 +5831,19 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
-            if onejob.qualified(goal):
+            if self.window and openfile.protected(self.window):
+                return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
+            import codejob
+            reasoned = onejob.qualified(goal)
+            if reasoned and (re.search(r"(?i)\b(?:if|unless)\b", goal) and not hisorder.looks(goal) or not (in_code(goal) or not quick and codejob.named(goal))):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
-                import codejob
-                if direct := codejob.handle(self, goal, start, desktop, correction):
+                if direct := codejob.handle(self, goal, start, desktop, correction, edits=reasoned):
                     self.roll.stop()
                     return direct
+            if reasoned and not in_code(goal):
+                return None
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                                               or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import bugmate, frontterm
@@ -5857,6 +5910,10 @@ class TerpPilot:
                     return self.reflex(goal, start, desktop, sure=hit)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             split = len(pieces) > 1
+            if not (armed or self.guest or self.shy or self.open or already) and in_code(goal):
+                return self.reflex(goal, start, desktop, finish_edit=not quick)
+            if getattr(self, "code_question", None) and not (armed or quick or self.guest or self.shy or already) and (done := self.reflex(goal, start, desktop, finish_edit=True)):
+                return done                     # he says which of the two he meant
             if not armed:
                 if not (len(pieces) == 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal)):      # one message for an agent, with all he puts into it
                     pieces = onejob.shortcuts(goal, pieces)
@@ -5871,8 +5928,6 @@ class TerpPilot:
                         return self.reflex(goal, start, desktop, sure=choice)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app in codeapps.APPS and deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS:
-                    return self.reflex(goal, start, desktop, finish_edit=not quick)
                 if (split or app == "notepad.exe" and len(pieces) == 1) and daywords.whole(self.window, goal):
                     # A loose match for the whole must not beat two complete
                     # commands, even when both name the same thing.
@@ -6014,6 +6069,8 @@ class TerpPilot:
                 w.read()
             elif not (first and w is self.glanced and not self.steps and w.lately()):
                 getattr(w, "recent", w.read)()
+            if openfile.protected(w):
+                raise Stop("A private file is open in this editor.")
             if watched_page is not None and horizon.target(w) != watched_page:
                 raise Stop("the watched page changed")
             eyes = getattr(w, "eyes", None) and w.see()
@@ -6457,6 +6514,8 @@ class TerpPilot:
         unsettled = 0                   # the reply of the brain in which a step stood that did not simply work
 
         def finish(status, say, *, app_changed=False, **extra):
+            if self.over_his and status not in ("ask", "stopped"):
+                say = f"{say or ''} {self.over_his}".strip()
             later = score = ""
             self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
             self.skill_question = status == "ask"
@@ -8970,12 +9029,23 @@ class TerpPilot:
                 if extra.back:
                     return None
                 action, extra = extra.desk, extra.hit
+            if getattr(self, "code_question", None) and finish_edit and self.host and page and not (extra or self.shy or self.guest or independent):
+                import codeintent
+                if result := codeintent.reply(self, page, goal):
+                    pressed = True
+                    self.open = result[0] == "ask"
+                    self.first = self.first or spent()
+                    return end(result[0], result[1], quick=False, calls=0, proof=["read back"] if result[0] == "done" else [])
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
                 if not self.host or finish_edit:
                     action = deskwork.match(self, page, goal)
                 if action in deskwork.EDITOR_REQUESTS and (not finish_edit or not self.host):
                     return None
-                if action and not self.more_to_come(dict(do="type")):
+                source_request = False
+                if finish_edit and self.host and not extra:
+                    import codeintent
+                    source_request = codeintent.owns(page, goal, action)
+                if (action or source_request) and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
                     if shut := gaming.closed(page.at["window_id"]):
@@ -8988,10 +9058,16 @@ class TerpPilot:
                         if result is None:
                             return None
                         status, say, calls = result
-                    elif action in deskwork.EDITOR_REQUESTS:
+                    elif source_request or action in deskwork.EDITOR_REQUESTS:
                         import codewindow
-                        result = (codewindow.opened(self, page).explain() if action == "explain" else
-                                  codewindow.change(self, page, discard=action == "discard"))
+                        for again in (True, False):         # he typed while the brain thought, and has stopped since: from the beginning, with what stands there now
+                            try:
+                                result = (codeintent.resolve(codewindow.opened(self, page), action) if source_request else
+                                          codewindow.change(self, page, discard=action == "discard"))
+                                break
+                            except UserInput as e:
+                                if not again:
+                                    raise small.Which(codewindow.HELD) from e
                         if result is None:
                             return None
                         status, say, calls = result

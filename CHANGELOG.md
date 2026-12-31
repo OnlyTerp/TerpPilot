@@ -9,6 +9,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Change a timer without setting a second one.** If two fit, it asks which one. Try this: "Set a timer for 20 minutes." Then "Make that timer 35 minutes."
 - **A folder you just made.** You can use it by name even while TerpPilot is starting. It checks that each file arrived, and tells you which ones it couldn't verify. Try this: "Move both invoices into Taxes."
 - **The whole folder name.** If you have both Cut and Cut and Paste, you don't have to choose between them when you said the whole name. Try this: "Copy pines.txt to Downloads/Cut and Paste."
+- **The document you named.** If a different file is in front, TerpPilot checks where your words should go before typing. Try this: "In minutes.txt, add a line for Thursday."
+- **Edits in the open file.** TerpPilot checks the whole result and tells you if your own edits may have been affected. Try this: "Update the caption from Waiting to Queued. Leave the function alone."
+- **Say the text and just go on.** "Would you", "please" or "thanks" behind a text that you dictate do not end up in your file, and what you put in quotes goes in exactly. If both could be meant, it asks once. Try this: "Make the hint say Look around, would you?" or "Set the speed to 4 and save it."
+- **One change across files.** With a saved project in front, name two or three files and say what should change. You decide whether to share the files and see all the changed lines together before saving. Try this: "Change the caption from Ready to Available in menu.py and dialog.py."
+- **VS Code and Cursor as they come.** Edits and questions about the open file no longer need the editor's mode for screen readers, and the view goes to the changed line. Try this: "Font size 17 here, nothing else."
 - **One order, then the next.** What you left unanswered or stopped no longer gets done along with your next order. You can still lean on what was before. Try this: "Add 40 euros for rent in March to the list." Then "And the same for April."
 - **What did I say yes to?** Even when call logs fill up, History keeps a separate copy of confirmation cards for your log interval, up to 90 days (30 by default). With `keep` set to 0, there's no separate copy and call logs stay until you delete them. Try this: "What did I say yes to today?"
 

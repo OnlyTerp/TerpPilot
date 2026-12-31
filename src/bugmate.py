@@ -16,6 +16,7 @@ import bugcause
 import frontterm
 import gaming
 import native
+import openfile
 import pc
 import playtest
 import privacy
@@ -225,7 +226,7 @@ def own_file(folder, file, extensions=SOURCE):
         path = path.relative_to(folder)
     if path.suffix.lower() not in extensions or any(x.casefold() in playtest.SKIP for x in path.parts):
         return None
-    if privacy.names.hides(title=str(path)):
+    if openfile.private(str(path)) or privacy.names.hides(title=str(path)):
         return None
     try:
         found = termflow.child(folder, str(path))

@@ -7,7 +7,7 @@ from here import LAB, ROOT, SCRATCH
 import os, sys, threading, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import retouch, dictate, undo
+import letgo, retouch, rewrite, dictate, undo
 from retouch import State, plan, readings
 from pc import Trouble
 bad, n = [], 0
@@ -229,6 +229,30 @@ def box():
     p.raw = "something else"; p.sel = [3, 3]
     try: deed.back(); check("changed since: left", False)
     except undo.Left as e: check("changed since: left", (str(e), p.text), ("The text is different since, so I left it.", "something else"))
+    for br in ("\n", "\r\n"):          # his letter comes while the place is marked, and takes its place
+        p = Pretend("Dear Sam,\nwe meet on Tuesday.\n\nBye", br); host, a = bench(p); real = Range.Select
+        def select(r):
+            real(r)
+            if p.sel[0] < p.sel[1]: Range.Select = real; p.over("z"); p.over("q")
+        Range.Select = select
+        try: a.serve(a.quick("replace Tuesday with Thursday", p), p); said = a.outcome
+        except Exception as e: said = str(e)
+        finally: Range.Select = real
+        check(f"{br!r}: he types while it is marked: nothing is gone", (p.text, "You typed just then, so I changed nothing" in said), ("Dear Sam,\nwe meet on Tuesdayzq.\n\nBye", True))
+    linked = rewrite.Marked.linked
+    for name, his, text in (("a letter", "z", "Bring applesz now"), ("a letter it begins with", "a", "Bring applesa now"), ("delete", "", "Bring apples now"), ("a long text", "or some plums", "Bring applesor some plums now"), ("stop", None, "Bring apples now")):
+        p = Pretend("Bring apples now"); host, a = bench(p); seen = [0]          # it is marked and read back, and then he comes
+        host.terppilot.activity = Fake(ready=True, mark=lambda h: (seen[0], -9))
+        def comes(self, *more):
+            rewrite.Marked.linked = linked
+            if his is None: host.terppilot.halted = True; host.terppilot.check = lambda: (_ for _ in ()).throw(letgo.Halt())
+            else: seen[0] += 1; p.over(his)
+            return linked(self, *more)
+        rewrite.Marked.linked = comes
+        try: a.serve(a.quick("replace apples with pears", p), p); said = a.outcome
+        except Exception as e: said = str(e) or type(e).__name__
+        finally: rewrite.Marked.linked = linked
+        check(f"{name} over what is marked", (p.text, p.sel[0] == p.sel[1], "You typed just then" in said or said == "Halt"), (text, True, True))
     p = Pretend("one one one"); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome, p.sel)[1:]
     check("the second one", (go("select the word one"), go("the second one"), go("the previous one"), a.quick("the fifth one", p)), (('Selected "one", number 3 of 3.', [8, 11]), ('Selected "one", number 2 of 3.', [4, 7]), ('Selected "one", number 1 of 3.', [0, 3]), None))
     a.last = None; check("and nothing when nothing was selected", a.quick("the second one", p), None)
