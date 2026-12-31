@@ -7,6 +7,7 @@ from here import LAB, ROOT, SCRATCH
 import io, json, os, queue, re, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import app, gaming, host, pilot, narrate, native, reflex, speech, tongue
 from pilot import TerpPilot
@@ -293,7 +294,8 @@ def real():
         c.close(); D and D.close(); lc.stop(); web.shutdown(); hasattr(hands, "close") and hands.close()
 
 
-def talkback():
+@patch.object(narrate.sent.BOOK, "shut", return_value=False)  # The shop's made-up window has no native handle.
+def talkback(shut):
     import steps as step_parse
     check("short-form tell parses", step_parse.short('tell "Sydney to Cairns is 27 hours."') == dict(do="tell", say="Sydney to Cairns is 27 hours."), step_parse.short('tell "Sydney to Cairns is 27 hours."'))
     check("brief tell round-trips", step_parse.brief(dict(do="tell", say="Sydney to Cairns is 27 hours.")) == 'tell "Sydney to Cairns is 27 hours."')
@@ -303,29 +305,41 @@ def talkback():
     t2 = [dict(do="click", id=6), done(final)]
     for mode in ("minimal", "full", "off"):
         c = Call(talkback=mode)
-        said, _ = c.ask("Find out how long from Sydney to Cairns, then play a baking a tart video on YouTube", t1, t2)
+        said, _ = c.ask("Find out how long from Sydney to Cairns, then play a baking a tart video on YouTube", t1, t2, [done(final)])
+        result = next(m for m in reversed(c.pushed) if m["t"] == "result")
+        check(f"{mode}: no invented video receipt", result["status"] == "unproven" and final not in result["text"], (result, c.brain.told[-1][:500]))
         joined = " ".join(said)
         if mode == "minimal":
-            check("minimal speaks finding before ending and omits mechanical steps", finding in joined and "Clicked Add" not in joined and "Clicked Refresh" not in joined and joined.find(finding) < joined.find("couldn't confirm") if "couldn't confirm" in joined else finding in joined, (mode, said))
-            check("minimal tells planner the finding was already spoken", len(c.brain.told) >= 2 and "Already told the user" in c.brain.told[1], c.brain.told[1:2])
+            check("minimal speaks finding and omits mechanical steps", finding in joined and not re.search(r"clicked (add|refresh)", joined, re.I), said)
+            check("finding before ending", 0 <= joined.find(finding) < joined.find("couldn't confirm"), said)
+            check("planner only gets queue status", len(c.brain.told) >= 2 and "Interim finding queued" in c.brain.told[1]
+                  and finding not in c.brain.told[1] and "Already told the user" not in c.brain.told[1], c.brain.told[1:2])
         elif mode == "full":
             check("full speaks finding and mechanical steps", finding in joined and "clicked add" in joined.casefold() and "clicked refresh" in joined.casefold(), (mode, said))
             check("full speaks finding before steps", joined.find(finding) < joined.casefold().find("clicked add"), (mode, said))
         else:
             check("off suppresses finding and mechanical steps", finding not in joined and "clicked add" not in joined.casefold() and "clicked refresh" not in joined.casefold(), (mode, said))
+            check("off has no queue receipt", not any("Interim finding queued" in t or finding in t for t in c.brain.told))
+        check(f"{mode}: findings never count as actions", not any(m.get("do") == "tell" for m in c.pushed)
+              and finding not in str(c.n.done) and not any(k == "step" and finding in str(v) for k, v in c.logs))
         c.close()
     c = Call(talkback="minimal")
     said, asked = c.ask("full talkback")
     check("voice switches to full", asked == 0 and c.n.mode() == "full" and c.n.on() and said == ["Okay, I say every step."], (said, c.n.mode()))
     said, asked = c.ask("minimal talkback")
     check("voice switches to minimal", asked == 0 and c.n.mode() == "minimal" and not c.n.on() and "summaries" in said[0], (said, c.n.mode()))
+    said, _ = c.ask("stop saying every step")
+    check("redundant legacy switch preserves minimal", c.n.mode() == "minimal" and "summaries" in said[0], said)
     said, asked = c.ask("turn off talkback")
     check("voice switches to off", asked == 0 and c.n.mode() == "off" and not c.n.on(), (said, c.n.mode()))
     c.close()
     c = Call(talkback="minimal")
     dup = "Sydney to Cairns is about 27 hours."
-    said, _ = c.ask("repeat check", [dict(do="tell", say=dup), dict(do="tell", say=dup), dict(do="click", id=5), dict(do="look")], [done("Done.")])
+    findings = [dup, dup, "It is -3 degrees.", "It is +3 degrees.", "I sent the note.", "I saved it.", "Long " * 60]
+    said, _ = c.ask("repeat check", [*(dict(do="tell", say=t) for t in findings), dict(do="click", id=5), dict(do="look")], [done("Done.")], [done("Done.")])
     check("duplicate tell spoken once", " ".join(said).count(dup) == 1, said)
+    check("opposite signs stay distinct", all(t in " ".join(said) for t in findings[2:4]), said)
+    check("no premature claims or truncated finding", not any(t in " ".join(said) for t in ("I sent", "I saved", "Long Long")), said)
     c.close()
     c = Call(talkback="minimal")
     c.s.hush = True
@@ -334,6 +348,57 @@ def talkback():
     c.s.hush = False
     c.n.finding("password is supersecretpassword123")
     check("secret string is redacted and stays silent", not c.n.waiting and "supersecretpassword123" not in str(c.n.steps), (c.n.waiting, c.n.steps))
+    with patch.object(narrate.sent.BOOK, "here", return_value=True):
+        check("privacy also covers private browser windows", not c.n.finding(finding) and not c.n.waiting)
+    c.close()
+
+    c = Call(talkback="full")
+    s, n = c.s, c.n
+    n.busy_ = True  # Control the exact moment at which each batch drains.
+    with patch.object(narrate.access, "reads", return_value=True):
+        for target, field, value in [(s, "hush", True), (s, "state", "idle"), (s, "mode", "hold"),
+                                     (s, "epoch", 2), (s, "speech_cut", 1), (s, "aside", lambda: True),
+                                     (narrate.pc, "others", lambda host: True), (narrate.silent, "on", True),
+                                     (s.terppilot, "guest", Fake()), (s, "secret", lambda *a: True),
+                                     (narrate.sent.BOOK, "here", lambda: True), (n, "mode", lambda: "off"),
+                                     (narrate.privacy.names, "all", lambda: []), (s.terppilot, "window", Fake(private=True, at={"window_id": 1}))]:
+            queued = s.on_step("tell", say=finding)
+            with patch.object(target, field, value):
+                n.catch_up()
+            check(f"queued finding withheld after {field} changes", queued and not n.waiting and not c.spoken
+                  and finding not in str(c.pushed) and n.quiet == 0, (c.spoken, c.pushed))
+        n.stepped("Clicked Add", True)
+        with patch.object(n, "on", return_value=False):
+            n.catch_up()
+        check("leaving full drops queued steps", not c.spoken and not n.waiting)
+        n.stepped("Clicked Add", True)
+        n.finding(finding)
+        n.stepped("Clicked Refresh", True)
+        with s.asking:
+            n.catch_up()
+            check("approval takes priority", not c.spoken and len(n.waiting) == 3)
+        n.catch_up()
+        check("reader gets each line in order", c.spoken == ["Clicked Add.", finding, "Clicked Refresh."], c.spoken)
+        check("only mechanical steps leave the conversation", n.without(" ".join(c.spoken)) == finding and n.quiet > time.perf_counter(), list(n.said))
+    c.plays = False
+    s.rest = dict(at=time.time(), text="The remaining answer.", after="")
+    n.finding(finding)
+    n.catch_up()
+    check("interrupted finding leaves earlier answer available", c.v.hush() and s.rest and s.rest["text"] == "The remaining answer.", s.rest)
+    import voice
+    live = voice.Voice(s.on_voice)
+    live.live, live.thread = True, "test"
+    with patch.object(s, "voice", live), patch.object(live, "post") as post:
+        n.finding(finding)
+        n.catch_up()
+        check("interim speech does not wait for the service", post.call_count == 1 and post.call_args.kwargs.get("wait") is False
+              and post.call_args.args[1]["text"] == "[read] " + finding, post.call_args)
+    with patch.object(narrate, "AFTER", (0,)), patch.object(narrate, "STEADY", 0), patch.object(narrate, "LOOKS", 0), \
+            patch.object(n, "taken", return_value=False), patch.object(n, "mode", return_value="off"), patch.object(n, "volunteer", return_value=True) as volunteer:
+        s.active = "long job"
+        n.long = dict(job=s.job, at=0, n=1, last="clicked Add", now="", said="")
+        n.keep_up(n.long)
+        check("off suppresses long job progress", not volunteer.called)
     c.close()
 
 

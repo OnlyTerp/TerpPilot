@@ -2,13 +2,14 @@
 
 "Say that again", "go on" after he cut in, "what did you just do", "what is on the screen", "where is the cursor". And for whoever does not
 look at the screen: with "Say every step out loud" on, each step is said when it is done, and a question that waits for his yes is read in full.
-Without that, a long job says now and then which step is finished.
+Minimal reports findings and occasional progress. Off skips both.
 """
 import json
 import re
 import threading
 import time
 from collections import deque
+from itertools import groupby
 
 import access
 import gaming
@@ -77,7 +78,7 @@ class Narrate:
         """The talkback level in the settings: off, minimal or full."""
         try:
             data = json.loads((host.data / "settings.json").read_text("utf-8-sig"))
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             return "off"
         if not isinstance(data, dict):
             return "off"
@@ -172,9 +173,10 @@ class Narrate:
         if act == "steps":
             if getattr(self.host, "by_phone", False):
                 raise RuntimeError("that is switched at the PC")
-            wanted = step["mode"] if step.get("mode") in MODES else ("full" if step["on"] else "off")
-            extra = dict(mode=wanted) if "mode" in step else {}
-            self.host.push(t="say steps", on=step["on"], **extra)
+            wanted = step.get("mode")
+            if wanted not in MODES:
+                wanted = "full" if step["on"] else "minimal" if self.mode() == "minimal" else "off"
+            self.host.push(t="say steps", on=wanted == "full", mode=wanted)
             if self.mode() != wanted:
                 raise RuntimeError("the setting could not be written")
             return {"full": "Okay, I say every step.", "minimal": "Okay, I'll speak summaries and findings as I go.", "off": "Okay, I only tell you what came of it."}[wanted]
@@ -200,22 +202,30 @@ class Narrate:
         return dict(again="Said it again", on="Went on", did="Told you what I did", asked="Told you what you said yes and no to", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], default)
 
     # ---- what it did ------------------------------------------------------
+    def can_tell(self, text):
+        s = self.host.s
+        return (not privacy.secret(text) and not privacy.BOX.search(text) and not privacy.names.hides(text, text)
+                and not s.terppilot.private_finding() and not s.aside() and not pc.others(self.host)
+                and self.mode() != "off" and (access.reads() or s.voice.kind != "none")
+                and s.state == "live" and not s.mode and not silent.on and not s.hush and not s.pending
+                and not s.terppilot.halted and not s.terppilot.guest and not s.secret(text, 1e9))
+
     def finding(self, text):
-        """An intermediate summary or answer during a multi-part request."""
+        """A finding is answer content, never a successful action in the recap."""
         s = self.host.s
         text = str(text or "").strip()
-        if not text or getattr(s.terppilot, "guest", None):
-            return
-        private = getattr(s, "hush", False) or s.secret(text, 1e9) or privacy.secret(text)
-        self.steps.append((privacy.GONE if private else text, True))
-        if private or self.mode() == "off":
-            return
-        if s.state == "live" and not s.mode and not silent.on and not s.terppilot.halted and not getattr(s, "aside", bool)() and not pc.others(self.host):
-            with self.lock:
-                self.waiting.append(("finding", text))
-                begins, self.busy_ = not self.busy_, True
-            if begins:
-                threading.Thread(target=self.talk, daemon=True).start()
+        origin = s.epoch, s.speech_cut, privacy.names.all()
+        if not text or not self.can_tell(text):
+            return False
+        self.enqueue(("finding", text, origin))
+        return True
+
+    def enqueue(self, item):
+        with self.lock:
+            self.waiting.append(item)
+            begins, self.busy_ = not self.busy_, True
+        if begins:
+            threading.Thread(target=self.talk, daemon=True).start()
 
     def stepped(self, text, ok, sure=None):
         """A step is done. More about both in app.py: this is what the bar shows. sure: the step and its name, and nothing while nobody knows yet what came of it."""
@@ -230,11 +240,7 @@ class Narrate:
         if private:
             return
         if self.on() and s.state == "live" and not s.mode and (tongue.code == "en" or tongue.say(text) != text) and text not in ("Said it again", "Went on", "Looked at your notifications") and not text.startswith(("Told you ", "Steps out loud", "Talkback: ")):
-            with self.lock:
-                self.waiting.append(("step", text, ok))
-                begins, self.busy_ = not self.busy_, True
-            if begins:
-                threading.Thread(target=self.talk, daemon=True).start()
+            self.enqueue(("step", text, ok))
 
     def noted(self, goal, r):
         steps, self.steps, self.long = self.steps, [], None
@@ -305,7 +311,7 @@ class Narrate:
                 if not self.waiting or s.state != "live":
                     self.waiting, self.busy_ = [], False
                     return
-            if s.speaking or s.pending or time.perf_counter() < self.quiet:
+            if s.speaking or s.pending or s.asking.locked() or time.perf_counter() < self.quiet:
                 time.sleep(.03)
             else:
                 self.catch_up()
@@ -314,31 +320,43 @@ class Narrate:
         """Says what is still to be said about the steps, before anything else is."""
         if not self.waiting or not self.lock.acquire(timeout=.3):
             return
+        s = self.host.s
+        if s.pending or not s.asking.acquire(blocking=False):
+            self.lock.release()
+            return  # speak() also comes here while putting an approval question.
         try:
             some, self.waiting = self.waiting, []
-            s = self.host.s
-            if not some or s.mode or s.terppilot.halted or getattr(s, "aside", bool)():       # the last: it began by itself, and he is in a video call
-                return
-            findings = [item[1] for item in some if len(item) == 2 and item[0] == "finding"]
-            steps = [(item[1], item[2]) if len(item) == 3 and item[0] == "step" else item for item in some if not (len(item) == 2 and item[0] == "finding")]
-            say = s.give if access.reads() else s.voice.say
-            for found in findings:
-                spoken = stop(found)
-                self.quiet = time.perf_counter() + (.8 if s.alone else 2)
-                s.log("tell", text=spoken)
-                say("[read] " + spoken)
-            if steps:
+            for finding, group in groupby(some, lambda item: len(item) == 3 and item[0] == "finding"):
+                if s.state != "live" or s.mode or silent.on or s.terppilot.halted or s.aside():
+                    return
+                if finding:
+                    for _, text, (epoch, cut, rules) in group:
+                        if (self.can_tell(text) and rules is privacy.names.all()
+                                and epoch == s.epoch and cut == s.speech_cut):
+                            self.read_out(stop(text))
+                    continue
+                # Group only adjacent steps. Older entries are plain (text, ok) pairs.
+                full = self.on()
+                steps = [item[-2:] for item in group if len(item) == 2 or full]
+                if not steps or getattr(s, "hush", False) or getattr(s.terppilot, "guest", None):
+                    continue
                 n, last = len(steps), [small(short(tongue.say(t), 50)) + ("" if ok else ", which did not work") for t, ok in steps[-2:]]
                 text = f"{n} steps, the last two: " * (n > 2) + ", ".join(last) + "."
                 text = text[:1].upper() + text[1:]
                 self.said.append(text)
-                self.quiet = time.perf_counter() + (.8 if s.alone else 2)        # until it has begun
-                s.log("tell", text=text)
-                say("[read] " + text)
+                self.read_out(text)
         except RuntimeError as e:
             self.host.log("note", text=str(e))
         finally:
+            s.asking.release()
             self.lock.release()
+
+    def read_out(self, text):
+        s = self.host.s
+        self.quiet = time.perf_counter() + (.8 if s.alone else 2)  # until it has begun
+        s.log("tell", text=text)
+        say = s.give if access.reads() else getattr(s.voice, "narrate", s.voice.say)
+        say("[read] " + text)
 
     # ---- a long job -------------------------------------------------------
     def further(self, sure):
@@ -403,7 +421,7 @@ class Narrate:
                 quiet = now
             elif s.active and now - quiet >= AFTER[told] and now - mine["at"] >= STEADY and (text := self.so_far(mine)) and text != mine["said"]:
                 quiet = now
-                if self.on():                   # he hears every step
+                if self.mode() != "minimal":    # Full already says the steps. Off skips progress too.
                     return
                 if not self.host.busy() and not pc.others(self.host) and self.volunteer(text):         # not into a guide or a reading, and not into his stream or call
                     mine["said"], told = text, told + 1
@@ -434,12 +452,10 @@ class Narrate:
         if not s.asking.acquire(blocking=False):            # a question is on its way to him
             return False
         try:
-            if self.taken(s) or not s.active:
+            if self.taken(s) or not s.active or self.mode() != "minimal":
                 return False
             self.said.append(text)
-            self.quiet = time.perf_counter() + (.8 if s.alone else 2)
-            s.log("tell", text=text)
-            (s.give if access.reads() else s.voice.say)("[read] " + text)       # word for word: in its own words the live voice could make "clicked Send" into "it is sent"
+            self.read_out(text)
             return True
         except RuntimeError as e:
             self.host.log("note", text=str(e))
@@ -449,7 +465,7 @@ class Narrate:
 
     def without(self, text):
         """What was said, without the steps: they would push the talk itself out of what the brain is told."""
-        for line in self.said:
+        for line in tuple(self.said):
             text = text.replace(line, "")
         return " ".join(text.split())
 
@@ -462,6 +478,7 @@ class Narrate:
 
     def stop(self):
         self.waiting = []
+        self.quiet = 0.0
 
     def close(self):
         self.stop()

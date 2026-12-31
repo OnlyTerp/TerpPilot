@@ -13,7 +13,8 @@ JSON = json.JSONDecoder(strict=False)
 FORMS = "click|set|add|menu|key|point|scroll|type|tell|look|done|ask|fail|answer|think|tab|go|open|window"
 HOLD = r"(?i)\b(ctrl|control|alt|shift|win|cmd)\s*[+-]\s*(?=\S)"
 KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space(?: ?bar)?|backspace|delete|del|home|end|insert|(?:page|pg)[_ ]?(?:up|down|dn)|(?:arrow[_ ]?)?(?:up|down|left|right)(?:[_ ]?arrow)?|f\d{1,2}|plus|minus|\S)")
-LINE = re.compile(rf"^[ \t`>*-]*({FORMS})(?:\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|:(?=[ \t]*[\"“\[\d]))|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
+COMMANDS = FORMS.replace("tell", r'tell(?=:?[ \t]*["“”])')  # "tell me more" is prose
+LINE = re.compile(rf"^[ \t`>*-]*({COMMANDS})(?:\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|:(?=[ \t]*[\"“\[\d]))|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
 OBJECT = re.compile(r"""[ \t`>*-]*\{\s*(["']?)(?:do|action)\1\s*:""")          # a step as JSON begins here
 UNQUOTED = re.compile(r'(?:[^"\n]++|"(?:[^"\\]|\\.)*+")*', re.S)              # up to the end of the line, not counting line breaks inside quotes
 TOKEN = re.compile(r""""(?:[^"\\]|\\.)*+"?|'(?:[^'\\\n]|\\.)*+'(?=\s*[\]},:])|[\[\]{}]|\n\s*""", re.S)
@@ -69,8 +70,10 @@ def text_at(s):
         if end is None:
             raise ValueError(s)
         return spelled(body), s[end + 2:].strip()
-    if s[:1] in "“”":                                       # some models put curly ones
+    if s.startswith(("“", "”")):                            # some models put curly ones
         end = re.search(r"[“”]", s[1:])
+        if end is None:
+            raise ValueError(s)
         return s[1:end.start() + 1], s[end.end() + 1:].strip()
     value, size = JSON.raw_decode(s)
     if not isinstance(value, str):
@@ -124,6 +127,8 @@ def short(line):
 
 
 def shortest(line):
+    if line.startswith(("tell:", "tell\t")):
+        line = "tell " + line[5:].lstrip()
     do, _, rest = line.partition(" ")
     do, rest = do.removesuffix(":"), rest.strip()
     if do == "click" and (m := re.fullmatch(r"\[?(\d+)\]?(?:\s*(?:#|//|\(|\").*)?", rest)):

@@ -2284,6 +2284,8 @@ class Session:
 
     def cut_short(self, cut):
         """He cut in. What was not said aloud he does not know, and neither the brain nor the next call may think he does. "Go on" says it."""
+        if cut.get("interim") and self.rest:
+            return  # An interrupted finding must not displace an unfinished answer.
         if not answers(self, " ".join([cut["heard"], *cut["rest"]]).strip()):        # only how far the job is: by the time he says "go on" that is old, and what he missed before stays
             return
         heard, rest = (answers(self, x) for x in (cut["heard"], " ".join(x for x in cut["rest"] if x not in FILL)))
@@ -6240,10 +6242,9 @@ class Session:
         elif kind == "tell":
             text = str(f.get("say") or "").strip()
             if not text or self.hush or self.secret(text, 1e9) or privacy.secret(text):
-                return
-            self.push(t="step", text=text[:120], ok=True, do="tell")
-            self.log("step", text=text, ok=True, ms=0, code="delivered")
-            door.ask(self.host, "narrate", "finding", text)
+                return False
+            # The ordinary step preview also speaks through the bar's live region.
+            return door.ask(self.host, "narrate", "finding", text) is True
         elif kind == "saving":
             self.saves = True                   # the step that comes now is pressed, and maybe not saved
             self.push(t="step", text=tongue.say("Saving..."), ok=True, doing="save")        # it can take a while until that is known
@@ -7347,12 +7348,9 @@ class Server:
                 raise
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
-            if self.settings.get("talkback") not in ("off", "minimal", "full"):
+            if kept.get("talkback") not in ("off", "minimal", "full"):
                 self.settings["talkback"] = "full" if self.settings["steps"] else "minimal"
-            if "talkback" not in kept:
-                self.settings["talkback"] = "full" if self.settings["steps"] else "minimal"
-            else:
-                self.settings["steps"] = self.settings["talkback"] == "full"
+            self.settings["steps"] = self.settings["talkback"] == "full"
             new = "language" not in kept        # every change writes all of the settings, so he has made none
             if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
                 self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
@@ -7589,13 +7587,16 @@ class Server:
     def _set(self, **new):
         if "silent" in new and type(new["silent"]) is not bool:
             del new["silent"]  # Only an explicit switch can bring the microphone and sound back.
-        if "talkback" in new:
-            if new["talkback"] not in ("off", "minimal", "full"):
-                del new["talkback"]
+        if new.get("talkback") in ("off", "minimal", "full"):
+            new["steps"] = new["talkback"] == "full"
+        else:
+            new.pop("talkback", None)
+            if type(new.get("steps")) is bool:
+                # A redundant legacy "steps off" leaves Minimal alone.
+                if new["steps"] or self.settings["talkback"] == "full":
+                    new["talkback"] = "full" if new["steps"] else "off"
             else:
-                new["steps"] = new["talkback"] == "full"
-        elif "steps" in new and type(new["steps"]) is bool:
-            new["talkback"] = "full" if new["steps"] else "off"
+                new.pop("steps", None)
         for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
             if setting not in new:
                 continue
