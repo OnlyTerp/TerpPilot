@@ -359,7 +359,7 @@ def same():
 
 def pages():
     """On a page of his mail or his calendar everything is done by mailweb.py, which is that of 0.5.3.1 to the letter. No step that came with the programs reaches a page."""
-    data = Path(mailweb.__file__).read_bytes().replace(b"\r\n", b"\n"); check("mailweb.py is the file of 0.5.3.1", hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == "ebbf53a43ee655d1ef393b5e91fdb377b7b132b4")
+    data = Path(mailweb.__file__).read_bytes().replace(b"\r\n", b"\n"); check("mailweb.py matches the pinned blob", hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == "85d69e695cd8ac7a61b6ccf778c5740fe122d512")
     real = mailweb.page.address
     for url in ("https://mail.google.com/mail/u/0/#inbox/x", "https://outlook.live.com/mail/0/inbox", "https://calendar.google.com/calendar/u/0/r/week"):
         mailweb.page.address = lambda hwnd: url

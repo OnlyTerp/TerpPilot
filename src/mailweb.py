@@ -20,6 +20,7 @@ import page                                 # first: it decides how COM runs in 
 import comtypes
 import agenda
 import effects
+import formboxes
 import pilot
 import reflex
 import undo
@@ -221,20 +222,72 @@ def address(kind, home, user, e):
     return f"{home}/calendar/0/deeplink/compose?" + urlencode(dict(path="/calendar/action/compose", rru="addevent", subject=e["title"], **times, **where), quote_via=quote)
 
 
-def differs(values, e):
-    """What the boxes of the page do not have as it should be, or nothing. The names of the boxes are translated, so it goes by what is in them."""
-    values = [words.shown(v) for v in values if v]
-    clocks = [re.fullmatch(r"(\d\d?)[:.h](\d\d)(?: ?([apAP])\.?[mM]\.?)?", v) for v in values]
-    clocks = {(int(m[1]) % 12 + 12 * (m[3].casefold() == "p") if m[3] else int(m[1])) * 60 + int(m[2]) for m in clocks if m}
+MONTH_NUMBER = {word: n for names in (when.MONTHS, "januar februar märz april mai juni juli august september oktober november dezember".split())
+                for n, name in enumerate(names, 1) for word in (name, name[:3])}
+WEEKDAY = {word: n for days, size in ((when.DAYS, 3), ("montag dienstag mittwoch donnerstag freitag samstag sonntag".split(), 2))
+           for n, name in enumerate(days) for word in (name, name[:size])}
+
+
+def calendar_date(value, hint="", *, us=False):
+    """One complete date. The order comes from the box or its layout, never from the day we hope to find."""
+    value = flat(value)
+    try:
+        if m := re.fullmatch(r"(\d{1,4})([./ -])(\d\d?)\2(\d{1,4})", value):
+            shape = re.sub(r"\s*([./-])\s*", r"\1", flat(hint))
+            orders = {p[1][0] + p[3][0] + p[4][0] for p in formboxes.SHAPE.finditer(shape)}
+            if len(orders) > 1:
+                return None
+            order = next(iter(orders), {"-": "ymd", ".": "dmy", "/": "mdy"}.get(m[2], ""))
+            if not orders and m[2] == "/":
+                a, b = int(m[1]), int(m[3])
+                if a > 12:
+                    order = "dmy"
+                elif a != b and b <= 12 and (not us or m[1].startswith("0") or m[3].startswith("0")):
+                    return None             # Outlook's US layout is M/D/YYYY, without leading zeroes.
+            parts = dict(zip(order, (m[1], m[3], m[4])))
+            if set(parts) != set("ymd") or len(parts["y"]) != 4 or max(len(parts[k]) for k in "md") > 2:
+                return None
+            return dt.date(int(parts["y"]), int(parts["m"]), int(parts["d"]))
+        m = re.fullmatch(r"(?:(\w+)\.?,? )?(?:(\w+)\.? (\d\d?)|(\d\d?)\.? (\w+)\.?),? (\d{4})", value)
+        if m and (month := MONTH_NUMBER.get(m[2] or m[5])):
+            day = dt.date(int(m[6]), month, int(m[3] or m[4]))
+            if not m[1] or WEEKDAY.get(m[1]) == day.weekday():
+                return day
+    except ValueError:
+        return None
+
+
+def differs(values, e, fields=(), *, outlook=False):
+    """A title and a start date need separate boxes. The end date and the place cannot vouch for the start."""
+    values = [words.shown(v) for v in values]
+    names = [flat(" ".join(r.get(k) or "" for k in ("label", "hint", "note"))) for r in fields] or [""] * len(values)
+    starts = [i for i, name in enumerate(names) if re.search(r"\b(?:start ?date|startdatum|anfangsdatum)\b", name)]
+    ends = [i for i, name in enumerate(names) if re.search(r"\b(?:end ?date|enddatum)\b", name)]
+    if not starts and fields:
+        starts = [i for i, name in enumerate(names) if i not in ends and (re.match(r"(?:date|datum)\b", name) or formboxes.SHAPE.match(name))]
+    title = next((i for i, v in enumerate(values) if i not in starts + ends and flat(v) == flat(e["title"])), None)
+    if title is None:
+        return "the title"
+    clocks = [re.fullmatch(r"(\d\d?)[:.h](\d\d)(?: ?([apAP])\.?[mM]\.?)?", v) if i != title else None for i, v in enumerate(values)]
+    # Only the English Outlook layout with both AM/PM clocks supports unmarked M/D/YYYY.
+    # Plain value lists are the older US examples, without the page's field names.
+    us = not fields or outlook and all(any(name.startswith(k + " date") for name in names) and
+                                       any(name.startswith(k + " time") and m and m[3] for name, m in zip(names, clocks)) for k in ("start", "end"))
+    if not fields:
+        starts = [i for i, v in enumerate(values) if i != title and calendar_date(v, us=us)]
     day = e["start"]
 
-    def on(v):
-        has, named = [int(x) for x in re.findall(r"\d+", v)], {n for n, x in enumerate(when.MONTHS, 1) if re.search(rf"(?i)\b{x[:3]}", v)}
-        return day.day in has and day.year in has and (day.month in has if len(has) > 2 else day.month in (named or {day.month}))
-    if not any(flat(v) == flat(e["title"]) for v in values):
-        return "the title"
-    if not any(map(on, values)):
+    def shows(indices, date):
+        if len(indices) != 1:
+            return False
+        i = indices[0]
+        return not (fields and fields[i].get("wrong")) and calendar_date(values[i], names[i], us=us) == date
+
+    if not shows(starts, day.date()) or starts[0] in ends:
         return "the day"
+    if not e["whole"] and (ends or e["end"].date() != day.date()) and not shows(ends, e["end"].date()):
+        return "the day"
+    clocks = {(int(m[1]) % 12 + 12 * (m[3].casefold() == "p") if m[3] else int(m[1])) * 60 + int(m[2]) for m in clocks if m}
     return "" if e["whole"] or {x.hour * 60 + x.minute for x in (day, e["end"])} <= clocks else "the time"
 
 
@@ -804,39 +857,89 @@ class Mailweb:
     def save(self, window, url, hwnd, e, mark):
         """In a tab of its own, which is closed again when the entry is saved. If anything is not as it should be, nothing is pressed and it stays open for him."""
         desk, back = self.host.desktop, window and window.at["window_id"]
-        showing = lambda h: next((t for t in page.tabs(h) if t["selected"]), None) or {}
+
+        def selected(tabs):
+            ids = [t["id"] for t in tabs if t["selected"]]
+            return ids[0] if len(ids) == 1 else None
+
+        def same_tab():
+            if mine is None or selected(page.tabs(hwnd)) != mine:
+                raise Trouble("the calendar tab is no longer in front, so I stopped")
+
         if hwnd:
             x = next((x for x in desk.windows() if x["window_id"] == hwnd), None)
             if not x:
                 raise Trouble("the browser is gone")
-            had, was = {t["id"] for t in page.tabs(hwnd)}, showing(hwnd).get("id")
+            tabs = page.tabs(hwnd)
+            had, was = {t["id"] for t in tabs}, selected(tabs)
             side = desk.at(x) if hwnd == back else desk.front_of(x)
             side.quit = lambda: self.terppilot.halted
             side.chord("ctrl+t")
-            if not undo.until(lambda: showing(hwnd).get("id") not in had | {None}, 3):
+            mine = undo.until(lambda: n if (n := selected(page.tabs(hwnd))) not in had else None, 3)
+            if mine is None:
                 raise Trouble("the browser did not open another tab")
-            still = pilot.staying(side)
-            if showing(hwnd).get("id") in had:
-                raise Trouble("another tab came to the front, so the calendar was not opened")
+            staying = pilot.staying(side)
+
+            def still():
+                same_tab()
+                staying()
+
             self.terppilot.check()
             if not undo.until(lambda: self.visited(side, url, still), 2):
                 raise Trouble("the browser did not take the address of the calendar")
         else:
             side, was = desk.go(url), None
-        mine, kind = showing(side.at["window_id"]).get("id"), site(url)[0]
-        button = self.wait(side, lambda w: site(w.url)[0] == kind and [r for r in w.body if r["role"] == "Button" and (r["hint"] == "xSaveBu" or SAVE.match(r["label"] or ""))], 15)
+            hwnd = side.at["window_id"]
+            mine = selected(getattr(side, "tabs", ()))
+        same_tab()
+        target = url.partition("?")[0]
+        calendar = target.rsplit("/", 2)[0] + "/"       # includes the account number
+        editor = lambda w: w.url.partition("?")[0].rstrip("/") == target
+        saves = lambda w: [r for r in w.body if r.get("web") and r["role"] == "Button" and (r.get("hint") == "xSaveBu" or SAVE.match(r.get("label") or ""))]
+        boxes = lambda w: [r for r in w.body if r.get("web") and r["role"] in ("Edit", "ComboBox", "Spinner")]
+
+        def on_tab(test, wait=WAIT):
+            # wait retries Trouble while a page is redrawn. A switch must end the wait.
+            switched = object()
+            got = self.wait(side, lambda w: test(w) if selected(getattr(w, "tabs", ())) == mine else switched, wait)
+            self.terppilot.check()
+            if got is switched:
+                raise Trouble("the calendar tab changed, so I stopped")
+            same_tab()
+            return got
+
+        if not on_tab(lambda w: editor(w) and bool(saves(w)), 15):
+            raise Trouble("the page for a new entry did not come up" if site(side.url) == site(url) else "the calendar wants a sign-in first, and that is his to do")
+        why = "the Save button"
+
+        def ready(w):
+            nonlocal why
+            if not editor(w) or w.loading() or getattr(w, "asks", "") or any(r.get("win") for r in w.body):
+                return None
+            buttons = saves(w)
+            if len(buttons) != 1 or not buttons[0].get("enabled"):
+                why = "one enabled Save button"
+                return None
+            fields = boxes(w)
+            why = differs([w.value_of(r) for r in fields], e, fields, outlook=site(url)[0] == "outlook")
+            if not why and editor(w) and selected(w.tabs) == mine:
+                return buttons[0]
+
+        button = on_tab(ready, 3)
         if not button:
-            raise Trouble("the page for a new entry did not come up" if site(side.url)[0] == kind else "the calendar wants a sign-in first, and that is his to do")
-        boxes = lambda w: [w.value_of(r) for r in w.body if r["role"] in ("Edit", "ComboBox", "Spinner")]
-        if not self.wait(side, lambda w: not differs(boxes(w), e), 3):
-            raise Trouble(f"the calendar page does not show {differs(boxes(side), e) or 'it'} as it should be, so I did not save it. It is still open: he can check it and save it there")
+            raise Trouble(f"the calendar page does not show {why} as it should be, so I did not save it. It is still open: he can check it and save it there")
         self.saved[mark] = time.time()      # from here on it may be in there
-        side.click(button[0])
-        if not self.wait(side, lambda w: site(w.url)[0] == kind and len(w.body) > 5 and flat(e["title"]) not in map(flat, boxes(w))):
+        side.click(button)
+
+        def saved(w):
+            return (w.url.startswith(calendar) and not editor(w) and not w.loading() and len(w.body) > 5 and
+                    flat(e["title"]) not in (flat(w.value_of(r)) for r in boxes(w)))
+
+        if not on_tab(saved):
             raise Trouble("I pressed Save, and the page for the entry is still open. Look there whether it was saved")
-        if showing(side.at["window_id"]).get("id") == mine and len(page.tabs(side.at["window_id"])) > 1:      # if he went somewhere else meanwhile, he stays there
-            side.close_tab()
-            undo.until(lambda: mine not in {t["id"] for t in page.tabs(side.at["window_id"])}, 2)
+        if len(page.tabs(hwnd)) > 1:
+            side.close_tab(only=mine)
+            undo.until(lambda: mine not in {t["id"] for t in page.tabs(hwnd)}, 2)
         else:
             was = None
         self.back(side, was, back)
