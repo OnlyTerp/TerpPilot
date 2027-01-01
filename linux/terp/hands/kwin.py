@@ -76,7 +76,9 @@ class FakeInputHands(KeyHands):
                 return self._map
             self._seen = time.monotonic()
         if self._map.groups > 1:
-            self._map.use(_layout())
+            group = _layout_group()
+            self._map.sure = group is not None and 0 <= group < self._map.groups
+            self._map.use(group if self._map.sure else 0)
         return self._map
 
     def _sent(self) -> None:
@@ -135,10 +137,16 @@ class FakeInputHands(KeyHands):
                 self._link = self._fake = None
 
 
-def _layout() -> int:
-    """Which of the user's keyboard layouts is on."""
+def _layout_group() -> int | None:
+    """Which of the user's keyboard layouts is on, or None if unavailable."""
     try:
         from .portal import Bus
         return int(Bus.get().call("org.kde.KeyboardLayouts", "getLayout", "()", (), timeout=.5, path="/Layouts", name="org.kde.keyboard")[0])
     except (Trouble, ValueError, TypeError, IndexError):       # no D-Bus, or an answer that is none
-        return 0
+        return None
+
+
+def _layout() -> int:
+    """Which of the user's keyboard layouts is on."""
+    group = _layout_group()
+    return 0 if group is None else group
