@@ -203,7 +203,7 @@ object Gate {
     fun label(name: String): Boolean {
         val n = plain(name)
         return strong.containsMatchIn(n) || first.containsMatchIn(n) || longer.containsMatchIn(n) ||
-            outside.containsMatchIn(n) || alone.matches(n) || abroad(n) || name.lowercase().let { it != n && abroad(it) }
+            outside.containsMatchIn(n) || alone.matches(n) || abroad(n) || name.lowercase().let { it != n && abroad(it) } || Orders.binds(name)
     }
 
     private val guards = Regex(
