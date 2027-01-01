@@ -37,6 +37,13 @@ class ChessHistory(unittest.TestCase):
             with self.subTest(score=score):
                 self.assertIsNone(history(["1.e4 e5", score]))
                 self.assertIsNone(history([score, "1.", "e4", "e5"]))
+        for result in ("White resigned", "Black resigns.", "You resigned", "Opponent resigned", "White wins", "Black wins on time", "You win!", "White timed out", "Time out", "Timeout • White is victorious",
+                       "Black is victorious", "White resigned • Black is victorious", "Draw agreed", "Threefold repetition", "Insufficient material", "Resignation", "Game aborted"):
+            with self.subTest(result=result):
+                self.assertIsNone(history(["1.e4 e5", result]))
+        for still_open in ("Resign", "Draw offer", "Offer draw", "White to move", "Your turn", "Time out of 5 minutes", "You win some points for this", "Opponent is thinking", "Game 3"):
+            with self.subTest(still_open=still_open):
+                self.assertEqual(history(["1.e4 e5", still_open]), "1.e4 e5")
         for labels in (["1.e4 e5 *"], ["1.e4 e5", "*"], ["1.", "e4", "e5 *"]):
             self.assertEqual(history(labels), "1.e4 e5")
         self.assertIsNone(history(["1.e4 e5 *", "2.Nf3"]))
