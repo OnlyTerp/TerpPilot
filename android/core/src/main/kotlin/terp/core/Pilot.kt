@@ -330,8 +330,14 @@ class Pilot(
                     else Reflexes.pick(correction, Int.MAX_VALUE)
                 if (n != null) {
                     if (n > offered.rows.size) throw Trouble(Line(Line.Key.NUMBER_NOT_SHOWN))
-                    if (now() >= offered.until || offered.screen != look().seen) throw Trouble(Line(Line.Key.NUMBERS_CHANGED))
-                    shown = offered.screen
+                    if (now() >= offered.until) throw Trouble(Line(Line.Key.NUMBERS_CHANGED))
+                    val current = look().seen
+                    val stillMatches = current != null && (offered.screen == current ||
+                        Countdown.goesOn(offered.screen, current, 60_000L) &&
+                        offered.screen.rows.size == current.rows.size &&
+                        offered.screen.rows.zip(current.rows).all { (a, b) -> a.box == b.box })
+                    if (!stillMatches) throw Trouble(Line(Line.Key.NUMBERS_CHANGED))
+                    shown = current
                     act(Step("do" to "click", "id" to offered.rows[n - 1].id))
                     return localResult()
                 }
@@ -470,7 +476,7 @@ class Pilot(
                 delay(120)
                 val page = look().seen
                 if (page == null || !origin.samePage(page) || page.partial) throw Unsure(changedLine)
-                if (last == page && ready(page)) {
+                if (last != null && (last == page || Countdown.goesOn(last, page, 500L)) && ready(page)) {
                     if (!usedModel) shown = page
                     return page
                 }
@@ -1406,6 +1412,7 @@ class Pilot(
             var resolvingRecipient = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
             var lastLook: Seen? = null
+            var lastLookWords = 0
             var repeatedLook = false
             fun progressBonus() = if (progressSteps == 0 && appSwitches == 0) 0 else minOf(12, appSwitches * 4 + progressSteps / 2)
             var turn = 0
@@ -1416,18 +1423,22 @@ class Pilot(
                 var text = view(planner, see)
                 // Honour the second look too. A result may have arrived while the model replied.
                 if (repeatedLook && lastLook != null && shown == lastLook &&
-                    later.all.size == 1 && !later.paused && !later.fresh) {
+                    later.all.size == lastLookWords && !later.paused && !later.fresh) {
                     // A page can load for longer than two replies take. Waiting for it needs no model.
                     if (stays(lastLook)) return unproven()
+                    heed()
                     text = view(planner, see)
                 }
                 repeatedLook = false
                 val update = if (planner.near && currentTurn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
+                val words = later.all.size
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
                 val previousLook = lastLook
+                val previousLookWords = lastLookWords
                 lastLook = null
+                lastLookWords = 0
                 val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
                 val actions = performed.size
                 val priorProgress = progressSteps
@@ -1440,9 +1451,10 @@ class Pilot(
                         "look" -> {
                             // Two explicit looks at the same full page, with no intervening step or correction.
                             if (end !== unended && page != null && actions == performed.size &&
-                                later.all.size == 1 && !later.paused && !later.fresh) {
-                                repeatedLook = page == previousLook
+                                later.all.size == words && !later.paused && !later.fresh) {
+                                repeatedLook = page == previousLook && words == previousLookWords
                                 lastLook = page
+                                lastLookWords = words
                             }
                             if (end === unended) problem = "\nThe last reply had no ending. Finish this one with exactly one ending."
                             delay(120)
@@ -1597,6 +1609,7 @@ class Pilot(
             val saw = shown
             repeat(12) { attempt ->
                 if (attempt > 0) delay(100)
+                heed()
                 val page = look().seen ?: return false
                 val new = Describe.complaint(old, page)
                 if (new != null) {
@@ -1608,6 +1621,7 @@ class Pilot(
                 if (proved(page)) return true
                 if (saw != null && Describe.ticked(saw, page) && proved(saw)) return true
             }
+            heed()
             return false
         }
 
