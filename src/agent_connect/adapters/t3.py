@@ -405,11 +405,7 @@ class T3Adapter(Adapter):
         if cancelled and cancelled():
             raise ConnectError("Stopped, so nothing was sent.")
         try:
-            if getattr(cancelled, "flight", None):
-                r = self._handed(command, data, env, timeout, cancelled)
-            else:
-                r = subprocess.run(command, input=data, capture_output=True,
-                                   env=env, cwd=self._home, timeout=timeout, creationflags=_NO_WINDOW)
+            r = self._handed(command, data, env, timeout, cancelled)
         except subprocess.TimeoutExpired:
             if args[0] == "thread":
                 raise ConnectError(_UNCERTAIN) from None
@@ -434,13 +430,15 @@ class T3Adapter(Adapter):
             raise ConnectError("t3: its command answered in a way I do not know")
 
     def _handed(self, command, data, env, timeout, cancelled):
-        """Its command takes a good part of a second to start. It gets the text only when it stands ready to read, so what he says until then still counts."""
+        """Its command takes a good part of a second to start. It gets the text only when it stands ready to read, so what he says until then still counts.
+
+        Not with subprocess.run(): when the time is up, that ends only t3.cmd, and then waits without limit for the program behind it."""
         p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              env=env, cwd=self._home, creationflags=_NO_WINDOW)
         try:
             began = used = still = 0
             began = time.monotonic()
-            while still < 3 and p.poll() is None and time.monotonic() - began < 2:
+            while getattr(cancelled, "flight", None) and still < 3 and p.poll() is None and time.monotonic() - began < 2:
                 if cancelled():
                     break
                 spent = sum(self._spent(p.pid))
@@ -454,7 +452,8 @@ class T3Adapter(Adapter):
                 with contextlib.suppress(psutil.Error):
                     child.kill()
             p.kill()
-            p.communicate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.communicate(timeout=5)
             raise
         return subprocess.CompletedProcess(command, p.returncode, out, err)
 

@@ -479,19 +479,37 @@ def send_cancellation():
         stopped.set()
         return command
 
-    with patch.object(a, "_runtime"), patch.object(a, "available", return_value=True), patch.object(T, "subprocess") as process:
-        process.run.return_value = SimpleNamespace(returncode=0, stdout=b'{"threadId":"mcp:d4","messageId":"m1","runId":"r1","delivery":"started"}')
+    with patch.object(a, "_runtime"), patch.object(a, "available", return_value=True), patch.object(a, "_handed") as handed:
+        handed.return_value = SimpleNamespace(returncode=0, stdout=b'{"threadId":"mcp:d4","messageId":"m1","runId":"r1","delivery":"started"}')
         with patch.object(a, "_command", lookup):
             result = says(lambda: a.send(row, text, cancelled=stopped.is_set))
         check("Stop during command lookup prevents starting T3",
-              stopped.is_set() and result == "ConnectError: Stopped, so nothing was sent." and not process.run.called)
+              stopped.is_set() and result == "ConnectError: Stopped, so nothing was sent." and not handed.called)
         stopped.clear()
         receipt = a.send(row, text, cancelled=stopped.is_set)
-        args, options = process.run.call_args
+        command_line, sent, env = handed.call_args.args[:3]
         check("an uninterrupted reply goes once through stdin and returns its receipt",
-              process.run.call_count == 1 and receipt["id"] == "m1"
-              and args == ([command, "thread", "send", row["id"], "-", "--json"],)
-              and options["input"] == text.encode() and text not in options["env"].values())
+              handed.call_count == 1 and receipt["id"] == "m1"
+              and command_line == [command, "thread", "send", row["id"], "-", "--json"]
+              and sent == text.encode() and text not in env.values())
+
+
+def stuck_command():
+    """t3.cmd only starts the real program. When that hangs, the time limit has to end both, or every later question waits behind it."""
+    import psutil
+    home, limit = HOME / "stuck", 3
+    (home / "bin").mkdir(parents=True, exist_ok=True)
+    (home / "stuck.py").write_text("import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(15)", "utf-8")
+    (home / "bin" / "t3.cmd").write_text(f'@echo off\n"{sys.executable}" "{home / "stuck.py"}" "{home / "pid"}"\n', "utf-8")
+    for name, args, want in (("sign-in", ("auth", "session", "issue"), "did not answer in time"), ("message", ("thread", "send", "a1", "-"), "could not verify")):
+        since = time.monotonic()
+        said = says(lambda: T.T3Adapter(str(home))._t3(*args, text="Check the draft", timeout=limit))
+        took = time.monotonic() - since
+        check(f"a T3 {name} command that hangs is given up at its time limit", want in said and took < limit + 5, (said, took))
+        pid, until = int((home / "pid").read_text()), time.monotonic() + 5   # Windows takes a moment to clear away an ended program
+        while psutil.pid_exists(pid) and time.monotonic() < until:
+            time.sleep(0.02)
+        check("  and the program behind t3.cmd has ended with it", not psutil.pid_exists(pid))
 
 
 def new_cancellation():
@@ -508,28 +526,27 @@ def new_cancellation():
                 stopped.set()
             return "fixture"
 
-        def run(command, **options):
+        def run(command, data, *_):
             if "--generate-title" in command:
                 if at == "refusal":
                     stopped.set()
                 return SimpleNamespace(returncode=1, stdout=b"", stderr=b"unknown flag: --generate-title")
-            sent.append((command, options["input"]))
+            sent.append((command, data))
             shell["threads"].append(thread("fresh", "New thread", 0))
             return SimpleNamespace(returncode=0, stdout=b'{"threadId":"fresh","projectId":"p1","runId":"r1"}')
 
         with patch.object(a, "_runtime", return_value=dict(port=12, pid=17, version="0.1.18")), patch.object(a, "_shell", return_value=shell), \
                 patch.object(a, "_get", return_value=transcript("fresh", [("user_message", text)])), \
                 patch.object(a, "available", return_value=True), patch.object(a, "_command", lookup), \
-                patch.object(T, "subprocess") as process:
-            process.run.side_effect = run
+                patch.object(a, "_handed", side_effect=run) as handed:
             result = says(lambda: a.new(text, cwd="p1", cancelled=stopped.is_set))
         if at:
             check(f"Stop at T3 {at} prevents the new prompt",
                   stopped.is_set() and str(result).startswith("ConnectError: Stopped") and not sent
-                  and process.run.call_count == int(at == "refusal"))
+                  and handed.call_count == int(at == "refusal"))
         else:
             check("an older T3 accepts the prompt once without the unsupported option",
-                  process.run.call_count == 2 and sent == [(["fixture", "thread", "start", "p1", "-", "--title", "New thread", "--json"], text.encode())]
+                  handed.call_count == 2 and sent == [(["fixture", "thread", "start", "p1", "-", "--title", "New thread", "--json"], text.encode())]
                   and result["id"] == "fresh" and result["receipt"]["text"] == text)
 
 
@@ -586,7 +603,7 @@ def provider_and_receipts():
     ad.available = lambda: True
     for failure in (b"Error: Could not reach server", b"Error: Unknown flag --something-else", b""):
         result = SimpleNamespace(returncode=int(bool(failure)), stderr=failure, stdout=b'[]')
-        with patch.object(T.subprocess, "run", return_value=result) as run:
+        with patch.object(ad, "_handed", return_value=result) as run:
             outcome = says(lambda: ad.new("Check", cwd="p1"))
             check("a lost or malformed result cannot retry or offer a later send", outcome.startswith("ConnectError:") and
                   "could not verify" in outcome and run.call_count == 1, outcome)
@@ -1631,6 +1648,7 @@ def last_hour():
 if __name__ == "__main__":
     send_cancellation()
     new_cancellation()
+    stuck_command()
     receipt_turns()
     question_receipts()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start(); home(PORT)
