@@ -119,6 +119,7 @@ internal object Facts {
             // What a list shows reads like a sentence. That is no button.
             val content = target.kind == Kind.ROW && word.count { it == ' ' } > 3
             if (!content) Deeds.of(word, boxes.isNotEmpty())?.let { return it }
+            if (!content && orderReview() && Deeds.isOrderReview(word)) return Deed.BUY
             val calm = Verbs.harmless(word, Tongue.ENGLISH) || Gate.denied(word)
             if (!calm && Gate.permits(pack)) return Deed.ALLOW
             // "Just once" beside the list chooses nobody.
@@ -131,6 +132,14 @@ internal object Facts {
                 else -> Deed.PRESS
             }
         }
+
+        /** Complete single-button order review with a visible selected item row. */
+        private fun orderReview(): Boolean =
+            !page.partial && page.hidden == 0 && how == How.TAP &&
+                target.kind == Kind.BUTTON && target.enabled && !target.secret && !target.holds && target.selected == null &&
+                page.rows.none { it.secret } &&
+                !twins && rows.none { it.kind == Kind.BUTTON && !Gate.denied(Gate.plain(Gate.title(it))) } &&
+                rows.any { it.selected == true && it.kind != Kind.TAB && !it.kind.holdsText && it.label.isNotBlank() && it.label.any(Char::isLetter) && sum(it).isEmpty() }
 
         // Who it goes to
 
