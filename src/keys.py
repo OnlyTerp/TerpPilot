@@ -76,7 +76,7 @@ def read(text):
     said = " ".join(what)
     if not said or len(set(held)) != len(held):
         return None
-    while not held and not times and len(what) > 1 and len(set(what)) == 1 and what[0] in NAMES:         # "tab tab tab"
+    while not held and not m["n"] and not m["w"] and len(what) > 1 and len(set(what)) == 1 and what[0] in NAMES:         # "tab tab tab"
         times, said, what = len(what), what[0], what[:1]
     key = key_of(said) or (SOUNDS.get(said) if held and m["verb"] else None)
     button = (m["key"] or "").startswith(" button")
