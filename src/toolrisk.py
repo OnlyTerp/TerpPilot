@@ -123,7 +123,8 @@ def empty(value):
 def empty_deed(box):
     """Whether a box's own description says that empty or missing does something."""
     text = str(box.get("description") or "") if isinstance(box, dict) else ""
-    return any(WHEN_LEFT.search(words.plain(sentence)) and harm(NO_DEED.sub(" ", WHEN_LEFT.sub(" ", sentence))) for sentence in effects.sentences(text))
+    return any(WHEN_LEFT.search(words.plain(part)) and harm(NO_DEED.sub(" ", WHEN_LEFT.sub(" ", part)))
+               for sentence in effects.sentences(text) for part in re.split(r"\s*;\s*", sentence) if part.strip())
 
 
 def standing(text):

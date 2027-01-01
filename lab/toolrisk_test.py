@@ -135,6 +135,7 @@ check("a zero default means none, except in a mode, choice or time", [(want, n, 
 
 DESCRIBED = [("missing, when empty", {}, "Deletes all rows when empty.", True), ("empty, when empty", {"rows": ""}, "Deletes all rows when empty.", True), ("space, when empty", {"rows": " "}, "Deletes all rows when empty.", True),
              ("missing, if omitted", {}, "If omitted, removes all rows.", True), ("missing, by default", {}, "Purges rows by default.", True),
+             ("missing, matching by default", {}, "Regular expression to search for in the page snapshot. Matching is case-sensitive by default; wrap the pattern in slashes to add flags, e.g. \"/error/i\" for case-insensitive. Provide either text or regex, not both.", False),
              ("filled, when empty", {"rows": "x"}, "Deletes all rows when empty.", False), ("missing, harmless", {}, "Uses all rows when empty.", False),
              ("missing, deletes no rows", {}, "Deletes no rows when omitted.", False), ("missing, does not delete", {}, "Does not delete when empty.", False)]
 check("a description that says what empty or missing does", [(label, got) for label, args, text, want in DESCRIBED if bool(got := why(tool(boxes=dict(rows=dict(type="string", description=text))), args)) != want], len(DESCRIBED))
