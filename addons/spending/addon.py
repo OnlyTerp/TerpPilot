@@ -52,8 +52,9 @@ def heard(text):
 
 
 def one(word):
-    """"Groceries" and "grocery" are the same to somebody who asks."""
-    return word[:-3] + "y" if len(word) > 4 and word.endswith("ies") else word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+    """"Groceries" and "grocery" are the same to somebody who asks, and so are "lunches" and "lunch". It is only compared and never said, so it need not be a word."""
+    word = word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+    return word if len(word) < 4 else word[:-2] + "y" if word.endswith("ie") else re.sub(r"(ch|sh|[osxz])e$", r"\1", word)
 
 
 def split(text):
