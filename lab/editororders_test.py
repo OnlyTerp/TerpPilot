@@ -33,6 +33,7 @@ class Orders(unittest.TestCase):
         actor.check = lambda: None
         actor.person_working = lambda w: None
         with patch.object(openfile, 'unlisted', return_value=dict(focused=True, role='Edit', label='lines.py')), \
+                patch.object(pilot.codeput, 'put', lambda me, window, text: window.did.append(text) or dict(ok=True, ms=1, text='')), \
                 patch.object(deaf, 'box', return_value=0), patch.object(deaf, 'way', return_value=''):
             actor.act(dict(do='type', text=text), window)
         return window.did

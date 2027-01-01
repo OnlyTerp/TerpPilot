@@ -159,7 +159,7 @@ class Changed(unittest.TestCase):
         for name in ("kit/old", "Kit\\Old", "Documents/kit/old", "old"):
             self.assertEqual([Path(p) for p in self.files.where(name)], [self.docs / "kit" / "old"], name)
         for name in ("it/old", "kit/new"):
-            with self.assertRaisesRegex(system.Trouble, "do not know a folder"):
+            with self.assertRaisesRegex(system.Trouble, "couldn't find the folder"):
                 self.files.where(name)
 
     def test_an_older_list_is_not_offered_and_no_answer(self):

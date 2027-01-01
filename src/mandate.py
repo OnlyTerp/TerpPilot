@@ -47,7 +47,7 @@ EXACT = {"game": "run", "save": "save", "export": "export", "key": "key", "notes
 
 CAN = {
     # ---- steps of this program itself
-    **dict.fromkeys(("answer", "ask", "done", "fail", "look", "more", "think", "wait", "scroll", "window", "tab", "open", "go", "search", "review", "hands"), {"*": LOOK}),
+    **dict.fromkeys(("answer", "ask", "done", "fail", "look", "more", "think", "wait", "scroll", "window", "tab", "open", "go", "search", "review", "hands", "tell"), {"*": LOOK}),
     "pc": {"set": "volume louder quieter mute unmute", "play": "play pause next previous", "close": "close", "view": "back forward reload maximize minimize restore full_screen move keep_scrolling stop_scrolling", "*": "set"},
     # asks: read in each part, and lab/mandate_test.py keeps the place where it asks: always, or as soon as his own words of this request do not order just that
     "timer": {"*": OWN}, "remember": {"*": OWN}, "forget": {"*": OWN}, "feedback": {"*": OWN},
